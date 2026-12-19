@@ -216,3 +216,10 @@
   flex-wrap: wrap;
   gap: var(--ds-space-100);
 }
+
+/* Dropdown menus opened from a modal are moved to <body> so the dialog cannot clip them.
+   react-select gives that layer an inline z-index of 1; lift it above ADS modals (510). */
+.modal-select__menu-portal {
+  /* stylelint-disable-next-line declaration-no-important */
+  z-index: 600 !important;
+}

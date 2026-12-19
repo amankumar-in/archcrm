@@ -295,7 +295,7 @@ function ReasonModal({ options, onClose, onSave }: { options: { key: string; lab
         <ModalTitle>Mark as unqualified</ModalTitle>
       </ModalHeader>
       <ModalBody>
-        <SelectField id="reason" label={l.unqualifiedReason} required options={options} value={reason} onChange={setReason} />
+        <SelectField id="reason" label={l.unqualifiedReason} required options={options} value={reason} onChange={setReason} inModal />
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>

@@ -114,3 +114,36 @@ a:has(.logo),
 a:has(.logo-mark) {
   text-decoration: none;
 }
+
+/* ADS sizes the layout with 100vh. On Android Chrome that is the height with the address bar
+   hidden, so the whole page (header and menu included) slides by the bar's height when you swipe.
+   Use the dynamic viewport height instead, and let only the page area and the menu scroll. */
+html:has(#unsafe-design-system-page-layout-root),
+html:has(#unsafe-design-system-page-layout-root) body {
+  block-size: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#unsafe-design-system-page-layout-root {
+  min-block-size: 100dvh;
+}
+
+#main-content,
+nav[data-layout-slot][aria-label='Main menu'] {
+  /* ADS layout variables: banner and top bar heights. */
+  /* stylelint-disable-next-line custom-property-pattern */
+  block-size: calc(100dvh - var(--n_bnrM, 0px) - var(--n_tNvM, 0px));
+  overscroll-behavior: contain;
+}
+
+/* While the phone menu is open, the page behind it stays still. */
+@media (width < 64rem) {
+  html:has(nav[data-layout-slot][data-visible*='small']) #main-content {
+    overflow: hidden;
+  }
+
+  nav[data-layout-slot][data-visible*='small'] {
+    overflow-y: auto;
+  }
+}

@@ -82,7 +82,9 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
                     <Field<{ label: string; value: string } | null> name="role" label={s.role} isRequired
                       defaultValue={options.find((o) => roles.find((r) => r.id === o.value)?.key === 'sales') ?? null}
                       validate={(v) => (v ? undefined : 'Choose a role.')}>
-                      {({ fieldProps: { id, ...rest } }) => <Select inputId={id} {...rest} options={options} menuPlacement="auto" />}
+                      {({ fieldProps: { id, ...rest } }) => (
+                        <Select inputId={id} {...rest} options={options} menuPlacement="auto" menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+                      )}
                     </Field>
                     <p className="muted">{s.inviteHelp}</p>
                   </>

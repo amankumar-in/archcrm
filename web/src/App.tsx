@@ -29,6 +29,13 @@ import { ErrorNotice } from './components/common';
 /** Only for signed-in members of a firm. */
 const builtModules = new Set(['leads']);
 
+/** Links from before the app moved under /app (shared links, bookmarks, old installs). */
+function LegacyRedirect() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`/app${pathname}${search}`} replace />;
+}
+const legacyPrefixes = ['leads', 'settings', 'pipeline', 'contacts', 'site-visits', 'quotations', 'projects', 'tasks', 'calendar', 'documents', 'purchase', 'invoices', 'reports'];
+
 function RequireMember() {
   const { status } = useSession();
   const location = useLocation();
@@ -73,6 +80,10 @@ const router = createBrowserRouter([
       { path: '/features', element: <FeaturesPage /> },
       { path: '/pricing', element: <PricingPage /> },
       { path: '/demo', element: <DemoPage /> },
+      ...legacyPrefixes.flatMap((p) => [
+        { path: `/${p}`, element: <LegacyRedirect /> },
+        { path: `/${p}/*`, element: <LegacyRedirect /> },
+      ]),
       { path: '*', element: <div className="site-container site-section"><NotFound /></div> },
     ],
   },
