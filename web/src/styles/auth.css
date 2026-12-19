@@ -1,18 +1,86 @@
-/* Log in, sign up, invite and firm setup screens: one centered card, full width on phones. */
+/* Log in, sign up, invite and firm setup. Phones: one card. Wide screens: brand panel and card. */
 
 .auth {
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  min-block-size: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-block-size: 100dvh;
-  box-sizing: border-box;
-  padding: var(--ds-space-300) var(--ds-space-200);
   background-color: var(--ds-surface-sunken);
 }
 
-@media (width >= 48rem) {
+@media (width >= 64rem) {
   .auth {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+
+.auth-aside {
+  display: none;
+}
+
+@media (width >= 64rem) {
+  .auth-aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-600);
+    padding: var(--ds-space-500);
+    border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
+    background-color: var(--ds-background-brand-subtlest);
+  }
+}
+
+.auth-aside-logo {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.auth-aside-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-300);
+  max-inline-size: 26rem;
+  margin-block: auto;
+}
+
+.auth-aside-mark {
+  inline-size: var(--ds-space-800, 4rem);
+  block-size: var(--ds-space-800, 4rem);
+}
+
+.auth-aside-title {
+  margin: 0;
+  font: var(--ds-font-heading-large);
+}
+
+.auth-aside-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-aside-points li {
+  display: flex;
+  gap: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-large);
+}
+
+.auth-aside-points li > :first-child {
+  flex: none;
+  color: var(--ds-icon-brand);
+}
+
+.auth-main {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--ds-space-300) var(--ds-space-200) var(--ds-space-500);
+}
+
+@media (width >= 48rem) {
+  .auth-main {
     align-items: center;
   }
 }
@@ -34,6 +102,12 @@
   display: inline-flex;
   align-self: flex-start;
   text-decoration: none;
+}
+
+@media (width >= 64rem) {
+  .auth-brand {
+    display: none;
+  }
 }
 
 .auth-intro {
