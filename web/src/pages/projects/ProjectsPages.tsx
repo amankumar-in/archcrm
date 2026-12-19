@@ -628,7 +628,22 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
               ))}
             </div>
           </fieldset>
-          <TextAreaField id="dpr-materials" label={t.materials} value={v.materials} onChange={(materials) => setV({ ...v, materials })} rows={2} />
+          {data.deliveries.some((dl) => dl.receivedOn === v.reportDate) && (
+            <SectionMessage appearance="information" title={t.deliveriesToday}>
+              <ul className="plain-list">
+                {data.deliveries
+                  .filter((dl) => dl.receivedOn === v.reportDate)
+                  .map((dl) => (
+                    <li key={dl.id}>
+                      {`PO-${String(dl.orderNumber).padStart(4, '0')} ${dl.vendorName}: `}
+                      {dl.lines.map((l) => `${l.description} ${l.quantity} ${l.unit}${l.rejected ? ` (${labels.purchase.rejectedShort(l.rejected)})` : ''}`).join(', ')}
+                    </li>
+                  ))}
+              </ul>
+              <p>{t.deliveriesTodayHint}</p>
+            </SectionMessage>
+          )}
+          <TextAreaField id="dpr-materials" label={t.materialsOther} value={v.materials} onChange={(materials) => setV({ ...v, materials })} rows={2} />
           <TextAreaField id="dpr-issues" label={t.issues} value={v.issues} onChange={(issues) => setV({ ...v, issues })} rows={2} />
           <TextAreaField id="dpr-next" label={t.nextPlan} value={v.nextPlan} onChange={(nextPlan) => setV({ ...v, nextPlan })} rows={2} />
           <div className="field">

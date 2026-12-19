@@ -262,7 +262,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const item = items.find((i) => i.id === l.itemId);
       if (!item) throw badRequest('That item is not on this order.');
       const due = Number(item.quantity) - Number(item.receivedQty);
-      if (l.quantity + l.rejected > due + 1e-9) throw badRequest(`"${item.description}": only ${due} ${item.unit} still due (accepted plus rejected).`);
+      if (l.quantity + l.rejected > due + 1e-9) throw badRequest(`"${item.description}": only ${due} ${item.unit} still due (accepted plus rejected). If the vendor sent extra, ask the office to add it to the order first.`);
     }
     const receipt = await db.transaction(async (tx) => {
       const [r] = await tx.insert(purchaseReceipt).values({ ...body, lines, orderId: o.id, createdBy: ctx.user.id }).returning();

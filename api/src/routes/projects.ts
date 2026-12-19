@@ -191,7 +191,8 @@ const reportBody = z.object({
     .array(z.object({ trade: z.string().trim().min(1).max(40), count: z.number().int().min(0).max(500) }))
     .max(30)
     .default([])
-    .transform((list) => list.filter((m) => m.count > 0)),
+    .transform((list) => list.filter((m) => m.count > 0))
+    .refine((list) => list.length > 0, 'Add how many people worked on site today. On days with no work, skip the report.'),
   materials: text(2000),
   issues: text(2000),
   nextPlan: text(2000),

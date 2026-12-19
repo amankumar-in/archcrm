@@ -53,8 +53,11 @@ describe('projects', () => {
     });
     expect(r.statusCode).toBe(201);
     expect(r.json().report.manpower).toEqual([{ trade: 'Mason', count: 2 }, { trade: 'Electrician', count: 1 }]);
-    const again = await call(app, supervisor, 'POST', `/api/projects/${projectId}/reports`, { reportDate: today, workDone: 'Updated: chasing done in kitchen and hall' });
+    const again = await call(app, supervisor, 'POST', `/api/projects/${projectId}/reports`, { reportDate: today, workDone: 'Updated: chasing done in kitchen and hall', manpower: [{ trade: 'electrician', count: 2 }] });
     expect(again.json().updated).toBe(true);
+    const noCrew = await call(app, supervisor, 'POST', `/api/projects/${projectId}/reports`, { reportDate: today, workDone: 'x' });
+    expect(noCrew.statusCode).toBe(400);
+    expect(noCrew.json().message).toMatch(/how many people worked/);
     expect((await call(app, supervisor, 'POST', `/api/projects/${projectId}/reports`, { reportDate: '2099-01-01', workDone: 'x' })).statusCode).toBe(400);
     const done = await call(app, supervisor, 'PATCH', `/api/projects/${projectId}/stages/${stages[0].id}`, { name: stages[0].name, status: 'done', plannedStart: stages[0].plannedStart, plannedEnd: stages[0].plannedEnd });
     expect(done.json().stage).toMatchObject({ status: 'done', actualEnd: today });
