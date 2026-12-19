@@ -57,7 +57,7 @@ describe('reports', () => {
     expect(wl.chart.items).toEqual([{ label: 'Price too high', value: 1 }]);
 
     const p = (await call(app, owner, 'GET', `/api/reports/collections?${range}`)).json();
-    expect(p.kpis).toHaveLength(4);
+    expect(p.kpis).toHaveLength(5);
     const m = (await call(app, owner, 'GET', `/api/reports/margin?${range}`)).json();
     expect(m.columns.map((c: { key: string }) => c.key)).toContain('contractBeforeGst');
   });

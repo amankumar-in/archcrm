@@ -4,7 +4,7 @@ import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, project, purchaseOrder, purchaseOrderItem, purchaseReceipt, user } from '../db/schema/index.js';
+import { contact, project, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, user } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -171,6 +171,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.view');
     const o = await loadOrder(ctx, request.params.id);
+    const photos = await db.select({ id: projectPhoto.id, receiptId: projectPhoto.receiptId }).from(projectPhoto).where(sql`${projectPhoto.receiptId} in (select id from purchase_receipt where order_id = ${o.id})`);
     const [items, receipts, [proj]] = await Promise.all([
       db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id)).orderBy(asc(purchaseOrderItem.position)),
       db
@@ -187,7 +188,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     return {
       order: seeCosts ? o : { ...o, ...Object.fromEntries(money.map((k) => [k, null])) },
       items: seeCosts ? items : items.map((i) => ({ ...i, rate: null, amount: null, discountPercent: null })),
-      receipts: receipts.map(({ r, byName }) => ({ ...r, byName })),
+      receipts: receipts.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.receiptId === r.id).map((ph) => ph.id) })),
       project: proj ?? null,
       firm: firmDetails(ctx.workspace),
       interState: Boolean(ctx.workspace.state && o.vendorState && ctx.workspace.state !== o.vendorState),
@@ -223,6 +224,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     assertCan(ctx, 'purchase.edit');
     const o = await loadOrder(ctx, request.params.id);
     const { status } = z.object({ status: z.enum(['sent', 'cancelled']) }).parse(request.body);
+    // Sending and cancelling a vendor order are purchase decisions, for people who can see its prices.
+    if (!ctx.permissions.has('costs.view')) throw forbidden('Only people who can see prices can send or cancel a vendor order.');
     if (status === 'sent') {
       if (o.status !== 'draft') throw badRequest('This order has already been sent.');
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
@@ -248,18 +251,18 @@ export async function purchaseRoutes(app: FastifyInstance) {
         receivedOn: z.iso.date(),
         challanNumber: text(60),
         notes: text(1000),
-        lines: z.array(z.object({ itemId: z.uuid(), quantity: z.number().min(0) })).min(1),
+        lines: z.array(z.object({ itemId: z.uuid(), quantity: z.number().min(0), rejected: z.number().min(0).default(0) })).min(1),
       })
       .parse(request.body);
     if (body.receivedOn > istToday()) throw badRequest('A delivery cannot be in the future.');
     const items = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
-    const lines = body.lines.filter((l) => l.quantity > 0);
+    const lines = body.lines.filter((l) => l.quantity > 0 || l.rejected > 0);
     if (!lines.length) throw badRequest('Enter the quantity received for at least one item.');
     for (const l of lines) {
       const item = items.find((i) => i.id === l.itemId);
       if (!item) throw badRequest('That item is not on this order.');
       const due = Number(item.quantity) - Number(item.receivedQty);
-      if (l.quantity > due + 1e-9) throw badRequest(`"${item.description}": only ${due} ${item.unit} still due.`);
+      if (l.quantity + l.rejected > due + 1e-9) throw badRequest(`"${item.description}": only ${due} ${item.unit} still due (accepted plus rejected).`);
     }
     const receipt = await db.transaction(async (tx) => {
       const [r] = await tx.insert(purchaseReceipt).values({ ...body, lines, orderId: o.id, createdBy: ctx.user.id }).returning();

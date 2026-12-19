@@ -52,7 +52,7 @@ export interface PoDetail {
     total: number | null;
   };
   items: Array<PoItem & { id: string; receivedQty: number }>;
-  receipts: Array<{ id: string; receivedOn: string; challanNumber: string | null; lines: Array<{ itemId: string; quantity: number }>; notes: string | null; byName: string | null }>;
+  receipts: Array<{ id: string; receivedOn: string; challanNumber: string | null; lines: Array<{ itemId: string; quantity: number; rejected?: number }>; notes: string | null; byName: string | null; photos: string[] }>;
   project: { id: string; name: string; number: number } | null;
   firm: import('./quotations').QuoteDetail['firm'];
   interState: boolean;

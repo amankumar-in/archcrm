@@ -81,7 +81,8 @@ export const purchaseReceipt = pgTable(
       .references(() => purchaseOrder.id, { onDelete: 'cascade' }),
     receivedOn: date('received_on').notNull(),
     challanNumber: text('challan_number'),
-    lines: jsonb('lines').$type<Array<{ itemId: string; quantity: number }>>().notNull(),
+    /** quantity = accepted on site; rejected = sent back (damaged or wrong), still owed by the vendor. */
+    lines: jsonb('lines').$type<Array<{ itemId: string; quantity: number; rejected?: number }>>().notNull(),
     notes: text('notes'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),

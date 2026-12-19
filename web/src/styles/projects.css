@@ -208,9 +208,10 @@
 }
 
 .receive-qty {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--ds-space-050);
+  display: grid;
+  grid-template-columns: repeat(2, 6.5rem);
+  align-items: end;
+  gap: var(--ds-space-100);
 }
 
 .milestone {

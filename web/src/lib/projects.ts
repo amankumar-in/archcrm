@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { API_URL } from '../config';
-import { activeWorkspace, api } from './api';
+import { activeWorkspace, api, ApiError } from './api';
+import { labels } from '../labels';
 
 export interface ProjectRow {
   id: string;
@@ -75,6 +76,7 @@ export interface ProjectDetail {
   milestoneTotal: number;
   received: number | null;
   canSeeMoney: boolean;
+  deliveries: Array<{ id: string; receivedOn: string; challanNumber: string | null; orderId: string; orderNumber: number; vendorName: string; lines: Array<{ description: string; unit: string; quantity: number; rejected: number }> }>;
   payments: Array<{ id: string; milestoneId: string | null; amount: number; receivedOn: string; mode: string; reference: string | null; note: string | null; byName: string | null }>;
   progress: number;
   lateStages: number;
@@ -104,3 +106,30 @@ export function useProjectOptions() {
 
 /** Is a stage late: not done and past its planned end. */
 export const isLate = (s: Stage, today: string) => s.status !== 'done' && Boolean(s.plannedEnd && s.plannedEnd < today);
+
+/** Upload one photo to a project (daily report or delivery), with the fields that link it. */
+export function uploadPhoto(projectId: string, fields: Record<string, string>, file: File) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_URL}/api/projects/${projectId}/photos`);
+    xhr.withCredentials = true;
+    const ws = activeWorkspace.get();
+    if (ws) xhr.setRequestHeader('x-workspace-id', ws);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let message: string = labels.common.errorGeneric;
+      try {
+        message = (JSON.parse(xhr.responseText) as { message?: string }).message ?? message;
+      } catch {
+        /* keep generic */
+      }
+      reject(new ApiError(xhr.status, 'upload_failed', message));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'network', labels.visits.uploadOffline));
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    form.append('file', file);
+    xhr.send(form);
+  });
+}
+

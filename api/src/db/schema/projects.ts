@@ -106,6 +106,8 @@ export const projectPhoto = pgTable(
       .notNull()
       .references(() => project.id, { onDelete: 'cascade' }),
     reportId: uuid('report_id').references(() => projectReport.id, { onDelete: 'cascade' }),
+    /** Challan or material photo taken when a delivery was received (purchase_receipt). */
+    receiptId: uuid('receipt_id'),
     fileName: text('file_name').notNull(),
     mimeType: text('mime_type').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),

@@ -327,7 +327,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                 <TextField id="q-client" label={t.client} required value={h.clientName} onChange={(v) => setH({ ...h, clientName: v })} error={errors.clientName} />
                 <TextField id="q-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(v) => setH({ ...h, clientPhone: v })} error={errors.clientPhone} />
                 <TextField id="q-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(v) => setH({ ...h, clientGstin: v })} error={errors.clientGstin} />
-                <SelectField id="q-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} hint={posMismatch ? t.posMismatch(posMismatch) : t.placeHint} />
+                <SelectField id="q-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} hint={posMismatch ? t.posMismatch(posMismatch) : h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? t.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : t.placeHint} />
                 <TextField id="q-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(v) => setH({ ...h, quoteDate: v })} error={errors.quoteDate} />
                 <TextField id="q-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(v) => setH({ ...h, validUntil: v })} error={errors.validUntil} />
               </div>

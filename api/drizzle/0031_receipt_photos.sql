@@ -1,0 +1,1 @@
+ALTER TABLE "project_photo" ADD COLUMN "receipt_id" uuid;

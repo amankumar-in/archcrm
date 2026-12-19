@@ -413,12 +413,33 @@ export async function projectRoutes(app: FastifyInstance) {
     ]);
     const nameOf = (id: string | null) => people.find((u) => u.id === id)?.name ?? null;
     const today = istToday();
+    // Deliveries received on site, so each day's report shows what material came in (no prices).
+    const deliveryRows = (
+      await db.execute(sql`
+        select r.id, r.received_on::text as "receivedOn", r.challan_number as "challanNumber", r.lines, o.id as "orderId", o.number as "orderNumber", o.vendor_name as "vendorName",
+          (select coalesce(json_agg(json_build_object('id', i.id, 'description', i.description, 'unit', i.unit)), '[]') from purchase_order_item i where i.order_id = o.id) as items
+        from purchase_receipt r join purchase_order o on o.id = r.order_id
+        where o.project_id = ${p.id} order by r.received_on desc, r.created_at desc`)
+    ).rows as Array<{ id: string; receivedOn: string; challanNumber: string | null; lines: Array<{ itemId: string; quantity: number; rejected?: number }>; orderId: string; orderNumber: number; vendorName: string; items: Array<{ id: string; description: string; unit: string }> }>;
+    const deliveries = deliveryRows.map((d) => ({
+      id: d.id,
+      receivedOn: d.receivedOn,
+      challanNumber: d.challanNumber,
+      orderId: d.orderId,
+      orderNumber: d.orderNumber,
+      vendorName: d.vendorName,
+      lines: d.lines.map((l) => {
+        const item = d.items.find((i) => i.id === l.itemId);
+        return { description: item?.description ?? '', unit: item?.unit ?? '', quantity: l.quantity, rejected: l.rejected ?? 0 };
+      }),
+    }));
     if (!money) {
       milestones.length = 0;
       payments.length = 0;
     }
     return {
       canSeeMoney: money,
+      deliveries,
       project: { ...p, contractValue: money ? p.contractValue : null, managerName: nameOf(p.managerId), supervisorName: nameOf(p.supervisorId) },
       stages,
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
@@ -660,6 +681,15 @@ export async function projectRoutes(app: FastifyInstance) {
     }
     const fields = file.fields as Record<string, { value?: string } | undefined>;
     const reportId = fields.reportId?.value || null;
+    const receiptId = fields.receiptId?.value || null;
+    if (receiptId) {
+      // A delivery photo: the receipt must be on a purchase order for this project.
+      const ok = z.uuid().safeParse(receiptId).success && (await db.execute(sql`select 1 from purchase_receipt r join purchase_order o on o.id = r.order_id where r.id = ${receiptId} and o.project_id = ${p.id}`)).rows.length;
+      if (!ok) {
+        file.file.resume();
+        throw badRequest('That delivery is not on this project.');
+      }
+    }
     if (reportId) {
       const [r] = await db.select({ id: projectReport.id }).from(projectReport).where(and(eq(projectReport.id, reportId), eq(projectReport.projectId, p.id)));
       if (!r) {
@@ -678,7 +708,7 @@ export async function projectRoutes(app: FastifyInstance) {
     }
     const [row] = await db
       .insert(projectPhoto)
-      .values({ workspaceId: ctx.workspace.id, projectId: p.id, reportId, fileName: file.filename.slice(0, 200) || `photo.${ext}`, mimeType: file.mimetype, sizeBytes: size, storageKey: key, caption: fields.caption?.value?.slice(0, 300) || null, createdBy: ctx.user.id })
+      .values({ workspaceId: ctx.workspace.id, projectId: p.id, reportId, receiptId, fileName: file.filename.slice(0, 200) || `photo.${ext}`, mimeType: file.mimetype, sizeBytes: size, storageKey: key, caption: fields.caption?.value?.slice(0, 300) || null, createdBy: ctx.user.id })
       .returning();
     return reply.code(201).send({ photo: row });
   });

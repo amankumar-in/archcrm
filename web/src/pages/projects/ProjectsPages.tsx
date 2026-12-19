@@ -9,12 +9,12 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
-import { API_URL } from '../../config';
-import { activeWorkspace, api, ApiError } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone, useMembers } from '../../lib/leads';
 import {
   isLate,
   photoUrl,
+  uploadPhoto,
   projectNumber,
   statusAppearance,
   useProjectOptions,
@@ -303,6 +303,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       <p className="prewrap-inline">{r.workDone}</p>
                       {r.manpower.length > 0 && <p className="muted">{workersText(r)}</p>}
                       {r.materials && <p><strong>{`${t.materials}: `}</strong>{r.materials}</p>}
+                      {data.deliveries
+                        .filter((dl) => dl.receivedOn === r.reportDate)
+                        .map((dl) => (
+                          <p key={dl.id}>
+                            <strong>{`${t.delivered} `}</strong>
+                            <Link to={`/app/purchase/${dl.orderId}`}>{`PO-${String(dl.orderNumber).padStart(4, '0')}`}</Link>
+                            {` ${dl.vendorName}${dl.challanNumber ? ` · ${labels.purchase.challan} ${dl.challanNumber}` : ''}: `}
+                            {dl.lines.map((l) => `${l.description} ${l.quantity} ${l.unit}${l.rejected ? ` (${labels.purchase.rejectedShort(l.rejected)})` : ''}`).join(', ')}
+                          </p>
+                        ))}
                       {r.issues && <p className="text-danger"><strong>{`${t.issues}: `}</strong>{r.issues}</p>}
                       {r.nextPlan && <p><strong>{`${t.nextPlan}: `}</strong>{r.nextPlan}</p>}
                       {r.photos.length > 0 && (
@@ -527,31 +537,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   );
 }
 
-function uploadPhoto(projectId: string, reportId: string, file: File) {
-  return new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${API_URL}/api/projects/${projectId}/photos`);
-    xhr.withCredentials = true;
-    const ws = activeWorkspace.get();
-    if (ws) xhr.setRequestHeader('x-workspace-id', ws);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve();
-      let message: string = labels.common.errorGeneric;
-      try {
-        message = (JSON.parse(xhr.responseText) as { message?: string }).message ?? message;
-      } catch {
-        /* keep generic */
-      }
-      reject(new ApiError(xhr.status, 'upload_failed', message));
-    };
-    xhr.onerror = () => reject(new ApiError(0, 'network', labels.visits.uploadOffline));
-    const form = new FormData();
-    form.append('reportId', reportId);
-    form.append('file', file);
-    xhr.send(form);
-  });
-}
-
 function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail; report: Report | null; otherDay?: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const trades = useProjectOptions().data?.trades ?? [];
@@ -582,7 +567,7 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
       });
       for (const [i, f] of files.entries()) {
         setProgress(t.uploading(i + 1, files.length));
-        await uploadPhoto(data.project.id, res.report.id, f);
+        await uploadPhoto(data.project.id, { reportId: res.report.id }, f);
       }
       await queryClient.invalidateQueries({ queryKey: ['project'] });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });

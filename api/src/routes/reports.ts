@@ -371,6 +371,12 @@ async function collections(q: Q, p: Q): Promise<Report> {
     cur.b[buckets.findIndex(([, lo, hi]) => r.days >= lo && r.days <= hi)]! += r.balance;
     byProject.set(r.project_id, cur);
   }
+  // Clients who paid more than the contract: the firm owes them a credit or refund.
+  const credits = await rows<{ id: string; number: number; name: string; client_name: string; credit: number }>(sql`
+    select pr.id, pr.number, pr.name, pr.client_name, (sum(pay.amount) - pr.contract_value)::bigint as credit
+    from project pr join project_payment pay on pay.project_id = pr.id
+    where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and pr.contract_value is not null ${ownerIs(sql`pr.manager_id`, q)}
+    group by pr.id having sum(pay.amount) > pr.contract_value`);
   const outstanding = open.reduce((s, r) => s + r.balance, 0);
   const over60 = open.filter((r) => r.days > 60).reduce((s, r) => s + r.balance, 0);
   return {
@@ -379,6 +385,7 @@ async function collections(q: Q, p: Q): Promise<Report> {
       { key: 'outstanding', value: outstanding, format: 'inr', lowerIsBetter: true },
       { key: 'over60', value: over60, format: 'inr', lowerIsBetter: true },
       { key: 'projectsOwing', value: byProject.size, format: 'number', lowerIsBetter: true },
+      { key: 'creditDue', value: credits.reduce((s, c) => s + n(c.credit), 0), format: 'inr', lowerIsBetter: true },
     ],
     chart: { type: 'bar', format: 'inr', items: buckets.map(([label, lo, hi]) => ({ label, value: open.filter((r) => r.days >= lo && r.days <= hi).reduce((s, r) => s + r.balance, 0) })) },
     columns: [
@@ -390,10 +397,14 @@ async function collections(q: Q, p: Q): Promise<Report> {
       { key: 'd61', format: 'inr' },
       { key: 'd91', format: 'inr' },
       { key: 'oldest', format: 'days' },
+      { key: 'creditDue', format: 'inr' },
     ],
-    rows: [...byProject.values()]
-      .sort((a, b) => b.oldest - a.oldest)
-      .map((r) => ({ _link: `/app/projects/${r.id}`, project: r.project, client: r.client, balance: r.balance, d0: r.b[0]!, d31: r.b[1]!, d61: r.b[2]!, d91: r.b[3]!, oldest: r.oldest })),
+    rows: [
+      ...[...byProject.values()]
+        .sort((a, b) => b.oldest - a.oldest)
+        .map((r) => ({ _link: `/app/projects/${r.id}`, project: r.project, client: r.client, balance: r.balance, d0: r.b[0]!, d31: r.b[1]!, d61: r.b[2]!, d91: r.b[3]!, oldest: r.oldest, creditDue: null })),
+      ...credits.map((c) => ({ _link: `/app/projects/${c.id}`, project: `P-${String(c.number).padStart(4, '0')} ${c.name}`, client: c.client_name, balance: 0, d0: null, d31: null, d61: null, d91: null, oldest: null, creditDue: n(c.credit) })),
+    ],
   };
 }
 

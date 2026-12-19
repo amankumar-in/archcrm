@@ -16,6 +16,7 @@ import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
 import { inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
+import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -258,10 +259,10 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       />
       <div className="quick-actions">
         {data.seeCosts && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
-        {o.status !== 'draft' && o.status !== 'cancelled' && <Button onClick={shareVendor}>{t.shareVendor}</Button>}
+        {data.seeCosts && o.status !== 'draft' && o.status !== 'cancelled' && <Button onClick={shareVendor}>{t.shareVendor}</Button>}
         {editable && <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.send}</Button>}
         {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receive}</Button>}
-        {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && <Button appearance="subtle" onClick={() => setConfirm('cancelled')}>{t.cancel}</Button>}
+        {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && <Button appearance="subtle" onClick={() => setConfirm('cancelled')}>{t.cancel}</Button>}
       </div>
       {!data.seeCosts && (
         <SectionMessage appearance="information">
@@ -433,10 +434,19 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                   <span className="followup-when">
                     {r.lines.map((l) => {
                       const item = data.items.find((i) => i.id === l.itemId);
-                      return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}`;
+                      return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}${l.rejected ? ` (${t.rejectedShort(l.rejected)})` : ''}`;
                     }).join(' · ')}
                   </span>
                   {(r.notes || r.byName) && <span className="followup-when">{[r.notes, r.byName].filter(Boolean).join(' · ')}</span>}
+                  {data.order.projectId && r.photos.length > 0 && (
+                    <span className="report-photos">
+                      {r.photos.map((ph) => (
+                        <a key={ph} href={photoUrl(data.order.projectId!, ph)} target="_blank" rel="noopener noreferrer">
+                          <img src={photoUrl(data.order.projectId!, ph)} alt={t.challanPhoto} loading="lazy" />
+                        </a>
+                      ))}
+                    </span>
+                  )}
                 </div>
               </li>
             ))}
@@ -468,17 +478,31 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
   const queryClient = useQueryClient();
   const [v, setV] = useState({ receivedOn: today(), challanNumber: '', notes: '' });
   const [qty, setQty] = useState<Record<string, string>>({});
+  const [rejected, setRejected] = useState<Record<string, string>>({});
+  const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
+  const open = data.items.filter((i) => Number(i.quantity) - Number(i.receivedQty) > 0);
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      await api(`/api/purchase-orders/${data.order.id}/receipts`, {
+      const res = await api<{ receipt: { id: string } }>(`/api/purchase-orders/${data.order.id}/receipts`, {
         method: 'POST',
-        json: { ...v, challanNumber: v.challanNumber || null, notes: v.notes || null, lines: Object.entries(qty).map(([itemId, q]) => ({ itemId, quantity: num(q) })) },
+        json: {
+          ...v,
+          challanNumber: v.challanNumber || null,
+          notes: v.notes || null,
+          lines: open.map((i) => ({ itemId: i.id, quantity: num(qty[i.id] ?? ''), rejected: num(rejected[i.id] ?? '') })),
+        },
       });
+      if (data.order.projectId) {
+        for (const f of files) {
+          await uploadPhoto(data.order.projectId, { receiptId: res.receipt.id, caption: v.challanNumber ? `${t.challan} ${v.challanNumber}` : t.challanPhoto }, f);
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: ['purchase'] });
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
       onClose();
     } catch (e) {
       setError(e as Error);
@@ -498,29 +522,53 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
             <TextField id="rc-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
             <TextField id="rc-challan" label={t.challan} value={v.challanNumber} onChange={(challanNumber) => setV({ ...v, challanNumber })} />
           </div>
+          <div>
+            <Button
+              spacing="compact"
+              onClick={() => {
+                setQty(Object.fromEntries(open.map((i) => [i.id, String(Number(i.quantity) - Number(i.receivedQty))])));
+                setRejected({});
+              }}
+            >
+              {t.receiveAll}
+            </Button>
+          </div>
           <ul className="receive-lines">
-            {data.items.map((i) => {
+            {open.map((i) => {
               const due = Number(i.quantity) - Number(i.receivedQty);
               const unit = units.find((u) => u.key === i.unit)?.label ?? i.unit;
               return (
                 <li key={i.id} className="receive-line">
                   <span className="receive-desc">
                     <span>{i.description}</span>
-                    <span className="muted">{`${t.due}: ${due} ${unit}`}</span>
+                    <span className="muted">{t.stillDue(due, unit)}</span>
                   </span>
                   <div className="receive-qty">
-                    <TextField id={`rq-${i.id}`} label={t.receiveQty} inputMode="decimal" value={qty[i.id] ?? ''} onChange={(q) => setQty((x) => ({ ...x, [i.id]: q }))} />
-                    {due > 0 && (
-                      <Button spacing="compact" appearance="subtle" onClick={() => setQty((x) => ({ ...x, [i.id]: String(due) }))}>
-                        {`${due}`}
-                      </Button>
-                    )}
+                    <TextField id={`rq-${i.id}`} label={t.acceptedQty} inputMode="decimal" value={qty[i.id] ?? ''} onChange={(q) => setQty((x) => ({ ...x, [i.id]: q }))} />
+                    <TextField id={`rr-${i.id}`} label={t.rejectedQty} inputMode="decimal" value={rejected[i.id] ?? ''} onChange={(q) => setRejected((x) => ({ ...x, [i.id]: q }))} />
                   </div>
                 </li>
               );
             })}
           </ul>
-          <TextAreaField id="rc-notes" label={labels.projects.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={2} />
+          {data.order.projectId ? (
+            <div className="field">
+              <span className="field-label">{t.challanPhotos}</span>
+              <input
+                id="rc-photos"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                multiple
+                aria-label={t.challanPhotos}
+                onChange={(e) => setFiles(Array.from(e.currentTarget.files ?? []).slice(0, 6))}
+              />
+              <span className="muted">{files.length ? t.photosChosen(files.length) : t.challanPhotosHint}</span>
+            </div>
+          ) : (
+            <p className="muted">{t.photosNeedProject}</p>
+          )}
+          <TextAreaField id="rc-notes" label={t.receiveNotes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={2} />
         </div>
       </ModalBody>
       <ModalFooter>

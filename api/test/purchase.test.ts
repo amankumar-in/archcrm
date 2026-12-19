@@ -61,8 +61,17 @@ describe('purchase orders', () => {
     expect(detail.order.total).toBeNull();
     const [ply, lam] = detail.items;
     const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-    const first = await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, challanNumber: 'DC-881', lines: [{ itemId: ply.id, quantity: 25 }] });
+    // Site staff record deliveries but cannot cancel the vendor order.
+    expect((await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/status`, { status: 'cancelled' })).statusCode).toBe(403);
+    // 23 accepted and 2 damaged sheets sent back: the 2 stay due from the vendor.
+    const first = await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, challanNumber: 'DC-881', lines: [{ itemId: ply.id, quantity: 23, rejected: 2 }] });
     expect(first.statusCode).toBe(201);
+    const afterFirst = (await call(app, owner, 'GET', `/api/purchase-orders/${poId}`)).json();
+    expect(afterFirst.items[0].receivedQty).toBe(23);
+    expect(afterFirst.receipts[0].lines[0]).toMatchObject({ quantity: 23, rejected: 2 });
+    const proj = (await call(app, supervisor, 'GET', `/api/projects/${projectId}`)).json();
+    expect(proj.deliveries[0]).toMatchObject({ challanNumber: 'DC-881', lines: [{ quantity: 23, rejected: 2 }] });
+    await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, lines: [{ itemId: ply.id, quantity: 2 }] });
     expect((await call(app, supervisor, 'GET', `/api/purchase-orders/${poId}`)).json().order.status).toBe('partly_received');
     const tooMany = await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, lines: [{ itemId: ply.id, quantity: 16 }] });
     expect(tooMany.statusCode).toBe(400);
@@ -70,7 +79,7 @@ describe('purchase orders', () => {
     await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, lines: [{ itemId: ply.id, quantity: 15 }, { itemId: lam.id, quantity: 30 }] });
     const done = (await call(app, owner, 'GET', `/api/purchase-orders/${poId}`)).json();
     expect(done.order.status).toBe('received');
-    expect(done.receipts).toHaveLength(2);
+    expect(done.receipts).toHaveLength(3);
     const list = (await call(app, owner, 'GET', `/api/purchase-orders?projectId=${projectId}`)).json();
     expect(list.committed).toBe(40 * 3200 + 30 * 1450);
     expect((await call(app, owner, 'POST', `/api/purchase-orders/${poId}/status`, { status: 'cancelled' })).statusCode).toBe(400);
