@@ -1,3 +1,4 @@
+import { usePageMeta } from './meta';
 import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { features, roadmap, site } from './content';
@@ -5,6 +6,7 @@ import { TourVideo } from './media';
 import { ApprovalSection, CtaBand, FeatureRow, PageHeader } from './sections';
 
 export function FeaturesPage() {
+  usePageMeta('Product', 'Everything in ArchCRM: leads, follow-ups, pipeline, quotations with GST, client approvals on WhatsApp, site visits, calendar, tasks, documents and team roles.', '/features');
   return (
     <>
       <PageHeader title="Everything your studio needs to win and run projects" lead="Leads, follow-ups, quotations, client approvals, site visits, calendar, tasks and documents, set up for interiors and architecture from day one.">

@@ -1,3 +1,4 @@
+import { usePageMeta } from './meta';
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -5,6 +6,7 @@ import { inr, plans, planValue, pricingFaq, site } from './content';
 import { CtaBand, Faq, PageHeader } from './sections';
 
 export function PricingPage() {
+  usePageMeta('Pricing', 'Simple per-user pricing in rupees, from ₹799 per user per month billed yearly, plus GST. 14-day free trial, no card needed.', '/pricing');
   const [yearly, setYearly] = useState(true);
   return (
     <>

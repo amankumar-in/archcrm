@@ -1,3 +1,4 @@
+import { usePageMeta } from './meta';
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { Fragment } from 'react';
@@ -8,6 +9,7 @@ import { ApprovalSection, CtaBand, Faq, FeatureRow } from './sections';
 
 
 export function HomePage() {
+  usePageMeta('ArchCRM: CRM for interior designers and architects', 'Leads, follow-ups, room-wise quotations with GST, client approvals on WhatsApp, site visits and calendar, made for design studios in India.', '/');
   const homeFeatures = features.filter((f) => f.onHome);
   const more = features.filter((f) => !f.onHome);
   return (

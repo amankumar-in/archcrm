@@ -1,3 +1,4 @@
+import { usePageMeta } from './meta';
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { DemoForm } from './forms';
 import { Photo } from './media';
@@ -5,6 +6,7 @@ import { Photo } from './media';
 const expect = ['A 30-minute video call at a time that suits you', 'ArchCRM shown with projects like yours', 'Help moving your leads from Excel or another CRM'];
 
 export function DemoPage() {
+  usePageMeta('Book a demo', 'See ArchCRM with projects like yours on a 30-minute call. Leave your details and we will call you to fix a time.', '/demo');
   return (
     <section className="site-section">
       <div className="site-container site-split">

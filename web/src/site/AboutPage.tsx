@@ -1,3 +1,4 @@
+import { usePageMeta } from './meta';
 import { Link } from 'react-router';
 import { Photo } from './media';
 import { CtaBand, PageHeader } from './sections';
@@ -16,6 +17,7 @@ const audiences = [
 ];
 
 export function AboutPage() {
+  usePageMeta('About', 'ArchCRM builds software for the interior designers and architects who design India’s homes.', '/about');
   return (
     <>
       <PageHeader title="We build software for the people who design India’s homes" lead="Interior designers and architects win work on trust and follow-up. Most still run sales on WhatsApp, Excel and memory. ArchCRM gives them one place for every enquiry, site visit and task." />

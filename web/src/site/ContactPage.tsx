@@ -1,8 +1,10 @@
+import { usePageMeta } from './meta';
 import { company, whatsappLink } from './content';
 import { DemoForm } from './forms';
 import { PageHeader } from './sections';
 
 export function ContactPage() {
+  usePageMeta('Contact', 'Questions about ArchCRM, pricing or moving your data? Leave your details and we will call you back within one working day.', '/contact');
   const wa = whatsappLink();
   const rows = [
     wa && { label: 'WhatsApp', value: company.whatsapp!, href: wa, external: true },
