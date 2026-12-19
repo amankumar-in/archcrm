@@ -584,8 +584,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-100);
+  container-type: inline-size;
 }
 
+/* The add-task form sits in narrow side panels and on full pages: lay it out by its own width. */
 .task-add-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -593,9 +595,27 @@
   align-items: end;
 }
 
-@media (width >= 64rem) {
+.task-add-submit {
+  justify-self: start;
+}
+
+@container (width >= 30rem) {
+  .task-add-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .task-add-title {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width >= 52rem) {
   .task-add-row {
     grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr) minmax(10rem, 1fr) auto;
+  }
+
+  .task-add-title {
+    grid-column: auto;
   }
 }
 

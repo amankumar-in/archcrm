@@ -12,7 +12,7 @@ export function PageHeader({
   actions,
   crumbs,
 }: {
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   /** Breadcrumb trail above the title, as in the approved design ("Sales / Leads"). */

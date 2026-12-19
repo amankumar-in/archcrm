@@ -27,6 +27,17 @@ export interface DealCard {
   ownerName: string | null;
   phone: string | null;
   leadId: string | null;
+  closedAt?: string | null;
+  lostReason?: string | null;
+  createdAt?: string;
+  clientName?: string | null;
+  city?: string | null;
+  locality?: string | null;
+  source?: string | null;
+  service?: string | null;
+  configuration?: string | null;
+  nextTaskAt?: string | null;
+  nextVisitAt?: string | null;
 }
 
 export interface Deal extends DealCard {

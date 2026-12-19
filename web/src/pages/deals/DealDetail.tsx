@@ -54,7 +54,7 @@ export function DealForm() {
   const pipelines = usePipelines().data?.pipelines ?? [];
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const pipeline = pipelines.find((p) => p.id === params.get('pipeline')) ?? pipelines[0];
-  const [v, setV] = useState({ name: '', value: '', expectedCloseDate: '', stageId: '', ownerId: user?.id ?? '', notes: '' });
+  const [v, setV] = useState({ name: '', value: '', expectedCloseDate: '', stageId: params.get('stage') ?? '', ownerId: user?.id ?? '', notes: '' });
   const [clientMode, setClientMode] = useState<'lead' | 'new'>('lead');
   const [clientLead, setClientLead] = useState<{ label: string; value: string } | null>(null);
   const [client, setClient] = useState({ name: '', phone: '', source: '' });

@@ -1,5 +1,5 @@
 import { now, sqlNow } from '../lib/clock.js';
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -144,6 +144,38 @@ async function createLeadForDeal(ctx: WorkspaceContext, input: { name: string; p
   });
 }
 
+const dealQuery = z.object({
+  pipelineId: z.uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+  owner: z.string().optional(), // me, unassigned or a user id
+  source: z.string().max(40).optional(),
+  close: z.enum(['overdue', 'this_month', 'next_month', 'this_quarter', 'none']).optional(),
+  /** Closed deals: the last 30 days (default), all, or none. */
+  closed: z.enum(['recent', 'all', 'none']).default('recent'),
+});
+
+function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof dealQuery>) {
+  const filters: (SQL | undefined)[] = [eq(deal.workspaceId, ctx.workspace.id), eq(deal.pipelineId, pipelineId), recordScope(ctx, deal)];
+  if (q.q) {
+    const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
+    const digits = q.q.replace(/\D/g, '');
+    filters.push(or(ilike(deal.name, term), ilike(lead.name, term), ilike(lead.locality, term), digits.length >= 3 ? ilike(lead.phone, `%${digits}%`) : undefined));
+  }
+  if (q.owner === 'me') filters.push(eq(deal.ownerId, ctx.user.id));
+  else if (q.owner === 'unassigned') filters.push(isNull(deal.ownerId));
+  else if (q.owner) filters.push(eq(deal.ownerId, q.owner));
+  if (q.source) filters.push(eq(lead.source, q.source));
+  const today = sql`(${sqlNow()} at time zone 'Asia/Kolkata')::date`;
+  if (q.close === 'overdue') filters.push(sql`${deal.expectedCloseDate} < ${today} and ${deal.closedAt} is null`);
+  if (q.close === 'this_month') filters.push(sql`date_trunc('month', ${deal.expectedCloseDate}) = date_trunc('month', ${today})`);
+  if (q.close === 'next_month') filters.push(sql`date_trunc('month', ${deal.expectedCloseDate}) = date_trunc('month', ${today}) + interval '1 month'`);
+  if (q.close === 'this_quarter') filters.push(sql`date_trunc('quarter', ${deal.expectedCloseDate}) = date_trunc('quarter', ${today})`);
+  if (q.close === 'none') filters.push(isNull(deal.expectedCloseDate));
+  if (q.closed === 'recent') filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} > ${sqlNow()} - interval '30 days')`);
+  if (q.closed === 'none') filters.push(isNull(deal.closedAt));
+  return and(...filters);
+}
+
 export async function dealRoutes(app: FastifyInstance) {
   app.get('/api/pipelines', async (request) => {
     const ctx = await requireMember(request);
@@ -151,23 +183,14 @@ export async function dealRoutes(app: FastifyInstance) {
     return { pipelines: await loadPipelines(ctx.workspace.id), lostReasons };
   });
 
-  /** All deals of one pipeline for the board, with totals per stage. */
+  /** All deals of one pipeline for the board and list, with what the cards show. */
   app.get('/api/deals', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.view');
-    const q = z
-      .object({ pipelineId: z.uuid().optional(), q: z.string().trim().max(100).optional(), owner: z.string().optional() })
-      .parse(request.query);
+    const q = dealQuery.parse(request.query);
     const pipelines = await loadPipelines(ctx.workspace.id);
     const current = pipelines.find((p) => p.id === q.pipelineId) ?? pipelines[0];
-    if (!current) return { pipeline: null, deals: [] };
-
-    const filters: (SQL | undefined)[] = [eq(deal.workspaceId, ctx.workspace.id), eq(deal.pipelineId, current.id), recordScope(ctx, deal)];
-    if (q.q) filters.push(or(ilike(deal.name, `%${q.q}%`), ilike(lead.phone, `%${q.q.replace(/\D/g, '') || q.q}%`)));
-    if (q.owner === 'me') filters.push(eq(deal.ownerId, ctx.user.id));
-    // Closed deals only show for 30 days on the board.
-    filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} > ${sqlNow()} - interval '30 days')`);
-
+    if (!current) return { pipeline: null, pipelines: [], deals: [] };
     const deals = await db
       .select({
         id: deal.id,
@@ -177,17 +200,133 @@ export async function dealRoutes(app: FastifyInstance) {
         value: deal.value,
         expectedCloseDate: deal.expectedCloseDate,
         stageChangedAt: deal.stageChangedAt,
+        closedAt: deal.closedAt,
+        lostReason: deal.lostReason,
+        createdAt: deal.createdAt,
         ownerId: deal.ownerId,
         ownerName: user.name,
         phone: lead.phone,
         leadId: deal.leadId,
+        clientName: lead.name,
+        city: lead.city,
+        locality: lead.locality,
+        source: lead.source,
+        service: lead.service,
+        configuration: lead.configuration,
+        // The next thing planned: the earliest open task or upcoming site visit.
+        nextTaskAt: sql<string | null>`(select min(t.due_at) from task t where t.status = 'open' and (t.deal_id = ${deal.id} or (${deal.leadId} is not null and t.lead_id = ${deal.leadId})))`,
+        nextVisitAt: sql<string | null>`(select min(v.scheduled_at) from site_visit v where v.status = 'scheduled' and v.scheduled_at > ${sqlNow()} and (v.deal_id = ${deal.id} or (${deal.leadId} is not null and v.lead_id = ${deal.leadId})))`,
       })
       .from(deal)
       .leftJoin(user, eq(user.id, deal.ownerId))
       .leftJoin(lead, eq(lead.id, deal.leadId))
-      .where(and(...filters))
+      .where(dealWhere(ctx, current.id, q))
       .orderBy(desc(deal.stageChangedAt));
     return { pipeline: current, pipelines: pipelines.map((p) => ({ id: p.id, name: p.name })), deals };
+  });
+
+  /** Sales forecast: open deals by expected booking month (value and weighted), and bookings by month. */
+  app.get('/api/deals/forecast', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'deals.view');
+    const q = dealQuery.parse(request.query);
+    const pipelines = await loadPipelines(ctx.workspace.id);
+    const current = pipelines.find((p) => p.id === q.pipelineId) ?? pipelines[0];
+    if (!current) return { open: [], booked: [] };
+    const open = await db
+      .select({
+        id: deal.id,
+        number: deal.number,
+        name: deal.name,
+        value: deal.value,
+        expectedCloseDate: deal.expectedCloseDate,
+        probability: pipelineStage.probability,
+        stageName: pipelineStage.name,
+        ownerId: deal.ownerId,
+        ownerName: user.name,
+      })
+      .from(deal)
+      .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+      .leftJoin(user, eq(user.id, deal.ownerId))
+      .leftJoin(lead, eq(lead.id, deal.leadId))
+      .where(and(dealWhere(ctx, current.id, { ...q, closed: 'none' }), eq(pipelineStage.kind, 'open')));
+    // Bookings in the last 6 months, grouped by India month.
+    const booked = await db
+      .select({
+        month: sql<string>`to_char(${deal.closedAt} at time zone 'Asia/Kolkata', 'YYYY-MM')`,
+        count: sql<number>`count(*)::int`,
+        value: sql<number>`coalesce(sum(${deal.value}), 0)::bigint`,
+      })
+      .from(deal)
+      .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+      .leftJoin(lead, eq(lead.id, deal.leadId))
+      .where(
+        and(
+          dealWhere(ctx, current.id, { ...q, closed: 'all' }),
+          eq(pipelineStage.kind, 'won'),
+          sql`${deal.closedAt} > date_trunc('month', ${sqlNow()} at time zone 'Asia/Kolkata') - interval '5 months'`,
+        ),
+      )
+      .groupBy(sql`1`);
+    return { open, booked: booked.map((b) => ({ ...b, value: Number(b.value) })) };
+  });
+
+  /** Add a pipeline (it starts with the default stages). */
+  app.post('/api/pipelines', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const { name } = z.object({ name: z.string().trim().min(1, 'Name the pipeline.').max(80) }).parse(request.body);
+    await ensurePipelines(ctx.workspace.id);
+    const [max] = await db.select({ v: sql<number>`coalesce(max(${pipeline.position}), -1)::int` }).from(pipeline).where(eq(pipeline.workspaceId, ctx.workspace.id));
+    const [p] = await db.insert(pipeline).values({ workspaceId: ctx.workspace.id, name, position: (max?.v ?? -1) + 1 }).returning();
+    await db.insert(pipelineStage).values(defaultStages.map((st, position) => ({ ...st, pipelineId: p!.id, position })));
+    return reply.code(201).send({ pipeline: p });
+  });
+
+  /** Rename a pipeline and edit its stages: names, order, win chance; add and remove (only empty stages). */
+  app.put<{ Params: { id: string } }>('/api/pipelines/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const body = z
+      .object({
+        name: z.string().trim().min(1, 'Name the pipeline.').max(80),
+        stages: z
+          .array(
+            z.object({
+              id: z.uuid().optional(),
+              name: z.string().trim().min(1, 'Every stage needs a name.').max(60),
+              probability: z.number().int().min(0).max(100),
+              kind: z.enum(['open', 'won', 'lost']),
+            }),
+          )
+          .min(3)
+          .max(20),
+      })
+      .parse(request.body);
+    const pipelines = await loadPipelines(ctx.workspace.id);
+    const current = pipelines.find((p) => p.id === request.params.id);
+    if (!current) throw notFound('Pipeline');
+    const kinds = body.stages.map((s) => s.kind);
+    if (kinds.filter((k) => k === 'won').length !== 1 || kinds.filter((k) => k === 'lost').length !== 1)
+      throw badRequest('A pipeline needs exactly one booked (won) stage and one lost stage.');
+    if (!kinds.includes('open')) throw badRequest('Add at least one open stage.');
+    const keep = new Set(body.stages.map((s) => s.id).filter(Boolean));
+    for (const st of body.stages) if (st.id && !current.stages.some((c) => c.id === st.id)) throw badRequest('That stage does not belong to this pipeline.');
+    const removed = current.stages.filter((s) => !keep.has(s.id));
+    for (const st of removed) {
+      const [used] = await db.select({ c: count() }).from(deal).where(eq(deal.stageId, st.id));
+      if ((used?.c ?? 0) > 0) throw badRequest(`Move the deals out of "${st.name}" before removing it.`);
+    }
+    await db.transaction(async (tx) => {
+      await tx.update(pipeline).set({ name: body.name }).where(eq(pipeline.id, current.id));
+      for (const st of removed) await tx.delete(pipelineStage).where(eq(pipelineStage.id, st.id));
+      for (const [position, st] of body.stages.entries()) {
+        const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position };
+        if (st.id) await tx.update(pipelineStage).set(values).where(eq(pipelineStage.id, st.id));
+        else await tx.insert(pipelineStage).values({ ...values, pipelineId: current.id });
+      }
+    });
+    return { pipelines: await loadPipelines(ctx.workspace.id) };
   });
 
   app.post('/api/deals', async (request, reply) => {
