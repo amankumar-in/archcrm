@@ -20,10 +20,11 @@ export function Photo({ name, className, sizes = '(width >= 64rem) 50vw, 100vw',
 }
 
 /** A desktop screenshot of the real app inside a simple browser frame. */
-export function BrowserShot({ name, className, eager }: { name: ScreenKey; className?: string; eager?: boolean }) {
+export function BrowserShot({ name, className, eager, narrow }: { name: ScreenKey; className?: string; eager?: boolean; narrow?: boolean }) {
   const s = screens[name];
+  const cls = ['site-browser', narrow && 'is-narrow', className].filter(Boolean).join(' ');
   return (
-    <figure className={className ? `site-browser ${className}` : 'site-browser'}>
+    <figure className={cls}>
       <div className="site-browser-bar" aria-hidden="true">
         <span />
         <span />
@@ -31,8 +32,8 @@ export function BrowserShot({ name, className, eager }: { name: ScreenKey; class
       </div>
       <img
         src={`${base}/screens/${s.file}-1440.webp`}
-        srcSet={`${base}/screens/${s.file}-1440.webp 1440w, ${base}/screens/${s.file}-2400.webp 2400w`}
-        sizes="(width >= 75rem) 70rem, 100vw"
+        srcSet={narrow ? `${base}/screens/${s.file}-1440.webp 512w, ${base}/screens/${s.file}-2400.webp 1024w` : `${base}/screens/${s.file}-1440.webp 1440w, ${base}/screens/${s.file}-2400.webp 2400w`}
+        sizes={narrow ? '30rem' : '(width >= 75rem) 70rem, 100vw'}
         alt={s.alt}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"

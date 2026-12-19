@@ -455,6 +455,11 @@
   background-color: var(--ds-border-bold);
 }
 
+.site-browser.is-narrow {
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
 .site-browser img {
   inline-size: 100%;
   block-size: auto;
@@ -616,9 +621,6 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .site-more-body {
-    display: block;
-  }
 }
 
 .site-more-card {
@@ -644,6 +646,12 @@
   color: var(--ds-text-subtle);
   font-size: var(--site-body-lg-size);
   line-height: 1.55;
+}
+
+@media (width >= 56rem) {
+  .site-more-body {
+    display: block;
+  }
 }
 
 .site-more-link {
@@ -1227,4 +1235,12 @@
   flex: none;
   margin-block-start: var(--ds-space-025);
   color: var(--ds-icon-brand);
+}
+
+/* The ADS reset spaces list items apart; grid lists on the site space themselves with gap. */
+.site-proof-grid li,
+.site-journey li,
+.site-checks li,
+.site-roadmap-list li {
+  margin-block-start: 0;
 }

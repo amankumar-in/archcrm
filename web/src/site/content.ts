@@ -11,7 +11,7 @@ export const site = {
   bookDemo: 'Book a demo',
   logIn: 'Log in',
   openApp: 'Open ArchCRM',
-  watchTour: 'Watch the 2-minute tour',
+  watchTour: 'Watch the 80-second tour',
   nav: { product: 'Product', pricing: 'Pricing', about: 'About', contact: 'Contact' },
   footerAbout: 'CRM for interior designers, architects and design-build firms in India.',
   demoThanksTitle: 'Thank you, we have your request',
@@ -82,6 +82,8 @@ export interface Feature {
   body: string;
   points: string[];
   screen: ScreenKey;
+  /** The screenshot is one panel, not a whole screen, so it is shown narrower. */
+  narrow?: boolean;
   phone?: ScreenKey;
 }
 
@@ -104,6 +106,7 @@ export const features: Feature[] = [
     body: 'Pick the call outcome, add a note and set the next follow-up. Anyone in the team can pick up where the last person left off.',
     points: ['Connected, no answer, call back and more', 'Next follow-up set from the call itself', 'Tasks on each lead, with a due time and an owner'],
     screen: 'leadDetail',
+    narrow: true,
     phone: 'leadDetail',
   },
   {

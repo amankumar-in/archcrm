@@ -83,7 +83,7 @@ export function HomePage() {
       <section className="site-section site-section-alt">
         <div className="site-container site-tour">
           <div className="site-tour-text">
-            <h2 className="site-h2">See ArchCRM in 2 minutes</h2>
+            <h2 className="site-h2">See ArchCRM in 80 seconds</h2>
             <p className="site-body-lg">A narrated tour of the real app: the home screen, leads, calls, the pipeline, site visits, tasks and the phone view.</p>
           </div>
           <TourVideo />

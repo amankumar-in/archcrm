@@ -1,40 +1,52 @@
+# Builds the website tour from one continuous recording: zooms each scene to what the narration
+# talks about, fits each scene to its narration (no dead air), and writes captions.
 import json, subprocess, glob
-V = "-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -r 25".split()
-A = "-c:a aac -b:a 160k -ar 44100 -ac 2".split()
-def run(args): subprocess.run(['ffmpeg', '-v', 'error', '-y'] + args, check=True)
+V = '-c:v libx264 -preset slow -crf 19 -pix_fmt yuv420p -r 30'.split()
+A = '-c:a aac -b:a 160k -ar 44100 -ac 2'.split()
+def ff(args): subprocess.run(['ffmpeg', '-v', 'error', '-y'] + args, check=True)
 def dur(f): return float(subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f],capture_output=True,text=True).stdout)
-lines = dict(json.load(open('lines2.json')))
-order = [('v_home','v_home',None),('v_leads','v_leads',None),('v_add','v_add','dec1.5'),('v_call','v_call','dec1.2'),('v_pipe','v_pipe',None),('v_visit','v_visit',None),('v_tasks','v_tasks',None),('v_phone','v_phone','phone')]
-run(['-loop','1','-t','2.5','-i','intro.png','-f','lavfi','-t','2.5','-i','anullsrc=r=44100:cl=stereo','-vf','fade=t=out:st=2.1:d=0.4']+V+A+['-shortest','t0.mp4'])
-segs=['t0.mp4']; cues=[]; t=2.5
-for i,(k,raw,mode) in enumerate(order,1):
-    src=glob.glob(f'raw/{raw}/*.webm')[0]
-    if mode and mode.startswith('dec'):
-        sp=mode[3:]; run(['-i',src,'-vf',f'mpdecimate=hi=64*12:lo=64*5:frac=0.33,setpts=N/25/TB/{sp}','-r','25','-an','tmp.mp4'])
-    elif mode=='phone':
-        run(['-i',src,'-i','../../web/public/site/photos/living-mumbai-1600.webp','-filter_complex','[1:v]scale=-2:900,crop=800:900[bg];[0:v]scale=-2:800,pad=iw+16:ih+16:8:8:color=0x172B4D[ph];color=c=0xF7F8F9:s=1600x900:r=25[base];[base][bg]overlay=0:0[b1];[b1][ph]overlay=(800+(800-w)/2):(900-h)/2:shortest=1','-r','25','-an','tmp.mp4'])
-    else:
-        run(['-i',src,'-vf','scale=1600:900','-r','25','-an','tmp.mp4'])
-    vd=dur('tmp.mp4'); ad=dur(k+'.mp3'); T=round(max(vd, ad+0.9),2)
-    run(['-i','tmp.mp4','-i',k+'.mp3','-filter_complex',f'[0:v]tpad=stop_mode=clone:stop_duration=40,trim=duration={T},setpts=PTS-STARTPTS,fade=t=in:st=0:d=0.3[v];[1:a]adelay=300|300,apad,atrim=duration={T}[a]','-map','[v]','-map','[a]']+V+A+[f't{i}.mp4'])
-    segs.append(f't{i}.mp4'); cues.append((t+0.3, t+0.3+ad, lines[k])); t+=T
-    print(k, round(vd,1), round(ad,1), T)
-run(['-loop','1','-t','3.5','-i','outro.png','-f','lavfi','-t','3.5','-i','anullsrc=r=44100:cl=stereo','-vf','fade=t=in:st=0:d=0.4']+V+A+['-shortest','t9.mp4'])
-segs.append('t9.mp4')
-open('list2.txt','w').write(''.join(f"file '{s}'\n" for s in segs))
-run(['-f','concat','-safe','0','-i','list2.txt','-c','copy','-movflags','+faststart','archcrm-tour-v2.mp4'])
-# Captions: split each line into chunks of about 9 words, spread over its time.
-def ts(x): h=int(x//3600); m=int(x%3600//60); s=x%60; return f'{h:02d}:{m:02d}:{s:06.3f}'
-out=['WEBVTT','']
-n=1
+raw = 'raw.mp4'; rawp = 'raw-phone.mp4'
+T0 = json.load(open('frames.json'))[0][1]; P0 = json.load(open('frames-phone.json'))[0][1]
+marks = {m['name']: m for m in json.load(open('marks.json'))}
+D = json.load(open('durations.json')); lines = dict(json.load(open('narration.json')))
+# Crop rectangles in CSS px of the 1600x900 viewport (recorded at 2x).
+crop = {'home': (300,50,1260,709), 'leads': (301,140,1260,709), 'add': (280,40,1280,720), 'call': (800,440,800,450),
+        'pipe': (240,40,1360,765), 'visit': (300,50,1280,720), 'tasks': (300,50,1150,647)}
+decimate = {'add', 'call'}
+LEAD = 0.25  # narration starts this long into each scene
+segs = []; cues = []; t = 0.0
+ff(['-loop','1','-t','2.2','-i','intro.png','-f','lavfi','-t','2.2','-i','anullsrc=r=44100:cl=stereo']+V+A+['-shortest','s0.mp4']); segs.append('s0.mp4'); t += 2.2
+order = ['home','leads','add','call','pipe','visit','tasks']
+for i, k in enumerate(order, 1):
+    m = marks[k]; x,y,w,h = [v*2 for v in crop[k]]
+    vf = f'crop={w}:{h}:{x}:{y},scale=1920:1080:flags=lanczos'
+    if k in decimate: vf = 'mpdecimate=hi=64*12:lo=64*5:frac=0.33,setpts=N/30/TB,' + vf
+    ff(['-ss', f"{m['t']-T0:.2f}", '-to', f"{m['end']-T0:.2f}", '-i', raw, '-vf', vf, '-r', '30', '-an', 'tmp.mp4'])
+    target = D[k] + LEAD + 0.35; vd = dur('tmp.mp4'); speed = vd / target
+    speed = min(max(speed, 0.85), 4.0)
+    ff(['-i','tmp.mp4','-i',k+'.mp3','-filter_complex',f'[0:v]setpts=PTS/{speed:.4f},tpad=stop_mode=clone:stop_duration=10,trim=duration={target:.2f},setpts=PTS-STARTPTS[v];[1:a]adelay={int(LEAD*1000)}|{int(LEAD*1000)},apad,atrim=duration={target:.2f}[a]','-map','[v]','-map','[a]']+V+A+[f's{i}.mp4'])
+    segs.append(f's{i}.mp4'); cues.append((t+LEAD, t+LEAD+D[k], lines[k])); t += target
+    print(k, 'video', round(vd,1), 'speed', round(speed,2), 'len', round(target,2))
+# Phone scene: phone UI large on the right, title on the left.
+pm = json.load(open('marks-phone.json')); target = D['phone'] + LEAD + 0.6
+ff(['-ss', f"{max(0, pm['start']-P0):.2f}", '-i', rawp, '-loop','1','-i','phonebg.png','-i','bezel.png','-filter_complex',
+    f"[0:v]scale=462:1000:flags=lanczos,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=10[ph];[1:v][ph]overlay=1240+25:40+30:shortest=1[b];[b][2:v]overlay=1240:40[v]",
+    '-map','[v]','-t',f'{target:.2f}','-r','30','-an','tmp.mp4'])
+ff(['-i','tmp.mp4','-i','phone.mp3','-filter_complex',f'[0:v]tpad=stop_mode=clone:stop_duration=10,trim=duration={target:.2f}[v];[1:a]adelay={int(LEAD*1000)}|{int(LEAD*1000)},apad,atrim=duration={target:.2f}[a]','-map','[v]','-map','[a]']+V+A+['s8.mp4'])
+segs.append('s8.mp4'); cues.append((t+LEAD, t+LEAD+D['phone'], lines['phone'])); t += target
+ff(['-loop','1','-t','2.4','-i','outro.png','-f','lavfi','-t','2.4','-i','anullsrc=r=44100:cl=stereo']+V+A+['-shortest','s9.mp4']); segs.append('s9.mp4')
+open('list.txt','w').write(''.join(f"file '{s}'\n" for s in segs))
+ff(['-f','concat','-safe','0','-i','list.txt','-c','copy','-movflags','+faststart','archcrm-tour.mp4'])
+def ts(x): return f'{int(x//3600):02d}:{int(x%3600//60):02d}:{x%60:06.3f}'
+out=['WEBVTT','']; n=1
 for a,b,text in cues:
     words=text.split(); chunks=[]; cur=[]
-    for w in words:
-        cur.append(w)
-        if len(cur)>=9 and (w.endswith(',') or w.endswith('.') or len(cur)>=12): chunks.append(' '.join(cur)); cur=[]
+    for wd in words:
+        cur.append(wd)
+        if len(cur)>=8 and (wd[-1] in ',.:' or len(cur)>=12): chunks.append(' '.join(cur)); cur=[]
     if cur: chunks.append(' '.join(cur))
-    total=sum(len(c) for c in chunks); x=a
+    total=sum(len(c) for c in chunks); xx=a
     for c in chunks:
-        d=(b-a)*len(c)/total; out+= [str(n), f'{ts(x)} --> {ts(x+d)}', c, '']; x+=d; n+=1
+        d=(b-a)*len(c)/total; out+=[str(n), f'{ts(xx)} --> {ts(xx+d)}', c, '']; xx+=d; n+=1
 open('archcrm-tour.en.vtt','w').write('\n'.join(out))
-print('total', dur('archcrm-tour-v2.mp4'))
+print('total', round(dur('archcrm-tour.mp4'),1))

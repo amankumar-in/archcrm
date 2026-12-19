@@ -17,9 +17,12 @@ attribution required). Each photo's source page and photographer are listed in
    The first script prints the ids used by the next steps.
 3. Screenshots (into `out/`): `SITE_DEMO_PASSWORD=... CH=<chrome-headless-shell> node screenshots.cjs <kavyaLeadId> <visitId>`. Shift today's follow-up times to later than now first, so "due today" and "overdue" agree.
    then convert to WebP at 1440 and 2400 px (desktop) and 390 and 780 px (phone) with `cwebp -q 86`.
-4. Tour video: `node record-tour.cjs <password> <kavyaLeadId>` records each scene with Playwright,
-   the narration in `narration.json` is generated with ElevenLabs (voice "Vidhita",
-   `eleven_multilingual_v2`), and `python3 build-tour.py` joins scenes, voiceover, title cards and
-   writes the captions file (`archcrm-tour.en.vtt`).
+4. Tour video: `SITE_DEMO_PASSWORD=... CH=... node record-tour.cjs <kavyaLeadId> <visitId>` records the whole
+   tour in one continuous session at true 2x resolution (a 3200x1800 window with the page zoomed to 200%,
+   captured with the DevTools screencast), logging when each scene starts. `hidenav.js` hides menu links
+   to unbuilt modules and `cursor.js` draws the pointer. The narration in `narration.json` is generated
+   with ElevenLabs (voice "Vidhita", `eleven_multilingual_v2`) into `<scene>.mp3` plus `durations.json`.
+   Turn the frames into `raw.mp4` and `raw-phone.mp4` with ffmpeg's concat demuxer, then
+   `python3 build-tour.py` zooms each scene, fits it to its narration and writes `archcrm-tour.en.vtt`.
 
 Needs Node 22+, Playwright (`playwright-core`), ffmpeg and cwebp.

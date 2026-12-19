@@ -24,7 +24,7 @@ export function FeatureRow({ feature: f, index }: { feature: Feature; index: num
           </ul>
         </div>
         <div className={f.phone ? 'site-feature-media has-phone' : 'site-feature-media'}>
-          <BrowserShot name={f.screen} className="site-feature-browser" />
+          <BrowserShot name={f.screen} className="site-feature-browser" narrow={f.narrow} />
           {f.phone && <PhoneShot name={f.phone} className="site-feature-phone" />}
         </div>
       </div>

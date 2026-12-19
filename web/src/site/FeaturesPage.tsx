@@ -20,7 +20,7 @@ export function FeaturesPage() {
         <div className="site-container site-tour">
           <div className="site-tour-text">
             <h2 className="site-h2">Watch the tour</h2>
-            <p className="site-body-lg">Two minutes, recorded from the real app, with captions.</p>
+            <p className="site-body-lg">80 seconds, recorded from the real app, with captions.</p>
             <Link to="/demo" className="site-text-link">Or book a live demo with your own projects</Link>
           </div>
           <TourVideo />
