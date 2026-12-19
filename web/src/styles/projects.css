@@ -212,3 +212,19 @@
   align-items: flex-end;
   gap: var(--ds-space-050);
 }
+
+.milestone {
+  flex-wrap: wrap;
+  padding-block: var(--ds-space-075);
+}
+
+.milestone .followup-main {
+  flex: 1 1 14rem;
+  padding: 0;
+}
+
+.payment-history summary {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}

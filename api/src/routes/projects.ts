@@ -9,7 +9,8 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, deal, dealActivity, lead, membership, project, projectPhoto, projectReport, projectStage, siteVisit, user } from '../db/schema/index.js';
+import { contact, deal, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
+import { serviceTypes } from '../modules/lead-options.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -20,17 +21,93 @@ export const projectStatuses = ['planning', 'in_progress', 'on_hold', 'completed
 /** Trades on an Indian interior site, for the DPR manpower count. */
 export const trades = ['Carpenter', 'Electrician', 'Plumber', 'Painter', 'Mason', 'Tile layer', 'False ceiling', 'Fabricator', 'Polish', 'Helper', 'Supervisor'] as const;
 
-/** A typical interior fit-out: stage, days from start, and the payment due when it is done (% of contract). */
-export const defaultStages: Array<{ name: string; days: number; paymentPercent: number | null }> = [
-  { name: 'Design sign-off', days: 10, paymentPercent: 40 },
-  { name: 'Site preparation and civil work', days: 10, paymentPercent: null },
-  { name: 'Electrical and plumbing', days: 7, paymentPercent: null },
-  { name: 'False ceiling', days: 7, paymentPercent: null },
-  { name: 'Carpentry and modular (factory)', days: 25, paymentPercent: null },
-  { name: 'Installation', days: 10, paymentPercent: 40 },
-  { name: 'Painting and polishing', days: 7, paymentPercent: null },
-  { name: 'Cleaning and handover', days: 3, paymentPercent: 10 },
-];
+/**
+ * Stage templates by type of job. Each stage has its usual length in days. Payment milestones are set
+ * separately and add up to 100% of what the client pays (including GST).
+ */
+export const jobTemplates: Record<string, { label: string; stages: Array<{ name: string; days: number }>; milestones: Array<{ label: string; percent: number; stage: number | null }> }> = {
+  full_home: {
+    label: 'Full home interiors',
+    stages: [
+      { name: 'Design sign-off', days: 10 },
+      { name: 'Site preparation and civil work', days: 10 },
+      { name: 'Electrical and plumbing', days: 7 },
+      { name: 'False ceiling', days: 7 },
+      { name: 'Carpentry and modular (factory)', days: 25 },
+      { name: 'Installation', days: 10 },
+      { name: 'Painting and polishing', days: 7 },
+      { name: 'Cleaning and handover', days: 3 },
+    ],
+    milestones: [
+      { label: 'Booking advance', percent: 10, stage: null },
+      { label: 'On design sign-off', percent: 40, stage: 0 },
+      { label: 'On installation', percent: 40, stage: 5 },
+      { label: 'On handover', percent: 10, stage: 7 },
+    ],
+  },
+  modular: {
+    label: 'Modular kitchen and wardrobes',
+    stages: [
+      { name: 'Design sign-off', days: 7 },
+      { name: 'Factory production', days: 25 },
+      { name: 'Site readiness (electrical and plumbing points)', days: 5 },
+      { name: 'Installation', days: 7 },
+      { name: 'Handover', days: 2 },
+    ],
+    milestones: [
+      { label: 'Booking advance', percent: 10, stage: null },
+      { label: 'On design sign-off (production starts)', percent: 50, stage: 0 },
+      { label: 'On delivery and installation', percent: 35, stage: 3 },
+      { label: 'On handover', percent: 5, stage: 4 },
+    ],
+  },
+  renovation: {
+    label: 'Renovation',
+    stages: [
+      { name: 'Design and quantities sign-off', days: 7 },
+      { name: 'Demolition and civil work', days: 12 },
+      { name: 'Electrical and plumbing', days: 8 },
+      { name: 'Tiling and flooring', days: 10 },
+      { name: 'False ceiling', days: 6 },
+      { name: 'Painting', days: 7 },
+      { name: 'Cleaning and handover', days: 2 },
+    ],
+    milestones: [
+      { label: 'Booking advance', percent: 20, stage: null },
+      { label: 'On civil work done', percent: 30, stage: 1 },
+      { label: 'On tiling and flooring done', percent: 30, stage: 3 },
+      { label: 'On handover', percent: 20, stage: 6 },
+    ],
+  },
+  architecture: {
+    label: 'Architecture design',
+    stages: [
+      { name: 'Concept design', days: 15 },
+      { name: 'Design development', days: 20 },
+      { name: 'Approvals and permits', days: 30 },
+      { name: 'Working drawings', days: 30 },
+      { name: 'Site supervision', days: 120 },
+      { name: 'Completion', days: 5 },
+    ],
+    milestones: [
+      { label: 'Retainer', percent: 10, stage: null },
+      { label: 'On concept design', percent: 15, stage: 0 },
+      { label: 'On design development', percent: 20, stage: 1 },
+      { label: 'On approvals', percent: 15, stage: 2 },
+      { label: 'On working drawings', percent: 25, stage: 3 },
+      { label: 'During site supervision', percent: 15, stage: 4 },
+    ],
+  },
+};
+export const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'] as const;
+
+/** A template from the lead's service: kitchen or wardrobe jobs don't need civil work. */
+function templateFor(service: string | null | undefined) {
+  if (service === 'modular_kitchen' || service === 'wardrobes') return 'modular';
+  if (service === 'renovation') return 'renovation';
+  if (service === 'architecture') return 'architecture';
+  return 'full_home';
+}
 
 const PHOTO_MAX = 20 * 1024 * 1024;
 const photoTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
@@ -84,6 +161,7 @@ const projectBody = z
       }),
     siteAddress: text(500),
     status: z.enum(projectStatuses).default('planning'),
+    jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).default('full_home'),
     startDate: z.iso.date().nullish(),
     targetDate: z.iso.date().nullish(),
     contractValue: z.number().int().min(0).max(100_000_000_000).nullish(),
@@ -101,7 +179,6 @@ const stageBody = z
     plannedEnd: z.iso.date().nullish(),
     actualStart: z.iso.date().nullish(),
     actualEnd: z.iso.date().nullish(),
-    paymentPercent: z.number().min(0).max(100).nullish(),
   })
   .refine((v) => !v.plannedStart || !v.plannedEnd || v.plannedEnd >= v.plannedStart, { path: ['plannedEnd'], message: 'Planned end must be on or after the planned start.' });
 
@@ -121,11 +198,15 @@ const reportBody = z.object({
 
 /** Progress: share of stages done, and whether any stage or the handover is late. */
 function summarise(stages: Array<typeof projectStage.$inferSelect>, p: Pick<Project, 'targetDate' | 'status'>, today: string) {
-  const done = stages.filter((s) => s.status === 'done').length;
+  // Weighted by planned days: a 25-day factory stage counts for more than a 2-day handover.
+  const days = (s: (typeof stages)[number]) =>
+    s.plannedStart && s.plannedEnd ? Math.max(1, (new Date(s.plannedEnd).getTime() - new Date(s.plannedStart).getTime()) / 86_400_000 + 1) : 1;
+  const total = stages.reduce((sum, s) => sum + days(s), 0);
+  const done = stages.reduce((sum, s) => sum + (s.status === 'done' ? days(s) : s.status === 'in_progress' ? days(s) / 2 : 0), 0);
   const lateStages = stages.filter((s) => s.status !== 'done' && s.plannedEnd && s.plannedEnd < today).length;
   const current = stages.find((s) => s.status === 'in_progress') ?? stages.find((s) => s.status === 'not_started') ?? null;
   return {
-    progress: stages.length ? Math.round((done / stages.length) * 100) : 0,
+    progress: total ? Math.round((done / total) * 100) : 0,
     lateStages,
     currentStage: current?.name ?? null,
     overdue: Boolean(p.targetDate && p.targetDate < today && p.status !== 'completed' && p.status !== 'cancelled'),
@@ -137,7 +218,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
   app.get('/api/projects/options', async (request) => {
     await requireMember(request);
-    return { statuses: projectStatuses, trades, defaultStages };
+    return { statuses: projectStatuses, trades, templates: Object.entries(jobTemplates).map(([key, t]) => ({ key, label: t.label })), paymentModes };
   });
 
   app.get('/api/projects', async (request) => {
@@ -189,7 +270,9 @@ export async function projectRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.create');
     const raw = (request.body ?? {}) as Record<string, unknown>;
-    const fromDeal = z.object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true) }).parse({ dealId: raw.dealId, startDate: raw.startDate, withStages: raw.withStages });
+    const fromDeal = z
+      .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional() })
+      .parse({ dealId: raw.dealId, startDate: raw.startDate, withStages: raw.withStages, jobType: raw.jobType });
     let defaults: Record<string, unknown> = {};
     let leadId: string | null = null;
     let contactId: string | null = null;
@@ -208,30 +291,45 @@ export async function projectRoutes(app: FastifyInstance) {
         .limit(1);
       leadId = d.leadId;
       contactId = d.contactId;
+      // What the client pays: the accepted quotation's total (with GST), else the deal value.
+      const [accepted] = await db
+        .select({ total: quotation.total })
+        .from(quotation)
+        .where(and(eq(quotation.dealId, d.id), eq(quotation.status, 'accepted')))
+        .orderBy(desc(quotation.version))
+        .limit(1);
+      const service = serviceTypes.find((x) => x.key === l?.service && x.key !== 'other')?.label;
+      const clientName = c?.name || l?.name || d.name;
       defaults = {
-        name: d.name,
-        clientName: c?.name ?? l?.name ?? d.name,
-        clientPhone: c?.phone ?? l?.phone ?? null,
-        siteAddress: visit?.address ?? ([l?.locality, l?.city].filter(Boolean).join(', ') || null),
-        contractValue: d.value,
+        // "Modular kitchen – Baner", so two jobs for one client can be told apart.
+        name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName ? d.name : `${clientName} – interiors`),
+        clientName,
+        clientPhone: c?.phone || l?.phone || null,
+        siteAddress: visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
+        contractValue: accepted ? Math.round(accepted.total) : d.value,
         managerId: d.ownerId,
+        jobType: fromDeal.jobType ?? templateFor(l?.service),
+        advance: d.advanceAmount,
+        bookedOn: d.bookedOn,
       };
     }
-    const body = projectBody.parse({ ...defaults, ...raw, startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
+    const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? 'full_home', startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
+    const template = jobTemplates[body.jobType];
     await assertMember(ctx, body.managerId, 'project manager');
     await assertMember(ctx, body.supervisorId, 'site supervisor');
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`projects:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${project.number}), 0)::int` }).from(project).where(eq(project.workspaceId, ctx.workspace.id));
       let start = body.startDate ?? istToday();
-      const stages = fromDeal.withStages
-        ? defaultStages.map((s, position) => {
-            const plannedStart = start;
-            const plannedEnd = addDays(start, s.days - 1);
-            start = addDays(plannedEnd, 1);
-            return { name: s.name, position, plannedStart, plannedEnd, paymentPercent: s.paymentPercent };
-          })
-        : [];
+      const stages =
+        fromDeal.withStages && template
+          ? template.stages.map((s, position) => {
+              const plannedStart = start;
+              const plannedEnd = addDays(start, s.days - 1);
+              start = addDays(plannedEnd, 1);
+              return { name: s.name, position, plannedStart, plannedEnd };
+            })
+          : [];
       const [row] = await tx
         .insert(project)
         .values({
@@ -245,7 +343,26 @@ export async function projectRoutes(app: FastifyInstance) {
           createdBy: ctx.user.id,
         })
         .returning();
-      if (stages.length) await tx.insert(projectStage).values(stages.map((s) => ({ ...s, projectId: row!.id })));
+      if (stages.length) {
+        const saved = await tx.insert(projectStage).values(stages.map((s) => ({ ...s, projectId: row!.id }))).returning();
+        const milestones = await tx
+          .insert(projectMilestone)
+          .values(template!.milestones.map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })))
+          .returning();
+        // The booking advance already taken on the deal counts as received.
+        const advance = Number(defaults.advance ?? 0);
+        if (advance > 0) {
+          await tx.insert(projectPayment).values({
+            projectId: row!.id,
+            milestoneId: milestones[0]!.id,
+            amount: advance,
+            receivedOn: (defaults.bookedOn as string | null) ?? istToday(),
+            mode: 'neft',
+            note: 'Booking advance recorded on the deal',
+            createdBy: ctx.user.id,
+          });
+        }
+      }
       return row!;
     });
     if (fromDeal.dealId) {
@@ -258,6 +375,15 @@ export async function projectRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.view');
     const p = await loadProject(ctx, request.params.id);
+    const [milestones, payments] = await Promise.all([
+      db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)),
+      db
+        .select({ pay: projectPayment, byName: user.name })
+        .from(projectPayment)
+        .leftJoin(user, eq(user.id, projectPayment.createdBy))
+        .where(eq(projectPayment.projectId, p.id))
+        .orderBy(desc(projectPayment.receivedOn)),
+    ]);
     const [stages, reports, photos, people] = await Promise.all([
       db.select().from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
       db
@@ -285,6 +411,17 @@ export async function projectRoutes(app: FastifyInstance) {
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
       photoCount: photos.length,
       today,
+      payments: payments.map(({ pay, byName }) => ({ ...pay, byName })),
+      milestones: milestones.map((m) => {
+        const stage = stages.find((s) => s.id === m.stageId);
+        const due = p.contractValue ? Math.round((p.contractValue * Number(m.percent)) / 100) : null;
+        const received = payments.filter((x) => x.pay.milestoneId === m.id).reduce((sum, x) => sum + x.pay.amount, 0);
+        // Due now: the booking advance, or a milestone whose stage is done.
+        const isDue = !m.stageId || stage?.status === 'done';
+        return { ...m, stageName: stage?.name ?? null, due, received, isDue };
+      }),
+      milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
+      received: payments.reduce((sum, x) => sum + x.pay.amount, 0),
       ...summarise(stages, p, today),
     };
   });
@@ -357,6 +494,74 @@ export async function projectRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
+  // ---------- Payment schedule and payments received ----------
+  /** Replace the payment schedule. Shares must add up to 100%. */
+  app.put<{ Params: { id: string } }>('/api/projects/:id/milestones', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = z
+      .object({
+        milestones: z
+          .array(z.object({ id: z.uuid().optional(), label: z.string().trim().min(1, 'Name the payment.').max(120), percent: z.number().min(0).max(100), stageId: z.uuid().nullish() }))
+          .min(1, 'Add at least one payment.')
+          .max(20),
+      })
+      .parse(request.body);
+    const total = Math.round(body.milestones.reduce((sum, m) => sum + m.percent, 0) * 100) / 100;
+    if (total !== 100) throw badRequest(`The payments add up to ${total}%. They must add up to 100%.`);
+    const stageIds = new Set((await db.select({ id: projectStage.id }).from(projectStage).where(eq(projectStage.projectId, p.id))).map((s) => s.id));
+    if (body.milestones.some((m) => m.stageId && !stageIds.has(m.stageId))) throw badRequest('A payment is linked to a stage that is not part of this project.');
+    await db.transaction(async (tx) => {
+      const existing = await tx.select({ id: projectMilestone.id }).from(projectMilestone).where(eq(projectMilestone.projectId, p.id));
+      const keep = new Set(body.milestones.map((m) => m.id).filter(Boolean));
+      for (const e of existing) if (!keep.has(e.id)) await tx.delete(projectMilestone).where(eq(projectMilestone.id, e.id));
+      for (const [position, m] of body.milestones.entries()) {
+        const values = { label: m.label, percent: m.percent, stageId: m.stageId ?? null, position };
+        if (m.id && existing.some((e) => e.id === m.id)) await tx.update(projectMilestone).set(values).where(eq(projectMilestone.id, m.id));
+        else await tx.insert(projectMilestone).values({ ...values, projectId: p.id });
+      }
+    });
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/payments', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = z
+      .object({
+        milestoneId: z.uuid().nullish(),
+        amount: z.number().int().positive('Enter the amount received.').max(100_000_000_000),
+        receivedOn: z.iso.date(),
+        mode: z.enum(paymentModes),
+        reference: text(80),
+        note: text(500),
+      })
+      .parse(request.body);
+    if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
+    if (body.milestoneId) {
+      const [m] = await db.select({ id: projectMilestone.id }).from(projectMilestone).where(and(eq(projectMilestone.id, body.milestoneId), eq(projectMilestone.projectId, p.id)));
+      if (!m) throw badRequest('That payment is not part of this project.');
+    }
+    const [row] = await db.insert(projectPayment).values({ ...body, projectId: p.id, createdBy: ctx.user.id }).returning();
+    if (p.dealId) {
+      await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: p.dealId, type: 'note', body: `Payment received ₹${body.amount.toLocaleString('en-IN')} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`, createdBy: ctx.user.id });
+    }
+    return reply.code(201).send({ payment: row });
+  });
+
+  app.delete<{ Params: { id: string; paymentId: string } }>('/api/projects/:id/payments/:paymentId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const parsed = z.uuid().safeParse(request.params.paymentId);
+    if (!parsed.success) throw notFound('Payment');
+    const deleted = await db.delete(projectPayment).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id))).returning();
+    if (!deleted.length) throw notFound('Payment');
+    return reply.code(204).send();
+  });
+
   // ---------- Daily progress reports ----------
   /** One report per project per day: posting again for the same day updates it. */
   app.post<{ Params: { id: string } }>('/api/projects/:id/reports', async (request, reply) => {
@@ -366,8 +571,10 @@ export async function projectRoutes(app: FastifyInstance) {
     const body = reportBody.parse(request.body);
     if (body.reportDate > istToday()) throw badRequest('A daily report cannot be for a future date.');
     if (body.stageId) {
-      const [s] = await db.select({ id: projectStage.id }).from(projectStage).where(and(eq(projectStage.id, body.stageId), eq(projectStage.projectId, p.id)));
+      const [s] = await db.select().from(projectStage).where(and(eq(projectStage.id, body.stageId), eq(projectStage.projectId, p.id)));
       if (!s) throw badRequest('That stage is not part of this project.');
+      // Work reported on a stage means it has started.
+      if (s.status === 'not_started') await db.update(projectStage).set({ status: 'in_progress', actualStart: body.reportDate }).where(eq(projectStage.id, s.id));
     }
     const [existing] = await db.select().from(projectReport).where(and(eq(projectReport.projectId, p.id), eq(projectReport.reportDate, body.reportDate)));
     const [row] = existing

@@ -26,6 +26,7 @@ import {
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
+import { RecordDocuments } from '../documents/DocumentsPages';
 
 const t = labels.projects;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -134,6 +135,7 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
     managerId: p?.managerId ?? null,
     supervisorId: p?.supervisorId ?? null,
     notes: p?.notes ?? '',
+    jobType: p?.jobType ?? 'full_home',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -155,7 +157,7 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
       };
       const res = p
         ? await api<{ project: { id: string } }>(`/api/projects/${p.id}`, { method: 'PATCH', json })
-        : await api<{ project: { id: string } }>('/api/projects', { method: 'POST', json });
+        : await api<{ project: { id: string } }>('/api/projects', { method: 'POST', json: { ...json, withStages: v.jobType !== 'custom' } });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       await queryClient.invalidateQueries({ queryKey: ['project'] });
       navigate(`/app/projects/${res.project.id}`, { replace: true });
@@ -187,7 +189,8 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
             {p && <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} />}
             <TextField id="pr-start" label={t.startDate} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} />
             <TextField id="pr-target" label={t.targetDate} type="date" value={v.targetDate} onChange={(targetDate) => setV({ ...v, targetDate })} error={errors.targetDate} />
-            <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} />
+            <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} hint={t.contractHint} />
+            {!p && <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />}
             <SelectField id="pr-manager" label={t.manager} options={memberOptions} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} clearable />
             <SelectField id="pr-supervisor" label={t.supervisor} options={memberOptions} value={v.supervisorId} onChange={(supervisorId) => setV({ ...v, supervisorId })} clearable />
           </div>
@@ -212,13 +215,16 @@ export function ProjectDetailPage() {
 }
 
 function ProjectView({ data }: { data: ProjectDetail }) {
-  const { can } = useSession();
+  const { can, workspace } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const p = data.project;
-  const [reportFor, setReportFor] = useState<Report | 'new' | null>(null);
+  const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(null);
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
+  const [paying, setPaying] = useState<string | null | false>(false);
+  const [scheduling, setScheduling] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['project'] });
@@ -228,7 +234,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     try {
       await api(`/api/projects/${p.id}/stages/${s.id}`, {
         method: 'PATCH',
-        json: { name: s.name, status, plannedStart: s.plannedStart, plannedEnd: s.plannedEnd, paymentPercent: s.paymentPercent },
+        json: { name: s.name, status, plannedStart: s.plannedStart, plannedEnd: s.plannedEnd },
       });
       await refresh();
     } catch (e) {
@@ -237,11 +243,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   };
   const stageName = (id: string | null) => data.stages.find((s) => s.id === id)?.name ?? null;
   const todaysReport = data.reports.find((r) => r.reportDate === data.today);
+  const workersText = (r: Report) => r.manpower.map((m) => `${m.trade} × ${m.count}`).join(', ');
   const share = (r: Report) => {
-    const workers = r.manpower.map((m) => `${m.count} ${m.trade}`).join(', ');
-    const text = t.reportText(p.name, formatFullDate(r.reportDate), r.workDone, workers, r.nextPlan ?? '');
+    const text = t.reportText(p.name, formatFullDate(r.reportDate), r.workDone, workersText(r), r.nextPlan ?? '');
     window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
+  const shareTeam = (r: Report) => {
+    const text = t.teamText(p.name, formatFullDate(r.reportDate), r.workDone, workersText(r), r.materials ?? '', r.issues ?? '', r.nextPlan ?? '');
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  };
+  const balance = (p.contractValue ?? 0) - data.received;
 
   return (
     <>
@@ -265,7 +276,17 @@ function ProjectView({ data }: { data: ProjectDetail }) {
       )}
       <div className="detail-layout">
         <div className="stack">
-          <Panel title={t.reports} actions={can('projects.edit') && <Button appearance="primary" onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}>
+          <Panel
+            title={t.reports}
+            actions={
+              can('projects.edit') && (
+                <span className="quick-actions">
+                  <Button appearance="primary" onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>
+                  <Button onClick={() => setReportFor('other')}>{t.reportOtherDay}</Button>
+                </span>
+              )
+            }
+          >
             {data.reports.length === 0 ? (
               <p className="muted">{t.noReports}</p>
             ) : (
@@ -279,7 +300,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                         <span className="muted">{[stageName(r.stageId), total ? t.workers(total) : null, r.byName].filter(Boolean).join(' · ')}</span>
                       </div>
                       <p className="prewrap-inline">{r.workDone}</p>
-                      {r.manpower.length > 0 && <p className="muted">{r.manpower.map((m) => `${m.trade} ${m.count}`).join(' · ')}</p>}
+                      {r.manpower.length > 0 && <p className="muted">{workersText(r)}</p>}
                       {r.materials && <p><strong>{`${t.materials}: `}</strong>{r.materials}</p>}
                       {r.issues && <p className="text-danger"><strong>{`${t.issues}: `}</strong>{r.issues}</p>}
                       {r.nextPlan && <p><strong>{`${t.nextPlan}: `}</strong>{r.nextPlan}</p>}
@@ -294,6 +315,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       )}
                       <div className="quick-actions">
                         <Button appearance="subtle" spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
+                        <Button appearance="subtle" spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
                         {can('projects.edit') && <Button appearance="subtle" spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
                       </div>
                     </li>
@@ -304,6 +326,74 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </Panel>
         </div>
         <div className="stack">
+          <Panel title={t.payments} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}>
+            <div className="stack-sm">
+              {p.contractValue ? (
+                <dl className="details quote-totals">
+                  <dt>{t.contract}</dt>
+                  <dd>{inr(p.contractValue)}</dd>
+                  <dt>{t.receivedTotal}</dt>
+                  <dd>{inr(data.received)}</dd>
+                  <dt className="quote-grand">{t.outstanding}</dt>
+                  <dd className="quote-grand">{inr(balance)}</dd>
+                </dl>
+              ) : (
+                <p className="muted">{t.noContract}</p>
+              )}
+              {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
+              <ul className="followups">
+                {data.milestones.map((m) => {
+                  const left = (m.due ?? 0) - m.received;
+                  const paid = m.due !== null && left <= 0;
+                  return (
+                    <li key={m.id} className="followup milestone">
+                      <div className="followup-main">
+                        <span className="followup-name">{`${m.label} · ${Number(m.percent)}%${m.due !== null ? ` · ${inr(m.due)}` : ''}`}</span>
+                        <span className={`followup-when${m.isDue && !paid ? ' text-danger' : ''}`}>
+                          {paid ? t.paid : m.isDue ? `${t.dueNow}${m.received ? ` · ${t.receivedTotal} ${inr(m.received)}` : ''}` : m.stageName ? t.notYetDue(m.stageName) : t.dueAtStart}
+                        </span>
+                      </div>
+                      {can('projects.edit') && m.isDue && !paid && (
+                        <span className="quick-actions">
+                          <Button spacing="compact" onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>
+                          <Button
+                            spacing="compact"
+                            appearance="subtle"
+                            onClick={() => {
+                              const text = t.paymentText(p.clientName, p.name, m.label, inr(left > 0 ? left : (m.due ?? 0)), workspace?.upiId ?? '');
+                              window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+                            }}
+                          >
+                            {t.remindPayment}
+                          </Button>
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {data.payments.length > 0 && (
+                <details className="payment-history">
+                  <summary>{`${t.paymentHistory} (${data.payments.length})`}</summary>
+                  <ul className="followups">
+                    {data.payments.map((pay) => (
+                      <li key={pay.id} className="followup">
+                        <div className="followup-main">
+                          <span className="followup-name">{`${inr(pay.amount)} · ${t.modes[pay.mode] ?? pay.mode}${pay.reference ? ` · ${pay.reference}` : ''}`}</span>
+                          <span className="followup-when">{[formatFullDate(pay.receivedOn), data.milestones.find((m) => m.id === pay.milestoneId)?.label, pay.note, pay.byName].filter(Boolean).join(' · ')}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {can('projects.edit') && (
+                <div>
+                  <Button appearance="subtle" spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>
+                </div>
+              )}
+            </div>
+          </Panel>
           <Panel title={t.stages} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}>
             <ol className="stage-list-steps">
               {data.stages.map((s) => {
@@ -316,10 +406,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                         {[t.stageStatus[s.status], late ? t.lateBadge : null, s.plannedStart && s.plannedEnd ? `${t.planned} ${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : null].filter(Boolean).join(' · ')}
                       </span>
                       {(s.actualStart || s.actualEnd) && <span className="followup-when">{`${t.actual} ${s.actualStart ? formatDate(s.actualStart) : '…'} – ${s.actualEnd ? formatDate(s.actualEnd) : '…'}`}</span>}
-                      {s.paymentPercent ? <span className="followup-when">{t.paymentDue(Number(s.paymentPercent), p.contractValue ? inr((p.contractValue * Number(s.paymentPercent)) / 100) : '')}</span> : null}
                     </button>
                     {can('projects.edit') && s.status !== 'done' && (
-                      <Button spacing="compact" appearance={s.status === 'in_progress' ? 'primary' : 'default'} onClick={() => void setStageStatus(s, s.status === 'in_progress' ? 'done' : 'in_progress')}>
+                      <Button spacing="compact" appearance={s.status === 'in_progress' ? 'primary' : 'default'} onClick={() => (s.status === 'in_progress' ? setConfirmDone(s) : void setStageStatus(s, 'in_progress'))}>
                         {s.status === 'in_progress' ? t.markDone : t.markStarted}
                       </Button>
                     )}
@@ -368,6 +457,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             </dl>
             {p.dealId && <Link to={`/app/pipeline/${p.dealId}`}>{labels.deals.deal}</Link>}
           </Panel>
+          {can('documents.view') && (p.dealId || p.leadId) && (
+            <Panel title={labels.documents.title}>
+              <RecordDocuments dealId={p.dealId ?? undefined} leadId={p.dealId ? undefined : (p.leadId ?? undefined)} clientName={p.clientName} />
+            </Panel>
+          )}
           {can('projects.delete') && (
             <div className="danger-row">
               {!confirmDelete ? (
@@ -393,7 +487,31 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           )}
         </div>
       </div>
-      {reportFor && <ReportModal data={data} report={reportFor === 'new' ? null : reportFor} onClose={() => setReportFor(null)} />}
+      {reportFor && <ReportModal data={data} report={reportFor === 'new' || reportFor === 'other' ? null : reportFor} otherDay={reportFor === 'other'} onClose={() => setReportFor(null)} />}
+      {confirmDone && (
+        <ModalDialog onClose={() => setConfirmDone(null)} width="small">
+          <ModalHeader>
+            <ModalTitle>{t.markDoneTitle(confirmDone.name)}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <p>{t.markDoneBody}</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setConfirmDone(null)}>{labels.common.cancel}</Button>
+            <Button
+              appearance="primary"
+              onClick={async () => {
+                await setStageStatus(confirmDone, 'done');
+                setConfirmDone(null);
+              }}
+            >
+              {t.markDone}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+      {paying !== false && <PaymentModal data={data} milestoneId={paying} onClose={() => setPaying(false)} />}
+      {scheduling && <ScheduleModal data={data} onClose={() => setScheduling(false)} />}
       {stageFor && <StageModal projectId={p.id} stage={stageFor === 'new' ? null : stageFor} onClose={() => setStageFor(null)} />}
     </>
   );
@@ -424,13 +542,14 @@ function uploadPhoto(projectId: string, reportId: string, file: File) {
   });
 }
 
-function ReportModal({ data, report, onClose }: { data: ProjectDetail; report: Report | null; onClose: () => void }) {
+function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail; report: Report | null; otherDay?: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const trades = useProjectOptions().data?.trades ?? [];
   const input = useRef<HTMLInputElement>(null);
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status === 'not_started');
+  const yesterday = new Date(new Date(`${data.today}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
   const [v, setV] = useState({
-    reportDate: report?.reportDate ?? data.today,
+    reportDate: report?.reportDate ?? (otherDay ? yesterday : data.today),
     stageId: report?.stageId ?? current?.id ?? null,
     workDone: report?.workDone ?? '',
     materials: report?.materials ?? '',
@@ -481,7 +600,21 @@ function ReportModal({ data, report, onClose }: { data: ProjectDetail; report: R
         >
           <ErrorNotice error={error} />
           <div className="form-grid">
-            <TextField id="dpr-date" label={t.reportDate} type="date" required value={v.reportDate} onChange={(reportDate) => setV({ ...v, reportDate })} error={errors.reportDate} />
+            <TextField
+              id="dpr-date"
+              label={t.reportDate}
+              type="date"
+              required
+              value={v.reportDate}
+              onChange={(reportDate) => {
+                // A different day shows that day's report, or a blank one: never copy one day's data to another.
+                const other = data.reports.find((r) => r.reportDate === reportDate);
+                setV({ reportDate, stageId: other?.stageId ?? v.stageId, workDone: other?.workDone ?? '', materials: other?.materials ?? '', issues: other?.issues ?? '', nextPlan: other?.nextPlan ?? '' });
+                setCrew(Object.fromEntries((other?.manpower ?? []).map((m) => [m.trade, m.count])));
+                setFiles([]);
+              }}
+              error={errors.reportDate}
+            />
             <SelectField id="dpr-stage" label={t.reportStage} options={stageOptions} value={v.stageId} onChange={(stageId) => setV({ ...v, stageId })} clearable />
           </div>
           <TextAreaField id="dpr-work" label={t.workDone} required value={v.workDone} onChange={(workDone) => setV({ ...v, workDone })} error={errors.workDone} hint={t.workDoneHint} />
@@ -529,7 +662,6 @@ function StageModal({ projectId, stage, onClose }: { projectId: string; stage: S
     status: stage?.status ?? 'not_started',
     plannedStart: stage?.plannedStart ?? '',
     plannedEnd: stage?.plannedEnd ?? '',
-    paymentPercent: stage?.paymentPercent ? String(Number(stage.paymentPercent)) : '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -539,7 +671,7 @@ function StageModal({ projectId, stage, onClose }: { projectId: string; stage: S
     setErrors({});
     setError(null);
     try {
-      const json = { name: v.name, status: v.status, plannedStart: v.plannedStart || null, plannedEnd: v.plannedEnd || null, paymentPercent: v.paymentPercent ? Number(v.paymentPercent) : null };
+      const json = { name: v.name, status: v.status, plannedStart: v.plannedStart || null, plannedEnd: v.plannedEnd || null };
       if (stage) await api(`/api/projects/${projectId}/stages/${stage.id}`, { method: 'PATCH', json });
       else await api(`/api/projects/${projectId}/stages`, { method: 'POST', json });
       await refresh();
@@ -563,7 +695,6 @@ function StageModal({ projectId, stage, onClose }: { projectId: string; stage: S
             <TextField id="st-ps" label={t.plannedStart} type="date" value={v.plannedStart} onChange={(plannedStart) => setV({ ...v, plannedStart })} />
             <TextField id="st-pe" label={t.plannedEnd} type="date" value={v.plannedEnd} onChange={(plannedEnd) => setV({ ...v, plannedEnd })} error={errors.plannedEnd} />
           </div>
-          <TextField id="st-pay" label={t.payment} inputMode="decimal" value={v.paymentPercent} onChange={(paymentPercent) => setV({ ...v, paymentPercent })} error={errors.paymentPercent} />
         </div>
       </ModalBody>
       <ModalFooter>
@@ -594,6 +725,21 @@ export function DealProject({ dealId }: { dealId: string }) {
   const [error, setError] = useState<Error | null>(null);
   const query = useQuery({ queryKey: ['projects', 'deal', dealId], queryFn: () => api<{ projects: ProjectRow[] }>(`/api/projects?dealId=${dealId}`) });
   const existing = query.data?.projects[0];
+  const [starting, setStarting] = useState(false);
+  const [start, setStart] = useState(() => ({ jobType: '' as string, startDate: new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10) }));
+  const begin = async () => {
+    try {
+      const res = await api<{ project: { id: string } }>('/api/projects', {
+        method: 'POST',
+        json: { dealId, startDate: start.startDate, ...(start.jobType && start.jobType !== 'custom' ? { jobType: start.jobType } : {}), withStages: start.jobType !== 'custom' },
+      });
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      navigate(`/app/projects/${res.project.id}`);
+    } catch (e) {
+      setError(e as Error);
+      setStarting(false);
+    }
+  };
   if (query.isPending) return null;
   return (
     <div className="stack-sm">
@@ -606,22 +752,134 @@ export function DealProject({ dealId }: { dealId: string }) {
       ) : (
         can('projects.create') && (
           <div>
-            <Button
-              onClick={async () => {
-                try {
-                  const res = await api<{ project: { id: string } }>('/api/projects', { method: 'POST', json: { dealId } });
-                  await queryClient.invalidateQueries({ queryKey: ['projects'] });
-                  navigate(`/app/projects/${res.project.id}`);
-                } catch (e) {
-                  setError(e as Error);
-                }
-              }}
-            >
-              {t.start}
-            </Button>
+            <Button onClick={() => setStarting(true)}>{t.start}</Button>
           </div>
         )
       )}
+      {starting && (
+        <ModalDialog onClose={() => setStarting(false)} width="small">
+          <ModalHeader>
+            <ModalTitle>{t.startTitle}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <div className="form">
+              <SelectField
+                id="ps-type"
+                label={t.jobType}
+                options={[{ key: '', label: t.jobTypeAuto }, ...Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))]}
+                value={start.jobType}
+                onChange={(jobType) => setStart({ ...start, jobType: jobType ?? '' })}
+              />
+              <TextField id="ps-start" label={t.startDate} type="date" value={start.startDate} onChange={(startDate) => setStart({ ...start, startDate })} />
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setStarting(false)}>{labels.common.cancel}</Button>
+            <Button appearance="primary" onClick={() => void begin()}>{t.start}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
     </div>
+  );
+}
+
+function PaymentModal({ data, milestoneId, onClose }: { data: ProjectDetail; milestoneId: string | null; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const modes = useProjectOptions().data?.paymentModes ?? ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'];
+  const m = data.milestones.find((x) => x.id === milestoneId);
+  const left = m && m.due !== null ? Math.max(0, m.due - m.received) : 0;
+  const [v, setV] = useState({ milestoneId, amount: left ? String(left) : '', receivedOn: data.today, mode: 'upi', reference: '', note: '' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<Error | null>(null);
+  const save = async () => {
+    setErrors({});
+    setError(null);
+    try {
+      await api(`/api/projects/${data.project.id}/payments`, { method: 'POST', json: { ...v, amount: Number(v.amount.replace(/,/g, '')) || 0, reference: v.reference || null, note: v.note || null } });
+      await queryClient.invalidateQueries({ queryKey: ['project'] });
+      onClose();
+    } catch (e) {
+      if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
+      setError(e as Error);
+    }
+  };
+  return (
+    <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false}>
+      <ModalHeader>
+        <ModalTitle>{t.recordPayment}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <SelectField id="pay-ms" label={t.forMilestone} options={data.milestones.map((x) => ({ key: x.id, label: x.label }))} value={v.milestoneId} onChange={(milestoneId) => setV({ ...v, milestoneId })} clearable />
+          <div className="form-grid form-grid-pair">
+            <TextField id="pay-amt" label={t.amount} required inputMode="numeric" value={v.amount} onChange={(amount) => setV({ ...v, amount })} error={errors.amount} />
+            <TextField id="pay-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
+          </div>
+          <div className="form-grid form-grid-pair">
+            <SelectField id="pay-mode" label={t.mode} options={modes.map((k) => ({ key: k, label: t.modes[k] ?? k }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
+            <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+          </div>
+          <TextAreaField id="pay-note" label={t.notes} value={v.note} onChange={(note) => setV({ ...v, note })} rows={2} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" onClick={() => void save()}>{labels.common.save}</Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+function ScheduleModal({ data, onClose }: { data: ProjectDetail; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [rows, setRows] = useState(() => data.milestones.map((m) => ({ id: m.id as string | undefined, key: m.id, label: m.label, percent: String(Number(m.percent)), stageId: m.stageId })));
+  const [error, setError] = useState<Error | null>(null);
+  const total = Math.round(rows.reduce((sum, r) => sum + (Number(r.percent) || 0), 0) * 100) / 100;
+  const stageOptions = data.stages.map((s) => ({ key: s.id, label: s.name }));
+  const set = (key: string, patch: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const save = async () => {
+    setError(null);
+    try {
+      await api(`/api/projects/${data.project.id}/milestones`, { method: 'PUT', json: { milestones: rows.map((r) => ({ id: r.id, label: r.label, percent: Number(r.percent) || 0, stageId: r.stageId })) } });
+      await queryClient.invalidateQueries({ queryKey: ['project'] });
+      onClose();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  return (
+    <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false} width="medium">
+      <ModalHeader>
+        <ModalTitle>{t.editSchedule}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <ul className="quote-items">
+            {rows.map((r) => (
+              <li key={r.key} className="quote-item">
+                <div className="form-grid">
+                  <TextField id={`ms-l-${r.key}`} label={t.milestoneLabel} value={r.label} onChange={(label) => set(r.key, { label })} />
+                  <TextField id={`ms-p-${r.key}`} label={t.milestonePercent} inputMode="decimal" value={r.percent} onChange={(percent) => set(r.key, { percent })} />
+                </div>
+                <SelectField id={`ms-s-${r.key}`} label={t.milestoneStage} options={stageOptions} value={r.stageId} onChange={(stageId) => set(r.key, { stageId })} clearable placeholder={t.milestoneStart} />
+                <div>
+                  <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>{labels.quotes.removeItem}</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <Button onClick={() => setRows((rs) => [...rs, { id: undefined, key: `n${rs.length}${Date.now()}`, label: '', percent: '', stageId: null }])}>{t.addMilestone}</Button>
+          </div>
+          <p className={total === 100 ? 'muted' : 'text-danger'}>{`${t.scheduleTotal(total)}${total === 100 ? '' : `. ${t.scheduleMust}`}`}</p>
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isDisabled={total !== 100} onClick={() => void save()}>{labels.common.save}</Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }

@@ -33,7 +33,9 @@ describe('projects', () => {
     expect(p).toMatchObject({ number: 1, name: 'Kulkarni 3 BHK', clientName: 'Asha Kulkarni', clientPhone: '+919876522222', contractValue: 1800000, status: 'planning', startDate: '2027-01-04' });
     const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
     expect(detail.stages).toHaveLength(8);
-    expect(detail.stages[0]).toMatchObject({ name: 'Design sign-off', plannedStart: '2027-01-04', plannedEnd: '2027-01-13', paymentPercent: 40 });
+    expect(detail.stages[0]).toMatchObject({ name: 'Design sign-off', plannedStart: '2027-01-04', plannedEnd: '2027-01-13' });
+    expect(detail.milestoneTotal).toBe(100);
+    expect(detail.milestones.map((m: { label: string; due: number }) => `${m.label}:${m.due}`)).toEqual(['Booking advance:180000', 'On design sign-off:720000', 'On installation:720000', 'On handover:180000']);
     expect(detail.project.targetDate).toBe(detail.stages[7].plannedEnd);
     // Starting again from the same deal returns the existing project.
     expect((await call(app, owner, 'POST', '/api/projects', { dealId })).json().existing).toBe(true);
@@ -54,14 +56,39 @@ describe('projects', () => {
     const again = await call(app, supervisor, 'POST', `/api/projects/${projectId}/reports`, { reportDate: today, workDone: 'Updated: chasing done in kitchen and hall' });
     expect(again.json().updated).toBe(true);
     expect((await call(app, supervisor, 'POST', `/api/projects/${projectId}/reports`, { reportDate: '2099-01-01', workDone: 'x' })).statusCode).toBe(400);
-    const done = await call(app, supervisor, 'PATCH', `/api/projects/${projectId}/stages/${stages[0].id}`, { name: stages[0].name, status: 'done', plannedStart: stages[0].plannedStart, plannedEnd: stages[0].plannedEnd, paymentPercent: 40 });
+    const done = await call(app, supervisor, 'PATCH', `/api/projects/${projectId}/stages/${stages[0].id}`, { name: stages[0].name, status: 'done', plannedStart: stages[0].plannedStart, plannedEnd: stages[0].plannedEnd });
     expect(done.json().stage).toMatchObject({ status: 'done', actualEnd: today });
     const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
     expect(detail.project.status).toBe('in_progress');
-    expect(detail.progress).toBe(13);
+    // Reporting on stage 2 started it; progress is weighted by days (10 of 79 done, 10 days half done).
+    expect(detail.stages[1].status).toBe('in_progress');
+    expect(detail.progress).toBe(19);
     expect(detail.reports).toHaveLength(1);
     const list = (await call(app, owner, 'GET', '/api/projects?status=active')).json().projects;
-    expect(list[0]).toMatchObject({ name: 'Kulkarni 3 BHK', progress: 13, lastReport: today });
+    expect(list[0]).toMatchObject({ name: 'Kulkarni 3 BHK', progress: 19, lastReport: today });
+  });
+
+  it('records payments against milestones and keeps the schedule at 100%', async () => {
+    const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
+    const design = detail.milestones[1];
+    expect(design.isDue).toBe(true);
+    const pay = await call(app, owner, 'POST', `/api/projects/${projectId}/payments`, { milestoneId: design.id, amount: 500000, receivedOn: '2026-12-15', mode: 'upi', reference: 'UTR 4455' });
+    expect(pay.statusCode).toBe(201);
+    const after = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
+    expect(after.received).toBe(500000);
+    expect(after.milestones[1].received).toBe(500000);
+    const bad = await call(app, owner, 'PUT', `/api/projects/${projectId}/milestones`, { milestones: [{ label: 'Advance', percent: 50 }, { label: 'Handover', percent: 40 }] });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().message).toMatch(/add up to 90%/);
+    const ok = await call(app, owner, 'PUT', `/api/projects/${projectId}/milestones`, { milestones: after.milestones.map((m: { id: string; label: string; percent: number; stageId: string | null }) => ({ id: m.id, label: m.label, percent: Number(m.percent), stageId: m.stageId })) });
+    expect(ok.statusCode).toBe(200);
+  });
+
+  it('uses a modular template for a kitchen job', async () => {
+    const res = await call(app, owner, 'POST', '/api/projects', { name: 'Kitchen – Wakad', clientName: 'Mrs. Rao', jobType: 'modular', startDate: '2027-02-01' });
+    const d = (await call(app, owner, 'GET', `/api/projects/${res.json().project.id}`)).json();
+    expect(d.stages.map((s: { name: string }) => s.name)).not.toContain('Site preparation and civil work');
+    expect(d.milestoneTotal).toBe(100);
   });
 
   it('keeps projects private for own-records roles who are not on them', async () => {

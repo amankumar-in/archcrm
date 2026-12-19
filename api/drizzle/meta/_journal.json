@@ -183,6 +183,13 @@
       "when": 1797704689064,
       "tag": "0025_purchase",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797705160822,
+      "tag": "0026_project_payments",
+      "breakpoints": true
     }
   ]
 }

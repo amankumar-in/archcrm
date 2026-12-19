@@ -30,7 +30,6 @@ export interface Stage {
   plannedEnd: string | null;
   actualStart: string | null;
   actualEnd: string | null;
-  paymentPercent: number | null;
 }
 
 export interface Report {
@@ -57,6 +56,7 @@ export interface ProjectDetail {
     clientPhone: string | null;
     siteAddress: string | null;
     status: ProjectStatus;
+    jobType: string;
     startDate: string | null;
     targetDate: string | null;
     completedOn: string | null;
@@ -71,6 +71,10 @@ export interface ProjectDetail {
   reports: Report[];
   photoCount: number;
   today: string;
+  milestones: Array<{ id: string; label: string; percent: number; stageId: string | null; stageName: string | null; due: number | null; received: number; isDue: boolean }>;
+  milestoneTotal: number;
+  received: number;
+  payments: Array<{ id: string; milestoneId: string | null; amount: number; receivedOn: string; mode: string; reference: string | null; note: string | null; byName: string | null }>;
   progress: number;
   lateStages: number;
   currentStage: string | null;
@@ -92,7 +96,7 @@ export const photoUrl = (projectId: string, photoId: string) => `${API_URL}/api/
 export function useProjectOptions() {
   return useQuery({
     queryKey: ['project-options'],
-    queryFn: () => api<{ statuses: string[]; trades: string[] }>('/api/projects/options'),
+    queryFn: () => api<{ statuses: string[]; trades: string[]; templates: Array<{ key: string; label: string }>; paymentModes: string[] }>('/api/projects/options'),
     staleTime: Infinity,
   });
 }

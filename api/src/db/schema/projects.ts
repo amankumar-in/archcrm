@@ -26,10 +26,12 @@ export const project = pgTable(
     siteAddress: text('site_address'),
     /** planning, in_progress, on_hold, completed, cancelled */
     status: text('status').$type<'planning' | 'in_progress' | 'on_hold' | 'completed' | 'cancelled'>().notNull().default('planning'),
+    /** Stage template used: full_home, modular, renovation, architecture, custom. */
+    jobType: text('job_type').notNull().default('full_home'),
     startDate: date('start_date'),
     targetDate: date('target_date'),
     completedOn: date('completed_on'),
-    /** Contract value in rupees (from the booked deal or accepted quotation). */
+    /** What the client pays in rupees, including GST (accepted quotation total, else the deal value). */
     contractValue: bigint('contract_value', { mode: 'number' }),
     managerId: text('manager_id').references(() => user.id, { onDelete: 'set null' }),
     supervisorId: text('supervisor_id').references(() => user.id, { onDelete: 'set null' }),
@@ -59,8 +61,6 @@ export const projectStage = pgTable(
     plannedEnd: date('planned_end'),
     actualStart: date('actual_start'),
     actualEnd: date('actual_end'),
-    /** Payment milestone: share of the contract value due when this stage is done. */
-    paymentPercent: numeric('payment_percent', { precision: 5, scale: 2, mode: 'number' }),
   },
   (t) => [index('project_stage_project_idx').on(t.projectId, t.position)],
 );
@@ -115,4 +115,42 @@ export const projectPhoto = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('project_photo_project_idx').on(t.projectId, t.createdAt)],
+);
+
+/** Payment schedule: what the client pays when. Shares should add up to 100% of the contract value. */
+export const projectMilestone = pgTable(
+  'project_milestone',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    percent: numeric('percent', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    /** Due when this stage is done; no stage means due at the start (booking advance). */
+    stageId: uuid('stage_id').references(() => projectStage.id, { onDelete: 'set null' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [index('project_milestone_project_idx').on(t.projectId, t.position)],
+);
+
+/** Money received from the client against a milestone. */
+export const projectPayment = pgTable(
+  'project_payment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    milestoneId: uuid('milestone_id').references(() => projectMilestone.id, { onDelete: 'set null' }),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    receivedOn: date('received_on').notNull(),
+    /** upi, neft, rtgs, imps, cheque, cash, card */
+    mode: text('mode').notNull(),
+    reference: text('reference'),
+    note: text('note'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('project_payment_project_idx').on(t.projectId, t.receivedOn)],
 );
