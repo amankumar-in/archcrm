@@ -1,10 +1,10 @@
-[
-["home","This is ArchCRM, the CRM for interior designers and architects in India. Each morning, the home screen shows who to call: overdue follow-ups, calls due today, and new leads."],
-["leads","Every enquiry, from Instagram, Google, JustDial or a walk-in, lands in one list, with its owner, budget and next follow-up."],
-["add","Adding a lead takes seconds. The name and phone number, the property and budget, and where they found you."],
-["call","On the lead page, call or WhatsApp in one tap. Then log how the call went, and set the next follow-up."],
-["pipe","Qualified leads become deals. Drag a deal from design brief to concept and 3D, and see each stage's value in lakh and crore."],
-["visit","Site visits are planned for your team. On site, they add photos and room sizes, and ArchCRM adds up the floor area."],
-["tasks","Tasks keep everyone on track, each with an owner and a due time."],
-["phone","And all of it works on your phone, at the site or in the showroom. Start your free trial of ArchCRM today."]
-]
+{
+ "intro": "CRM software for interior designers & architects. ArchCRM allows you to create and send GST quotations, collect client approvals, and record payments from one place.",
+ "call": "Send WhatsApp messages, make and record calls, take notes, assign follow-ups, schedule site visits, and add new deals directly within a lead record.",
+ "pipe": "When leads are willing to buy your design services, turn them into deals with just a click. A visual pipeline makes it easier for studio owners to understand progress and identify opportunities at a glance.",
+ "visit": "Visiting a site? Log measurements right from your phone. Access full client history and project context before every site visit.",
+ "quote": "Raise GST-compliant, professional quotations.",
+ "calendar": "In ArchCRM, you can create recurring meetings and set reminders.",
+ "approve": "Create and send drawings and quotations for approval anywhere, anytime, and on any device. Track every step of the drawing approval process.",
+ "outro": "Ready to get started? Request a demo."
+}

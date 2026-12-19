@@ -87,6 +87,14 @@ export const modules: { key: string; name: string; lines: string[]; screen?: Scr
   { key: 'roles', name: 'Roles', lines: [homeSections[5]!.title], screen: 'roles' },
 ];
 
+/** Approved FAQ (copy/12). The GST-law-updates question is left out: nobody owns that promise yet. */
+export const pricingFaq = [
+  {
+    q: 'Does ArchCRM support GST quotations in India?',
+    a: 'ArchCRM is a CRM for design firms in India, helping businesses manage GSTINs, apply HSN codes, and automatically calculate CGST, SGST, and IGST based on the place of supply.',
+  },
+];
+
 export const pricing = {
   title: 'Plans and pricing',
   intro: 'Compare plans and features and find the best fit for your firm.',

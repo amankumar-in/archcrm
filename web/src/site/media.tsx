@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { photos, screens, type PhotoKey, type ScreenKey } from './content';
 
 const base = '/site';
@@ -55,5 +56,35 @@ export function PhoneShot({ name, className, eager }: { name: ScreenKey; classNa
         decoding="async"
       />
     </figure>
+  );
+}
+
+/**
+ * The narrated product tour, recorded from the real app, with captions burned in and as a track.
+ * Loads nothing until the visitor presses play.
+ */
+export function TourVideo() {
+  const [playing, setPlaying] = useState(false);
+  if (playing) {
+    return (
+      <div className="site-video">
+        <video controls autoPlay playsInline preload="auto" poster={`${base}/tour-poster.webp`}>
+          <source src={`${base}/archcrm-tour.mp4`} type="video/mp4" />
+          <track kind="captions" src={`${base}/archcrm-tour.en.vtt`} srcLang="en" label="English" />
+        </video>
+      </div>
+    );
+  }
+  return (
+    <div className="site-video">
+      <img src={`${base}/tour-poster.webp`} alt="" loading="lazy" decoding="async" />
+      <button type="button" className="site-video-play" aria-label="Play the product tour" onClick={() => setPlaying(true)}>
+        <span className="site-video-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </span>
+      </button>
+    </div>
   );
 }
