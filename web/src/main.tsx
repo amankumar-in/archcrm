@@ -13,6 +13,7 @@ import './styles/print.css';
 import './styles/calendar.css';
 import './styles/documents.css';
 import './styles/projects.css';
+import './styles/dense.css';
 import './styles/capture.css';
 
 import AppProvider from '@atlaskit/app-provider';

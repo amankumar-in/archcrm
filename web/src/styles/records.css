@@ -127,19 +127,51 @@
   font: var(--ds-font-body);
 }
 
-.data-table th {
-  padding: var(--ds-space-100) var(--ds-space-150);
+.data-table th,
+.dtable th {
+  block-size: 2rem;
+  padding: 0 var(--ds-space-100);
   border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border);
+  background-color: var(--ds-surface-sunken);
   color: var(--ds-text-subtle);
-  font: var(--ds-font-heading-xxsmall);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
   text-align: start;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.data-table td {
-  padding: var(--ds-space-100) var(--ds-space-150);
+/* Compact rows, as in the approved design (about 36px). */
+.data-table td,
+.dtable td {
+  block-size: 2.25rem;
+  padding: var(--ds-space-025) var(--ds-space-100);
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
   vertical-align: middle;
+}
+
+.dtable {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font: var(--ds-font-body);
+}
+
+.dtable td {
+  white-space: nowrap;
+}
+
+.dtable .r,
+.data-table .r {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.dtable a.cell-main {
+  text-decoration: none;
+}
+
+.dtable a.cell-main:hover {
+  color: var(--ds-link);
 }
 
 .data-table tr:last-child td {
@@ -158,7 +190,8 @@
   display: block;
   min-inline-size: 9rem;
   color: var(--ds-text);
-  font: var(--ds-font-heading-xsmall);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
   text-decoration: none;
 }
 

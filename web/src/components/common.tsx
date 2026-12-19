@@ -2,6 +2,7 @@ import Heading from '@atlaskit/heading';
 import SectionMessage from '@atlaskit/section-message';
 import Spinner from '@atlaskit/spinner';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { ApiError } from '../lib/api';
 import { labels } from '../labels';
 
@@ -9,15 +10,27 @@ export function PageHeader({
   title,
   description,
   actions,
+  crumbs,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
+  /** Breadcrumb trail above the title, as in the approved design ("Sales / Leads"). */
+  crumbs?: Array<{ label: string; to?: string }>;
 }) {
   return (
     <header className="page-header">
       <div className="page-header-text">
-        <Heading size="large" as="h1">
+        {crumbs && crumbs.length > 0 && (
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            {crumbs.map((c, i) => (
+              <span key={`${c.label}-${i}`} className="crumb">
+                {c.to ? <Link to={c.to}>{c.label}</Link> : c.label}
+              </span>
+            ))}
+          </nav>
+        )}
+        <Heading size="medium" as="h1">
           {title}
         </Heading>
         {description && <p className="page-description">{description}</p>}
