@@ -83,7 +83,7 @@ export function SignUp() {
             setError(e as Error);
           }
           await refresh();
-          navigate('/', { replace: true });
+          navigate('/app', { replace: true });
         }}
       >
         {({ formProps, submitting }) => (

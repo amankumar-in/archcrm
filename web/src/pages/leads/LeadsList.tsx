@@ -58,7 +58,7 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
   const requirement = [labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' · ');
   return (
     <li>
-      <Link to={`/leads/${lead.id}`} className="lead-card">
+      <Link to={`/app/leads/${lead.id}`} className="lead-card">
         <span className="lead-card-top">
           <span className="lead-card-name">{lead.name}</span>
           <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
@@ -96,9 +96,9 @@ function LeadTable({ leads, options }: { leads: LeadSummary[]; options?: LeadOpt
         </thead>
         <tbody>
           {leads.map((lead) => (
-            <tr key={lead.id} className="is-clickable" onClick={() => navigate(`/leads/${lead.id}`)}>
+            <tr key={lead.id} className="is-clickable" onClick={() => navigate(`/app/leads/${lead.id}`)}>
               <td>
-                <Link to={`/leads/${lead.id}`} className="cell-link" onClick={(e) => e.stopPropagation()}>
+                <Link to={`/app/leads/${lead.id}`} className="cell-link" onClick={(e) => e.stopPropagation()}>
                   {lead.name}
                 </Link>
                 <span className="cell-sub">{[leadNumber(lead.number), lead.locality ?? lead.city].filter(Boolean).join(' · ')}</span>
@@ -209,7 +209,7 @@ export function LeadsList() {
     <>
       <PageHeader
         title={l.title}
-        actions={can('leads.create') && <Button appearance="primary" onClick={() => navigate('/leads/new')}>{l.add}</Button>}
+        actions={can('leads.create') && <Button appearance="primary" onClick={() => navigate('/app/leads/new')}>{l.add}</Button>}
       />
       <div className="filters">
         <div className="filter-search">
@@ -242,7 +242,7 @@ export function LeadsList() {
           <EmptyState
             header={l.empty}
             description={l.emptyBody}
-            primaryAction={can('leads.create') && <Button appearance="primary" onClick={() => navigate('/leads/new')}>{l.add}</Button>}
+            primaryAction={can('leads.create') && <Button appearance="primary" onClick={() => navigate('/app/leads/new')}>{l.add}</Button>}
           />
         )
       ) : (

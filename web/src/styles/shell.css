@@ -1,16 +1,5 @@
 /* App shell: brand in the top bar, side menu, page area and the phone tab bar. */
 
-.brand-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-  text-decoration: none;
-}
-
-.brand-link:hover {
-  text-decoration: none;
-}
-
 .sidenav-firm {
   margin: 0;
   padding: var(--ds-space-100) var(--ds-space-150) var(--ds-space-150);
@@ -120,8 +109,8 @@
   white-space: nowrap;
 }
 
-/* The ADS logo link wraps our brand mark and name; keep it free of link underline. */
-a:has(.brand-link),
-a:has(.brand-mark) {
+/* The ADS logo link wraps our logo; keep it free of link underline. */
+a:has(.logo),
+a:has(.logo-mark) {
   text-decoration: none;
 }

@@ -32,7 +32,7 @@
 
 @media (width >= 64rem) {
   .filters {
-    grid-template-columns: minmax(16rem, 2fr) repeat(4, minmax(9rem, 1fr));
+    grid-template-columns: minmax(12rem, 2fr) repeat(4, minmax(0, 1fr));
   }
 
   .filter-search {
@@ -156,6 +156,7 @@
 
 .cell-link {
   display: block;
+  min-inline-size: 9rem;
   color: var(--ds-text);
   font: var(--ds-font-heading-xsmall);
   text-decoration: none;

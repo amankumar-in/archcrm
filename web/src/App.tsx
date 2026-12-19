@@ -17,6 +17,11 @@ import { RolesSettings } from './pages/settings/RolesSettings';
 import { SettingsHome } from './pages/settings/SettingsHome';
 import { UsersSettings } from './pages/settings/UsersSettings';
 import { useSession } from './session/SessionProvider';
+import { DemoPage } from './site/DemoPage';
+import { FeaturesPage } from './site/FeaturesPage';
+import { HomePage } from './site/HomePage';
+import { PricingPage } from './site/PricingPage';
+import { SiteLayout } from './site/SiteLayout';
 import { AppShell } from './shell/AppShell';
 import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
@@ -29,7 +34,7 @@ function RequireMember() {
   const location = useLocation();
   if (status === 'loading') return <Loading />;
   if (status === 'signed-out') {
-    const next = location.pathname === '/' ? '' : `?next=${encodeURIComponent(location.pathname)}`;
+    const next = location.pathname === '/app' ? '' : `?next=${encodeURIComponent(location.pathname)}`;
     return <Navigate to={`/login${next}`} replace />;
   }
   if (status === 'no-workspace') return <Navigate to="/setup" replace />;
@@ -41,7 +46,7 @@ function RequireMember() {
 function RequireGuest() {
   const { status } = useSession();
   if (status === 'loading') return <Loading />;
-  if (status === 'ready') return <Navigate to="/" replace />;
+  if (status === 'ready') return <Navigate to="/app" replace />;
   if (status === 'no-workspace') return <Navigate to="/setup" replace />;
   return <Outlet />;
 }
@@ -50,17 +55,27 @@ function RequireNoWorkspace() {
   const { status } = useSession();
   if (status === 'loading') return <Loading />;
   if (status === 'signed-out') return <Navigate to="/login" replace />;
-  if (status === 'ready') return <Navigate to="/" replace />;
+  if (status === 'ready') return <Navigate to="/app" replace />;
   return <Outlet />;
 }
 
 function RequirePermission({ permission, children }: { permission?: string; children: React.ReactNode }) {
   const { can } = useSession();
-  if (permission && !can(permission)) return <Navigate to="/" replace />;
+  if (permission && !can(permission)) return <Navigate to="/app" replace />;
   return <>{children}</>;
 }
 
 const router = createBrowserRouter([
+  {
+    element: <SiteLayout />,
+    children: [
+      { path: '/', element: <HomePage /> },
+      { path: '/features', element: <FeaturesPage /> },
+      { path: '/pricing', element: <PricingPage /> },
+      { path: '/demo', element: <DemoPage /> },
+      { path: '*', element: <div className="site-container site-section"><NotFound /></div> },
+    ],
+  },
   {
     element: <RequireGuest />,
     children: [
@@ -74,15 +89,16 @@ const router = createBrowserRouter([
     element: <RequireMember />,
     children: [
       {
+        path: '/app',
         element: <AppShell />,
         children: [
           { index: true, element: <Home /> },
-          { path: '/leads', element: <RequirePermission permission="leads.view"><LeadsList /></RequirePermission> },
-          { path: '/leads/new', element: <RequirePermission permission="leads.create"><LeadFormPage /></RequirePermission> },
-          { path: '/leads/:id', element: <RequirePermission permission="leads.view"><LeadDetail /></RequirePermission> },
-          { path: '/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
+          { path: '/app/leads', element: <RequirePermission permission="leads.view"><LeadsList /></RequirePermission> },
+          { path: '/app/leads/new', element: <RequirePermission permission="leads.create"><LeadFormPage /></RequirePermission> },
+          { path: '/app/leads/:id', element: <RequirePermission permission="leads.view"><LeadDetail /></RequirePermission> },
+          { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems
-            .filter((item) => item.path !== '/' && !builtModules.has(item.key))
+            .filter((item) => item.path !== '/app' && !builtModules.has(item.key))
             .map((item) => ({
               path: item.path,
               element: (
@@ -91,12 +107,12 @@ const router = createBrowserRouter([
                 </RequirePermission>
               ),
             })),
-          { path: '/settings', element: <SettingsHome /> },
-          { path: '/settings/firm', element: <FirmSettings /> },
-          { path: '/settings/users', element: <UsersSettings /> },
-          { path: '/settings/roles', element: <RolesSettings /> },
-          { path: '/settings/roles/:id', element: <RoleEditor /> },
-          { path: '/settings/profile', element: <ProfileSettings /> },
+          { path: '/app/settings', element: <SettingsHome /> },
+          { path: '/app/settings/firm', element: <FirmSettings /> },
+          { path: '/app/settings/users', element: <UsersSettings /> },
+          { path: '/app/settings/roles', element: <RolesSettings /> },
+          { path: '/app/settings/roles/:id', element: <RoleEditor /> },
+          { path: '/app/settings/profile', element: <ProfileSettings /> },
           { path: '*', element: <NotFound /> },
         ],
       },

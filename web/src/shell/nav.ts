@@ -35,49 +35,49 @@ export interface NavSection {
 const n = labels.nav;
 
 export const navSections: NavSection[] = [
-  { items: [{ key: 'home', label: n.home, path: '/', icon: HomeIcon }] },
+  { items: [{ key: 'home', label: n.home, path: '/app', icon: HomeIcon }] },
   {
     title: n.sectionSales,
     items: [
-      { key: 'leads', label: n.leads, path: '/leads', icon: PersonAddIcon, permission: 'leads.view',
+      { key: 'leads', label: n.leads, path: '/app/leads', icon: PersonAddIcon, permission: 'leads.view',
         summary: 'Enquiries from ads, your website, WhatsApp, walk-ins and referrals, in one list.' },
-      { key: 'pipeline', label: n.pipeline, path: '/pipeline', icon: BoardIcon, permission: 'deals.view',
+      { key: 'pipeline', label: n.pipeline, path: '/app/pipeline', icon: BoardIcon, permission: 'deals.view',
         summary: 'Deals by stage, from first enquiry to booking advance.' },
-      { key: 'contacts', label: n.contacts, path: '/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
+      { key: 'contacts', label: n.contacts, path: '/app/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
         summary: 'Clients, builders, channel partners and referrers.' },
-      { key: 'site-visits', label: n.siteVisits, path: '/site-visits', icon: LocationIcon, permission: 'site_visits.view',
+      { key: 'site-visits', label: n.siteVisits, path: '/app/site-visits', icon: LocationIcon, permission: 'site_visits.view',
         summary: 'Scheduled visits, check-ins, measurements, photos and videos.' },
-      { key: 'quotations', label: n.quotations, path: '/quotations', icon: FileIcon, permission: 'quotations.view',
+      { key: 'quotations', label: n.quotations, path: '/app/quotations', icon: FileIcon, permission: 'quotations.view',
         summary: 'Room-wise BOQ and quotations with GST, versions and online acceptance.' },
     ],
   },
   {
     title: n.sectionWork,
     items: [
-      { key: 'projects', label: n.projects, path: '/projects', icon: OfficeBuildingIcon, permission: 'projects.view',
+      { key: 'projects', label: n.projects, path: '/app/projects', icon: OfficeBuildingIcon, permission: 'projects.view',
         summary: 'Booked projects from design to handover, with milestones and daily progress.' },
-      { key: 'tasks', label: n.tasks, path: '/tasks', icon: TaskIcon, permission: 'tasks.view',
+      { key: 'tasks', label: n.tasks, path: '/app/tasks', icon: TaskIcon, permission: 'tasks.view',
         summary: 'Your tasks and your team’s, with due dates and reminders.' },
-      { key: 'calendar', label: n.calendar, path: '/calendar', icon: CalendarIcon, permission: 'calendar.view',
+      { key: 'calendar', label: n.calendar, path: '/app/calendar', icon: CalendarIcon, permission: 'calendar.view',
         summary: 'Meetings, site visits, installations and deliveries in one calendar.' },
-      { key: 'documents', label: n.documents, path: '/documents', icon: FolderClosedIcon, permission: 'documents.view',
+      { key: 'documents', label: n.documents, path: '/app/documents', icon: FolderClosedIcon, permission: 'documents.view',
         summary: 'Drawings, contracts and files for every lead and project.' },
     ],
   },
   {
     title: n.sectionFinance,
     items: [
-      { key: 'purchase', label: n.purchase, path: '/purchase', icon: ClipboardIcon, permission: 'purchase.view',
+      { key: 'purchase', label: n.purchase, path: '/app/purchase', icon: ClipboardIcon, permission: 'purchase.view',
         summary: 'Vendors, purchase orders, material receipts and vendor bills.' },
-      { key: 'invoices', label: n.invoices, path: '/invoices', icon: PageIcon, permission: 'invoices.view',
+      { key: 'invoices', label: n.invoices, path: '/app/invoices', icon: PageIcon, permission: 'invoices.view',
         summary: 'Proforma and tax invoices, receipts and payment links.' },
-      { key: 'reports', label: n.reports, path: '/reports', icon: ChartBarIcon, permission: 'reports.view',
+      { key: 'reports', label: n.reports, path: '/app/reports', icon: ChartBarIcon, permission: 'reports.view',
         summary: 'Lead sources, conversion, sales performance and collections.' },
     ],
   },
 ];
 
-export const settingsItem: NavItem = { key: 'settings', label: n.settings, path: '/settings', icon: SettingsIcon };
+export const settingsItem: NavItem = { key: 'settings', label: n.settings, path: '/app/settings', icon: SettingsIcon };
 
 export const allNavItems = navSections.flatMap((s) => s.items);
 

@@ -57,8 +57,8 @@ export function ProfileMenu() {
         ))}
       </DropdownItemRadioGroup>
       <DropdownItemGroup hasSeparator>
-        <DropdownItem onClick={() => navigate('/settings/profile')}>{s.profile}</DropdownItem>
-        <DropdownItem onClick={() => navigate('/settings')}>{labels.nav.settings}</DropdownItem>
+        <DropdownItem onClick={() => navigate('/app/settings/profile')}>{s.profile}</DropdownItem>
+        <DropdownItem onClick={() => navigate('/app/settings')}>{labels.nav.settings}</DropdownItem>
         <DropdownItem
           onClick={async () => {
             await signOut();

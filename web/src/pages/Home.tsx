@@ -10,9 +10,9 @@ export function Home() {
   const { user, role, workspace, can } = useSession();
 
   const setup: Array<{ to: string; title: string; body: string; show: boolean }> = [
-    { to: '/settings/users', title: h.setupInvite, body: h.setupInviteBody, show: can('settings.users') },
-    { to: '/settings/roles', title: h.setupRoles, body: h.setupRolesBody, show: can('settings.roles') },
-    { to: '/settings/firm', title: h.setupFirm, body: h.setupFirmBody, show: can('settings.workspace') },
+    { to: '/app/settings/users', title: h.setupInvite, body: h.setupInviteBody, show: can('settings.users') },
+    { to: '/app/settings/roles', title: h.setupRoles, body: h.setupRolesBody, show: can('settings.roles') },
+    { to: '/app/settings/firm', title: h.setupFirm, body: h.setupFirmBody, show: can('settings.workspace') },
   ].filter((item) => item.show);
 
   return (

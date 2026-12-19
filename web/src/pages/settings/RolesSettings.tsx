@@ -27,7 +27,7 @@ export function RolesSettings() {
       <PageHeader
         title={s.roles}
         description="Each user has one role. A role sets which modules they can use and which records they can see."
-        actions={can('settings.roles') && <Button appearance="primary" onClick={() => navigate('/settings/roles/new')}>{s.newRole}</Button>}
+        actions={can('settings.roles') && <Button appearance="primary" onClick={() => navigate('/app/settings/roles/new')}>{s.newRole}</Button>}
       />
       <ErrorNotice error={roles.error} />
       <Panel>
@@ -37,7 +37,7 @@ export function RolesSettings() {
           <ul className="link-list">
             {roles.data?.roles.map((r) => (
               <li key={r.id}>
-                <Link to={`/settings/roles/${r.id}`} className="link-list-item">
+                <Link to={`/app/settings/roles/${r.id}`} className="link-list-item">
                   <span className="link-list-text">
                     <span className="link-list-title">
                       {r.name} <Lozenge>{r.isSystem ? s.defaultRole : s.customRole}</Lozenge>

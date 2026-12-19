@@ -134,7 +134,7 @@ export function LeadDetail() {
 
   return (
     <>
-      <Link to="/leads" className="back-link">
+      <Link to="/app/leads" className="back-link">
         {l.title}
       </Link>
       <PageHeader
@@ -148,7 +148,7 @@ export function LeadDetail() {
         }
         actions={
           <>
-            {canEdit && <Button onClick={() => navigate(`/leads/${lead.id}/edit`)}>{labels.common.edit}</Button>}
+            {canEdit && <Button onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.common.edit}</Button>}
             {can('leads.delete') && (
               <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>
                 {labels.common.delete}
@@ -172,7 +172,7 @@ export function LeadDetail() {
                 {duplicates.map((d, i) => (
                   <span key={d.id}>
                     {i > 0 && ', '}
-                    {d.canOpen ? <Link to={`/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link> : `${leadNumber(d.number)} (${l.duplicateHidden(d.ownerName)})`}
+                    {d.canOpen ? <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link> : `${leadNumber(d.number)} (${l.duplicateHidden(d.ownerName)})`}
                   </span>
                 ))}
               </p>
@@ -264,7 +264,7 @@ export function LeadDetail() {
                 onClick={async () => {
                   await api(`/api/leads/${lead.id}`, { method: 'DELETE' });
                   await queryClient.invalidateQueries({ queryKey: ['leads'] });
-                  navigate('/leads', { replace: true });
+                  navigate('/app/leads', { replace: true });
                 }}
               >
                 {labels.common.delete}

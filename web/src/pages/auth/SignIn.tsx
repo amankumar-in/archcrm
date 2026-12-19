@@ -18,7 +18,7 @@ export function SignIn() {
   const [params] = useSearchParams();
   const { refresh } = useSession();
   const [error, setError] = useState<Error | null>(null);
-  const next = params.get('next') ?? '/';
+  const next = params.get('next') ?? '/app';
 
   return (
     <AuthLayout
@@ -43,7 +43,7 @@ export function SignIn() {
             return;
           }
           await refresh();
-          navigate(next.startsWith('/') ? next : '/', { replace: true });
+          navigate(next.startsWith('/') && !next.startsWith('//') ? next : '/app', { replace: true });
         }}
       >
         {({ formProps, submitting }) => (

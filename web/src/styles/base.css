@@ -45,19 +45,45 @@ a:hover {
   padding: var(--ds-space-600) var(--ds-space-200);
 }
 
-.brand-mark {
+.logo {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  inline-size: var(--ds-space-300);
-  block-size: var(--ds-space-300);
-  border-radius: var(--ds-radius-small, 3px);
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
-  font: var(--ds-font-heading-xsmall);
+  gap: var(--ds-space-100);
+  color: var(--ds-text);
+  text-decoration: none;
 }
 
-.brand-name {
+.logo-mark {
+  inline-size: var(--ds-space-300);
+  block-size: var(--ds-space-300);
+  flex: none;
+}
+
+.logo-wall,
+.logo-arch {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: square;
+}
+
+.logo-wall {
+  stroke: var(--ds-background-brand-bold);
+}
+
+.logo-arch {
+  stroke: var(--ds-text);
+}
+
+.logo-word {
   font: var(--ds-font-heading-small);
-  color: var(--ds-text);
+  letter-spacing: -0.01em;
+}
+
+.logo-word-strong {
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.logo-word-light {
+  font-weight: var(--ds-font-weight-regular);
+  color: var(--ds-text-brand);
 }

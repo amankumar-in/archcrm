@@ -46,7 +46,7 @@ export function AcceptInvite() {
               const res = await api<{ workspaceId: string }>(`/api/invitations/by-token/${encodeURIComponent(token)}/accept`, { method: 'POST' });
               activeWorkspace.set(res.workspaceId);
               await session.refresh();
-              navigate('/', { replace: true });
+              navigate('/app', { replace: true });
             } catch (e) {
               setError(e as Error);
               setBusy(false);

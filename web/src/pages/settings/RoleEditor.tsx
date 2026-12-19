@@ -57,7 +57,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
       if (isNew) await api('/api/roles', { method: 'POST', json: draft });
       else await api(`/api/roles/${id}`, { method: 'PATCH', json: draft });
       await queryClient.invalidateQueries();
-      navigate('/settings/roles');
+      navigate('/app/settings/roles');
     } catch (e) {
       setError(e as Error);
       setSaving(false);
@@ -69,7 +69,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
     try {
       await api(`/api/roles/${id}`, { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: ['roles'] });
-      navigate('/settings/roles');
+      navigate('/app/settings/roles');
     } catch (e) {
       setError(e as Error);
     }
@@ -77,7 +77,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
 
   return (
     <>
-      <button type="button" className="back-link" onClick={() => navigate('/settings/roles')}>
+      <button type="button" className="back-link" onClick={() => navigate('/app/settings/roles')}>
         {s.roles}
       </button>
       <PageHeader title={role ? role.name : s.newRole} />
@@ -162,7 +162,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
             <Button appearance="primary" isLoading={saving} onClick={save} isDisabled={draft.name.trim().length < 2}>
               {labels.common.save}
             </Button>
-            <Button appearance="subtle" onClick={() => navigate('/settings/roles')}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={() => navigate('/app/settings/roles')}>{labels.common.cancel}</Button>
             {!isNew && role && !role.isSystem && (
               <Button appearance="danger" onClick={remove}>{labels.common.delete}</Button>
             )}

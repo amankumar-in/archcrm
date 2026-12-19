@@ -31,9 +31,9 @@
 }
 
 .auth-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-100);
+  display: inline-flex;
+  align-self: flex-start;
+  text-decoration: none;
 }
 
 .auth-intro {

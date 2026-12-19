@@ -9,11 +9,11 @@ const s = labels.settings;
 export function SettingsHome() {
   const { can } = useSession();
   const firm = [
-    { to: '/settings/firm', title: s.firm, body: 'Name, type of firm and city.', show: true },
-    { to: '/settings/users', title: s.users, body: 'Invite people, change their role, or deactivate them.', show: true },
-    { to: '/settings/roles', title: s.roles, body: 'What each role can see and do.', show: can('settings.roles') || can('settings.users') },
+    { to: '/app/settings/firm', title: s.firm, body: 'Name, type of firm and city.', show: true },
+    { to: '/app/settings/users', title: s.users, body: 'Invite people, change their role, or deactivate them.', show: true },
+    { to: '/app/settings/roles', title: s.roles, body: 'What each role can see and do.', show: can('settings.roles') || can('settings.users') },
   ].filter((i) => i.show);
-  const personal = [{ to: '/settings/profile', title: s.profile, body: 'Your name, password and theme.' }];
+  const personal = [{ to: '/app/settings/profile', title: s.profile, body: 'Your name, password and theme.' }];
 
   const list = (items: Array<{ to: string; title: string; body: string }>) => (
     <ul className="link-list">
@@ -44,7 +44,7 @@ export function SettingsHome() {
 
 export function BackToSettings() {
   return (
-    <Link to="/settings" className="back-link">
+    <Link to="/app/settings" className="back-link">
       {s.title}
     </Link>
   );

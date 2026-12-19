@@ -37,7 +37,7 @@ export function CreateWorkspace() {
             const created = await api<{ workspace: { id: string } }>('/api/workspaces', { method: 'POST', json: toWorkspaceBody(values) });
             activeWorkspace.set(created.workspace.id);
             await refresh();
-            navigate('/', { replace: true });
+            navigate('/app', { replace: true });
           } catch (e) {
             setError(e as Error);
           }

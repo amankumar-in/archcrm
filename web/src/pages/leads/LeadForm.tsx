@@ -132,7 +132,7 @@ function LeadForm({ lead }: { lead?: Lead }) {
         : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, allowDuplicate } });
       await queryClient.invalidateQueries({ queryKey: ['leads'] });
       await queryClient.invalidateQueries({ queryKey: ['lead', res.lead.id] });
-      navigate(`/leads/${res.lead.id}`, { replace: true });
+      navigate(`/app/leads/${res.lead.id}`, { replace: true });
     } catch (e) {
       setSaving(false);
       if (e instanceof ApiError && e.code === 'duplicate') {
@@ -152,7 +152,7 @@ function LeadForm({ lead }: { lead?: Lead }) {
 
   return (
     <>
-      <Link to={lead ? `/leads/${lead.id}` : '/leads'} className="back-link">
+      <Link to={lead ? `/app/leads/${lead.id}` : '/app/leads'} className="back-link">
         {lead ? `${lead.name} (${leadNumber(lead.number)})` : l.title}
       </Link>
       <PageHeader title={lead ? l.edit : l.newTitle} />
@@ -176,7 +176,7 @@ function LeadForm({ lead }: { lead?: Lead }) {
               {duplicates.map((d) => (
                 <li key={d.id}>
                   {d.canOpen ? (
-                    <Link to={`/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link>
+                    <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link>
                   ) : (
                     `${leadNumber(d.number)}: ${l.duplicateHidden(d.ownerName)}`
                   )}
@@ -228,7 +228,7 @@ function LeadForm({ lead }: { lead?: Lead }) {
           <Button type="submit" appearance="primary" isLoading={saving}>
             {labels.common.save}
           </Button>
-          <Button appearance="subtle" onClick={() => navigate(lead ? `/leads/${lead.id}` : '/leads')}>
+          <Button appearance="subtle" onClick={() => navigate(lead ? `/app/leads/${lead.id}` : '/app/leads')}>
             {labels.common.cancel}
           </Button>
         </div>

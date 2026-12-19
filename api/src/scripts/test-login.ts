@@ -62,7 +62,7 @@ testLoginLinks.capture = (url) => {
   link = url;
 };
 await auth.api.signInMagicLink({
-  body: { email, callbackURL: values.redirect ?? `${webOrigin}/`, errorCallbackURL: `${webOrigin}/login` },
+  body: { email, callbackURL: values.redirect ?? `${webOrigin}/app`, errorCallbackURL: `${webOrigin}/login` },
   headers: new Headers({ origin: webOrigin }),
 });
 testLoginLinks.capture = null;

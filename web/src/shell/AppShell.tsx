@@ -16,6 +16,7 @@ import { MenuSection, MenuSectionHeading } from '@atlaskit/side-nav-items/menu-s
 import LogOutIcon from '@atlaskit/icon/core/log-out';
 import PersonIcon from '@atlaskit/icon/core/person';
 import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Logo, LogoMark } from '../components/Logo';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { MobileTabBar } from './MobileTabBar';
@@ -24,33 +25,24 @@ import { ProfileMenu } from './ProfileMenu';
 import { useIsMobile } from './use-is-mobile';
 
 function BrandIcon() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      A
-    </span>
-  );
+  return <LogoMark />;
 }
 
 function BrandLogo() {
-  return (
-    <span className="brand-link" aria-hidden="true">
-      <BrandIcon />
-      <span className="brand-name">{labels.appName}</span>
-    </span>
-  );
+  return <Logo />;
 }
 
 const profileItem: NavItem = {
   key: 'profile',
   label: labels.settings.profile,
-  path: '/settings/profile',
+  path: '/app/settings/profile',
   icon: PersonIcon,
 };
 
 const SIDE_NAV_KEY = 'archcrm.sideNavCollapsed';
 
 export function isActivePath(pathname: string, item: NavItem) {
-  return item.path === '/' ? pathname === '/' : pathname === item.path || pathname.startsWith(`${item.path}/`);
+  return item.path === '/app' ? pathname === '/app' : pathname === item.path || pathname.startsWith(`${item.path}/`);
 }
 
 function NavLink({ item, pathname, exact }: { item: NavItem; pathname: string; exact?: boolean }) {
@@ -91,7 +83,7 @@ export function AppShell() {
         <TopNavStart
           sideNavToggleButton={<SideNavToggleButton collapseLabel="Collapse menu" expandLabel="Expand menu" />}
         >
-          <CustomLogo href="/" label={`${labels.appName} home`} icon={BrandIcon} logo={BrandLogo} />
+          <CustomLogo href="/app" label={`${labels.appName} home`} icon={BrandIcon} logo={BrandLogo} />
         </TopNavStart>
         {/* On phones the profile, theme and log out live in the menu instead (ADS folds end items into an overflow popup). */}
         {!isMobile && (
