@@ -1,17 +1,32 @@
 const { chromium } = require('playwright-core');
-const [PW, LEAD, DEAL, VISIT] = process.argv.slice(2);
+const PW = process.env.SITE_DEMO_PASSWORD, [KAVYA, VISIT] = process.argv.slice(2); // ids printed by seed-demo-firm.mjs
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CH });
-  const shoot = async (name, vp, scale, path, mobile = false) => {
-    const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: scale, isMobile: mobile, hasTouch: mobile });
-    const p = await ctx.newPage();
-    await p.goto('http://localhost:5174/login');
-    await p.evaluate(async (PW) => { await fetch('/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'meera@kaarigar.example', password: PW }) }); }, PW);
-    await p.goto('http://localhost:5174' + path, { waitUntil: 'networkidle' }); await p.waitForTimeout(1800);
-    await p.screenshot({ path: `app2/${name}.png` }); await ctx.close(); console.log('shot', name);
+  const open = async (who, vp, path, mobile = false) => {
+    const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: mobile ? 3 : 2, isMobile: mobile, hasTouch: mobile });
+    const p = await ctx.newPage(); await p.goto('http://localhost:5174/login');
+    await p.evaluate(async ([e, PW]) => { await fetch('/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: e, password: PW }) }); }, [who, PW]);
+    await p.goto('http://localhost:5174' + path, { waitUntil: 'networkidle' }); await p.waitForTimeout(1500); return { ctx, p };
   };
-  const D = { width: 1440, height: 900 }, M = { width: 390, height: 844 };
-  for (const [n, path] of [['home', '/app'], ['leads', '/app/leads'], ['lead-detail', '/app/leads/' + LEAD], ['pipeline', '/app/pipeline'], ['deal', '/app/pipeline/' + DEAL], ['visits', '/app/site-visits'], ['visit', '/app/site-visits/' + VISIT], ['tasks', '/app/tasks'], ['roles', '/app/settings/roles']]) await shoot(n + '-desktop', D, 2, path);
-  for (const [n, path] of [['home', '/app'], ['leads', '/app/leads'], ['lead-detail', '/app/leads/' + LEAD], ['pipeline', '/app/pipeline'], ['visit', '/app/site-visits/' + VISIT], ['visits', '/app/site-visits'], ['tasks', '/app/tasks']]) await shoot(n + '-mobile', M, 3, path, true);
+  const R = 'rahul@kaarigar.example', M = 'meera@kaarigar.example';
+  // Hero: Rahul's home, whole page so it ends cleanly.
+  { const { ctx, p } = await open(R, { width: 1440, height: 820 }, '/app'); await p.screenshot({ path: 'out/home.png', clip: { x: 0, y: 0, width: 1440, height: 560 } }); await ctx.close(); }
+  { const { ctx, p } = await open(R, { width: 390, height: 844 }, '/app', true); await p.screenshot({ path: 'out/home-phone.png' }); await ctx.close(); } { const { ctx, p } = await open(M, { width: 390, height: 844 }, '/app/pipeline', true); await p.screenshot({ path: 'out/pipeline-phone.png' }); await ctx.close(); } { const { ctx, p } = await open(M, { width: 390, height: 844 }, '/app/site-visits/' + VISIT, true); await p.screenshot({ path: 'out/visit-phone.png' }); await ctx.close(); } { const { ctx, p } = await open(M, { width: 390, height: 844 }, '/app/leads/' + KAVYA, true); await p.screenshot({ path: 'out/lead-detail-phone.png' }); await ctx.close(); }
+  { const { ctx, p } = await open(R, { width: 390, height: 844 }, '/app/leads', true); await p.screenshot({ path: 'out/leads-phone.png' }); await ctx.close(); }
+  // Cropped feature shots: main content only, no side menu.
+  const crop = async (who, path, name, sel, pad = 0, vp = { width: 1440, height: 900 }) => {
+    const { ctx, p } = await open(who, vp, path);
+    const el = p.locator(sel).first(); const bb = await el.boundingBox();
+    await p.screenshot({ path: `out/${name}.png`, clip: { x: Math.max(0, bb.x - pad), y: Math.max(0, bb.y - pad), width: Math.min(vp.width - bb.x + pad, bb.width + pad * 2), height: Math.min(bb.height + pad * 2, 1400) }, fullPage: true });
+    await ctx.close(); console.log(name, bb);
+  };
+  await crop(M, '/app/leads', 'leads', '.page', 0);
+  await crop(M, '/app/pipeline', 'pipeline', '.page', 0, { width: 1680, height: 900 });
+  await crop(M, '/app/site-visits/' + VISIT, 'visit', '.page', 0);
+  await crop(M, '/app/leads/' + KAVYA, 'lead-detail', '.page', 0);
+  await crop(M, '/app/tasks', 'tasks', '.page', 0);
+  await crop(M, '/app/settings/roles', 'roles', '.page', 0);
+  { const { ctx, p } = await open(M, { width: 1440, height: 900 }, '/app/pipeline'); await p.screenshot({ path: 'out/hero.png', clip: { x: 0, y: 0, width: 1440, height: 650 } }); await ctx.close(); }
+  { const { ctx, p } = await open(M, { width: 390, height: 844 }, '/app/tasks', true); await p.screenshot({ path: 'out/tasks-phone.png' }); await ctx.close(); }
   await b.close();
 })();

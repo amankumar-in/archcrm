@@ -1,15 +1,13 @@
+import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
 import { Link } from 'react-router';
 import { features, homeFaq, inr, journey, plans, proofPoints, roadmap, site } from './content';
 import { BrowserShot, PhoneShot, Photo, TourVideo } from './media';
-import { CtaBand, FeatureRow } from './sections';
+import { CtaBand, Faq, FeatureRow } from './sections';
 
-const audiences = [
-  { photo: 'livingKochi' as const, title: 'Interior designers', body: 'Full home interiors, modular kitchens and wardrobes. Track every enquiry from the first call to the booking advance.' },
-  { photo: 'siteTeam' as const, title: 'Architects', body: 'New houses, villas and offices. Keep site visits, measurements and client follow-ups in one place.' },
-  { photo: 'diningKitchen' as const, title: 'Design and build firms', body: 'Sales, design and site teams on the same records, each seeing only what their role allows.' },
-];
 
 export function HomePage() {
+  const homeFeatures = features.filter((f) => f.onHome);
+  const more = features.filter((f) => !f.onHome);
   return (
     <>
       <section className="site-hero">
@@ -23,8 +21,8 @@ export function HomePage() {
           <p className="site-fine">{site.trialNote}</p>
         </div>
         <div className="site-container site-hero-media">
-          <BrowserShot name="home" className="site-hero-browser" eager />
-          <PhoneShot name="leads" className="site-hero-phone" eager />
+          <BrowserShot name="hero" className="site-hero-browser" eager />
+          <PhoneShot name="home" className="site-hero-phone" eager />
         </div>
       </section>
 
@@ -54,30 +52,22 @@ export function HomePage() {
         </div>
       </section>
 
-      {features.slice(0, 5).map((f, i) => (
+      {homeFeatures.map((f, i) => (
         <FeatureRow key={f.key} feature={f} index={i} />
       ))}
 
       <section className="site-section">
-        <div className="site-container site-tour">
-          <div className="site-tour-text">
-            <h2 className="site-h2">See ArchCRM in 2 minutes</h2>
-            <p className="site-body-lg">A narrated tour of the real app: the home screen, leads, calls, the pipeline, site visits, tasks and the phone view.</p>
-          </div>
-          <TourVideo />
-        </div>
-      </section>
-
-      <section className="site-section site-section-alt">
         <div className="site-container">
-          <h2 className="site-h2 site-measure">Made for the way design firms in India work</h2>
-          <div className="site-audiences">
-            {audiences.map((a) => (
-              <article key={a.title} className="site-audience">
-                <Photo name={a.photo} className="site-audience-photo" sizes="(width >= 64rem) 33vw, 100vw" />
-                <h3 className="site-h3">{a.title}</h3>
-                <p>{a.body}</p>
-              </article>
+          <h2 className="site-h2">Also in ArchCRM</h2>
+          <div className="site-more-grid">
+            {more.map((f) => (
+              <Link key={f.key} to={`/features#${f.key}`} className="site-more-card">
+                <span className="site-h3">{f.label}</span>
+                <span className="site-more-body">{f.body}</span>
+                <span className="site-more-link">
+                  See how it works <ArrowRightIcon label="" color="currentColor" size="small" />
+                </span>
+              </Link>
             ))}
           </div>
           <p className="site-roadmap">
@@ -89,7 +79,17 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="site-section">
+      <section className="site-section site-section-alt">
+        <div className="site-container site-tour">
+          <div className="site-tour-text">
+            <h2 className="site-h2">See ArchCRM in 2 minutes</h2>
+            <p className="site-body-lg">A narrated tour of the real app: the home screen, leads, calls, the pipeline, site visits, tasks and the phone view.</p>
+          </div>
+          <TourVideo />
+        </div>
+      </section>
+
+      <section className="site-section site-section-alt">
         <div className="site-container">
           <div className="site-section-head">
             <h2 className="site-h2">Priced per user, billed in rupees</h2>
@@ -109,17 +109,10 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="site-section site-section-alt">
+      <section className="site-section">
         <div className="site-container site-narrow">
           <h2 className="site-h2">Questions studios ask</h2>
-          <div className="site-faq">
-            {homeFaq.map((f) => (
-              <details key={f.q} className="site-faq-item">
-                <summary>{f.q}</summary>
-                <p>{f.a}</p>
-              </details>
-            ))}
-          </div>
+          <Faq items={homeFaq} />
         </div>
       </section>
 

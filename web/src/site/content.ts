@@ -6,7 +6,7 @@ export const site = {
   heroTitle: 'Every enquiry followed up, from first call to booking',
   heroBody:
     'ArchCRM is the CRM for interior designers and architects in India. Leads from Instagram, Google, WhatsApp and walk-ins land in one list, and your team gets reminded of every call, site visit and task.',
-  trialNote: '14 days free. No card needed. Set up in an afternoon.',
+  trialNote: '14 days free. No card needed.',
   startTrial: 'Start free trial',
   bookDemo: 'Book a demo',
   logIn: 'Log in',
@@ -52,6 +52,7 @@ export const photos = {
   designerCalls: { file: 'designer-calls', alt: 'Designer on a client call with her laptop open', credit: 'Yan Krukau', source: 'https://www.pexels.com/photo/8837758/' },
   siteDrawings: { file: 'site-drawings', alt: 'Client and architect going over drawings at a construction site', credit: 'Nishant Aneja', source: 'https://www.pexels.com/photo/24525165/' },
   stoneSamples: { file: 'stone-samples', alt: 'Choosing stone samples for a project', credit: 'RDNE Stock project', source: 'https://www.pexels.com/photo/7490893/' },
+  siteMeasure: { file: 'site-measure', alt: 'Measuring a wall with a tape measure during a site visit', credit: 'Thirdman', source: 'https://www.pexels.com/photo/8470781/' },
   siteTeam: { file: 'site-team', alt: 'Site team walking through a building under construction', credit: 'Purvesh Photography', source: 'https://www.pexels.com/photo/32826199/' },
   materialBoard: { file: 'material-board', alt: 'Material board with fabric, tile and colour samples', credit: 'cottonbro studio', source: 'https://www.pexels.com/photo/6580566/' },
 } as const;
@@ -60,12 +61,12 @@ export type PhotoKey = keyof typeof photos;
 
 /** Real screenshots of the app, taken from a demo firm. Each has a desktop and, where useful, a phone version. */
 export const screens = {
+  hero: { file: 'hero', alt: 'ArchCRM pipeline board with deals in every stage from Site visit to Booked, with totals in lakh and crore' },
   home: { file: 'home', alt: 'ArchCRM home screen with overdue follow-ups, follow-ups due today and leads by status' },
   leads: { file: 'leads', alt: 'Leads list with status, priority, lead source, budget, owner and next follow-up' },
   leadDetail: { file: 'lead-detail', alt: 'Lead page with call and WhatsApp buttons, tasks, call log and property details' },
-  pipeline: { file: 'pipeline', alt: 'Pipeline board with deals in Site visit, Design brief, Concept and 3D and Quotation sent' },
-  visit: { file: 'visit', alt: 'Completed site visit with room-wise measurements and total floor area' },
-  visits: { file: 'visits', alt: 'Upcoming site visits with address, purpose and the person assigned' },
+  pipeline: { file: 'pipeline', alt: 'Pipeline board with deals in Site visit, Design brief, Concept and 3D, Quotation sent, Negotiation and Booked' },
+  visit: { file: 'visit', alt: 'Completed site visit with site photos, room-wise measurements and total floor area' },
   tasks: { file: 'tasks', alt: 'Task list with overdue, today and upcoming tasks' },
   roles: { file: 'roles', alt: 'Roles and permissions: Owner, Admin, Sales, Designer, Site supervisor and Accounts' },
 } as const;
@@ -74,6 +75,8 @@ export type ScreenKey = keyof typeof screens;
 
 export interface Feature {
   key: string;
+  /** Shown as a full section on the homepage; the rest appear in the short list below them. */
+  onHome?: boolean;
   label: string;
   title: string;
   body: string;
@@ -85,6 +88,7 @@ export interface Feature {
 export const features: Feature[] = [
   {
     key: 'leads',
+    onHome: true,
     label: 'Leads',
     title: 'All your enquiries in one list, not in ten WhatsApp chats',
     body: 'Instagram, Facebook, Google Ads, JustDial, IndiaMART, 99acres, referrals and walk-ins. ArchCRM checks the phone number, so the same client is never added twice.',
@@ -94,6 +98,7 @@ export const features: Feature[] = [
   },
   {
     key: 'calls',
+    onHome: true,
     label: 'Follow-ups',
     title: 'Call or WhatsApp in one tap, then log how it went',
     body: 'Pick the call outcome, add a note and set the next follow-up. Anyone in the team can pick up where the last person left off.',
@@ -112,9 +117,10 @@ export const features: Feature[] = [
   },
   {
     key: 'visits',
+    onHome: true,
     label: 'Site visits',
-    title: 'Schedule site visits and record room sizes on site',
-    body: 'Assign a visit to your designer or site supervisor. They check in from the site, add each room’s length, width and height, and ArchCRM works out the floor area.',
+    title: 'Site visits with photos and room sizes, recorded on site',
+    body: 'Assign a visit to your designer or site supervisor. They check in from the site, take photos, add each room’s length, width and height, and ArchCRM works out the floor area.',
     points: ['Measurement, design presentation, material selection and handover visits', 'Directions, call and WhatsApp from the visit', 'Outcome and next step recorded after the visit'],
     screen: 'visit',
     phone: 'visit',
@@ -145,12 +151,12 @@ export const proofPoints = [
   { title: 'Made for Indian studios', body: 'BHK, carpet area, lakh and crore, GST.' },
   { title: 'Works on your phone', body: 'Add it to your home screen. No app store needed.' },
   { title: 'Your team, your rules', body: 'Each person sees only what their role allows.' },
-  { title: 'We move your data', body: 'Send us your Excel sheet and we import it for you.' },
+  { title: 'Help moving from Excel', body: 'Send us your sheet and we help you bring your leads in.' },
 ];
 
 export const journey = [
   { photo: 'designerCalls' as PhotoKey, title: 'Enquiry comes in', body: 'From Instagram, Google, JustDial or a referral. It lands in ArchCRM with a follow-up time and an owner.' },
-  { photo: 'siteDrawings' as PhotoKey, title: 'Site visit and brief', body: 'Room sizes, BHK and budget stay on the record, so your designer walks into the first meeting prepared.' },
+  { photo: 'siteMeasure' as PhotoKey, title: 'Site visit and brief', body: 'Room sizes, BHK and budget stay on the record, so your designer walks into the first meeting prepared.' },
   { photo: 'stoneSamples' as PhotoKey, title: 'Design, quote and booking', body: 'Move the deal through concept, quotation and negotiation, and see which bookings are close.' },
 ];
 
@@ -202,7 +208,7 @@ export const pricingFaq = [
 
 export const homeFaq = [
   { q: 'Can my site team use it on their phones?', a: 'Yes. Open ArchCRM on any phone and add it to the home screen. It works like an app, with a bottom menu for leads, site visits and tasks.' },
-  { q: 'We keep our leads in Excel. Can you move them?', a: 'Yes. Send us the sheet during your trial and we will import it for you.' },
+  { q: 'We keep our leads in Excel. Can you move them?', a: 'Yes. Send us the sheet during your trial and we will help you import it.' },
   { q: 'Can we change the pipeline stages and fields?', a: 'The stages and fields come set up for interiors and architecture. Editing your own stages, fields and views is on the roadmap.' },
   { q: 'Is our data safe?', a: 'Each firm’s data is kept separate, every request is checked against the user’s role, and you can remove a user’s access at any time.' },
 ];

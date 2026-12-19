@@ -2,7 +2,7 @@ import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { inr, plans, pricingFaq, site } from './content';
-import { CtaBand, PageHeader } from './sections';
+import { CtaBand, Faq, PageHeader } from './sections';
 
 export function PricingPage() {
   const [yearly, setYearly] = useState(true);
@@ -47,14 +47,7 @@ export function PricingPage() {
       <section className="site-section site-section-alt">
         <div className="site-container site-narrow">
           <h2 className="site-h2">Questions about pricing</h2>
-          <div className="site-faq">
-            {pricingFaq.map((f) => (
-              <details key={f.q} className="site-faq-item">
-                <summary>{f.q}</summary>
-                <p>{f.a}</p>
-              </details>
-            ))}
-          </div>
+          <Faq items={pricingFaq} />
           <p className="site-fine">Need more than 50 users, or help moving data? <Link to="/contact">Talk to us</Link>.</p>
         </div>
       </section>

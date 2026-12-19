@@ -15,7 +15,7 @@ attribution required). Each photo's source page and photographer are listed in
 2. Seed the demo firm (any long password, local only):
    `SITE_DEMO_PASSWORD=... node seed-demo-firm.mjs && SITE_DEMO_PASSWORD=... node seed-more.mjs`
    The first script prints the ids used by the next steps.
-3. Screenshots: `CH=<chrome-headless-shell> node screenshots.cjs <password> <leadId> <dealId> <visitId>`,
+3. Screenshots (into `out/`): `SITE_DEMO_PASSWORD=... CH=<chrome-headless-shell> node screenshots.cjs <kavyaLeadId> <visitId>`. Shift today's follow-up times to later than now first, so "due today" and "overdue" agree.
    then convert to WebP at 1440 and 2400 px (desktop) and 390 and 780 px (phone) with `cwebp -q 86`.
 4. Tour video: `node record-tour.cjs <password> <kavyaLeadId>` records each scene with Playwright,
    the narration in `narration.json` is generated with ElevenLabs (voice "Vidhita",

@@ -9,6 +9,12 @@ const beliefs = [
   { title: 'Your data stays yours', body: 'Each firm’s records are kept separate, and only the people you invite can see them.' },
 ];
 
+const audiences = [
+  { photo: 'livingKochi' as const, title: 'Interior designers', body: 'Full home interiors, modular kitchens and wardrobes. Track every enquiry from the first call to the booking advance.' },
+  { photo: 'siteDrawings' as const, title: 'Architects', body: 'New houses, villas and offices. Keep site visits, measurements and client follow-ups in one place.' },
+  { photo: 'diningKitchen' as const, title: 'Design and build firms', body: 'Sales, design and site teams on the same records, each seeing only what their role allows.' },
+];
+
 export function AboutPage() {
   return (
     <>
@@ -35,6 +41,21 @@ export function AboutPage() {
           </p>
         </div>
       </section>
+      <section className="site-section site-section-alt">
+        <div className="site-container">
+          <h2 className="site-h2 site-measure">Made for the way design firms in India work</h2>
+          <div className="site-audiences">
+            {audiences.map((a) => (
+              <article key={a.title} className="site-audience">
+                <Photo name={a.photo} className="site-audience-photo" sizes="(width >= 64rem) 33vw, 100vw" />
+                <h3 className="site-h3">{a.title}</h3>
+                <p>{a.body}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <CtaBand title="Talk to us about your studio" body="We are happy to show ArchCRM with your own projects and answer every question." />
     </>
   );
