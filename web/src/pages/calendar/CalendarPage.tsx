@@ -268,7 +268,7 @@ export function CalendarPage() {
             </div>
           ))}
           <div className="cal-tg-hours" aria-hidden="true">
-            {Array.from({ length: 15 }, (_, h) => (
+            {Array.from({ length: 18 }, (_, h) => (
               <div key={h} className="cal-tg-hour">{h === 0 ? '' : formatTime(new Date(2000, 0, 1, GRID_START_HOUR + h))}</div>
             ))}
           </div>
@@ -359,7 +359,9 @@ export function RecordSchedule({ leadId, dealId, title }: { leadId?: string; dea
     queryFn: async () => {
       const res = await api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&${key}&kinds=event`);
       const now = Date.now();
-      return res.items.filter((i) => new Date(i.end).getTime() >= now);
+      // A repeating meeting shows once: its next date, marked as repeating.
+      const seen = new Set<string>();
+      return res.items.filter((i) => new Date(i.end).getTime() >= now && !seen.has(i.id) && (seen.add(i.id), true));
     },
   });
   const upcoming = query.data ?? [];
@@ -373,7 +375,7 @@ export function RecordSchedule({ leadId, dealId, title }: { leadId?: string; dea
                 <span className="cal-item-time">{`${formatShortDay(new Date(item.start))}, ${item.allDay ? t.allDay : formatTime(item.start)}`}</span>
                 <span className="cal-item-main">
                   <span className="cal-item-title">{item.title}</span>
-                  <span className="cal-item-meta">{[t.types[item.type], item.location].filter(Boolean).join(' · ')}</span>
+                  <span className="cal-item-meta">{[t.types[item.type], item.repeats ? t.repeatsLabel : null, item.location].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
             </li>

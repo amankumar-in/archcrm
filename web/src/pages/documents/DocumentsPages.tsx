@@ -98,7 +98,7 @@ function DocumentList({ docs, showClient }: { docs: DocumentRow[]; showClient?: 
             <span className="doc-main">
               <span className="doc-title">{d.title}</span>
               <span className="doc-meta">
-                {[t.categories[d.category], revLabel(d.currentRevision), showClient ? (d.dealName ?? d.leadName) : null, formatSize(d.sizeBytes), formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
+                {[t.categories[d.category], d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision), showClient ? (d.dealName ?? d.leadName) : null, formatSize(d.sizeBytes), formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
               </span>
             </span>
             <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge>
@@ -324,8 +324,10 @@ function DocumentView({ data }: { data: Detail }) {
         title={doc.title}
         description={
           <span className="lead-head-meta">
-            <span>{`${t.categories[doc.category]} · ${current}`}</span>
-            <Lozenge appearance={statusAppearance[doc.status] ?? 'default'}>{t.status[doc.status]}</Lozenge>
+            <span>{`${t.categories[doc.category]} · ${doc.sharedRevision !== null && doc.currentRevision > doc.sharedRevision ? t.draftAfter(current) : current}`}</span>
+            <Lozenge appearance={statusAppearance[doc.status] ?? 'default'}>
+              {doc.sharedRevision !== null ? `${revLabel(doc.sharedRevision)} · ${t.status[doc.status]}` : t.status[doc.status]}
+            </Lozenge>
           </span>
         }
       />
@@ -337,6 +339,24 @@ function DocumentView({ data }: { data: Detail }) {
           </>
         )}
         {can('documents.edit') && awaitingSend && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
+        {can('documents.edit') && doc.status === 'for_approval' && data.clientPhone && (
+          <Button
+            onClick={async () => {
+              const win = window.open('', '_blank');
+              try {
+                const link = await shareLink();
+                const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
+                if (win) win.location.href = target;
+                else window.open(target, '_blank', 'noopener');
+              } catch (e) {
+                win?.close();
+                setError(e as Error);
+              }
+            }}
+          >
+            {t.remind}
+          </Button>
+        )}
         {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && (
           <Button appearance="subtle" onClick={() => void copyLink()}>{copied ? t.linkCopied : t.copyLink}</Button>
         )}

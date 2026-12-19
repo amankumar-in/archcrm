@@ -10,6 +10,7 @@ export interface DocumentRow {
   category: string;
   status: 'draft' | 'for_approval' | 'approved' | 'changes_requested';
   currentRevision: number;
+  sharedRevision: number | null;
   leadId: string | null;
   leadName: string | null;
   dealId: string | null;
@@ -105,7 +106,8 @@ export function guessCategory(name: string) {
   if (/quot|boq|estimate/.test(n)) return 'quotation';
   if (/invoice|bill|receipt/.test(n)) return 'invoice';
   if (/\bpo\b|purchase/.test(n)) return 'purchase_order';
-  if (/render|3d|view|elevation.*\.(jpg|jpeg|png|webp)$/.test(n)) return '3d_view';
+  if (/plan|elevation|section|layout|detail|\.(dwg|dxf|rvt|ifc)$/.test(n)) return 'drawing';
+  if (/render|3d|view/.test(n)) return '3d_view';
   if (/site|photo|img_|whatsapp image/.test(n) || /\.(jpg|jpeg|heic)$/.test(n)) return 'site_photo';
   if (/\.(png|webp)$/.test(n)) return '3d_view';
   return 'drawing';

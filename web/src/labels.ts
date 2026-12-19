@@ -484,6 +484,7 @@ export const labels = {
     repeat: 'Repeat',
     repeats: { '': 'Does not repeat', daily: 'Every day', weekly: 'Every week', monthly: 'Every month' } as Record<string, string>,
     repeatUntil: 'Repeat until',
+    repeatsLabel: 'Repeats',
     repeatUntilHint: 'Leave empty to keep repeating.',
     seriesNote: 'This meeting repeats. When you save or delete, you choose this meeting only, this and the following ones, or all of them.',
     scopeSaveTitle: 'Change which meetings?',
@@ -585,6 +586,10 @@ export const labels = {
     whatChanged: 'What changed in this revision',
     answered: 'You have answered this revision. The designer will share a new one if needed.',
     contactDesigner: 'Questions? Contact',
+    call: 'Call',
+    remind: 'Remind on WhatsApp',
+    remindText: (title: string, rev: string, link: string) => `Hello, a gentle reminder to review "${title}" (${rev}) and approve or ask for changes: ${link}`,
+    draftAfter: (rev: string) => `${rev} draft`,
   },
   contacts: {
     title: 'Contacts',

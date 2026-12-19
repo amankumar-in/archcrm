@@ -150,8 +150,8 @@ export function googleCalendarLink(e: { title: string; start: Date; end: Date; a
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-export const GRID_START_HOUR = 7;
-export const GRID_ROWS = 60; // 7 am to 10 pm, 15 minutes each
+export const GRID_START_HOUR = 6;
+export const GRID_ROWS = 72; // 6 am to midnight, 15 minutes each
 
 /**
  * Places timed items on the week grid: a starting row, a row span and a lane among items that overlap.
@@ -199,7 +199,7 @@ export function layoutDay(items: CalendarItem[], day: Date) {
   }));
 }
 
-/** Grid row (1-based) for the current time today, or null outside 7 am to 10 pm. */
+/** Grid row (1-based) for the current time today, or null before 6 am. */
 export function nowRow(at: Date) {
   const minutes = (at.getHours() - GRID_START_HOUR) * 60 + at.getMinutes();
   if (minutes < 0 || minutes >= GRID_ROWS * 15) return null;

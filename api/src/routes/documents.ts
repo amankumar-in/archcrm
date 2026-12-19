@@ -20,6 +20,8 @@ import { rateLimit } from './public.js';
 
 export const documentCategories = ['drawing', '3d_view', 'agreement', 'quotation', 'invoice', 'site_photo', 'approval', 'purchase_order', 'other'] as const;
 const FILE_MAX = 100 * 1024 * 1024; // 100 MB: large PDF sets and 3D renders
+const MAX_CHECKS = 5;
+const DAY_MS = 86_400_000;
 
 /** Common files in a design office. CAD and SketchUp files often arrive as application/octet-stream, so the extension decides. */
 const allowedExt = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'dwg', 'dxf', 'skp', 'rvt', 'ifc', 'max', '3dm', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt', 'zip', 'mp4', 'mov']);
@@ -143,6 +145,7 @@ export async function documentRoutes(app: FastifyInstance) {
         category: document.category,
         status: document.status,
         currentRevision: document.currentRevision,
+        sharedRevision: document.sharedRevision,
         leadId: document.leadId,
         leadName: lead.name,
         dealId: document.dealId,
@@ -256,7 +259,8 @@ export async function documentRoutes(app: FastifyInstance) {
       await tx.insert(documentRevision).values({ ...stored, note, documentId: doc.id, revision, uploadedBy: ctx.user.id });
       await tx
         .update(document)
-        .set({ currentRevision: revision, status: 'draft' })
+        // The client's answer on the sent revision stands; the new revision is a draft until it is sent.
+        .set({ currentRevision: revision, status: doc.sharedRevision === null ? 'draft' : doc.status })
         .where(eq(document.id, doc.id));
     });
     return reply.code(201).send({ revision });
@@ -296,12 +300,15 @@ export async function documentRoutes(app: FastifyInstance) {
     const doc = await loadDoc(ctx, request.params.id);
     if (!doc.shareToken) throw badRequest('Share the link with the client first.');
     if (doc.status === 'approved' && doc.sharedRevision === doc.currentRevision) throw badRequest('This revision is already approved.');
+    if (doc.status === 'changes_requested' && doc.sharedRevision === doc.currentRevision) throw badRequest('Upload a new revision with the changes before sending it again.');
     const [row] = await db
       .update(document)
       .set({ status: 'for_approval', sharedRevision: doc.currentRevision, sentAt: now() })
       .where(eq(document.id, doc.id))
       .returning();
     await logActivity(ctx.workspace.id, doc, `Document "${doc.title}" R${doc.currentRevision} sent to the client for approval`, ctx.user.id);
+    // The designer has acted on the client's change request.
+    await closeDocTasks(doc.id, 'changes');
     return { document: row };
   });
 
@@ -324,7 +331,8 @@ export async function documentRoutes(app: FastifyInstance) {
       .innerJoin(workspace, eq(workspace.id, document.workspaceId))
       .where(eq(document.shareToken, token));
     // Nothing is visible until a revision has been marked as sent; drafts are never shown.
-    if (!row || row.doc.sharedRevision === null) throw notFound('Document');
+    if (!row) throw notFound('Document');
+    if (row.doc.sharedRevision === null) throw new HttpError(404, 'not_shared', 'This document has not been shared yet. The designer will send it when it is ready.');
     const [rev] = await db
       .select()
       .from(documentRevision)
@@ -373,14 +381,19 @@ export async function documentRoutes(app: FastifyInstance) {
     return reply.send(createReadStream(full));
   });
 
-  app.get<{ Params: { token: string }; Querystring: { download?: string } }>('/api/public/documents/:token/file', async (request, reply) => {
+  /** Each revision has its own address, so a browser never shows a cached older file under a newer label. */
+  app.get<{ Params: { token: string; rev: string }; Querystring: { download?: string } }>('/api/public/documents/:token/file/:rev', async (request, reply) => {
     const { rev } = await shared(request.params.token);
+    if (Number(request.params.rev) !== rev.revision) throw notFound('File');
     return sendFile(reply, rev, request.query.download === '1');
   });
 
   app.post<{ Params: { token: string } }>('/api/public/documents/:token/respond', async (request) => {
     rateLimit(`doc:${request.ip}`, 10);
     const { doc } = await shared(request.params.token);
+    if (doc.lockedUntil && doc.lockedUntil > now()) {
+      throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
+    }
     const body = z
       .object({
         decision: z.enum(['approved', 'changes_requested']),
@@ -394,6 +407,15 @@ export async function documentRoutes(app: FastifyInstance) {
     if (doc.status !== 'for_approval' || doc.sharedRevision === null) throw badRequest('This revision has already been answered. The designer will share a new one if needed.');
     const phone = await clientPhoneFor(doc);
     if (!phone || phone.replace(/\D/g, '').slice(-4) !== body.phoneLast4) {
+      // Five wrong tries lock the link for 30 minutes; the team sees each lock on the lead.
+      const failed = doc.failedChecks + 1;
+      const lock = failed >= MAX_CHECKS;
+      await db
+        .update(document)
+        .set({ failedChecks: lock ? 0 : failed, lockedUntil: lock ? new Date(now().getTime() + 30 * 60_000) : doc.lockedUntil })
+        .where(eq(document.id, doc.id));
+      if (lock) await logActivity(doc.workspaceId, doc, `Client link for "${doc.title}" locked for 30 minutes after ${MAX_CHECKS} wrong mobile-digit tries (last from ${request.ip})`, null);
+      if (lock) throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
       throw new ZodError([{ code: 'custom', path: ['phoneLast4'], message: 'Those digits do not match the mobile number the designer has for you.', input: body.phoneLast4 }]);
     }
     const revision = doc.sharedRevision;
@@ -410,18 +432,21 @@ export async function documentRoutes(app: FastifyInstance) {
       });
       await tx
         .update(document)
-        .set({ status: body.decision, clientResponseBy: body.name, clientResponseNote: body.note, clientResponseAt: now(), clientResponseRevision: revision })
+        .set({ status: body.decision, clientResponseBy: body.name, clientResponseNote: body.note, clientResponseAt: now(), clientResponseRevision: revision, failedChecks: 0, lockedUntil: null })
         .where(eq(document.id, doc.id));
     });
     // Tell the team: an activity on the lead/deal and a task for whoever added the document.
     const what = body.decision === 'approved' ? `approved "${doc.title}" R${revision}` : `asked for changes on "${doc.title}" R${revision}: ${body.note}`;
     await logActivity(doc.workspaceId, doc, `${body.name} (client) ${what}`, null);
+    if (body.decision === 'approved') await closeDocTasks(doc.id, 'changes');
     if (doc.createdBy) {
       await db.insert(task).values({
         workspaceId: doc.workspaceId,
+        documentId: doc.id,
         title: body.decision === 'approved' ? `Client approved ${doc.title} R${revision}` : `Client asked for changes: ${doc.title} R${revision}`,
         notes: body.note,
-        dueAt: now(),
+        // A change request is due by tomorrow; an approval is for information, with no due time.
+        dueAt: body.decision === 'approved' ? null : new Date(now().getTime() + DAY_MS),
         priority: body.decision === 'approved' ? 'normal' : 'high',
         assignedTo: doc.createdBy,
         leadId: doc.leadId,
@@ -454,5 +479,20 @@ async function clientPhoneFor(doc: Doc) {
 
 async function logActivity(workspaceId: string, doc: Doc, body: string, userId: string | null) {
   if (doc.leadId) await db.insert(leadActivity).values({ workspaceId, leadId: doc.leadId, type: 'note', body, createdBy: userId });
-  if (doc.dealId) await db.insert(dealActivity).values({ workspaceId, dealId: doc.dealId, type: 'note', body, createdBy: userId });
+  // Documents added on a lead also show on the deal that lead became.
+  let dealId = doc.dealId;
+  if (!dealId && doc.leadId) {
+    const [d] = await db.select({ id: deal.id }).from(deal).where(eq(deal.leadId, doc.leadId)).orderBy(desc(deal.createdAt)).limit(1);
+    dealId = d?.id ?? null;
+  }
+  if (dealId) await db.insert(dealActivity).values({ workspaceId, dealId, type: 'note', body, createdBy: userId });
+}
+
+/** Close the open "client asked for changes" tasks of a document once the designer or client has moved on. */
+async function closeDocTasks(documentId: string, kind: 'changes') {
+  if (kind !== 'changes') return;
+  await db
+    .update(task)
+    .set({ status: 'done', completedAt: now() })
+    .where(and(eq(task.documentId, documentId), eq(task.status, 'open'), sql`${task.title} like 'Client asked for changes:%'`));
 }

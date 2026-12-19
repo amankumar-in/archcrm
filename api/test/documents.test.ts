@@ -80,13 +80,34 @@ describe('documents', () => {
     const detail = (await call(app, owner, 'GET', `/api/documents/${docId}`)).json();
     expect(detail.document).toMatchObject({ status: 'approved', currentRevision: 2, clientResponseRevision: 2, clientResponseBy: 'Neha Joshi' });
     expect(detail.responses.map((r: { revision: number; decision: string; verifiedBy: string }) => `${r.revision}:${r.decision}:${r.verifiedBy}`)).toEqual(['2:approved:phone_digits', '1:changes_requested:phone_digits']);
-    expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}/file` })).body).toContain('r2');
+    expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}/file/2` })).body).toContain('r2');
+    expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}/file/1` })).statusCode).toBe(404);
+    // A new draft after approval keeps the approval: the client still sees R2 approved.
+    await upload(owner, `/api/documents/${docId}/revisions`, form({}, { name: 'kitchen-r3.pdf', type: 'application/pdf', body: Buffer.from('%PDF r3') }));
+    expect((await call(app, owner, 'GET', `/api/documents/${docId}`)).json().document).toMatchObject({ status: 'approved', currentRevision: 3, sharedRevision: 2 });
+    expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}` })).json().document).toMatchObject({ status: 'approved', revision: 2, clientResponseBy: 'Neha Joshi' });
     // The team hears about it: a task for the uploader and lead activity.
     const tasks = (await call(app, owner, 'GET', '/api/tasks?view=open')).json().tasks.map((x: { title: string }) => x.title);
     expect(tasks).toContain('Client approved Kitchen layout R2');
-    expect(tasks).toContain('Client asked for changes: Kitchen layout R1');
+    // The change request was closed when R2 was sent.
+    expect(tasks).not.toContain('Client asked for changes: Kitchen layout R1');
     const leadDetail = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json();
     expect(JSON.stringify(leadDetail.activities)).toMatch(/approved \\"Kitchen layout\\" R2|approved \"Kitchen layout\" R2/);
+  });
+
+  it('locks the client link after 5 wrong mobile-digit tries', async () => {
+    const res = await upload(owner, '/api/documents', form({ title: 'Agreement', category: 'agreement', leadId }, { name: 'agreement.pdf', type: 'application/pdf', body: Buffer.from('%PDF a') }));
+    const id = res.json().document.id;
+    const { token } = (await call(app, owner, 'POST', `/api/documents/${id}/request-approval`, {})).json();
+    await call(app, owner, 'POST', `/api/documents/${id}/mark-sent`, {});
+    const respond = (digits: string) =>
+      app.inject({ method: 'POST', url: `/api/public/documents/${token}/respond`, payload: { decision: 'approved', name: 'Guess', phoneLast4: digits }, remoteAddress: `10.0.0.${digits.slice(-1)}` });
+    for (const d of ['0001', '0002', '0003', '0004']) expect((await respond(d)).statusCode).toBe(400);
+    expect((await respond('0005')).statusCode).toBe(429);
+    // Even the right digits are refused while locked.
+    expect((await respond('1122')).statusCode).toBe(429);
+    const lead = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json();
+    expect(JSON.stringify(lead.activities)).toContain('locked for 30 minutes');
   });
 
   it('refuses to share a document that has no client phone', async () => {

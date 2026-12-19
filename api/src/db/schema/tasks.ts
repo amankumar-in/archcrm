@@ -23,6 +23,8 @@ export const task = pgTable(
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'cascade' }),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'cascade' }),
     visitId: uuid('visit_id').references(() => siteVisit.id, { onDelete: 'cascade' }),
+    /** Tasks made from a client's answer on a document; closed automatically when the next revision is sent or approved. */
+    documentId: uuid('document_id'),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
