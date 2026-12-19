@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { isPermission, permissionCatalog, recordAccessLevels } from '../access/permissions.js';
+import { auth } from '../auth/auth.js';
 import { db } from '../db/client.js';
 import { invitation, membership, role, user, workspace } from '../db/schema/index.js';
 import { assertCan, requireMember, requireUser } from '../lib/context.js';
@@ -165,6 +166,43 @@ export async function settingsRoutes(app: FastifyInstance) {
       .where(eq(membership.id, id))
       .returning();
     return { membership: updated };
+  });
+
+  /**
+   * Admin sets a temporary password for a user who forgot theirs (no email needed).
+   * Only for users who belong to this firm alone, so one firm cannot take over an account used elsewhere.
+   */
+  app.post<{ Params: { id: string } }>('/api/members/:id/reset-password', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.users');
+    const id = z.uuid().parse(request.params.id);
+    const [target] = await db
+      .select({ membership, role })
+      .from(membership)
+      .innerJoin(role, eq(role.id, membership.roleId))
+      .where(and(eq(membership.id, id), eq(membership.workspaceId, ctx.workspace.id)));
+    if (!target) throw notFound('User');
+    if (target.membership.userId === ctx.user.id) throw badRequest('Change your own password from Your profile.');
+    if (target.role.key === OWNER_ROLE_KEY && ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can reset an owner’s password.');
+    const [others] = await db
+      .select({ value: count() })
+      .from(membership)
+      .where(and(eq(membership.userId, target.membership.userId), ne(membership.workspaceId, ctx.workspace.id)));
+    if ((others?.value ?? 0) > 0) throw conflict('This person also uses ArchCRM with another firm, so only they can change their password.');
+
+    // Easy to read out on a call: no 0/O or 1/l.
+    const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const bytes = randomBytes(10);
+    const temporary = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+    const authCtx = await auth.$context;
+    const hash = await authCtx.password.hash(temporary);
+    if (await authCtx.internalAdapter.findCredentialAccount(target.membership.userId)) {
+      await authCtx.internalAdapter.updatePassword(target.membership.userId, hash);
+    } else {
+      await authCtx.internalAdapter.createAccount({ userId: target.membership.userId, providerId: 'credential', accountId: target.membership.userId, password: hash });
+    }
+    await authCtx.internalAdapter.deleteUserSessions(target.membership.userId);
+    return { temporaryPassword: temporary };
   });
 
   // ---------- Roles ----------

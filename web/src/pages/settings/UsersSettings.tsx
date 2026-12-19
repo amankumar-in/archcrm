@@ -122,11 +122,69 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
   );
 }
 
+function ResetPasswordModal({ member, onClose }: { member: Member; onClose: () => void }) {
+  const [password, setPassword] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loginUrl = `${window.location.origin}/login`;
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{password ? s.resetDone(member.name) : s.resetPassword}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          {password ? (
+            <>
+              <Textfield aria-label={labels.auth.password} value={password} isReadOnly />
+              <p className="muted">{s.resetHelp}</p>
+            </>
+          ) : (
+            <p>{s.resetConfirm(member.name)}</p>
+          )}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        {password ? (
+          <>
+            <LinkButton href={`https://wa.me/?text=${encodeURIComponent(s.resetMessage(password, loginUrl))}`} target="_blank">{s.shareWhatsApp}</LinkButton>
+            <Button appearance="primary" onClick={onClose}>Done</Button>
+          </>
+        ) : (
+          <>
+            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button
+              appearance="warning"
+              isLoading={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  const res = await api<{ temporaryPassword: string }>(`/api/members/${member.id}/reset-password`, { method: 'POST' });
+                  setPassword(res.temporaryPassword);
+                } catch (e) {
+                  setError(e as Error);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {s.resetPassword}
+            </Button>
+          </>
+        )}
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
 export function UsersSettings() {
   const { can, user } = useSession();
   const queryClient = useQueryClient();
   const manage = can('settings.users');
   const [inviting, setInviting] = useState(false);
+  const [resetting, setResetting] = useState<Member | null>(null);
 
   const members = useQuery({ queryKey: ['members'], queryFn: () => api<{ members: Member[] }>('/api/members') });
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<{ roles: Role[] }>('/api/roles'), enabled: manage });
@@ -197,6 +255,11 @@ export function UsersSettings() {
                         {m.status === 'active' ? s.deactivate : s.reactivate}
                       </Button>
                     )}
+                    {manage && m.userId !== user?.id && m.status === 'active' && (
+                      <Button appearance="subtle" spacing="compact" onClick={() => setResetting(m)}>
+                        {s.resetPassword}
+                      </Button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -227,6 +290,7 @@ export function UsersSettings() {
 
       <ModalTransition>
         {inviting && roles.data && <InviteModal roles={roles.data.roles} onClose={() => setInviting(false)} />}
+        {resetting && <ResetPasswordModal member={resetting} onClose={() => setResetting(null)} />}
       </ModalTransition>
     </>
   );

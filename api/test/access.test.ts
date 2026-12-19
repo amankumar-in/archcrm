@@ -171,3 +171,22 @@ describe('firm details', () => {
     expect(ok.json().workspace).toMatchObject({ gstin: '27ABCDE1234F1Z5', phone: '+912025671234' });
   });
 });
+
+describe('password reset by an admin', () => {
+  it('gives a temporary password that works and logs the user out elsewhere', async () => {
+    const { firmWithMember, call: c, signUp } = await import('./helpers.js');
+    void signUp;
+    const { owner, member } = await firmWithMember(app, 'designer');
+    const members = (await c(app, owner, 'GET', '/api/members')).json().members as Array<{ id: string; roleKey: string; email: string }>;
+    const target = members.find((m) => m.roleKey === 'designer')!;
+    const res = await c(app, owner, 'POST', `/api/members/${target.id}/reset-password`);
+    expect(res.statusCode).toBe(200);
+    const pw = res.json().temporaryPassword as string;
+    expect(pw).toHaveLength(10);
+    expect((await c(app, member, 'GET', '/api/me')).statusCode).toBe(401);
+    const login = await app.inject({ method: 'POST', url: '/api/auth/sign-in/email', headers: { origin: 'http://localhost:5173' }, payload: { email: target.email, password: pw } });
+    expect(login.statusCode).toBe(200);
+    const self = members.find((m) => m.roleKey === 'owner')!;
+    expect((await c(app, owner, 'POST', `/api/members/${self.id}/reset-password`)).statusCode).toBe(400);
+  });
+});
