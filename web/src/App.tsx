@@ -8,6 +8,12 @@ import { ForgotPassword, ResetPassword } from './pages/auth/PasswordReset';
 import { DealDetail, DealForm } from './pages/deals/DealDetail';
 import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
+import { lazy, Suspense } from 'react';
+
+const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectsList })));
+const ProjectForm = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectForm })));
+const ProjectDetailPage = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectDetailPage })));
+const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 import { CalendarPage } from './pages/calendar/CalendarPage';
 import { DocumentDetailPage, DocumentsPage } from './pages/documents/DocumentsPages';
 import { SharedDocument } from './pages/documents/SharedDocument';
@@ -45,7 +51,7 @@ import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
 /** Only for signed-in members of a firm. */
-const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents']);
+const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents', 'projects']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
 function LegacyRedirect() {
@@ -140,6 +146,10 @@ const router = createBrowserRouter([
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
           { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
           { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
+          { path: '/app/projects', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectsList />)}</RequirePermission> },
+          { path: '/app/projects/new', element: <RequirePermission permission="projects.create">{withSuspense(<ProjectForm />)}</RequirePermission> },
+          { path: '/app/projects/:id', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectDetailPage />)}</RequirePermission> },
+          { path: '/app/projects/:id/edit', element: <RequirePermission permission="projects.edit">{withSuspense(<ProjectForm />)}</RequirePermission> },
           { path: '/app/documents', element: <RequirePermission permission="documents.view"><DocumentsPage /></RequirePermission> },
           { path: '/app/documents/:id', element: <RequirePermission permission="documents.view"><DocumentDetailPage /></RequirePermission> },
           { path: '/app/calendar', element: <RequirePermission permission="calendar.view"><CalendarPage /></RequirePermission> },

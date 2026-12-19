@@ -74,7 +74,8 @@ export const defaultRoles: RoleTemplate[] = [
     permissions: [
       ...viewOnly('contacts'),
       ...noDelete('site_visits'),
-      ...viewOnly('projects'),
+      // Supervisors write the daily progress report and update stages.
+      ...noDelete('projects'),
       ...all('tasks'),
       ...all('calendar'),
       ...noDelete('documents'),
