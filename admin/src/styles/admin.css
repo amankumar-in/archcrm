@@ -42,8 +42,8 @@
 .admin-badge {
   padding: var(--ds-space-025) var(--ds-space-100);
   border-radius: var(--ds-radius-small, 3px);
-  background-color: var(--ds-background-accent-purple-subtlest);
-  color: var(--ds-text-accent-purple);
+  background-color: var(--ds-background-brand-subtlest);
+  color: var(--ds-text-brand);
   font: var(--ds-font-heading-xxsmall);
 }
 

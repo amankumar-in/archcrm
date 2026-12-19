@@ -124,8 +124,9 @@ export function toLocalInput(value: string | null) {
 
 export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
 
-export const statusAppearance: Record<string, 'default' | 'inprogress' | 'moved' | 'new' | 'removed' | 'success'> = {
-  new: 'new',
+// No purple (ADS "new") anywhere: Aman's rule.
+export const statusAppearance: Record<string, 'default' | 'inprogress' | 'moved' | 'removed' | 'success'> = {
+  new: 'default',
   attempting: 'moved',
   contacted: 'inprogress',
   qualified: 'success',

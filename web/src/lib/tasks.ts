@@ -15,4 +15,4 @@ export interface Task {
   completedAt: string | null;
 }
 
-export const priorityAppearance: Record<string, 'removed' | 'default' | 'new'> = { high: 'removed', normal: 'default', low: 'new' };
+export const priorityAppearance: Record<string, 'removed' | 'default'> = { high: 'removed', normal: 'default', low: 'default' };
