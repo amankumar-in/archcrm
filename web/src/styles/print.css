@@ -1,0 +1,185 @@
+/* Printable quotation (A4). Colours come from tokens on screen; print uses black on white. */
+
+.print-page {
+  min-block-size: 100dvh;
+  padding: var(--ds-space-200);
+  background-color: var(--ds-surface-sunken);
+}
+
+.print-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-100);
+  max-inline-size: 52rem;
+  margin: 0 auto var(--ds-space-200);
+}
+
+.print-sheet {
+  box-sizing: border-box;
+  max-inline-size: 52rem;
+  margin: 0 auto;
+  padding: var(--ds-space-400);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  box-shadow: var(--ds-shadow-raised);
+}
+
+.print-sheet p,
+.print-sheet h1,
+.print-sheet h2,
+.print-sheet h3 {
+  margin: 0;
+}
+
+.print-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ds-space-200);
+  padding-block-end: var(--ds-space-200);
+  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border-bold);
+}
+
+.print-firm {
+  display: flex;
+  gap: var(--ds-space-150);
+}
+
+.print-logo {
+  max-inline-size: 5rem;
+  max-block-size: 4rem;
+  object-fit: contain;
+}
+
+.print-firm-name {
+  font: var(--ds-font-heading-medium);
+}
+
+.print-meta {
+  text-align: end;
+}
+
+.print-meta h2 {
+  font: var(--ds-font-heading-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.print-to {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  padding-block: var(--ds-space-200);
+}
+
+.print-sheet h3 {
+  margin-block-end: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xxsmall);
+  text-transform: uppercase;
+}
+
+.print-strong {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.print-title {
+  margin-block-start: var(--ds-space-100) !important;
+}
+
+.print-table,
+.print-totals {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.print-table th,
+.print-table td {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.print-table th {
+  background-color: var(--ds-background-neutral);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.print-table .num,
+.print-totals .num {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.print-section td {
+  background-color: var(--ds-surface-sunken);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.print-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+  gap: var(--ds-space-300);
+  padding-block: var(--ds-space-200);
+}
+
+.print-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.print-totals td {
+  padding: var(--ds-space-050) var(--ds-space-100);
+}
+
+.print-grand td {
+  border-block-start: var(--ds-border-width-selected, 2px) solid var(--ds-border-bold);
+  font: var(--ds-font-heading-xsmall);
+}
+
+.print-terms {
+  padding-block: var(--ds-space-100);
+}
+
+.print-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ds-space-500);
+  padding-block-start: var(--ds-space-300);
+}
+
+.print-sign-line {
+  padding-block-start: var(--ds-space-050);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border-bold);
+}
+
+@media print {
+  @page {
+    size: a4;
+    margin: 12mm;
+  }
+
+  .print-toolbar {
+    display: none;
+  }
+
+  .print-page {
+    padding: 0;
+    background: none;
+  }
+
+  .print-sheet {
+    max-inline-size: none;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .print-table tr {
+    break-inside: avoid;
+  }
+}

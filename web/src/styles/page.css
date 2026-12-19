@@ -222,6 +222,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ds-space-100);
+  align-items: center;
 }
 
 /* Dropdown menus opened from a modal are moved to <body> so the dialog cannot clip them.

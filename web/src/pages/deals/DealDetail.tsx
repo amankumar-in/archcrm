@@ -15,6 +15,7 @@ import { RadioGroup } from '@atlaskit/radio';
 import { AsyncSelect } from '@atlaskit/select';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
 
 const d = labels.deals;
@@ -162,6 +163,27 @@ export function DealForm() {
   );
 }
 
+function DealQuotes({ dealId }: { dealId: string }) {
+  const list = useQuery({
+    queryKey: ['quotations', `deal-${dealId}`],
+    queryFn: () => api<{ quotations: Array<{ id: string; number: number; version: number; status: string; total: number; title: string }> }>(`/api/quotations?dealId=${dealId}`),
+  });
+  const items = list.data?.quotations ?? [];
+  if (!items.length) return <p className="muted">{labels.quotes.emptyBody}</p>;
+  return (
+    <ul className="followups">
+      {items.map((x) => (
+        <li key={x.id} className="followup">
+          <Link to={`/app/quotations/${x.id}`} className="followup-main">
+            <span className="followup-name">{`${quoteNumber(x.number, x.version)} · ${x.title}`}</span>
+            <span className="followup-when">{`${labels.quotes.status[x.status]} · ${inr2(x.total)}`}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function DealDetail() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -179,6 +201,15 @@ export function DealDetail() {
   const leadOptions = useLeadOptions().data;
 
   const query = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealResponse>(`/api/deals/${id}`) });
+  const createQuote = async () => {
+    try {
+      const res = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: { dealId: id } });
+      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      navigate(`/app/quotations/${res.quotation.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { deal, lead, activities, pipeline } = query.data;
@@ -375,6 +406,11 @@ export function DealDetail() {
           )}
         </div>
         <div className="stack">
+        {can('quotations.view') && (
+          <Panel title={labels.quotes.title} className="order-tasks" actions={can('quotations.create') && <Button onClick={() => void createQuote()}>{labels.quotes.create}</Button>}>
+            <DealQuotes dealId={deal.id} />
+          </Panel>
+        )}
         {can('tasks.view') && (
           <Panel title={labels.tasks.title} className="order-tasks">
             <RecordTasks dealId={deal.id} />

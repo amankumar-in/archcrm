@@ -30,7 +30,7 @@ export async function signUp(app: FastifyInstance, name: string, email: string):
 export function call(
   app: FastifyInstance,
   client: Client,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   url: string,
   payload?: object,
 ) {

@@ -49,7 +49,7 @@ export const navSections: NavSection[] = [
         summary: 'Clients, builders, channel partners and referrers.' },
       { key: 'site-visits', label: n.siteVisits, path: '/app/site-visits', icon: LocationIcon, permission: 'site_visits.view',
         summary: 'Scheduled visits, check-ins, measurements, photos and videos.' },
-      { key: 'quotations', planned: true, label: n.quotations, path: '/app/quotations', icon: FileIcon, permission: 'quotations.view',
+      { key: 'quotations', label: n.quotations, path: '/app/quotations', icon: FileIcon, permission: 'quotations.view',
         summary: 'Room-wise BOQ and quotations with GST, versions and online acceptance.' },
     ],
   },

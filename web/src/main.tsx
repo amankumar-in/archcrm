@@ -9,6 +9,7 @@ import './styles/auth.css';
 import './styles/page.css';
 import './styles/records.css';
 import './styles/site.css';
+import './styles/print.css';
 
 import AppProvider from '@atlaskit/app-provider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

@@ -774,3 +774,55 @@
 .detail-layout .danger-row {
   order: 9;
 }
+
+/* Quotation editor */
+.quote-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quote-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+  border-radius: var(--ds-radius-medium, 4px);
+  background-color: var(--ds-surface-sunken);
+}
+
+.quote-item-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ds-space-100);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .quote-item-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.quote-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.quote-item-amount {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.quote-totals dd {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-grand {
+  font: var(--ds-font-heading-small);
+}
