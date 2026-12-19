@@ -1,0 +1,52 @@
+import { asc, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { permissionCatalog } from '../access/permissions.js';
+import { db } from '../db/client.js';
+import { membership, role, workspace } from '../db/schema/index.js';
+import { requireMember, requireUser } from '../lib/context.js';
+import { createWorkspace, firmTypeKeys, firmTypes } from '../lib/workspaces.js';
+
+export async function accountRoutes(app: FastifyInstance) {
+  /** Who am I, and which workspaces can I open. */
+  app.get('/api/me', async (request) => {
+    const user = await requireUser(request);
+    const workspaces = await db
+      .select({ id: workspace.id, name: workspace.name, roleName: role.name, status: membership.status })
+      .from(membership)
+      .innerJoin(workspace, eq(workspace.id, membership.workspaceId))
+      .innerJoin(role, eq(role.id, membership.roleId))
+      .where(eq(membership.userId, user.id))
+      .orderBy(asc(membership.createdAt));
+    return {
+      user: { id: user.id, name: user.name, email: user.email, image: user.image ?? null },
+      workspaces: workspaces.filter((w) => w.status === 'active'),
+    };
+  });
+
+  /** The active workspace with my role and permissions. */
+  app.get('/api/workspace', async (request) => {
+    const ctx = await requireMember(request);
+    return {
+      workspace: ctx.workspace,
+      role: { id: ctx.role.id, key: ctx.role.key, name: ctx.role.name, recordAccess: ctx.role.recordAccess },
+      permissions: [...ctx.permissions],
+    };
+  });
+
+  app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog }));
+
+  const createBody = z.object({
+    name: z.string().trim().min(2).max(120),
+    firmType: z.enum(firmTypeKeys),
+    city: z.string().trim().max(80).optional().nullable(),
+  });
+
+  /** Create a new workspace (firm). The creator becomes its owner. */
+  app.post('/api/workspaces', async (request, reply) => {
+    const user = await requireUser(request);
+    const body = createBody.parse(request.body);
+    const created = await createWorkspace({ userId: user.id, ...body });
+    return reply.code(201).send({ workspace: created });
+  });
+}

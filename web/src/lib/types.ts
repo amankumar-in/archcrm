@@ -1,0 +1,70 @@
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  roleName: string;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  firmType: string;
+  city: string | null;
+}
+
+export interface MyRole {
+  id: string;
+  key: string;
+  name: string;
+  recordAccess: 'own' | 'team' | 'all';
+}
+
+export interface Member {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  image: string | null;
+  status: 'active' | 'deactivated';
+  roleId: string;
+  roleName: string;
+  roleKey: string;
+}
+
+export interface Role {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  isSystem: boolean;
+  permissions: string[];
+  recordAccess: 'own' | 'team' | 'all';
+  memberCount: number;
+}
+
+export interface PermissionCatalog {
+  actions: string[];
+  modules: Array<{ key: string; label: string; actions: string[] }>;
+  admin: Array<{ key: string; label: string }>;
+  recordAccess: Array<{ key: 'own' | 'team' | 'all'; label: string; description: string }>;
+}
+
+export interface Invitation {
+  id: string;
+  email: string;
+  roleId: string;
+  roleName: string;
+  token: string;
+  expiresAt: string;
+}
+
+export interface FirmType {
+  key: string;
+  label: string;
+}

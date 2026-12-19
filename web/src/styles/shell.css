@@ -1,0 +1,127 @@
+/* App shell: brand in the top bar, side menu, page area and the phone tab bar. */
+
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  text-decoration: none;
+}
+
+.brand-link:hover {
+  text-decoration: none;
+}
+
+.sidenav-firm {
+  margin: 0;
+  padding: var(--ds-space-100) var(--ds-space-150) var(--ds-space-150);
+  font: var(--ds-font-heading-xsmall);
+  color: var(--ds-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-025);
+  border: 0;
+  border-radius: var(--ds-radius-full, 50%);
+  background: none;
+  cursor: pointer;
+}
+
+.profile-trigger:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.profile-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  padding: var(--ds-space-100) var(--ds-space-200);
+  min-inline-size: 15rem;
+}
+
+.profile-name {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.profile-meta {
+  font: var(--ds-font-body-small);
+  color: var(--ds-text-subtle);
+}
+
+/* Page area. Phones get a smaller gutter and room for the tab bar. */
+.page {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 75rem;
+  margin-inline: auto;
+  padding: var(--ds-space-200) var(--ds-space-200) calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
+}
+
+@media (width >= 48rem) {
+  .page {
+    padding: var(--ds-space-300) var(--ds-space-400) var(--ds-space-500);
+  }
+}
+
+/* Phone tab bar: fixed to the bottom on small screens, hidden from tablets up. */
+.tabbar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding-block-end: env(safe-area-inset-bottom);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+}
+
+@media (width >= 48rem) {
+  .tabbar {
+    display: none;
+  }
+}
+
+.tabbar-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-025);
+  min-block-size: var(--ds-space-700, 3.5rem);
+  padding: var(--ds-space-050) var(--ds-space-025);
+  border: 0;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tabbar-item:hover {
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.tabbar-item.is-active {
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.tabbar-item span {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The ADS logo link wraps our brand mark and name; keep it free of link underline. */
+a:has(.brand-link),
+a:has(.brand-mark) {
+  text-decoration: none;
+}

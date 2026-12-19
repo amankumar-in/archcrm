@@ -1,0 +1,51 @@
+import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
+import { Link } from 'react-router';
+import { PageHeader, Panel } from '../../components/common';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+
+const s = labels.settings;
+
+export function SettingsHome() {
+  const { can } = useSession();
+  const firm = [
+    { to: '/settings/firm', title: s.firm, body: 'Name, type of firm and city.', show: true },
+    { to: '/settings/users', title: s.users, body: 'Invite people, change their role, or deactivate them.', show: true },
+    { to: '/settings/roles', title: s.roles, body: 'What each role can see and do.', show: can('settings.roles') || can('settings.users') },
+  ].filter((i) => i.show);
+  const personal = [{ to: '/settings/profile', title: s.profile, body: 'Your name, password and theme.' }];
+
+  const list = (items: Array<{ to: string; title: string; body: string }>) => (
+    <ul className="link-list">
+      {items.map((item) => (
+        <li key={item.to}>
+          <Link to={item.to} className="link-list-item">
+            <span className="link-list-text">
+              <span className="link-list-title">{item.title}</span>
+              <span className="link-list-body">{item.body}</span>
+            </span>
+            <ArrowRightIcon label="" color="currentColor" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <>
+      <PageHeader title={s.title} />
+      <div className="stack">
+        <Panel title="Firm">{list(firm)}</Panel>
+        <Panel title="You">{list(personal)}</Panel>
+      </div>
+    </>
+  );
+}
+
+export function BackToSettings() {
+  return (
+    <Link to="/settings" className="back-link">
+      {s.title}
+    </Link>
+  );
+}

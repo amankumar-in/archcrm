@@ -1,0 +1,89 @@
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import { fromNodeHeaders } from 'better-auth/node';
+import Fastify, { type FastifyServerOptions } from 'fastify';
+import { sql } from 'drizzle-orm';
+import { ZodError } from 'zod';
+import { auth } from './auth/auth.js';
+import { db } from './db/client.js';
+import { env } from './env.js';
+import { HttpError } from './lib/errors.js';
+import { WORKSPACE_HEADER } from './lib/context.js';
+import { accountRoutes } from './routes/account.js';
+import { settingsRoutes } from './routes/settings.js';
+
+export async function buildApp(options: FastifyServerOptions = {}) {
+  const app = Fastify({ trustProxy: true, ...options });
+
+  // Accept empty JSON bodies (some auth calls, like sign-out, send none).
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
+    if (!body) return done(null, undefined);
+    try {
+      done(null, JSON.parse(body as string));
+    } catch {
+      done(new HttpError(400, 'invalid_json', 'The request body is not valid JSON.'), undefined);
+    }
+  });
+
+  await app.register(helmet);
+  await app.register(cors, {
+    origin: env.WEB_ORIGINS,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER],
+    maxAge: 86400,
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ code: error.code, message: error.message });
+    }
+    if (error instanceof ZodError) {
+      return reply.code(400).send({
+        code: 'invalid_input',
+        message: 'Some fields are not valid.',
+        fields: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+    }
+    const statusCode = (error as { statusCode?: number }).statusCode;
+    if (statusCode && statusCode < 500) {
+      return reply.code(statusCode).send({ code: 'bad_request', message: (error as Error).message });
+    }
+    request.log.error(error);
+    return reply.code(500).send({ code: 'server_error', message: 'Something went wrong. Please try again.' });
+  });
+
+  app.get('/health', async () => {
+    await db.execute(sql`select 1`);
+    return { status: 'ok' };
+  });
+
+  // Better Auth handles sign-up, sign-in, sign-out and sessions under /api/auth/*.
+  app.route({
+    method: ['GET', 'POST'],
+    url: '/api/auth/*',
+    async handler(request, reply) {
+      const url = new URL(request.url, env.BETTER_AUTH_URL);
+      const response = await auth.handler(
+        new Request(url, {
+          method: request.method,
+          headers: fromNodeHeaders(request.headers),
+          ...(request.body ? { body: JSON.stringify(request.body) } : {}),
+        }),
+      );
+      reply.status(response.status);
+      response.headers.forEach((value, key) => {
+        if (key.toLowerCase() !== 'set-cookie') reply.header(key, value);
+      });
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) reply.header('set-cookie', cookies);
+      return reply.send(response.body ? await response.text() : null);
+    },
+  });
+
+  await app.register(accountRoutes);
+  await app.register(settingsRoutes);
+
+  return app;
+}
