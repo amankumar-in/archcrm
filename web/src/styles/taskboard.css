@@ -1,0 +1,574 @@
+/* Task board (Jira/Trello style) in the approved compact design. */
+
+.taskboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  min-block-size: 100%;
+}
+
+.taskboard-page .page-header {
+  margin-block-end: 0;
+}
+
+/* Toolbar shared by boards and lists: view switch, scope, search and filter chips. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.seg {
+  display: inline-flex;
+  overflow: hidden;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface);
+}
+
+.seg button {
+  block-size: 2rem;
+  padding: 0 var(--ds-space-150);
+  border: 0;
+  border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.seg button:last-child {
+  border-inline-end: 0;
+}
+
+.seg button.is-on {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.toolbar-select {
+  inline-size: 9.5rem;
+}
+
+.toolbar-scope {
+  inline-size: 14rem;
+}
+
+.toolbar-select.is-on .modal-select__control {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.toolbar-search {
+  inline-size: 13rem;
+}
+
+/* Buttons in the card panel keep their natural width. */
+.tpanel-section > button,
+.tpanel-field > button,
+.tpanel-side > button,
+.tpanel-section > div > button {
+  align-self: flex-start;
+}
+
+/* Board */
+.tboard {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--ds-space-150);
+  overflow-x: auto;
+  padding-block-end: var(--ds-space-100);
+}
+
+.tcol {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  inline-size: 17rem;
+  max-block-size: calc(100dvh - 13rem);
+  padding: var(--ds-space-100);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-neutral);
+}
+
+.tcol.is-over {
+  outline: var(--ds-border-width-selected, 2px) dashed var(--ds-border-selected);
+}
+
+.tcol-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-025) var(--ds-space-050) 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.tcol-count {
+  color: var(--ds-text-subtlest);
+}
+
+.tcol-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  min-block-size: 2.5rem;
+  overflow-y: auto;
+}
+
+.tcol-empty {
+  margin: 0;
+  padding: var(--ds-space-100);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  text-align: center;
+}
+
+.tcol-add {
+  block-size: 2rem;
+  padding: 0 var(--ds-space-100);
+  border: 0;
+  border-radius: var(--ds-radius-small, 3px);
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tcol-add:hover {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+.tcard-wrap {
+  border-radius: var(--ds-radius-small, 3px);
+  outline: none;
+  cursor: grab;
+  touch-action: manipulation;
+}
+
+.tcard-wrap:focus-visible .tcard {
+  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
+}
+
+.tcard-wrap.is-dragging {
+  opacity: 0.4;
+}
+
+/* Where the card will land. */
+.tcard-wrap.drop-before {
+  box-shadow: 0 calc(-1 * var(--ds-space-075)) 0 calc(-1 * var(--ds-space-025)) var(--ds-border-selected);
+}
+
+.tcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-raised);
+}
+
+.tcard:hover {
+  background-color: var(--ds-surface-raised-hovered);
+}
+
+.tcard.is-overlay {
+  box-shadow: var(--ds-shadow-overlay);
+  cursor: grabbing;
+  transform: rotate(2deg);
+}
+
+.tcard.is-done .tcard-title {
+  color: var(--ds-text-subtlest);
+  text-decoration: line-through;
+}
+
+.tcard-title {
+  color: var(--ds-text);
+  overflow-wrap: anywhere;
+}
+
+.tcard-link {
+  overflow: hidden;
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tcard-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.tcard-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.tcard-key {
+  color: var(--ds-text-subtlest);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.tcard-due.is-late {
+  padding: 0 var(--ds-space-050);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+}
+
+.tcard-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+}
+
+.tcard-meta.is-complete {
+  color: var(--ds-text-success);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* Labels in ADS accent colours. */
+.tlabel {
+  display: inline-flex;
+  align-items: center;
+  block-size: 1.125rem;
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-small, 3px);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  white-space: nowrap;
+}
+
+.tlabel + .tlabel {
+  margin-inline-start: var(--ds-space-050);
+}
+
+.tcard-labels .tlabel + .tlabel {
+  margin-inline-start: 0;
+}
+
+.tlabel-blue {
+  background-color: var(--ds-background-accent-blue-subtler);
+  color: var(--ds-text-accent-blue-bolder);
+}
+
+.tlabel-green {
+  background-color: var(--ds-background-accent-green-subtler);
+  color: var(--ds-text-accent-green-bolder);
+}
+
+.tlabel-orange {
+  background-color: var(--ds-background-accent-orange-subtler);
+  color: var(--ds-text-accent-orange-bolder);
+}
+
+.tlabel-red {
+  background-color: var(--ds-background-accent-red-subtler);
+  color: var(--ds-text-accent-red-bolder);
+}
+
+.tlabel-teal {
+  background-color: var(--ds-background-accent-teal-subtler);
+  color: var(--ds-text-accent-teal-bolder);
+}
+
+.tlabel-lime {
+  background-color: var(--ds-background-accent-lime-subtler);
+  color: var(--ds-text-accent-lime-bolder);
+}
+
+.tlabel-magenta {
+  background-color: var(--ds-background-accent-magenta-subtler);
+  color: var(--ds-text-accent-magenta-bolder);
+}
+
+.tlabel-yellow {
+  background-color: var(--ds-background-accent-yellow-subtler);
+  color: var(--ds-text-accent-yellow-bolder);
+}
+
+.tlabel-gray {
+  background-color: var(--ds-background-accent-gray-subtler);
+  color: var(--ds-text-accent-gray-bolder);
+}
+
+/* Priority marker: a small bar, coloured by urgency. */
+.tprio {
+  display: inline-block;
+  inline-size: 0.75rem;
+  block-size: 0.25rem;
+  border-radius: var(--ds-radius-full, 999px);
+  vertical-align: middle;
+}
+
+.tprio-urgent {
+  background-color: var(--ds-background-danger-bold);
+}
+
+.tprio-high {
+  background-color: var(--ds-background-warning-bold);
+}
+
+.tprio-normal {
+  background-color: var(--ds-background-information-bold);
+}
+
+.tprio-low {
+  background-color: var(--ds-background-neutral-bold);
+}
+
+.is-done-text {
+  color: var(--ds-text-subtlest);
+  text-decoration: line-through;
+}
+
+.th-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.table-empty {
+  margin: 0;
+  padding: var(--ds-space-200);
+  text-align: center;
+}
+
+/* Calendar view of tasks by due date */
+.tcal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+}
+
+.tcal-dow {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface-sunken);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.tcal-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-block-size: 6.5rem;
+  padding: var(--ds-space-050);
+  overflow: hidden;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.tcal-day.is-muted {
+  background-color: var(--ds-surface-sunken);
+}
+
+.tcal-num {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.tcal-day.is-today .tcal-num {
+  color: var(--ds-text-brand);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.tcal-item {
+  overflow: hidden;
+  padding: 0 var(--ds-space-050);
+  border: 0;
+  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--ds-border-brand);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-information);
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tcal-item.is-late {
+  border-inline-start-color: var(--ds-border-danger);
+  background-color: var(--ds-background-danger);
+}
+
+/* Card detail panel */
+.tpanel {
+  display: grid;
+  gap: var(--ds-space-300);
+}
+
+@media (width >= 64rem) {
+  .tpanel {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+}
+
+.tpanel-key {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.tpanel-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  min-inline-size: 0;
+}
+
+.tpanel-title input {
+  font: var(--ds-font-heading-medium);
+}
+
+.tpanel-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.tpanel-section h3 {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+.tpanel-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.tpanel-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.tpanel-label {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.tcheck,
+.tfiles,
+.tcomments,
+.tactivity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tcheck li,
+.tfiles li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.tcomment {
+  display: flex;
+  gap: var(--ds-space-100);
+  padding-block: var(--ds-space-075);
+}
+
+.tcomment p {
+  margin: var(--ds-space-025) 0 0;
+}
+
+.tcomment-head {
+  display: flex;
+  gap: var(--ds-space-100);
+}
+
+.tcomment-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.tcomment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.tcomment-actions .toolbar-select {
+  flex: 1;
+  min-inline-size: 12rem;
+}
+
+.tactivity li {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.tlabel-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.tlabel-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.tlabel-swatch {
+  inline-size: 1.5rem;
+  block-size: 1.25rem;
+  padding: 0;
+  border: var(--ds-border-width-selected, 2px) solid transparent;
+  cursor: pointer;
+}
+
+.tlabel-swatch.is-on {
+  border-color: var(--ds-border-bold);
+}
+
+@media (width < 48rem) {
+  .toolbar-select,
+  .toolbar-scope,
+  .toolbar-search {
+    inline-size: calc(50% - var(--ds-space-050));
+  }
+
+  .tcol {
+    inline-size: 82vw;
+  }
+}

@@ -16,6 +16,7 @@ const ProjectDetailPage = lazy(() => import('./pages/projects/ProjectsPages').th
 const PurchaseList = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseList })));
 const PurchaseDetail = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseDetail })));
 const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
+const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardPage })));
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 import { CalendarPage } from './pages/calendar/CalendarPage';
 import { DocumentDetailPage, DocumentsPage } from './pages/documents/DocumentsPages';
@@ -25,7 +26,6 @@ import { QuotationEditor } from './pages/quotations/QuotationEditor';
 import { QuotationPrint, SharedQuotation } from './pages/quotations/QuotationPrint';
 import { QuotationsList } from './pages/quotations/QuotationsList';
 import { ContactDetail, ContactFormPage, ContactsList } from './pages/contacts/ContactsPages';
-import { TasksPage } from './pages/tasks/TasksPage';
 import { VisitDetail } from './pages/visits/VisitDetail';
 import { VisitForm } from './pages/visits/VisitForm';
 import { VisitsList } from './pages/visits/VisitsList';
@@ -172,7 +172,7 @@ const router = createBrowserRouter([
           { path: '/app/contacts/new', element: <RequirePermission permission="contacts.create"><ContactFormPage /></RequirePermission> },
           { path: '/app/contacts/:id', element: <RequirePermission permission="contacts.view"><ContactDetail /></RequirePermission> },
           { path: '/app/contacts/:id/edit', element: <RequirePermission permission="contacts.edit"><ContactFormPage /></RequirePermission> },
-          { path: '/app/tasks', element: <RequirePermission permission="tasks.view"><TasksPage /></RequirePermission> },
+          { path: '/app/tasks', element: <RequirePermission permission="tasks.view">{withSuspense(<TaskBoardPage />)}</RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems
             .filter((item) => item.path !== '/app' && !builtModules.has(item.key))

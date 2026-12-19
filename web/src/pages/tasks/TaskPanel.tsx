@@ -1,0 +1,501 @@
+import Button from '@atlaskit/button/new';
+import { Checkbox } from '@atlaskit/checkbox';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import Select from '@atlaskit/select';
+import TextArea from '@atlaskit/textarea';
+import Textfield from '@atlaskit/textfield';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { ErrorNotice, Loading } from '../../components/common';
+import { SelectField, TextField } from '../../components/fields';
+import { API_URL } from '../../config';
+import { activeWorkspace, api, ApiError } from '../../lib/api';
+import { formatDateTime, fromLocalInput, toLocalInput, useMembers } from '../../lib/leads';
+import { taskKey, type BoardData, type BoardStatus, type TaskDetail } from '../../lib/taskboard';
+import { formatSize, uploadForm } from '../../lib/documents';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import { initials } from '../../shell/TopBar';
+
+const t = labels.tasks;
+const b = t.board;
+const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select' };
+const colorNames = ['blue', 'green', 'orange', 'red', 'teal', 'lime', 'magenta', 'yellow', 'gray'];
+
+/** Card detail, Jira-style: the work on the left, the fields on the right. taskId null creates a new task. */
+export function TaskPanel({
+  taskId,
+  board,
+  defaults,
+  onClose,
+  onCreated,
+}: {
+  taskId: string | null;
+  board: BoardData;
+  defaults: { assignedTo: string | null; projectId: string | null };
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const query = useQuery({ queryKey: ['task', taskId], queryFn: () => api<TaskDetail>(`/api/tasks/${taskId}`), enabled: Boolean(taskId) });
+  if (!taskId) return <NewTask board={board} defaults={defaults} onClose={onClose} onCreated={onCreated} />;
+  return (
+    <ModalDialog onClose={onClose} width="x-large" shouldCloseOnEscapePress label={b.title}>
+      {query.isPending ? (
+        <ModalBody>
+          <Loading />
+        </ModalBody>
+      ) : !query.data ? (
+        <ModalBody>
+          <ErrorNotice error={query.error} />
+        </ModalBody>
+      ) : (
+        <TaskEditor key={query.data.task.id} data={query.data} board={board} onClose={onClose} />
+      )}
+    </ModalDialog>
+  );
+}
+
+function NewTask({ board, defaults, onClose, onCreated }: { board: BoardData; defaults: { assignedTo: string | null; projectId: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
+  const queryClient = useQueryClient();
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const [v, setV] = useState({ title: '', statusId: board.statuses[0]?.id ?? '', assignedTo: defaults.assignedTo, dueAt: '', priority: 'normal' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<Error | null>(null);
+  const save = async () => {
+    try {
+      const res = await api<{ task: { id: string } }>('/api/tasks', {
+        method: 'POST',
+        json: { title: v.title, statusId: v.statusId, assignedTo: v.assignedTo, dueAt: fromLocalInput(v.dueAt), priority: v.priority, projectId: defaults.projectId },
+      });
+      await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      onCreated(res.task.id);
+    } catch (e) {
+      if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
+      setError(e as Error);
+    }
+  };
+  return (
+    <ModalDialog onClose={onClose} width="medium" shouldCloseOnEscapePress={false}>
+      <ModalHeader>
+        <ModalTitle>{t.add}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <form
+          id="new-task"
+          className="form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <ErrorNotice error={error} />
+          <TextField id="nt-title" label={b.title} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
+          <div className="form-grid">
+            <SelectField id="nt-status" label={b.status} options={board.statuses.map((s) => ({ key: s.id, label: s.name }))} value={v.statusId} onChange={(statusId) => setV({ ...v, statusId: statusId ?? v.statusId })} />
+            <SelectField id="nt-assignee" label={b.assignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
+            <TextField id="nt-due" label={b.due} type="datetime-local" value={v.dueAt} onChange={(dueAt) => setV({ ...v, dueAt })} />
+            <SelectField id="nt-prio" label={b.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: priority ?? 'normal' })} />
+          </div>
+        </form>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" type="submit" form="new-task">{t.add}</Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardData; onClose: () => void }) {
+  const { can, user } = useSession();
+  const queryClient = useQueryClient();
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active' || m.userId === data.task.assignedTo);
+  const editable = can('tasks.edit');
+  const task = data.task;
+  const [title, setTitle] = useState(task.title);
+  const [notes, setNotes] = useState(task.notes ?? '');
+  const [newItem, setNewItem] = useState('');
+  const [comment, setComment] = useState('');
+  const [mentions, setMentions] = useState<string[]>([]);
+  const [error, setError] = useState<Error | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [newLabel, setNewLabel] = useState<{ name: string; color: string } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState<number | null>(null);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['task', task.id] });
+    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+    await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+  };
+  const patch = async (json: Record<string, unknown>) => {
+    setError(null);
+    try {
+      await api(`/api/tasks/${task.id}`, { method: 'PATCH', json });
+      await refresh();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const call = async (path: string, init: { method: string; json?: unknown }) => {
+    setError(null);
+    try {
+      await api(`/api/tasks/${task.id}${path}`, init);
+      await refresh();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+
+  const done = data.checklist.filter((i) => i.done).length;
+  const statusOptions = board.statuses.map((s) => ({ value: s.id, label: s.name }));
+  const memberOptions = members.map((m) => ({ value: m.userId, label: m.name }));
+  const labelOptions = board.labels.map((l) => ({ value: l.id, label: l.name }));
+  const prioOptions = Object.entries(t.priorities).map(([value, label]) => ({ value, label }));
+  const fileUrl = (id: string) => `${API_URL}/api/tasks/${task.id}/attachments/${id}?ws=${activeWorkspace.get() ?? ''}`;
+
+  return (
+    <>
+      <ModalHeader>
+        <ModalTitle>
+          <span className="tpanel-key">{taskKey(task.number)}</span>
+        </ModalTitle>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.close}</Button>
+      </ModalHeader>
+      <ModalBody>
+        <ErrorNotice error={error} />
+        <div className="tpanel">
+          <div className="tpanel-main">
+            <Textfield
+              aria-label={b.title}
+              className="tpanel-title"
+              value={title}
+              isReadOnly={!editable}
+              appearance="subtle"
+              onChange={(e) => setTitle(e.currentTarget.value)}
+              onBlur={() => title.trim() && title !== task.title && void patch({ title: title.trim() })}
+              onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
+            />
+            <section className="tpanel-section">
+              <h3>{b.description}</h3>
+              <TextArea
+                aria-label={b.description}
+                placeholder={b.descriptionPlaceholder}
+                value={notes}
+                isReadOnly={!editable}
+                minimumRows={3}
+                resize="smart"
+                onChange={(e) => setNotes(e.currentTarget.value)}
+                onBlur={() => notes !== (task.notes ?? '') && void patch({ notes: notes || null })}
+              />
+            </section>
+            <section className="tpanel-section">
+              <h3>{`${b.checklist}${data.checklist.length ? ` · ${b.checklistProgress(done, data.checklist.length)}` : ''}`}</h3>
+              {data.checklist.length > 0 && <meter className="bar-meter" min={0} max={data.checklist.length} value={done} aria-label={b.checklistProgress(done, data.checklist.length)} />}
+              <ul className="tcheck">
+                {data.checklist.map((i) => (
+                  <li key={i.id}>
+                    <Checkbox isChecked={i.done} isDisabled={!editable} label={i.text} onChange={(e) => void call(`/checklist/${i.id}`, { method: 'PATCH', json: { done: e.currentTarget.checked } })} />
+                    {editable && (
+                      <Button appearance="subtle" spacing="compact" onClick={() => void call(`/checklist/${i.id}`, { method: 'DELETE' })}>
+                        {labels.common.delete}
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {editable && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newItem.trim()) return;
+                    await call('/checklist', { method: 'POST', json: { text: newItem.trim() } });
+                    setNewItem('');
+                  }}
+                >
+                  <Textfield isCompact aria-label={b.addItem} placeholder={b.addItem} value={newItem} onChange={(e) => setNewItem(e.currentTarget.value)} />
+                </form>
+              )}
+            </section>
+            <section className="tpanel-section">
+              <h3>{b.attachments}</h3>
+              <ul className="tfiles">
+                {data.attachments.map((a) => (
+                  <li key={a.id}>
+                    <a href={fileUrl(a.id)} target="_blank" rel="noopener noreferrer">
+                      {a.fileName}
+                    </a>
+                    <span className="muted">{formatSize(a.sizeBytes)}</span>
+                    {editable && (
+                      <Button appearance="subtle" spacing="compact" onClick={() => void call(`/attachments/${a.id}`, { method: 'DELETE' })}>
+                        {labels.common.delete}
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {editable && (
+                <>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    className="visually-hidden"
+                    onChange={async (e) => {
+                      const f = e.currentTarget.files?.[0];
+                      if (!f) return;
+                      setUploading(0);
+                      try {
+                        await uploadForm(`/api/tasks/${task.id}/attachments`, {}, f, setUploading);
+                        await refresh();
+                      } catch (err) {
+                        setError(err as Error);
+                      } finally {
+                        setUploading(null);
+                      }
+                    }}
+                  />
+                  <Button spacing="compact" isLoading={uploading !== null} onClick={() => fileInput.current?.click()}>
+                    {b.attach}
+                  </Button>
+                </>
+              )}
+            </section>
+            <section className="tpanel-section">
+              <h3>{b.comments}</h3>
+              <ul className="tcomments">
+                {data.comments.map((c) => (
+                  <li key={c.id} className="tcomment">
+                    <span className="avatar-initials avatar-sm">{initials(c.authorName)}</span>
+                    <div className="grow">
+                      <span className="tcomment-head">
+                        <strong>{c.authorName ?? ''}</strong>
+                        <span className="muted">{formatDateTime(c.createdAt)}</span>
+                      </span>
+                      <p className="prewrap-inline">{c.body}</p>
+                      {c.mentions.length > 0 && <span className="muted">{c.mentions.map((m) => `@${members.find((x) => x.userId === m)?.name ?? ''}`).join(' ')}</span>}
+                    </div>
+                    {c.createdBy === user?.id && (
+                      <Button appearance="subtle" spacing="compact" onClick={() => void call(`/comments/${c.id}`, { method: 'DELETE' })}>
+                        {labels.common.delete}
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <form
+                className="tcomment-new"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!comment.trim()) return;
+                  await call('/comments', { method: 'POST', json: { body: comment.trim(), mentions } });
+                  setComment('');
+                  setMentions([]);
+                }}
+              >
+                <TextArea aria-label={b.commentPlaceholder} placeholder={b.commentPlaceholder} value={comment} minimumRows={2} resize="smart" onChange={(e) => setComment(e.currentTarget.value)} />
+                <div className="tcomment-actions">
+                  <div className="toolbar-select">
+                    <Select
+                      isMulti
+                      aria-label={b.mention}
+                      placeholder={b.mention}
+                      options={memberOptions}
+                      value={memberOptions.filter((o) => mentions.includes(o.value))}
+                      onChange={(list) => setMentions(list.map((o) => o.value))}
+                      {...sel}
+                    />
+                  </div>
+                  <Button type="submit" appearance="primary" isDisabled={!comment.trim()}>
+                    {b.send}
+                  </Button>
+                </div>
+              </form>
+            </section>
+            <section className="tpanel-section">
+              <h3>{b.activity}</h3>
+              <ul className="tactivity">
+                {data.activity.map((a) => (
+                  <li key={a.id}>
+                    <strong>{a.byName ?? ''}</strong> {a.body} <span className="muted">{formatDateTime(a.createdAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+          <aside className="tpanel-side">
+            <Field label={b.status}>
+              <Select aria-label={b.status} isDisabled={!editable} options={statusOptions} value={statusOptions.find((o) => o.value === task.statusId) ?? null} onChange={(o) => o && void patch({ statusId: o.value })} {...sel} />
+            </Field>
+            <Field label={b.assignee}>
+              <Select aria-label={b.assignee} isDisabled={!editable} isClearable options={memberOptions} value={memberOptions.find((o) => o.value === task.assignedTo) ?? null} onChange={(o) => void patch({ assignedTo: o?.value ?? null })} {...sel} />
+            </Field>
+            <Field label={b.due}>
+              <Textfield
+                type="datetime-local"
+                aria-label={b.due}
+                isReadOnly={!editable}
+                defaultValue={toLocalInput(task.dueAt)}
+                onBlur={(e) => {
+                  const v = fromLocalInput(e.currentTarget.value);
+                  if (v !== (task.dueAt ? new Date(task.dueAt).toISOString() : null)) void patch({ dueAt: v });
+                }}
+              />
+            </Field>
+            <Field label={b.priority}>
+              <Select aria-label={b.priority} isDisabled={!editable} options={prioOptions} value={prioOptions.find((o) => o.value === task.priority) ?? null} onChange={(o) => o && void patch({ priority: o.value })} {...sel} />
+            </Field>
+            <Field label={b.labels}>
+              <Select
+                isMulti
+                aria-label={b.labels}
+                isDisabled={!editable}
+                options={labelOptions}
+                value={labelOptions.filter((o) => task.labels.includes(o.value))}
+                onChange={(list) => void patch({ labels: list.map((o) => o.value) })}
+                {...sel}
+              />
+              {editable &&
+                (newLabel ? (
+                  <form
+                    className="tlabel-new"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!newLabel.name.trim()) return;
+                      try {
+                        const res = await api<{ label: { id: string } }>('/api/task-labels', { method: 'POST', json: { name: newLabel.name.trim(), color: newLabel.color } });
+                        await patch({ labels: [...task.labels, res.label.id] });
+                        setNewLabel(null);
+                      } catch (err) {
+                        setError(err as Error);
+                      }
+                    }}
+                  >
+                    <Textfield isCompact aria-label={b.labelName} placeholder={b.labelName} value={newLabel.name} onChange={(e) => setNewLabel({ ...newLabel, name: e.currentTarget.value })} />
+                    <div className="tlabel-colors" role="radiogroup" aria-label={b.labelColor}>
+                      {colorNames.map((c) => (
+                        <button key={c} type="button" role="radio" aria-checked={newLabel.color === c} aria-label={b.colors[c]} className={`tlabel-swatch tlabel-${c}${newLabel.color === c ? ' is-on' : ''}`} onClick={() => setNewLabel({ ...newLabel, color: c })} />
+                      ))}
+                    </div>
+                    <Button type="submit" spacing="compact">{labels.common.save}</Button>
+                  </form>
+                ) : (
+                  <Button appearance="subtle" spacing="compact" onClick={() => setNewLabel({ name: '', color: 'blue' })}>
+                    {b.newLabel}
+                  </Button>
+                ))}
+            </Field>
+            {(data.projectName || data.dealName || data.leadName) && (
+              <Field label={b.linked}>
+                <div className="stack-sm">
+                  {task.projectId && data.projectName && <Link to={`/app/projects/${task.projectId}`}>{data.projectName}</Link>}
+                  {task.dealId && data.dealName && <Link to={`/app/pipeline/${task.dealId}`}>{data.dealName}</Link>}
+                  {task.leadId && data.leadName && <Link to={`/app/leads/${task.leadId}`}>{data.leadName}</Link>}
+                </div>
+              </Field>
+            )}
+            <Field label={b.reporter}>
+              <span>{data.reporterName ?? '—'}</span>
+              <span className="muted">{formatDateTime(task.createdAt)}</span>
+            </Field>
+            {task.watchers.length > 0 && <p className="muted">{b.watchers(task.watchers.length)}</p>}
+            {can('tasks.delete') &&
+              (confirmDelete ? (
+                <div className="stack-sm">
+                  <p className="text-danger">{b.deleteConfirm}</p>
+                  <span className="quick-actions">
+                    <Button
+                      appearance="danger"
+                      onClick={async () => {
+                        await api(`/api/tasks/${task.id}`, { method: 'DELETE' });
+                        await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+                        onClose();
+                      }}
+                    >
+                      {labels.common.delete}
+                    </Button>
+                    <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
+                  </span>
+                </div>
+              ) : (
+                <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
+              ))}
+          </aside>
+        </div>
+      </ModalBody>
+    </>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="tpanel-field">
+      <span className="tpanel-label">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** Edit board columns: names, what each counts as, order. */
+export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [rows, setRows] = useState(() => statuses.map((s) => ({ key: s.id, id: s.id as string | undefined, name: s.name, category: s.category as string })));
+  const [error, setError] = useState<Error | null>(null);
+  const kindOptions = Object.entries(b.kinds).map(([key, label]) => ({ key, label }));
+  const move = (i: number, d: number) =>
+    setRows((rs) => {
+      const next = [...rs];
+      const [x] = next.splice(i, 1);
+      next.splice(i + d, 0, x!);
+      return next;
+    });
+  return (
+    <ModalDialog onClose={onClose} width="medium" shouldCloseOnEscapePress={false}>
+      <ModalHeader>
+        <ModalTitle>{b.columnsTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <p className="muted">{b.columnsHint}</p>
+          <ul className="quote-items">
+            {rows.map((r, i) => (
+              <li key={r.key} className="quote-item">
+                <div className="form-grid">
+                  <TextField id={`col-n-${r.key}`} label={b.columnName} value={r.name} onChange={(name) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, name } : x)))} />
+                  <SelectField id={`col-k-${r.key}`} label={b.columnKind} options={kindOptions} value={r.category} onChange={(category) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, category: category ?? 'doing' } : x)))} />
+                </div>
+                <span className="quick-actions">
+                  <Button spacing="compact" isDisabled={i === 0} onClick={() => move(i, -1)}>↑</Button>
+                  <Button spacing="compact" isDisabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</Button>
+                  <Button spacing="compact" appearance="subtle" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>{labels.common.delete}</Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <Button onClick={() => setRows((rs) => [...rs, { key: `n${rs.length}-${Date.now()}`, id: undefined, name: '', category: 'doing' }])}>{b.addColumn}</Button>
+          </div>
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          onClick={async () => {
+            try {
+              await api('/api/task-statuses', { method: 'PUT', json: { statuses: rows.map((r) => ({ id: r.id, name: r.name, category: r.category })) } });
+              await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            }
+          }}
+        >
+          {labels.common.save}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}

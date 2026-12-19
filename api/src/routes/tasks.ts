@@ -3,14 +3,26 @@ import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'd
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
+import { deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskLabel, taskStatus, user } from '../db/schema/index.js';
+import { randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline as streamPipeline } from 'node:stream/promises';
+import multipart from '@fastify/multipart';
+import { arrayOverlaps, inArray, ilike, or } from 'drizzle-orm';
+import { filePath } from './media.js';
+import { HttpError } from '../lib/errors.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 
-const canSee = (ctx: WorkspaceContext, t: { assignedTo: string | null; createdBy: string | null }) =>
-  ctx.role.recordAccess === 'all' || t.assignedTo === ctx.user.id || t.createdBy === ctx.user.id;
+/** Own-records roles see tasks assigned to them, created by them, or that they watch. */
+const canSee = (ctx: WorkspaceContext, t: { assignedTo: string | null; createdBy: string | null; watchers?: string[] }) =>
+  ctx.role.recordAccess === 'all' || t.assignedTo === ctx.user.id || t.createdBy === ctx.user.id || Boolean(t.watchers?.includes(ctx.user.id));
 const scope = (ctx: WorkspaceContext) =>
-  ctx.role.recordAccess === 'all' ? undefined : sql`(${task.assignedTo} = ${ctx.user.id} or ${task.createdBy} = ${ctx.user.id})`;
+  ctx.role.recordAccess === 'all'
+    ? undefined
+    : sql`(${task.assignedTo} = ${ctx.user.id} or ${task.createdBy} = ${ctx.user.id} or ${ctx.user.id} = any(${task.watchers}))`;
 
 async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   const [m] = await db
@@ -40,12 +52,40 @@ const fields = {
   title: z.string().trim().min(1, 'Write what needs to be done.').max(200),
   notes: z.string().trim().max(4000).nullish().transform((v) => v || null),
   dueAt: z.iso.datetime({ offset: true }).nullish(),
-  priority: z.enum(['high', 'normal', 'low']),
+  priority: z.enum(['urgent', 'high', 'normal', 'low']),
   assignedTo: z.string().nullish(),
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
   visitId: z.uuid().nullish(),
+  projectId: z.uuid().nullish(),
+  statusId: z.uuid().nullish(),
+  labels: z.array(z.uuid()).max(20).optional(),
 };
+
+const ATTACH_MAX = 25 * 1024 * 1024;
+
+/** The firm's board columns, created with the defaults if missing. */
+export async function boardStatuses(workspaceId: string) {
+  let rows = await db.select().from(taskStatus).where(eq(taskStatus.workspaceId, workspaceId)).orderBy(asc(taskStatus.position));
+  if (!rows.length) {
+    const { defaultTaskStatuses } = await import('../lib/workspaces.js');
+    rows = await db.insert(taskStatus).values(defaultTaskStatuses.map((st, position) => ({ ...st, position, workspaceId }))).returning();
+  }
+  return rows;
+}
+
+async function logTask(taskId: string, body: string, userId: string | null) {
+  await db.insert(taskActivity).values({ taskId, body, createdBy: userId });
+}
+
+/** Position at the end of a column. */
+async function endOfColumn(workspaceId: string, statusId: string) {
+  const [row] = await db
+    .select({ max: sql<number>`coalesce(max(${task.position}), 0)` })
+    .from(task)
+    .where(and(eq(task.workspaceId, workspaceId), eq(task.statusId, statusId)));
+  return Number(row?.max ?? 0) + 1;
+}
 
 export async function taskRoutes(app: FastifyInstance) {
   app.get('/api/tasks', async (request) => {
@@ -116,10 +156,31 @@ export async function taskRoutes(app: FastifyInstance) {
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
     if (assignedTo) await assertActiveMember(ctx, assignedTo);
     await assertLinks(ctx, body);
-    const [created] = await db
-      .insert(task)
-      .values({ ...body, assignedTo, dueAt: body.dueAt ? new Date(body.dueAt) : null, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
-      .returning();
+    const statuses = await boardStatuses(ctx.workspace.id);
+    const column = statuses.find((st) => st.id === body.statusId) ?? statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
+    const position = await endOfColumn(ctx.workspace.id, column.id);
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tasks:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, ctx.workspace.id));
+      const [row] = await tx
+        .insert(task)
+        .values({
+          ...body,
+          labels: body.labels ?? [],
+          assignedTo,
+          statusId: column.id,
+          status: column.category === 'done' ? 'done' : 'open',
+          completedAt: column.category === 'done' ? now() : null,
+          position,
+          number: (max?.n ?? 0) + 1,
+          dueAt: body.dueAt ? new Date(body.dueAt) : null,
+          workspaceId: ctx.workspace.id,
+          createdBy: ctx.user.id,
+        })
+        .returning();
+      return row!;
+    });
+    await logTask(created.id, 'created this task', ctx.user.id);
     return reply.code(201).send({ task: created });
   });
 
@@ -127,19 +188,41 @@ export async function taskRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'tasks.edit');
     const current = await loadTask(ctx, request.params.id);
-    const body = z.object({ ...fields, status: z.enum(['open', 'done']) }).partial().parse(request.body);
+    const body = z.object({ ...fields, status: z.enum(['open', 'done']), watchers: z.array(z.string()).max(30) }).partial().parse(request.body);
     if (body.assignedTo) await assertActiveMember(ctx, body.assignedTo);
     await assertLinks(ctx, body);
     const { dueAt, ...rest } = body;
+    const statuses = await boardStatuses(ctx.workspace.id);
+    // Status and board column stay in step: ticking done moves the card to the Done column, and the other way round.
+    let statusPatch: Partial<typeof task.$inferInsert> = {};
+    if (body.statusId && body.statusId !== current.statusId) {
+      const col = statuses.find((st) => st.id === body.statusId);
+      if (!col) throw badRequest('That column does not exist.');
+      statusPatch = { statusId: col.id, status: col.category === 'done' ? 'done' : 'open', position: await endOfColumn(ctx.workspace.id, col.id) };
+    } else if (body.status && body.status !== current.status) {
+      const col = statuses.find((st) => st.category === (body.status === 'done' ? 'done' : 'todo')) ?? statuses[0]!;
+      statusPatch = { statusId: col.id, status: body.status, position: await endOfColumn(ctx.workspace.id, col.id) };
+    }
+    const done = (statusPatch.status ?? current.status) === 'done';
+    const { statusId: _s, status: _st, ...others } = rest;
     const [updated] = await db
       .update(task)
       .set({
-        ...rest,
+        ...others,
+        ...statusPatch,
         ...(dueAt !== undefined ? { dueAt: dueAt ? new Date(dueAt) : null } : {}),
-        ...(body.status ? { completedAt: body.status === 'done' ? (current.completedAt ?? now()) : null } : {}),
+        completedAt: done ? (current.completedAt ?? now()) : null,
       })
       .where(eq(task.id, current.id))
       .returning();
+    // History, in plain words.
+    const changes: string[] = [];
+    if (statusPatch.statusId) changes.push(`moved this to ${statuses.find((st) => st.id === statusPatch.statusId)?.name ?? 'another column'}`);
+    if (body.assignedTo !== undefined && body.assignedTo !== current.assignedTo) changes.push(body.assignedTo ? 'changed the assignee' : 'removed the assignee');
+    if (dueAt !== undefined && (dueAt ? new Date(dueAt).getTime() : null) !== (current.dueAt?.getTime() ?? null)) changes.push(dueAt ? 'changed the due date' : 'removed the due date');
+    if (body.priority && body.priority !== current.priority) changes.push(`set priority to ${body.priority}`);
+    if (body.title && body.title !== current.title) changes.push('renamed this task');
+    for (const c of changes) await logTask(current.id, c, ctx.user.id);
     return { task: updated };
   });
 
@@ -148,6 +231,317 @@ export async function taskRoutes(app: FastifyInstance) {
     assertCan(ctx, 'tasks.delete');
     const current = await loadTask(ctx, request.params.id);
     await db.delete(task).where(eq(task.id, current.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- Board ----------
+  /**
+   * Everything a board needs: columns, labels and cards with their counts.
+   * scope: mine (assigned to me), all (the firm, as far as the role sees), project (one project's board).
+   */
+  app.get('/api/task-board', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.view');
+    const q = z
+      .object({
+        scope: z.enum(['mine', 'all', 'project']).default('mine'),
+        projectId: z.uuid().optional(),
+        assignee: z.string().optional(),
+        label: z.uuid().optional(),
+        priority: z.enum(['urgent', 'high', 'normal', 'low']).optional(),
+        due: z.enum(['overdue', 'today', 'week', 'none']).optional(),
+        q: z.string().trim().max(100).optional(),
+        doneDays: z.coerce.number().int().min(0).max(365).default(14),
+      })
+      .parse(request.query);
+    const statuses = await boardStatuses(ctx.workspace.id);
+    const labels = await db.select().from(taskLabel).where(eq(taskLabel.workspaceId, ctx.workspace.id)).orderBy(asc(taskLabel.name));
+    const filters: (SQL | undefined)[] = [eq(task.workspaceId, ctx.workspace.id), scope(ctx)];
+    if (q.scope === 'mine') filters.push(eq(task.assignedTo, ctx.user.id));
+    if (q.scope === 'project') {
+      if (!q.projectId) throw badRequest('Choose a project.');
+      filters.push(eq(task.projectId, q.projectId));
+    }
+    if (q.assignee === 'none') filters.push(isNull(task.assignedTo));
+    else if (q.assignee) filters.push(eq(task.assignedTo, q.assignee));
+    if (q.label) filters.push(arrayOverlaps(task.labels, [q.label]));
+    if (q.priority) filters.push(eq(task.priority, q.priority));
+    if (q.due === 'overdue') filters.push(isNotNull(task.dueAt), lt(task.dueAt, sqlNow()), eq(task.status, 'open'));
+    if (q.due === 'today') filters.push(gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
+    if (q.due === 'week') filters.push(gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '7 days'`));
+    if (q.due === 'none') filters.push(isNull(task.dueAt));
+    if (q.q) {
+      const n = Number(q.q.replace(/^T-?/i, ''));
+      filters.push(or(ilike(task.title, `%${q.q}%`), ilike(task.notes, `%${q.q}%`), Number.isInteger(n) && n > 0 ? eq(task.number, n) : undefined));
+    }
+    // Done cards older than doneDays drop off the board, like Jira's "done" filter.
+    filters.push(sql`(${task.status} = 'open' or ${task.completedAt} >= now() - (${q.doneDays} || ' days')::interval)`);
+    const rows = await db
+      .select({
+        id: task.id,
+        number: task.number,
+        title: task.title,
+        statusId: task.statusId,
+        status: task.status,
+        position: task.position,
+        priority: task.priority,
+        dueAt: task.dueAt,
+        labels: task.labels,
+        assignedTo: task.assignedTo,
+        assignedName: user.name,
+        projectId: task.projectId,
+        projectName: project.name,
+        leadId: task.leadId,
+        leadName: lead.name,
+        dealId: task.dealId,
+        dealName: deal.name,
+        completedAt: task.completedAt,
+        checkTotal: sql<number>`(select count(*)::int from ${taskCheckItem} where ${taskCheckItem.taskId} = ${task.id})`,
+        checkDone: sql<number>`(select count(*)::int from ${taskCheckItem} where ${taskCheckItem.taskId} = ${task.id} and ${taskCheckItem.done})`,
+        comments: sql<number>`(select count(*)::int from ${taskComment} where ${taskComment.taskId} = ${task.id})`,
+        attachments: sql<number>`(select count(*)::int from ${taskAttachment} where ${taskAttachment.taskId} = ${task.id})`,
+      })
+      .from(task)
+      .leftJoin(user, eq(user.id, task.assignedTo))
+      .leftJoin(project, eq(project.id, task.projectId))
+      .leftJoin(lead, eq(lead.id, task.leadId))
+      .leftJoin(deal, eq(deal.id, task.dealId))
+      .where(and(...filters))
+      .orderBy(asc(task.position), asc(task.createdAt))
+      .limit(1000);
+    // Cards from before the board existed go to the first column of their kind.
+    const fallback = (status: string) => statuses.find((st) => st.category === (status === 'done' ? 'done' : 'todo'))?.id ?? statuses[0]!.id;
+    return { statuses, labels, tasks: rows.map((r) => ({ ...r, statusId: r.statusId ?? fallback(r.status) })) };
+  });
+
+  /** Drop a card in a column, between two cards (or at the top or bottom). */
+  app.post<{ Params: { id: string } }>('/api/tasks/:id/move', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const current = await loadTask(ctx, request.params.id);
+    const body = z.object({ statusId: z.uuid(), beforeId: z.uuid().nullish(), afterId: z.uuid().nullish() }).parse(request.body);
+    const statuses = await boardStatuses(ctx.workspace.id);
+    const col = statuses.find((st) => st.id === body.statusId);
+    if (!col) throw badRequest('That column does not exist.');
+    const neighbour = async (id: string | null | undefined) => {
+      if (!id) return null;
+      const [n] = await db.select({ position: task.position }).from(task).where(and(eq(task.id, id), eq(task.workspaceId, ctx.workspace.id)));
+      return n ? Number(n.position) : null;
+    };
+    // beforeId: the card that ends up just above; afterId: the card just below.
+    const above = await neighbour(body.beforeId);
+    const below = await neighbour(body.afterId);
+    const position = above !== null && below !== null ? (above + below) / 2 : above !== null ? above + 1 : below !== null ? below - 1 : await endOfColumn(ctx.workspace.id, col.id);
+    const done = col.category === 'done';
+    const [updated] = await db
+      .update(task)
+      .set({ statusId: col.id, position, status: done ? 'done' : 'open', completedAt: done ? (current.completedAt ?? now()) : null })
+      .where(eq(task.id, current.id))
+      .returning();
+    if (current.statusId !== col.id) await logTask(current.id, `moved this to ${col.name}`, ctx.user.id);
+    return { task: updated };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/tasks/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.view');
+    const t = await loadTask(ctx, request.params.id);
+    const [checklist, comments, attachments, activity, [links]] = await Promise.all([
+      db.select().from(taskCheckItem).where(eq(taskCheckItem.taskId, t.id)).orderBy(asc(taskCheckItem.position)),
+      db
+        .select({ id: taskComment.id, body: taskComment.body, mentions: taskComment.mentions, createdAt: taskComment.createdAt, editedAt: taskComment.editedAt, createdBy: taskComment.createdBy, authorName: user.name })
+        .from(taskComment)
+        .leftJoin(user, eq(user.id, taskComment.createdBy))
+        .where(eq(taskComment.taskId, t.id))
+        .orderBy(asc(taskComment.createdAt)),
+      db.select({ id: taskAttachment.id, fileName: taskAttachment.fileName, mimeType: taskAttachment.mimeType, sizeBytes: taskAttachment.sizeBytes, createdAt: taskAttachment.createdAt }).from(taskAttachment).where(eq(taskAttachment.taskId, t.id)).orderBy(desc(taskAttachment.createdAt)),
+      db
+        .select({ id: taskActivity.id, body: taskActivity.body, createdAt: taskActivity.createdAt, byName: user.name })
+        .from(taskActivity)
+        .leftJoin(user, eq(user.id, taskActivity.createdBy))
+        .where(eq(taskActivity.taskId, t.id))
+        .orderBy(desc(taskActivity.createdAt))
+        .limit(50),
+      db
+        .select({ leadName: lead.name, dealName: deal.name, projectName: project.name, reporterName: user.name })
+        .from(task)
+        .leftJoin(lead, eq(lead.id, task.leadId))
+        .leftJoin(deal, eq(deal.id, task.dealId))
+        .leftJoin(project, eq(project.id, task.projectId))
+        .leftJoin(user, eq(user.id, task.createdBy))
+        .where(eq(task.id, t.id)),
+    ]);
+    return { task: t, checklist, comments, attachments, activity, ...links };
+  });
+
+  // ---------- Checklist ----------
+  app.post<{ Params: { id: string } }>('/api/tasks/:id/checklist', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const t = await loadTask(ctx, request.params.id);
+    const { text } = z.object({ text: z.string().trim().min(1, 'Write the item.').max(300) }).parse(request.body);
+    const [max] = await db.select({ n: sql<number>`coalesce(max(${taskCheckItem.position}), -1)::int` }).from(taskCheckItem).where(eq(taskCheckItem.taskId, t.id));
+    const [row] = await db.insert(taskCheckItem).values({ taskId: t.id, text, position: (max?.n ?? -1) + 1 }).returning();
+    return reply.code(201).send({ item: row });
+  });
+
+  app.patch<{ Params: { id: string; itemId: string } }>('/api/tasks/:id/checklist/:itemId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const t = await loadTask(ctx, request.params.id);
+    const body = z.object({ text: z.string().trim().min(1).max(300).optional(), done: z.boolean().optional() }).parse(request.body);
+    const [row] = await db.update(taskCheckItem).set(body).where(and(eq(taskCheckItem.id, request.params.itemId), eq(taskCheckItem.taskId, t.id))).returning();
+    if (!row) throw notFound('Item');
+    return { item: row };
+  });
+
+  app.delete<{ Params: { id: string; itemId: string } }>('/api/tasks/:id/checklist/:itemId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const t = await loadTask(ctx, request.params.id);
+    await db.delete(taskCheckItem).where(and(eq(taskCheckItem.id, request.params.itemId), eq(taskCheckItem.taskId, t.id)));
+    return reply.code(204).send();
+  });
+
+  // ---------- Comments with @mentions ----------
+  app.post<{ Params: { id: string } }>('/api/tasks/:id/comments', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.view');
+    const t = await loadTask(ctx, request.params.id);
+    const body = z.object({ body: z.string().trim().min(1, 'Write a comment.').max(4000), mentions: z.array(z.string()).max(20).default([]) }).parse(request.body);
+    const members = new Set((await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.status, 'active')))).map((m) => m.id));
+    const mentions = [...new Set(body.mentions)].filter((m) => members.has(m));
+    const [row] = await db.insert(taskComment).values({ taskId: t.id, body: body.body, mentions, createdBy: ctx.user.id }).returning();
+    // Mentioned people follow the task, so they can see it and its updates.
+    const watchers = [...new Set([...t.watchers, ...mentions, ctx.user.id])];
+    if (watchers.length !== t.watchers.length) await db.update(task).set({ watchers }).where(eq(task.id, t.id));
+    return reply.code(201).send({ comment: row });
+  });
+
+  app.delete<{ Params: { id: string; commentId: string } }>('/api/tasks/:id/comments/:commentId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    const t = await loadTask(ctx, request.params.id);
+    const [c] = await db.select().from(taskComment).where(and(eq(taskComment.id, request.params.commentId), eq(taskComment.taskId, t.id)));
+    if (!c) throw notFound('Comment');
+    if (c.createdBy !== ctx.user.id && ctx.role.recordAccess !== 'all') throw badRequest('You can delete only your own comments.');
+    await db.delete(taskComment).where(eq(taskComment.id, c.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- Attachments ----------
+  await app.register(multipart, { limits: { fileSize: ATTACH_MAX, files: 1, fields: 2 } });
+  app.post<{ Params: { id: string } }>('/api/tasks/:id/attachments', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const t = await loadTask(ctx, request.params.id);
+    const file = await request.file();
+    if (!file) throw badRequest('Choose a file.');
+    const ext = (path.extname(file.filename).slice(1) || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+    if (['exe', 'bat', 'cmd', 'sh', 'js', 'msi', 'apk', 'html', 'htm', 'svg'].includes(ext)) {
+      file.file.resume();
+      throw badRequest('This file type cannot be attached.');
+    }
+    const key = path.join(ctx.workspace.id, 'tasks', `${randomUUID()}.${ext}`);
+    const target = filePath(key);
+    await mkdir(path.dirname(target), { recursive: true });
+    await streamPipeline(file.file, createWriteStream(target));
+    const { size } = await stat(target);
+    if (file.file.truncated || size > ATTACH_MAX) {
+      await rm(target, { force: true });
+      throw new HttpError(413, 'too_large', 'Attachments can be up to 25 MB.');
+    }
+    const [row] = await db.insert(taskAttachment).values({ taskId: t.id, fileName: file.filename.slice(0, 200), mimeType: file.mimetype || 'application/octet-stream', sizeBytes: size, storageKey: key, createdBy: ctx.user.id }).returning();
+    await logTask(t.id, `attached ${row!.fileName}`, ctx.user.id);
+    return reply.code(201).send({ attachment: row });
+  });
+
+  app.get<{ Params: { id: string; attachmentId: string } }>('/api/tasks/:id/attachments/:attachmentId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.view');
+    const t = await loadTask(ctx, request.params.id);
+    const [a] = await db.select().from(taskAttachment).where(and(eq(taskAttachment.id, request.params.attachmentId), eq(taskAttachment.taskId, t.id)));
+    if (!a) throw notFound('Attachment');
+    const inline = a.mimeType.startsWith('image/') || a.mimeType === 'application/pdf';
+    reply.header('Content-Type', a.mimeType);
+    reply.header('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.fileName)}`);
+    reply.header('X-Content-Type-Options', 'nosniff');
+    return reply.send(createReadStream(filePath(a.storageKey)));
+  });
+
+  app.delete<{ Params: { id: string; attachmentId: string } }>('/api/tasks/:id/attachments/:attachmentId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const t = await loadTask(ctx, request.params.id);
+    const [a] = await db.delete(taskAttachment).where(and(eq(taskAttachment.id, request.params.attachmentId), eq(taskAttachment.taskId, t.id))).returning();
+    if (a) await rm(filePath(a.storageKey), { force: true });
+    return reply.code(204).send();
+  });
+
+  // ---------- Columns and labels ----------
+  app.get('/api/task-statuses', async (request) => {
+    const ctx = await requireMember(request);
+    return { statuses: await boardStatuses(ctx.workspace.id) };
+  });
+
+  /** Replace the board columns. Cards in a removed column move to the first column of the same kind. */
+  app.put('/api/task-statuses', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const body = z
+      .object({
+        statuses: z
+          .array(z.object({ id: z.uuid().optional(), name: z.string().trim().min(1, 'Name the column.').max(40), category: z.enum(['todo', 'doing', 'done']) }))
+          .min(2, 'Keep at least two columns.')
+          .max(12),
+      })
+      .parse(request.body);
+    if (!body.statuses.some((st) => st.category === 'todo') || !body.statuses.some((st) => st.category === 'done')) {
+      throw badRequest('Keep at least one "to do" column and one "done" column.');
+    }
+    const existing = await boardStatuses(ctx.workspace.id);
+    await db.transaction(async (tx) => {
+      const saved: Array<{ id: string; category: string }> = [];
+      for (const [position, st] of body.statuses.entries()) {
+        if (st.id && existing.some((e) => e.id === st.id)) {
+          await tx.update(taskStatus).set({ name: st.name, category: st.category, position }).where(eq(taskStatus.id, st.id));
+          saved.push({ id: st.id, category: st.category });
+        } else {
+          const [row] = await tx.insert(taskStatus).values({ workspaceId: ctx.workspace.id, name: st.name, category: st.category, position }).returning();
+          saved.push({ id: row!.id, category: st.category });
+        }
+      }
+      for (const e of existing.filter((x) => !saved.some((s2) => s2.id === x.id))) {
+        const target = saved.find((s2) => s2.category === e.category) ?? saved[0]!;
+        await tx.update(task).set({ statusId: target.id }).where(eq(task.statusId, e.id));
+        await tx.delete(taskStatus).where(eq(taskStatus.id, e.id));
+      }
+    });
+    return { statuses: await boardStatuses(ctx.workspace.id) };
+  });
+
+  const labelBody = z.object({
+    name: z.string().trim().min(1, 'Name the label.').max(30),
+    color: z.enum(['blue', 'green', 'orange', 'red', 'teal', 'lime', 'magenta', 'yellow', 'gray']),
+  });
+  app.post('/api/task-labels', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const body = labelBody.parse(request.body);
+    const [row] = await db.insert(taskLabel).values({ ...body, workspaceId: ctx.workspace.id }).returning();
+    return reply.code(201).send({ label: row });
+  });
+  app.patch<{ Params: { id: string } }>('/api/task-labels/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    const [row] = await db.update(taskLabel).set(labelBody.parse(request.body)).where(and(eq(taskLabel.id, request.params.id), eq(taskLabel.workspaceId, ctx.workspace.id))).returning();
+    if (!row) throw notFound('Label');
+    return { label: row };
+  });
+  app.delete<{ Params: { id: string } }>('/api/task-labels/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.edit');
+    await db.delete(taskLabel).where(and(eq(taskLabel.id, request.params.id), eq(taskLabel.workspaceId, ctx.workspace.id)));
+    await db.execute(sql`update ${task} set labels = array_remove(labels, ${request.params.id}::uuid) where ${task.workspaceId} = ${ctx.workspace.id}`);
     return reply.code(204).send();
   });
 }
