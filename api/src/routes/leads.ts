@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { deal, lead, leadActivity, membership, user } from '../db/schema/index.js';
+import { contact, deal, lead, leadActivity, membership, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -67,6 +67,7 @@ const leadFields = {
   ownerId: z.string().nullish(),
   nextFollowUpAt: z.iso.datetime({ offset: true }).nullish(),
   requirements: optionalText(4000),
+  referredById: z.uuid().nullish(),
 };
 
 const createBody = z
@@ -101,6 +102,11 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
     .from(membership)
     .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
   if (!m) throw badRequest('The owner must be an active user in your firm.');
+}
+
+async function assertContact(ctx: WorkspaceContext, contactId: string) {
+  const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, contactId), eq(contact.workspaceId, ctx.workspace.id)));
+  if (!c) throw badRequest('That contact does not exist.');
 }
 
 async function findDuplicates(ctx: WorkspaceContext, phones: string[], excludeId?: string) {
@@ -229,6 +235,7 @@ export async function leadRoutes(app: FastifyInstance) {
     const { allowDuplicate, ...body } = createBody.parse(request.body);
     const ownerId = body.ownerId === undefined ? ctx.user.id : body.ownerId;
     if (ownerId) await assertActiveMember(ctx, ownerId);
+    if (body.referredById) await assertContact(ctx, body.referredById);
     if (body.status !== 'unqualified') body.unqualifiedReason = null;
 
     if (!allowDuplicate) {
@@ -294,7 +301,9 @@ export async function leadRoutes(app: FastifyInstance) {
       findDuplicates(ctx, [row.phone, row.altPhone].filter((p): p is string => Boolean(p)), row.id),
       db.select({ id: deal.id, number: deal.number }).from(deal).where(eq(deal.leadId, row.id)),
     ]);
-    return { lead: { ...row, ownerName: owner[0]?.name ?? null }, activities, duplicates, deal: linkedDeal[0] ?? null };
+    const [referredBy] = row.referredById ? await db.select({ id: contact.id, name: contact.name }).from(contact).where(eq(contact.id, row.referredById)) : [];
+    const [client] = row.contactId ? await db.select({ id: contact.id, name: contact.name, number: contact.number }).from(contact).where(eq(contact.id, row.contactId)) : [];
+    return { lead: { ...row, ownerName: owner[0]?.name ?? null }, activities, duplicates, deal: linkedDeal[0] ?? null, referredBy: referredBy ?? null, client: client ?? null };
   });
 
   app.patch<{ Params: { id: string } }>('/api/leads/:id', async (request) => {
@@ -313,6 +322,7 @@ export async function leadRoutes(app: FastifyInstance) {
       throw badRequest('Use Convert to deal to convert a lead.');
     }
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
+    if (body.referredById) await assertContact(ctx, body.referredById);
 
     const changes: Array<typeof leadActivity.$inferInsert> = [];
     const base = { workspaceId: ctx.workspace.id, leadId: current.id, createdBy: ctx.user.id };

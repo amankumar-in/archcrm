@@ -45,7 +45,7 @@ export const navSections: NavSection[] = [
         summary: 'Enquiries from ads, your website, WhatsApp, walk-ins and referrals, in one list.' },
       { key: 'pipeline', label: n.pipeline, path: '/app/pipeline', icon: BoardIcon, permission: 'deals.view',
         summary: 'Deals by stage, from first enquiry to booking advance.' },
-      { key: 'contacts', planned: true, label: n.contacts, path: '/app/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
+      { key: 'contacts', label: n.contacts, path: '/app/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
         summary: 'Clients, builders, channel partners and referrers.' },
       { key: 'site-visits', label: n.siteVisits, path: '/app/site-visits', icon: LocationIcon, permission: 'site_visits.view',
         summary: 'Scheduled visits, check-ins, measurements, photos and videos.' },

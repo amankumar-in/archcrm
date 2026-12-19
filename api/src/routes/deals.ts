@@ -7,6 +7,7 @@ import { deal, dealActivity, lead, leadActivity, membership, pipeline, pipelineS
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
+import { findOrCreateClient } from './contacts.js';
 import { leadOptionKeys } from '../modules/lead-options.js';
 import { canSeeRecord, recordScope } from '../lib/record-access.js';
 import { defaultPipelines, defaultStages, lostReasonKeys, lostReasons } from '../modules/deal-options.js';
@@ -112,8 +113,14 @@ async function createDeal(
 }
 
 /** The lead is done once it becomes a deal: status Converted, follow-up cleared (the deal carries on). */
-async function markConverted(ctx: WorkspaceContext, leadId: string, dealNo: number) {
-  await db.update(lead).set({ status: 'converted', unqualifiedReason: null, nextFollowUpAt: null }).where(eq(lead.id, leadId));
+async function markConverted(ctx: WorkspaceContext, leadId: string, dealNo: number, dealId?: string) {
+  // The client becomes a contact (or is matched to one by phone), linked to the lead and the deal.
+  const [source] = await db.select().from(lead).where(eq(lead.id, leadId));
+  const contactId = source
+    ? (source.contactId ?? (await findOrCreateClient(ctx, { name: source.name, phone: source.phone, email: source.email, city: source.city, ownerId: source.ownerId })))
+    : null;
+  await db.update(lead).set({ status: 'converted', unqualifiedReason: null, nextFollowUpAt: null, contactId }).where(eq(lead.id, leadId));
+  if (dealId && contactId) await db.update(deal).set({ contactId }).where(eq(deal.id, dealId));
   await db.insert(leadActivity).values({
     workspaceId: ctx.workspace.id,
     leadId,
@@ -214,7 +221,7 @@ export async function dealRoutes(app: FastifyInstance) {
       leadId = await createLeadForDeal(ctx, { name: contact.name, phone, source: contact.source, ownerId: rest.ownerId === undefined ? ctx.user.id : rest.ownerId ?? null });
     }
     const created = await createDeal(ctx, { ...rest, leadId }, 'Deal created');
-    if (leadId) await markConverted(ctx, leadId, created.number);
+    if (leadId) await markConverted(ctx, leadId, created.number, created.id);
     return reply.code(201).send({ deal: created });
   });
 
@@ -246,7 +253,7 @@ export async function dealRoutes(app: FastifyInstance) {
       { name: body.name ?? source.name, stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: source.ownerId ?? ctx.user.id, leadId: source.id },
       `Converted from lead L-${String(source.number).padStart(4, '0')}`,
     );
-    await markConverted(ctx, source.id, created.number);
+    await markConverted(ctx, source.id, created.number, created.id);
     return reply.code(201).send({ deal: created, existing: false });
   });
 

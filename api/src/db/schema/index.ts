@@ -6,3 +6,4 @@ export * from './platform.js';
 export * from './deals.js';
 export * from './visits.js';
 export * from './tasks.js';
+export * from './contacts.js';

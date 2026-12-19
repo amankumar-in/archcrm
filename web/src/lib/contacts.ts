@@ -1,0 +1,34 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from './api';
+
+export interface ContactSummary {
+  id: string;
+  number: number;
+  type: string;
+  name: string;
+  company: string | null;
+  phone: string | null;
+  city: string | null;
+  ownerName: string | null;
+}
+
+export interface Contact extends ContactSummary {
+  altPhone: string | null;
+  email: string | null;
+  address: string | null;
+  state: string | null;
+  gstin: string | null;
+  commissionPercent: number | null;
+  notes: string | null;
+  ownerId: string | null;
+}
+
+export const contactNumber = (n: number) => `C-${String(n).padStart(4, '0')}`;
+
+export function useContactTypes() {
+  return useQuery({
+    queryKey: ['contact-options'],
+    queryFn: () => api<{ types: Array<{ key: string; label: string }> }>('/api/contacts/options'),
+    staleTime: Infinity,
+  });
+}

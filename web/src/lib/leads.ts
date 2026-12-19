@@ -49,6 +49,8 @@ export interface Lead extends LeadSummary {
   possessionDate: string | null;
   unqualifiedReason: string | null;
   requirements: string | null;
+  referredById: string | null;
+  contactId: string | null;
   createdBy: string | null;
   updatedAt: string;
 }

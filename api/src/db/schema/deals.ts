@@ -3,6 +3,7 @@ import { now } from '../../lib/clock.js';
 import { bigint, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
+import { contact } from './contacts.js';
 import { lead } from './leads.js';
 
 export const pipeline = pgTable(
@@ -47,6 +48,7 @@ export const deal = pgTable(
     number: integer('number').notNull(),
     name: text('name').notNull(),
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
+    contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     pipelineId: uuid('pipeline_id')
       .notNull()
       .references(() => pipeline.id, { onDelete: 'restrict' }),
