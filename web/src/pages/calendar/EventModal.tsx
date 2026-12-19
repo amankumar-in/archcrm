@@ -107,7 +107,7 @@ function times(d: Draft) {
   return { start: combine(d.day, d.start), end: combine(d.day, d.end) };
 }
 
-export function EventModal({ eventId, defaults, onClose }: { eventId?: string; defaults?: EventDefaults; onClose: () => void }) {
+export function EventModal({ eventId, occurrence, defaults, onClose }: { eventId?: string; occurrence?: string | null; defaults?: EventDefaults; onClose: () => void }) {
   const { user } = useSession();
   const existing = useQuery({
     queryKey: ['calendar-event', eventId],
@@ -145,17 +145,29 @@ export function EventModal({ eventId, defaults, onClose }: { eventId?: string; d
     );
   }
   const time = defaults?.time ?? firstFreeSlot(day, dayBusy.data?.busy ?? []);
-  return <EventForm key={eventId ?? 'new'} data={existing.data} defaults={{ ...defaults, day, time }} onClose={onClose} />;
+  return <EventForm key={eventId ?? 'new'} data={existing.data} occurrence={existing.data?.event.recurrence ? (occurrence ?? null) : null} defaults={{ ...defaults, day, time }} onClose={onClose} />;
 }
 
-function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: EventDefaults; onClose: () => void }) {
+type Scope = 'one' | 'following' | 'all';
+
+function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; occurrence: string | null; defaults: EventDefaults; onClose: () => void }) {
   const { user, can } = useSession();
   const queryClient = useQueryClient();
   const members = useMembers().data?.members ?? [];
   const isNew = !data;
   const editable = isNew ? can('calendar.create') : data.canChange && can('calendar.edit');
   const [d, setD] = useState<Draft>(() => {
-    if (data) return fromEvent(data);
+    if (data) {
+      const draft = fromEvent(data);
+      // Opened from one meeting of a series: show that meeting's day.
+      if (occurrence) {
+        const s = new Date(occurrence);
+        const length = new Date(data.event.endAt).getTime() - new Date(data.event.startAt).getTime();
+        const e = new Date(s.getTime() + length);
+        return { ...draft, day: dayKey(s), endDay: dayKey(data.event.allDay ? addDays(e, -1) : e), start: timeKey(s), end: timeKey(e) };
+      }
+      return draft;
+    }
     const time = defaults.time ?? '11:00';
     const day = defaults.day ?? dayKey(new Date());
     return {
@@ -183,6 +195,7 @@ function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: Ev
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [clashSeen, setClashSeen] = useState('');
+  const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
 
   const memberOptions = members
     .filter((m) => m.status === 'active' || m.userId === d.ownerId || d.attendees.includes(m.userId))
@@ -212,8 +225,18 @@ function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: Ev
     await queryClient.invalidateQueries({ queryKey: ['calendar-event'] });
   };
 
-  const save = async () => {
+  const scopeQuery = (scope: Scope) => (occurrence ? `?scope=${scope}&occurrence=${encodeURIComponent(occurrence)}` : '');
+  const save = async (scope?: Scope) => {
     if (timeError) return;
+    // A repeating meeting asks which meetings to change.
+    if (occurrence && !scope) {
+      if (mustConfirmClash) {
+        setClashSeen(clashKey);
+        return;
+      }
+      setAskScope('save');
+      return;
+    }
     // With a clash, the first press only shows it; the button then reads "Save anyway".
     if (mustConfirmClash) {
       setClashSeen(clashKey);
@@ -241,7 +264,7 @@ function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: Ev
         recurrence: d.recurrence || null,
         recurrenceUntil: d.recurrence && d.recurrenceUntil ? d.recurrenceUntil : null,
       };
-      if (data) await api(`/api/calendar/events/${data.event.id}`, { method: 'PATCH', json });
+      if (data) await api(`/api/calendar/events/${data.event.id}${scope ? scopeQuery(scope) : ''}`, { method: 'PATCH', json });
       else await api('/api/calendar/events', { method: 'POST', json });
       await refresh();
       onClose();
@@ -253,10 +276,14 @@ function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: Ev
     }
   };
 
-  const remove = async () => {
+  const remove = async (scope?: Scope) => {
     if (!data) return;
+    if (occurrence && !scope) {
+      setAskScope('delete');
+      return;
+    }
     try {
-      await api(`/api/calendar/events/${data.event.id}`, { method: 'DELETE' });
+      await api(`/api/calendar/events/${data.event.id}${scope ? scopeQuery(scope) : ''}`, { method: 'DELETE' });
       await refresh();
       onClose();
     } catch (err) {
@@ -392,15 +419,19 @@ function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: Ev
               <TextAreaField id="ev-notes" label={t.notes} value={d.notes} onChange={(notes) => setD({ ...d, notes })} />
             </div>
           </fieldset>
+          {!isNew && (d.leadId || d.dealId || (editable && can('calendar.delete'))) && (
+            <div className="danger-row event-extra-actions">
+              {(d.leadId || d.dealId) && <Button onClick={invite}>{t.inviteClient}</Button>}
+              {editable && can('calendar.delete') && (
+                <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete || occurrence ? void remove() : setConfirmDelete(true))}>
+                  {confirmDelete ? t.deleteConfirm : labels.common.delete}
+                </Button>
+              )}
+            </div>
+          )}
         </form>
       </ModalBody>
       <ModalFooter>
-        {!isNew && editable && can('calendar.delete') && (
-          <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete ? void remove() : setConfirmDelete(true))}>
-            {confirmDelete ? t.deleteConfirm : labels.common.delete}
-          </Button>
-        )}
-        {!isNew && (d.leadId || d.dealId) && <Button appearance="subtle" onClick={invite}>{t.inviteClient}</Button>}
         <Button appearance="subtle" onClick={onClose}>{editable ? labels.common.cancel : labels.common.close}</Button>
         {editable && (
           <Button type="submit" form="event-form" appearance={clashes.length > 0 && clashSeen === clashKey ? 'warning' : 'primary'} isLoading={saving} isDisabled={Boolean(timeError)}>
@@ -408,6 +439,33 @@ function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: Ev
           </Button>
         )}
       </ModalFooter>
+      {askScope && (
+        <ModalDialog onClose={() => setAskScope(null)} width="small">
+          <ModalHeader>
+            <ModalTitle>{askScope === 'save' ? t.scopeSaveTitle : t.scopeDeleteTitle}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <div className="scope-choices">
+              {(['one', 'following', 'all'] as const).map((scope) => (
+                <Button
+                  key={scope}
+                  appearance={askScope === 'delete' && scope !== 'one' ? 'danger' : 'default'}
+                  shouldFitContainer
+                  onClick={() => {
+                    setAskScope(null);
+                    void (askScope === 'save' ? save(scope) : remove(scope));
+                  }}
+                >
+                  {t.scopes[scope]}
+                </Button>
+              ))}
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setAskScope(null)}>{labels.common.cancel}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
     </ModalDialog>
   );
 }

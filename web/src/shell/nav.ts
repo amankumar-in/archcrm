@@ -62,7 +62,7 @@ export const navSections: NavSection[] = [
         summary: 'Your tasks and your team’s, with due dates and reminders.' },
       { key: 'calendar', label: n.calendar, path: '/app/calendar', icon: CalendarIcon, permission: 'calendar.view',
         summary: 'Meetings, site visits, installations and deliveries in one calendar.' },
-      { key: 'documents', planned: true, label: n.documents, path: '/app/documents', icon: FolderClosedIcon, permission: 'documents.view',
+      { key: 'documents', label: n.documents, path: '/app/documents', icon: FolderClosedIcon, permission: 'documents.view',
         summary: 'Drawings, contracts and files for every lead and project.' },
     ],
   },

@@ -18,6 +18,7 @@ import { useSession } from '../../session/SessionProvider';
 import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
+import { RecordDocuments } from '../documents/DocumentsPages';
 
 const d = labels.deals;
 
@@ -415,6 +416,11 @@ export function DealDetail() {
         {can('tasks.view') && (
           <Panel title={labels.tasks.title} className="order-tasks">
             <RecordTasks dealId={deal.id} />
+          </Panel>
+        )}
+        {can('documents.view') && (
+          <Panel title={labels.documents.title} className="order-tasks">
+            <RecordDocuments dealId={deal.id} clientName={deal.name} />
           </Panel>
         )}
         {can('calendar.view') && (

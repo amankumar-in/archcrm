@@ -13,7 +13,11 @@ export const reminderChoices = [0, 10, 30, 60, 120, 1440] as const;
 export const recurrences = ['daily', 'weekly', 'monthly'] as const;
 
 /** Each occurrence of an event that overlaps [from, to). Repeating events step by day, week or month. */
-export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 'recurrenceUntil'>, from: Date, to: Date) {
+/** The day in India (YYYY-MM-DD) of an instant. */
+export const istDay = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+const dayBefore = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() - DAY).toISOString().slice(0, 10);
+
+export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 'recurrenceUntil'> & { exceptions?: string[] }, from: Date, to: Date) {
   const length = e.endAt.getTime() - e.startAt.getTime();
   const out: Array<{ start: Date; end: Date }> = [];
   if (!e.recurrence) {
@@ -33,7 +37,7 @@ export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 
     }
     if (start >= to || start > limit) break;
     const end = new Date(start.getTime() + length);
-    if (end > from) out.push({ start, end });
+    if (end > from && !e.exceptions?.includes(istDay(start))) out.push({ start, end });
   }
   return out;
 }
@@ -141,6 +145,8 @@ const inRange = (from: Date, to: Date) =>
     and(sql`${calendarEvent.recurrence} is not null`, lt(calendarEvent.startAt, to), sql`(${calendarEvent.recurrenceUntil} is null or ${calendarEvent.recurrenceUntil} >= (${from.toISOString()}::timestamptz at time zone 'Asia/Kolkata')::date)`),
   );
 
+const scopeQuery = z.object({ scope: z.enum(['one', 'following', 'all']).default('all'), occurrence: z.iso.datetime({ offset: true }).optional() });
+
 export type CalendarItem = {
   kind: 'event' | 'visit' | 'task' | 'follow_up';
   id: string;
@@ -156,6 +162,8 @@ export type CalendarItem = {
   location: string | null;
   leadId: string | null;
   dealId: string | null;
+  /** The client's name, for meetings linked to a lead or deal. */
+  client?: string | null;
 };
 
 /** Everything on the calendar for a time range, from every source the role may see. */
@@ -171,8 +179,10 @@ async function calendarItems(
 
   if (filter.kinds.has('event')) {
     const rows = await db
-      .select()
+      .select({ e: calendarEvent, leadName: lead.name, dealName: deal.name })
       .from(calendarEvent)
+      .leftJoin(lead, eq(lead.id, calendarEvent.leadId))
+      .leftJoin(deal, eq(deal.id, calendarEvent.dealId))
       .where(
         and(
           eq(calendarEvent.workspaceId, ctx.workspace.id),
@@ -186,7 +196,7 @@ async function calendarItems(
         ),
       )
       .orderBy(asc(calendarEvent.startAt));
-    for (const e of rows)
+    for (const { e, leadName, dealName } of rows)
       for (const o of occurrences(e, from, to))
       items.push({
         kind: 'event',
@@ -202,6 +212,7 @@ async function calendarItems(
         location: e.location,
         leadId: e.leadId,
         dealId: e.dealId,
+        client: leadName ?? dealName,
       });
   }
 
@@ -369,7 +380,7 @@ export async function calendarRoutes(app: FastifyInstance) {
     const names = new Map((await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids))).map((u) => [u.id, u.name]));
 
     const events = await db
-      .select({ id: calendarEvent.id, title: calendarEvent.title, startAt: calendarEvent.startAt, endAt: calendarEvent.endAt, ownerId: calendarEvent.ownerId, attendees: calendarEvent.attendees, allDay: calendarEvent.allDay, type: calendarEvent.type, recurrence: calendarEvent.recurrence, recurrenceUntil: calendarEvent.recurrenceUntil })
+      .select({ id: calendarEvent.id, title: calendarEvent.title, startAt: calendarEvent.startAt, endAt: calendarEvent.endAt, ownerId: calendarEvent.ownerId, attendees: calendarEvent.attendees, allDay: calendarEvent.allDay, type: calendarEvent.type, recurrence: calendarEvent.recurrence, recurrenceUntil: calendarEvent.recurrenceUntil, exceptions: calendarEvent.exceptions })
       .from(calendarEvent)
       .where(
         and(
@@ -471,14 +482,59 @@ export async function calendarRoutes(app: FastifyInstance) {
     return { event: row };
   });
 
+  /**
+   * Change a meeting. For a repeating meeting, scope says which meetings change:
+   * one (only this occurrence), following (this and later ones) or all (the whole series).
+   */
   app.patch('/api/calendar/events/:id', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'calendar.edit');
     const current = await loadEvent(ctx, (request.params as { id: string }).id);
     if (!canChange(ctx, current)) throw forbidden();
+    const { scope, occurrence } = scopeQuery.parse(request.query);
     const values = await checkEvent(ctx, eventFields.parse(request.body));
-    const [row] = await db.update(calendarEvent).set(values).where(eq(calendarEvent.id, current.id)).returning();
-    return { event: row };
+    if (!current.recurrence || scope === 'all' || !occurrence) {
+      // Editing the whole series from one occurrence keeps the series' first day and moves the time.
+      if (current.recurrence && occurrence) {
+        const shift = values.startAt.getTime() - new Date(occurrence).getTime();
+        const length = values.endAt.getTime() - values.startAt.getTime();
+        values.startAt = new Date(current.startAt.getTime() + shift);
+        values.endAt = new Date(values.startAt.getTime() + length);
+      }
+      const [row] = await db.update(calendarEvent).set(values).where(eq(calendarEvent.id, current.id)).returning();
+      return { event: row };
+    }
+    const day = istDay(new Date(occurrence));
+    const created = await db.transaction(async (tx) => {
+      if (scope === 'one') {
+        // Skip that day in the series and save the changed meeting on its own.
+        await tx.update(calendarEvent).set({ exceptions: [...new Set([...current.exceptions, day])] }).where(eq(calendarEvent.id, current.id));
+        const [row] = await tx
+          .insert(calendarEvent)
+          .values({ ...values, recurrence: null, recurrenceUntil: null, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
+          .returning();
+        return row;
+      }
+      // This and following: end the old series the day before, and start a new series here.
+      if (istDay(current.startAt) >= day) {
+        const [row] = await tx.update(calendarEvent).set(values).where(eq(calendarEvent.id, current.id)).returning();
+        return row;
+      }
+      await tx.update(calendarEvent).set({ recurrenceUntil: dayBefore(day) }).where(eq(calendarEvent.id, current.id));
+      const [row] = await tx
+        .insert(calendarEvent)
+        .values({
+          ...values,
+          recurrence: values.recurrence ?? current.recurrence,
+          recurrenceUntil: values.recurrence ? values.recurrenceUntil : current.recurrenceUntil,
+          exceptions: current.exceptions.filter((x) => x > day),
+          workspaceId: ctx.workspace.id,
+          createdBy: ctx.user.id,
+        })
+        .returning();
+      return row;
+    });
+    return { event: created };
   });
 
   app.delete('/api/calendar/events/:id', async (request) => {
@@ -486,6 +542,18 @@ export async function calendarRoutes(app: FastifyInstance) {
     assertCan(ctx, 'calendar.delete');
     const current = await loadEvent(ctx, (request.params as { id: string }).id);
     if (!canChange(ctx, current)) throw forbidden();
+    const { scope, occurrence } = scopeQuery.parse(request.query);
+    if (current.recurrence && occurrence && scope !== 'all') {
+      const day = istDay(new Date(occurrence));
+      if (scope === 'one') {
+        await db.update(calendarEvent).set({ exceptions: [...new Set([...current.exceptions, day])] }).where(eq(calendarEvent.id, current.id));
+        return { ok: true };
+      }
+      if (istDay(current.startAt) < day) {
+        await db.update(calendarEvent).set({ recurrenceUntil: dayBefore(day) }).where(eq(calendarEvent.id, current.id));
+        return { ok: true };
+      }
+    }
     await db.delete(calendarEvent).where(eq(calendarEvent.id, current.id));
     return { ok: true };
   });

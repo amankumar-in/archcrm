@@ -16,6 +16,7 @@ export interface CalendarItem {
   location: string | null;
   leadId: string | null;
   dealId: string | null;
+  client?: string | null;
 }
 
 export interface CalendarEvent {

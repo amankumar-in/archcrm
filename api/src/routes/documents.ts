@@ -1,0 +1,351 @@
+// Documents: files for a client (drawings, 3D views, agreements…), each with revisions R0, R1, …
+// and an optional client approval through a view-only link.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import multipart from '@fastify/multipart';
+import { and, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { env } from '../env.js';
+import { deal, document, documentRevision, lead, user, workspace } from '../db/schema/index.js';
+import { now } from '../lib/clock.js';
+import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { filePath } from './media.js';
+import { rateLimit } from './public.js';
+
+export const documentCategories = ['drawing', '3d_view', 'agreement', 'quotation', 'invoice', 'site_photo', 'approval', 'purchase_order', 'other'] as const;
+const FILE_MAX = 100 * 1024 * 1024; // 100 MB: large PDF sets and 3D renders
+
+/** Common files in a design office. CAD and SketchUp files often arrive as application/octet-stream, so the extension decides. */
+const allowedExt = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'dwg', 'dxf', 'skp', 'rvt', 'ifc', 'max', '3dm', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt', 'zip', 'mp4', 'mov']);
+const mimeByExt: Record<string, string> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+};
+
+type Doc = typeof document.$inferSelect;
+
+/** Own-records roles see documents they added, or that belong to their leads and deals. */
+async function canSee(ctx: WorkspaceContext, d: Doc) {
+  if (ctx.role.recordAccess === 'all' || d.createdBy === ctx.user.id) return true;
+  if (d.leadId) {
+    const [l] = await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, d.leadId));
+    if (l?.ownerId === ctx.user.id) return true;
+  }
+  if (d.dealId) {
+    const [x] = await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, d.dealId));
+    if (x?.ownerId === ctx.user.id) return true;
+  }
+  return false;
+}
+
+async function loadDoc(ctx: WorkspaceContext, id: string) {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) throw notFound('Document');
+  const [row] = await db.select().from(document).where(and(eq(document.id, parsed.data), eq(document.workspaceId, ctx.workspace.id)));
+  if (!row || !(await canSee(ctx, row))) throw notFound('Document');
+  return row;
+}
+
+/** Store the uploaded file; returns the revision values. */
+async function storeFile(ctx: WorkspaceContext, file: NonNullable<Awaited<ReturnType<import('fastify').FastifyRequest['file']>>>) {
+  const ext = (path.extname(file.filename).slice(1) || '').toLowerCase();
+  if (!allowedExt.has(ext)) {
+    file.file.resume();
+    throw badRequest('This file type is not supported. Use PDF, images, CAD (DWG, DXF, SKP, RVT), Office files, ZIP or video.');
+  }
+  const key = path.join(ctx.workspace.id, 'documents', `${randomUUID()}.${ext}`);
+  const target = filePath(key);
+  await mkdir(path.dirname(target), { recursive: true });
+  await pipeline(file.file, createWriteStream(target));
+  const { size } = await stat(target);
+  if (file.file.truncated || size > FILE_MAX) {
+    await rm(target, { force: true });
+    throw new HttpError(413, 'too_large', 'Files can be up to 100 MB. Split large drawing sets or compress them.');
+  }
+  return { fileName: file.filename.slice(0, 200) || `file.${ext}`, mimeType: mimeByExt[ext] ?? (file.mimetype || 'application/octet-stream'), sizeBytes: size, storageKey: key };
+}
+
+function sendFile(reply: FastifyReply, rev: typeof documentRevision.$inferSelect, download: boolean) {
+  const safeName = rev.fileName.replace(/["\\\r\n]/g, '_');
+  reply.header('Content-Type', rev.mimeType);
+  reply.header('Content-Length', String(rev.sizeBytes));
+  // PDFs and images open in the browser; everything else downloads.
+  const inline = !download && (rev.mimeType === 'application/pdf' || rev.mimeType.startsWith('image/') || rev.mimeType.startsWith('video/'));
+  reply.header('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(rev.fileName)}`);
+  reply.header('Cache-Control', 'private, max-age=300');
+  reply.header('X-Content-Type-Options', 'nosniff');
+  // The web app (another origin) shows PDFs in a frame; allow only our own web origins to frame files.
+  reply.removeHeader('X-Frame-Options');
+  reply.header('Content-Security-Policy', `default-src 'none'; frame-ancestors 'self' ${env.WEB_ORIGINS.join(' ')}`);
+  return reply.send(createReadStream(filePath(rev.storageKey)));
+}
+
+const metaBody = z.object({
+  title: z.string().trim().min(1, 'Give the document a title.').max(200),
+  category: z.enum(documentCategories),
+  leadId: z.uuid().nullish(),
+  dealId: z.uuid().nullish(),
+  notes: z.string().trim().max(2000).nullish().transform((v) => v || null),
+});
+
+async function checkLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null }) {
+  let leadId = body.leadId ?? null;
+  if (body.dealId) {
+    const [d] = await db.select({ id: deal.id, leadId: deal.leadId }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
+    if (!d) throw badRequest('That deal does not exist.');
+    leadId = leadId ?? d.leadId;
+  }
+  if (leadId) {
+    const [l] = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.id, leadId), eq(lead.workspaceId, ctx.workspace.id)));
+    if (!l) throw badRequest('That lead does not exist.');
+  }
+  return { leadId, dealId: body.dealId ?? null };
+}
+
+const fieldValue = (fields: unknown, name: string) => {
+  const f = (fields as Record<string, { value?: unknown } | undefined>)[name];
+  return typeof f?.value === 'string' && f.value !== '' ? f.value : undefined;
+};
+
+export async function documentRoutes(app: FastifyInstance) {
+  await app.register(multipart, { limits: { fileSize: FILE_MAX, files: 1, fields: 8 } });
+
+  app.get('/api/documents', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.view');
+    const q = z
+      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), status: z.string().optional() })
+      .parse(request.query);
+    const filters: (SQL | undefined)[] = [eq(document.workspaceId, ctx.workspace.id)];
+    if (ctx.role.recordAccess !== 'all') filters.push(or(eq(document.createdBy, ctx.user.id), eq(lead.ownerId, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
+    if (q.category) filters.push(eq(document.category, q.category));
+    if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
+    if (q.leadId) filters.push(eq(document.leadId, q.leadId));
+    // A deal's documents include those added on its lead before it became a deal.
+    if (q.dealId) filters.push(or(eq(document.dealId, q.dealId), sql`${document.leadId} = (select ${deal.leadId} from ${deal} where ${deal.id} = ${q.dealId})`));
+    if (q.q) filters.push(or(ilike(document.title, `%${q.q}%`), ilike(lead.name, `%${q.q}%`)));
+    const rows = await db
+      .select({
+        id: document.id,
+        title: document.title,
+        category: document.category,
+        status: document.status,
+        currentRevision: document.currentRevision,
+        leadId: document.leadId,
+        leadName: lead.name,
+        dealId: document.dealId,
+        dealName: deal.name,
+        updatedAt: document.updatedAt,
+        fileName: documentRevision.fileName,
+        mimeType: documentRevision.mimeType,
+        sizeBytes: documentRevision.sizeBytes,
+      })
+      .from(document)
+      .leftJoin(lead, eq(lead.id, document.leadId))
+      .leftJoin(deal, eq(deal.id, document.dealId))
+      .leftJoin(documentRevision, and(eq(documentRevision.documentId, document.id), eq(documentRevision.revision, document.currentRevision)))
+      .where(and(...filters))
+      .orderBy(desc(document.updatedAt))
+      .limit(300);
+    return { documents: rows };
+  });
+
+  /** New document with its first file (R0). Send the text fields before the file. */
+  app.post('/api/documents', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.create');
+    const file = await request.file();
+    if (!file) throw badRequest('Choose a file to upload.');
+    const parsed = metaBody.safeParse({
+      title: fieldValue(file.fields, 'title') ?? file.filename.replace(/\.[^.]+$/, ''),
+      category: fieldValue(file.fields, 'category') ?? 'other',
+      leadId: fieldValue(file.fields, 'leadId'),
+      dealId: fieldValue(file.fields, 'dealId'),
+      notes: fieldValue(file.fields, 'notes'),
+    });
+    if (!parsed.success) {
+      file.file.resume();
+      throw parsed.error;
+    }
+    let links: { leadId: string | null; dealId: string | null };
+    try {
+      links = await checkLinks(ctx, parsed.data);
+    } catch (e) {
+      file.file.resume();
+      throw e;
+    }
+    const stored = await storeFile(ctx, file);
+    const created = await db.transaction(async (tx) => {
+      const [doc] = await tx
+        .insert(document)
+        .values({ ...parsed.data, ...links, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
+        .returning();
+      await tx.insert(documentRevision).values({ ...stored, documentId: doc!.id, revision: 0, uploadedBy: ctx.user.id });
+      return doc!;
+    });
+    return reply.code(201).send({ document: created });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/documents/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.view');
+    const doc = await loadDoc(ctx, request.params.id);
+    const [revisions, [links]] = await Promise.all([
+      db
+        .select({ id: documentRevision.id, revision: documentRevision.revision, fileName: documentRevision.fileName, mimeType: documentRevision.mimeType, sizeBytes: documentRevision.sizeBytes, note: documentRevision.note, createdAt: documentRevision.createdAt, uploadedByName: user.name })
+        .from(documentRevision)
+        .leftJoin(user, eq(user.id, documentRevision.uploadedBy))
+        .where(eq(documentRevision.documentId, doc.id))
+        .orderBy(desc(documentRevision.revision)),
+      db
+        .select({ leadName: lead.name, leadPhone: lead.phone, dealName: deal.name })
+        .from(document)
+        .leftJoin(lead, eq(lead.id, document.leadId))
+        .leftJoin(deal, eq(deal.id, document.dealId))
+        .where(eq(document.id, doc.id)),
+    ]);
+    const { shareToken, ...rest } = doc;
+    return { document: { ...rest, shared: Boolean(shareToken) }, revisions, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone: links?.leadPhone ?? null };
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/documents/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const doc = await loadDoc(ctx, request.params.id);
+    const body = metaBody.parse(request.body);
+    const links = await checkLinks(ctx, body);
+    const [row] = await db.update(document).set({ ...body, ...links }).where(eq(document.id, doc.id)).returning();
+    return { document: row };
+  });
+
+  /** Upload a new revision (R1, R2…). It replaces the current file and needs the client's approval again. */
+  app.post<{ Params: { id: string } }>('/api/documents/:id/revisions', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const doc = await loadDoc(ctx, request.params.id);
+    const file = await request.file();
+    if (!file) throw badRequest('Choose a file to upload.');
+    const note = fieldValue(file.fields, 'note')?.slice(0, 500) ?? null;
+    const stored = await storeFile(ctx, file);
+    const revision = doc.currentRevision + 1;
+    await db.transaction(async (tx) => {
+      await tx.insert(documentRevision).values({ ...stored, note, documentId: doc.id, revision, uploadedBy: ctx.user.id });
+      await tx
+        .update(document)
+        .set({ currentRevision: revision, status: 'draft', clientResponseAt: null, clientResponseBy: null, clientResponseNote: null })
+        .where(eq(document.id, doc.id));
+    });
+    return reply.code(201).send({ revision });
+  });
+
+  app.get<{ Params: { id: string; rev: string }; Querystring: { download?: string } }>('/api/documents/:id/revisions/:rev/file', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.view');
+    const doc = await loadDoc(ctx, request.params.id);
+    const [rev] = await db
+      .select()
+      .from(documentRevision)
+      .where(and(eq(documentRevision.documentId, doc.id), eq(documentRevision.revision, Number(request.params.rev) || 0)));
+    if (!rev) throw notFound('File');
+    return sendFile(reply, rev, request.query.download === '1');
+  });
+
+  /** Ask the client to approve the current revision: makes the view-and-approve link. */
+  app.post<{ Params: { id: string } }>('/api/documents/:id/request-approval', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const doc = await loadDoc(ctx, request.params.id);
+    const token = doc.shareToken ?? randomBytes(18).toString('base64url');
+    await db
+      .update(document)
+      .set({ shareToken: token, status: doc.status === 'approved' ? 'approved' : 'for_approval' })
+      .where(eq(document.id, doc.id));
+    return { token };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/documents/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.delete');
+    const doc = await loadDoc(ctx, request.params.id);
+    const revs = await db.select({ key: documentRevision.storageKey }).from(documentRevision).where(eq(documentRevision.documentId, doc.id));
+    await db.delete(document).where(eq(document.id, doc.id));
+    await Promise.all(revs.map((r) => rm(filePath(r.key), { force: true })));
+    return reply.code(204).send();
+  });
+
+  // ---------- Client's view-and-approve link (no sign-in) ----------
+  const shared = async (token: string) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Document');
+    const [row] = await db
+      .select({ doc: document, firmName: workspace.name, legalName: workspace.legalName })
+      .from(document)
+      .innerJoin(workspace, eq(workspace.id, document.workspaceId))
+      .where(eq(document.shareToken, token));
+    if (!row) throw notFound('Document');
+    const [rev] = await db
+      .select()
+      .from(documentRevision)
+      .where(and(eq(documentRevision.documentId, row.doc.id), eq(documentRevision.revision, row.doc.currentRevision)));
+    if (!rev) throw notFound('Document');
+    return { ...row, rev };
+  };
+
+  app.get<{ Params: { token: string } }>('/api/public/documents/:token', async (request, reply) => {
+    const { doc, firmName, legalName, rev } = await shared(request.params.token);
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Robots-Tag', 'noindex');
+    return {
+      firm: legalName || firmName,
+      document: {
+        title: doc.title,
+        category: doc.category,
+        status: doc.status,
+        revision: doc.currentRevision,
+        clientResponseBy: doc.clientResponseBy,
+        clientResponseNote: doc.clientResponseNote,
+        clientResponseAt: doc.clientResponseAt,
+      },
+      file: { fileName: rev.fileName, mimeType: rev.mimeType, sizeBytes: rev.sizeBytes },
+    };
+  });
+
+  app.get<{ Params: { token: string }; Querystring: { download?: string } }>('/api/public/documents/:token/file', async (request, reply) => {
+    const { rev } = await shared(request.params.token);
+    return sendFile(reply, rev, request.query.download === '1');
+  });
+
+  app.post<{ Params: { token: string } }>(
+    '/api/public/documents/:token/respond',
+    async (request) => {
+      rateLimit(`doc:${request.ip}`, 10);
+      const { doc } = await shared(request.params.token);
+      const body = z
+        .object({
+          decision: z.enum(['approved', 'changes_requested']),
+          name: z.string().trim().min(2, 'Enter your name.').max(120),
+          note: z.string().trim().max(2000).nullish().transform((v) => v || null),
+        })
+        .refine((v) => v.decision === 'approved' || v.note, { path: ['note'], message: 'Tell the designer what to change.' })
+        .parse(request.body);
+      if (doc.status === 'approved') throw badRequest('This document is already approved.');
+      await db
+        .update(document)
+        .set({ status: body.decision, clientResponseBy: body.name, clientResponseNote: body.note, clientResponseAt: now() })
+        .where(eq(document.id, doc.id));
+      return { ok: true };
+    },
+  );
+}
+

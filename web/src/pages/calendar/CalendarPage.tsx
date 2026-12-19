@@ -1,8 +1,10 @@
 import Button, { IconButton } from '@atlaskit/button/new';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Select from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
@@ -59,7 +61,8 @@ export function CalendarPage() {
     setParams(next, { replace: true });
   };
 
-  const { from, to, days } = rangeFor(view, anchor);
+  // The agenda starts from the day picked on the month grid.
+  const { from, to, days } = rangeFor(view, view === 'agenda' && params.get('day') ? selected : anchor);
   const shown = kinds.filter((k) => !hidden.has(k));
   const query = useQuery({
     queryKey: ['calendar', from.toISOString(), to.toISOString(), who, shown.join(',')],
@@ -80,7 +83,7 @@ export function CalendarPage() {
   ];
 
   const openItem = (item: CalendarItem) => {
-    if (item.kind === 'event') update({ event: item.id });
+    if (item.kind === 'event') update({ event: item.id, occ: item.repeats ? item.start : null });
     else if (item.kind === 'visit') navigate(`/app/site-visits/${item.id}`);
     else if (item.kind === 'follow_up') navigate(`/app/leads/${item.id}`);
     else if (item.dealId) navigate(`/app/pipeline/${item.dealId}`);
@@ -91,7 +94,7 @@ export function CalendarPage() {
   const itemLabel = (item: CalendarItem) => {
     if (item.kind === 'visit') return `${purposes.find((p) => p.key === item.type)?.label ?? t.kindOne.visit}: ${item.title}`;
     if (item.kind === 'follow_up') return `${t.kindOne.follow_up}: ${item.title}`;
-    return item.title;
+    return item.client ? `${item.title} · ${item.client}` : item.title;
   };
   const itemTime = (item: CalendarItem) => (item.allDay ? t.allDay : item.start === item.end ? formatTime(item.start) : formatRange(item.start, item.end));
   const itemClass = (item: CalendarItem) => `cal-item ${kindClass(item)}`;
@@ -176,6 +179,7 @@ export function CalendarPage() {
           </button>
         ))}
       </div>
+      <NotifyBanner />
       <ErrorNotice error={query.error} />
 
       {view === 'month' && (
@@ -336,7 +340,7 @@ export function CalendarPage() {
           onClose={() => update({ new: null, newDay: null, leadId: null, dealId: null, client: null })}
         />
       )}
-      {params.get('event') && <EventModal eventId={params.get('event') as string} onClose={() => update({ event: null })} />}
+      {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
     </>
   );
 }
@@ -363,7 +367,7 @@ export function RecordSchedule({ leadId, dealId, title }: { leadId?: string; dea
         <ul className="cal-agenda-items">
           {upcoming.map((item) => (
             <li key={item.id}>
-              <button type="button" className={`cal-item cal-kind-${item.kind}`} onClick={() => navigate(`/app/calendar?date=${dayKey(new Date(item.start))}&day=${dayKey(new Date(item.start))}&event=${item.id}`)}>
+              <button type="button" className={`cal-item cal-kind-${item.kind}`} onClick={() => navigate(`/app/calendar?date=${dayKey(new Date(item.start))}&day=${dayKey(new Date(item.start))}&event=${item.id}${item.repeats ? `&occ=${encodeURIComponent(item.start)}` : ''}`)}>
                 <span className="cal-item-time">{`${formatShortDay(new Date(item.start))}, ${item.allDay ? t.allDay : formatTime(item.start)}`}</span>
                 <span className="cal-item-main">
                   <span className="cal-item-title">{item.title}</span>
@@ -387,6 +391,52 @@ export function RecordSchedule({ leadId, dealId, title }: { leadId?: string; dea
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Lets people turn on reminder notifications for this device, or tells them they are blocked. */
+function NotifyBanner() {
+  const supported = typeof Notification !== 'undefined';
+  const [permission, setPermission] = useState(supported ? Notification.permission : 'denied');
+  const [hidden, setHidden] = useState(() => localStorage.getItem('archcrm.notify.hidden') === permission);
+  if (!supported || hidden || permission === 'granted') return null;
+  return (
+    <div className="notify-banner">
+      <SectionMessage
+        appearance={permission === 'denied' ? 'warning' : 'information'}
+        title={t.notifyTitle}
+        actions={
+          permission === 'default'
+            ? [
+                <SectionMessageAction key="allow" onClick={async () => setPermission(await Notification.requestPermission())}>
+                  {t.notifyAllow}
+                </SectionMessageAction>,
+                <SectionMessageAction
+                  key="hide"
+                  onClick={() => {
+                    localStorage.setItem('archcrm.notify.hidden', permission);
+                    setHidden(true);
+                  }}
+                >
+                  {t.dismiss}
+                </SectionMessageAction>,
+              ]
+            : [
+                <SectionMessageAction
+                  key="hide"
+                  onClick={() => {
+                    localStorage.setItem('archcrm.notify.hidden', permission);
+                    setHidden(true);
+                  }}
+                >
+                  {t.dismiss}
+                </SectionMessageAction>,
+              ]
+        }
+      >
+        <p>{permission === 'denied' ? t.notifyBlocked : t.notifyBody}</p>
+      </SectionMessage>
     </div>
   );
 }

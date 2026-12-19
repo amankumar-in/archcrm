@@ -33,6 +33,8 @@ export const calendarEvent = pgTable(
     /** Repeats: daily, weekly or monthly, until the given date (inclusive). Edits apply to the whole series. */
     recurrence: text('recurrence').$type<'daily' | 'weekly' | 'monthly'>(),
     recurrenceUntil: date('recurrence_until'),
+    /** Days (in India) skipped in a repeating series: one meeting deleted or moved on its own. */
+    exceptions: date('exceptions').array().notNull().default([]),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),

@@ -125,6 +125,29 @@ describe('calendar', () => {
     expect((await call(app, o2, 'POST', '/api/calendar/events', { title: 'x', type: 'call', startAt: at(1, 4), endAt: at(1, 5), reminderMinutes: 7 })).statusCode).toBe(400);
   });
 
+  it('changes or deletes one meeting, this and following, or the whole series', async () => {
+    const { owner: o3 } = await firmWithMember(app, 'accounts');
+    const created = (await call(app, o3, 'POST', '/api/calendar/events', { title: 'Site review', type: 'internal', startAt: at(1, 4), endAt: at(1, 5), recurrence: 'daily', recurrenceUntil: at(5, 0).slice(0, 10) })).json().event;
+    const wide = `from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(10, 0))}`;
+    const list = async () => (await call(app, o3, 'GET', `/api/calendar?${wide}`)).json().items.map((i: { title: string; start: string }) => `${i.title}@${i.start}`);
+    expect(await list()).toHaveLength(5);
+    const body = { title: 'Site review (client joins)', type: 'internal', startAt: at(2, 6), endAt: at(2, 7) };
+    // Only day 2 moves to 6:00.
+    await call(app, o3, 'PATCH', `/api/calendar/events/${created.id}?scope=one&occurrence=${encodeURIComponent(at(2, 4))}`, body);
+    let items = await list();
+    expect(items).toHaveLength(5);
+    expect(items).toContain(`Site review (client joins)@${at(2, 6)}`);
+    expect(items).not.toContain(`Site review@${at(2, 4)}`);
+    // Delete only day 3.
+    await call(app, o3, 'DELETE', `/api/calendar/events/${created.id}?scope=one&occurrence=${encodeURIComponent(at(3, 4))}`);
+    expect(await list()).toHaveLength(4);
+    // This and following from day 4: rename the rest.
+    await call(app, o3, 'PATCH', `/api/calendar/events/${created.id}?scope=following&occurrence=${encodeURIComponent(at(4, 4))}`, { title: 'Final reviews', type: 'internal', startAt: at(4, 4), endAt: at(4, 5), recurrence: 'daily', recurrenceUntil: at(5, 0).slice(0, 10) });
+    items = await list();
+    expect(items.filter((x: string) => x.startsWith('Final reviews@'))).toHaveLength(2);
+    expect(items.filter((x: string) => x.startsWith('Site review@'))).toHaveLength(1);
+  });
+
   it('limits the range', async () => {
     const res = await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(90, 0))}`);
     expect(res.statusCode).toBe(400);

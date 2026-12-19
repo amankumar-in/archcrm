@@ -127,6 +127,20 @@
       "when": 1797700221119,
       "tag": "0017_calendar_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797700893167,
+      "tag": "0018_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797701260654,
+      "tag": "0019_calendar_exceptions",
+      "breakpoints": true
     }
   ]
 }

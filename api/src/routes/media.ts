@@ -32,8 +32,8 @@ const types: Record<string, { kind: 'photo' | 'video'; ext: string }> = {
   'video/3gpp': { kind: 'video', ext: '3gp' },
 };
 
-const root = path.resolve(env.UPLOAD_DIR);
-const filePath = (key: string) => {
+export const root = path.resolve(env.UPLOAD_DIR);
+export const filePath = (key: string) => {
   const full = path.resolve(root, key);
   if (!full.startsWith(root + path.sep)) throw new Error('Bad storage key');
   return full;

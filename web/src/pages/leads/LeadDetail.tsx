@@ -31,6 +31,7 @@ import {
 import { dealNumber, usePipelines } from '../../lib/deals';
 import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
+import { RecordDocuments } from '../documents/DocumentsPages';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -285,6 +286,11 @@ export function LeadDetail() {
         {can('tasks.view') && (
           <Panel title={labels.tasks.title} className="order-tasks">
             <RecordTasks leadId={lead.id} />
+          </Panel>
+        )}
+        {can('documents.view') && (
+          <Panel title={labels.documents.title} className="order-tasks">
+            <RecordDocuments leadId={lead.id} clientName={lead.name} />
           </Panel>
         )}
         {can('calendar.view') && (
