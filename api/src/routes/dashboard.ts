@@ -1,3 +1,4 @@
+import { sqlNow, sqlStartOfTodayIst, sqlStartOfTomorrowIst } from '../lib/clock.js';
 import { and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
@@ -6,8 +7,6 @@ import { requireMember } from '../lib/context.js';
 import { recordScope } from '../lib/record-access.js';
 
 // "Today" is India time, where the firms work.
-const startOfTodayIst = sql`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
-const startOfTomorrowIst = sql`(${startOfTodayIst} + interval '1 day')`;
 const openStatus = sql`${lead.status} not in ('unqualified','converted')`;
 
 export async function dashboardRoutes(app: FastifyInstance) {
@@ -30,25 +29,25 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const [[open], [fresh], [thisWeek], [overdueCount], [todayCount], byStatus, today, overdue] = !canLeads ? [[], [], [], [], [], [], [], []] as never : await Promise.all([
       db.select({ value: count() }).from(lead).where(and(base, openStatus)),
       db.select({ value: count() }).from(lead).where(and(base, eq(lead.status, 'new'))),
-      db.select({ value: count() }).from(lead).where(and(base, gte(lead.createdAt, sql`${startOfTodayIst} - interval '6 days'`))),
-      db.select({ value: count() }).from(lead).where(and(base, openStatus, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sql`now()`))),
+      db.select({ value: count() }).from(lead).where(and(base, gte(lead.createdAt, sql`${sqlStartOfTodayIst()} - interval '6 days'`))),
+      db.select({ value: count() }).from(lead).where(and(base, openStatus, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()))),
       db
         .select({ value: count() })
         .from(lead)
-        .where(and(base, openStatus, gte(lead.nextFollowUpAt, startOfTodayIst), lt(lead.nextFollowUpAt, startOfTomorrowIst))),
+        .where(and(base, openStatus, gte(lead.nextFollowUpAt, sqlStartOfTodayIst()), lt(lead.nextFollowUpAt, sqlStartOfTomorrowIst()))),
       db.select({ status: lead.status, value: count() }).from(lead).where(base).groupBy(lead.status),
       db
         .select(followUpSelect)
         .from(lead)
         .leftJoin(user, eq(user.id, lead.ownerId))
-        .where(and(base, openStatus, gte(lead.nextFollowUpAt, sql`now()`), lt(lead.nextFollowUpAt, startOfTomorrowIst)))
+        .where(and(base, openStatus, gte(lead.nextFollowUpAt, sqlNow()), lt(lead.nextFollowUpAt, sqlStartOfTomorrowIst())))
         .orderBy(asc(lead.nextFollowUpAt))
         .limit(10),
       db
         .select(followUpSelect)
         .from(lead)
         .leftJoin(user, eq(user.id, lead.ownerId))
-        .where(and(base, openStatus, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sql`now()`)))
+        .where(and(base, openStatus, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow())))
         .orderBy(asc(lead.nextFollowUpAt))
         .limit(10),
     ]);
@@ -58,7 +57,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
           .select({ id: task.id, title: task.title, dueAt: task.dueAt, priority: task.priority, leadId: task.leadId, leadName: lead.name })
           .from(task)
           .leftJoin(lead, eq(lead.id, task.leadId))
-          .where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), eq(task.status, 'open'), lt(task.dueAt, startOfTomorrowIst)))
+          .where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), eq(task.status, 'open'), lt(task.dueAt, sqlStartOfTomorrowIst())))
           .orderBy(asc(task.dueAt))
           .limit(10)
       : null;
@@ -71,8 +70,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
             and(
               eq(siteVisit.workspaceId, ctx.workspace.id),
               ctx.role.recordAccess === 'all' ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`,
-              gte(siteVisit.scheduledAt, startOfTodayIst),
-              lt(siteVisit.scheduledAt, sql`${startOfTomorrowIst} + interval '1 day'`),
+              gte(siteVisit.scheduledAt, sqlStartOfTodayIst()),
+              lt(siteVisit.scheduledAt, sql`${sqlStartOfTomorrowIst()} + interval '1 day'`),
               sql`${siteVisit.status} in ('scheduled','checked_in')`,
             ),
           )

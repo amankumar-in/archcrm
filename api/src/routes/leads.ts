@@ -1,3 +1,4 @@
+import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -168,10 +169,9 @@ export async function leadRoutes(app: FastifyInstance) {
     else if (q.owner) filters.push(eq(lead.ownerId, q.owner));
 
     // "Today" and "overdue" use India time, where the firms work.
-    const startOfTodayIst = sql`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
-    if (q.followUp === 'overdue') filters.push(isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sql`now()`));
+        if (q.followUp === 'overdue') filters.push(isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()));
     if (q.followUp === 'today')
-      filters.push(gte(lead.nextFollowUpAt, startOfTodayIst), lt(lead.nextFollowUpAt, sql`${startOfTodayIst} + interval '1 day'`));
+      filters.push(gte(lead.nextFollowUpAt, sqlStartOfTodayIst()), lt(lead.nextFollowUpAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
     if (q.followUp === 'none') filters.push(isNull(lead.nextFollowUpAt));
 
     const where = and(...filters);
@@ -405,7 +405,7 @@ export async function leadRoutes(app: FastifyInstance) {
       await tx
         .update(lead)
         .set({
-          updatedAt: new Date(),
+          updatedAt: now(),
           ...(nextStatus ? { status: nextStatus } : {}),
           ...(nextFollowUpAt !== undefined ? { nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt) : null } : {}),
         })

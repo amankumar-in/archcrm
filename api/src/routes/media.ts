@@ -1,3 +1,4 @@
+import { now } from '../lib/clock.js';
 // Photos and videos for site visits, stored on disk (UPLOAD_DIR) and served only to members who can see the visit.
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -108,7 +109,7 @@ export async function mediaRoutes(app: FastifyInstance) {
         createdBy: ctx.user.id,
       })
       .returning();
-    await db.update(siteVisit).set({ updatedAt: new Date() }).where(eq(siteVisit.id, visit.id));
+    await db.update(siteVisit).set({ updatedAt: now() }).where(eq(siteVisit.id, visit.id));
     return reply.code(201).send({ media: created });
   });
 

@@ -1,3 +1,4 @@
+import { now } from '../../lib/clock.js';
 // Leads: enquiries before they become deals. Picklist values are keys from modules/lead-options.ts.
 import { date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
@@ -34,11 +35,13 @@ export const lead = pgTable(
     nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
     requirements: text('requirements'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
-      .$onUpdate(() => new Date()),
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
   },
   (t) => [
     index('lead_workspace_created_idx').on(t.workspaceId, t.createdAt),
@@ -64,7 +67,8 @@ export const leadActivity = pgTable(
     /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back. */
     outcome: text('outcome'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
   },
   (t) => [index('lead_activity_lead_idx').on(t.leadId, t.createdAt)],
 );

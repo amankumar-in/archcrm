@@ -1,3 +1,4 @@
+import { now, nowMs } from '../lib/clock.js';
 import { randomBytes } from 'node:crypto';
 import { and, asc, count, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -361,7 +362,7 @@ export async function settingsRoutes(app: FastifyInstance) {
           eq(invitation.workspaceId, ctx.workspace.id),
           isNull(invitation.acceptedAt),
           isNull(invitation.revokedAt),
-          gt(invitation.expiresAt, new Date()),
+          gt(invitation.expiresAt, now()),
         ),
       )
       .orderBy(asc(invitation.createdAt));
@@ -394,7 +395,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     // Replace any earlier pending invite for the same email.
     await db
       .update(invitation)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt: now() })
       .where(
         and(
           eq(invitation.workspaceId, ctx.workspace.id),
@@ -412,7 +413,7 @@ export async function settingsRoutes(app: FastifyInstance) {
         roleId: targetRole.id,
         token: randomBytes(24).toString('base64url'),
         invitedBy: ctx.user.id,
-        expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
+        expiresAt: new Date(nowMs() + INVITE_DAYS * 24 * 60 * 60 * 1000),
       })
       .returning();
     return reply.code(201).send({ invitation: created });
@@ -424,7 +425,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     const id = z.uuid().parse(request.params.id);
     await db
       .update(invitation)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt: now() })
       .where(and(eq(invitation.id, id), eq(invitation.workspaceId, ctx.workspace.id)));
     return reply.code(204).send();
   });
@@ -443,7 +444,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       ? 'accepted'
       : inv.revokedAt
         ? 'revoked'
-        : inv.expiresAt < new Date()
+        : inv.expiresAt < now()
           ? 'expired'
           : 'pending';
     return { email: inv.email, workspaceName: row.workspaceName, roleName: row.roleName, status };
@@ -452,7 +453,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   app.post<{ Params: { token: string } }>('/api/invitations/by-token/:token/accept', async (request) => {
     const sessionUser = await requireUser(request);
     const [inv] = await db.select().from(invitation).where(eq(invitation.token, request.params.token));
-    if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < new Date()) {
+    if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < now()) {
       throw notFound('Invitation');
     }
     if (inv.email !== sessionUser.email.toLowerCase()) {
@@ -467,7 +468,7 @@ export async function settingsRoutes(app: FastifyInstance) {
           set: { roleId: inv.roleId, status: 'active' },
           where: ne(membership.status, 'active'),
         });
-      await tx.update(invitation).set({ acceptedAt: new Date() }).where(eq(invitation.id, inv.id));
+      await tx.update(invitation).set({ acceptedAt: now() }).where(eq(invitation.id, inv.id));
     });
     return { workspaceId: inv.workspaceId };
   });

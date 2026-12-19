@@ -1,3 +1,4 @@
+import { now, nowMs, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -126,14 +127,13 @@ export async function visitRoutes(app: FastifyInstance) {
         dealId: z.uuid().optional(),
       })
       .parse(request.query);
-    const today = sql`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
     const filters: (SQL | undefined)[] = [eq(siteVisit.workspaceId, ctx.workspace.id), scope(ctx)];
     if (q.assigned === 'me') filters.push(eq(siteVisit.assignedTo, ctx.user.id));
     if (q.leadId) filters.push(eq(siteVisit.leadId, q.leadId));
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
-    if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, today), lt(siteVisit.scheduledAt, sql`${today} + interval '1 day'`));
-    if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, today));
-    if (q.range === 'past') filters.push(lt(siteVisit.scheduledAt, today));
+    if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
+    if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()));
+    if (q.range === 'past') filters.push(lt(siteVisit.scheduledAt, sqlStartOfTodayIst()));
 
     const visits = await db
       .select({
@@ -260,7 +260,7 @@ export async function visitRoutes(app: FastifyInstance) {
     const body = z.object({ lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional() }).parse(request.body ?? {});
     const [updated] = await db
       .update(siteVisit)
-      .set({ status: 'checked_in', checkInAt: new Date(), checkInLat: body.lat ?? null, checkInLng: body.lng ?? null })
+      .set({ status: 'checked_in', checkInAt: now(), checkInLat: body.lat ?? null, checkInLng: body.lng ?? null })
       .where(eq(siteVisit.id, current.id))
       .returning();
     return { visit: updated };
@@ -272,7 +272,7 @@ export async function visitRoutes(app: FastifyInstance) {
     const current = await loadVisit(ctx, request.params.id);
     if (current.status === 'completed' || current.status === 'cancelled') throw badRequest('This visit is already closed.');
     // A visit can only be completed once it has started: checked in, or its time has come.
-    if (current.status !== 'checked_in' && current.scheduledAt.getTime() > Date.now() + 30 * 60 * 1000) {
+    if (current.status !== 'checked_in' && current.scheduledAt.getTime() > nowMs() + 30 * 60 * 1000) {
       throw badRequest('This visit is in the future. Check in when you reach the site, or reschedule it.');
     }
     const body = z
@@ -280,7 +280,7 @@ export async function visitRoutes(app: FastifyInstance) {
       .parse(request.body ?? {});
     const [updated] = await db
       .update(siteVisit)
-      .set({ status: 'completed', checkOutAt: new Date(), checkInAt: current.checkInAt ?? new Date(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
+      .set({ status: 'completed', checkOutAt: now(), checkInAt: current.checkInAt ?? now(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
       .where(eq(siteVisit.id, current.id))
       .returning();
     const rooms = await db.select({ id: siteRoom.id }).from(siteRoom).where(eq(siteRoom.visitId, current.id));
