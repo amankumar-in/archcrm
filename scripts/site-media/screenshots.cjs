@@ -3,8 +3,8 @@ const PW = process.env.SITE_DEMO_PASSWORD, [KAVYA, VISIT] = process.argv.slice(2
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CH });
   const open = async (who, vp, path, mobile = false) => {
-    const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: mobile ? 3 : 2, isMobile: mobile, hasTouch: mobile }); await ctx.clock.setFixedTime(new Date(process.env.FAKE_NOW || Date.now()));
-    await ctx.addInitScript({ path: __dirname + '/hidenav.js' }); const p = await ctx.newPage(); await p.goto('http://localhost:5174/login');
+    const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: mobile ? 3 : 2, isMobile: mobile, hasTouch: mobile }); await ctx.addInitScript(require('fs').readFileSync(__dirname + '/fakedate.js', 'utf8').replace('__FAKE_NOW__', process.env.FAKE_NOW));
+    const p = await ctx.newPage(); await p.goto('http://localhost:5174/login');
     await p.evaluate(async ([e, PW]) => { await fetch('/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: e, password: PW }) }); }, [who, PW]);
     await p.goto('http://localhost:5174' + path, { waitUntil: 'networkidle' }); await p.waitForTimeout(1500); return { ctx, p };
   };
@@ -20,10 +20,8 @@ const PW = process.env.SITE_DEMO_PASSWORD, [KAVYA, VISIT] = process.argv.slice(2
     await p.screenshot({ path: `out/${name}.png`, clip: { x: Math.max(0, bb.x - pad), y: Math.max(0, bb.y - pad), width: Math.min(vp.width - bb.x + pad, bb.width + pad * 2), height: Math.min(bb.height + pad * 2, 1400) }, fullPage: true });
     await ctx.close(); console.log(name, bb);
   };
-  { const { ctx, p } = await open(M, { width: 1600, height: 900 }, '/app/leads');
-    // End the shot after "Next follow-up", so no column is cut in half at the right edge.
-    const pg = await p.locator('.page').first().boundingBox(); const nf = await p.locator('th').filter({ hasText: 'Next follow-up' }).first().boundingBox();
-    await p.screenshot({ path: 'out/leads.png', clip: { x: pg.x, y: pg.y, width: nf.x + nf.width + 24 - pg.x, height: Math.min(pg.height, 840) } }); await ctx.close(); }
+  { const { ctx, p } = await open(M, { width: 1600, height: 900 }, '/app/leads'); await p.addStyleTag({ content: 'table th:last-child, table td:last-child { display: none !important; }' }); await p.waitForTimeout(300);
+    const pg = await p.locator('.page').first().boundingBox(); await p.screenshot({ path: 'out/leads.png', clip: { x: pg.x, y: pg.y, width: pg.width, height: Math.min(pg.height, 840) } }); await ctx.close(); }
   await crop(M, '/app/pipeline', 'pipeline', '.page', 0, { width: 1680, height: 900 });
   await crop(M, '/app/site-visits/' + VISIT, 'visit', '.page', 0);
   { const { ctx, p } = await open(M, { width: 1440, height: 1000 }, '/app/leads/' + KAVYA);

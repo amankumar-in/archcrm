@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Logo } from '../components/Logo';
 import { useSession } from '../session/SessionProvider';
-import { company, site, whatsappLink } from './content';
+import { company, modules, site, whatsappLink } from './content';
 
 export function SiteLayout() {
   const { status } = useSession();
@@ -24,7 +24,6 @@ export function SiteLayout() {
     <>
       <NavLink to="/features" className="site-link">{site.nav.product}</NavLink>
       <NavLink to="/pricing" className="site-link">{site.nav.pricing}</NavLink>
-      <NavLink to="/about" className="site-link">{site.nav.about}</NavLink>
       <NavLink to="/contact" className="site-link">{site.nav.contact}</NavLink>
     </>
   );
@@ -72,7 +71,6 @@ export function SiteLayout() {
         <div className="site-container site-footer-grid">
           <div className="site-footer-about">
             <Logo />
-            <p>{site.footerAbout}</p>
             <address className="site-footer-contact">
               {company.legalName && <span>{company.legalName}</span>}
               {company.address ? <span>{company.address}</span> : company.city && <span>{company.city}, India</span>}
@@ -83,17 +81,15 @@ export function SiteLayout() {
           </div>
           <nav className="site-footer-col" aria-label="Product">
             <span className="site-footer-title">Product</span>
-            <Link to="/features#leads">Leads</Link>
-            <Link to="/features#pipeline">Pipeline</Link>
-            <Link to="/features#visits">Site visits</Link>
-            <Link to="/features#tasks">Tasks</Link>
+            {modules.map((m) => (
+              <Link key={m.key} to={`/features#${m.key}`}>{m.name}</Link>
+            ))}
             <Link to="/pricing">{site.nav.pricing}</Link>
           </nav>
           <nav className="site-footer-col" aria-label="Company">
             <span className="site-footer-title">Company</span>
-            <Link to="/about">{site.nav.about}</Link>
             <Link to="/contact">{site.nav.contact}</Link>
-            <Link to="/demo">{site.bookDemo}</Link>
+            <Link to="/demo">{site.requestDemo}</Link>
             <Link to="/login">{site.logIn}</Link>
           </nav>
           <nav className="site-footer-col" aria-label="Legal">
@@ -103,7 +99,7 @@ export function SiteLayout() {
           </nav>
         </div>
         <div className="site-container site-footer-bottom">
-          <span>{`© ${new Date().getFullYear()} ${company.legalName ?? 'ArchCRM'}. Made in India.`}</span>
+          <span>{`© ${new Date().getFullYear()} ${company.legalName ?? 'ArchCRM'}`}</span>
         </div>
       </footer>
       {wa && (

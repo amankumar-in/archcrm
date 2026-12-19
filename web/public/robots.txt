@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /q/
+Disallow: /d/
+Disallow: /invite/
+Sitemap: https://archcrm.valy.in/sitemap.xml

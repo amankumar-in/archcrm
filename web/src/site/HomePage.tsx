@@ -1,14 +1,11 @@
-import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { Link } from 'react-router';
-import { features, homeFaq, inr, journey, plans, planValue, proofPoints, roadmap, site } from './content';
-import { BrowserShot, PhoneShot, Photo, TourVideo } from './media';
-import { CtaBand, Faq, FeatureRow } from './sections';
-
+import { homeSections, inr, plans, pricing, site } from './content';
+import { BrowserShot, PhoneShot } from './media';
+import { usePageMeta } from './meta';
+import { CtaBand } from './sections';
 
 export function HomePage() {
-  const homeFeatures = features.filter((f) => f.onHome);
-  const more = features.filter((f) => !f.onHome);
+  usePageMeta(site.heroTitle, site.heroBody, '/');
   return (
     <>
       <section className="site-hero">
@@ -17,9 +14,8 @@ export function HomePage() {
           <p className="site-lead">{site.heroBody}</p>
           <div className="site-cta-row">
             <Link to="/signup" className="site-btn site-btn-primary site-btn-lg">{site.startTrial}</Link>
-            <Link to="/demo" className="site-btn site-btn-lg">{site.bookDemo}</Link>
+            <Link to="/demo" className="site-btn site-btn-lg">{site.requestDemo}</Link>
           </div>
-          <p className="site-fine">{site.trialNote}</p>
         </div>
         <div className="site-container site-hero-media">
           <BrowserShot name="hero" className="site-hero-browser" eager />
@@ -27,103 +23,47 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="site-proof" aria-label="Why ArchCRM">
-        <ul className="site-container site-proof-grid">
-          {proofPoints.map((p) => (
-            <li key={p.title}>
-              <strong>{p.title}</strong>
-              <span>{p.body}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="site-section">
-        <div className="site-container">
-          <h2 className="site-h2 site-measure">From the first call to the day you hand over the keys</h2>
-          <ol className="site-journey">
-            {journey.map((j, i) => (
-              <li key={j.title}>
-                <Photo name={j.photo} className="site-journey-photo" sizes="(width >= 64rem) 33vw, 100vw" />
-                <h3 className="site-h3">{`${i + 1}. ${j.title}`}</h3>
-                <p>{j.body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      {homeFeatures.map((f, i) => (
-        <FeatureRow key={f.key} feature={f} index={i} />
+      {homeSections.map((s, i) => (
+        <section key={s.key} id={s.key} className={i % 2 === 0 ? 'site-section site-section-alt' : 'site-section'}>
+          <div className={i % 2 === 0 ? 'site-container site-feature' : 'site-container site-feature site-feature-flip'}>
+            <div className="site-feature-text">
+              <h2 className="site-h2 site-h2-line">{s.title}</h2>
+              {s.body && <p className="site-body-lg">{s.body}</p>}
+            </div>
+            {s.phones ? (
+              <div className="site-approval-phones">
+                {s.phones.map((ph) => (
+                  <PhoneShot key={ph} name={ph} className="site-approval-phone" />
+                ))}
+              </div>
+            ) : (
+              s.screen && (
+                <div className="site-feature-media">
+                  <BrowserShot name={s.screen} className="site-feature-browser" narrow={s.narrow} />
+                </div>
+              )
+            )}
+          </div>
+        </section>
       ))}
 
       <section className="site-section">
         <div className="site-container">
-          <h2 className="site-h2">Also in ArchCRM</h2>
-          <div className="site-more-grid">
-            {more.map((f) => (
-              <Link key={f.key} to={`/features#${f.key}`} className="site-more-card">
-                <span className="site-h3">{f.label}</span>
-                <span className="site-more-body">{f.body}</span>
-                <span className="site-more-link">
-                  See how it works <ArrowRightIcon label="" color="currentColor" size="small" />
-                </span>
-              </Link>
-            ))}
-          </div>
-          <p className="site-roadmap">
-            <strong>Coming next</strong>
-            {roadmap.map((r) => (
-              <span key={r}>{r}</span>
-            ))}
-          </p>
-        </div>
-      </section>
-
-      <section className="site-section site-section-alt">
-        <div className="site-container site-tour">
-          <div className="site-tour-text">
-            <h2 className="site-h2">See ArchCRM in 80 seconds</h2>
-            <p className="site-body-lg">A narrated tour of the real app: the home screen, leads, calls, the pipeline, site visits, tasks and the phone view.</p>
-          </div>
-          <TourVideo />
-        </div>
-      </section>
-
-      <section className="site-section site-section-alt">
-        <div className="site-container">
           <div className="site-section-head">
-            <h2 className="site-h2">Priced per user, billed in rupees</h2>
-            <Link to="/pricing" className="site-text-link">Compare plans</Link>
+            <h2 className="site-h2">{pricing.title}</h2>
+            <Link to="/pricing" className="site-text-link">{pricing.intro}</Link>
           </div>
           <div className="site-price-teaser">
             {plans.map((p) => (
-              <Link key={p.key} to={`/pricing#${p.key}`} className={p.highlight ? 'site-price-mini is-highlight' : 'site-price-mini'}>
-                {p.tag && <span className="site-price-tag">{p.tag}</span>}
+              <Link key={p.key} to={`/pricing#${p.key}`} className="site-price-mini">
                 <span className="site-h3">{p.name}</span>
                 <span className="site-price-number">{inr(p.yearly)}</span>
-                <span className="site-price-unit">per user / month, billed yearly</span>
-                <span className="site-price-desc">{p.description}</span>
-                <span className="site-checks">
-                  {p.items.map((i) => (
-                    <span key={i} className="site-check-line">
-                      <CheckMarkIcon label="" color="currentColor" size="small" />
-                      <span>{i}</span>
-                    </span>
-                  ))}
-                </span>
+                <span className="site-price-unit">{pricing.priceUnit}</span>
+                <span className="site-price-desc">{p.line}</span>
               </Link>
             ))}
           </div>
-          <p className="site-body-lg">{planValue}</p>
-          <p className="site-fine">Prices are before 18% GST. Monthly billing is also available.</p>
-        </div>
-      </section>
-
-      <section className="site-section">
-        <div className="site-container site-narrow">
-          <h2 className="site-h2">Questions studios ask</h2>
-          <Faq items={homeFaq} />
+          <p className="site-fine">{pricing.tax}</p>
         </div>
       </section>
 

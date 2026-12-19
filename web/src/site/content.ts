@@ -1,21 +1,102 @@
 // Public website copy, media and pricing. Plain language for Indian design firms.
 // Only modules that work today are described as features; everything else is on the roadmap.
 
+// Public website copy. Every line comes from the approved copy files (project files copy/08, 09 and 10):
+// a sentence from a leading vendor's site with only the words that must change swapped. Do not add lines
+// that have no approved source.
+
 export const site = {
   name: 'ArchCRM',
-  heroTitle: 'Every enquiry followed up, from first call to booking',
-  heroBody:
-    'ArchCRM is the CRM for interior designers and architects in India. Leads from Instagram, Google, WhatsApp and walk-ins land in one list, and your team gets reminded of every call, site visit and task.',
-  trialNote: '14 days free. No card needed.',
+  heroTitle: 'CRM software for interior designers & architects',
+  heroBody: 'ArchCRM allows you to create and send GST quotations, collect client approvals, and record payments from one place.',
   startTrial: 'Start free trial',
-  bookDemo: 'Book a demo',
+  requestDemo: 'Request a demo',
+  contactUs: 'Contact us',
   logIn: 'Log in',
   openApp: 'Open ArchCRM',
-  watchTour: 'Watch the 80-second tour',
-  nav: { product: 'Product', pricing: 'Pricing', about: 'About', contact: 'Contact' },
-  footerAbout: 'CRM for interior designers, architects and design-build firms in India.',
+  ready: 'Ready to get started?',
+  nav: { product: 'Product', pricing: 'Pricing', contact: 'Contact us' },
   demoThanksTitle: 'Thank you, we have your request',
-  demoThanksBody: 'Someone from our team will call you within one working day to fix a time.',
+  demoThanksBody: 'Someone from our team will call you to fix a time.',
+};
+
+/** Homepage sections, in order. Each has the approved lines and the screenshot that shows them. */
+export const homeSections: { key: string; title: string; body?: string; screen?: ScreenKey; narrow?: boolean; phones?: ScreenKey[] }[] = [
+  {
+    key: 'leads',
+    title: 'Send WhatsApp messages, make and record calls, take notes, assign follow-ups, schedule site visits, and add new deals directly within a lead record.',
+    screen: 'leadDetail',
+    narrow: true,
+  },
+  {
+    key: 'pipeline',
+    title: 'A visual pipeline makes it easier for studio owners to understand progress and identify opportunities at a glance.',
+    body: 'When leads are willing to buy your design services, turn them into deals with just a click.',
+    screen: 'pipeline',
+  },
+  {
+    key: 'phone',
+    title: 'Visiting a site? Log measurements right from your phone.',
+    body: 'Access full client history and project context before every site visit.',
+    phones: ['visit'],
+  },
+  {
+    key: 'quotations',
+    title: 'Raise GST-compliant, professional quotations.',
+    screen: 'quotePdf',
+    narrow: true,
+  },
+  {
+    key: 'approvals',
+    title: 'Create and send drawings and quotations for approval anywhere, anytime, and on any device.',
+    body: 'Track every step of the drawing approval process.',
+    phones: ['clientDoc', 'clientQuote'],
+  },
+  {
+    key: 'roles',
+    title: 'Roles allow you to define what users can do within ArchCRM.',
+    screen: 'roles',
+  },
+];
+
+/** Product page: the same approved lines, grouped by module. */
+export const modules: { key: string; name: string; lines: string[]; screen?: ScreenKey; narrow?: boolean }[] = [
+  { key: 'leads', name: 'Leads', lines: [homeSections[0]!.title], screen: 'leads' },
+  { key: 'pipeline', name: 'Pipeline', lines: [homeSections[1]!.body!, homeSections[1]!.title], screen: 'pipeline' },
+  { key: 'visits', name: 'Site visits', lines: [homeSections[2]!.title, homeSections[2]!.body!], screen: 'visit' },
+  { key: 'quotations', name: 'Quotations', lines: [homeSections[3]!.title], screen: 'quotePdf', narrow: true },
+  { key: 'documents', name: 'Documents', lines: [homeSections[4]!.title, homeSections[4]!.body!], screen: 'document' },
+  {
+    key: 'projects',
+    name: 'Projects',
+    lines: [
+      'Send quotations quickly, accommodate partial payments, and record daily site reports.',
+      'Daily site reports keep track of the progress you’ve made during an interior project.',
+      'As work is being completed, upload photos into the daily report.',
+    ],
+  },
+  {
+    key: 'purchase',
+    name: 'Purchase orders',
+    lines: [
+      'Draft clear, professional purchase orders and send them to your vendors in a few clicks.',
+      'Record partial receipts against your purchase orders when vendors deliver items in batches.',
+    ],
+  },
+  { key: 'calendar', name: 'Tasks and calendar', lines: ['In ArchCRM, you can create recurring meetings and set reminders.'], screen: 'calendar' },
+  { key: 'roles', name: 'Roles', lines: [homeSections[5]!.title], screen: 'roles' },
+];
+
+export const pricing = {
+  title: 'Plans and pricing',
+  intro: 'Compare plans and features and find the best fit for your firm.',
+  monthly: 'Monthly',
+  yearly: 'Yearly',
+  priceUnit: 'Price/User/Month Billed Annually',
+  priceUnitMonthly: 'Price/User/Month Billed Monthly',
+  tax: '*Prices are exclusive of GST.',
+  planButton: 'Start my free trial',
+  trial: 'Start with a 14-day free trial.',
 };
 
 /**
@@ -29,7 +110,6 @@ export const company: {
   phone: string | null;
   whatsapp: string | null;
   email: string | null;
-  supportHours: string;
 } = {
   legalName: null,
   city: null,
@@ -37,7 +117,6 @@ export const company: {
   phone: null,
   whatsapp: null,
   email: null,
-  supportHours: 'Monday to Saturday, 10 am to 7 pm',
 };
 
 export const whatsappLink = (text = 'Hi, I would like to know more about ArchCRM.') =>
@@ -68,158 +147,33 @@ export const screens = {
   pipeline: { file: 'pipeline', alt: 'Pipeline board with deals in Site visit, Design brief, Concept and 3D, Quotation sent, Negotiation and Booked' },
   visit: { file: 'visit', alt: 'Completed site visit with site photos, room-wise measurements and total floor area' },
   tasks: { file: 'tasks', alt: 'Task list with overdue, today and upcoming tasks' },
+  quotePdf: { file: 'quote-pdf', alt: 'Quotation PDF with summary by room, item rates, HSN codes and GST by rate' },
+  quote: { file: 'quote', alt: 'Quotation on a phone with Print, Share on WhatsApp and Copy client link' },
+  clientQuote: { file: 'client-quote', alt: 'The client’s view of a quotation, opened from a WhatsApp link, with Accept and Ask for changes' },
+  clientDoc: { file: 'client-doc', alt: 'The client’s view of a drawing sent for approval, with Approve and Ask for changes' },
+  document: { file: 'document', alt: 'A drawing with revisions, waiting for the client’s approval' },
+  calendar: { file: 'calendar', alt: 'Calendar with client meetings, showroom visits, site visits, tasks and follow-ups' },
   roles: { file: 'roles', alt: 'Roles and permissions: Owner, Admin, Sales, Designer, Site supervisor and Accounts' },
 } as const;
 
 export type ScreenKey = keyof typeof screens;
 
-export interface Feature {
-  key: string;
-  /** Shown as a full section on the homepage; the rest appear in the short list below them. */
-  onHome?: boolean;
-  label: string;
-  title: string;
-  body: string;
-  points: string[];
-  screen: ScreenKey;
-  /** The screenshot is one panel, not a whole screen, so it is shown narrower. */
-  narrow?: boolean;
-  phone?: ScreenKey;
-}
-
-export const features: Feature[] = [
-  {
-    key: 'leads',
-    onHome: true,
-    label: 'Leads',
-    title: 'All your enquiries in one list, not in ten WhatsApp chats',
-    body: 'Instagram, Facebook, Google Ads, JustDial, IndiaMART, 99acres, referrals and walk-ins. ArchCRM checks the phone number, so the same client is never added twice.',
-    points: ['BHK, carpet area, budget and possession date', 'Overdue follow-ups shown in red', 'Search by name, phone, area or lead number'],
-    screen: 'leads',
-    phone: 'leads',
-  },
-  {
-    key: 'calls',
-    onHome: true,
-    label: 'Follow-ups',
-    title: 'Call or WhatsApp in one tap, then log how it went',
-    body: 'Pick the call outcome, add a note and set the next follow-up. Anyone in the team can pick up where the last person left off.',
-    points: ['Connected, no answer, call back and more', 'Next follow-up set from the call itself', 'Tasks on each lead, with a due time and an owner'],
-    screen: 'leadDetail',
-    narrow: true,
-    phone: 'leadDetail',
-  },
-  {
-    key: 'pipeline',
-    label: 'Pipeline',
-    title: 'See every deal from site visit to booking',
-    body: 'Convert a qualified lead into a deal and move it across Site visit, Design brief, Concept and 3D, Quotation sent, Negotiation and Booked.',
-    points: ['Deal value in lakh and crore', 'Total and weighted value for each stage', 'Won and lost reasons'],
-    screen: 'pipeline',
-    phone: 'pipeline',
-  },
-  {
-    key: 'visits',
-    onHome: true,
-    label: 'Site visits',
-    title: 'Site visits with photos and room sizes, recorded on site',
-    body: 'Assign a visit to your designer or site supervisor. They check in from the site, take photos, add each room’s length, width and height, and ArchCRM works out the floor area.',
-    points: ['Measurement, design presentation, material selection and handover visits', 'Directions, call and WhatsApp from the visit', 'Outcome and next step recorded after the visit'],
-    screen: 'visit',
-    phone: 'visit',
-  },
-  {
-    key: 'tasks',
-    label: 'Tasks',
-    title: 'Nothing falls through the cracks',
-    body: 'Give every to-do an owner and a due time: send the 3D views, collect the floor plan, raise the advance invoice. Overdue tasks stand out.',
-    points: ['My tasks, overdue, today and upcoming', 'Tasks linked to leads, deals and site visits', 'High, normal and low priority'],
-    screen: 'tasks',
-    phone: 'tasks',
-  },
-  {
-    key: 'team',
-    label: 'Team and roles',
-    title: 'Owner, sales, designer, site supervisor and accounts',
-    body: 'Six roles come ready. Choose who sees all records or only their own, and keep cost prices and margins with the people who should see them.',
-    points: ['View, create, edit and delete for each module', 'Own, team or all records per role', 'Invite staff with a link on WhatsApp'],
-    screen: 'roles',
-  },
-];
-
-/** On the roadmap, not yet available. Shown in one quiet line, never as feature boxes. */
-export const roadmap = ['Quotations and BOQ with GST', 'Projects and daily site reports', 'Purchase orders and vendor bills', 'Invoices and payment links', 'Meta and Google lead sync'];
-
-export const proofPoints = [
-  { title: 'Made for Indian studios', body: 'BHK, carpet area, lakh and crore, GST.' },
-  { title: 'Works on your phone', body: 'Add it to your home screen. No app store needed.' },
-  { title: 'Your team, your rules', body: 'Each person sees only what their role allows.' },
-  { title: 'Help moving from Excel', body: 'Send us your sheet and we help you bring your leads in.' },
-];
-
-export const journey = [
-  { photo: 'designerCalls' as PhotoKey, title: 'Enquiry comes in', body: 'From Instagram, Google, JustDial or a referral. It lands in ArchCRM with a follow-up time and an owner.' },
-  { photo: 'siteMeasure' as PhotoKey, title: 'Site visit and brief', body: 'Room sizes, BHK and budget stay on the record, so your designer walks into the first meeting prepared.' },
-  { photo: 'stoneSamples' as PhotoKey, title: 'Design, quote and booking', body: 'Move the deal through concept, quotation and negotiation, and see which bookings are close.' },
-];
-
 export interface Plan {
   key: string;
   name: string;
+  /** Placeholder amounts in rupees per user per month, before GST (Aman, 19 Dec 2026: "anything works for now"). */
   monthly: number;
   yearly: number;
-  description: string;
-  highlight?: boolean;
-  /** A short honest label, such as who the plan suits. Never popularity claims. */
-  tag?: string;
-  items: string[];
+  line: string;
 }
 
-/** Prices in rupees per user per month, before GST. Yearly is the monthly rate when billed yearly. */
 export const plans: Plan[] = [
-  {
-    key: 'starter',
-    name: 'Starter',
-    monthly: 999,
-    yearly: 799,
-    description: 'For independent designers getting organised.',
-    items: ['Leads, follow-ups and pipeline', 'Site visits and tasks', 'Phone app', 'Email support'],
-  },
-  {
-    key: 'studio',
-    name: 'Studio',
-    monthly: 1799,
-    yearly: 1499,
-    description: 'For studios running several projects at once.',
-    highlight: true,
-    tag: 'Recommended for studios with a team',
-    items: ['Everything in Starter', 'Roles and permissions for your team', 'WhatsApp support', 'Quotations when they launch'],
-  },
-  {
-    key: 'firm',
-    name: 'Firm',
-    monthly: 2999,
-    yearly: 2499,
-    description: 'For multi-city firms with larger teams.',
-    items: ['Everything in Studio', 'Several branches', 'Priority support', 'Onboarding for your team'],
-  },
+  { key: 'standard', name: 'Standard', monthly: 999, yearly: 799, line: 'Efficiently organize your leads, deals, tasks, and calendar' },
+  { key: 'professional', name: 'Professional', monthly: 1799, yearly: 1499, line: 'Confidently take on projects, send quotations, and handle purchases' },
 ];
 
-export const planValue = 'Every plan includes leads, follow-ups, the pipeline, site visits with room sizes and photos, tasks, the phone app and help importing your leads.';
-
-export const pricingFaq = [
-  { q: 'What counts as a user?', a: 'Anyone in your firm who logs in. Clients and vendors who only open a shared link are free.' },
-  { q: 'Is GST included?', a: 'No. Prices are before 18% GST. Your invoice shows your GSTIN.' },
-  { q: 'What happens after the free trial?', a: 'You choose a plan and the number of users. If you do not, your account becomes read-only. Your data stays.' },
-  { q: 'Can I change plans later?', a: 'Yes. Upgrade or add users at any time. The difference is adjusted on your next bill.' },
-];
-
-export const homeFaq = [
-  { q: 'Can my site team use it on their phones?', a: 'Yes. Open ArchCRM on any phone and add it to the home screen. It works like an app, with a bottom menu for leads, site visits and tasks.' },
-  { q: 'We keep our leads in Excel. Can you move them?', a: 'Yes. Send us the sheet during your trial and we will help you import it.' },
-  { q: 'Why is ArchCRM priced above general CRMs?', a: 'General CRMs need weeks of setup to fit a design firm. ArchCRM comes ready with BHK and carpet area, site visits with room sizes and photos, design stages on the pipeline, roles for site staff, and our help importing your leads.' },
-  { q: 'Can we change the pipeline stages and fields?', a: 'The stages and fields come set up for interiors and architecture. Editing your own stages, fields and views is on the roadmap.' },
-  { q: 'Is our data safe?', a: 'Each firm’s data is kept separate, every request is checked against the user’s role, and you can remove a user’s access at any time.' },
-];
+/** Largest yearly saving across the plans, for the billing toggle. */
+export const yearlySaving = Math.max(...plans.map((p) => Math.round((1 - p.yearly / p.monthly) * 100)));
 
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+

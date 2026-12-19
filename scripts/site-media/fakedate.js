@@ -2,6 +2,12 @@
 (() => {
   const target = Date.parse('__FAKE_NOW__'); if (Number.isNaN(target)) return;
   const RealDate = Date; const shift = target - RealDate.now();
-  class FakeDate extends RealDate { constructor(...a) { if (a.length === 0) super(RealDate.now() + shift); else super(...a); } static now() { return RealDate.now() + shift; } }
+  function FakeDate(...a) {
+    if (!new.target) return new RealDate(RealDate.now() + shift).toString();
+    return a.length ? new RealDate(...a) : new RealDate(RealDate.now() + shift);
+  }
+  FakeDate.prototype = RealDate.prototype;
+  FakeDate.now = () => RealDate.now() + shift;
+  FakeDate.parse = RealDate.parse; FakeDate.UTC = RealDate.UTC;
   window.Date = FakeDate;
 })();

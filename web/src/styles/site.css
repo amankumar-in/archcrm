@@ -412,7 +412,7 @@
 
 .site-phone.site-hero-phone {
   margin-inline: auto;
-  margin-block-end: calc(-1 * var(--ds-space-600));
+  margin-block-end: var(--ds-space-500);
 }
 
 @media (width >= 48rem) {
@@ -485,7 +485,7 @@
 
 /* Proof strip under the hero */
 .site-proof {
-  padding-block: calc(var(--ds-space-600) + var(--ds-space-500)) var(--ds-space-500);
+  padding-block: var(--ds-space-500);
   border-block: var(--ds-border-width, 1px) solid var(--ds-border);
   background-color: var(--ds-surface-sunken);
 }
@@ -640,7 +640,6 @@
 }
 
 .site-more-body {
-  display: none;
   flex: 1;
   color: var(--ds-text-subtle);
   font-size: var(--site-body-lg-size);
@@ -662,6 +661,10 @@
 }
 
 /* Video tour */
+.site-section:has(.site-tour) {
+  padding-block-end: var(--ds-space-600);
+}
+
 .site-tour {
   display: flex;
   flex-direction: column;
@@ -1242,4 +1245,84 @@
 .site-checks li,
 .site-roadmap-list li {
   margin-block-start: 0;
+}
+
+/* Client approvals: two phone screens side by side */
+.site-approval-phones {
+  display: flex;
+  gap: var(--ds-space-300);
+  justify-content: center;
+}
+
+.site-phone.site-approval-phone {
+  inline-size: min(15rem, 44vw);
+}
+
+.site-phone.site-approval-phone:last-child {
+  margin-block-start: var(--ds-space-600);
+}
+
+/* Narrow panel screenshots (one panel or a PDF page), shown at a readable size */
+.site-browser.is-narrow img {
+  max-block-size: 40rem;
+  object-fit: cover;
+  object-position: top;
+}
+
+.site-includes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (width >= 48rem) {
+  .site-includes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Section headings that are full sentences read better a size smaller. */
+.site-h2-line {
+  font-size: var(--site-h3-size);
+  line-height: 1.35;
+}
+
+@media (width >= 64rem) {
+  .site-h2-line {
+    font-size: clamp(1.375rem, 1.1rem + 0.8vw, 1.875rem);
+  }
+}
+
+@media (width >= 56rem) {
+  .site-price-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-inline-size: 52rem;
+  }
+}
+
+.site-price-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-300);
+}
+
+@media (width >= 48rem) {
+  .site-price-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.site-price-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  align-items: flex-start;
+  padding: var(--ds-space-400);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--site-radius-media);
+  background-color: var(--ds-surface);
+}
+
+.site-price-box .site-body-lg {
+  margin: 0;
+  color: var(--ds-text);
 }

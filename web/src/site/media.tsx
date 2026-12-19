@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { photos, screens, site, type PhotoKey, type ScreenKey } from './content';
+import { photos, screens, type PhotoKey, type ScreenKey } from './content';
 
 const base = '/site';
 
@@ -32,8 +31,8 @@ export function BrowserShot({ name, className, eager, narrow }: { name: ScreenKe
       </div>
       <img
         src={`${base}/screens/${s.file}-1440.webp`}
-        srcSet={narrow ? `${base}/screens/${s.file}-1440.webp 512w, ${base}/screens/${s.file}-2400.webp 1024w` : `${base}/screens/${s.file}-1440.webp 1440w, ${base}/screens/${s.file}-2400.webp 2400w`}
-        sizes={narrow ? '30rem' : '(width >= 75rem) 70rem, 100vw'}
+        srcSet={narrow ? `${base}/screens/${s.file}-1440.webp 1x, ${base}/screens/${s.file}-2400.webp 2x` : `${base}/screens/${s.file}-1440.webp 1440w, ${base}/screens/${s.file}-2400.webp 2400w`}
+        sizes={narrow ? undefined : '(width >= 75rem) 70rem, 100vw'}
         alt={s.alt}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
@@ -56,36 +55,5 @@ export function PhoneShot({ name, className, eager }: { name: ScreenKey; classNa
         decoding="async"
       />
     </figure>
-  );
-}
-
-/**
- * The narrated product tour, recorded from the real app.
- * Loads nothing until the visitor presses play, so the page stays fast on mobile data.
- */
-export function TourVideo() {
-  const [playing, setPlaying] = useState(false);
-  if (playing) {
-    return (
-      <div className="site-video">
-        <video controls autoPlay playsInline preload="auto" poster={`${base}/tour-poster.webp`}>
-          <source src={`${base}/archcrm-tour.mp4`} type="video/mp4" />
-          <track kind="captions" src={`${base}/archcrm-tour.en.vtt`} srcLang="en" label="English" default />
-        </video>
-      </div>
-    );
-  }
-  return (
-    <div className="site-video">
-      <img src={`${base}/tour-poster.webp`} alt="" loading="lazy" decoding="async" />
-      <button type="button" className="site-video-play" onClick={() => setPlaying(true)}>
-        <span className="site-video-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" focusable="false">
-            <path d="M8 5v14l11-7z" />
-          </svg>
-        </span>
-        <span>{site.watchTour}</span>
-      </button>
-    </div>
   );
 }

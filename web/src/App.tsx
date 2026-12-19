@@ -1,13 +1,5 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
 import { Loading } from './components/common';
-import { AcceptInvite } from './pages/auth/AcceptInvite';
-import { CreateWorkspace } from './pages/auth/CreateWorkspace';
-import { SignIn } from './pages/auth/SignIn';
-import { SignUp } from './pages/auth/SignUp';
-import { ForgotPassword, ResetPassword } from './pages/auth/PasswordReset';
-import { DealDetail, DealForm } from './pages/deals/DealDetail';
-import { PipelineBoard } from './pages/deals/PipelineBoard';
-import { Home } from './pages/Home';
 import { lazy, Suspense } from 'react';
 
 const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectsList })));
@@ -18,30 +10,8 @@ const PurchaseDetail = lazy(() => import('./pages/purchase/PurchasePages').then(
 const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
 const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardPage })));
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
-import { CalendarPage } from './pages/calendar/CalendarPage';
-import { DocumentDetailPage, DocumentsPage } from './pages/documents/DocumentsPages';
-import { SharedDocument } from './pages/documents/SharedDocument';
-import { ItemLibrary } from './pages/quotations/ItemLibrary';
-import { QuotationEditor } from './pages/quotations/QuotationEditor';
-import { QuotationPrint, SharedQuotation } from './pages/quotations/QuotationPrint';
-import { QuotationsList } from './pages/quotations/QuotationsList';
-import { ContactDetail, ContactFormPage, ContactsList } from './pages/contacts/ContactsPages';
-import { VisitDetail } from './pages/visits/VisitDetail';
-import { VisitForm } from './pages/visits/VisitForm';
-import { VisitsList } from './pages/visits/VisitsList';
-import { LeadDetail } from './pages/leads/LeadDetail';
-import { LeadFormPage } from './pages/leads/LeadForm';
-import { LeadsList } from './pages/leads/LeadsList';
-import { ModulePage } from './pages/ModulePage';
 import { NotFound } from './pages/NotFound';
-import { FirmSettings } from './pages/settings/FirmSettings';
-import { ProfileSettings } from './pages/settings/ProfileSettings';
-import { RoleEditor } from './pages/settings/RoleEditor';
-import { RolesSettings } from './pages/settings/RolesSettings';
-import { SettingsHome } from './pages/settings/SettingsHome';
-import { UsersSettings } from './pages/settings/UsersSettings';
 import { useSession } from './session/SessionProvider';
-import { AboutPage } from './site/AboutPage';
 import { ContactPage } from './site/ContactPage';
 import { DemoPage } from './site/DemoPage';
 import { PrivacyPage, TermsPage } from './site/LegalPages';
@@ -49,10 +19,46 @@ import { FeaturesPage } from './site/FeaturesPage';
 import { HomePage } from './site/HomePage';
 import { PricingPage } from './site/PricingPage';
 import { SiteLayout } from './site/SiteLayout';
-import { AppShell } from './shell/AppShell';
 import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
+// The app's screens load on demand, so the public website does not download the whole app.
+const AcceptInvite = lazy(() => import('./pages/auth/AcceptInvite').then((m) => ({ default: m.AcceptInvite })));
+const CreateWorkspace = lazy(() => import('./pages/auth/CreateWorkspace').then((m) => ({ default: m.CreateWorkspace })));
+const SignIn = lazy(() => import('./pages/auth/SignIn').then((m) => ({ default: m.SignIn })));
+const SignUp = lazy(() => import('./pages/auth/SignUp').then((m) => ({ default: m.SignUp })));
+const ForgotPassword = lazy(() => import('./pages/auth/PasswordReset').then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import('./pages/auth/PasswordReset').then((m) => ({ default: m.ResetPassword })));
+const DealDetail = lazy(() => import('./pages/deals/DealDetail').then((m) => ({ default: m.DealDetail })));
+const DealForm = lazy(() => import('./pages/deals/DealDetail').then((m) => ({ default: m.DealForm })));
+const PipelineBoard = lazy(() => import('./pages/deals/PipelineBoard').then((m) => ({ default: m.PipelineBoard })));
+const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
+const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })));
+const DocumentDetailPage = lazy(() => import('./pages/documents/DocumentsPages').then((m) => ({ default: m.DocumentDetailPage })));
+const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPages').then((m) => ({ default: m.DocumentsPage })));
+const SharedDocument = lazy(() => import('./pages/documents/SharedDocument').then((m) => ({ default: m.SharedDocument })));
+const ItemLibrary = lazy(() => import('./pages/quotations/ItemLibrary').then((m) => ({ default: m.ItemLibrary })));
+const QuotationEditor = lazy(() => import('./pages/quotations/QuotationEditor').then((m) => ({ default: m.QuotationEditor })));
+const QuotationPrint = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.QuotationPrint })));
+const SharedQuotation = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.SharedQuotation })));
+const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.QuotationsList })));
+const ContactDetail = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactDetail })));
+const ContactFormPage = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactFormPage })));
+const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
+const VisitDetail = lazy(() => import('./pages/visits/VisitDetail').then((m) => ({ default: m.VisitDetail })));
+const VisitForm = lazy(() => import('./pages/visits/VisitForm').then((m) => ({ default: m.VisitForm })));
+const VisitsList = lazy(() => import('./pages/visits/VisitsList').then((m) => ({ default: m.VisitsList })));
+const LeadDetail = lazy(() => import('./pages/leads/LeadDetail').then((m) => ({ default: m.LeadDetail })));
+const LeadFormPage = lazy(() => import('./pages/leads/LeadForm').then((m) => ({ default: m.LeadFormPage })));
+const LeadsList = lazy(() => import('./pages/leads/LeadsList').then((m) => ({ default: m.LeadsList })));
+const ModulePage = lazy(() => import('./pages/ModulePage').then((m) => ({ default: m.ModulePage })));
+const FirmSettings = lazy(() => import('./pages/settings/FirmSettings').then((m) => ({ default: m.FirmSettings })));
+const ProfileSettings = lazy(() => import('./pages/settings/ProfileSettings').then((m) => ({ default: m.ProfileSettings })));
+const RoleEditor = lazy(() => import('./pages/settings/RoleEditor').then((m) => ({ default: m.RoleEditor })));
+const RolesSettings = lazy(() => import('./pages/settings/RolesSettings').then((m) => ({ default: m.RolesSettings })));
+const SettingsHome = lazy(() => import('./pages/settings/SettingsHome').then((m) => ({ default: m.SettingsHome })));
+const UsersSettings = lazy(() => import('./pages/settings/UsersSettings').then((m) => ({ default: m.UsersSettings })));
+const AppShell = lazy(() => import('./shell/AppShell').then((m) => ({ default: m.AppShell })));
 const LeadSources = lazy(() => import('./pages/settings/LeadSources').then((m) => ({ default: m.LeadSources })));
 const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetail').then((m) => ({ default: m.LeadSourceDetailPage })));
 const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
@@ -112,7 +118,7 @@ const router = createBrowserRouter([
       { path: '/features', element: <FeaturesPage /> },
       { path: '/pricing', element: <PricingPage /> },
       { path: '/demo', element: <DemoPage /> },
-      { path: '/about', element: <AboutPage /> },
+      { path: '/about', element: <Navigate to="/" replace /> },
       { path: '/contact', element: <ContactPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },
@@ -201,5 +207,9 @@ const router = createBrowserRouter([
 ]);
 
 export function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <Suspense fallback={<Loading />}>
+      <RouterProvider router={router} />
+    </Suspense>
+  );
 }

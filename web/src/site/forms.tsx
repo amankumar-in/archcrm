@@ -60,7 +60,7 @@ export function DemoForm() {
         }
       }}
     >
-      <Heading size="medium" as="h2">Book a demo</Heading>
+      <Heading size="medium" as="h2">{site.requestDemo}</Heading>
       <ErrorNotice error={error} />
       <div className="form-grid">
         <TextField id="d-name" label="Your name" required value={v.name} onChange={set('name')} error={errors.name} autoComplete="name" />
@@ -70,9 +70,9 @@ export function DemoForm() {
       </div>
       <TextAreaField id="d-message" label="Anything we should know? (optional)" value={v.message} onChange={set('message')} />
       <input className="visually-hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" value={v.website} onChange={(e) => set('website')(e.currentTarget.value)} />
-      <p className="site-fine">We use these details only to contact you about ArchCRM. See our <Link to="/privacy">privacy policy</Link>.</p>
+      <p className="site-fine"><Link to="/privacy">Privacy policy</Link></p>
       <div>
-        <Button type="submit" appearance="primary" isLoading={saving} shouldFitContainer>Book my demo</Button>
+        <Button type="submit" appearance="primary" isLoading={saving} shouldFitContainer>{site.requestDemo}</Button>
       </div>
     </form>
   );
