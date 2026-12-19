@@ -87,7 +87,7 @@ function EditTask({ task, onClose }: { task: Task; onClose: () => void }) {
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <TextField id="et-title" label={t.title} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
+          <TextField id="et-title" label={t.task} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
           <TextField id="et-due" label={t.due} type="datetime-local" value={v.dueAt} onChange={(dueAt) => setV({ ...v, dueAt })} />
           <SelectField id="et-priority" label={t.priority} options={priorityOptions} value={v.priority} onChange={(p) => setV({ ...v, priority: p ?? 'normal' })} inModal />
           <SelectField id="et-assignee" label={t.assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assignedTo} onChange={(a) => setV({ ...v, assignedTo: a })} clearable inModal />
@@ -135,12 +135,34 @@ export function TaskList({ tasks, showLinks = true, emptyText = t.empty }: { tas
   const refresh = useRefreshTasks();
   const { can } = useSession();
   const [editing, setEditing] = useState<Task | null>(null);
+  // Tasks just ticked stay in place for a few seconds with an Undo, so a mis-tap is easy to fix.
+  const [justDone, setJustDone] = useState<Record<string, ReturnType<typeof setTimeout>>>({});
+  const finish = (id: string) =>
+    setJustDone((m) => {
+      const { [id]: _gone, ...rest } = m;
+      return rest;
+    });
+  const setStatus = async (task: Task, status: 'open' | 'done') => {
+    await api(`/api/tasks/${task.id}`, { method: 'PATCH', json: { status } });
+    if (status === 'done') {
+      const timer = setTimeout(() => {
+        finish(task.id);
+        void refresh();
+      }, 6000);
+      setJustDone((m) => ({ ...m, [task.id]: timer }));
+    } else {
+      if (justDone[task.id]) clearTimeout(justDone[task.id]);
+      finish(task.id);
+      await refresh();
+    }
+  };
   if (!tasks.length) return <p className="muted">{emptyText}</p>;
   return (
     <>
       <ul className="tasks">
         {tasks.map((task) => {
-          const done = task.status === 'done';
+          const pending = Boolean(justDone[task.id]);
+          const done = task.status === 'done' || pending;
           return (
             <li key={task.id} className={done ? 'task is-done' : 'task'}>
               <span className="task-check">
@@ -148,10 +170,7 @@ export function TaskList({ tasks, showLinks = true, emptyText = t.empty }: { tas
                   isChecked={done}
                   isDisabled={!can('tasks.edit')}
                   aria-label={done ? t.markOpen(task.title) : t.markDone(task.title)}
-                  onChange={async (e) => {
-                    await api(`/api/tasks/${task.id}`, { method: 'PATCH', json: { status: e.currentTarget.checked ? 'done' : 'open' } });
-                    await refresh();
-                  }}
+                  onChange={(e) => void setStatus(task, e.currentTarget.checked ? 'done' : 'open')}
                 />
               </span>
               <button type="button" className="task-main" onClick={() => can('tasks.edit') && setEditing(task)}>
@@ -162,6 +181,11 @@ export function TaskList({ tasks, showLinks = true, emptyText = t.empty }: { tas
                 </span>
               </button>
               <span className="task-side">
+                {pending && (
+                  <Button spacing="compact" onClick={() => void setStatus(task, 'open')} aria-label={`${t.undo}: ${task.title}`}>
+                    {t.undo}
+                  </Button>
+                )}
                 {task.priority !== 'normal' && <Lozenge appearance={priorityAppearance[task.priority]}>{t.priorities[task.priority]}</Lozenge>}
                 {showLinks && task.leadId && <Link to={`/app/leads/${task.leadId}`} className="task-link">{task.leadName}</Link>}
                 {showLinks && task.dealId && <Link to={`/app/pipeline/${task.dealId}`} className="task-link">{task.dealName}</Link>}

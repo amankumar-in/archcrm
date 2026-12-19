@@ -84,8 +84,16 @@ export const leadNumber = (n: number) => `L-${String(n).padStart(4, '0')}`;
 
 /** +919876543210 → +91 98765 43210 */
 export function formatPhone(phone: string) {
-  const m = /^\+91(\d{5})(\d{5})$/.exec(phone);
-  return m ? `+91 ${m[1]} ${m[2]}` : phone;
+  // Mobiles (6-9) as +91 98765 43210; landlines keep the 0 + area code form people know: 020 2567 1234.
+  const mobile = /^\+91([6-9]\d{4})(\d{5})$/.exec(phone);
+  if (mobile) return `+91 ${mobile[1]} ${mobile[2]}`;
+  const landline = /^\+91([1-5]\d{9})$/.exec(phone);
+  if (landline) {
+    const d = landline[1]!;
+    const metro = /^(11|20|22|33|40|44|79|80)/.test(d); // 2-digit area codes
+    return metro ? `0${d.slice(0, 2)} ${d.slice(2, 6)} ${d.slice(6)}` : `0${d.slice(0, 3)} ${d.slice(3)}`;
+  }
+  return phone;
 }
 
 /** WhatsApp click-to-chat link (digits only, with country code). */

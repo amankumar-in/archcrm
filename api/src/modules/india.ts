@@ -44,3 +44,21 @@ export const stateKeys = indianStates.map((s) => s.key) as [string, ...string[]]
 export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export const PINCODE_PATTERN = /^[1-9][0-9]{5}$/;
+
+const GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/** GSTIN check character (15th), per the GST network's mod-36 scheme. */
+export function gstinCheckChar(first14: string) {
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const value = GST_CHARS.indexOf(first14[i]!);
+    const product = value * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return GST_CHARS[(36 - (sum % 36)) % 36]!;
+}
+
+export const isValidGstin = (gstin: string) => GSTIN_PATTERN.test(gstin) && gstinCheckChar(gstin.slice(0, 14)) === gstin[14];
+
+export const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const UPI_PATTERN = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;

@@ -159,7 +159,7 @@ export async function leadRoutes(app: FastifyInstance) {
         ),
       );
     }
-    if (q.status === 'open') filters.push(sql`${lead.status} not in ('qualified','unqualified','converted')`);
+    if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted')`);
     else if (q.status) filters.push(eq(lead.status, q.status));
     if (q.priority) filters.push(eq(lead.priority, q.priority));
     if (q.source) filters.push(eq(lead.source, q.source));

@@ -18,6 +18,15 @@ export const workspace = pgTable('workspace', {
   phone: text('phone'),
   email: text('email'),
   website: text('website'),
+  // Payment details printed on quotations and invoices.
+  bankAccountName: text('bank_account_name'),
+  bankAccountNumber: text('bank_account_number'),
+  bankIfsc: text('bank_ifsc'),
+  bankName: text('bank_name'),
+  bankBranch: text('bank_branch'),
+  upiId: text('upi_id'),
+  /** Storage key of the firm's logo under UPLOAD_DIR. */
+  logoKey: text('logo_key'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

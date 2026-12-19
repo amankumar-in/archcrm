@@ -1,19 +1,19 @@
 import { and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
-import { lead, user } from '../db/schema/index.js';
+import { lead, siteVisit, task, user } from '../db/schema/index.js';
 import { requireMember } from '../lib/context.js';
 import { recordScope } from '../lib/record-access.js';
 
 // "Today" is India time, where the firms work.
 const startOfTodayIst = sql`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
 const startOfTomorrowIst = sql`(${startOfTodayIst} + interval '1 day')`;
-const openStatus = sql`${lead.status} not in ('qualified','unqualified','converted')`;
+const openStatus = sql`${lead.status} not in ('unqualified','converted')`;
 
 export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/api/dashboard', async (request) => {
     const ctx = await requireMember(request);
-    if (!ctx.permissions.has('leads.view')) return { leads: null };
+    const canLeads = ctx.permissions.has('leads.view');
     const base = and(eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead));
 
     const followUpSelect = {
@@ -27,7 +27,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       ownerName: user.name,
     };
 
-    const [[open], [fresh], [thisWeek], [overdueCount], [todayCount], byStatus, today, overdue] = await Promise.all([
+    const [[open], [fresh], [thisWeek], [overdueCount], [todayCount], byStatus, today, overdue] = !canLeads ? [[], [], [], [], [], [], [], []] as never : await Promise.all([
       db.select({ value: count() }).from(lead).where(and(base, openStatus)),
       db.select({ value: count() }).from(lead).where(and(base, eq(lead.status, 'new'))),
       db.select({ value: count() }).from(lead).where(and(base, gte(lead.createdAt, sql`${startOfTodayIst} - interval '6 days'`))),
@@ -53,8 +53,37 @@ export async function dashboardRoutes(app: FastifyInstance) {
         .limit(10),
     ]);
 
+    const myTasks = ctx.permissions.has('tasks.view')
+      ? await db
+          .select({ id: task.id, title: task.title, dueAt: task.dueAt, priority: task.priority, leadId: task.leadId, leadName: lead.name })
+          .from(task)
+          .leftJoin(lead, eq(lead.id, task.leadId))
+          .where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), eq(task.status, 'open'), lt(task.dueAt, startOfTomorrowIst)))
+          .orderBy(asc(task.dueAt))
+          .limit(10)
+      : null;
+    const visits = ctx.permissions.has('site_visits.view')
+      ? await db
+          .select({ id: siteVisit.id, contactName: siteVisit.contactName, scheduledAt: siteVisit.scheduledAt, address: siteVisit.address, status: siteVisit.status, assignedName: user.name })
+          .from(siteVisit)
+          .leftJoin(user, eq(user.id, siteVisit.assignedTo))
+          .where(
+            and(
+              eq(siteVisit.workspaceId, ctx.workspace.id),
+              ctx.role.recordAccess === 'all' ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`,
+              gte(siteVisit.scheduledAt, startOfTodayIst),
+              lt(siteVisit.scheduledAt, sql`${startOfTomorrowIst} + interval '1 day'`),
+              sql`${siteVisit.status} in ('scheduled','checked_in')`,
+            ),
+          )
+          .orderBy(asc(siteVisit.scheduledAt))
+          .limit(10)
+      : null;
+
     return {
-      leads: {
+      tasks: myTasks,
+      visits,
+      leads: !canLeads ? null : {
         open: open?.value ?? 0,
         new: fresh?.value ?? 0,
         last7Days: thisWeek?.value ?? 0,

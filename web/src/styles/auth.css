@@ -1,31 +1,47 @@
-/* Log in, sign up, invite and firm setup. Phones: one card. Wide screens: brand panel and card. */
+/* Log in, sign up, invite and firm setup.
+   Phones: a brand band on top, then the form on the page. Wide screens: brand panel left, form centred right. */
 
 .auth {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   min-block-size: 100dvh;
-  background-color: var(--ds-surface-sunken);
+  background-color: var(--ds-surface);
 }
 
 @media (width >= 64rem) {
   .auth {
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: 1fr;
+    background-color: var(--ds-surface-sunken);
   }
 }
 
+/* Brand panel: brand-blue surface, inverse text. */
 .auth-aside {
-  display: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-300) var(--ds-space-200);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
 }
 
 @media (width >= 64rem) {
   .auth-aside {
-    display: flex;
-    flex-direction: column;
     gap: var(--ds-space-600);
-    padding: var(--ds-space-500);
-    border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
-    background-color: var(--ds-background-brand-subtlest);
+    padding: var(--ds-space-600);
   }
+}
+
+.auth-aside .logo,
+.auth-aside .logo-word-light {
+  color: var(--ds-text-inverse);
+}
+
+.auth-aside .logo-wall,
+.auth-aside .logo-arch {
+  stroke: var(--ds-text-inverse);
 }
 
 .auth-aside-logo {
@@ -37,39 +53,58 @@
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-300);
-  max-inline-size: 26rem;
-  margin-block: auto;
+  max-inline-size: 30rem;
 }
 
-.auth-aside-mark {
-  inline-size: var(--ds-space-800, 4rem);
-  block-size: var(--ds-space-800, 4rem);
+@media (width >= 64rem) {
+  .auth-aside-body {
+    margin-block: auto;
+  }
 }
 
 .auth-aside-title {
   margin: 0;
-  font: var(--ds-font-heading-large);
+  font: var(--ds-font-heading-medium);
 }
 
-.auth-aside-points {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-150);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+@media (width >= 64rem) {
+  .auth-aside-title {
+    font: var(--ds-font-heading-xxlarge);
+  }
+}
+
+/* The points and footnote only on wide screens; phones get the headline. */
+.auth-aside-points,
+.auth-aside-foot {
+  display: none;
+}
+
+@media (width >= 64rem) {
+  .auth-aside-points {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-200);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .auth-aside-foot {
+    display: block;
+    margin: 0;
+    font: var(--ds-font-body-small);
+    opacity: 0.85;
+  }
 }
 
 .auth-aside-points li {
   display: flex;
-  gap: var(--ds-space-100);
-  color: var(--ds-text-subtle);
+  gap: var(--ds-space-150);
   font: var(--ds-font-body-large);
 }
 
 .auth-aside-points li > :first-child {
   flex: none;
-  color: var(--ds-icon-brand);
 }
 
 .auth-main {
@@ -79,9 +114,11 @@
   padding: var(--ds-space-300) var(--ds-space-200) var(--ds-space-500);
 }
 
-@media (width >= 48rem) {
+@media (width >= 64rem) {
   .auth-main {
     align-items: center;
+    min-block-size: 100dvh;
+    box-sizing: border-box;
   }
 }
 
@@ -92,21 +129,14 @@
   inline-size: 100%;
   max-inline-size: 26rem;
   box-sizing: border-box;
-  padding: var(--ds-space-300);
-  border-radius: var(--ds-radius-large, 8px);
-  background-color: var(--ds-surface);
-  box-shadow: var(--ds-shadow-raised);
-}
-
-.auth-brand {
-  display: inline-flex;
-  align-self: flex-start;
-  text-decoration: none;
 }
 
 @media (width >= 64rem) {
-  .auth-brand {
-    display: none;
+  .auth-card {
+    padding: var(--ds-space-400);
+    border-radius: var(--ds-radius-large, 8px);
+    background-color: var(--ds-surface);
+    box-shadow: var(--ds-shadow-raised);
   }
 }
 

@@ -112,3 +112,9 @@ describe('leads', () => {
     expect((await call(app, owner, 'DELETE', `/api/leads/${mine}`)).statusCode).toBe(204);
   });
 });
+
+describe('phone numbers with +91 landlines', () => {
+  it('accepts a +91 landline it produced itself', () => {
+    expect(normalizePhone('+912025671234')).toBe('+912025671234');
+  });
+});

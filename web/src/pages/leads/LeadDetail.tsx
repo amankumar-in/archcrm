@@ -219,8 +219,8 @@ export function LeadDetail() {
           <ErrorNotice error={statusError} />
 
           {canEdit && options && (
-            <Panel>
-              <div className="form-grid">
+            <Panel className="order-primary">
+              <div className="form-grid form-grid-pair">
                 <SelectField
                   id="quick-status"
                   label={l.status}
@@ -280,11 +280,11 @@ export function LeadDetail() {
 
         <div className="stack">
         {can('tasks.view') && (
-          <Panel title={labels.tasks.title}>
+          <Panel title={labels.tasks.title} className="order-tasks">
             <RecordTasks leadId={lead.id} />
           </Panel>
         )}
-        <Panel title={l.activity}>
+        <Panel title={l.activity} className="order-activity">
           <div className="stack">
             <ActivityForm key={`${lead.id}-${lead.nextFollowUpAt}`} leadId={lead.id} followUp={lead.nextFollowUpAt} outcomes={options?.callOutcomes ?? []} />
             <Timeline items={activities} />

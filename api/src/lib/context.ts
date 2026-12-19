@@ -33,7 +33,9 @@ export async function requireUser(request: FastifyRequest): Promise<SessionUser>
  */
 export async function requireMember(request: FastifyRequest): Promise<WorkspaceContext> {
   const user = await requireUser(request);
-  const header = request.headers[WORKSPACE_HEADER];
+  // Images and videos (<img>, <video>) cannot send headers, so they pass the workspace as ?ws=.
+  const fromQuery = (request.query as Record<string, unknown> | undefined)?.ws;
+  const header = request.headers[WORKSPACE_HEADER] ?? (typeof fromQuery === 'string' ? fromQuery : undefined);
   const workspaceId = typeof header === 'string' && uuidPattern.test(header) ? header : undefined;
 
   const conditions = [eq(membership.userId, user.id), eq(membership.status, 'active')];

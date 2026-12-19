@@ -9,7 +9,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { siteMedia, siteRoom, siteVisit } from '../db/schema/index.js';
+import { siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
 import { env } from '../env.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -110,6 +110,54 @@ export async function mediaRoutes(app: FastifyInstance) {
       .returning();
     await db.update(siteVisit).set({ updatedAt: new Date() }).where(eq(siteVisit.id, visit.id));
     return reply.code(201).send({ media: created });
+  });
+
+  // ---------- Firm logo ----------
+  const logoTypes: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+  app.post('/api/workspace/logo', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const file = await request.file();
+    if (!file) throw badRequest('Choose an image.');
+    const ext = logoTypes[file.mimetype];
+    if (!ext) {
+      file.file.resume();
+      throw badRequest('Use a PNG, JPG or WebP image for the logo.');
+    }
+    const key = path.join(ctx.workspace.id, `logo-${randomUUID()}.${ext}`);
+    const target = filePath(key);
+    await mkdir(path.dirname(target), { recursive: true });
+    await pipeline(file.file, createWriteStream(target));
+    const { size } = await stat(target);
+    if (size > 2 * 1024 * 1024) {
+      await rm(target, { force: true });
+      throw new HttpError(413, 'too_large', 'The logo can be up to 2 MB.');
+    }
+    const old = ctx.workspace.logoKey;
+    await db.update(workspace).set({ logoKey: key }).where(eq(workspace.id, ctx.workspace.id));
+    if (old) await rm(filePath(old), { force: true });
+    return reply.code(201).send({ ok: true });
+  });
+
+  app.get('/api/workspace/logo', async (request, reply) => {
+    const ctx = await requireMember(request);
+    if (!ctx.workspace.logoKey) throw notFound('Logo');
+    const full = filePath(ctx.workspace.logoKey);
+    const ext = path.extname(full).slice(1);
+    reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    reply.header('Cache-Control', 'private, max-age=300');
+    return reply.send(createReadStream(full));
+  });
+
+  app.delete('/api/workspace/logo', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    if (ctx.workspace.logoKey) {
+      await db.update(workspace).set({ logoKey: null }).where(eq(workspace.id, ctx.workspace.id));
+      await rm(filePath(ctx.workspace.logoKey), { force: true });
+    }
+    return reply.code(204).send();
   });
 
   /** Streams the file. Supports Range so videos can seek on phones. */

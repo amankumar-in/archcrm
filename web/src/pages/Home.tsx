@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../components/common';
 import { api } from '../lib/api';
-import { formatDateTime, labelOf, leadNumber, priorityAppearance, useLeadOptions } from '../lib/leads';
+import { formatDateTime, isOverdue, labelOf, leadNumber, priorityAppearance, useLeadOptions } from '../lib/leads';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 
@@ -24,6 +24,8 @@ interface FollowUp {
 }
 
 interface Dashboard {
+  tasks: Array<{ id: string; title: string; dueAt: string | null; priority: string; leadId: string | null; leadName: string | null }> | null;
+  visits: Array<{ id: string; contactName: string; scheduledAt: string; address: string | null; status: string; assignedName: string | null }> | null;
   leads: {
     open: number;
     new: number;
@@ -63,6 +65,8 @@ export function Home() {
   const options = useLeadOptions().data;
   const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
   const d = dashboard.data?.leads;
+  const myTasks = dashboard.data?.tasks;
+  const visits = dashboard.data?.visits;
 
   const setup = [
     { to: '/app/settings/users', title: h.setupInvite, body: h.setupInviteBody, show: can('settings.users') },
@@ -89,17 +93,56 @@ export function Home() {
       />
       <ErrorNotice error={dashboard.error} />
       {dashboard.isPending && <Loading />}
-      {d && (
+      {dashboard.data && (
         <div className="stack">
-          <div className="stat-grid">
+          {d && <div className="stat-grid">
             {stats.map((s) => (
               <Link key={s.label} to={s.to} className={`stat ${s.tone}`}>
                 <span className="stat-value">{s.value}</span>
                 <span className="stat-label">{s.label}</span>
               </Link>
             ))}
-          </div>
+          </div>}
           <div className="dash-grid">
+            {myTasks && (
+              <Panel title={h.tasksTitle} actions={<Link to="/app/tasks">{h.allTasks}</Link>}>
+                {myTasks.length ? (
+                  <ul className="followups">
+                    {myTasks.map((x) => (
+                      <li key={x.id} className="followup">
+                        <Link to="/app/tasks" className="followup-main">
+                          <span className="followup-name">{x.title}</span>
+                          <span className={x.dueAt && isOverdue(x.dueAt) ? 'followup-when text-danger' : 'followup-when'}>
+                            {[x.dueAt ? formatDateTime(x.dueAt) : null, x.leadName].filter(Boolean).join(' · ')}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">{h.tasksEmpty}</p>
+                )}
+              </Panel>
+            )}
+            {visits && (
+              <Panel title={h.visitsTitle} actions={<Link to="/app/site-visits">{h.allVisits}</Link>}>
+                {visits.length ? (
+                  <ul className="followups">
+                    {visits.map((x) => (
+                      <li key={x.id} className="followup">
+                        <Link to={`/app/site-visits/${x.id}`} className="followup-main">
+                          <span className="followup-name">{x.contactName}</span>
+                          <span className="followup-when">{[formatDateTime(x.scheduledAt), x.address].filter(Boolean).join(' · ')}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">{h.visitsEmpty}</p>
+                )}
+              </Panel>
+            )}
+            {d && <>
             <Panel title={h.overdueTitle}>
               <FollowUpList items={d.overdueList} empty={h.overdueEmpty} overdue />
             </Panel>
@@ -121,6 +164,7 @@ export function Home() {
               </ul>
               <p className="muted">{h.last7Days(d.last7Days)}</p>
             </Panel>
+            </>}
           </div>
         </div>
       )}

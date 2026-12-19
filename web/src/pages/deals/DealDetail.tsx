@@ -185,8 +185,10 @@ export function DealDetail() {
   const stage = pipeline.stages.find((s) => s.id === deal.stageId);
   const lostStage = pipeline.stages.find((s) => s.kind === 'lost');
   const wonStage = pipeline.stages.find((s) => s.kind === 'won');
-  const startBooking = () =>
+  const startBooking = () => {
+    setError(null);
     setBooking({ value: deal.value ? String(deal.value) : '', advance: deal.advanceAmount ? String(deal.advanceAmount) : '', bookedOn: new Date().toISOString().slice(0, 10) });
+  };
   if (params.get('book') === '1' && !booking && wonStage && deal.stageId !== wonStage.id) {
     // Opened from the board by dropping the card on Booked.
     queueMicrotask(() => {
@@ -246,8 +248,8 @@ export function DealDetail() {
       <div className="detail-layout">
         <div className="stack">
           {canEdit && (
-            <Panel>
-              <div className="form-grid">
+            <Panel className="order-primary">
+              <div className="form-grid form-grid-pair">
                 <SelectField
                   id="deal-stage"
                   label={d.stage}
@@ -294,8 +296,12 @@ export function DealDetail() {
               <dl className="details">
                 <dt>{d.value}</dt>
                 <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
-                <dt>{d.expectedClose}</dt>
-                <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
+                {!deal.bookedOn && (
+                  <>
+                    <dt>{d.expectedClose}</dt>
+                    <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
+                  </>
+                )}
                 {!canEdit && (
                   <>
                     <dt>{d.owner}</dt>
@@ -356,11 +362,11 @@ export function DealDetail() {
         </div>
         <div className="stack">
         {can('tasks.view') && (
-          <Panel title={labels.tasks.title}>
+          <Panel title={labels.tasks.title} className="order-tasks">
             <RecordTasks dealId={deal.id} />
           </Panel>
         )}
-        <Panel title={d.activity}>
+        <Panel title={d.activity} className="order-activity">
           <div className="stack">
             <form
               className="form"
@@ -401,6 +407,7 @@ export function DealDetail() {
               <ModalTitle>{`${d.moveTo} ${lostStage.name}`}</ModalTitle>
             </ModalHeader>
             <ModalBody>
+              <ErrorNotice error={error} />
               <SelectField id="lost-reason" label={d.lostReason} required options={lostReasons} value={lostReason} onChange={setLostReason} inModal />
             </ModalBody>
             <ModalFooter>
@@ -425,6 +432,7 @@ export function DealDetail() {
             </ModalHeader>
             <ModalBody>
               <div className="form">
+                <ErrorNotice error={error} />
                 <TextField id="b-value" label={d.value} required inputMode="numeric" value={booking.value} onChange={(value) => setBooking({ ...booking, value })} />
                 <TextField id="b-advance" label={d.advance} required inputMode="numeric" value={booking.advance} onChange={(advance) => setBooking({ ...booking, advance })} />
                 <TextField id="b-date" label={d.bookedOn} type="date" value={booking.bookedOn} onChange={(bookedOn) => setBooking({ ...booking, bookedOn })} />

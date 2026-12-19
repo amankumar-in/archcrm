@@ -19,7 +19,7 @@ interface Media {
   createdAt: string;
 }
 
-const mediaUrl = (id: string) => `${API_URL}/api/media/${id}`;
+const mediaUrl = (id: string) => `${API_URL}/api/media/${id}?ws=${activeWorkspace.get() ?? ''}`;
 
 /** Upload one file with progress (fetch has no upload progress, so XHR). */
 function upload(visitId: string, file: File, onProgress: (pct: number) => void) {

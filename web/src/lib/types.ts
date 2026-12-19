@@ -25,6 +25,13 @@ export interface Workspace {
   phone: string | null;
   email: string | null;
   website: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankIfsc: string | null;
+  bankName: string | null;
+  bankBranch: string | null;
+  upiId: string | null;
+  logoKey: string | null;
 }
 
 export interface MyRole {
