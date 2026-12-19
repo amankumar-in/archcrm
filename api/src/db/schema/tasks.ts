@@ -1,6 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Tasks: to-dos for a person, optionally linked to a lead, deal or site visit.
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { project } from './projects.js';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { deal } from './deals.js';
@@ -14,10 +15,21 @@ export const task = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Short sequential number per firm, shown as T-123. */
+    number: integer('number'),
     title: text('title').notNull(),
+    /** Description. */
     notes: text('notes'),
+    /** Board column. Its category (todo, doing, done) keeps `status` (open/done) in step. */
+    statusId: uuid('status_id').references(() => taskStatus.id, { onDelete: 'set null' }),
+    /** Order inside a column (lower is higher). */
+    position: doublePrecision('position').notNull().default(0),
+    /** Label ids. */
+    labels: uuid('labels').array().notNull().default([]),
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    watchers: text('watchers').array().notNull().default([]),
     dueAt: timestamp('due_at', { withTimezone: true }),
-    priority: text('priority').$type<'high' | 'normal' | 'low'>().notNull().default('normal'),
+    priority: text('priority').$type<'urgent' | 'high' | 'normal' | 'low'>().notNull().default('normal'),
     status: text('status').$type<'open' | 'done'>().notNull().default('open'),
     assignedTo: text('assigned_to').references(() => user.id, { onDelete: 'set null' }),
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'cascade' }),
@@ -39,5 +51,101 @@ export const task = pgTable(
     index('task_workspace_assigned_idx').on(t.workspaceId, t.assignedTo, t.status),
     index('task_lead_idx').on(t.leadId),
     index('task_deal_idx').on(t.dealId),
+    index('task_board_idx').on(t.workspaceId, t.statusId, t.position),
+    index('task_project_idx').on(t.projectId),
   ],
+);
+
+/** Board columns. Every firm has its own; the category says what the column means. */
+export const taskStatus = pgTable(
+  'task_status',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    category: text('category').$type<'todo' | 'doing' | 'done'>().notNull(),
+    position: integer('position').notNull(),
+  },
+  (t) => [index('task_status_workspace_idx').on(t.workspaceId, t.position)],
+);
+
+/** Coloured labels for tasks: trade (Carpentry, Electrical…), room, or anything the firm wants. */
+export const taskLabel = pgTable(
+  'task_label',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** One of the ADS accent colour names: blue, green, orange, red, teal, lime, magenta, yellow, gray. */
+    color: text('color').notNull().default('blue'),
+  },
+  (t) => [index('task_label_workspace_idx').on(t.workspaceId)],
+);
+
+/** Checklist items (subtasks) on a task. */
+export const taskCheckItem = pgTable(
+  'task_check_item',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => task.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    done: boolean('done').notNull().default(false),
+    position: integer('position').notNull(),
+  },
+  (t) => [index('task_check_item_task_idx').on(t.taskId, t.position)],
+);
+
+/** Comments, with @mentions (user ids). */
+export const taskComment = pgTable(
+  'task_comment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => task.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    mentions: text('mentions').array().notNull().default([]),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+  },
+  (t) => [index('task_comment_task_idx').on(t.taskId, t.createdAt)],
+);
+
+export const taskAttachment = pgTable(
+  'task_attachment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => task.id, { onDelete: 'cascade' }),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    storageKey: text('storage_key').notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('task_attachment_task_idx').on(t.taskId)],
+);
+
+/** What happened to a task: created, moved, assigned, due date changed, completed… */
+export const taskActivity = pgTable(
+  'task_activity',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => task.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('task_activity_task_idx').on(t.taskId, t.createdAt)],
 );

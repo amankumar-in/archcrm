@@ -1,3 +1,4 @@
+import { taskLabel, taskStatus } from '../db/schema/index.js';
 import { defaultRoles, OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
 import { membership, role, workspace } from '../db/schema/index.js';
@@ -46,6 +47,26 @@ export async function createWorkspace(input: {
     if (!owner) throw new Error('Owner role missing from defaults');
 
     await tx.insert(membership).values({ workspaceId: created.id, userId: input.userId, roleId: owner.id });
+    // Task board columns and labels every firm starts with (editable in Settings).
+    await tx.insert(taskStatus).values(defaultTaskStatuses.map((st, position) => ({ ...st, position, workspaceId: created.id })));
+    await tx.insert(taskLabel).values(defaultTaskLabels.map((l) => ({ ...l, workspaceId: created.id })));
     return created;
   });
 }
+
+export const defaultTaskStatuses: Array<{ name: string; category: 'todo' | 'doing' | 'done' }> = [
+  { name: 'To do', category: 'todo' },
+  { name: 'In progress', category: 'doing' },
+  { name: 'Client review', category: 'doing' },
+  { name: 'Done', category: 'done' },
+];
+export const defaultTaskLabels = [
+  { name: 'Design', color: 'blue' },
+  { name: 'Civil', color: 'orange' },
+  { name: 'Electrical', color: 'yellow' },
+  { name: 'Plumbing', color: 'teal' },
+  { name: 'Carpentry', color: 'magenta' },
+  { name: 'Painting', color: 'lime' },
+  { name: 'Purchase', color: 'gray' },
+  { name: 'Client', color: 'green' },
+];

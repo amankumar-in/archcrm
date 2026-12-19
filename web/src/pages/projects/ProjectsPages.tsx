@@ -419,6 +419,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               })}
             </ol>
           </Panel>
+          {can('tasks.view') && (
+            <Panel title={labels.nav.tasks} actions={<LinkButton href={`/app/tasks?scope=project&project=${p.id}`}>{labels.tasks.board.openBoard}</LinkButton>}>
+              <p className="muted">{labels.tasks.board.projectBoard}</p>
+            </Panel>
+          )}
           {can('purchase.view') && (
             <Panel title={labels.purchase.title}>
               <ProjectPurchase projectId={p.id} />
