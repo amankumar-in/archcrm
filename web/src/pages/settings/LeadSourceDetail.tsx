@@ -539,7 +539,7 @@ export function LeadSourceDetailPage() {
         title={source.name}
         description={
           <span className="lead-head-meta">
-            <span>{kind.label}</span>
+            {source.name !== kind.label && <span>{kind.label}</span>}
             <Lozenge appearance={statusAppearance[source.status]}>{c.status[source.status]}</Lozenge>
             <span>{c.leadsReceived(source.leadCount)}</span>
           </span>
