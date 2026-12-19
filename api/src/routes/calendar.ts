@@ -260,6 +260,8 @@ async function calendarItems(
         and(
           eq(task.workspaceId, ctx.workspace.id),
           isNotNull(task.dueAt),
+          // Done tasks leave the calendar; it shows what is still to do.
+          eq(task.status, 'open'),
           gte(task.dueAt, from),
           lt(task.dueAt, to),
           seeAll ? undefined : or(eq(task.assignedTo, ctx.user.id), eq(task.createdBy, ctx.user.id)),

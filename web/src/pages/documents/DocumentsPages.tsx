@@ -2,7 +2,7 @@ import Button from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '@atlaskit/lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import SectionMessage from '@atlaskit/section-message';
+import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Select, { AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -268,7 +268,9 @@ function DocumentView({ data }: { data: Detail }) {
   const url = rev ? fileUrl(doc.id, rev.revision) : '';
   const current = revLabel(doc.currentRevision);
   const latest = data.responses[0];
-  const awaitingSend = doc.status === 'draft' || (doc.status !== 'for_approval' && doc.sharedRevision !== doc.currentRevision);
+  // A newer revision can be sent even while an older one is waiting for the client.
+  const awaitingSend = doc.sharedRevision === null || doc.sharedRevision !== doc.currentRevision;
+  const locked = doc.locked;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['documents'] });
   const shareLink = async () => {
@@ -363,6 +365,15 @@ function DocumentView({ data }: { data: Detail }) {
         {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
       </div>
       <ErrorNotice error={error} />
+      {locked && (
+        <SectionMessage
+          appearance="error"
+          title={t.lockedTitle}
+          actions={can('documents.edit') ? [<SectionMessageAction key="unlock" onClick={async () => { await api(`/api/documents/${doc.id}/unlock`, { method: 'POST' }); await refresh(); }}>{t.unlock}</SectionMessageAction>] : []}
+        >
+          <p>{t.lockedBody(formatDateTime(doc.lockedUntil as string))}</p>
+        </SectionMessage>
+      )}
       {shown !== doc.currentRevision && (
         <SectionMessage appearance="information">
           <p>{t.oldRevision(revLabel(shown), current)}</p>

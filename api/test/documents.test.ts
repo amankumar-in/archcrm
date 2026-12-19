@@ -88,7 +88,9 @@ describe('documents', () => {
     expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}` })).json().document).toMatchObject({ status: 'approved', revision: 2, clientResponseBy: 'Neha Joshi' });
     // The team hears about it: a task for the uploader and lead activity.
     const tasks = (await call(app, owner, 'GET', '/api/tasks?view=open')).json().tasks.map((x: { title: string }) => x.title);
-    expect(tasks).toContain('Client approved Kitchen layout R2');
+    // The approval task was created and closed when the uploader opened the document.
+    expect(tasks).not.toContain('Client approved Kitchen layout R2');
+    expect((await call(app, owner, 'GET', '/api/tasks?view=done')).json().tasks.map((x: { title: string }) => x.title)).toContain('Client approved Kitchen layout R2');
     // The change request was closed when R2 was sent.
     expect(tasks).not.toContain('Client asked for changes: Kitchen layout R1');
     const leadDetail = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json();
@@ -108,6 +110,9 @@ describe('documents', () => {
     expect((await respond('1122')).statusCode).toBe(429);
     const lead = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json();
     expect(JSON.stringify(lead.activities)).toContain('locked for 30 minutes');
+    expect((await call(app, owner, 'GET', `/api/documents/${id}`)).json().document.lockedUntil).not.toBeNull();
+    await call(app, owner, 'POST', `/api/documents/${id}/unlock`, {});
+    expect((await respond('1122')).statusCode).toBe(200);
   });
 
   it('refuses to share a document that has no client phone', async () => {

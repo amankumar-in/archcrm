@@ -159,14 +159,25 @@ export const GRID_ROWS = 72; // 6 am to midnight, 15 minutes each
  */
 export function layoutDay(items: CalendarItem[], day: Date) {
   const origin = new Date(day.getFullYear(), day.getMonth(), day.getDate(), GRID_START_HOUR).getTime();
-  const placed = items
-    .filter((i) => !i.allDay)
-    .map((item) => {
+  // Tasks and follow-ups due within the same half hour share one chip ("3 tasks"), instead of slivers.
+  const point = new Map<number, CalendarItem[]>();
+  const timed: Array<{ item: CalendarItem; group: CalendarItem[] }> = [];
+  for (const i of items.filter((x) => !x.allDay)) {
+    if (i.start !== i.end) {
+      timed.push({ item: i, group: [i] });
+      continue;
+    }
+    const slot = Math.floor(new Date(i.start).getTime() / 1_800_000);
+    point.set(slot, [...(point.get(slot) ?? []), i]);
+  }
+  for (const group of point.values()) timed.push({ item: group[0]!, group });
+  const placed = timed
+    .map(({ item, group }) => {
       const s = Math.max(0, Math.floor((new Date(item.start).getTime() - origin) / 900_000));
-      const rawEnd = item.start === item.end ? s + 1 : Math.ceil((new Date(item.end).getTime() - origin) / 900_000);
+      const rawEnd = item.start === item.end ? s + (group.length > 1 ? 2 : 1) : Math.ceil((new Date(item.end).getTime() - origin) / 900_000);
       const startRow = Math.min(s, GRID_ROWS - 1);
       const endRow = Math.max(startRow + 1, Math.min(rawEnd, GRID_ROWS));
-      return { item, startRow, endRow, lane: 0, lanes: 1 };
+      return { item, group, startRow, endRow, lane: 0, lanes: 1 };
     })
     .sort((a, b) => a.startRow - b.startRow || b.endRow - a.endRow);
   // Group overlapping items into clusters, then give each a lane.

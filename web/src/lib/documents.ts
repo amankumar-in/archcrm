@@ -38,6 +38,8 @@ export interface DocumentDetail {
     clientResponseRevision: number | null;
     sharedRevision: number | null;
     sentAt: string | null;
+    lockedUntil: string | null;
+    locked: boolean;
     createdAt: string;
   };
   revisions: Array<{ id: string; revision: number; fileName: string; mimeType: string; sizeBytes: number; note: string | null; createdAt: string; uploadedByName: string | null }>;

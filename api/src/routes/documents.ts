@@ -219,6 +219,11 @@ export async function documentRoutes(app: FastifyInstance) {
         .leftJoin(deal, eq(deal.id, document.dealId))
         .where(eq(document.id, doc.id)),
     ]);
+    // Opening the document means the approval has been seen: close the "Client approved" task.
+    await db
+      .update(task)
+      .set({ status: 'done', completedAt: now() })
+      .where(and(eq(task.documentId, doc.id), eq(task.assignedTo, ctx.user.id), eq(task.status, 'open'), sql`${task.title} like 'Client approved %'`));
     const responses = await db
       .select({ id: documentResponse.id, revision: documentResponse.revision, decision: documentResponse.decision, name: documentResponse.name, note: documentResponse.note, verifiedBy: documentResponse.verifiedBy, createdAt: documentResponse.createdAt })
       .from(documentResponse)
@@ -226,7 +231,7 @@ export async function documentRoutes(app: FastifyInstance) {
       .orderBy(desc(documentResponse.createdAt));
     const { shareToken, ...rest } = doc;
     return {
-      document: { ...rest, shared: Boolean(shareToken) },
+      document: { ...rest, shared: Boolean(shareToken), locked: Boolean(doc.lockedUntil && doc.lockedUntil > now()) },
       revisions,
       responses,
       leadName: links?.leadName ?? null,
@@ -309,7 +314,18 @@ export async function documentRoutes(app: FastifyInstance) {
     await logActivity(ctx.workspace.id, doc, `Document "${doc.title}" R${doc.currentRevision} sent to the client for approval`, ctx.user.id);
     // The designer has acted on the client's change request.
     await closeDocTasks(doc.id, 'changes');
+    await closeDocTasks(doc.id, 'approved');
     return { document: row };
+  });
+
+  /** Unlock the client link after too many wrong tries (the designer has checked with the client). */
+  app.post<{ Params: { id: string } }>('/api/documents/:id/unlock', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const doc = await loadDoc(ctx, request.params.id);
+    await db.update(document).set({ lockedUntil: null, failedChecks: 0 }).where(eq(document.id, doc.id));
+    await logActivity(ctx.workspace.id, doc, `Client link for "${doc.title}" unlocked`, ctx.user.id);
+    return { ok: true };
   });
 
   app.delete<{ Params: { id: string } }>('/api/documents/:id', async (request, reply) => {
@@ -489,10 +505,10 @@ async function logActivity(workspaceId: string, doc: Doc, body: string, userId: 
 }
 
 /** Close the open "client asked for changes" tasks of a document once the designer or client has moved on. */
-async function closeDocTasks(documentId: string, kind: 'changes') {
-  if (kind !== 'changes') return;
+async function closeDocTasks(documentId: string, kind: 'changes' | 'approved') {
+  const prefix = kind === 'changes' ? 'Client asked for changes:%' : 'Client approved %';
   await db
     .update(task)
     .set({ status: 'done', completedAt: now() })
-    .where(and(eq(task.documentId, documentId), eq(task.status, 'open'), sql`${task.title} like 'Client asked for changes:%'`));
+    .where(and(eq(task.documentId, documentId), eq(task.status, 'open'), sql`${task.title} like ${prefix}`));
 }

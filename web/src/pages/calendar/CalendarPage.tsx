@@ -283,7 +283,19 @@ export function CalendarPage() {
               }}
             >
               {sameDay(d, today) && nowRow(today) && <div className={`cal-now cal-at-${nowRow(today)}`} aria-hidden="true" />}
-              {layoutDay(itemsOn(d), d).map(({ item, className }) => (
+              {layoutDay(itemsOn(d), d).map(({ item, group, className }) =>
+                group.length > 1 ? (
+                  <button
+                    key={`g-${item.id}-${item.start}`}
+                    type="button"
+                    className={`cal-tg-item ${className} cal-kind-${item.kind}`}
+                    title={group.map((g) => itemLabel(g)).join(', ')}
+                    onClick={() => update({ view: 'agenda', day: dayKey(d), date: dayKey(d) })}
+                  >
+                    <span className="cal-tg-item-title">{t.groupCount(group.length)}</span>
+                    <span className="cal-item-time">{formatTime(item.start)}</span>
+                  </button>
+                ) : (
                 <button
                   key={`${item.kind}-${item.id}-${item.start}`}
                   type="button"
@@ -294,7 +306,8 @@ export function CalendarPage() {
                   <span className="cal-tg-item-title">{itemLabel(item)}</span>
                   <span className="cal-item-time">{itemTime(item)}</span>
                 </button>
-              ))}
+                ),
+              )}
             </div>
           ))}
         </div>
