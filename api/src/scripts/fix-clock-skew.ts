@@ -1,21 +1,25 @@
 /**
  * One-time data fix: rows written while the server clock ran fast have server-made timestamps
- * that are too late. This moves those timestamps back by the given minutes, for rows created
- * before --before (the time the clock correction went live). Times people typed in (follow-ups,
+ * that are too late. Such rows have a created_at in the future (by real time), which is how they
+ * are found: rows with created_at after --skewed-after (default: the real time now). This moves
+ * their server-written timestamps back by the given minutes. Times people typed in (follow-ups,
  * due dates, visit times) are correct and are not touched.
  *
- *   node dist/scripts/fix-clock-skew.js --minutes 330 --before 2026-12-19T16:20:00Z [--apply]
+ *   node dist/scripts/fix-clock-skew.js --minutes 330 [--skewed-after 2026-12-19T16:05:00Z] [--apply]
  *
  * Without --apply it only reports what it would change. Reversible by running with a negative --minutes.
  */
 import { parseArgs } from 'node:util';
 import { sql } from 'drizzle-orm';
 import { db, pool } from '../db/client.js';
+import { now, syncClock } from '../lib/clock.js';
 
-const { values } = parseArgs({ options: { minutes: { type: 'string' }, before: { type: 'string' }, apply: { type: 'boolean', default: false } } });
+const { values } = parseArgs({ options: { minutes: { type: 'string' }, 'skewed-after': { type: 'string' }, apply: { type: 'boolean', default: false } } });
 const minutes = Number(values.minutes);
-const before = values.before ? new Date(values.before) : null;
-if (!Number.isFinite(minutes) || !minutes || !before || Number.isNaN(before.getTime())) throw new Error('--minutes and --before are required');
+await syncClock();
+const after = values['skewed-after'] ? new Date(values['skewed-after']) : now();
+if (!Number.isFinite(minutes) || !minutes || Number.isNaN(after.getTime())) throw new Error('--minutes is required');
+console.log(`Real time now ${now().toISOString()}; fixing rows created after ${after.toISOString()}`);
 
 // table -> server-written timestamp columns. created_at decides which rows are affected.
 const targets: Record<string, string[]> = {
@@ -44,7 +48,7 @@ const targets: Record<string, string[]> = {
 const interval = `${minutes} minutes`;
 await db.transaction(async (tx) => {
   for (const [table, columns] of Object.entries(targets)) {
-    const where = sql`created_at < ${before.toISOString()}::timestamptz`;
+    const where = sql`created_at > ${after.toISOString()}::timestamptz`;
     const rows = (await tx.execute(sql`select count(*)::int as count from ${sql.identifier(table)} where ${where}`)).rows as Array<{ count: number }>;
     const count = rows[0]?.count ?? 0;
     if (!count) continue;
