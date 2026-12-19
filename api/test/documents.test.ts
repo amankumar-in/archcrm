@@ -56,19 +56,42 @@ describe('documents', () => {
     expect(detail.revisions[0].note).toBe('Moved the sink to the window');
   });
 
-  it('lets the client approve or ask for changes through the link, and a new revision needs approval again', async () => {
+  it('shows the client only a sent revision, checks their phone digits, keeps every answer and tells the team', async () => {
     const { token } = (await call(app, owner, 'POST', `/api/documents/${docId}/request-approval`, {})).json();
+    // Nothing is visible until it is marked as sent.
+    expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}` })).statusCode).toBe(404);
+    await call(app, owner, 'POST', `/api/documents/${docId}/mark-sent`, {});
     const pub = await app.inject({ method: 'GET', url: `/api/public/documents/${token}` });
-    expect(pub.json()).toMatchObject({ document: { title: 'Kitchen layout', status: 'for_approval', revision: 1 }, file: { fileName: 'kitchen-r1.pdf' } });
-    const noNote = await app.inject({ method: 'POST', url: `/api/public/documents/${token}/respond`, payload: { decision: 'changes_requested', name: 'Neha Joshi' } });
-    expect(noNote.statusCode).toBe(400);
-    await app.inject({ method: 'POST', url: `/api/public/documents/${token}/respond`, payload: { decision: 'changes_requested', name: 'Neha Joshi', note: 'Need a tall unit for the fridge' } });
-    expect((await call(app, owner, 'GET', `/api/documents/${docId}`)).json().document).toMatchObject({ status: 'changes_requested', clientResponseNote: 'Need a tall unit for the fridge' });
-    await upload(owner, `/api/documents/${docId}/revisions`, form({}, { name: 'kitchen-r2.pdf', type: 'application/pdf', body: Buffer.from('%PDF r2') }));
-    await call(app, owner, 'POST', `/api/documents/${docId}/request-approval`, {});
-    await app.inject({ method: 'POST', url: `/api/public/documents/${token}/respond`, payload: { decision: 'approved', name: 'Neha Joshi' } });
-    expect((await call(app, owner, 'GET', `/api/documents/${docId}`)).json().document).toMatchObject({ status: 'approved', currentRevision: 2, clientResponseBy: 'Neha Joshi' });
+    expect(pub.json()).toMatchObject({ document: { title: 'Kitchen layout', status: 'for_approval', revision: 1, note: 'Moved the sink to the window' }, file: { fileName: 'kitchen-r1.pdf' } });
+    const respond = (payload: object) => app.inject({ method: 'POST', url: `/api/public/documents/${token}/respond`, payload });
+    expect((await respond({ decision: 'approved', name: 'Someone', phoneLast4: '0000' })).statusCode).toBe(400);
+    expect((await respond({ decision: 'changes_requested', name: 'Neha Joshi', phoneLast4: '1122' })).statusCode).toBe(400);
+    expect((await respond({ decision: 'changes_requested', name: 'Neha Joshi', phoneLast4: '1122', note: 'Need a tall unit for the fridge' })).statusCode).toBe(200);
+    // After asking for changes, the same revision cannot be approved.
+    expect((await respond({ decision: 'approved', name: 'Neha Joshi', phoneLast4: '1122' })).statusCode).toBe(400);
+    expect((await call(app, owner, 'GET', `/api/documents/${docId}`)).json().document).toMatchObject({ status: 'changes_requested', clientResponseRevision: 1 });
+
+    // A new draft revision is not shown to the client until it is sent.
+    await upload(owner, `/api/documents/${docId}/revisions`, form({ note: 'Added tall unit' }, { name: 'kitchen-r2.pdf', type: 'application/pdf', body: Buffer.from('%PDF r2') }));
+    expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}` })).json().document.revision).toBe(1);
+    expect((await respond({ decision: 'approved', name: 'Neha Joshi', phoneLast4: '1122' })).statusCode).toBe(400);
+    await call(app, owner, 'POST', `/api/documents/${docId}/mark-sent`, {});
+    expect((await respond({ decision: 'approved', name: 'Neha Joshi', phoneLast4: '1122' })).statusCode).toBe(200);
+    const detail = (await call(app, owner, 'GET', `/api/documents/${docId}`)).json();
+    expect(detail.document).toMatchObject({ status: 'approved', currentRevision: 2, clientResponseRevision: 2, clientResponseBy: 'Neha Joshi' });
+    expect(detail.responses.map((r: { revision: number; decision: string; verifiedBy: string }) => `${r.revision}:${r.decision}:${r.verifiedBy}`)).toEqual(['2:approved:phone_digits', '1:changes_requested:phone_digits']);
     expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}/file` })).body).toContain('r2');
+    // The team hears about it: a task for the uploader and lead activity.
+    const tasks = (await call(app, owner, 'GET', '/api/tasks?view=open')).json().tasks.map((x: { title: string }) => x.title);
+    expect(tasks).toContain('Client approved Kitchen layout R2');
+    expect(tasks).toContain('Client asked for changes: Kitchen layout R1');
+    const leadDetail = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json();
+    expect(JSON.stringify(leadDetail.activities)).toMatch(/approved \\"Kitchen layout\\" R2|approved \"Kitchen layout\" R2/);
+  });
+
+  it('refuses to share a document that has no client phone', async () => {
+    const res = await upload(owner, '/api/documents', form({ title: 'Mood board', category: '3d_view' }, { name: 'mood.png', type: 'image/png', body: Buffer.from('png') }));
+    expect((await call(app, owner, 'POST', `/api/documents/${res.json().document.id}/request-approval`, {})).statusCode).toBe(400);
   });
 
   it('deletes a document with its files', async () => {

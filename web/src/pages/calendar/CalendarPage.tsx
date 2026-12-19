@@ -26,6 +26,7 @@ import {
   addDays,
   GRID_START_HOUR,
   layoutDay,
+  nowRow,
   type CalendarItem,
 } from '../../lib/calendar';
 import { useMembers } from '../../lib/leads';
@@ -281,6 +282,7 @@ export function CalendarPage() {
                 if (e.target === e.currentTarget && can('calendar.create')) newOn(d);
               }}
             >
+              {sameDay(d, today) && nowRow(today) && <div className={`cal-now cal-at-${nowRow(today)}`} aria-hidden="true" />}
               {layoutDay(itemsOn(d), d).map(({ item, className }) => (
                 <button
                   key={`${item.kind}-${item.id}-${item.start}`}
