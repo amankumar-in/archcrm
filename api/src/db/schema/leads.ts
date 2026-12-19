@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Leads: enquiries before they become deals. Picklist values are keys from modules/lead-options.ts.
-import { date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -39,6 +39,25 @@ export const lead = pgTable(
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     /** Who referred this lead: an existing client, partner or referrer. */
     referredById: uuid('referred_by_id').references(() => contact.id, { onDelete: 'set null' }),
+    /** Captured leads: which connected lead source sent it (Settings > Lead sources). */
+    leadSourceId: uuid('lead_source_id'),
+    /** The id the ad platform or portal gave this enquiry (Meta leadgen id, Google lead id, IndiaMART query id). */
+    externalId: text('external_id'),
+    /** Sent with "Send test lead" or marked as a test by Google or Meta. */
+    isTest: boolean('is_test').notNull().default(false),
+    campaign: text('campaign'),
+    adSet: text('ad_set'),
+    adName: text('ad_name'),
+    formName: text('form_name'),
+    utmSource: text('utm_source'),
+    utmMedium: text('utm_medium'),
+    utmCampaign: text('utm_campaign'),
+    utmTerm: text('utm_term'),
+    utmContent: text('utm_content'),
+    landingPage: text('landing_page'),
+    referrer: text('referrer'),
+    /** Google click id (gclid) or Meta click id (fbclid). */
+    clickId: text('click_id'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),
@@ -53,6 +72,8 @@ export const lead = pgTable(
     index('lead_workspace_phone_idx').on(t.workspaceId, t.phone),
     index('lead_workspace_owner_idx').on(t.workspaceId, t.ownerId),
     index('lead_workspace_number_idx').on(t.workspaceId, t.number),
+    index('lead_workspace_email_idx').on(t.workspaceId, t.email),
+    index('lead_source_idx').on(t.leadSourceId),
   ],
 );
 
@@ -67,7 +88,7 @@ export const leadActivity = pgTable(
     leadId: uuid('lead_id')
       .notNull()
       .references(() => lead.id, { onDelete: 'cascade' }),
-    type: text('type').$type<'note' | 'call' | 'created' | 'status' | 'owner'>().notNull(),
+    type: text('type').$type<'note' | 'call' | 'created' | 'status' | 'owner' | 'enquiry'>().notNull(),
     body: text('body').notNull().default(''),
     /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back. */
     outcome: text('outcome'),

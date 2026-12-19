@@ -101,7 +101,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(quotation.createdBy, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
     if (q.status) filters.push(eq(quotation.status, q.status));
     if (q.dealId) filters.push(eq(quotation.dealId, q.dealId));
-    if (q.q) filters.push(or(ilike(quotation.title, `%${q.q}%`), ilike(quotation.clientName, `%${q.q}%`), /^\d+$/.test(q.q.replace(/^Q-?/i, '')) ? eq(quotation.number, Number(q.q.replace(/^Q-?/i, ''))) : undefined));
+    if (q.q) filters.push(or(ilike(quotation.title, `%${q.q}%`), ilike(quotation.clientName, `%${q.q}%`), /^\d{1,7}$/.test(q.q.replace(/^Q-?/i, '')) ? eq(quotation.number, Number(q.q.replace(/^Q-?/i, ''))) : undefined));
     const quotations = await db
       .select({
         id: quotation.id,

@@ -162,7 +162,7 @@ export async function leadRoutes(app: FastifyInstance) {
           ilike(lead.city, term),
           digits.length >= 3 ? ilike(lead.phone, `%${digits}%`) : undefined,
           digits.length >= 3 ? ilike(lead.altPhone, `%${digits}%`) : undefined,
-          /^\d+$/.test(q.q.replace(/^L-?/i, '')) ? eq(lead.number, Number(q.q.replace(/^L-?/i, ''))) : undefined,
+          /^\d{1,7}$/.test(q.q.replace(/^L-?/i, '')) ? eq(lead.number, Number(q.q.replace(/^L-?/i, ''))) : undefined,
         ),
       );
     }
