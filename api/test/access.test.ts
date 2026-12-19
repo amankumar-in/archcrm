@@ -156,3 +156,18 @@ describe('workspaces, roles and invitations', () => {
     expect((await call(outsider, 'GET', '/api/workspace')).statusCode).toBe(403);
   });
 });
+
+describe('firm details', () => {
+  it('validates GSTIN, PAN, state and PIN code', async () => {
+    const owner = await (await import('./helpers.js')).signUp(app, 'Firm Owner', 'firm-owner@example.com');
+    const created = await call(owner, 'POST', '/api/workspaces', { name: 'GST Studio', firmType: 'architecture' });
+    owner.workspaceId = created.json().workspace.id;
+    const bad = await call(owner, 'PATCH', '/api/workspace', { gstin: '27ABCDE1234F1Z5', state: 'KA', pan: 'ZZZZZ9999Z', pincode: '12345' });
+    expect(bad.statusCode).toBe(400);
+    const paths = bad.json().fields.map((f: { path: string }) => f.path).sort();
+    expect(paths).toEqual(['gstin', 'pan', 'pincode']);
+    const ok = await call(owner, 'PATCH', '/api/workspace', { gstin: '27abcde1234f1z5', state: 'MH', pan: 'ABCDE1234F', pincode: '411045', phone: '020 2567 1234' });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().workspace).toMatchObject({ gstin: '27ABCDE1234F1Z5', phone: '+912025671234' });
+  });
+});

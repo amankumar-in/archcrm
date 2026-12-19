@@ -289,3 +289,10 @@
   display: flex;
   gap: var(--ds-space-050);
 }
+
+.fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

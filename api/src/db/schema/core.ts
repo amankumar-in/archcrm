@@ -8,6 +8,16 @@ export const workspace = pgTable('workspace', {
   name: text('name').notNull(),
   firmType: text('firm_type').notNull(),
   city: text('city'),
+  // Details printed on quotations and invoices.
+  legalName: text('legal_name'),
+  gstin: text('gstin'),
+  pan: text('pan'),
+  addressLine: text('address_line'),
+  state: text('state'),
+  pincode: text('pincode'),
+  phone: text('phone'),
+  email: text('email'),
+  website: text('website'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

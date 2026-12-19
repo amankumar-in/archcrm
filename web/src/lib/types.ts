@@ -16,6 +16,15 @@ export interface Workspace {
   name: string;
   firmType: string;
   city: string | null;
+  legalName: string | null;
+  gstin: string | null;
+  pan: string | null;
+  addressLine: string | null;
+  state: string | null;
+  pincode: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
 }
 
 export interface MyRole {

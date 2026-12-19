@@ -9,6 +9,8 @@ import { invitation, membership, role, user, workspace } from '../db/schema/inde
 import { assertCan, requireMember, requireUser } from '../lib/context.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { firmTypeKeys } from '../lib/workspaces.js';
+import { normalizePhone } from '../lib/phone.js';
+import { GSTIN_PATTERN, indianStates, PAN_PATTERN, PINCODE_PATTERN, stateKeys } from '../modules/india.js';
 
 const INVITE_DAYS = 7;
 const recordAccessKeys = recordAccessLevels.map((r) => r.key) as ['own', 'team', 'all'];
@@ -26,11 +28,62 @@ async function activeOwnerCount(workspaceId: string) {
 
 export async function settingsRoutes(app: FastifyInstance) {
   // ---------- Firm settings ----------
-  const workspaceBody = z.object({
-    name: z.string().trim().min(2).max(120).optional(),
-    firmType: z.enum(firmTypeKeys).optional(),
-    city: z.string().trim().max(80).nullable().optional(),
-  });
+  const optional = (max: number, label: string) =>
+    z
+      .string()
+      .trim()
+      .max(max, `${label} can be at most ${max} characters.`)
+      .nullish()
+      .transform((v) => (v ? v : null));
+  const workspaceBody = z
+    .object({
+      name: z.string().trim().min(2, 'Enter the firm name.').max(120, 'Firm name can be at most 120 characters.').optional(),
+      firmType: z.enum(firmTypeKeys).optional(),
+      city: optional(80, 'City'),
+      legalName: optional(160, 'Legal name'),
+      gstin: optional(15, 'GSTIN')
+        .transform((v) => (v ? v.toUpperCase() : null))
+        .refine((v) => !v || GSTIN_PATTERN.test(v), 'Enter a valid 15-character GSTIN, for example 27ABCDE1234F1Z5.'),
+      pan: optional(10, 'PAN')
+        .transform((v) => (v ? v.toUpperCase() : null))
+        .refine((v) => !v || PAN_PATTERN.test(v), 'Enter a valid PAN, for example ABCDE1234F.'),
+      addressLine: optional(300, 'Address'),
+      state: z.enum(stateKeys).nullish(),
+      pincode: optional(6, 'PIN code').refine((v) => !v || PINCODE_PATTERN.test(v), 'Enter a 6-digit PIN code.'),
+      phone: z
+        .string()
+        .trim()
+        .nullish()
+        .transform((v, ctx) => {
+          if (!v) return null;
+          const n = normalizePhone(v);
+          if (!n) {
+            ctx.addIssue({ code: 'custom', message: 'Enter a valid phone number.' });
+            return z.NEVER;
+          }
+          return n;
+        }),
+      email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .nullish()
+        .transform((v) => (v ? v : null))
+        .pipe(z.email('Enter a valid email address.').nullable()),
+      website: optional(200, 'Website'),
+    })
+    .superRefine((v, ctx) => {
+      // The GSTIN starts with the state's GST code.
+      if (v.gstin && v.state) {
+        const code = indianStates.find((s) => s.key === v.state)?.code;
+        if (code && !v.gstin.startsWith(code)) {
+          ctx.addIssue({ code: 'custom', path: ['gstin'], message: 'This GSTIN does not match the selected state.' });
+        }
+      }
+      if (v.gstin && v.pan && v.gstin.slice(2, 12) !== v.pan) {
+        ctx.addIssue({ code: 'custom', path: ['pan'], message: 'PAN does not match the PAN inside the GSTIN.' });
+      }
+    });
 
   app.patch('/api/workspace', async (request) => {
     const ctx = await requireMember(request);

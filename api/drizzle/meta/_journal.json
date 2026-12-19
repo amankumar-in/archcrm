@@ -36,6 +36,13 @@
       "when": 1797692220057,
       "tag": "0004_call_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797692475247,
+      "tag": "0005_firm_details",
+      "breakpoints": true
     }
   ]
 }
