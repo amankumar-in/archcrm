@@ -1,0 +1,61 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from './api';
+
+export interface Stage {
+  id: string;
+  name: string;
+  position: number;
+  probability: number;
+  kind: 'open' | 'won' | 'lost';
+}
+
+export interface Pipeline {
+  id: string;
+  name: string;
+  stages: Stage[];
+}
+
+export interface DealCard {
+  id: string;
+  number: number;
+  name: string;
+  stageId: string;
+  value: number | null;
+  expectedCloseDate: string | null;
+  stageChangedAt: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  phone: string | null;
+  leadId: string | null;
+}
+
+export interface Deal extends DealCard {
+  pipelineId: string;
+  lostReason: string | null;
+  closedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export const dealNumber = (n: number) => `D-${String(n).padStart(4, '0')}`;
+
+/** Indian short money format: ₹85,000, ₹12.5 L, ₹1.2 Cr. */
+export function inrShort(n: number | null | undefined) {
+  if (n == null) return '—';
+  if (n >= 1_00_00_000) return `₹${(n / 1_00_00_000).toFixed(n % 1_00_00_000 === 0 ? 0 : 1)} Cr`;
+  if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(n % 1_00_000 === 0 ? 0 : 1)} L`;
+  return `₹${n.toLocaleString('en-IN')}`;
+}
+
+export function usePipelines() {
+  return useQuery({
+    queryKey: ['pipelines'],
+    queryFn: () => api<{ pipelines: Pipeline[]; lostReasons: Array<{ key: string; label: string }> }>('/api/pipelines'),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Days since the deal entered its current stage. */
+export function daysInStage(since: string) {
+  return Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000));
+}

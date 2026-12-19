@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { lead, leadActivity, membership, user } from '../db/schema/index.js';
+import { deal, lead, leadActivity, membership, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -276,7 +276,7 @@ export async function leadRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'leads.view');
     const row = await loadLead(ctx, request.params.id);
-    const [owner, activities, duplicates] = await Promise.all([
+    const [owner, activities, duplicates, linkedDeal] = await Promise.all([
       row.ownerId ? db.select({ id: user.id, name: user.name }).from(user).where(eq(user.id, row.ownerId)) : Promise.resolve([]),
       db
         .select({
@@ -292,8 +292,9 @@ export async function leadRoutes(app: FastifyInstance) {
         .orderBy(desc(leadActivity.createdAt))
         .limit(200),
       findDuplicates(ctx, [row.phone, row.altPhone].filter((p): p is string => Boolean(p)), row.id),
+      db.select({ id: deal.id, number: deal.number }).from(deal).where(eq(deal.leadId, row.id)),
     ]);
-    return { lead: { ...row, ownerName: owner[0]?.name ?? null }, activities, duplicates };
+    return { lead: { ...row, ownerName: owner[0]?.name ?? null }, activities, duplicates, deal: linkedDeal[0] ?? null };
   });
 
   app.patch<{ Params: { id: string } }>('/api/leads/:id', async (request) => {

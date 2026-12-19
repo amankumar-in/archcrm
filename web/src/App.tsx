@@ -4,6 +4,8 @@ import { AcceptInvite } from './pages/auth/AcceptInvite';
 import { CreateWorkspace } from './pages/auth/CreateWorkspace';
 import { SignIn } from './pages/auth/SignIn';
 import { SignUp } from './pages/auth/SignUp';
+import { DealDetail, DealForm } from './pages/deals/DealDetail';
+import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
 import { LeadDetail } from './pages/leads/LeadDetail';
 import { LeadFormPage } from './pages/leads/LeadForm';
@@ -27,7 +29,7 @@ import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
 /** Only for signed-in members of a firm. */
-const builtModules = new Set(['leads']);
+const builtModules = new Set(['leads', 'pipeline']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
 function LegacyRedirect() {
@@ -107,6 +109,9 @@ const router = createBrowserRouter([
           { path: '/app/leads', element: <RequirePermission permission="leads.view"><LeadsList /></RequirePermission> },
           { path: '/app/leads/new', element: <RequirePermission permission="leads.create"><LeadFormPage /></RequirePermission> },
           { path: '/app/leads/:id', element: <RequirePermission permission="leads.view"><LeadDetail /></RequirePermission> },
+          { path: '/app/pipeline', element: <RequirePermission permission="deals.view"><PipelineBoard /></RequirePermission> },
+          { path: '/app/pipeline/new', element: <RequirePermission permission="deals.create"><DealForm /></RequirePermission> },
+          { path: '/app/pipeline/:id', element: <RequirePermission permission="deals.view"><DealDetail /></RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems
             .filter((item) => item.path !== '/app' && !builtModules.has(item.key))

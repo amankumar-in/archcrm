@@ -11,6 +11,7 @@ import { HttpError } from './lib/errors.js';
 import { WORKSPACE_HEADER } from './lib/context.js';
 import { accountRoutes } from './routes/account.js';
 import { dashboardRoutes } from './routes/dashboard.js';
+import { dealRoutes } from './routes/deals.js';
 import { leadRoutes } from './routes/leads.js';
 import { platformRoutes } from './routes/platform.js';
 import { publicRoutes } from './routes/public.js';
@@ -90,6 +91,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(settingsRoutes);
   await app.register(leadRoutes);
   await app.register(dashboardRoutes);
+  await app.register(dealRoutes);
   await app.register(publicRoutes);
   await app.register(platformRoutes);
 

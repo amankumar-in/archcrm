@@ -1,0 +1,63 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../src/db/client.js';
+import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await freshApp();
+});
+afterAll(async () => {
+  await app?.close();
+  await pool.end();
+});
+
+describe('pipeline and deals', () => {
+  let owner: Client;
+  let designer: Client;
+  let stages: Array<{ id: string; name: string; kind: string }>;
+  let dealId: string;
+
+  it('creates default pipelines on first use', async () => {
+    ({ owner, member: designer } = await firmWithMember(app, 'designer'));
+    const res = (await call(app, owner, 'GET', '/api/pipelines')).json();
+    expect(res.pipelines.map((p: { name: string }) => p.name)).toEqual(['Residential', 'Commercial']);
+    stages = res.pipelines[0].stages;
+    expect(stages.map((s) => s.name)).toEqual(['Site visit', 'Design brief', 'Concept and 3D', 'Quotation sent', 'Negotiation', 'Booked', 'Lost']);
+  });
+
+  it('converts a lead once, marks it qualified and links both ways', async () => {
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Kavya Iyer', phone: '9812345678', source: 'google_ads' })).json().lead;
+    const first = await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { value: 1200000 });
+    expect(first.statusCode).toBe(201);
+    dealId = first.json().deal.id;
+    expect(first.json().deal).toMatchObject({ number: 1, name: 'Kavya Iyer', value: 1200000, stageId: stages[0]!.id });
+    const again = await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {});
+    expect(again.json()).toMatchObject({ existing: true, deal: { id: dealId } });
+    const leadDetail = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json();
+    expect(leadDetail.lead.status).toBe('qualified');
+    expect(leadDetail.deal.number).toBe(1);
+  });
+
+  it('moves deals between stages and needs a reason to mark lost', async () => {
+    const lost = stages.find((s) => s.kind === 'lost')!;
+    expect((await call(app, owner, 'PATCH', `/api/deals/${dealId}`, { stageId: lost.id })).statusCode).toBe(400);
+    const moved = await call(app, owner, 'PATCH', `/api/deals/${dealId}`, { stageId: stages[3]!.id });
+    expect(moved.statusCode).toBe(200);
+    const lostOk = await call(app, owner, 'PATCH', `/api/deals/${dealId}`, { stageId: lost.id, lostReason: 'price' });
+    expect(lostOk.json().deal.closedAt).not.toBeNull();
+    const detail = (await call(app, owner, 'GET', `/api/deals/${dealId}`)).json();
+    expect(detail.activities[0].body).toBe('Moved from Quotation sent to Lost (Price too high)');
+  });
+
+  it('keeps designers to view only and own records', async () => {
+    expect((await call(app, designer, 'GET', '/api/deals')).json().deals).toHaveLength(0);
+    expect((await call(app, designer, 'GET', `/api/deals/${dealId}`)).statusCode).toBe(404);
+    expect((await call(app, designer, 'POST', '/api/deals', { name: 'X', stageId: stages[0]!.id })).statusCode).toBe(403);
+  });
+
+  it('refuses stages from another firm', async () => {
+    const other = await firmWithMember(app, 'sales');
+    expect((await call(app, other.owner, 'POST', '/api/deals', { name: 'X', stageId: stages[0]!.id })).statusCode).toBe(400);
+  });
+});

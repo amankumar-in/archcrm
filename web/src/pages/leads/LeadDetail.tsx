@@ -27,6 +27,7 @@ import {
   type Lead,
   type LeadActivity,
 } from '../../lib/leads';
+import { dealNumber } from '../../lib/deals';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -132,12 +133,15 @@ export function LeadDetail() {
 
   const query = useQuery({
     queryKey: ['lead', id],
-    queryFn: () => api<{ lead: Lead & { ownerName: string | null }; activities: LeadActivity[]; duplicates: Duplicate[] }>(`/api/leads/${id}`),
+    queryFn: () =>
+      api<{ lead: Lead & { ownerName: string | null }; activities: LeadActivity[]; duplicates: Duplicate[]; deal: { id: string; number: number } | null }>(
+        `/api/leads/${id}`,
+      ),
   });
 
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { lead, activities, duplicates } = query.data;
+  const { lead, activities, duplicates, deal } = query.data;
   const canEdit = can('leads.edit');
 
   const update = async (body: Record<string, unknown>) => {
@@ -182,6 +186,29 @@ export function LeadDetail() {
       <div className="quick-actions">
         <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${l.call} ${formatPhone(lead.phone)}`}</LinkButton>
         <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{l.whatsapp}</LinkButton>
+        {deal ? (
+          <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>
+        ) : (
+          can('deals.create') &&
+          canEdit &&
+          lead.status !== 'unqualified' && (
+            <Button
+              onClick={async () => {
+                setStatusError(null);
+                try {
+                  const res = await api<{ deal: { id: string } }>(`/api/leads/${lead.id}/convert`, { method: 'POST', json: {} });
+                  await queryClient.invalidateQueries({ queryKey: ['leads'] });
+                  await queryClient.invalidateQueries({ queryKey: ['deals'] });
+                  navigate(`/app/pipeline/${res.deal.id}`);
+                } catch (e) {
+                  setStatusError(e as Error);
+                }
+              }}
+            >
+              {labels.deals.convert}
+            </Button>
+          )
+        )}
       </div>
 
       <div className="detail-layout">

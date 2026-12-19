@@ -1,0 +1,91 @@
+// Sales pipeline: pipelines with ordered stages, and deals that move through them.
+import { bigint, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth.js';
+import { workspace } from './core.js';
+import { lead } from './leads.js';
+
+export const pipeline = pgTable(
+  'pipeline',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('pipeline_workspace_idx').on(t.workspaceId)],
+);
+
+export const pipelineStage = pgTable(
+  'pipeline_stage',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    pipelineId: uuid('pipeline_id')
+      .notNull()
+      .references(() => pipeline.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    position: integer('position').notNull(),
+    /** Chance of winning at this stage, 0 to 100, used for the weighted value. */
+    probability: integer('probability').notNull().default(0),
+    kind: text('kind').$type<'open' | 'won' | 'lost'>().notNull().default('open'),
+  },
+  (t) => [index('pipeline_stage_pipeline_idx').on(t.pipelineId, t.position)],
+);
+
+export const deal = pgTable(
+  'deal',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Short sequential number per firm, shown as D-0001. */
+    number: integer('number').notNull(),
+    name: text('name').notNull(),
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
+    pipelineId: uuid('pipeline_id')
+      .notNull()
+      .references(() => pipeline.id, { onDelete: 'restrict' }),
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => pipelineStage.id, { onDelete: 'restrict' }),
+    /** Expected value in rupees. */
+    value: bigint('value', { mode: 'number' }),
+    expectedCloseDate: date('expected_close_date'),
+    lostReason: text('lost_reason'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
+    ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index('deal_workspace_pipeline_idx').on(t.workspaceId, t.pipelineId, t.stageId),
+    uniqueIndex('deal_lead_idx').on(t.leadId),
+  ],
+);
+
+export const dealActivity = pgTable(
+  'deal_activity',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    dealId: uuid('deal_id')
+      .notNull()
+      .references(() => deal.id, { onDelete: 'cascade' }),
+    type: text('type').$type<'note' | 'created' | 'stage' | 'owner' | 'value'>().notNull(),
+    body: text('body').notNull().default(''),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('deal_activity_deal_idx').on(t.dealId, t.createdAt)],
+);
