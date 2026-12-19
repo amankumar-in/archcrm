@@ -1,0 +1,89 @@
+/* Base styles. Every value comes from Atlassian Design System tokens (var(--ds-*)).
+   Brand color and font are configured once in src/theme/brand.ts. */
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: var(--ds-link);
+}
+
+a:hover {
+  color: var(--ds-link-pressed);
+}
+
+:focus-visible {
+  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
+  outline-offset: var(--ds-space-025);
+}
+
+.muted {
+  color: var(--ds-text-subtle);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--ds-space-600) var(--ds-space-200);
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.logo-mark {
+  inline-size: var(--ds-space-300);
+  block-size: var(--ds-space-300);
+  flex: none;
+}
+
+.logo-wall,
+.logo-arch {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: square;
+}
+
+.logo-wall {
+  stroke: var(--ds-background-brand-bold);
+}
+
+.logo-arch {
+  stroke: var(--ds-text);
+}
+
+.logo-word {
+  font: var(--ds-font-heading-small);
+  letter-spacing: -0.01em;
+}
+
+.logo-word-strong {
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.logo-word-light {
+  font-weight: var(--ds-font-weight-regular);
+  color: var(--ds-text-brand);
+}

@@ -8,6 +8,7 @@ The full product plan is in the project's feature document; this repository star
 | Folder | What it is |
 | --- | --- |
 | `web/` | React 18 + Vite + TypeScript app on the Atlassian Design System (`@atlaskit`). Installable PWA. |
+| `admin/` | Platform admin for ArchCRM staff (firms, users, demo requests). Separate app, separate login. |
 | `api/` | Node 22+ API: Fastify, Better Auth (email and password sessions), Drizzle ORM on Postgres. |
 
 The two apps are deployed separately, the same way as sns.valy.in: two Railpack apps plus a Postgres database on Coolify.
@@ -60,3 +61,10 @@ API environment: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (the AP
 Web build environment: `VITE_API_URL` (the API's public URL).
 
 The web and API must share a parent domain (for example `archcrm.valy.in` and `archcrm-api.valy.in`) so the session cookie is sent with API calls.
+
+Platform admin app: base directory `/admin`, static, publish `/dist`, build env `VITE_API_URL`. Set `ADMIN_ORIGIN` on the API to the admin app's URL.
+Create or reset a platform admin inside the API container:
+
+```bash
+node dist/scripts/create-platform-admin.js --email you@example.com --name "Your Name"
+```

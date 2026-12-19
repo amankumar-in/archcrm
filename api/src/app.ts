@@ -11,6 +11,7 @@ import { HttpError } from './lib/errors.js';
 import { WORKSPACE_HEADER } from './lib/context.js';
 import { accountRoutes } from './routes/account.js';
 import { leadRoutes } from './routes/leads.js';
+import { platformRoutes } from './routes/platform.js';
 import { publicRoutes } from './routes/public.js';
 import { settingsRoutes } from './routes/settings.js';
 
@@ -30,7 +31,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
 
   await app.register(helmet);
   await app.register(cors, {
-    origin: env.WEB_ORIGINS,
+    origin: [...env.WEB_ORIGINS, ...(env.ADMIN_ORIGIN ? [env.ADMIN_ORIGIN] : [])],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER],
@@ -88,6 +89,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(settingsRoutes);
   await app.register(leadRoutes);
   await app.register(publicRoutes);
+  await app.register(platformRoutes);
 
   return app;
 }

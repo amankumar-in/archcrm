@@ -16,6 +16,8 @@ const schema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  /** Origin of the platform admin app, allowed to call /api/platform. */
+  ADMIN_ORIGIN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
