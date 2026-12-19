@@ -1,7 +1,7 @@
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import { Link } from 'react-router';
-import { site, whatsappLink, type Feature } from './content';
+import { approvals, site, whatsappLink, type Feature } from './content';
 import { BrowserShot, PhoneShot } from './media';
 
 /** One feature: text on one side, a real screenshot (and phone view) on the other. */
@@ -82,5 +82,32 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
         </details>
       ))}
     </div>
+  );
+}
+
+/** Client approvals: two phones showing what the client sees after tapping the WhatsApp link. */
+export function ApprovalSection({ alt }: { alt?: boolean }) {
+  return (
+    <section id="approvals" className={alt ? 'site-section site-section-alt' : 'site-section'}>
+      <div className="site-container site-feature">
+        <div className="site-feature-text">
+          <p className="site-kicker">{approvals.label}</p>
+          <h2 className="site-h2">{approvals.title}</h2>
+          <p className="site-body-lg">{approvals.body}</p>
+          <ul className="site-checks">
+            {approvals.points.map((p) => (
+              <li key={p}>
+                <CheckMarkIcon label="" color="currentColor" />
+                <span>{p}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="site-approval-phones">
+          <PhoneShot name="clientDoc" className="site-approval-phone" />
+          <PhoneShot name="clientQuote" className="site-approval-phone" />
+        </div>
+      </div>
+    </section>
   );
 }

@@ -1,21 +1,29 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { features, roadmap, site } from './content';
 import { TourVideo } from './media';
-import { CtaBand, FeatureRow, PageHeader } from './sections';
+import { ApprovalSection, CtaBand, FeatureRow, PageHeader } from './sections';
 
 export function FeaturesPage() {
   return (
     <>
-      <PageHeader title="Everything your studio needs to win and run projects" lead="Leads, follow-ups, pipeline, site visits, tasks and team roles, set up for interiors and architecture from day one.">
+      <PageHeader title="Everything your studio needs to win and run projects" lead="Leads, follow-ups, quotations, client approvals, site visits, calendar, tasks and documents, set up for interiors and architecture from day one.">
         <nav className="site-chips" aria-label="On this page">
           {features.map((f) => (
             <a key={f.key} href={`#${f.key}`} className="site-chip">{f.label}</a>
           ))}
+          <a href="#approvals" className="site-chip">Client approvals</a>
         </nav>
       </PageHeader>
-      {features.map((f, i) => (
-        <FeatureRow key={f.key} feature={f} index={i} />
-      ))}
+      {features.map((f, i) => {
+        const at = features.findIndex((x) => x.key === 'quotes');
+        return (
+          <Fragment key={f.key}>
+            <FeatureRow feature={f} index={i > at ? i + 1 : i} />
+            {i === at && <ApprovalSection alt={(at + 1) % 2 === 0} />}
+          </Fragment>
+        );
+      })}
       <section className="site-section">
         <div className="site-container site-tour">
           <div className="site-tour-text">

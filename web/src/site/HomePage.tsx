@@ -1,9 +1,10 @@
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
+import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { features, homeFaq, inr, journey, plans, planValue, proofPoints, roadmap, site } from './content';
 import { BrowserShot, PhoneShot, Photo, TourVideo } from './media';
-import { CtaBand, Faq, FeatureRow } from './sections';
+import { ApprovalSection, CtaBand, Faq, FeatureRow } from './sections';
 
 
 export function HomePage() {
@@ -53,9 +54,17 @@ export function HomePage() {
         </div>
       </section>
 
-      {homeFeatures.map((f, i) => (
-        <FeatureRow key={f.key} feature={f} index={i} />
-      ))}
+      {homeFeatures.map((f, i) => {
+        // Client approvals sit right after quotations, so the rows after it shift by one.
+        const at = homeFeatures.findIndex((x) => x.key === 'quotes');
+        const index = i > at ? i + 1 : i;
+        return (
+          <Fragment key={f.key}>
+            <FeatureRow feature={f} index={index} />
+            {i === at && <ApprovalSection alt={(at + 1) % 2 === 0} />}
+          </Fragment>
+        );
+      })}
 
       <section className="site-section">
         <div className="site-container">

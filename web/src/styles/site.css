@@ -413,7 +413,7 @@
 
 .site-phone.site-hero-phone {
   margin-inline: auto;
-  margin-block-end: calc(-1 * var(--ds-space-600));
+  margin-block-end: var(--ds-space-500);
 }
 
 @media (width >= 48rem) {
@@ -486,7 +486,7 @@
 
 /* Proof strip under the hero */
 .site-proof {
-  padding-block: calc(var(--ds-space-600) + var(--ds-space-500)) var(--ds-space-500);
+  padding-block: var(--ds-space-500);
   border-block: var(--ds-border-width, 1px) solid var(--ds-border);
   background-color: var(--ds-surface-sunken);
 }
@@ -641,7 +641,6 @@
 }
 
 .site-more-body {
-  display: none;
   flex: 1;
   color: var(--ds-text-subtle);
   font-size: var(--site-body-lg-size);
@@ -663,6 +662,10 @@
 }
 
 /* Video tour */
+.site-section:has(.site-tour) {
+  padding-block-end: var(--ds-space-600);
+}
+
 .site-tour {
   display: flex;
   flex-direction: column;
@@ -1243,4 +1246,26 @@
 .site-checks li,
 .site-roadmap-list li {
   margin-block-start: 0;
+}
+
+/* Client approvals: two phone screens side by side */
+.site-approval-phones {
+  display: flex;
+  gap: var(--ds-space-300);
+  justify-content: center;
+}
+
+.site-phone.site-approval-phone {
+  inline-size: min(15rem, 44vw);
+}
+
+.site-phone.site-approval-phone:last-child {
+  margin-block-start: var(--ds-space-600);
+}
+
+/* Narrow panel screenshots (one panel or a PDF page), shown at a readable size */
+.site-browser.is-narrow img {
+  max-block-size: 40rem;
+  object-fit: cover;
+  object-position: top;
 }

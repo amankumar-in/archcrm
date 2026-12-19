@@ -32,8 +32,8 @@ export function BrowserShot({ name, className, eager, narrow }: { name: ScreenKe
       </div>
       <img
         src={`${base}/screens/${s.file}-1440.webp`}
-        srcSet={narrow ? `${base}/screens/${s.file}-1440.webp 512w, ${base}/screens/${s.file}-2400.webp 1024w` : `${base}/screens/${s.file}-1440.webp 1440w, ${base}/screens/${s.file}-2400.webp 2400w`}
-        sizes={narrow ? '30rem' : '(width >= 75rem) 70rem, 100vw'}
+        srcSet={narrow ? `${base}/screens/${s.file}-1440.webp 1x, ${base}/screens/${s.file}-2400.webp 2x` : `${base}/screens/${s.file}-1440.webp 1440w, ${base}/screens/${s.file}-2400.webp 2400w`}
+        sizes={narrow ? undefined : '(width >= 75rem) 70rem, 100vw'}
         alt={s.alt}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
