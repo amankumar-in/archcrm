@@ -63,6 +63,7 @@ export interface QuoteDetail {
     website: string | null;
     hasLogo: boolean;
     gstRates: number[];
+    dealValueIncludesGst: boolean;
     bank: { name: string | null; number: string | null; ifsc: string | null; bank: string | null; branch: string | null; upi: string | null };
   };
 }

@@ -2,14 +2,28 @@ import Button from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
+import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { addDays, combine, dayKey, formatRange, formatShortDay, parseDay, timeKey, type BusySlot, type CalendarEvent } from '../../lib/calendar';
-import { useMembers } from '../../lib/leads';
+import {
+  addDays,
+  combine,
+  dayKey,
+  firstFreeSlot,
+  formatDay,
+  formatRange,
+  formatShortDay,
+  googleCalendarLink,
+  parseDay,
+  timeKey,
+  type BusySlot,
+  type CalendarEvent,
+} from '../../lib/calendar';
+import { formatPhone, useMembers } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -21,6 +35,15 @@ export interface EventDefaults {
   leadId?: string | null;
   dealId?: string | null;
   title?: string;
+  leadLabel?: string;
+}
+
+interface EventData {
+  event: CalendarEvent;
+  leadName: string | null;
+  dealName: string | null;
+  clientPhone: string | null;
+  canChange: boolean;
 }
 
 interface Draft {
@@ -36,7 +59,11 @@ interface Draft {
   ownerId: string | null;
   attendees: string[];
   leadId: string | null;
+  leadLabel: string | null;
   dealId: string | null;
+  reminder: string;
+  recurrence: string;
+  recurrenceUntil: string;
 }
 
 const plusHour = (time: string) => {
@@ -44,7 +71,8 @@ const plusHour = (time: string) => {
   return `${String(Math.min(h + 1, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 };
 
-function fromEvent(e: CalendarEvent): Draft {
+function fromEvent(data: EventData): Draft {
+  const e = data.event;
   const s = new Date(e.startAt);
   const en = new Date(e.endAt);
   // All-day events end at midnight after the last day.
@@ -62,7 +90,11 @@ function fromEvent(e: CalendarEvent): Draft {
     ownerId: e.ownerId,
     attendees: e.attendees,
     leadId: e.leadId,
+    leadLabel: data.leadName,
     dealId: e.dealId,
+    reminder: e.reminderMinutes ? String(e.reminderMinutes) : '0',
+    recurrence: e.recurrence ?? '',
+    recurrenceUntil: e.recurrenceUntil ?? '',
   };
 }
 
@@ -72,20 +104,29 @@ function times(d: Draft) {
     const last = parseDay(d.endDay && d.endDay >= d.day ? d.endDay : d.day);
     return { start, end: addDays(last, 1) };
   }
-  const start = combine(d.day, d.start);
-  let end = combine(d.day, d.end);
-  // An end time earlier than the start means the meeting runs past midnight.
-  if (end <= start) end = combine(dayKey(addDays(parseDay(d.day), 1)), d.end);
-  return { start, end };
+  return { start: combine(d.day, d.start), end: combine(d.day, d.end) };
 }
 
 export function EventModal({ eventId, defaults, onClose }: { eventId?: string; defaults?: EventDefaults; onClose: () => void }) {
+  const { user } = useSession();
   const existing = useQuery({
     queryKey: ['calendar-event', eventId],
-    queryFn: () => api<{ event: CalendarEvent; leadName: string | null; dealName: string | null; canChange: boolean }>(`/api/calendar/events/${eventId}`),
+    queryFn: () => api<EventData>(`/api/calendar/events/${eventId}`),
     enabled: Boolean(eventId),
   });
-  if (eventId && existing.isPending) {
+  // A new meeting opens on the first free hour of the day, not on top of something already booked.
+  const day = defaults?.day ?? dayKey(new Date());
+  const dayStart = parseDay(day);
+  const dayBusy = useQuery({
+    queryKey: ['calendar-busy-day', day, user?.id],
+    queryFn: () =>
+      api<{ busy: BusySlot[] }>(
+        `/api/calendar/busy?start=${encodeURIComponent(dayStart.toISOString())}&end=${encodeURIComponent(addDays(dayStart, 1).toISOString())}&people=${user?.id ?? ''}`,
+      ),
+    enabled: !eventId && !defaults?.time && Boolean(user),
+  });
+  const waiting = eventId ? existing.isPending : !defaults?.time && dayBusy.isPending && Boolean(user);
+  if (waiting) {
     return (
       <ModalDialog onClose={onClose}>
         <ModalBody>
@@ -103,29 +144,22 @@ export function EventModal({ eventId, defaults, onClose }: { eventId?: string; d
       </ModalDialog>
     );
   }
-  return <EventForm key={eventId ?? 'new'} data={existing.data} defaults={defaults} onClose={onClose} />;
+  const time = defaults?.time ?? firstFreeSlot(day, dayBusy.data?.busy ?? []);
+  return <EventForm key={eventId ?? 'new'} data={existing.data} defaults={{ ...defaults, day, time }} onClose={onClose} />;
 }
 
-function EventForm({
-  data,
-  defaults,
-  onClose,
-}: {
-  data?: { event: CalendarEvent; leadName: string | null; dealName: string | null; canChange: boolean };
-  defaults?: EventDefaults;
-  onClose: () => void;
-}) {
+function EventForm({ data, defaults, onClose }: { data?: EventData; defaults: EventDefaults; onClose: () => void }) {
   const { user, can } = useSession();
   const queryClient = useQueryClient();
   const members = useMembers().data?.members ?? [];
   const isNew = !data;
   const editable = isNew ? can('calendar.create') : data.canChange && can('calendar.edit');
   const [d, setD] = useState<Draft>(() => {
-    if (data) return fromEvent(data.event);
-    const time = defaults?.time ?? '11:00';
-    const day = defaults?.day ?? dayKey(new Date());
+    if (data) return fromEvent(data);
+    const time = defaults.time ?? '11:00';
+    const day = defaults.day ?? dayKey(new Date());
     return {
-      title: defaults?.title ?? '',
+      title: defaults.title ?? '',
       type: 'client_meeting',
       day,
       endDay: day,
@@ -136,21 +170,29 @@ function EventForm({
       notes: '',
       ownerId: user?.id ?? null,
       attendees: [],
-      leadId: defaults?.leadId ?? null,
-      dealId: defaults?.dealId ?? null,
+      leadId: defaults.leadId ?? null,
+      leadLabel: defaults.leadId ? (defaults.leadLabel ?? null) : null,
+      dealId: defaults.dealId ?? null,
+      reminder: '30',
+      recurrence: '',
+      recurrenceUntil: '',
     };
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [clashSeen, setClashSeen] = useState('');
 
   const memberOptions = members
     .filter((m) => m.status === 'active' || m.userId === d.ownerId || d.attendees.includes(m.userId))
     .map((m) => ({ key: m.userId, label: m.name }));
   const typeOptions = Object.entries(t.types).map(([key, label]) => ({ key, label }));
+  const reminderOptions = Object.entries(t.reminders).map(([key, label]) => ({ key, label }));
+  const repeatOptions = Object.entries(t.repeats).map(([key, label]) => ({ key, label }));
   const { start, end } = times(d);
   const people = [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x));
+  const timeError = d.day && !d.allDay && end <= start ? t.endBeforeStart : null;
   const validTimes = Boolean(d.day) && end > start;
 
   const busy = useQuery({
@@ -162,6 +204,8 @@ function EventForm({
     enabled: editable && validTimes && people.length > 0 && d.type !== 'leave',
   });
   const clashes = busy.data?.busy ?? [];
+  const clashKey = clashes.map((b) => `${b.userId}${b.start}`).join('|');
+  const mustConfirmClash = clashes.length > 0 && clashSeen !== clashKey;
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['calendar'] });
@@ -169,6 +213,14 @@ function EventForm({
   };
 
   const save = async () => {
+    if (timeError) return;
+    // With a clash, the first press only shows it; the button then reads "Save anyway".
+    if (mustConfirmClash) {
+      setClashSeen(clashKey);
+      return;
+    }
+    // Ask once for permission to show reminders as phone or desktop notifications.
+    if (Number(d.reminder) && typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
     setSaving(true);
     setErrors({});
     setError(null);
@@ -185,6 +237,9 @@ function EventForm({
         attendees: d.attendees,
         leadId: d.leadId,
         dealId: d.dealId,
+        reminderMinutes: Number(d.reminder) || null,
+        recurrence: d.recurrence || null,
+        recurrenceUntil: d.recurrence && d.recurrenceUntil ? d.recurrenceUntil : null,
       };
       if (data) await api(`/api/calendar/events/${data.event.id}`, { method: 'PATCH', json });
       else await api('/api/calendar/events', { method: 'POST', json });
@@ -210,9 +265,17 @@ function EventForm({
   };
 
   const clashText = (b: BusySlot) => {
-    const what = b.kind === 'leave' ? t.onLeave : b.title ? `${labels.calendar.kindOne[b.kind === 'visit' ? 'visit' : 'event']}: ${b.title}` : t.busyPrivate;
-    const when = sameDayRange(b.start, b.end);
-    return t.busyLine(b.name, what, when);
+    const what = b.kind === 'leave' ? t.onLeave : b.title ? `${t.kindOne[b.kind === 'visit' ? 'visit' : 'event']}: ${b.title}` : t.busyPrivate;
+    return t.busyLine(b.name, what, rangeText(b.start, b.end));
+  };
+
+  // Invite the client on WhatsApp with an "Add to Google Calendar" link they can tap.
+  const clientPhone = data?.clientPhone ?? null;
+  const invite = () => {
+    const when = d.allDay ? formatDay(start) : `${formatDay(start)}, ${formatRange(start.toISOString(), end.toISOString())}`;
+    const link = googleCalendarLink({ title: d.title, start, end, allDay: d.allDay, location: d.location });
+    const text = t.inviteText(d.title, when, d.location, link);
+    window.open(`https://wa.me/${clientPhone ? clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
 
   return (
@@ -236,10 +299,37 @@ function EventForm({
               <p>{t.readOnly}</p>
             </SectionMessage>
           )}
+          {data?.event.recurrence && editable && (
+            <SectionMessage appearance="information">
+              <p>{t.seriesNote}</p>
+            </SectionMessage>
+          )}
           <fieldset className="fieldset" disabled={!editable}>
             <div className="form">
               <TextField id="ev-title" label={t.eventTitle} required value={d.title} onChange={(title) => setD({ ...d, title })} error={errors.title} hint={isNew ? t.titleHint : undefined} />
               <SelectField id="ev-type" label={t.type} options={typeOptions} value={d.type} onChange={(type) => setD({ ...d, type: type ?? 'client_meeting', allDay: type === 'leave' ? true : d.allDay })} />
+              <div className="field">
+                <label htmlFor="ev-client" className="field-legend">{t.client}</label>
+                <AsyncSelect
+                  inputId="ev-client"
+                  cacheOptions
+                  defaultOptions
+                  isClearable
+                  placeholder={t.clientPlaceholder}
+                  loadOptions={async (input: string) => {
+                    const res = await api<{ leads: Array<{ id: string; name: string; phone: string; locality: string | null }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(input)}`);
+                    return res.leads.map((x) => ({ value: x.id, label: [x.name, formatPhone(x.phone), x.locality].filter(Boolean).join(' · ') }));
+                  }}
+                  value={d.leadId ? { value: d.leadId, label: d.leadLabel ?? '…' } : null}
+                  onChange={(o) => {
+                    const opt = o as { value: string; label: string } | null;
+                    setD({ ...d, leadId: opt?.value ?? null, leadLabel: opt?.label ?? null });
+                  }}
+                  menuPosition="fixed"
+                  menuPortalTarget={document.body}
+                  classNamePrefix="modal-select"
+                />
+              </div>
               <Checkbox label={t.allDay} isChecked={d.allDay} onChange={(e) => setD({ ...d, allDay: e.currentTarget.checked, endDay: d.endDay < d.day ? d.day : d.endDay })} />
               <div className={d.allDay ? 'form-grid form-grid-pair' : 'form-grid'}>
                 <TextField id="ev-day" label={t.date} type="date" required value={d.day} onChange={(day) => setD({ ...d, day, endDay: d.endDay < day ? day : d.endDay })} />
@@ -247,8 +337,20 @@ function EventForm({
               </div>
               {!d.allDay && (
                 <div className="form-grid form-grid-pair">
-                  <TextField id="ev-start" label={t.start} type="time" required value={d.start} onChange={(s) => setD({ ...d, start: s, end: d.end <= d.start ? plusHour(s) : d.end })} />
-                  <TextField id="ev-end" label={t.end} type="time" required value={d.end} onChange={(en) => setD({ ...d, end: en })} error={errors.end} />
+                  <TextField
+                    id="ev-start"
+                    label={t.start}
+                    type="time"
+                    required
+                    value={d.start}
+                    onChange={(s) => {
+                      // Moving the start keeps the meeting's length.
+                      const length = combine(d.day, d.end).getTime() - combine(d.day, d.start).getTime();
+                      const next = new Date(combine(d.day, s).getTime() + (length > 0 ? length : 3_600_000));
+                      setD({ ...d, start: s, end: dayKey(next) === d.day ? timeKey(next) : '23:59' });
+                    }}
+                  />
+                  <TextField id="ev-end" label={t.end} type="time" required value={d.end} onChange={(en) => setD({ ...d, end: en })} error={timeError ?? errors.end} />
                 </div>
               )}
               {clashes.length > 0 && (
@@ -260,6 +362,13 @@ function EventForm({
                   </ul>
                 </SectionMessage>
               )}
+              <div className="form-grid form-grid-pair">
+                <SelectField id="ev-reminder" label={t.reminder} options={reminderOptions} value={d.reminder} onChange={(reminder) => setD({ ...d, reminder: reminder ?? '0' })} />
+                <SelectField id="ev-repeat" label={t.repeat} options={repeatOptions} value={d.recurrence} onChange={(recurrence) => setD({ ...d, recurrence: recurrence ?? '' })} />
+              </div>
+              {d.recurrence && (
+                <TextField id="ev-until" label={t.repeatUntil} type="date" value={d.recurrenceUntil} onChange={(recurrenceUntil) => setD({ ...d, recurrenceUntil })} error={errors.recurrenceUntil} hint={t.repeatUntilHint} />
+              )}
               <TextField id="ev-location" label={t.location} value={d.location} onChange={(location) => setD({ ...d, location })} />
               <SelectField id="ev-owner" label={t.organiser} options={memberOptions} value={d.ownerId} onChange={(ownerId) => setD({ ...d, ownerId, attendees: d.attendees.filter((a) => a !== ownerId) })} />
               <MultiSelectField
@@ -269,16 +378,15 @@ function EventForm({
                 value={d.attendees}
                 onChange={(attendees) => setD({ ...d, attendees })}
               />
-              {data?.leadName && d.leadId && (
-                <p className="muted">
-                  {`${t.lead}: `}
-                  <Link to={`/app/leads/${d.leadId}`}>{data.leadName}</Link>
-                </p>
-              )}
               {data?.dealName && d.dealId && (
                 <p className="muted">
                   {`${t.deal}: `}
                   <Link to={`/app/pipeline/${d.dealId}`}>{data.dealName}</Link>
+                </p>
+              )}
+              {d.leadId && !isNew && (
+                <p className="muted">
+                  <Link to={`/app/leads/${d.leadId}`}>{t.openClient}</Link>
                 </p>
               )}
               <TextAreaField id="ev-notes" label={t.notes} value={d.notes} onChange={(notes) => setD({ ...d, notes })} />
@@ -292,10 +400,11 @@ function EventForm({
             {confirmDelete ? t.deleteConfirm : labels.common.delete}
           </Button>
         )}
+        {!isNew && (d.leadId || d.dealId) && <Button appearance="subtle" onClick={invite}>{t.inviteClient}</Button>}
         <Button appearance="subtle" onClick={onClose}>{editable ? labels.common.cancel : labels.common.close}</Button>
         {editable && (
-          <Button type="submit" form="event-form" appearance="primary" isLoading={saving}>
-            {labels.common.save}
+          <Button type="submit" form="event-form" appearance={clashes.length > 0 && clashSeen === clashKey ? 'warning' : 'primary'} isLoading={saving} isDisabled={Boolean(timeError)}>
+            {clashes.length > 0 && clashSeen === clashKey ? t.saveAnyway : labels.common.save}
           </Button>
         )}
       </ModalFooter>
@@ -303,7 +412,7 @@ function EventForm({
   );
 }
 
-function sameDayRange(start: string, end: string) {
+function rangeText(start: string, end: string) {
   const s = new Date(start);
   const e = new Date(end);
   const multi = dayKey(s) !== dayKey(new Date(e.getTime() - 1));

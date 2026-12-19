@@ -20,6 +20,7 @@ import { Logo, LogoMark } from '../components/Logo';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { MobileTabBar } from './MobileTabBar';
+import { Reminders } from './Reminders';
 import { navSections, settingsItem, type NavItem } from './nav';
 import { ProfileMenu } from './ProfileMenu';
 import { useIsMobile } from './use-is-mobile';
@@ -141,6 +142,7 @@ export function AppShell() {
 
       <Main id="main-content">
         <div className="page">
+          <Reminders />
           <Outlet />
         </div>
         <MobileTabBar />

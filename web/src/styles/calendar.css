@@ -414,3 +414,670 @@
   flex-direction: column;
   gap: var(--ds-space-100);
 }
+
+/* Week hour grid (desktop): 7 am to 10 pm in 15-minute rows. Placement classes are generated:
+ .cal-at-N is the starting row, .cal-span-N the number of rows, .cal-lane-I-of-N the column among overlapping items. */
+
+.cal-timegrid {
+  display: none;
+}
+
+@media (width >= 64rem) {
+  .cal-week {
+    display: none;
+  }
+
+  .cal-timegrid {
+    display: grid;
+    grid-template-columns: 4rem repeat(7, minmax(0, 1fr));
+    overflow: hidden;
+    border: var(--ds-border-width, 1px) solid var(--ds-border);
+    border-radius: var(--ds-radius-large, 8px);
+    background-color: var(--ds-surface);
+  }
+}
+
+.cal-tg-corner,
+.cal-tg-head,
+.cal-tg-allday-label,
+.cal-tg-allday {
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.cal-tg-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-100);
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.cal-tg-head.is-today .cal-week-date {
+  color: var(--ds-text-brand);
+}
+
+.cal-tg-allday-label,
+.cal-tg-hour {
+  padding-inline-end: var(--ds-space-075);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-align: end;
+}
+
+.cal-tg-allday {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-block-size: var(--ds-space-400);
+  padding: var(--ds-space-025);
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.cal-tg-body {
+  display: contents;
+}
+
+.cal-tg-hours {
+  display: grid;
+  grid-template-rows: repeat(15, 4rem);
+}
+
+.cal-tg-hour {
+  transform: translateY(-0.5em);
+}
+
+.cal-tg-day {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(60, 1rem);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--ds-border) 0 var(--ds-border-width, 1px),
+    transparent var(--ds-border-width, 1px) 4rem
+  );
+  cursor: pointer;
+}
+
+.cal-tg-day.is-today {
+  background-color: var(--ds-background-selected);
+}
+
+.cal-tg-item {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: var(--ds-border-width, 1px);
+  padding: var(--ds-space-025) var(--ds-space-050);
+  border: none;
+  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--cal-accent-bold);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--cal-accent);
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.cal-tg-item .cal-item-time {
+  min-inline-size: 0;
+}
+
+.cal-tg-item-title {
+  overflow: hidden;
+  font-weight: var(--ds-font-weight-semibold);
+  text-overflow: ellipsis;
+}
+
+.cal-at-1 {
+  grid-row-start: 1;
+}
+
+.cal-at-2 {
+  grid-row-start: 2;
+}
+
+.cal-at-3 {
+  grid-row-start: 3;
+}
+
+.cal-at-4 {
+  grid-row-start: 4;
+}
+
+.cal-at-5 {
+  grid-row-start: 5;
+}
+
+.cal-at-6 {
+  grid-row-start: 6;
+}
+
+.cal-at-7 {
+  grid-row-start: 7;
+}
+
+.cal-at-8 {
+  grid-row-start: 8;
+}
+
+.cal-at-9 {
+  grid-row-start: 9;
+}
+
+.cal-at-10 {
+  grid-row-start: 10;
+}
+
+.cal-at-11 {
+  grid-row-start: 11;
+}
+
+.cal-at-12 {
+  grid-row-start: 12;
+}
+
+.cal-at-13 {
+  grid-row-start: 13;
+}
+
+.cal-at-14 {
+  grid-row-start: 14;
+}
+
+.cal-at-15 {
+  grid-row-start: 15;
+}
+
+.cal-at-16 {
+  grid-row-start: 16;
+}
+
+.cal-at-17 {
+  grid-row-start: 17;
+}
+
+.cal-at-18 {
+  grid-row-start: 18;
+}
+
+.cal-at-19 {
+  grid-row-start: 19;
+}
+
+.cal-at-20 {
+  grid-row-start: 20;
+}
+
+.cal-at-21 {
+  grid-row-start: 21;
+}
+
+.cal-at-22 {
+  grid-row-start: 22;
+}
+
+.cal-at-23 {
+  grid-row-start: 23;
+}
+
+.cal-at-24 {
+  grid-row-start: 24;
+}
+
+.cal-at-25 {
+  grid-row-start: 25;
+}
+
+.cal-at-26 {
+  grid-row-start: 26;
+}
+
+.cal-at-27 {
+  grid-row-start: 27;
+}
+
+.cal-at-28 {
+  grid-row-start: 28;
+}
+
+.cal-at-29 {
+  grid-row-start: 29;
+}
+
+.cal-at-30 {
+  grid-row-start: 30;
+}
+
+.cal-at-31 {
+  grid-row-start: 31;
+}
+
+.cal-at-32 {
+  grid-row-start: 32;
+}
+
+.cal-at-33 {
+  grid-row-start: 33;
+}
+
+.cal-at-34 {
+  grid-row-start: 34;
+}
+
+.cal-at-35 {
+  grid-row-start: 35;
+}
+
+.cal-at-36 {
+  grid-row-start: 36;
+}
+
+.cal-at-37 {
+  grid-row-start: 37;
+}
+
+.cal-at-38 {
+  grid-row-start: 38;
+}
+
+.cal-at-39 {
+  grid-row-start: 39;
+}
+
+.cal-at-40 {
+  grid-row-start: 40;
+}
+
+.cal-at-41 {
+  grid-row-start: 41;
+}
+
+.cal-at-42 {
+  grid-row-start: 42;
+}
+
+.cal-at-43 {
+  grid-row-start: 43;
+}
+
+.cal-at-44 {
+  grid-row-start: 44;
+}
+
+.cal-at-45 {
+  grid-row-start: 45;
+}
+
+.cal-at-46 {
+  grid-row-start: 46;
+}
+
+.cal-at-47 {
+  grid-row-start: 47;
+}
+
+.cal-at-48 {
+  grid-row-start: 48;
+}
+
+.cal-at-49 {
+  grid-row-start: 49;
+}
+
+.cal-at-50 {
+  grid-row-start: 50;
+}
+
+.cal-at-51 {
+  grid-row-start: 51;
+}
+
+.cal-at-52 {
+  grid-row-start: 52;
+}
+
+.cal-at-53 {
+  grid-row-start: 53;
+}
+
+.cal-at-54 {
+  grid-row-start: 54;
+}
+
+.cal-at-55 {
+  grid-row-start: 55;
+}
+
+.cal-at-56 {
+  grid-row-start: 56;
+}
+
+.cal-at-57 {
+  grid-row-start: 57;
+}
+
+.cal-at-58 {
+  grid-row-start: 58;
+}
+
+.cal-at-59 {
+  grid-row-start: 59;
+}
+
+.cal-at-60 {
+  grid-row-start: 60;
+}
+
+.cal-span-1 {
+  grid-row-end: span 1;
+}
+
+.cal-span-2 {
+  grid-row-end: span 2;
+}
+
+.cal-span-3 {
+  grid-row-end: span 3;
+}
+
+.cal-span-4 {
+  grid-row-end: span 4;
+}
+
+.cal-span-5 {
+  grid-row-end: span 5;
+}
+
+.cal-span-6 {
+  grid-row-end: span 6;
+}
+
+.cal-span-7 {
+  grid-row-end: span 7;
+}
+
+.cal-span-8 {
+  grid-row-end: span 8;
+}
+
+.cal-span-9 {
+  grid-row-end: span 9;
+}
+
+.cal-span-10 {
+  grid-row-end: span 10;
+}
+
+.cal-span-11 {
+  grid-row-end: span 11;
+}
+
+.cal-span-12 {
+  grid-row-end: span 12;
+}
+
+.cal-span-13 {
+  grid-row-end: span 13;
+}
+
+.cal-span-14 {
+  grid-row-end: span 14;
+}
+
+.cal-span-15 {
+  grid-row-end: span 15;
+}
+
+.cal-span-16 {
+  grid-row-end: span 16;
+}
+
+.cal-span-17 {
+  grid-row-end: span 17;
+}
+
+.cal-span-18 {
+  grid-row-end: span 18;
+}
+
+.cal-span-19 {
+  grid-row-end: span 19;
+}
+
+.cal-span-20 {
+  grid-row-end: span 20;
+}
+
+.cal-span-21 {
+  grid-row-end: span 21;
+}
+
+.cal-span-22 {
+  grid-row-end: span 22;
+}
+
+.cal-span-23 {
+  grid-row-end: span 23;
+}
+
+.cal-span-24 {
+  grid-row-end: span 24;
+}
+
+.cal-span-25 {
+  grid-row-end: span 25;
+}
+
+.cal-span-26 {
+  grid-row-end: span 26;
+}
+
+.cal-span-27 {
+  grid-row-end: span 27;
+}
+
+.cal-span-28 {
+  grid-row-end: span 28;
+}
+
+.cal-span-29 {
+  grid-row-end: span 29;
+}
+
+.cal-span-30 {
+  grid-row-end: span 30;
+}
+
+.cal-span-31 {
+  grid-row-end: span 31;
+}
+
+.cal-span-32 {
+  grid-row-end: span 32;
+}
+
+.cal-span-33 {
+  grid-row-end: span 33;
+}
+
+.cal-span-34 {
+  grid-row-end: span 34;
+}
+
+.cal-span-35 {
+  grid-row-end: span 35;
+}
+
+.cal-span-36 {
+  grid-row-end: span 36;
+}
+
+.cal-span-37 {
+  grid-row-end: span 37;
+}
+
+.cal-span-38 {
+  grid-row-end: span 38;
+}
+
+.cal-span-39 {
+  grid-row-end: span 39;
+}
+
+.cal-span-40 {
+  grid-row-end: span 40;
+}
+
+.cal-span-41 {
+  grid-row-end: span 41;
+}
+
+.cal-span-42 {
+  grid-row-end: span 42;
+}
+
+.cal-span-43 {
+  grid-row-end: span 43;
+}
+
+.cal-span-44 {
+  grid-row-end: span 44;
+}
+
+.cal-span-45 {
+  grid-row-end: span 45;
+}
+
+.cal-span-46 {
+  grid-row-end: span 46;
+}
+
+.cal-span-47 {
+  grid-row-end: span 47;
+}
+
+.cal-span-48 {
+  grid-row-end: span 48;
+}
+
+.cal-span-49 {
+  grid-row-end: span 49;
+}
+
+.cal-span-50 {
+  grid-row-end: span 50;
+}
+
+.cal-span-51 {
+  grid-row-end: span 51;
+}
+
+.cal-span-52 {
+  grid-row-end: span 52;
+}
+
+.cal-span-53 {
+  grid-row-end: span 53;
+}
+
+.cal-span-54 {
+  grid-row-end: span 54;
+}
+
+.cal-span-55 {
+  grid-row-end: span 55;
+}
+
+.cal-span-56 {
+  grid-row-end: span 56;
+}
+
+.cal-span-57 {
+  grid-row-end: span 57;
+}
+
+.cal-span-58 {
+  grid-row-end: span 58;
+}
+
+.cal-span-59 {
+  grid-row-end: span 59;
+}
+
+.cal-span-60 {
+  grid-row-end: span 60;
+}
+
+.cal-lane-0-of-1 {
+  grid-column: 1 / span 12;
+}
+
+.cal-lane-0-of-2 {
+  grid-column: 1 / span 6;
+}
+
+.cal-lane-1-of-2 {
+  grid-column: 7 / span 6;
+}
+
+.cal-lane-0-of-3 {
+  grid-column: 1 / span 4;
+}
+
+.cal-lane-1-of-3 {
+  grid-column: 5 / span 4;
+}
+
+.cal-lane-2-of-3 {
+  grid-column: 9 / span 4;
+}
+
+.cal-lane-0-of-4 {
+  grid-column: 1 / span 3;
+}
+
+.cal-lane-1-of-4 {
+  grid-column: 4 / span 3;
+}
+
+.cal-lane-2-of-4 {
+  grid-column: 7 / span 3;
+}
+
+.cal-lane-3-of-4 {
+  grid-column: 10 / span 3;
+}
+
+/* Meeting reminders shown at the top of every page while the app is open. */
+.reminders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-200);
+}
+
+.reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+  border-inline-start: var(--ds-border-width-outline, 3px) solid var(--ds-border-brand);
+  border-radius: var(--ds-radius-medium, 4px);
+  background-color: var(--ds-background-information);
+}
+
+.reminder-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+}
+
+.reminder-actions {
+  display: flex;
+  gap: var(--ds-space-050);
+}

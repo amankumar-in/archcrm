@@ -22,6 +22,8 @@ import {
   shift,
   startOfWeek,
   addDays,
+  GRID_START_HOUR,
+  layoutDay,
   type CalendarItem,
 } from '../../lib/calendar';
 import { useMembers } from '../../lib/leads';
@@ -92,15 +94,16 @@ export function CalendarPage() {
     return item.title;
   };
   const itemTime = (item: CalendarItem) => (item.allDay ? t.allDay : item.start === item.end ? formatTime(item.start) : formatRange(item.start, item.end));
-  const itemClass = (item: CalendarItem) =>
-    ['cal-item', `cal-kind-${item.kind}`, item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
+  const itemClass = (item: CalendarItem) => `cal-item ${kindClass(item)}`;
+  const kindClass = (item: CalendarItem) =>
+    [`cal-kind-${item.kind}`, item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
 
   const newOn = (day: Date) => update({ new: '1', newDay: dayKey(day) });
 
   const agendaList = (list: CalendarItem[]) => (
     <ul className="cal-agenda-items">
       {list.map((item) => (
-        <li key={`${item.kind}-${item.id}`}>
+        <li key={`${item.kind}-${item.id}-${item.start}`}>
           <button type="button" className={itemClass(item)} onClick={() => openItem(item)}>
             <span className="cal-item-time">{itemTime(item)}</span>
             <span className="cal-item-main">
@@ -205,8 +208,8 @@ export function CalendarPage() {
                   </div>
                   <ul className="cal-chips">
                     {list.slice(0, MAX_CHIPS).map((item) => (
-                      <li key={`${item.kind}-${item.id}`}>
-                        <button type="button" className={`cal-chip ${itemClass(item)}`} onClick={() => openItem(item)} title={`${itemTime(item)} ${itemLabel(item)}`}>
+                      <li key={`${item.kind}-${item.id}-${item.start}`}>
+                        <button type="button" className={`cal-chip ${kindClass(item)}`} onClick={() => openItem(item)} title={`${itemTime(item)} ${itemLabel(item)}`}>
                           {item.allDay ? '' : `${formatTime(item.start)} `}
                           {itemLabel(item)}
                         </button>
@@ -235,6 +238,59 @@ export function CalendarPage() {
             </div>
             {selectedItems.length ? agendaList(selectedItems) : <p className="muted">{t.nothing}</p>}
           </section>
+        </div>
+      )}
+
+      {view === 'week' && (
+        <div className="cal-timegrid" role="grid" aria-label={title}>
+          <div className="cal-tg-corner" />
+          {days.map((d) => (
+            <div key={`h-${dayKey(d)}`} className={`cal-tg-head${sameDay(d, today) ? ' is-today' : ''}`} role="columnheader">
+              <span className="cal-week-name">{formatWeekday(d)}</span>
+              <span className="cal-week-date">{d.getDate()}</span>
+            </div>
+          ))}
+          <div className="cal-tg-allday-label">{t.allDayShort}</div>
+          {days.map((d) => (
+            <div key={`a-${dayKey(d)}`} className="cal-tg-allday">
+              {itemsOn(d)
+                .filter((i) => i.allDay)
+                .map((item) => (
+                  <button key={`${item.kind}-${item.id}-${item.start}`} type="button" className={`cal-chip ${kindClass(item)}`} onClick={() => openItem(item)}>
+                    {itemLabel(item)}
+                  </button>
+                ))}
+            </div>
+          ))}
+          <div className="cal-tg-hours" aria-hidden="true">
+            {Array.from({ length: 15 }, (_, h) => (
+              <div key={h} className="cal-tg-hour">{h === 0 ? '' : formatTime(new Date(2000, 0, 1, GRID_START_HOUR + h))}</div>
+            ))}
+          </div>
+          {days.map((d) => (
+            <div
+              key={`g-${dayKey(d)}`}
+              className={`cal-tg-day${sameDay(d, today) ? ' is-today' : ''}`}
+              role="gridcell"
+              aria-label={formatDay(d)}
+              onClick={(e) => {
+                if (e.target === e.currentTarget && can('calendar.create')) newOn(d);
+              }}
+            >
+              {layoutDay(itemsOn(d), d).map(({ item, className }) => (
+                <button
+                  key={`${item.kind}-${item.id}-${item.start}`}
+                  type="button"
+                  className={`cal-tg-item ${className} ${kindClass(item)}`}
+                  title={`${itemTime(item)} ${itemLabel(item)}`}
+                  onClick={() => openItem(item)}
+                >
+                  <span className="cal-tg-item-title">{itemLabel(item)}</span>
+                  <span className="cal-item-time">{itemTime(item)}</span>
+                </button>
+              ))}
+            </div>
+          ))}
         </div>
       )}
 
@@ -276,8 +332,8 @@ export function CalendarPage() {
 
       {params.get('new') && (
         <EventModal
-          defaults={{ day: params.get('newDay') ?? dayKey(selected), leadId: params.get('leadId'), dealId: params.get('dealId'), title: params.get('title') ?? undefined }}
-          onClose={() => update({ new: null, newDay: null, leadId: null, dealId: null, title: null })}
+          defaults={{ day: params.get('newDay') ?? undefined, leadId: params.get('leadId'), dealId: params.get('dealId'), leadLabel: params.get('client') ?? undefined }}
+          onClose={() => update({ new: null, newDay: null, leadId: null, dealId: null, client: null })}
         />
       )}
       {params.get('event') && <EventModal eventId={params.get('event') as string} onClose={() => update({ event: null })} />}
@@ -324,7 +380,7 @@ export function RecordSchedule({ leadId, dealId, title }: { leadId?: string; dea
         <div>
           <Button
             onClick={() =>
-              navigate(`/app/calendar?new=1&${key}${title ? `&title=${encodeURIComponent(title)}` : ''}`)
+              navigate(`/app/calendar?new=1&${key}${title ? `&client=${encodeURIComponent(title)}` : ''}`)
             }
           >
             {t.schedule}

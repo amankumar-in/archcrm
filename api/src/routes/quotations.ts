@@ -276,6 +276,13 @@ export async function quotationRoutes(app: FastifyInstance) {
       .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }) })
       .where(eq(quotation.id, q.id))
       .returning();
+    // Only one version can be the client's agreed price: accepting one supersedes the others.
+    if (status === 'accepted') {
+      await db
+        .update(quotation)
+        .set({ status: 'superseded' })
+        .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.number, q.number), ne(quotation.id, q.id), sql`${quotation.status} in ('draft','sent','accepted')`));
+    }
     if (q.dealId && status !== 'draft') {
       const label = { sent: 'sent to the client', accepted: 'accepted by the client', rejected: 'rejected by the client' }[status];
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: ctx.user.id });
@@ -288,9 +295,11 @@ export async function quotationRoutes(app: FastifyInstance) {
         const sentStage = stages.find((st) => st.name.toLowerCase() === 'quotation sent');
         if (status === 'sent' && sentStage && current?.kind === 'open' && current.position < sentStage.position) changes.stageId = sentStage.id;
         // The client's yes sets the deal value to the accepted total (the booking advance can't exceed it).
+        // Firms choose once whether deal values include GST (Firm settings); the default is before GST.
         if (status === 'accepted' && updateDealValue) {
-          if (d.advanceAmount && d.advanceAmount > q.total) throw badRequest('The booking advance on the deal is more than this quotation. Change the advance first.');
-          changes.value = Math.round(q.total);
+          const value = Math.round(ctx.workspace.dealValueIncludesGst ? q.total : q.taxable);
+          if (d.advanceAmount && d.advanceAmount > value) throw badRequest('The booking advance on the deal is more than this quotation. Change the advance first.');
+          changes.value = value;
         }
         if (Object.keys(changes).length) await db.update(deal).set(changes).where(eq(deal.id, d.id));
       }
@@ -308,7 +317,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       .from(quotation)
       .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.number, q.number)));
     const items = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position));
-    const { id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, decidedAt: _d, ...rest } = q;
+    const { id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, decidedAt: _d, shareToken: _t, ...rest } = q;
     const created = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(quotation)
@@ -357,6 +366,7 @@ export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelec
       website: firm.website,
       hasLogo: Boolean(firm.logoKey),
       gstRates: firmGstRates(firm),
+      dealValueIncludesGst: firm.dealValueIncludesGst,
       bank: { name: firm.bankAccountName, number: firm.bankAccountNumber, ifsc: firm.bankIfsc, bank: firm.bankName, branch: firm.bankBranch, upi: firm.upiId },
     },
   };

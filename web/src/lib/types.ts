@@ -32,6 +32,7 @@ export interface Workspace {
   bankBranch: string | null;
   upiId: string | null;
   gstRates?: number[];
+  dealValueIncludesGst?: boolean;
   logoKey: string | null;
 }
 

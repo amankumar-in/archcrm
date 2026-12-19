@@ -19,7 +19,7 @@ const f = labels.firm;
 
 type Draft = Record<
   | 'name' | 'firmType' | 'city' | 'legalName' | 'gstin' | 'pan' | 'addressLine' | 'state' | 'pincode' | 'phone' | 'email' | 'website'
-  | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId' | 'gstRates',
+  | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId' | 'gstRates' | 'dealValueIncludesGst',
   string
 >;
 
@@ -42,6 +42,7 @@ const fromWorkspace = (w: Workspace): Draft => ({
   bankName: w.bankName ?? '',
   bankBranch: w.bankBranch ?? '',
   upiId: w.upiId ?? '',
+  dealValueIncludesGst: w.dealValueIncludesGst ? 'true' : 'false',
   gstRates: (w.gstRates?.length ? w.gstRates.map(Number) : defaultGstRates).sort((a, b) => a - b).join(','),
 });
 
@@ -145,6 +146,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
     try {
       const body: Record<string, unknown> = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim() === '' && k !== 'name' && k !== 'firmType' ? null : v]));
       body.gstRates = draft.gstRates ? draft.gstRates.split(',').map(Number) : [];
+      body.dealValueIncludesGst = draft.dealValueIncludesGst === 'true';
       const res = await api<{ workspace: Workspace }>('/api/workspace', { method: 'PATCH', json: body });
       // Show the saved values (the server tidies GSTIN, phone and so on), so nothing reads as unsaved.
       setDraft(fromWorkspace(res.workspace));
@@ -221,6 +223,14 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
                 </div>
                 {errors.gstRates && <p className="field-error">{errors.gstRates}</p>}
               </fieldset>
+              <div className="gst-rates">
+                <Checkbox
+                  label={f.dealValueIncludesGst}
+                  isChecked={draft.dealValueIncludesGst === 'true'}
+                  onChange={(e) => set('dealValueIncludesGst')(e.currentTarget.checked ? 'true' : 'false')}
+                />
+                <p className="muted">{f.dealValueHint}</p>
+              </div>
             </Panel>
             <Panel title={f.sectionAddress}>
               <TextAreaField id="firm-address" label={f.address} value={draft.addressLine} onChange={set('addressLine')} error={errors.addressLine} />

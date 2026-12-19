@@ -5,6 +5,7 @@ export type CalendarKind = 'event' | 'visit' | 'task' | 'follow_up';
 export interface CalendarItem {
   kind: CalendarKind;
   id: string;
+  repeats?: boolean;
   title: string;
   start: string;
   end: string;
@@ -30,6 +31,9 @@ export interface CalendarEvent {
   dealId: string | null;
   ownerId: string | null;
   attendees: string[];
+  reminderMinutes: number | null;
+  recurrence: 'daily' | 'weekly' | 'monthly' | null;
+  recurrenceUntil: string | null;
 }
 
 export interface BusySlot {
@@ -111,3 +115,89 @@ export const formatWeekday = (d: Date) => weekdayFmt.format(d);
 /** Local date and time strings for form inputs. */
 export const timeKey = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 export const combine = (day: string, time: string) => new Date(`${day}T${time || '00:00'}`);
+
+/**
+ * The first free hour on a day for a new meeting: from 9 am (or the next half hour today) to 7 pm,
+ * stepping by 30 minutes past anything already booked. Falls back to 11 am.
+ */
+export function firstFreeSlot(day: string, busy: Array<{ start: string; end: string }>, minutes = 60) {
+  const base = parseDay(day);
+  const now = new Date();
+  let t = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 9, 0);
+  if (sameDay(base, now) && now > t) {
+    t = new Date(now);
+    t.setSeconds(0, 0);
+    t.setMinutes(t.getMinutes() <= 30 ? 30 : 60);
+  }
+  const close = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 19, 0);
+  while (t.getTime() + minutes * 60_000 <= close.getTime()) {
+    const end = new Date(t.getTime() + minutes * 60_000);
+    const clash = busy.some((b) => new Date(b.start) < end && new Date(b.end) > t);
+    if (!clash) return timeKey(t);
+    t = new Date(t.getTime() + 30 * 60_000);
+  }
+  // Past working hours today: the next half hour; otherwise 11 am.
+  if (sameDay(base, now)) {
+    const next = new Date(now);
+    next.setSeconds(0, 0);
+    next.setMinutes(next.getMinutes() <= 30 ? 30 : 60);
+    if (sameDay(next, base) && next.getHours() < 23) return timeKey(next);
+  }
+  return '11:00';
+}
+
+/** "Add to Google Calendar" link for a client invite (no Google account needed on our side). */
+export function googleCalendarLink(e: { title: string; start: Date; end: Date; allDay: boolean; location?: string | null; details?: string }) {
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const dates = e.allDay ? `${dayKey(e.start).replace(/-/g, '')}/${dayKey(e.end).replace(/-/g, '')}` : `${stamp(e.start)}/${stamp(e.end)}`;
+  const params = new URLSearchParams({ action: 'TEMPLATE', text: e.title, dates, ctz: 'Asia/Kolkata' });
+  if (e.location) params.set('location', e.location);
+  if (e.details) params.set('details', e.details);
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+export const GRID_START_HOUR = 7;
+export const GRID_ROWS = 60; // 7 am to 10 pm, 15 minutes each
+
+/**
+ * Places timed items on the week grid: a starting row, a row span and a lane among items that overlap.
+ * Items without a duration (tasks, follow-ups) take one 15-minute row. Up to 4 lanes; more share the last.
+ */
+export function layoutDay(items: CalendarItem[], day: Date) {
+  const origin = new Date(day.getFullYear(), day.getMonth(), day.getDate(), GRID_START_HOUR).getTime();
+  const placed = items
+    .filter((i) => !i.allDay)
+    .map((item) => {
+      const s = Math.max(0, Math.floor((new Date(item.start).getTime() - origin) / 900_000));
+      const rawEnd = item.start === item.end ? s + 1 : Math.ceil((new Date(item.end).getTime() - origin) / 900_000);
+      const startRow = Math.min(s, GRID_ROWS - 1);
+      const endRow = Math.max(startRow + 1, Math.min(rawEnd, GRID_ROWS));
+      return { item, startRow, endRow, lane: 0, lanes: 1 };
+    })
+    .sort((a, b) => a.startRow - b.startRow || b.endRow - a.endRow);
+  // Group overlapping items into clusters, then give each a lane.
+  let cluster: typeof placed = [];
+  let clusterEnd = -1;
+  const finish = () => {
+    const lanes = Math.min(4, Math.max(1, ...cluster.map((p) => p.lane + 1)));
+    for (const p of cluster) {
+      p.lane = Math.min(p.lane, lanes - 1);
+      p.lanes = lanes;
+    }
+  };
+  for (const p of placed) {
+    if (p.startRow >= clusterEnd && cluster.length) {
+      finish();
+      cluster = [];
+    }
+    const laneEnds: number[] = [];
+    for (const q of cluster) laneEnds[q.lane] = Math.max(laneEnds[q.lane] ?? 0, q.endRow);
+    let lane = laneEnds.findIndex((end) => end <= p.startRow);
+    if (lane < 0) lane = laneEnds.length;
+    p.lane = lane;
+    cluster.push(p);
+    clusterEnd = Math.max(clusterEnd, p.endRow);
+  }
+  if (cluster.length) finish();
+  return placed.map((p) => ({ ...p, className: `cal-at-${p.startRow + 1} cal-span-${p.endRow - p.startRow} cal-lane-${p.lane}-of-${p.lanes}` }));
+}

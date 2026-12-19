@@ -84,6 +84,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       bankName: optional(120, 'Bank name'),
       bankBranch: optional(120, 'Branch'),
       upiId: optional(100, 'UPI ID').refine((v) => !v || UPI_PATTERN.test(v), 'Enter a valid UPI ID, for example yourfirm@okhdfcbank.'),
+      dealValueIncludesGst: z.boolean().optional(),
       gstRates: z
         .array(z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose valid GST rates.'))
         .min(1, 'Keep at least one GST rate.')

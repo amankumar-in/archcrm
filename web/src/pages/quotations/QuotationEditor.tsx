@@ -248,7 +248,14 @@ function Editor({ data }: { data: QuoteDetail }) {
   const filled = rows.filter(isFilled);
   const itemError = (r: Row, field: string) => errors[`items.${filled.indexOf(r)}.${field}`];
   const libraryOptions = library.map((i) => ({ value: i.id, label: `${i.description}${i.rate ? ` · ${inr2(i.rate)}/${unitOptions.find((u) => u.key === i.unit)?.label ?? i.unit}` : ''}` }));
-  const firmIncomplete = !data.firm.gstin || !(data.firm.bank.number || data.firm.bank.upi);
+  const missing: string[] = [];
+  if (!data.firm.gstin) missing.push(t.missingGstin);
+  if (!(data.firm.bank.number || data.firm.bank.upi)) missing.push(t.missingBank);
+  // GST: a registered client's state code is the first two digits of their GSTIN.
+  const allStates = useFirmTypes().data?.states ?? [];
+  const gstinState = /^\d{2}/.test(h.clientGstin) ? allStates.find((st) => st.code === h.clientGstin.slice(0, 2)) : undefined;
+  const posMismatch = gstinState && h.placeOfSupply && gstinState.key !== h.placeOfSupply ? gstinState.label : null;
+  const dealValue = data.firm.dealValueIncludesGst ? (editable ? totals.total : q.total) : editable ? totals.taxable : q.taxable;
 
   return (
     <>
@@ -280,10 +287,10 @@ function Editor({ data }: { data: QuoteDetail }) {
           <Button onClick={() => (q.status === 'accepted' ? setConfirm('revise') : void revise())}>{t.newVersion}</Button>
         )}
       </div>
-      {editable && firmIncomplete && can('settings.workspace') && (
+      {editable && missing.length > 0 && can('settings.workspace') && (
         <SectionMessage appearance="warning">
           <p>
-            {`${t.firmIncomplete} `}
+            {`${t.firmIncomplete(missing.join(' and '))} `}
             <Link to="/app/settings/firm">{t.firmIncompleteLink}</Link>
           </p>
         </SectionMessage>
@@ -320,7 +327,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                 <TextField id="q-client" label={t.client} required value={h.clientName} onChange={(v) => setH({ ...h, clientName: v })} error={errors.clientName} />
                 <TextField id="q-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(v) => setH({ ...h, clientPhone: v })} error={errors.clientPhone} />
                 <TextField id="q-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(v) => setH({ ...h, clientGstin: v })} error={errors.clientGstin} />
-                <SelectField id="q-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} hint={t.placeHint} />
+                <SelectField id="q-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} hint={posMismatch ? t.posMismatch(posMismatch) : t.placeHint} />
                 <TextField id="q-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(v) => setH({ ...h, quoteDate: v })} error={errors.quoteDate} />
                 <TextField id="q-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(v) => setH({ ...h, validUntil: v })} error={errors.validUntil} />
               </div>
@@ -534,6 +541,7 @@ function Editor({ data }: { data: QuoteDetail }) {
         <ConfirmStatus
           kind={confirm}
           total={inr2(editable ? totals.total : q.total)}
+          dealValue={t.acceptDealValue(inr2(Math.round(dealValue)), data.firm.dealValueIncludesGst)}
           hasDeal={Boolean(q.dealId)}
           onClose={() => setConfirm(null)}
           onConfirm={async (updateDealValue) => {
@@ -567,12 +575,14 @@ function ChipGroup({ title, children }: { title?: string; children: ReactNode })
 function ConfirmStatus({
   kind,
   total,
+  dealValue,
   hasDeal,
   onClose,
   onConfirm,
 }: {
   kind: Exclude<Confirm, null>;
   total: string;
+  dealValue: string;
   hasDeal: boolean;
   onClose: () => void;
   onConfirm: (updateDealValue: boolean) => Promise<void>;
@@ -593,7 +603,7 @@ function ConfirmStatus({
       <ModalBody>
         <div className="form">
           <p>{text.body}</p>
-          {kind === 'accepted' && hasDeal && <Checkbox label={t.acceptDealValue(total)} isChecked={updateDeal} onChange={(e) => setUpdateDeal(e.currentTarget.checked)} />}
+          {kind === 'accepted' && hasDeal && <Checkbox label={dealValue} isChecked={updateDeal} onChange={(e) => setUpdateDeal(e.currentTarget.checked)} />}
         </div>
       </ModalBody>
       <ModalFooter>

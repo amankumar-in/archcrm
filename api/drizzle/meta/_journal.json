@@ -120,6 +120,13 @@
       "when": 1797699070604,
       "tag": "0016_quote_upgrades",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797700221119,
+      "tag": "0017_calendar_reminders",
+      "breakpoints": true
     }
   ]
 }

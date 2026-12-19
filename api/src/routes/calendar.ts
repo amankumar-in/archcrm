@@ -3,16 +3,45 @@ import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArra
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { calendarEvent, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
+import { calendarEvent, contact, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
+import { nowMs } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 
 export const eventTypes = ['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'call', 'leave', 'other'] as const;
+export const reminderChoices = [0, 10, 30, 60, 120, 1440] as const;
+export const recurrences = ['daily', 'weekly', 'monthly'] as const;
 
+/** Each occurrence of an event that overlaps [from, to). Repeating events step by day, week or month. */
+export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 'recurrenceUntil'>, from: Date, to: Date) {
+  const length = e.endAt.getTime() - e.startAt.getTime();
+  const out: Array<{ start: Date; end: Date }> = [];
+  if (!e.recurrence) {
+    if (e.startAt < to && e.endAt > from) out.push({ start: e.startAt, end: e.endAt });
+    return out;
+  }
+  // "Until" is a date in India: the whole of that day counts.
+  const limit = e.recurrenceUntil ? new Date(`${e.recurrenceUntil}T23:59:59+05:30`) : to;
+  for (let i = 0; i < 2000; i++) {
+    const start = new Date(e.startAt);
+    if (e.recurrence === 'daily') start.setUTCDate(start.getUTCDate() + i);
+    else if (e.recurrence === 'weekly') start.setUTCDate(start.getUTCDate() + 7 * i);
+    else {
+      start.setUTCMonth(start.getUTCMonth() + i);
+      // Skip months without that day (31st), instead of rolling into the next month.
+      if (start.getUTCDate() !== e.startAt.getUTCDate()) continue;
+    }
+    if (start >= to || start > limit) break;
+    const end = new Date(start.getTime() + length);
+    if (end > from) out.push({ start, end });
+  }
+  return out;
+}
+
+type Event = typeof calendarEvent.$inferSelect;
 const DAY = 86_400_000;
 const MAX_RANGE_DAYS = 62;
 
-type Event = typeof calendarEvent.$inferSelect;
 
 /** Own-records roles see events they organise, created or attend. */
 const canSee = (ctx: WorkspaceContext, e: Pick<Event, 'ownerId' | 'createdBy' | 'attendees'>) =>
@@ -58,11 +87,19 @@ const eventFields = z
     dealId: z.uuid().nullish(),
     ownerId: z.string().nullish(),
     attendees: z.array(z.string()).max(30).default([]),
+    reminderMinutes: z
+      .number()
+      .refine((v) => (reminderChoices as readonly number[]).includes(v), 'Choose a reminder time.')
+      .nullish(),
+    recurrence: z.enum(recurrences).nullish(),
+    recurrenceUntil: z.iso.date().nullish(),
   })
   .superRefine((v, c) => {
     if (new Date(v.endAt) <= new Date(v.startAt)) c.addIssue({ code: 'custom', path: ['endAt'], message: 'End must be after the start.' });
     if (new Date(v.endAt).getTime() - new Date(v.startAt).getTime() > 31 * DAY)
       c.addIssue({ code: 'custom', path: ['endAt'], message: 'An event can last at most 31 days.' });
+    if (v.recurrence && v.recurrenceUntil && new Date(`${v.recurrenceUntil}T23:59:59+05:30`) < new Date(v.startAt))
+      c.addIssue({ code: 'custom', path: ['recurrenceUntil'], message: 'Repeat until must be on or after the first meeting.' });
   });
 
 async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventFields>) {
@@ -91,12 +128,24 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
     dealId: body.dealId ?? null,
     ownerId,
     attendees,
+    reminderMinutes: body.reminderMinutes || null,
+    recurrence: body.recurrence ?? null,
+    recurrenceUntil: body.recurrence ? (body.recurrenceUntil ?? null) : null,
   };
 }
+
+/** Events that may overlap [from, to): one-off events in range, and repeating events started before the end. */
+const inRange = (from: Date, to: Date) =>
+  or(
+    and(sql`${calendarEvent.recurrence} is null`, lt(calendarEvent.startAt, to), sql`${calendarEvent.endAt} > ${from.toISOString()}`),
+    and(sql`${calendarEvent.recurrence} is not null`, lt(calendarEvent.startAt, to), sql`(${calendarEvent.recurrenceUntil} is null or ${calendarEvent.recurrenceUntil} >= (${from.toISOString()}::timestamptz at time zone 'Asia/Kolkata')::date)`),
+  );
 
 export type CalendarItem = {
   kind: 'event' | 'visit' | 'task' | 'follow_up';
   id: string;
+  /** Repeating meetings: true when this is one occurrence of a series. */
+  repeats?: boolean;
   title: string;
   start: string;
   end: string;
@@ -127,22 +176,25 @@ async function calendarItems(
       .where(
         and(
           eq(calendarEvent.workspaceId, ctx.workspace.id),
-          lt(calendarEvent.startAt, to),
-          sql`${calendarEvent.endAt} > ${from.toISOString()}`,
+          inRange(from, to),
           eventScope(ctx),
           person ? or(eq(calendarEvent.ownerId, person), arrayOverlaps(calendarEvent.attendees, [person])) : undefined,
           filter.leadId ? eq(calendarEvent.leadId, filter.leadId) : undefined,
-          filter.dealId ? eq(calendarEvent.dealId, filter.dealId) : undefined,
+          filter.dealId
+            ? or(eq(calendarEvent.dealId, filter.dealId), sql`${calendarEvent.leadId} = (select ${deal.leadId} from ${deal} where ${deal.id} = ${filter.dealId})`)
+            : undefined,
         ),
       )
       .orderBy(asc(calendarEvent.startAt));
     for (const e of rows)
+      for (const o of occurrences(e, from, to))
       items.push({
         kind: 'event',
         id: e.id,
+        repeats: Boolean(e.recurrence),
         title: e.title,
-        start: e.startAt.toISOString(),
-        end: e.endAt.toISOString(),
+        start: o.start.toISOString(),
+        end: o.end.toISOString(),
         allDay: e.allDay,
         type: e.type,
         status: null,
@@ -317,13 +369,12 @@ export async function calendarRoutes(app: FastifyInstance) {
     const names = new Map((await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids))).map((u) => [u.id, u.name]));
 
     const events = await db
-      .select({ id: calendarEvent.id, title: calendarEvent.title, startAt: calendarEvent.startAt, endAt: calendarEvent.endAt, ownerId: calendarEvent.ownerId, attendees: calendarEvent.attendees, allDay: calendarEvent.allDay, type: calendarEvent.type })
+      .select({ id: calendarEvent.id, title: calendarEvent.title, startAt: calendarEvent.startAt, endAt: calendarEvent.endAt, ownerId: calendarEvent.ownerId, attendees: calendarEvent.attendees, allDay: calendarEvent.allDay, type: calendarEvent.type, recurrence: calendarEvent.recurrence, recurrenceUntil: calendarEvent.recurrenceUntil })
       .from(calendarEvent)
       .where(
         and(
           eq(calendarEvent.workspaceId, ctx.workspace.id),
-          lt(calendarEvent.startAt, end),
-          sql`${calendarEvent.endAt} > ${start.toISOString()}`,
+          inRange(start, end),
           or(inArray(calendarEvent.ownerId, ids), arrayOverlaps(calendarEvent.attendees, ids)),
           q.exclude ? ne(calendarEvent.id, q.exclude) : undefined,
         ),
@@ -346,8 +397,9 @@ export async function calendarRoutes(app: FastifyInstance) {
     for (const e of events) {
       const who = [e.ownerId, ...e.attendees].filter((x): x is string => Boolean(x) && ids.includes(x as string));
       const visible = canSee(ctx, { ownerId: e.ownerId, createdBy: null, attendees: e.attendees });
-      for (const u of new Set(who))
-        busy.push({ userId: u, name: names.get(u) ?? '', kind: e.type === 'leave' ? 'leave' : 'event', title: visible ? e.title : null, start: e.startAt.toISOString(), end: e.endAt.toISOString() });
+      for (const o of occurrences(e, start, end))
+        for (const u of new Set(who))
+          busy.push({ userId: u, name: names.get(u) ?? '', kind: e.type === 'leave' ? 'leave' : 'event', title: visible ? e.title : null, start: o.start.toISOString(), end: o.end.toISOString() });
     }
     for (const v of visits) {
       const vEnd = new Date(v.scheduledAt.getTime() + v.durationMinutes * 60_000);
@@ -358,17 +410,53 @@ export async function calendarRoutes(app: FastifyInstance) {
     return { busy: busy.sort((a, b) => a.start.localeCompare(b.start)) };
   });
 
+  /** Meetings starting soon whose reminder time has come, for the signed-in person (organiser or invited). */
+  app.get('/api/calendar/reminders', async (request) => {
+    const ctx = await requireMember(request);
+    if (!ctx.permissions.has('calendar.view')) return { reminders: [] };
+    const nowAt = new Date(nowMs());
+    const horizon = new Date(nowAt.getTime() + DAY + 60_000);
+    const rows = await db
+      .select()
+      .from(calendarEvent)
+      .where(
+        and(
+          eq(calendarEvent.workspaceId, ctx.workspace.id),
+          isNotNull(calendarEvent.reminderMinutes),
+          inRange(nowAt, horizon),
+          or(eq(calendarEvent.ownerId, ctx.user.id), arrayOverlaps(calendarEvent.attendees, [ctx.user.id])),
+        ),
+      );
+    const reminders = rows.flatMap((e) =>
+      occurrences(e, nowAt, horizon)
+        .filter((o) => o.start > nowAt && o.start.getTime() - (e.reminderMinutes ?? 0) * 60_000 <= nowAt.getTime())
+        .map((o) => ({ id: e.id, title: e.title, start: o.start.toISOString(), location: e.location, allDay: e.allDay })),
+    );
+    return { reminders };
+  });
+
   app.get('/api/calendar/events/:id', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'calendar.view');
     const e = await loadEvent(ctx, (request.params as { id: string }).id);
     const [links] = await db
-      .select({ leadName: lead.name, dealName: deal.name })
+      .select({ leadName: lead.name, leadPhone: lead.phone, dealName: deal.name })
       .from(calendarEvent)
       .leftJoin(lead, eq(lead.id, calendarEvent.leadId))
       .leftJoin(deal, eq(deal.id, calendarEvent.dealId))
       .where(eq(calendarEvent.id, e.id));
-    return { event: e, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, canChange: canChange(ctx, e) };
+    // The client's phone, for a WhatsApp invite: from the lead, or the deal's lead or contact.
+    let clientPhone = links?.leadPhone ?? null;
+    if (!clientPhone && e.dealId) {
+      const [d] = await db
+        .select({ leadPhone: lead.phone, contactPhone: contact.phone })
+        .from(deal)
+        .leftJoin(lead, eq(lead.id, deal.leadId))
+        .leftJoin(contact, eq(contact.id, deal.contactId))
+        .where(eq(deal.id, e.dealId));
+      clientPhone = d?.contactPhone ?? d?.leadPhone ?? null;
+    }
+    return { event: e, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone, canChange: canChange(ctx, e) };
   });
 
   app.post('/api/calendar/events', async (request, reply) => {

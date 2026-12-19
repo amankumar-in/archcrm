@@ -123,6 +123,16 @@ describe('quotations', () => {
     expect((await app.inject({ method: 'GET', url: '/api/public/quotations/not-a-real-token-123456789' })).statusCode).toBe(404);
 
     await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'accepted', updateDealValue: true });
+    // Deal value is before GST unless the firm chooses otherwise.
+    expect((await call(app, owner, 'GET', `/api/deals/${d.id}`)).json().deal.value).toBe(50000);
+
+    // A second version accepted later supersedes the first, so only one price is the agreed one.
+    const v2 = (await call(app, owner, 'POST', `/api/quotations/${q.id}/revise`, {})).json().quotation;
+    await call(app, owner, 'PATCH', '/api/workspace', { dealValueIncludesGst: true });
+    await call(app, owner, 'POST', `/api/quotations/${v2.id}/status`, { status: 'sent' });
+    await call(app, owner, 'POST', `/api/quotations/${v2.id}/status`, { status: 'accepted', updateDealValue: true });
+    const versions = (await call(app, owner, 'GET', `/api/quotations/${v2.id}`)).json().versions.map((v: { status: string }) => v.status);
+    expect(versions).toEqual(['superseded', 'accepted']);
     expect((await call(app, owner, 'GET', `/api/deals/${d.id}`)).json().deal.value).toBe(59000);
   });
 

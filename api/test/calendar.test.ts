@@ -100,6 +100,31 @@ describe('calendar', () => {
     expect((await call(app, owner, 'DELETE', `/api/calendar/events/${meetingId}`)).statusCode).toBe(200);
   });
 
+  it('repeats weekly until a date and reminds attendees when the time comes', async () => {
+    const { owner: o2, member: m2 } = await firmWithMember(app, 'designer');
+    const members = (await call(app, o2, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey: string }>;
+    const designerId = members.find((m) => m.roleKey === 'designer')!.userId;
+    const until = at(20, 0).slice(0, 10);
+    const res = await call(app, o2, 'POST', '/api/calendar/events', {
+      title: 'Weekly site review', type: 'internal', startAt: at(1, 4), endAt: at(1, 5), recurrence: 'weekly', recurrenceUntil: until, attendees: [designerId],
+    });
+    expect(res.statusCode).toBe(201);
+    const wide = `from=${encodeURIComponent(at(-1, 0))}&to=${encodeURIComponent(at(40, 0))}`;
+    const items = (await call(app, m2, 'GET', `/api/calendar?${wide}`)).json().items.filter((i: { title: string }) => i.title === 'Weekly site review');
+    expect(items).toHaveLength(3);
+    expect(items[0].repeats).toBe(true);
+    const busy = (await call(app, o2, 'GET', `/api/calendar/busy?start=${encodeURIComponent(at(8, 4))}&end=${encodeURIComponent(at(8, 5))}&people=${designerId}`)).json().busy;
+    expect(busy).toHaveLength(1);
+    // Reminder: a meeting 20 minutes away with a 30-minute reminder is due now; one 2 hours away is not.
+    const soon = new Date(Date.now() + 20 * 60_000);
+    await call(app, o2, 'POST', '/api/calendar/events', { title: 'Call Mr. Shah', type: 'call', startAt: soon.toISOString(), endAt: new Date(soon.getTime() + 15 * 60_000).toISOString(), reminderMinutes: 30, attendees: [designerId] });
+    const later = new Date(Date.now() + 120 * 60_000);
+    await call(app, o2, 'POST', '/api/calendar/events', { title: 'Later call', type: 'call', startAt: later.toISOString(), endAt: new Date(later.getTime() + 15 * 60_000).toISOString(), reminderMinutes: 30 });
+    const reminders = (await call(app, m2, 'GET', '/api/calendar/reminders')).json().reminders;
+    expect(reminders.map((r: { title: string }) => r.title)).toEqual(['Call Mr. Shah']);
+    expect((await call(app, o2, 'POST', '/api/calendar/events', { title: 'x', type: 'call', startAt: at(1, 4), endAt: at(1, 5), reminderMinutes: 7 })).statusCode).toBe(400);
+  });
+
   it('limits the range', async () => {
     const res = await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(90, 0))}`);
     expect(res.statusCode).toBe(400);
