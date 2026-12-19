@@ -1,0 +1,59 @@
+/* Log in, sign up, invite and firm setup screens: one centered card, full width on phones. */
+
+.auth {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  box-sizing: border-box;
+  padding: var(--ds-space-300) var(--ds-space-200);
+  background-color: var(--ds-surface-sunken);
+}
+
+@media (width >= 48rem) {
+  .auth {
+    align-items: center;
+  }
+}
+
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  inline-size: 100%;
+  max-inline-size: 26rem;
+  box-sizing: border-box;
+  padding: var(--ds-space-300);
+  border-radius: var(--ds-radius-large, 8px);
+  background-color: var(--ds-surface);
+  box-shadow: var(--ds-shadow-raised);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.auth-intro {
+  margin: 0;
+  color: var(--ds-text-subtle);
+}
+
+.auth-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  font: var(--ds-font-body-small);
+}
+
+.auth-footer p {
+  margin: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}

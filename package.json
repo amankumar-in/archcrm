@@ -1,0 +1,10 @@
+{
+  "name": "archcrm",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix api install && npm --prefix web install",
+    "dev:api": "npm --prefix api run dev",
+    "dev:web": "npm --prefix web run dev",
+    "check": "npm --prefix api run typecheck && npm --prefix api test && npm --prefix web run lint && npm --prefix web run build"
+  }
+}

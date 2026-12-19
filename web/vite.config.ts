@@ -1,0 +1,41 @@
+import compiled from '@compiled/vite-plugin';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    // Atlassian components ship atomic CSS (*.compiled.css). This plugin sorts it so
+    // responsive (media query) rules win over base rules, in dev and in the build.
+    compiled({ importReact: false, sortOnlyCompiledCss: true }),
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],
+      manifest: {
+        name: 'ArchCRM',
+        short_name: 'ArchCRM',
+        description: 'CRM for interior designers, architects and design-build firms.',
+        start_url: '/',
+        display: 'standalone',
+        theme_color: '#0C66E4',
+        background_color: '#FFFFFF',
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+      },
+    }),
+  ],
+  server: {
+    port: 5173,
+    // In development the API runs on :3000 and is reached through this proxy, so cookies stay same-origin.
+    proxy: { '/api': 'http://localhost:3000' },
+  },
+});

@@ -1,0 +1,218 @@
+/* Shared page building blocks: header, panels, lists, details and the permission grid. */
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-150);
+  margin-block-end: var(--ds-space-200);
+}
+
+.page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+}
+
+.page-description {
+  margin: 0;
+  color: var(--ds-text-subtle);
+}
+
+.page-actions {
+  display: flex;
+  gap: var(--ds-space-100);
+}
+
+.back-link {
+  display: inline-block;
+  margin-block-end: var(--ds-space-100);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.back-link::before {
+  content: '‹ ';
+}
+
+.panel {
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium, 4px);
+  background-color: var(--ds-surface);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-150);
+}
+
+/* Navigational list: whole row is a link with a chevron. */
+.link-list,
+.row-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link-list li + li,
+.row-list li + li {
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.link-list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: var(--ds-space-600);
+  padding: var(--ds-space-150) var(--ds-space-050);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.link-list-item:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.link-list-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
+}
+
+.link-list-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  font: var(--ds-font-heading-xsmall);
+}
+
+.link-list-body {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+/* Data rows (users, invitations): stack on phones, single line from tablets up. */
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+  padding: var(--ds-space-150) 0;
+}
+
+.row-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
+}
+
+.row-title {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.row-sub {
+  overflow: hidden;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+}
+
+.row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.row-select {
+  min-inline-size: 11rem;
+}
+
+@media (width >= 48rem) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .row-meta {
+    grid-column: auto;
+    justify-content: flex-end;
+  }
+}
+
+.details {
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) 1fr;
+  gap: var(--ds-space-100) var(--ds-space-200);
+  margin: 0;
+}
+
+.details dt {
+  color: var(--ds-text-subtle);
+}
+
+.details dd {
+  margin: 0;
+}
+
+/* Role permission grid: module name plus one column per action. */
+.perm-grid {
+  display: flex;
+  flex-direction: column;
+}
+
+.perm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, var(--ds-space-600));
+  align-items: center;
+  min-block-size: var(--ds-space-500);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+@media (width >= 48rem) {
+  .perm-row {
+    grid-template-columns: minmax(0, 1fr) repeat(4, var(--ds-space-1000, 5rem));
+  }
+}
+
+.perm-head {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xxsmall);
+}
+
+.perm-cell {
+  display: flex;
+  justify-content: center;
+}
+
+.perm-module {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+}
