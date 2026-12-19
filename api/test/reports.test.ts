@@ -49,7 +49,8 @@ describe('reports', () => {
     expect(kpi(tm, 'booked')).toBe(1);
 
     const r = (await call(app, owner, 'GET', `/api/reports/response?${range}`)).json();
-    expect(kpi(r, 'notContacted')).toBe(1);
+    // Status changes in the first minute (made while adding the lead) are not a response.
+    expect(kpi(r, 'notContacted')).toBe(2);
 
     const wl = (await call(app, owner, 'GET', `/api/reports/winloss?${range}`)).json();
     expect(kpi(wl, 'winRate')).toBe(50);
@@ -58,11 +59,12 @@ describe('reports', () => {
     const p = (await call(app, owner, 'GET', `/api/reports/collections?${range}`)).json();
     expect(p.kpis).toHaveLength(4);
     const m = (await call(app, owner, 'GET', `/api/reports/margin?${range}`)).json();
-    expect(m.columns.map((c: { key: string }) => c.key)).toContain('materialMargin');
+    expect(m.columns.map((c: { key: string }) => c.key)).toContain('contractBeforeGst');
   });
 
   it('hides margin without cost access and refuses bad ranges', async () => {
     expect((await call(app, designer, 'GET', `/api/reports/margin?${range}`)).statusCode).toBe(403);
+    expect((await call(app, designer, 'GET', `/api/reports/collections?${range}`)).statusCode).toBe(403);
     expect((await call(app, owner, 'GET', `/api/reports/funnel?from=2026-12-10&to=2026-12-01`)).statusCode).toBe(400);
     expect((await call(app, owner, 'GET', `/api/reports/nope?${range}`)).statusCode).toBe(400);
   });

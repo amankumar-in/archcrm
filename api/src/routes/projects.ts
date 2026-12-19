@@ -9,11 +9,12 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { allocate } from '../lib/milestones.js';
 import { contact, deal, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { filePath } from './media.js';
 
@@ -213,32 +214,9 @@ function summarise(stages: Array<typeof projectStage.$inferSelect>, p: Pick<Proj
   };
 }
 
-/**
- * Spread what the client has paid over the payment schedule. A payment marked against a milestone
- * goes to that milestone first; anything over its amount, and payments not marked, fill the
- * milestones in order, the way an accountant applies receipts to the oldest dues.
- */
-function allocate<M extends { id: string; due: number | null }>(milestones: M[], payments: Array<{ milestoneId: string | null; amount: number }>) {
-  const got = new Map(milestones.map((m) => [m.id, 0]));
-  let pool = 0;
-  for (const pay of payments) {
-    const m = milestones.find((x) => x.id === pay.milestoneId);
-    if (!m || m.due == null) {
-      pool += pay.amount;
-      continue;
-    }
-    const room = Math.max(0, m.due - got.get(m.id)!);
-    const take = Math.min(room, pay.amount);
-    got.set(m.id, got.get(m.id)! + take);
-    pool += pay.amount - take;
-  }
-  for (const m of milestones) {
-    if (m.due == null || pool <= 0) continue;
-    const take = Math.min(Math.max(0, m.due - got.get(m.id)!), pool);
-    got.set(m.id, got.get(m.id)! + take);
-    pool -= take;
-  }
-  return milestones.map((m) => ({ ...m, received: got.get(m.id)! }));
+/** Client payments and the payment schedule are money; site staff without price access cannot change them. */
+function assertMoney(ctx: WorkspaceContext) {
+  if (!ctx.permissions.has('costs.view')) throw forbidden('Your role cannot see or change client payments.');
 }
 
 export async function projectRoutes(app: FastifyInstance) {
@@ -403,6 +381,8 @@ export async function projectRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.view');
     const p = await loadProject(ctx, request.params.id);
+    // Contract value and client payments are for people who can see prices (owner, accounts), not site staff.
+    const money = ctx.permissions.has('costs.view');
     const [milestones, payments] = await Promise.all([
       db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)),
       db
@@ -433,8 +413,13 @@ export async function projectRoutes(app: FastifyInstance) {
     ]);
     const nameOf = (id: string | null) => people.find((u) => u.id === id)?.name ?? null;
     const today = istToday();
+    if (!money) {
+      milestones.length = 0;
+      payments.length = 0;
+    }
     return {
-      project: { ...p, managerName: nameOf(p.managerId), supervisorName: nameOf(p.supervisorId) },
+      canSeeMoney: money,
+      project: { ...p, contractValue: money ? p.contractValue : null, managerName: nameOf(p.managerId), supervisorName: nameOf(p.supervisorId) },
       stages,
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
       photoCount: photos.length,
@@ -451,7 +436,7 @@ export async function projectRoutes(app: FastifyInstance) {
         payments.map((x) => x.pay),
       ),
       milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
-      received: payments.reduce((sum, x) => sum + x.pay.amount, 0),
+      received: money ? payments.reduce((sum, x) => sum + x.pay.amount, 0) : null,
       ...summarise(stages, p, today),
     };
   });
@@ -461,6 +446,7 @@ export async function projectRoutes(app: FastifyInstance) {
     assertCan(ctx, 'projects.edit');
     const p = await loadProject(ctx, request.params.id);
     const body = projectBody.parse(request.body);
+    if (!ctx.permissions.has('costs.view')) delete body.contractValue;
     await assertMember(ctx, body.managerId, 'project manager');
     await assertMember(ctx, body.supervisorId, 'site supervisor');
     const completedOn = body.status === 'completed' ? (p.completedOn ?? istToday()) : null;
@@ -529,6 +515,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.put<{ Params: { id: string } }>('/api/projects/:id/milestones', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
+    assertMoney(ctx);
     const p = await loadProject(ctx, request.params.id);
     const body = z
       .object({
@@ -586,6 +573,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/projects/:id/payments', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
+    assertMoney(ctx);
     const p = await loadProject(ctx, request.params.id);
     const body = paymentBody.parse(request.body);
     await checkPayment(p, body);
@@ -599,6 +587,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.patch<{ Params: { id: string; paymentId: string } }>('/api/projects/:id/payments/:paymentId', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
+    assertMoney(ctx);
     const p = await loadProject(ctx, request.params.id);
     const parsed = z.uuid().safeParse(request.params.paymentId);
     if (!parsed.success) throw notFound('Payment');
@@ -612,6 +601,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string; paymentId: string } }>('/api/projects/:id/payments/:paymentId', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
+    assertMoney(ctx);
     const p = await loadProject(ctx, request.params.id);
     const parsed = z.uuid().safeParse(request.params.paymentId);
     if (!parsed.success) throw notFound('Payment');

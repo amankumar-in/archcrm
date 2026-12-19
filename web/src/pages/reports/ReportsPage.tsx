@@ -3,7 +3,7 @@ import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
 import { inrShort, usePipelines } from '../../lib/deals';
@@ -15,6 +15,8 @@ const t = labels.reports;
 const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
 const KEYS = ['funnel', 'sources', 'response', 'winloss', 'team', 'visits', 'collections', 'margin'] as const;
 type Key = (typeof KEYS)[number];
+/** Money columns the server sends as text ("Overpaid ₹32,851", "No purchases yet"). */
+const NUMERIC_TEXT = new Set(['materialMargin', 'marginPct', 'balanceDue']);
 type Format = 'number' | 'inr' | 'pct' | 'minutes' | 'days' | 'text' | 'date';
 
 interface ReportData {
@@ -93,7 +95,7 @@ export function ReportsPage() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const pipelines = usePipelines().data?.pipelines ?? [];
   const [todayIso] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
-  const keys = KEYS.filter((k) => k !== 'margin' || can('costs.view'));
+  const keys = KEYS.filter((k) => (k !== 'margin' && k !== 'collections') || can('costs.view'));
   const key = (keys as readonly string[]).includes(params.get('report') ?? '') ? (params.get('report') as Key) : 'funnel';
   const rangeKey = params.get('range') ?? 'this_month';
   const custom = rangeKey === 'custom';
@@ -223,7 +225,7 @@ export function ReportsPage() {
                       <thead>
                         <tr>
                           {data.columns.map((c) => (
-                            <th key={c.key} className={c.format === 'text' ? undefined : 'r'}>
+                            <th key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r' : undefined}>
                               {t.col[c.key] ?? c.key}
                             </th>
                           ))}
@@ -232,11 +234,20 @@ export function ReportsPage() {
                       <tbody>
                         {data.rows.map((r, i) => (
                           <tr key={i}>
-                            {data.columns.map((c) => (
-                              <td key={c.key} className={c.format === 'text' ? undefined : 'r num'}>
-                                {c.key === 'step' ? (t.steps[String(r[c.key])] ?? r[c.key]) : fmt(r[c.key], c.format)}
-                              </td>
-                            ))}
+                            {data.columns.map((c, ci) => {
+                              const text = c.key === 'step' ? (t.steps[String(r[c.key])] ?? r[c.key]) : fmt(r[c.key], c.format);
+                              return (
+                                <td key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r num' : undefined}>
+                                  {ci === 0 && typeof r._link === 'string' ? (
+                                    <Link to={r._link} className="cell-main">
+                                      {text}
+                                    </Link>
+                                  ) : (
+                                    text
+                                  )}
+                                </td>
+                              );
+                            })}
                           </tr>
                         ))}
                       </tbody>

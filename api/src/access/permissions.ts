@@ -20,7 +20,7 @@ export const modules = [
 ] as const;
 
 export const adminPermissions = [
-  { key: 'costs.view', label: 'See cost prices and margins' },
+  { key: 'costs.view', label: 'See prices and money: cost prices, margins, contract values and client payments' },
   { key: 'data.import', label: 'Import data' },
   { key: 'data.export', label: 'Export data' },
   { key: 'settings.workspace', label: 'Manage firm settings' },

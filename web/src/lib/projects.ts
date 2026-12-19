@@ -73,7 +73,8 @@ export interface ProjectDetail {
   today: string;
   milestones: Array<{ id: string; label: string; percent: number; stageId: string | null; stageName: string | null; due: number | null; received: number; isDue: boolean }>;
   milestoneTotal: number;
-  received: number;
+  received: number | null;
+  canSeeMoney: boolean;
   payments: Array<{ id: string; milestoneId: string | null; amount: number; receivedOn: string; mode: string; reference: string | null; note: string | null; byName: string | null }>;
   progress: number;
   lateStages: number;

@@ -25,6 +25,11 @@ describe('purchase orders', () => {
     const supervisorId = members.find((m) => m.roleKey === 'site_supervisor')!.userId;
     projectId = (await call(app, owner, 'POST', '/api/projects', { name: 'Joshi villa', clientName: 'Mr. Joshi', siteAddress: 'Plot 12, Aundh, Pune', supervisorId })).json().project.id;
     const vendor = (await call(app, owner, 'POST', '/api/contacts', { type: 'vendor', name: 'Ramesh', company: 'Shree Plywood', phone: '9822012345', state: 'MH' })).json().contact;
+    // Site staff see the project's progress, not the client's money.
+    const seen = (await call(app, supervisor, 'GET', `/api/projects/${projectId}`)).json();
+    expect(seen).toMatchObject({ canSeeMoney: false, payments: [], milestones: [], received: null });
+    expect(seen.project.contractValue).toBeNull();
+    expect((await call(app, supervisor, 'POST', `/api/projects/${projectId}/payments`, { amount: 1, receivedOn: '2026-12-01', mode: 'cash' })).statusCode).toBe(403);
     // A supervisor cannot see prices, so cannot raise a PO (and no empty draft is left behind).
     expect((await call(app, supervisor, 'POST', '/api/purchase-orders', { projectId })).statusCode).toBe(403);
     const created = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, vendorId: vendor.id });

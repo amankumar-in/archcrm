@@ -253,7 +253,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     const text = t.teamText(p.name, formatFullDate(r.reportDate), r.workDone, workersText(r), r.materials ?? '', r.issues ?? '', r.nextPlan ?? '');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
-  const balance = (p.contractValue ?? 0) - data.received;
+  const balance = (p.contractValue ?? 0) - (data.received ?? 0);
 
   return (
     <>
@@ -327,6 +327,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </Panel>
         </div>
         <div className="stack">
+          {data.canSeeMoney && (
           <Panel title={t.payments} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}>
             <div className="stack-sm">
               {p.contractValue ? (
@@ -334,7 +335,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   <dt>{t.contract}</dt>
                   <dd>{inr(p.contractValue)}</dd>
                   <dt>{t.receivedTotal}</dt>
-                  <dd>{inr(data.received)}</dd>
+                  <dd>{inr(data.received ?? 0)}</dd>
                   <dt className="quote-grand">{balance < 0 ? t.overpaid : t.outstanding}</dt>
                   <dd className={balance < 0 ? 'quote-grand text-warning' : 'quote-grand'}>{inr(Math.abs(balance))}</dd>
                 </dl>
@@ -396,6 +397,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               )}
             </div>
           </Panel>
+          )}
           <Panel title={t.stages} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}>
             <ol className="stage-list-steps">
               {data.stages.map((s) => {

@@ -11,6 +11,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden } from '../lib/errors.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { lostReasons } from '../modules/deal-options.js';
+import { allocate } from '../lib/milestones.js';
 
 export const reportKeys = ['funnel', 'sources', 'team', 'response', 'winloss', 'visits', 'collections', 'margin'] as const;
 type ReportKey = (typeof reportKeys)[number];
@@ -140,6 +141,7 @@ async function sources(q: Q, p: Q): Promise<Report> {
       { key: 'share', format: 'pct' },
     ],
     rows: sorted.map((r) => ({
+      _link: `/app/leads?status=all&source=${r.source}`,
       source: labelOf(leadOptions.sources, r.source) + (best && best.source === r.source ? ' ★' : ''),
       leads: n(r.total),
       visited: n(r.visited),
@@ -153,8 +155,8 @@ async function sources(q: Q, p: Q): Promise<Report> {
 }
 
 async function teamRows(q: Q) {
-  return rows<{ id: string; name: string; leads: number; calls: number; visits: number; deals: number; booked: number; booked_value: number; tasks_done: number; tasks_overdue: number }>(sql`
-    select u.id, u.name,
+  return rows<{ id: string; name: string; email: string; leads: number; calls: number; visits: number; deals: number; booked: number; booked_value: number; tasks_done: number; tasks_overdue: number }>(sql`
+    select u.id, u.name, u.email,
       (select count(*) from lead l where l.workspace_id = ${q.ws} and l.owner_id = u.id and ${inRange(sql`l.created_at`, q)})::int as leads,
       (select count(*) from lead_activity a where a.workspace_id = ${q.ws} and a.created_by = u.id and a.type = 'call' and ${inRange(sql`a.created_at`, q)})::int as calls,
       (select count(*) from site_visit v where v.workspace_id = ${q.ws} and v.assigned_to = u.id and v.status = 'completed' and ${inRange(sql`v.scheduled_at`, q)})::int as visits,
@@ -191,14 +193,14 @@ async function team(q: Q, p: Q): Promise<Report> {
       { key: 'tasksDone', format: 'number' },
       { key: 'tasksOverdue', format: 'number' },
     ],
-    rows: sorted.map((r) => ({ person: r.name, leads: n(r.leads), calls: n(r.calls), visitsDone: n(r.visits), deals: n(r.deals), booked: n(r.booked), bookedValue: n(r.booked_value), tasksDone: n(r.tasks_done), tasksOverdue: n(r.tasks_overdue) })),
+    rows: sorted.map((r) => ({ _link: `/app/leads?status=all&owner=${r.id}`, person: sorted.filter((x) => x.name === r.name).length > 1 ? `${r.name} (${r.email})` : r.name, leads: n(r.leads), calls: n(r.calls), visitsDone: n(r.visits), deals: n(r.deals), booked: n(r.booked), bookedValue: n(r.booked_value), tasksDone: n(r.tasks_done), tasksOverdue: n(r.tasks_overdue) })),
   };
 }
 
 async function responseRows(q: Q) {
   return rows<{ owner_id: string | null; name: string | null; created_at: string; first_at: string | null }>(sql`
     select l.owner_id, u.name, l.created_at,
-      (select min(a.created_at) from lead_activity a where a.lead_id = l.id and a.type in ('call', 'note', 'status') and a.created_by is not null) as first_at
+      (select min(a.created_at) from lead_activity a where a.lead_id = l.id and (a.type in ('call', 'note') or (a.type = 'status' and a.created_at > l.created_at + interval '1 minute')) and a.created_by is not null) as first_at
     from lead l left join "user" u on u.id = l.owner_id
     where l.workspace_id = ${q.ws} and ${inRange(sql`l.created_at`, q)} ${ownerIs(sql`l.owner_id`, q)}`);
 }
@@ -329,17 +331,29 @@ async function received(q: Q) {
 }
 
 async function collections(q: Q, p: Q): Promise<Report> {
-  // What clients owe now: milestones that are due (booking advance, or their stage is done) less what came in.
-  const due = await rows<{ project_id: string; number: number; name: string; client_name: string; amount: number; received: number; due_on: string | null }>(sql`
-    select pr.id as project_id, pr.number, pr.name, pr.client_name,
-      round(pr.contract_value * m.percent / 100)::bigint as amount,
-      coalesce((select sum(pay.amount) from project_payment pay where pay.milestone_id = m.id), 0)::bigint as received,
+  // What clients owe now: milestones that are due (booking advance, or their stage is done) less what
+  // was paid, with payments applied to the schedule exactly as the project page does.
+  const ms = await rows<{ id: string; project_id: string; number: number; name: string; client_name: string; due: number; is_due: boolean; due_on: string | null; position: number }>(sql`
+    select m.id, pr.id as project_id, pr.number, pr.name, pr.client_name, m.position,
+      round(pr.contract_value * m.percent / 100)::bigint as due,
+      (m.stage_id is null or st.status = 'done') as is_due,
       coalesce(st.actual_end, pr.start_date, (pr.created_at at time zone 'Asia/Kolkata')::date)::text as due_on
     from project_milestone m
     join project pr on pr.id = m.project_id
     left join project_stage st on st.id = m.stage_id
-    where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and pr.contract_value is not null
-      and (m.stage_id is null or st.status = 'done') ${ownerIs(sql`pr.manager_id`, q)}`);
+    where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and pr.contract_value is not null ${ownerIs(sql`pr.manager_id`, q)}
+    order by pr.id, m.position`);
+  const pays = await rows<{ project_id: string; milestone_id: string | null; amount: number }>(sql`
+    select pay.project_id, pay.milestone_id, pay.amount from project_payment pay join project pr on pr.id = pay.project_id
+    where pr.workspace_id = ${q.ws} order by pay.received_on, pay.created_at`);
+  const due = [...new Set(ms.map((m) => m.project_id))].flatMap((pid) =>
+    allocate(
+      ms.filter((m) => m.project_id === pid).map((m) => ({ ...m, due: n(m.due) })),
+      pays.filter((x) => x.project_id === pid).map((x) => ({ milestoneId: x.milestone_id, amount: n(x.amount) })),
+    )
+      .filter((m) => m.is_due)
+      .map((m) => ({ ...m, amount: m.due })),
+  );
   const today = istToday();
   const age = (d: string | null) => (d ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000)) : 0);
   const open = due.map((r) => ({ ...r, balance: Math.max(0, n(r.amount) - n(r.received)), days: age(r.due_on) })).filter((r) => r.balance > 0);
@@ -349,9 +363,9 @@ async function collections(q: Q, p: Q): Promise<Report> {
     ['61–90 days', 61, 90],
     ['Over 90 days', 91, Infinity],
   ] as const;
-  const byProject = new Map<string, { project: string; client: string; balance: number; oldest: number; b: number[] }>();
+  const byProject = new Map<string, { id: string; project: string; client: string; balance: number; oldest: number; b: number[] }>();
   for (const r of open) {
-    const cur = byProject.get(r.project_id) ?? { project: `P-${String(r.number).padStart(4, '0')} ${r.name}`, client: r.client_name, balance: 0, oldest: 0, b: [0, 0, 0, 0] };
+    const cur = byProject.get(r.project_id) ?? { id: r.project_id, project: `P-${String(r.number).padStart(4, '0')} ${r.name}`, client: r.client_name, balance: 0, oldest: 0, b: [0, 0, 0, 0] };
     cur.balance += r.balance;
     cur.oldest = Math.max(cur.oldest, r.days);
     cur.b[buckets.findIndex(([, lo, hi]) => r.days >= lo && r.days <= hi)]! += r.balance;
@@ -379,16 +393,20 @@ async function collections(q: Q, p: Q): Promise<Report> {
     ],
     rows: [...byProject.values()]
       .sort((a, b) => b.oldest - a.oldest)
-      .map((r) => ({ project: r.project, client: r.client, balance: r.balance, d0: r.b[0]!, d31: r.b[1]!, d61: r.b[2]!, d91: r.b[3]!, oldest: r.oldest })),
+      .map((r) => ({ _link: `/app/projects/${r.id}`, project: r.project, client: r.client, balance: r.balance, d0: r.b[0]!, d31: r.b[1]!, d61: r.b[2]!, d91: r.b[3]!, oldest: r.oldest })),
   };
 }
 
 async function margin(q: Q): Promise<Report> {
   // Projects active in the period (started before it ended, not finished before it began).
-  const list = await rows<{ number: number; name: string; status: string; contract: number | null; received: number; purchases: number }>(sql`
-    select pr.number, pr.name, pr.status, pr.contract_value as contract,
+  // GST is not the firm's money, so margin compares values before GST: the accepted quotation's
+  // taxable share of the contract (18% assumed when there is no quotation), and purchases before GST.
+  const list = await rows<{ id: string; number: number; name: string; contract: number | null; taxable_share: number | null; received: number; purchases: number; po_count: number }>(sql`
+    select pr.id, pr.number, pr.name, pr.contract_value as contract,
+      (select qt.taxable / nullif(qt.total, 0) from quotation qt where qt.deal_id = pr.deal_id and qt.status = 'accepted' order by qt.version desc limit 1)::float as taxable_share,
       coalesce((select sum(pay.amount) from project_payment pay where pay.project_id = pr.id), 0)::bigint as received,
-      coalesce((select sum(po.total) from purchase_order po where po.project_id = pr.id and po.status not in ('draft', 'cancelled')), 0)::numeric as purchases
+      coalesce((select sum(po.taxable) from purchase_order po where po.project_id = pr.id and po.status not in ('draft', 'cancelled')), 0)::float as purchases,
+      (select count(*) from purchase_order po where po.project_id = pr.id and po.status not in ('draft', 'cancelled'))::int as po_count
     from project pr
     where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled'
       and (pr.created_at at time zone 'Asia/Kolkata')::date <= ${q.to}::date
@@ -396,30 +414,57 @@ async function margin(q: Q): Promise<Report> {
     order by pr.number desc`);
   const data = list.map((r) => {
     const contract = r.contract == null ? null : n(r.contract);
+    const beforeGst = contract == null ? null : Math.round(contract * (r.taxable_share ?? 1 / 1.18));
     const purchases = Math.round(n(r.purchases));
-    return { project: `P-${String(r.number).padStart(4, '0')} ${r.name}`, contract, received: n(r.received), purchases, margin: contract == null ? null : contract - purchases, marginPct: contract ? pct(contract - purchases, contract) : null, balance: contract == null ? null : contract - n(r.received) };
+    const balance = contract == null ? null : contract - n(r.received);
+    return {
+      id: r.id,
+      project: `P-${String(r.number).padStart(4, '0')} ${r.name}`,
+      contract,
+      beforeGst,
+      received: n(r.received),
+      purchases,
+      hasPurchases: n(r.po_count) > 0,
+      margin: beforeGst == null || !n(r.po_count) ? null : beforeGst - purchases,
+      marginPct: beforeGst && n(r.po_count) ? pct(beforeGst - purchases, beforeGst) : null,
+      balance,
+    };
   });
-  const sum = (k: 'contract' | 'purchases' | 'received') => data.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const withPo = data.filter((r) => r.hasPurchases && r.beforeGst);
+  const sum = (l: typeof data, k: 'beforeGst' | 'purchases') => l.reduce((s, r) => s + (r[k] ?? 0), 0);
   return {
     kpis: [
-      { key: 'contractValue', value: sum('contract'), format: 'inr' },
-      { key: 'purchases', value: sum('purchases'), format: 'inr', lowerIsBetter: true },
-      { key: 'materialMargin', value: sum('contract') - sum('purchases'), format: 'inr' },
-      { key: 'marginPct', value: pct(sum('contract') - sum('purchases'), sum('contract')), format: 'pct' },
+      { key: 'contractBeforeGst', value: sum(data, 'beforeGst'), format: 'inr' },
+      { key: 'purchases', value: sum(data, 'purchases'), format: 'inr', lowerIsBetter: true },
+      { key: 'materialMargin', value: withPo.length ? sum(withPo, 'beforeGst') - sum(withPo, 'purchases') : null, format: 'inr' },
+      { key: 'marginPct', value: withPo.length ? pct(sum(withPo, 'beforeGst') - sum(withPo, 'purchases'), sum(withPo, 'beforeGst')) : null, format: 'pct' },
     ],
-    chart: { type: 'bar', format: 'inr', items: data.filter((r) => r.contract).slice(0, 12).map((r) => ({ label: r.project, value: r.contract!, secondary: r.purchases })) },
+    chart: { type: 'bar', format: 'inr', items: data.filter((r) => r.beforeGst).slice(0, 12).map((r) => ({ label: r.project, value: r.beforeGst!, secondary: r.purchases })) },
     columns: [
       { key: 'project', format: 'text' },
       { key: 'contractValue', format: 'inr' },
+      { key: 'contractBeforeGst', format: 'inr' },
       { key: 'purchases', format: 'inr' },
-      { key: 'materialMargin', format: 'inr' },
-      { key: 'marginPct', format: 'pct' },
+      { key: 'materialMargin', format: 'text' },
+      { key: 'marginPct', format: 'text' },
       { key: 'received', format: 'inr' },
-      { key: 'balanceDue', format: 'inr' },
+      { key: 'balanceDue', format: 'text' },
     ],
-    rows: data.map((r) => ({ project: r.project, contractValue: r.contract, purchases: r.purchases, materialMargin: r.margin, marginPct: r.marginPct, received: r.received, balanceDue: r.balance })),
+    rows: data.map((r) => ({
+      _link: `/app/projects/${r.id}`,
+      project: r.project,
+      contractValue: r.contract,
+      contractBeforeGst: r.beforeGst,
+      purchases: r.purchases,
+      materialMargin: r.margin == null ? (r.contract == null ? '—' : 'No purchases yet') : inrText(r.margin),
+      marginPct: r.marginPct == null ? '—' : `${r.marginPct}%`,
+      received: r.received,
+      balanceDue: r.balance == null ? '—' : r.balance < 0 ? `Overpaid ${inrText(-r.balance)}` : inrText(r.balance),
+    })),
   };
 }
+
+const inrText = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
 async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): Promise<Report> {
   switch (key) {
@@ -436,6 +481,7 @@ async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): Promise
     case 'visits':
       return visits(q, p);
     case 'collections':
+      if (!ctx.permissions.has('costs.view')) throw forbidden('Your role cannot see client payments.');
       return collections(q, p);
     case 'margin':
       if (!ctx.permissions.has('costs.view')) throw forbidden('Your role cannot see cost prices and margins.');
