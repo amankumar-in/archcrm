@@ -1,0 +1,71 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../src/db/client.js';
+import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await freshApp();
+});
+afterAll(async () => {
+  await app?.close();
+  await pool.end();
+});
+
+describe('purchase orders', () => {
+  let owner: Client;
+  let supervisor: Client;
+  let poId: string;
+  let projectId: string;
+
+  it('drafts a PO for a project with the vendor and site filled in, and totals GST', async () => {
+    ({ owner, member: supervisor } = await firmWithMember(app, 'site_supervisor'));
+    await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH' });
+    const members = (await call(app, owner, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey: string }>;
+    const supervisorId = members.find((m) => m.roleKey === 'site_supervisor')!.userId;
+    projectId = (await call(app, owner, 'POST', '/api/projects', { name: 'Joshi villa', clientName: 'Mr. Joshi', siteAddress: 'Plot 12, Aundh, Pune', supervisorId })).json().project.id;
+    const vendor = (await call(app, owner, 'POST', '/api/contacts', { type: 'vendor', name: 'Ramesh', company: 'Shree Plywood', phone: '9822012345', state: 'MH' })).json().contact;
+    const created = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, vendorId: vendor.id });
+    expect(created.statusCode).toBe(201);
+    const po = created.json().order;
+    poId = po.id;
+    expect(po).toMatchObject({ number: 1, vendorName: 'Shree Plywood', vendorPhone: '+919822012345', deliveryAddress: 'Plot 12, Aundh, Pune', status: 'draft' });
+    const save = await call(app, owner, 'PUT', `/api/purchase-orders/${poId}`, {
+      projectId,
+      vendorId: vendor.id,
+      vendorName: 'Shree Plywood',
+      vendorState: 'MH',
+      orderDate: po.orderDate,
+      items: [
+        { description: 'BWP plywood 18 mm, 8x4', unit: 'nos', quantity: 40, rate: 3200, gstRate: 18 },
+        { description: 'Laminate 1 mm', unit: 'nos', quantity: 30, rate: 1450, gstRate: 18 },
+      ],
+    });
+    expect(save.statusCode).toBe(200);
+    expect(save.json().totals.total).toBe(Math.round((40 * 3200 + 30 * 1450) * 1.18));
+  });
+
+  it('records deliveries against lines and refuses more than ordered', async () => {
+    expect((await call(app, owner, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: '2026-12-01', lines: [] })).statusCode).toBe(400);
+    await call(app, owner, 'POST', `/api/purchase-orders/${poId}/status`, { status: 'sent' });
+    const detail = (await call(app, supervisor, 'GET', `/api/purchase-orders/${poId}`)).json();
+    // The supervisor sees quantities but not cost prices.
+    expect(detail.items[0].rate).toBeNull();
+    expect(detail.order.total).toBeNull();
+    const [ply, lam] = detail.items;
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const first = await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, challanNumber: 'DC-881', lines: [{ itemId: ply.id, quantity: 25 }] });
+    expect(first.statusCode).toBe(201);
+    expect((await call(app, supervisor, 'GET', `/api/purchase-orders/${poId}`)).json().order.status).toBe('partly_received');
+    const tooMany = await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, lines: [{ itemId: ply.id, quantity: 16 }] });
+    expect(tooMany.statusCode).toBe(400);
+    expect(tooMany.json().message).toMatch(/only 15 nos still due/);
+    await call(app, supervisor, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: today, lines: [{ itemId: ply.id, quantity: 15 }, { itemId: lam.id, quantity: 30 }] });
+    const done = (await call(app, owner, 'GET', `/api/purchase-orders/${poId}`)).json();
+    expect(done.order.status).toBe('received');
+    expect(done.receipts).toHaveLength(2);
+    const list = (await call(app, owner, 'GET', `/api/purchase-orders?projectId=${projectId}`)).json();
+    expect(list.committed).toBe(40 * 3200 + 30 * 1450);
+    expect((await call(app, owner, 'POST', `/api/purchase-orders/${poId}/status`, { status: 'cancelled' })).statusCode).toBe(400);
+  });
+});

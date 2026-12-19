@@ -1,0 +1,156 @@
+import { now } from '../../lib/clock.js';
+// Projects: execution after a deal is booked. Stages (with planned and actual dates and payment
+// milestones), and daily progress reports (DPR) from site with manpower, work done, materials and photos.
+import { bigint, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth.js';
+import { contact } from './contacts.js';
+import { workspace } from './core.js';
+import { deal } from './deals.js';
+import { lead } from './leads.js';
+
+export const project = pgTable(
+  'project',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Short sequential number per firm, shown as P-0001. */
+    number: integer('number').notNull(),
+    name: text('name').notNull(),
+    dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
+    contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+    clientName: text('client_name').notNull(),
+    clientPhone: text('client_phone'),
+    siteAddress: text('site_address'),
+    /** planning, in_progress, on_hold, completed, cancelled */
+    status: text('status').$type<'planning' | 'in_progress' | 'on_hold' | 'completed' | 'cancelled'>().notNull().default('planning'),
+    /** Stage template used: full_home, modular, renovation, architecture, custom. */
+    jobType: text('job_type').notNull().default('full_home'),
+    startDate: date('start_date'),
+    targetDate: date('target_date'),
+    completedOn: date('completed_on'),
+    /** What the client pays in rupees, including GST (accepted quotation total, else the deal value). */
+    contractValue: bigint('contract_value', { mode: 'number' }),
+    managerId: text('manager_id').references(() => user.id, { onDelete: 'set null' }),
+    supervisorId: text('supervisor_id').references(() => user.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
+  },
+  (t) => [index('project_workspace_idx').on(t.workspaceId, t.status), index('project_deal_idx').on(t.dealId)],
+);
+
+export const projectStage = pgTable(
+  'project_stage',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    position: integer('position').notNull(),
+    status: text('status').$type<'not_started' | 'in_progress' | 'done'>().notNull().default('not_started'),
+    plannedStart: date('planned_start'),
+    plannedEnd: date('planned_end'),
+    actualStart: date('actual_start'),
+    actualEnd: date('actual_end'),
+  },
+  (t) => [index('project_stage_project_idx').on(t.projectId, t.position)],
+);
+
+export interface Manpower {
+  trade: string;
+  count: number;
+}
+
+export const projectReport = pgTable(
+  'project_report',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    reportDate: date('report_date').notNull(),
+    stageId: uuid('stage_id').references(() => projectStage.id, { onDelete: 'set null' }),
+    workDone: text('work_done').notNull(),
+    manpower: jsonb('manpower').$type<Manpower[]>().notNull().default([]),
+    materials: text('materials'),
+    issues: text('issues'),
+    nextPlan: text('next_plan'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
+  },
+  (t) => [uniqueIndex('project_report_day_idx').on(t.projectId, t.reportDate)],
+);
+
+export const projectPhoto = pgTable(
+  'project_photo',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    reportId: uuid('report_id').references(() => projectReport.id, { onDelete: 'cascade' }),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    storageKey: text('storage_key').notNull(),
+    caption: text('caption'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('project_photo_project_idx').on(t.projectId, t.createdAt)],
+);
+
+/** Payment schedule: what the client pays when. Shares should add up to 100% of the contract value. */
+export const projectMilestone = pgTable(
+  'project_milestone',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    percent: numeric('percent', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    /** Due when this stage is done; no stage means due at the start (booking advance). */
+    stageId: uuid('stage_id').references(() => projectStage.id, { onDelete: 'set null' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [index('project_milestone_project_idx').on(t.projectId, t.position)],
+);
+
+/** Money received from the client against a milestone. */
+export const projectPayment = pgTable(
+  'project_payment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    milestoneId: uuid('milestone_id').references(() => projectMilestone.id, { onDelete: 'set null' }),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    receivedOn: date('received_on').notNull(),
+    /** upi, neft, rtgs, imps, cheque, cash, card */
+    mode: text('mode').notNull(),
+    reference: text('reference'),
+    note: text('note'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('project_payment_project_idx').on(t.projectId, t.receivedOn)],
+);

@@ -15,6 +15,8 @@ export const contactTypes = [
   { key: 'channel_partner', label: 'Channel partner' },
   { key: 'referrer', label: 'Referrer' },
   { key: 'consultant', label: 'Architect or consultant' },
+  { key: 'vendor', label: 'Vendor or supplier' },
+  { key: 'contractor', label: 'Contractor' },
   { key: 'other', label: 'Other' },
 ] as const;
 const typeKeys = contactTypes.map((t) => t.key) as [string, ...string[]];

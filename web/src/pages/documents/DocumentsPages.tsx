@@ -2,7 +2,7 @@ import Button from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '@atlaskit/lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import SectionMessage from '@atlaskit/section-message';
+import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Select, { AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -98,7 +98,7 @@ function DocumentList({ docs, showClient }: { docs: DocumentRow[]; showClient?: 
             <span className="doc-main">
               <span className="doc-title">{d.title}</span>
               <span className="doc-meta">
-                {[t.categories[d.category], revLabel(d.currentRevision), showClient ? (d.dealName ?? d.leadName) : null, formatSize(d.sizeBytes), formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
+                {[t.categories[d.category], d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision), showClient ? (d.dealName ?? d.leadName) : null, formatSize(d.sizeBytes), formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
               </span>
             </span>
             <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge>
@@ -268,7 +268,9 @@ function DocumentView({ data }: { data: Detail }) {
   const url = rev ? fileUrl(doc.id, rev.revision) : '';
   const current = revLabel(doc.currentRevision);
   const latest = data.responses[0];
-  const awaitingSend = doc.status === 'draft' || (doc.status !== 'for_approval' && doc.sharedRevision !== doc.currentRevision);
+  // A newer revision can be sent even while an older one is waiting for the client.
+  const awaitingSend = doc.sharedRevision === null || doc.sharedRevision !== doc.currentRevision;
+  const locked = doc.locked;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['documents'] });
   const shareLink = async () => {
@@ -324,8 +326,10 @@ function DocumentView({ data }: { data: Detail }) {
         title={doc.title}
         description={
           <span className="lead-head-meta">
-            <span>{`${t.categories[doc.category]} · ${current}`}</span>
-            <Lozenge appearance={statusAppearance[doc.status] ?? 'default'}>{t.status[doc.status]}</Lozenge>
+            <span>{`${t.categories[doc.category]} · ${doc.sharedRevision !== null && doc.currentRevision > doc.sharedRevision ? t.draftAfter(current) : current}`}</span>
+            <Lozenge appearance={statusAppearance[doc.status] ?? 'default'}>
+              {doc.sharedRevision !== null ? `${revLabel(doc.sharedRevision)} · ${t.status[doc.status]}` : t.status[doc.status]}
+            </Lozenge>
           </span>
         }
       />
@@ -337,12 +341,39 @@ function DocumentView({ data }: { data: Detail }) {
           </>
         )}
         {can('documents.edit') && awaitingSend && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
+        {can('documents.edit') && doc.status === 'for_approval' && data.clientPhone && (
+          <Button
+            onClick={async () => {
+              const win = window.open('', '_blank');
+              try {
+                const link = await shareLink();
+                const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
+                if (win) win.location.href = target;
+                else window.open(target, '_blank', 'noopener');
+              } catch (e) {
+                win?.close();
+                setError(e as Error);
+              }
+            }}
+          >
+            {t.remind}
+          </Button>
+        )}
         {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && (
           <Button appearance="subtle" onClick={() => void copyLink()}>{copied ? t.linkCopied : t.copyLink}</Button>
         )}
         {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
       </div>
       <ErrorNotice error={error} />
+      {locked && (
+        <SectionMessage
+          appearance="error"
+          title={t.lockedTitle}
+          actions={can('documents.edit') ? [<SectionMessageAction key="unlock" onClick={async () => { await api(`/api/documents/${doc.id}/unlock`, { method: 'POST' }); await refresh(); }}>{t.unlock}</SectionMessageAction>] : []}
+        >
+          <p>{t.lockedBody(formatDateTime(doc.lockedUntil as string))}</p>
+        </SectionMessage>
+      )}
       {shown !== doc.currentRevision && (
         <SectionMessage appearance="information">
           <p>{t.oldRevision(revLabel(shown), current)}</p>

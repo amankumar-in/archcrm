@@ -415,7 +415,7 @@
   gap: var(--ds-space-100);
 }
 
-/* Week hour grid (desktop): 7 am to 10 pm in 15-minute rows. Placement classes are generated:
+/* Week hour grid (desktop): 6 am to midnight in 15-minute rows. Placement classes are generated:
  .cal-at-N is the starting row, .cal-span-N the number of rows. Overlapping items sit side by side
  (.cal-lane-I-of-N, at most 3 columns; a 4th and later share the last column). */
 
@@ -480,7 +480,7 @@
 
 .cal-tg-hours {
   display: grid;
-  grid-template-rows: repeat(15, 4rem);
+  grid-template-rows: repeat(18, 4rem);
 }
 
 .cal-tg-hour {
@@ -490,7 +490,7 @@
 .cal-tg-day {
   position: relative;
   display: grid;
-  grid-template-rows: repeat(60, 1rem);
+  grid-template-rows: repeat(72, 1rem);
   grid-template-columns: repeat(12, minmax(0, 1fr));
   border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
   background-image: repeating-linear-gradient(
@@ -771,6 +771,54 @@
 
 .cal-at-60 {
   grid-row-start: 60;
+}
+
+.cal-at-61 {
+  grid-row-start: 61;
+}
+
+.cal-at-62 {
+  grid-row-start: 62;
+}
+
+.cal-at-63 {
+  grid-row-start: 63;
+}
+
+.cal-at-64 {
+  grid-row-start: 64;
+}
+
+.cal-at-65 {
+  grid-row-start: 65;
+}
+
+.cal-at-66 {
+  grid-row-start: 66;
+}
+
+.cal-at-67 {
+  grid-row-start: 67;
+}
+
+.cal-at-68 {
+  grid-row-start: 68;
+}
+
+.cal-at-69 {
+  grid-row-start: 69;
+}
+
+.cal-at-70 {
+  grid-row-start: 70;
+}
+
+.cal-at-71 {
+  grid-row-start: 71;
+}
+
+.cal-at-72 {
+  grid-row-start: 72;
 }
 
 .cal-span-1 {
@@ -1119,4 +1167,52 @@
   block-size: 0;
   border-block-start: var(--ds-border-width-selected, 2px) solid var(--ds-border-danger);
   pointer-events: none;
+}
+
+.cal-span-61 {
+  grid-row-end: span 61;
+}
+
+.cal-span-62 {
+  grid-row-end: span 62;
+}
+
+.cal-span-63 {
+  grid-row-end: span 63;
+}
+
+.cal-span-64 {
+  grid-row-end: span 64;
+}
+
+.cal-span-65 {
+  grid-row-end: span 65;
+}
+
+.cal-span-66 {
+  grid-row-end: span 66;
+}
+
+.cal-span-67 {
+  grid-row-end: span 67;
+}
+
+.cal-span-68 {
+  grid-row-end: span 68;
+}
+
+.cal-span-69 {
+  grid-row-end: span 69;
+}
+
+.cal-span-70 {
+  grid-row-end: span 70;
+}
+
+.cal-span-71 {
+  grid-row-end: span 71;
+}
+
+.cal-span-72 {
+  grid-row-end: span 72;
 }

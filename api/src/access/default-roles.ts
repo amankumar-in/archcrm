@@ -74,12 +74,15 @@ export const defaultRoles: RoleTemplate[] = [
     permissions: [
       ...viewOnly('contacts'),
       ...noDelete('site_visits'),
-      ...viewOnly('projects'),
+      // Supervisors write the daily progress report and update stages.
+      ...noDelete('projects'),
       ...all('tasks'),
       ...all('calendar'),
       ...noDelete('documents'),
+      // Material requests, and goods received on site (without cost prices).
       'purchase.view',
       'purchase.create',
+      'purchase.edit',
     ],
   },
   {

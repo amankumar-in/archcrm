@@ -34,6 +34,9 @@ export const document = pgTable(
     clientResponseNote: text('client_response_note'),
     clientResponseAt: timestamp('client_response_at', { withTimezone: true }),
     clientResponseRevision: integer('client_response_revision'),
+    /** Wrong phone-digit checks on the client link since the last success; the link locks after 5. */
+    failedChecks: integer('failed_checks').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })

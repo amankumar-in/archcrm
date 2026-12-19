@@ -36,7 +36,10 @@ export function SharedDocument() {
     queryKey: ['shared-doc', token],
     queryFn: async () => {
       const res = await fetch(base);
-      if (!res.ok) throw new Error(res.status === 404 ? t.linkNotFound : labels.common.errorGeneric);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
+        throw new Error(body.code === 'not_shared' && body.message ? body.message : res.status === 404 ? t.linkNotFound : labels.common.errorGeneric);
+      }
       return (await res.json()) as Shared;
     },
     retry: false,
@@ -107,18 +110,18 @@ export function SharedDocument() {
         </section>
       )}
       <div className="quick-actions">
-        <a className="doc-action" href={`${base}/file`} target="_blank" rel="noopener noreferrer">{t.open}</a>
-        <a className="doc-action" href={`${base}/file?download=1`}>{t.download}</a>
+        <a className="doc-action" href={`${base}/file/${doc.revision}`} target="_blank" rel="noopener noreferrer">{t.open}</a>
+        <a className="doc-action" href={`${base}/file/${doc.revision}?download=1`}>{t.download}</a>
       </div>
       <div className="doc-preview-panel panel">
         {kind === 'pdf' && (
           <>
-            <iframe className="doc-preview" src={`${base}/file`} title={doc.title} />
+            <iframe className="doc-preview" src={`${base}/file/${doc.revision}`} title={doc.title} />
             <p className="doc-preview-phone muted">{t.pdfOnPhone}</p>
           </>
         )}
-        {kind === 'image' && <img className="doc-preview-image" src={`${base}/file`} alt={doc.title} />}
-        {kind === 'video' && <video className="doc-preview-image" src={`${base}/file`} controls playsInline />}
+        {kind === 'image' && <img className="doc-preview-image" src={`${base}/file/${doc.revision}`} alt={doc.title} />}
+        {kind === 'video' && <video className="doc-preview-image" src={`${base}/file/${doc.revision}`} controls playsInline />}
         {!kind && <p className="muted">{t.noPreview}</p>}
       </div>
       {done && (
@@ -172,6 +175,11 @@ export function SharedDocument() {
             </form>
           )}
         </section>
+      )}
+      {firm.phone && (
+        <div className="quick-actions">
+          <a className="doc-action" href={`tel:${firm.phone}`}>{`${t.call} ${firm.name}`}</a>
+        </div>
       )}
       {(firm.phone || firm.email) && (
         <p className="muted">{`${t.contactDesigner} ${firm.name}: ${[firm.phone ? formatPhone(firm.phone) : null, firm.email].filter(Boolean).join(' · ')}`}</p>
