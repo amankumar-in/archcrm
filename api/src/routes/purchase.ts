@@ -7,7 +7,7 @@ import { db } from '../db/client.js';
 import { contact, project, purchaseOrder, purchaseOrderItem, purchaseReceipt, user } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
@@ -136,6 +136,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.post('/api/purchase-orders', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.create');
+    // A purchase order is priced, so only people who can see cost prices raise one.
+    if (!ctx.permissions.has('costs.view')) throw forbidden('Purchase orders are raised by people who can see cost prices. Ask the office to raise this one; you can record deliveries against it.');
     const body = z.object({ projectId: z.uuid().optional(), vendorId: z.uuid().optional() }).parse(request.body ?? {});
     await checkLinks(ctx, body);
     const [p] = body.projectId ? await db.select().from(project).where(eq(project.id, body.projectId)) : [];

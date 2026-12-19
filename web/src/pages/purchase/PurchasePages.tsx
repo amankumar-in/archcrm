@@ -59,7 +59,7 @@ export function PurchaseList() {
   ];
   return (
     <>
-      <PageHeader title={t.title} description={t.intro} actions={can('purchase.create') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
+      <PageHeader title={t.title} description={t.intro} actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
       <div className="stage-tabs" role="tablist">
         {tabs.map((tab) => (
           <button key={tab.key} type="button" role="tab" aria-selected={status === tab.key} className={`stage-tab${status === tab.key ? ' is-active' : ''}`} onClick={() => set('status', tab.key === 'open' ? '' : tab.key)}>
@@ -80,7 +80,7 @@ export function PurchaseList() {
         </div>
       </form>
       <ErrorNotice error={error ?? query.error} />
-      {query.isPending ? <Loading /> : orders.length === 0 ? <EmptyState header={t.empty} description={t.emptyBody} /> : <OrderList orders={orders} />}
+      {query.isPending ? <Loading /> : orders.length === 0 ? <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} /> : <OrderList orders={orders} />}
     </>
   );
 }
@@ -115,7 +115,7 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
       <ErrorNotice error={error} />
       {query.data?.committed ? <p className="muted">{t.committed(inr2(query.data.committed))}</p> : null}
       {orders.length ? <OrderList orders={orders} /> : <p className="muted">{t.emptyBody}</p>}
-      {can('purchase.create') && (
+      {can('purchase.create') && can('costs.view') && (
         <div>
           <Button
             onClick={async () => {

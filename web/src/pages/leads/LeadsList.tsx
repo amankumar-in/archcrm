@@ -42,8 +42,8 @@ const t = labels.leadsList;
 const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
 const ALL_COLUMNS = ['name', 'phone', 'source', 'requirement', 'city', 'budget', 'status', 'priority', 'owner', 'followUp', 'created'] as const;
 type Col = (typeof ALL_COLUMNS)[number];
-const DEFAULT_COLUMNS: Col[] = ['name', 'source', 'requirement', 'city', 'budget', 'status', 'owner', 'followUp', 'created'];
-const COLUMNS_KEY = 'archcrm.leads.columns';
+const DEFAULT_COLUMNS: Col[] = ['name', 'source', 'requirement', 'city', 'budget', 'status', 'priority', 'owner', 'followUp', 'created'];
+const COLUMNS_KEY = 'archcrm.leads.columns.v2';
 const FILTER_KEYS = ['q', 'status', 'source', 'owner', 'city', 'priority', 'followUp', 'created', 'service'] as const;
 
 function readColumns(): Col[] {
@@ -493,8 +493,11 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
       return <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>;
     case 'owner':
       return lead.ownerName ? (
-        <span className="avatar-initials avatar-sm" title={lead.ownerName}>
-          {initials(lead.ownerName)}
+        <span className="owner-cell">
+          <span className="avatar-initials avatar-sm" aria-hidden>
+            {initials(lead.ownerName)}
+          </span>
+          {lead.ownerName}
         </span>
       ) : (
         <span className="muted">—</span>

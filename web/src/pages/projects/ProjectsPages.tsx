@@ -335,8 +335,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   <dd>{inr(p.contractValue)}</dd>
                   <dt>{t.receivedTotal}</dt>
                   <dd>{inr(data.received)}</dd>
-                  <dt className="quote-grand">{t.outstanding}</dt>
-                  <dd className="quote-grand">{inr(balance)}</dd>
+                  <dt className="quote-grand">{balance < 0 ? t.overpaid : t.outstanding}</dt>
+                  <dd className={balance < 0 ? 'quote-grand text-warning' : 'quote-grand'}>{inr(Math.abs(balance))}</dd>
                 </dl>
               ) : (
                 <p className="muted">{t.noContract}</p>

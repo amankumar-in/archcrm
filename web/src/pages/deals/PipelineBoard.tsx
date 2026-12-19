@@ -460,7 +460,7 @@ function Forecast({ pipelineId, query }: { pipelineId: string; query: URLSearchP
   const thisMonth = monthAt(0);
   const months = [0, 1, 2, 3, 4, 5].map(monthAt);
   const pastMonths = [-5, -4, -3, -2, -1, 0].map(monthAt);
-  const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const bucketOf = (date: string | null) => (!date ? 'none' : date.slice(0, 7) < thisMonth ? 'overdue' : months.includes(date.slice(0, 7)) ? date.slice(0, 7) : 'later');
   const buckets = ['overdue', ...months, 'none'];
   const bucketName = (b: string) => (b === 'overdue' ? t.fOverdue : b === 'none' ? t.fNoDate : monthLabel(b));

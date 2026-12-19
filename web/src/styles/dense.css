@@ -239,3 +239,14 @@
 .surface .toolbar .toolbar-search {
   inline-size: 12rem;
 }
+
+.owner-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  white-space: nowrap;
+}
+
+.text-warning {
+  color: var(--ds-text-warning);
+}

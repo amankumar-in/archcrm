@@ -213,6 +213,34 @@ function summarise(stages: Array<typeof projectStage.$inferSelect>, p: Pick<Proj
   };
 }
 
+/**
+ * Spread what the client has paid over the payment schedule. A payment marked against a milestone
+ * goes to that milestone first; anything over its amount, and payments not marked, fill the
+ * milestones in order, the way an accountant applies receipts to the oldest dues.
+ */
+function allocate<M extends { id: string; due: number | null }>(milestones: M[], payments: Array<{ milestoneId: string | null; amount: number }>) {
+  const got = new Map(milestones.map((m) => [m.id, 0]));
+  let pool = 0;
+  for (const pay of payments) {
+    const m = milestones.find((x) => x.id === pay.milestoneId);
+    if (!m || m.due == null) {
+      pool += pay.amount;
+      continue;
+    }
+    const room = Math.max(0, m.due - got.get(m.id)!);
+    const take = Math.min(room, pay.amount);
+    got.set(m.id, got.get(m.id)! + take);
+    pool += pay.amount - take;
+  }
+  for (const m of milestones) {
+    if (m.due == null || pool <= 0) continue;
+    const take = Math.min(Math.max(0, m.due - got.get(m.id)!), pool);
+    got.set(m.id, got.get(m.id)! + take);
+    pool -= take;
+  }
+  return milestones.map((m) => ({ ...m, received: got.get(m.id)! }));
+}
+
 export async function projectRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: PHOTO_MAX, files: 1, fields: 4 } });
 
@@ -412,14 +440,16 @@ export async function projectRoutes(app: FastifyInstance) {
       photoCount: photos.length,
       today,
       payments: payments.map(({ pay, byName }) => ({ ...pay, byName })),
-      milestones: milestones.map((m) => {
-        const stage = stages.find((s) => s.id === m.stageId);
-        const due = p.contractValue ? Math.round((p.contractValue * Number(m.percent)) / 100) : null;
-        const received = payments.filter((x) => x.pay.milestoneId === m.id).reduce((sum, x) => sum + x.pay.amount, 0);
-        // Due now: the booking advance, or a milestone whose stage is done.
-        const isDue = !m.stageId || stage?.status === 'done';
-        return { ...m, stageName: stage?.name ?? null, due, received, isDue };
-      }),
+      milestones: allocate(
+        milestones.map((m) => ({
+          ...m,
+          stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
+          due: p.contractValue ? Math.round((p.contractValue * Number(m.percent)) / 100) : null,
+          // Due now: the booking advance, or a milestone whose stage is done.
+          isDue: !m.stageId || stages.find((s) => s.id === m.stageId)?.status === 'done',
+        })),
+        payments.map((x) => x.pay),
+      ),
       milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
       received: payments.reduce((sum, x) => sum + x.pay.amount, 0),
       ...summarise(stages, p, today),

@@ -27,10 +27,11 @@
 
 .dcol {
   display: flex;
-  flex: none;
+  flex: 1 1 0;
   flex-direction: column;
   gap: var(--ds-space-075);
-  inline-size: 16.5rem;
+  min-inline-size: 11.5rem;
+  max-inline-size: 18rem;
   padding: var(--ds-space-100);
   border-radius: var(--ds-radius-small, 3px);
   background-color: var(--ds-background-neutral);

@@ -83,6 +83,11 @@ describe('projects', () => {
     expect(over.json().message).toMatch(/Only ₹2,20,000 is still due/);
     const edit = await call(app, owner, 'PATCH', `/api/projects/${projectId}/payments/${pay.json().payment.id}`, { milestoneId: design.id, amount: 720000, receivedOn: '2026-12-15', mode: 'upi', reference: 'UTR 4455' });
     expect(edit.statusCode).toBe(200);
+    // A payment not marked against a milestone fills the earliest unpaid one.
+    expect((await call(app, owner, 'POST', `/api/projects/${projectId}/payments`, { amount: 1000, receivedOn: '2026-12-16', mode: 'cash' })).statusCode).toBe(201);
+    const spread = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
+    expect(spread.milestones[0].received).toBe(after.milestones[0].received + 1000);
+    expect(spread.milestones[1].received).toBe(720000);
     const bad = await call(app, owner, 'PUT', `/api/projects/${projectId}/milestones`, { milestones: [{ label: 'Advance', percent: 50 }, { label: 'Handover', percent: 40 }] });
     expect(bad.statusCode).toBe(400);
     expect(bad.json().message).toMatch(/add up to 90%/);

@@ -25,6 +25,8 @@ describe('purchase orders', () => {
     const supervisorId = members.find((m) => m.roleKey === 'site_supervisor')!.userId;
     projectId = (await call(app, owner, 'POST', '/api/projects', { name: 'Joshi villa', clientName: 'Mr. Joshi', siteAddress: 'Plot 12, Aundh, Pune', supervisorId })).json().project.id;
     const vendor = (await call(app, owner, 'POST', '/api/contacts', { type: 'vendor', name: 'Ramesh', company: 'Shree Plywood', phone: '9822012345', state: 'MH' })).json().contact;
+    // A supervisor cannot see prices, so cannot raise a PO (and no empty draft is left behind).
+    expect((await call(app, supervisor, 'POST', '/api/purchase-orders', { projectId })).statusCode).toBe(403);
     const created = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, vendorId: vendor.id });
     expect(created.statusCode).toBe(201);
     const po = created.json().order;
