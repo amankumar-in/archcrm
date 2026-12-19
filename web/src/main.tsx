@@ -13,6 +13,7 @@ import './styles/site.css';
 import AppProvider from '@atlaskit/app-provider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { ApiError } from './lib/api';
 import { SessionProvider } from './session/SessionProvider';
@@ -27,6 +28,14 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
     },
+  },
+});
+
+// Check for a new release on load and every 30 minutes; autoUpdate reloads into it.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (registration) setInterval(() => void registration.update(), 30 * 60 * 1000);
   },
 });
 
