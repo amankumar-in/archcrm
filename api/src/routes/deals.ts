@@ -1,3 +1,4 @@
+import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -158,7 +159,7 @@ export async function dealRoutes(app: FastifyInstance) {
     if (q.q) filters.push(or(ilike(deal.name, `%${q.q}%`), ilike(lead.phone, `%${q.q.replace(/\D/g, '') || q.q}%`)));
     if (q.owner === 'me') filters.push(eq(deal.ownerId, ctx.user.id));
     // Closed deals only show for 30 days on the board.
-    filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} > now() - interval '30 days')`);
+    filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} > ${sqlNow()} - interval '30 days')`);
 
     const deals = await db
       .select({
@@ -308,11 +309,11 @@ export async function dealRoutes(app: FastifyInstance) {
         if (!value) throw badRequest('Enter the deal value to mark it booked.');
         if (body.advanceAmount == null && current.advanceAmount == null) throw badRequest('Enter the booking advance received.');
         if ((body.advanceAmount ?? current.advanceAmount ?? 0) > value) throw badRequest('The advance cannot be more than the deal value.');
-        patch.bookedOn = body.bookedOn ?? current.bookedOn ?? new Date().toISOString().slice(0, 10);
+        patch.bookedOn = body.bookedOn ?? current.bookedOn ?? now().toISOString().slice(0, 10);
       }
       patch.pipelineId = to.pipelineId;
-      patch.stageChangedAt = new Date();
-      patch.closedAt = to.kind === 'open' ? null : new Date();
+      patch.stageChangedAt = now();
+      patch.closedAt = to.kind === 'open' ? null : now();
       if (to.kind !== 'lost') patch.lostReason = null;
       const reason = to.kind === 'lost' ? lostReasons.find((r) => r.key === (body.lostReason ?? current.lostReason))?.label : null;
       const booking = to.kind === 'won' ? `, advance ${inr(body.advanceAmount ?? current.advanceAmount ?? null)}` : '';
@@ -350,7 +351,7 @@ export async function dealRoutes(app: FastifyInstance) {
       .insert(dealActivity)
       .values({ workspaceId: ctx.workspace.id, dealId: current.id, type: 'note', body, createdBy: ctx.user.id })
       .returning();
-    await db.update(deal).set({ updatedAt: new Date() }).where(eq(deal.id, current.id));
+    await db.update(deal).set({ updatedAt: now() }).where(eq(deal.id, current.id));
     return reply.code(201).send({ activity: created });
   });
 }

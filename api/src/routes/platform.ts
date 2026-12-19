@@ -1,3 +1,4 @@
+import { now, nowMs, sqlNow } from '../lib/clock.js';
 // Platform admin API for ArchCRM staff. Separate login and session from CRM users.
 import { createHash, randomBytes } from 'node:crypto';
 import { and, count, desc, eq, gt, ilike, or, sql } from 'drizzle-orm';
@@ -38,7 +39,7 @@ async function requireAdmin(request: FastifyRequest) {
     .select({ admin: platformAdmin, session: platformSession })
     .from(platformSession)
     .innerJoin(platformAdmin, eq(platformAdmin.id, platformSession.adminId))
-    .where(and(eq(platformSession.tokenHash, sha256(token)), gt(platformSession.expiresAt, new Date())));
+    .where(and(eq(platformSession.tokenHash, sha256(token)), gt(platformSession.expiresAt, now())));
   if (!row) throw new HttpError(401, 'unauthenticated', 'Log in to continue.');
   return row;
 }
@@ -46,12 +47,12 @@ async function requireAdmin(request: FastifyRequest) {
 // Failed-login limit per IP and per email, in memory (one API instance).
 const failures = new Map<string, number[]>();
 function checkLimit(key: string) {
-  const now = Date.now();
+  const now = nowMs();
   const recent = (failures.get(key) ?? []).filter((t) => now - t < 15 * 60 * 1000);
   failures.set(key, recent);
   if (recent.length >= 5) throw new HttpError(429, 'too_many', 'Too many failed attempts. Try again in 15 minutes.');
 }
-const recordFailure = (key: string) => failures.set(key, [...(failures.get(key) ?? []), Date.now()]);
+const recordFailure = (key: string) => failures.set(key, [...(failures.get(key) ?? []), nowMs()]);
 
 export async function platformRoutes(app: FastifyInstance) {
   app.post('/api/platform/login', async (request, reply) => {
@@ -68,11 +69,11 @@ export async function platformRoutes(app: FastifyInstance) {
     await db.insert(platformSession).values({
       adminId: admin.id,
       tokenHash: sha256(token),
-      expiresAt: new Date(Date.now() + SESSION_HOURS * 3600 * 1000),
+      expiresAt: new Date(nowMs() + SESSION_HOURS * 3600 * 1000),
       ipAddress: request.ip,
       userAgent: request.headers['user-agent'] ?? null,
     });
-    await db.update(platformAdmin).set({ lastLoginAt: new Date() }).where(eq(platformAdmin.id, admin.id));
+    await db.update(platformAdmin).set({ lastLoginAt: now() }).where(eq(platformAdmin.id, admin.id));
     setSessionCookie(reply, token, SESSION_HOURS * 3600);
     return { admin: { id: admin.id, name: admin.name, email: admin.email } };
   });
@@ -91,7 +92,7 @@ export async function platformRoutes(app: FastifyInstance) {
 
   app.get('/api/platform/overview', async (request) => {
     await requireAdmin(request);
-    const weekAgo = sql`now() - interval '7 days'`;
+    const weekAgo = sql`${sqlNow()} - interval '7 days'`;
     const [[firms], [users], [leads], [newEnquiries], [firmsWeek], [usersWeek]] = await Promise.all([
       db.select({ value: count() }).from(workspace),
       db.select({ value: count() }).from(user),

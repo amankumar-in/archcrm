@@ -78,6 +78,20 @@
       "when": 1797694341925,
       "tag": "0010_site_media",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797695330765,
+      "tag": "0011_firm_bank_logo",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797695364343,
+      "tag": "0012_converted_leads",
+      "breakpoints": true
     }
   ]
 }

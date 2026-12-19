@@ -1,3 +1,4 @@
+import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -10,7 +11,6 @@ const canSee = (ctx: WorkspaceContext, t: { assignedTo: string | null; createdBy
   ctx.role.recordAccess === 'all' || t.assignedTo === ctx.user.id || t.createdBy === ctx.user.id;
 const scope = (ctx: WorkspaceContext) =>
   ctx.role.recordAccess === 'all' ? undefined : sql`(${task.assignedTo} = ${ctx.user.id} or ${task.createdBy} = ${ctx.user.id})`;
-const todayIst = sql`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
 
 async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   const [m] = await db
@@ -70,9 +70,9 @@ export async function taskRoutes(app: FastifyInstance) {
       if (q.assigned === 'created_by_me') filters.push(eq(task.createdBy, ctx.user.id));
       if (q.view === 'done') filters.push(eq(task.status, 'done'));
       else filters.push(eq(task.status, 'open'));
-      if (q.view === 'overdue') filters.push(isNotNull(task.dueAt), lt(task.dueAt, sql`now()`));
-      if (q.view === 'today') filters.push(gte(task.dueAt, todayIst), lt(task.dueAt, sql`${todayIst} + interval '1 day'`));
-      if (q.view === 'upcoming') filters.push(gte(task.dueAt, sql`${todayIst} + interval '1 day'`));
+      if (q.view === 'overdue') filters.push(isNotNull(task.dueAt), lt(task.dueAt, sqlNow()));
+      if (q.view === 'today') filters.push(gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
+      if (q.view === 'upcoming') filters.push(gte(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
       if (q.view === 'no_date') filters.push(isNull(task.dueAt));
     }
     const tasks = await db
@@ -103,8 +103,8 @@ export async function taskRoutes(app: FastifyInstance) {
     // Counts for the tabs (open tasks for the same assignee filter).
     const countBase = [eq(task.workspaceId, ctx.workspace.id), scope(ctx), eq(task.status, 'open'), q.assigned === 'me' ? eq(task.assignedTo, ctx.user.id) : q.assigned === 'created_by_me' ? eq(task.createdBy, ctx.user.id) : undefined];
     const [[overdue], [today]] = await Promise.all([
-      db.select({ value: sql<number>`count(*)::int` }).from(task).where(and(...countBase, isNotNull(task.dueAt), lt(task.dueAt, sql`now()`))),
-      db.select({ value: sql<number>`count(*)::int` }).from(task).where(and(...countBase, gte(task.dueAt, todayIst), lt(task.dueAt, sql`${todayIst} + interval '1 day'`))),
+      db.select({ value: sql<number>`count(*)::int` }).from(task).where(and(...countBase, isNotNull(task.dueAt), lt(task.dueAt, sqlNow()))),
+      db.select({ value: sql<number>`count(*)::int` }).from(task).where(and(...countBase, gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`))),
     ]);
     return { tasks, counts: { overdue: overdue?.value ?? 0, today: today?.value ?? 0 } };
   });
@@ -136,7 +136,7 @@ export async function taskRoutes(app: FastifyInstance) {
       .set({
         ...rest,
         ...(dueAt !== undefined ? { dueAt: dueAt ? new Date(dueAt) : null } : {}),
-        ...(body.status ? { completedAt: body.status === 'done' ? (current.completedAt ?? new Date()) : null } : {}),
+        ...(body.status ? { completedAt: body.status === 'done' ? (current.completedAt ?? now()) : null } : {}),
       })
       .where(eq(task.id, current.id))
       .returning();

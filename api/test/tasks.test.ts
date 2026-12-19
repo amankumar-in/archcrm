@@ -49,3 +49,23 @@ describe('tasks', () => {
     expect((await call(app, owner, 'POST', '/api/tasks', { title: 'Bad link', leadId: '00000000-0000-4000-8000-000000000000' })).statusCode).toBe(400);
   });
 });
+
+describe('server clock running fast', () => {
+  it('stores corrected times and keeps today and overdue right', async () => {
+    const { setClockOffset } = await import('../src/lib/clock.js');
+    const { owner } = await firmWithMember(app, 'designer');
+    // Pretend the server clock is 5½ hours fast: the corrected clock subtracts it.
+    setClockOffset(-330 * 60 * 1000);
+    try {
+      const realNow = Date.now() - 330 * 60 * 1000;
+      const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Clock Test', phone: '9000011111', source: 'website' })).json().lead;
+      expect(Math.abs(new Date(lead.createdAt).getTime() - realNow)).toBeLessThan(60_000);
+      const inTwoHours = new Date(realNow + 2 * 3600_000).toISOString();
+      await call(app, owner, 'POST', '/api/tasks', { title: 'Later today', dueAt: inTwoHours });
+      const overdue = (await call(app, owner, 'GET', '/api/tasks?view=overdue')).json().tasks;
+      expect(overdue.find((t: { title: string }) => t.title === 'Later today')).toBeUndefined();
+    } finally {
+      setClockOffset(0);
+    }
+  });
+});

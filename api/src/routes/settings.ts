@@ -1,7 +1,8 @@
+import { now, nowMs } from '../lib/clock.js';
 import { randomBytes } from 'node:crypto';
 import { and, asc, count, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
+import { z, ZodError } from 'zod';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { isPermission, permissionCatalog, recordAccessLevels } from '../access/permissions.js';
 import { auth } from '../auth/auth.js';
@@ -11,7 +12,7 @@ import { assertCan, requireMember, requireUser } from '../lib/context.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { firmTypeKeys } from '../lib/workspaces.js';
 import { normalizePhone } from '../lib/phone.js';
-import { GSTIN_PATTERN, indianStates, PAN_PATTERN, PINCODE_PATTERN, stateKeys } from '../modules/india.js';
+import { GSTIN_PATTERN, IFSC_PATTERN, indianStates, isValidGstin, PAN_PATTERN, PINCODE_PATTERN, stateKeys, UPI_PATTERN } from '../modules/india.js';
 
 const INVITE_DAYS = 7;
 const recordAccessKeys = recordAccessLevels.map((r) => r.key) as ['own', 'team', 'all'];
@@ -36,15 +37,15 @@ export async function settingsRoutes(app: FastifyInstance) {
       .max(max, `${label} can be at most ${max} characters.`)
       .nullish()
       .transform((v) => (v ? v : null));
-  const workspaceBody = z
-    .object({
+  const workspaceFields = z.object({
       name: z.string().trim().min(2, 'Enter the firm name.').max(120, 'Firm name can be at most 120 characters.').optional(),
       firmType: z.enum(firmTypeKeys).optional(),
       city: optional(80, 'City'),
       legalName: optional(160, 'Legal name'),
       gstin: optional(15, 'GSTIN')
         .transform((v) => (v ? v.toUpperCase() : null))
-        .refine((v) => !v || GSTIN_PATTERN.test(v), 'Enter a valid 15-character GSTIN, for example 27ABCDE1234F1Z5.'),
+        .refine((v) => !v || GSTIN_PATTERN.test(v), 'Enter a valid 15-character GSTIN, for example 27AAPFU0939F1ZV.')
+        .refine((v) => !v || !GSTIN_PATTERN.test(v) || isValidGstin(v), 'This GSTIN has a typo: its last character does not match. Check it against your GST certificate.'),
       pan: optional(10, 'PAN')
         .transform((v) => (v ? v.toUpperCase() : null))
         .refine((v) => !v || PAN_PATTERN.test(v), 'Enter a valid PAN, for example ABCDE1234F.'),
@@ -72,8 +73,18 @@ export async function settingsRoutes(app: FastifyInstance) {
         .transform((v) => (v ? v : null))
         .pipe(z.email('Enter a valid email address.').nullable()),
       website: optional(200, 'Website'),
-    })
-    .superRefine((v, ctx) => {
+      bankAccountName: optional(120, 'Account name'),
+      bankAccountNumber: optional(20, 'Account number')
+        .transform((v) => (v ? v.replace(/\s/g, '') : null))
+        .refine((v) => !v || /^\d{9,18}$/.test(v), 'Enter the account number, 9 to 18 digits.'),
+      bankIfsc: optional(11, 'IFSC')
+        .transform((v) => (v ? v.toUpperCase() : null))
+        .refine((v) => !v || IFSC_PATTERN.test(v), 'Enter a valid 11-character IFSC, for example HDFC0001234.'),
+      bankName: optional(120, 'Bank name'),
+      bankBranch: optional(120, 'Branch'),
+      upiId: optional(100, 'UPI ID').refine((v) => !v || UPI_PATTERN.test(v), 'Enter a valid UPI ID, for example yourfirm@okhdfcbank.'),
+    });
+  const workspaceBody = workspaceFields.superRefine((v, ctx) => {
       // The GSTIN starts with the state's GST code.
       if (v.gstin && v.state) {
         const code = indianStates.find((s) => s.key === v.state)?.code;
@@ -89,7 +100,21 @@ export async function settingsRoutes(app: FastifyInstance) {
   app.patch('/api/workspace', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
-    const body = workspaceBody.parse(request.body);
+    // Only change the fields that were sent; a partial update must not blank the rest.
+    const raw = (request.body ?? {}) as Record<string, unknown>;
+    // Validate with the stored values for context (GSTIN against state and PAN), but report
+    // only problems in the fields being changed, so old data never blocks an unrelated edit.
+    const merged = { ...Object.fromEntries(Object.entries(ctx.workspace).filter(([k]) => !(k in raw))), ...raw };
+    const result = workspaceBody.safeParse(merged);
+    let parsed: Record<string, unknown>;
+    if (result.success) parsed = result.data;
+    else {
+      const relevant = result.error.issues.filter((i) => typeof i.path[0] === 'string' && i.path[0] in raw);
+      if (relevant.length) throw new ZodError(relevant);
+      parsed = workspaceFields.partial().parse(raw) as Record<string, unknown>;
+    }
+    const body = Object.fromEntries(Object.entries(parsed).filter(([k]) => k in raw));
+    if (!Object.keys(body).length) return { workspace: ctx.workspace };
     const [updated] = await db.update(workspace).set(body).where(eq(workspace.id, ctx.workspace.id)).returning();
     return { workspace: updated };
   });
@@ -337,7 +362,7 @@ export async function settingsRoutes(app: FastifyInstance) {
           eq(invitation.workspaceId, ctx.workspace.id),
           isNull(invitation.acceptedAt),
           isNull(invitation.revokedAt),
-          gt(invitation.expiresAt, new Date()),
+          gt(invitation.expiresAt, now()),
         ),
       )
       .orderBy(asc(invitation.createdAt));
@@ -370,7 +395,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     // Replace any earlier pending invite for the same email.
     await db
       .update(invitation)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt: now() })
       .where(
         and(
           eq(invitation.workspaceId, ctx.workspace.id),
@@ -388,7 +413,7 @@ export async function settingsRoutes(app: FastifyInstance) {
         roleId: targetRole.id,
         token: randomBytes(24).toString('base64url'),
         invitedBy: ctx.user.id,
-        expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
+        expiresAt: new Date(nowMs() + INVITE_DAYS * 24 * 60 * 60 * 1000),
       })
       .returning();
     return reply.code(201).send({ invitation: created });
@@ -400,7 +425,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     const id = z.uuid().parse(request.params.id);
     await db
       .update(invitation)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt: now() })
       .where(and(eq(invitation.id, id), eq(invitation.workspaceId, ctx.workspace.id)));
     return reply.code(204).send();
   });
@@ -419,7 +444,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       ? 'accepted'
       : inv.revokedAt
         ? 'revoked'
-        : inv.expiresAt < new Date()
+        : inv.expiresAt < now()
           ? 'expired'
           : 'pending';
     return { email: inv.email, workspaceName: row.workspaceName, roleName: row.roleName, status };
@@ -428,7 +453,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   app.post<{ Params: { token: string } }>('/api/invitations/by-token/:token/accept', async (request) => {
     const sessionUser = await requireUser(request);
     const [inv] = await db.select().from(invitation).where(eq(invitation.token, request.params.token));
-    if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < new Date()) {
+    if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < now()) {
       throw notFound('Invitation');
     }
     if (inv.email !== sessionUser.email.toLowerCase()) {
@@ -443,7 +468,7 @@ export async function settingsRoutes(app: FastifyInstance) {
           set: { roleId: inv.roleId, status: 'active' },
           where: ne(membership.status, 'active'),
         });
-      await tx.update(invitation).set({ acceptedAt: new Date() }).where(eq(invitation.id, inv.id));
+      await tx.update(invitation).set({ acceptedAt: now() }).where(eq(invitation.id, inv.id));
     });
     return { workspaceId: inv.workspaceId };
   });

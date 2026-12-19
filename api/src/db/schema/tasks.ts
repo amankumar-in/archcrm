@@ -1,3 +1,4 @@
+import { now } from '../../lib/clock.js';
 // Tasks: to-dos for a person, optionally linked to a lead, deal or site visit.
 import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
@@ -24,11 +25,13 @@ export const task = pgTable(
     visitId: uuid('visit_id').references(() => siteVisit.id, { onDelete: 'cascade' }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
-      .$onUpdate(() => new Date()),
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
   },
   (t) => [
     index('task_workspace_assigned_idx').on(t.workspaceId, t.assignedTo, t.status),

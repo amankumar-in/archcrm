@@ -1,3 +1,4 @@
+import { now } from '../../lib/clock.js';
 // Tenancy and access: workspaces (one per firm), roles, memberships and invitations.
 import { sql } from 'drizzle-orm';
 import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
@@ -18,11 +19,22 @@ export const workspace = pgTable('workspace', {
   phone: text('phone'),
   email: text('email'),
   website: text('website'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  // Payment details printed on quotations and invoices.
+  bankAccountName: text('bank_account_name'),
+  bankAccountNumber: text('bank_account_number'),
+  bankIfsc: text('bank_ifsc'),
+  bankName: text('bank_name'),
+  bankBranch: text('bank_branch'),
+  upiId: text('upi_id'),
+  /** Storage key of the firm's logo under UPLOAD_DIR. */
+  logoKey: text('logo_key'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow()
-    .$onUpdate(() => new Date()),
+      .$defaultFn(() => now())
+    .$onUpdate(() => now()),
 });
 
 export const role = pgTable(
@@ -43,11 +55,13 @@ export const role = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     recordAccess: text('record_access').$type<'own' | 'team' | 'all'>().notNull().default('own'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
-      .$onUpdate(() => new Date()),
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
   },
   (table) => [uniqueIndex('role_workspace_key_idx').on(table.workspaceId, table.key)],
 );
@@ -66,11 +80,13 @@ export const membership = pgTable(
       .notNull()
       .references(() => role.id, { onDelete: 'restrict' }),
     status: text('status').$type<'active' | 'deactivated'>().notNull().default('active'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
-      .$onUpdate(() => new Date()),
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
   },
   (table) => [
     uniqueIndex('membership_workspace_user_idx').on(table.workspaceId, table.userId),
@@ -96,7 +112,8 @@ export const invitation = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     acceptedAt: timestamp('accepted_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
   },
   (table) => [index('invitation_workspace_idx').on(table.workspaceId)],
 );

@@ -164,11 +164,17 @@ describe('firm details', () => {
     owner.workspaceId = created.json().workspace.id;
     const bad = await call(owner, 'PATCH', '/api/workspace', { gstin: '27ABCDE1234F1Z5', state: 'KA', pan: 'ZZZZZ9999Z', pincode: '12345' });
     expect(bad.statusCode).toBe(400);
-    const paths = bad.json().fields.map((f: { path: string }) => f.path).sort();
+    const paths = [...new Set(bad.json().fields.map((f: { path: string }) => f.path))].sort();
     expect(paths).toEqual(['gstin', 'pan', 'pincode']);
-    const ok = await call(owner, 'PATCH', '/api/workspace', { gstin: '27abcde1234f1z5', state: 'MH', pan: 'ABCDE1234F', pincode: '411045', phone: '020 2567 1234' });
+    const typo = await call(owner, 'PATCH', '/api/workspace', { gstin: '27AAPFU0939F1ZW', state: 'MH' });
+    expect(typo.json().fields[0].message).toMatch(/typo/);
+    const ok = await call(owner, 'PATCH', '/api/workspace', { gstin: '27aapfu0939f1zv', state: 'MH', pan: 'AAPFU0939F', pincode: '411045', phone: '020 2567 1234' });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().workspace).toMatchObject({ gstin: '27ABCDE1234F1Z5', phone: '+912025671234' });
+    expect(ok.json().workspace).toMatchObject({ gstin: '27AAPFU0939F1ZV', phone: '+912025671234' });
+    // Sending one field keeps the others.
+    const partial = await call(owner, 'PATCH', '/api/workspace', { upiId: 'gststudio@okhdfcbank' });
+    expect(partial.json().workspace).toMatchObject({ gstin: '27AAPFU0939F1ZV', pincode: '411045', upiId: 'gststudio@okhdfcbank', name: 'GST Studio' });
+    expect((await call(owner, 'PATCH', '/api/workspace', { bankIfsc: 'HDFC1234567' })).statusCode).toBe(400);
   });
 });
 

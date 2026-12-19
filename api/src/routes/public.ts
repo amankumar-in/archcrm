@@ -1,3 +1,4 @@
+import { nowMs } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -9,7 +10,7 @@ import { firmTypeKeys } from '../lib/workspaces.js';
 // Small in-memory limit per IP for the public forms (one API instance).
 const hits = new Map<string, number[]>();
 function rateLimit(ip: string, max = 5, windowMs = 10 * 60 * 1000) {
-  const now = Date.now();
+  const now = nowMs();
   const recent = (hits.get(ip) ?? []).filter((t) => now - t < windowMs);
   if (recent.length >= max) throw new HttpError(429, 'too_many', 'Too many requests. Please try again in a few minutes.');
   recent.push(now);

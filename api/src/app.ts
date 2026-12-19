@@ -60,6 +60,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
       return reply.code(statusCode).send({ code: 'bad_request', message: (error as Error).message });
     }
     request.log.error(error);
+    if (env.NODE_ENV === 'test') console.error(error);
     return reply.code(500).send({ code: 'server_error', message: 'Something went wrong. Please try again.' });
   });
 

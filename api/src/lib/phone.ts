@@ -8,7 +8,8 @@ export function normalizePhone(input: string): string | null {
   const trimmed = input.trim();
   const digits = trimmed.replace(/\D/g, '');
   if (trimmed.startsWith('+')) {
-    if (digits.startsWith('91')) return digits.length === 12 && /^[6-9]/.test(digits.slice(2)) ? `+${digits}` : null;
+    // +91 with 10 digits: mobiles start 6-9, landlines (city code + number) start 1-5.
+    if (digits.startsWith('91')) return digits.length === 12 && /^[1-9]/.test(digits.slice(2)) ? `+${digits}` : null;
     return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
   }
   // 0XXXXXXXXXX (trunk prefix) or 91XXXXXXXXXX without the plus

@@ -1,9 +1,10 @@
 import Button from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
-import { api, ApiError } from '../../lib/api';
+import { API_URL } from '../../config';
+import { activeWorkspace, api, ApiError } from '../../lib/api';
 import type { Workspace } from '../../lib/types';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -13,7 +14,8 @@ import { BackToSettings } from './SettingsHome';
 const f = labels.firm;
 
 type Draft = Record<
-  'name' | 'firmType' | 'city' | 'legalName' | 'gstin' | 'pan' | 'addressLine' | 'state' | 'pincode' | 'phone' | 'email' | 'website',
+  | 'name' | 'firmType' | 'city' | 'legalName' | 'gstin' | 'pan' | 'addressLine' | 'state' | 'pincode' | 'phone' | 'email' | 'website'
+  | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId',
   string
 >;
 
@@ -30,7 +32,70 @@ const fromWorkspace = (w: Workspace): Draft => ({
   phone: w.phone ?? '',
   email: w.email ?? '',
   website: w.website ?? '',
+  bankAccountName: w.bankAccountName ?? '',
+  bankAccountNumber: w.bankAccountNumber ?? '',
+  bankIfsc: w.bankIfsc ?? '',
+  bankName: w.bankName ?? '',
+  bankBranch: w.bankBranch ?? '',
+  upiId: w.upiId ?? '',
 });
+
+function FirmLogo({ hasLogo, editable, onChange }: { hasLogo: boolean; editable: boolean; onChange: () => Promise<void> }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
+  return (
+    <div className="firm-logo">
+      <div className="firm-logo-preview">
+        {hasLogo ? <img src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}&v=${version}`} alt={f.logo} /> : <span className="muted">{f.logo}</span>}
+      </div>
+      <div className="firm-logo-actions">
+        <p className="muted">{f.logoHint}</p>
+        {editable && (
+          <div className="form-actions">
+            <input
+              ref={input}
+              className="visually-hidden"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={async (e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = '';
+                if (!file) return;
+                setBusy(true);
+                setError(null);
+                const form = new FormData();
+                form.append('file', file);
+                const ws = activeWorkspace.get();
+                const res = await fetch(`${API_URL}/api/workspace/logo`, { method: 'POST', body: form, credentials: 'include', headers: ws ? { 'x-workspace-id': ws } : {} });
+                if (!res.ok) setError((await res.json().catch(() => null))?.message ?? labels.common.errorGeneric);
+                else {
+                  setVersion((n) => n + 1);
+                  await onChange();
+                }
+                setBusy(false);
+              }}
+            />
+            <Button onClick={() => input.current?.click()} isLoading={busy}>{hasLogo ? f.replaceLogo : f.uploadLogo}</Button>
+            {hasLogo && (
+              <Button
+                appearance="subtle"
+                onClick={async () => {
+                  await api('/api/workspace/logo', { method: 'DELETE' });
+                  await onChange();
+                }}
+              >
+                {f.removeLogo}
+              </Button>
+            )}
+          </div>
+        )}
+        {error && <p className="text-danger">{error}</p>}
+      </div>
+    </div>
+  );
+}
 
 export function FirmSettings() {
   const { workspace } = useSession();
@@ -104,6 +169,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
         <fieldset className="fieldset" disabled={!editable}>
           <div className="stack">
             <Panel title={f.sectionFirm}>
+              <FirmLogo hasLogo={Boolean(workspace.logoKey)} editable={editable} onChange={refresh} />
               <div className="form-grid">
                 {field('name', labels.auth.firmName, { required: true })}
                 <SelectField id="firm-type" label={labels.auth.firmType} required options={firmTypes} value={draft.firmType || null} onChange={set('firmType')} error={errors.firmType} />
@@ -122,6 +188,17 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
                 {field('city', labels.auth.city)}
                 <SelectField id="firm-state" label={f.state} options={states} value={draft.state || null} onChange={set('state')} error={errors.state} clearable hint={f.stateHint} />
                 {field('pincode', f.pincode, { inputMode: 'numeric' })}
+              </div>
+            </Panel>
+            <Panel title={f.sectionBank}>
+              <p className="muted">{f.bankHint}</p>
+              <div className="form-grid">
+                {field('bankAccountName', f.bankAccountName)}
+                {field('bankAccountNumber', f.bankAccountNumber, { inputMode: 'numeric' })}
+                {field('bankIfsc', f.bankIfsc)}
+                {field('bankName', f.bankName)}
+                {field('bankBranch', f.bankBranch)}
+                {field('upiId', f.upiId)}
               </div>
             </Panel>
             <Panel title={f.sectionContact}>

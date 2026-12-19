@@ -57,7 +57,7 @@ export function TasksPage() {
         <Loading />
       ) : (
         <Panel>
-          <TaskList tasks={query.data?.tasks ?? []} emptyText={t.emptyBody} />
+          <TaskList tasks={query.data?.tasks ?? []} emptyText={t.emptyByView[view] ?? t.emptyBody} />
         </Panel>
       )}
     </>

@@ -1,3 +1,4 @@
+import { now } from '../../lib/clock.js';
 // Site visits: scheduled visits to a client's property, check-in/out, and room measurements.
 import { doublePrecision, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
@@ -34,11 +35,13 @@ export const siteVisit = pgTable(
     nextStep: text('next_step'),
     instructions: text('instructions'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
-      .$onUpdate(() => new Date()),
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
   },
   (t) => [
     index('site_visit_workspace_time_idx').on(t.workspaceId, t.scheduledAt),
@@ -60,7 +63,8 @@ export const siteRoom = pgTable(
     heightFt: numeric('height_ft', { precision: 8, scale: 2, mode: 'number' }),
     notes: text('notes'),
     position: integer('position').notNull().default(0),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
   },
   (t) => [index('site_room_visit_idx').on(t.visitId, t.position)],
 );
@@ -84,7 +88,8 @@ export const siteMedia = pgTable(
     storageKey: text('storage_key').notNull(),
     caption: text('caption'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
   },
   (t) => [index('site_media_visit_idx').on(t.visitId, t.createdAt)],
 );

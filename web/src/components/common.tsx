@@ -44,9 +44,9 @@ export function ErrorNotice({ error }: { error: unknown }) {
   );
 }
 
-export function Panel({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {
+export function Panel({ title, children, actions, className }: { title?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <section className="panel">
+    <section className={className ? `panel ${className}` : 'panel'}>
       {(title || actions) && (
         <div className="panel-head">
           {title && (

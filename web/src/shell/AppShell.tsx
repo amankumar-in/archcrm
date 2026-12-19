@@ -70,7 +70,7 @@ export function AppShell() {
   const navigate = useNavigate();
 
   const sections = navSections
-    .map((section) => ({ ...section, items: section.items.filter((i) => !i.permission || can(i.permission)) }))
+    .map((section) => ({ ...section, items: section.items.filter((i) => !i.planned && (!i.permission || can(i.permission))) }))
     .filter((section) => section.items.length > 0);
 
   return (
