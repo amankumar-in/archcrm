@@ -1,6 +1,5 @@
 import { usePageMeta } from './meta';
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { features, homeFaq, inr, journey, plans, planValue, proofPoints, roadmap, site } from './content';
@@ -104,7 +103,7 @@ export function HomePage() {
       <section className="site-section site-section-alt">
         <div className="site-container">
           <div className="site-section-head">
-            <h2 className="site-h2">Priced per user, billed in rupees</h2>
+            <h2 className="site-h2">Pricing</h2>
             <Link to="/pricing" className="site-text-link">Compare plans</Link>
           </div>
           <div className="site-price-teaser">
@@ -115,14 +114,6 @@ export function HomePage() {
                 <span className="site-price-number">{inr(p.yearly)}</span>
                 <span className="site-price-unit">per user / month, billed yearly</span>
                 <span className="site-price-desc">{p.description}</span>
-                <span className="site-checks">
-                  {p.items.map((i) => (
-                    <span key={i} className="site-check-line">
-                      <CheckMarkIcon label="" color="currentColor" size="small" />
-                      <span>{i}</span>
-                    </span>
-                  ))}
-                </span>
               </Link>
             ))}
           </div>

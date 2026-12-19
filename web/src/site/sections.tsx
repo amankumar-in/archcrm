@@ -33,7 +33,7 @@ export function FeatureRow({ feature: f, index }: { feature: Feature; index: num
 }
 
 /** The closing call to action used at the end of each page. */
-export function CtaBand({ title = 'Bring your leads into ArchCRM this week', body = 'Start free for 14 days. We will import your Excel sheet for you.' }: { title?: string; body?: string }) {
+export function CtaBand({ title = 'Bring your leads into ArchCRM this week', body = 'Start free for 14 days. No card needed.' }: { title?: string; body?: string }) {
   const wa = whatsappLink();
   return (
     <section className="site-cta-band">

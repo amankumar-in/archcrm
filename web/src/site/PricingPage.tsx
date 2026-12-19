@@ -2,11 +2,11 @@ import { usePageMeta } from './meta';
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { inr, plans, planValue, pricingFaq, site } from './content';
+import { inr, planIncludes, plans, pricingFaq, site } from './content';
 import { CtaBand, Faq, PageHeader } from './sections';
 
 export function PricingPage() {
-  usePageMeta('Pricing', 'Simple per-user pricing in rupees, from ₹799 per user per month billed yearly, plus GST. 14-day free trial, no card needed.', '/pricing');
+  usePageMeta('Pricing', 'Per-user pricing from ₹799 per user per month billed yearly, plus GST. 14-day free trial, no card needed.', '/pricing');
   const [yearly, setYearly] = useState(true);
   return (
     <>
@@ -35,21 +35,21 @@ export function PricingPage() {
               <Link to={`/signup?plan=${p.key}`} className={p.highlight ? 'site-btn site-btn-primary site-btn-block' : 'site-btn site-btn-block'}>
                 {site.startTrial}
               </Link>
-              <ul className="site-checks">
-                {p.items.map((i) => (
-                  <li key={i}>
-                    <CheckMarkIcon label="" color="currentColor" />
-                    <span>{i}</span>
-                  </li>
-                ))}
-              </ul>
             </article>
           ))}
         </div>
       </section>
       <section className="site-section site-section-tight">
         <div className="site-container">
-          <p className="site-body-lg site-measure">{planValue}</p>
+          <h2 className="site-h3">Every plan includes</h2>
+          <ul className="site-checks site-includes">
+            {planIncludes.map((i) => (
+              <li key={i}>
+                <CheckMarkIcon label="" color="currentColor" />
+                <span>{i}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
       <section className="site-section site-section-alt">

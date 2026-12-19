@@ -15,7 +15,7 @@ export const site = {
   nav: { product: 'Product', pricing: 'Pricing', about: 'About', contact: 'Contact' },
   footerAbout: 'CRM for interior designers, architects and design-build firms in India.',
   demoThanksTitle: 'Thank you, we have your request',
-  demoThanksBody: 'Someone from our team will call you within one working day to fix a time.',
+  demoThanksBody: 'Someone from our team will call you to fix a time.',
 };
 
 /**
@@ -29,7 +29,6 @@ export const company: {
   phone: string | null;
   whatsapp: string | null;
   email: string | null;
-  supportHours: string;
 } = {
   legalName: null,
   city: null,
@@ -37,7 +36,6 @@ export const company: {
   phone: null,
   whatsapp: null,
   email: null,
-  supportHours: 'Monday to Saturday, 10 am to 7 pm',
 };
 
 export const whatsappLink = (text = 'Hi, I would like to know more about ArchCRM.') =>
@@ -204,7 +202,6 @@ export interface Plan {
   highlight?: boolean;
   /** A short honest label, such as who the plan suits. Never popularity claims. */
   tag?: string;
-  items: string[];
 }
 
 /** Prices in rupees per user per month, before GST. Yearly is the monthly rate when billed yearly. */
@@ -215,7 +212,6 @@ export const plans: Plan[] = [
     monthly: 999,
     yearly: 799,
     description: 'For independent designers getting organised.',
-    items: ['Leads, follow-ups and pipeline', 'Quotations with GST and PDF', 'Site visits, calendar and tasks', 'Email support'],
   },
   {
     key: 'studio',
@@ -225,7 +221,6 @@ export const plans: Plan[] = [
     description: 'For studios running several projects at once.',
     highlight: true,
     tag: 'Recommended for studios with a team',
-    items: ['Everything in Starter', 'Client approvals on WhatsApp', 'Roles and permissions for your team', 'WhatsApp support'],
   },
   {
     key: 'firm',
@@ -233,23 +228,21 @@ export const plans: Plan[] = [
     monthly: 2999,
     yearly: 2499,
     description: 'For multi-city firms with larger teams.',
-    items: ['Everything in Studio', 'Several branches', 'Priority support', 'Onboarding for your team'],
   },
 ];
 
-export const planValue = 'Every plan includes leads, follow-ups, the pipeline, quotations with GST, site visits with room sizes and photos, calendar, tasks, documents, the phone app and help importing your leads.';
+/** What every plan includes today. Plans differ only by price for now; the app does not limit features by plan. */
+export const planIncludes = ['Leads and follow-ups', 'Pipeline', 'Quotations with GST and PDF', 'Client approvals on WhatsApp', 'Site visits with photos and room sizes', 'Calendar and tasks', 'Documents with revisions', 'Roles and permissions', 'Phone app'];
+export const planValue = 'Every plan includes the whole product: leads, follow-ups, the pipeline, quotations with GST, client approvals on WhatsApp, site visits, calendar, tasks, documents, roles and the phone app.';
 
 export const pricingFaq = [
   { q: 'What counts as a user?', a: 'Anyone in your firm who logs in. Clients and vendors who only open a shared link are free.' },
-  { q: 'Is GST included?', a: 'No. Prices are before 18% GST. Your invoice shows your GSTIN.' },
-  { q: 'What happens after the free trial?', a: 'You choose a plan and the number of users. If you do not, your account becomes read-only. Your data stays.' },
-  { q: 'Can I change plans later?', a: 'Yes. Upgrade or add users at any time. The difference is adjusted on your next bill.' },
+  { q: 'Is GST included?', a: 'No. Prices are before 18% GST.' },
 ];
 
 export const homeFaq = [
   { q: 'Can my site team use it on their phones?', a: 'Yes. Open ArchCRM on any phone and add it to the home screen. It works like an app, with a bottom menu for leads, site visits and tasks.' },
-  { q: 'We keep our leads in Excel. Can you move them?', a: 'Yes. Send us the sheet during your trial and we will help you import it.' },
-  { q: 'Why is ArchCRM priced above general CRMs?', a: 'General CRMs need weeks of setup to fit a design firm. ArchCRM comes ready with BHK and carpet area, site visits with room sizes and photos, room-wise quotations with GST, client approvals on WhatsApp, roles for site staff, and our help importing your leads.' },
+  { q: 'Why is ArchCRM priced above general CRMs?', a: 'General CRMs need weeks of setup to fit a design firm. ArchCRM comes ready with BHK and carpet area, site visits with room sizes and photos, room-wise quotations with GST, client approvals on WhatsApp, and roles for site staff.' },
   { q: 'Can we change the pipeline stages and fields?', a: 'The stages and fields come set up for interiors and architecture. Editing your own stages, fields and views is on the roadmap.' },
   { q: 'Is our data safe?', a: 'Each firm’s data is kept separate, every request is checked against the user’s role, and you can remove a user’s access at any time.' },
 ];
