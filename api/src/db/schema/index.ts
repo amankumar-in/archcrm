@@ -13,3 +13,4 @@ export * from './documents.js';
 export * from './projects.js';
 export * from './purchase.js';
 export * from './capture.js';
+export * from './views.js';

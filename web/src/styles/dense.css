@@ -142,3 +142,100 @@
   border: 0;
   border-radius: 0;
 }
+
+/* List screens in the approved design: a white surface with toolbar, table and footer. */
+.surface {
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface);
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.surface .table-wrap {
+  border: 0;
+  border-radius: 0;
+}
+
+.toolbar-city {
+  inline-size: 10rem;
+}
+
+.toolbar-size {
+  inline-size: 8.5rem;
+}
+
+.toolbar-search.is-on input {
+  background-color: var(--ds-background-selected);
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  block-size: 2rem;
+  padding: 0 var(--ds-space-150);
+  border-radius: var(--ds-radius-small, 3px);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  text-decoration: none;
+}
+
+.btn-link:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-075) var(--ds-space-150);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-selected);
+}
+
+.col-check {
+  inline-size: 2.25rem;
+}
+
+.dtable tr.is-selected td {
+  background-color: var(--ds-background-selected);
+}
+
+.dtable tr.is-clickable {
+  cursor: pointer;
+}
+
+.dtable tr.is-clickable:hover td {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.table-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.import-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--ds-space-100) var(--ds-space-150);
+}
+
+.toolbar-view {
+  inline-size: 11rem;
+}
+
+.surface .toolbar .toolbar-search {
+  inline-size: 12rem;
+}

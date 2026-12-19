@@ -1,5 +1,5 @@
 import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
-import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, inArray, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -90,11 +90,55 @@ const listQuery = z.object({
   source: z.enum(k.source).optional(),
   owner: z.string().optional(), // 'me', 'unassigned' or a user id
   followUp: z.enum(['overdue', 'today', 'none']).optional(),
-  sort: z.enum(['newest', 'oldest', 'follow_up', 'updated']).default('newest'),
+  city: z.string().trim().max(80).optional(),
+  service: z.enum(k.service).optional(),
+  created: z.enum(['today', '7d', '30d', '90d']).optional(),
+  sort: z.enum(['newest', 'oldest', 'follow_up', 'updated', 'name', 'name_desc']).default('newest'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+
+/** Filters shared by the list, export and bulk actions. */
+function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
+  const filters: (SQL | undefined)[] = [eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead)];
+  if (q.q) {
+    const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
+    const digits = q.q.replace(/\D/g, '');
+    filters.push(
+      or(
+        ilike(lead.name, term),
+        ilike(lead.email, term),
+        ilike(lead.locality, term),
+        ilike(lead.city, term),
+        digits.length >= 3 ? ilike(lead.phone, `%${digits}%`) : undefined,
+        digits.length >= 3 ? ilike(lead.altPhone, `%${digits}%`) : undefined,
+        /^\d{1,7}$/.test(q.q.replace(/^L-?/i, '')) ? eq(lead.number, Number(q.q.replace(/^L-?/i, ''))) : undefined,
+      ),
+    );
+  }
+  if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted')`);
+  else if (q.status) filters.push(eq(lead.status, q.status));
+  if (q.priority) filters.push(eq(lead.priority, q.priority));
+  if (q.source) filters.push(eq(lead.source, q.source));
+  if (q.owner === 'me') filters.push(eq(lead.ownerId, ctx.user.id));
+  else if (q.owner === 'unassigned') filters.push(isNull(lead.ownerId));
+  else if (q.owner) filters.push(eq(lead.ownerId, q.owner));
+
+  // "Today" and "overdue" use India time, where the firms work.
+      if (q.followUp === 'overdue') filters.push(isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()));
+  if (q.followUp === 'today')
+    filters.push(gte(lead.nextFollowUpAt, sqlStartOfTodayIst()), lt(lead.nextFollowUpAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
+  if (q.followUp === 'none') filters.push(isNull(lead.nextFollowUpAt));
+
+  if (q.city) filters.push(or(ilike(lead.city, `%${q.city}%`), ilike(lead.locality, `%${q.city}%`)));
+  if (q.service) filters.push(eq(lead.service, q.service));
+  if (q.created) {
+    const days = { today: 0, '7d': 6, '30d': 29, '90d': 89 }[q.created];
+    filters.push(gte(lead.createdAt, sql`${sqlStartOfTodayIst()} - (${days} || ' days')::interval`));
+  }
+  return and(...filters);
+}
 
 async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   const [m] = await db
@@ -150,37 +194,8 @@ export async function leadRoutes(app: FastifyInstance) {
     assertCan(ctx, 'leads.view');
     const q = listQuery.parse(request.query);
 
-    const filters: (SQL | undefined)[] = [eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead)];
-    if (q.q) {
-      const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
-      const digits = q.q.replace(/\D/g, '');
-      filters.push(
-        or(
-          ilike(lead.name, term),
-          ilike(lead.email, term),
-          ilike(lead.locality, term),
-          ilike(lead.city, term),
-          digits.length >= 3 ? ilike(lead.phone, `%${digits}%`) : undefined,
-          digits.length >= 3 ? ilike(lead.altPhone, `%${digits}%`) : undefined,
-          /^\d{1,7}$/.test(q.q.replace(/^L-?/i, '')) ? eq(lead.number, Number(q.q.replace(/^L-?/i, ''))) : undefined,
-        ),
-      );
-    }
-    if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted')`);
-    else if (q.status) filters.push(eq(lead.status, q.status));
-    if (q.priority) filters.push(eq(lead.priority, q.priority));
-    if (q.source) filters.push(eq(lead.source, q.source));
-    if (q.owner === 'me') filters.push(eq(lead.ownerId, ctx.user.id));
-    else if (q.owner === 'unassigned') filters.push(isNull(lead.ownerId));
-    else if (q.owner) filters.push(eq(lead.ownerId, q.owner));
+    const where = leadWhere(ctx, q);
 
-    // "Today" and "overdue" use India time, where the firms work.
-        if (q.followUp === 'overdue') filters.push(isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()));
-    if (q.followUp === 'today')
-      filters.push(gte(lead.nextFollowUpAt, sqlStartOfTodayIst()), lt(lead.nextFollowUpAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
-    if (q.followUp === 'none') filters.push(isNull(lead.nextFollowUpAt));
-
-    const where = and(...filters);
     const order =
       q.sort === 'oldest'
         ? [asc(lead.createdAt)]
@@ -188,7 +203,11 @@ export async function leadRoutes(app: FastifyInstance) {
           ? [sql`${lead.nextFollowUpAt} asc nulls last`, desc(lead.createdAt)]
           : q.sort === 'updated'
             ? [desc(lead.updatedAt)]
-            : [desc(lead.createdAt)];
+            : q.sort === 'name'
+              ? [asc(lead.name)]
+              : q.sort === 'name_desc'
+                ? [desc(lead.name)]
+                : [desc(lead.createdAt)];
 
     const [rows, [total]] = await Promise.all([
       db
@@ -219,6 +238,153 @@ export async function leadRoutes(app: FastifyInstance) {
       db.select({ value: count() }).from(lead).where(where),
     ]);
     return { leads: rows, total: total?.value ?? 0, page: q.page, pageSize: q.pageSize };
+  });
+
+  /** CSV of the leads matching the current filters (up to 10,000). */
+  app.get('/api/leads/export', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.view');
+    if (!ctx.permissions.has('data.export')) throw badRequest('Your role cannot export data. Ask the owner to allow "Export data".');
+    const q = listQuery.parse({ ...(request.query as object), page: 1, pageSize: 100 });
+    const rows = await db
+      .select({
+        number: lead.number, name: lead.name, phone: lead.phone, altPhone: lead.altPhone, email: lead.email, city: lead.city, locality: lead.locality,
+        source: lead.source, service: lead.service, propertyType: lead.propertyType, configuration: lead.configuration, carpetArea: lead.carpetArea,
+        budget: lead.budget, status: lead.status, priority: lead.priority, ownerName: user.name, nextFollowUpAt: lead.nextFollowUpAt, createdAt: lead.createdAt, requirements: lead.requirements,
+      })
+      .from(lead)
+      .leftJoin(user, eq(user.id, lead.ownerId))
+      .where(leadWhere(ctx, q))
+      .orderBy(desc(lead.createdAt))
+      .limit(10_000);
+    const label = (list: ReadonlyArray<{ key: string; label: string }>, key: string | null) => list.find((x) => x.key === key)?.label ?? key ?? '';
+    const ist = (d: Date | null) => (d ? new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 16).replace('T', ' ') : '');
+    const head = ['Lead number', 'Name', 'Phone', 'Alternate phone', 'Email', 'City', 'Area', 'Source', 'Requirement', 'Property type', 'Configuration', 'Carpet area (sq ft)', 'Budget', 'Status', 'Priority', 'Owner', 'Next follow-up', 'Added', 'Notes'];
+    const cell = (v: unknown) => {
+      const text = String(v ?? '');
+      // Excel treats cells starting with = + - @ as formulas: prefix them so data stays data.
+      const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+      return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+    };
+    const lines = rows.map((r) =>
+      [
+        `L-${String(r.number).padStart(4, '0')}`, r.name, r.phone, r.altPhone, r.email, r.city, r.locality, label(leadOptions.sources, r.source), label(leadOptions.services, r.service),
+        label(leadOptions.propertyTypes, r.propertyType), label(leadOptions.configurations, r.configuration), r.carpetArea, label(leadOptions.budgets, r.budget),
+        label(leadOptions.statuses, r.status), label(leadOptions.priorities, r.priority), r.ownerName, ist(r.nextFollowUpAt), ist(r.createdAt), r.requirements,
+      ]
+        .map(cell)
+        .join(','),
+    );
+    reply.header('Content-Type', 'text/csv; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`);
+    return `\uFEFF${[head.join(','), ...lines].join('\r\n')}`;
+  });
+
+  /** Change many leads at once: owner, status, priority, follow-up, or delete. */
+  app.post('/api/leads/bulk', async (request) => {
+    const ctx = await requireMember(request);
+    const body = z
+      .object({
+        ids: z.array(z.uuid()).min(1, 'Select at least one lead.').max(500),
+        action: z.enum(['owner', 'status', 'priority', 'followUp', 'delete']),
+        value: z.string().nullish(),
+      })
+      .parse(request.body);
+    assertCan(ctx, body.action === 'delete' ? 'leads.delete' : 'leads.edit');
+    const rows = await db.select().from(lead).where(and(eq(lead.workspaceId, ctx.workspace.id), inArray(lead.id, body.ids)));
+    const allowed = rows.filter((r) => canSeeRecord(ctx, r));
+    if (!allowed.length) throw badRequest('None of the selected leads can be changed.');
+    const ids = allowed.map((r) => r.id);
+    if (body.action === 'delete') {
+      await db.delete(lead).where(inArray(lead.id, ids));
+      return { updated: ids.length };
+    }
+    let set: Partial<typeof lead.$inferInsert> = {};
+    let note = '';
+    if (body.action === 'owner') {
+      if (body.value) await assertActiveMember(ctx, body.value);
+      set = { ownerId: body.value || null };
+      note = 'Owner changed (bulk)';
+    } else if (body.action === 'status') {
+      const v = z.enum(k.status).refine((x) => x !== 'unqualified' && x !== 'converted', 'Use the lead page to mark a lead unqualified or converted.').parse(body.value);
+      set = { status: v };
+      note = `Status set to ${leadOptions.statuses.find((x) => x.key === v)?.label ?? v} (bulk)`;
+    } else if (body.action === 'priority') {
+      set = { priority: z.enum(k.priority).parse(body.value) };
+      note = `Priority set to ${body.value} (bulk)`;
+    } else {
+      set = { nextFollowUpAt: body.value ? new Date(z.iso.datetime({ offset: true }).parse(body.value)) : null };
+      note = 'Follow-up changed (bulk)';
+    }
+    await db.update(lead).set(set).where(inArray(lead.id, ids));
+    await db.insert(leadActivity).values(ids.map((leadId) => ({ workspaceId: ctx.workspace.id, leadId, type: (body.action === 'owner' ? 'owner' : 'status') as 'owner' | 'status', body: note, createdBy: ctx.user.id })));
+    return { updated: ids.length };
+  });
+
+  /** Import rows from a spreadsheet (already mapped to fields by the app). Duplicate phones are skipped and reported. */
+  app.post('/api/leads/import', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.create');
+    if (!ctx.permissions.has('data.import')) throw badRequest('Your role cannot import data. Ask the owner to allow "Import data".');
+    const body = z
+      .object({
+        rows: z.array(z.record(z.string(), z.string().nullish())).min(1, 'The file has no rows.').max(5000, 'Import up to 5,000 rows at a time.'),
+        ownerId: z.string().nullish(),
+        source: z.enum(k.source).default('other'),
+      })
+      .parse(request.body);
+    const ownerId = body.ownerId || ctx.user.id;
+    await assertActiveMember(ctx, ownerId);
+    const pick = (list: ReadonlyArray<{ key: string; label: string }>, v: string | null | undefined) => {
+      if (!v) return null;
+      const t = v.trim().toLowerCase();
+      return list.find((x) => x.key === t || x.label.toLowerCase() === t)?.key ?? null;
+    };
+    const results: { created: number; duplicates: number; errors: Array<{ row: number; message: string }> } = { created: 0, duplicates: 0, errors: [] };
+    const seen = new Set<string>();
+    for (const [i, r] of body.rows.entries()) {
+      const name = (r.name ?? '').trim();
+      const phone = normalizePhone(r.phone ?? '');
+      if (!name) {
+        results.errors.push({ row: i + 2, message: 'Name is missing.' });
+        continue;
+      }
+      if (!phone) {
+        results.errors.push({ row: i + 2, message: 'Phone number is missing or not valid.' });
+        continue;
+      }
+      if (seen.has(phone) || (await findDuplicates(ctx, [phone])).length) {
+        results.duplicates++;
+        continue;
+      }
+      seen.add(phone);
+      const email = r.email?.trim() || null;
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
+        const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
+        const [row] = await tx
+          .insert(lead)
+          .values({
+            workspaceId: ctx.workspace.id,
+            number: (max?.value ?? 0) + 1,
+            name: name.slice(0, 160),
+            phone,
+            email: email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email.slice(0, 200) : null,
+            city: r.city?.trim().slice(0, 80) || null,
+            locality: r.locality?.trim().slice(0, 120) || null,
+            source: pick(leadOptions.sources, r.source) ?? body.source,
+            service: pick(leadOptions.services, r.service),
+            budget: pick(leadOptions.budgets, r.budget),
+            requirements: r.requirements?.trim().slice(0, 4000) || null,
+            ownerId,
+            createdBy: ctx.user.id,
+          })
+          .returning();
+        await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: row!.id, type: 'created', body: 'Imported from a spreadsheet', createdBy: ctx.user.id });
+      });
+      results.created++;
+    }
+    return results;
   });
 
   app.get('/api/leads/check-phone', async (request) => {
