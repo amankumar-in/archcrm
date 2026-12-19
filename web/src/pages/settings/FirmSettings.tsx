@@ -1,3 +1,4 @@
+import { Checkbox } from '@atlaskit/checkbox';
 import Button from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
@@ -8,6 +9,7 @@ import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import type { Workspace } from '../../lib/types';
+import { allGstRates, defaultGstRates } from '../../lib/quote-math';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -17,7 +19,7 @@ const f = labels.firm;
 
 type Draft = Record<
   | 'name' | 'firmType' | 'city' | 'legalName' | 'gstin' | 'pan' | 'addressLine' | 'state' | 'pincode' | 'phone' | 'email' | 'website'
-  | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId',
+  | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId' | 'gstRates',
   string
 >;
 
@@ -40,6 +42,7 @@ const fromWorkspace = (w: Workspace): Draft => ({
   bankName: w.bankName ?? '',
   bankBranch: w.bankBranch ?? '',
   upiId: w.upiId ?? '',
+  gstRates: (w.gstRates?.length ? w.gstRates.map(Number) : defaultGstRates).sort((a, b) => a - b).join(','),
 });
 
 function FirmLogo({ hasLogo, editable, onChange }: { hasLogo: boolean; editable: boolean; onChange: () => Promise<void> }) {
@@ -140,7 +143,8 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
     setError(null);
     setErrors({});
     try {
-      const body = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim() === '' && k !== 'name' && k !== 'firmType' ? null : v]));
+      const body: Record<string, unknown> = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim() === '' && k !== 'name' && k !== 'firmType' ? null : v]));
+      body.gstRates = draft.gstRates ? draft.gstRates.split(',').map(Number) : [];
       const res = await api<{ workspace: Workspace }>('/api/workspace', { method: 'PATCH', json: body });
       // Show the saved values (the server tidies GSTIN, phone and so on), so nothing reads as unsaved.
       setDraft(fromWorkspace(res.workspace));
@@ -196,6 +200,27 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
                 {field('gstin', f.gstin, { hint: f.gstinHint })}
                 {field('pan', f.pan)}
               </div>
+              <fieldset className="fieldset gst-rates">
+                <legend className="field-legend">{f.gstRates}</legend>
+                <p className="muted">{labels.quotes.gstRatesHint}</p>
+                <div className="gst-rate-list">
+                  {allGstRates.map((rate) => {
+                    const chosen = draft.gstRates ? draft.gstRates.split(',').map(Number) : [];
+                    return (
+                      <Checkbox
+                        key={rate}
+                        label={`${rate}%`}
+                        isChecked={chosen.includes(rate)}
+                        onChange={(e) => {
+                          const next = e.currentTarget.checked ? [...chosen, rate] : chosen.filter((x) => x !== rate);
+                          set('gstRates')(next.sort((a, b) => a - b).join(','));
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                {errors.gstRates && <p className="field-error">{errors.gstRates}</p>}
+              </fieldset>
             </Panel>
             <Panel title={f.sectionAddress}>
               <TextAreaField id="firm-address" label={f.address} value={draft.addressLine} onChange={set('addressLine')} error={errors.addressLine} />

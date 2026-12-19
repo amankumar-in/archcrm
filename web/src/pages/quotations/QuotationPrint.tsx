@@ -1,12 +1,14 @@
 import Button, { LinkButton } from '@atlaskit/button/new';
+import SectionMessage from '@atlaskit/section-message';
 import { useQuery } from '@tanstack/react-query';
+import { Fragment, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
-import { formatFullDate } from '../../lib/leads';
-import { lineAmount } from '../../lib/quote-math';
-import { inr2, quoteNumber, useQuoteOptions, type QuoteDetail } from '../../lib/quotations';
+import { formatFullDate, formatPhone } from '../../lib/leads';
+import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
+import { inr2, inrSigned, quoteNumber, type QuoteDetail } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useFirmTypes } from '../auth/fields';
 
@@ -35,33 +37,87 @@ export function rupeesInWords(amount: number) {
   return `Rupees ${parts.join(' ')} Only`;
 }
 
+/** Signed-in print page. */
 export function QuotationPrint() {
   const { id = '' } = useParams();
-  const units = useQuoteOptions().data?.units ?? [];
-  const states = useFirmTypes().data?.states ?? [];
   const query = useQuery({ queryKey: ['quotation', id], queryFn: () => api<QuoteDetail>(`/api/quotations/${id}`) });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { quotation: q, items, firm, interState } = query.data;
-  const sections = [...new Set(items.map((i) => i.section))];
+  return (
+    <QuoteSheet
+      data={query.data}
+      logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`}
+      toolbar={<LinkButton href={`/app/quotations/${query.data.quotation.id}`}>{labels.common.close}</LinkButton>}
+    />
+  );
+}
+
+/** The client's view-only link, opened from WhatsApp without signing in. */
+export function SharedQuotation() {
+  const { token = '' } = useParams();
+  const query = useQuery({
+    queryKey: ['shared-quote', token],
+    queryFn: async () => {
+      const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}`);
+      if (!res.ok) throw new Error(res.status === 404 ? t.linkNotFound : labels.common.errorGeneric);
+      return (await res.json()) as QuoteDetail;
+    },
+    retry: false,
+  });
+  if (query.isPending) return <Loading />;
+  if (!query.data) {
+    return (
+      <div className="print-page">
+        <div className="print-notice">
+          <ErrorNotice error={query.error} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <QuoteSheet
+      data={query.data}
+      logoUrl={`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/logo`}
+      notice={query.data.quotation.status === 'superseded' ? t.newerVersion : null}
+    />
+  );
+}
+
+function QuoteSheet({ data, logoUrl, toolbar, notice }: { data: QuoteDetail; logoUrl: string; toolbar?: ReactNode; notice?: string | null }) {
+  const states = useFirmTypes().data?.states ?? [];
+  const { quotation: q, items, firm } = data;
+  const totals = quoteTotals(items, firm.state, q.placeOfSupply);
+  const rooms = sectionTotals(items);
   const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
   const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
-  let sno = 0;
+  const roomName = (section: string) => section || t.unsectioned;
+  const taxed = totals.taxBreakup.filter((b) => b.rate > 0);
+  const numbered = new Map(items.map((i, index) => [i, index + 1]));
+  // Number lines in printed order (room by room).
+  let counter = 0;
+  for (const room of rooms) for (const i of items) if (i.section === room.section) numbered.set(i, ++counter);
 
   return (
     <div className="print-page">
       <div className="print-toolbar">
-        <LinkButton href={`/app/quotations/${q.id}`}>{labels.common.cancel}</LinkButton>
+        {toolbar}
         <Button appearance="primary" onClick={() => window.print()}>{t.print}</Button>
       </div>
+      {notice && (
+        <div className="print-notice">
+          <SectionMessage appearance="warning">
+            <p>{notice}</p>
+          </SectionMessage>
+        </div>
+      )}
       <article className="print-sheet">
         <header className="print-head">
           <div className="print-firm">
-            {firm.hasLogo && <img className="print-logo" src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" />}
+            {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}
             <div>
               <h1 className="print-firm-name">{firm.legalName || firm.name}</h1>
               <p>{[firm.addressLine, firm.city, stateName(firm.state), firm.pincode].filter(Boolean).join(', ')}</p>
-              <p>{[firm.phone, firm.email, firm.website].filter(Boolean).join(' · ')}</p>
+              <p>{[firm.phone ? formatPhone(firm.phone) : null, firm.email, firm.website].filter(Boolean).join(' · ')}</p>
               {firm.gstin && <p>{`GSTIN ${firm.gstin}${firm.pan ? ` · PAN ${firm.pan}` : ''}`}</p>}
             </div>
           </div>
@@ -76,11 +132,36 @@ export function QuotationPrint() {
           <h3>{t.to}</h3>
           <p className="print-strong">{q.clientName}</p>
           {q.clientAddress && <p>{q.clientAddress}</p>}
+          {q.clientPhone && <p>{formatPhone(q.clientPhone)}</p>}
           {q.clientGstin && <p>{`GSTIN ${q.clientGstin}`}</p>}
           {q.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(q.placeOfSupply)}`}</p>}
-          <p className="print-title">{`${t.subject}: `}<span className="print-strong">{q.title}</span></p>
+          <p className="print-title">
+            {`${t.subject}: `}
+            <span className="print-strong">{q.title}</span>
+          </p>
         </section>
-        <table className="print-table">
+
+        {rooms.length > 1 && (
+          <section className="print-summary">
+            <h3>{t.roomSummary}</h3>
+            <table className="print-table">
+              <tbody>
+                {rooms.map((r) => (
+                  <tr key={r.section || '_'}>
+                    <td>{roomName(r.section)}</td>
+                    <td className="num">{inr2(r.amount)}</td>
+                  </tr>
+                ))}
+                <tr className="print-section">
+                  <td>{t.taxable}</td>
+                  <td className="num">{inr2(totals.taxable)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        <table className="print-table print-items">
           <thead>
             <tr>
               <th>{t.sno}</th>
@@ -94,33 +175,78 @@ export function QuotationPrint() {
             </tr>
           </thead>
           <tbody>
-            {sections.map((section) => [
-              section ? (
-                <tr key={`s-${section}`} className="print-section">
-                  <td colSpan={8}>{section}</td>
+            {rooms.map((room) => (
+              <Fragment key={room.section || '_'}>
+                <tr className="print-section">
+                  <td colSpan={8}>{roomName(room.section)}</td>
                 </tr>
-              ) : null,
-              ...items
-                .filter((i) => i.section === section)
-                .map((i) => (
-                  <tr key={i.id ?? `${section}-${sno}`}>
-                    <td>{++sno}</td>
-                    <td className="prewrap-inline">{i.description}</td>
-                    <td>{i.hsnSac ?? ''}</td>
-                    <td className="num">{`${i.quantity.toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
-                    <td className="num">{inr2(i.rate)}</td>
-                    <td className="num">{i.discountPercent ? `${i.discountPercent}%` : ''}</td>
-                    <td className="num">{`${i.gstRate}%`}</td>
-                    <td className="num">{inr2(lineAmount(i))}</td>
-                  </tr>
-                )),
-            ])}
+                {items
+                  .filter((i) => i.section === room.section)
+                  .map((i) => (
+                    <tr key={i.id ?? `${room.section}-${numbered.get(i)}`}>
+                      <td>{numbered.get(i)}</td>
+                      <td className="prewrap-inline">{i.description}</td>
+                      <td>{i.hsnSac ?? ''}</td>
+                      <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
+                      <td className="num">{inr2(i.rate)}</td>
+                      <td className="num">{i.discountPercent ? `${i.discountPercent}%` : ''}</td>
+                      <td className="num">{`${Number(i.gstRate)}%`}</td>
+                      <td className="num">{inr2(lineAmount(i))}</td>
+                    </tr>
+                  ))}
+                <tr className="print-subtotal">
+                  <td colSpan={7}>{`${t.roomTotal}: ${roomName(room.section)}`}</td>
+                  <td className="num">{inr2(room.amount)}</td>
+                </tr>
+              </Fragment>
+            ))}
           </tbody>
         </table>
+
+        {taxed.length > 0 && (
+          <section className="print-tax">
+            <h3>{t.taxTable}</h3>
+            <table className="print-table">
+              <thead>
+                <tr>
+                  <th>{t.taxRate}</th>
+                  <th className="num">{t.taxableShort}</th>
+                  {totals.interState ? (
+                    <th className="num">{t.igst}</th>
+                  ) : (
+                    <>
+                      <th className="num">{t.cgst}</th>
+                      <th className="num">{t.sgst}</th>
+                    </>
+                  )}
+                  <th className="num">{t.totalTax}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {taxed.map((b) => (
+                  <tr key={b.rate}>
+                    <td>{`${b.rate}%`}</td>
+                    <td className="num">{inr2(b.taxable)}</td>
+                    {totals.interState ? (
+                      <td className="num">{`${inr2(b.igst)} (${b.rate}%)`}</td>
+                    ) : (
+                      <>
+                        <td className="num">{`${inr2(b.cgst)} (${b.rate / 2}%)`}</td>
+                        <td className="num">{`${inr2(b.sgst)} (${b.rate / 2}%)`}</td>
+                      </>
+                    )}
+                    <td className="num">{inr2(b.tax)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
         <div className="print-bottom">
           <div className="print-words">
             <h3>{t.amountWords}</h3>
-            <p>{rupeesInWords(q.total)}</p>
+            <p>{rupeesInWords(totals.total)}</p>
             {(firm.bank.number || firm.bank.upi) && (
               <>
                 <h3>{t.bankDetails}</h3>
@@ -133,19 +259,45 @@ export function QuotationPrint() {
           </div>
           <table className="print-totals">
             <tbody>
-              <tr><td>{t.subtotal}</td><td className="num">{inr2(q.subtotal)}</td></tr>
-              {q.discountTotal > 0 && <tr><td>{t.discountTotal}</td><td className="num">{`− ${inr2(q.discountTotal)}`}</td></tr>}
-              <tr><td>{t.taxable}</td><td className="num">{inr2(q.taxable)}</td></tr>
-              {interState ? (
-                <tr><td>{t.igst}</td><td className="num">{inr2(q.igst)}</td></tr>
+              <tr>
+                <td>{t.subtotal}</td>
+                <td className="num">{inr2(totals.subtotal)}</td>
+              </tr>
+              {totals.discountTotal > 0 && (
+                <tr>
+                  <td>{t.discountTotal}</td>
+                  <td className="num">{`− ${inr2(totals.discountTotal)}`}</td>
+                </tr>
+              )}
+              <tr>
+                <td>{t.taxable}</td>
+                <td className="num">{inr2(totals.taxable)}</td>
+              </tr>
+              {totals.interState ? (
+                <tr>
+                  <td>{t.igst}</td>
+                  <td className="num">{inr2(totals.igst)}</td>
+                </tr>
               ) : (
                 <>
-                  <tr><td>{t.cgst}</td><td className="num">{inr2(q.cgst)}</td></tr>
-                  <tr><td>{t.sgst}</td><td className="num">{inr2(q.sgst)}</td></tr>
+                  <tr>
+                    <td>{t.cgst}</td>
+                    <td className="num">{inr2(totals.cgst)}</td>
+                  </tr>
+                  <tr>
+                    <td>{t.sgst}</td>
+                    <td className="num">{inr2(totals.sgst)}</td>
+                  </tr>
                 </>
               )}
-              <tr><td>{t.roundOff}</td><td className="num">{inr2(q.roundOff)}</td></tr>
-              <tr className="print-grand"><td>{t.total}</td><td className="num">{inr2(q.total)}</td></tr>
+              <tr>
+                <td>{t.roundOff}</td>
+                <td className="num">{inrSigned(totals.roundOff)}</td>
+              </tr>
+              <tr className="print-grand">
+                <td>{t.total}</td>
+                <td className="num">{inr2(totals.total)}</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -166,9 +318,15 @@ export function QuotationPrint() {
             <p className="prewrap-inline">{q.notes}</p>
           </section>
         )}
-        <footer className="print-sign">
-          <p>{`For ${firm.legalName || firm.name}`}</p>
-          <p className="print-sign-line">{t.signature}</p>
+        <footer className="print-signs">
+          <div className="print-sign">
+            <p>{t.clientAcceptance}</p>
+            <p className="print-sign-line">{t.clientSignature}</p>
+          </div>
+          <div className="print-sign">
+            <p>{`For ${firm.legalName || firm.name}`}</p>
+            <p className="print-sign-line">{t.signature}</p>
+          </div>
         </footer>
       </article>
     </div>

@@ -1,3 +1,4 @@
+import { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import SearchIcon from '@atlaskit/icon/core/search';
 import Lozenge from '@atlaskit/lozenge';
@@ -43,7 +44,7 @@ export function QuotationsList() {
   const rows = list.data?.quotations ?? [];
   return (
     <>
-      <PageHeader title={t.title} description={t.emptyBody} />
+      <PageHeader title={t.title} description={t.emptyBody} actions={<LinkButton href="/app/quotations/items">{t.library}</LinkButton>} />
       <div className="filters filters-compact">
         <div className="filter-search">
           <Textfield aria-label={labels.top.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />

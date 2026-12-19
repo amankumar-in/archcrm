@@ -1,16 +1,28 @@
-// GST quotation arithmetic. Keep in step with api/src/modules/quote-math.ts (the server recalculates on save).
+// GST quotation arithmetic, shared idea with the web app's live preview. All money in rupees, 2 decimals.
 
 export const units = [
   { key: 'sqft', label: 'sq ft' },
   { key: 'rft', label: 'rft' },
   { key: 'sqm', label: 'sq m' },
+  { key: 'rmt', label: 'r mt' },
   { key: 'nos', label: 'nos' },
   { key: 'set', label: 'set' },
+  { key: 'pair', label: 'pair' },
+  { key: 'point', label: 'point' },
+  { key: 'lot', label: 'lot' },
+  { key: 'day', label: 'day' },
+  { key: 'visit', label: 'visit' },
   { key: 'kg', label: 'kg' },
   { key: 'lumpsum', label: 'lump sum' },
 ] as const;
 
-export const gstRates = [0, 5, 12, 18, 28] as const;
+/**
+ * GST rates a firm may switch on. GST 2.0 (in force from 22 Sep 2025) keeps 0, 5, 18 and 40% as the
+ * main slabs; 0.25% and 3% remain for stones and jewellery; 12% and 28% stay only for the few items
+ * still taxed at them. Firms choose which ones appear on their quotations.
+ */
+export const allGstRates = [0, 0.25, 3, 5, 12, 18, 28, 40] as const;
+export const defaultGstRates = [0, 5, 18, 40];
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -33,12 +45,29 @@ export function quoteTotals(items: ItemInput[], firmState: string | null, placeO
   const subtotal = r2(items.reduce((s, i) => s + i.quantity * i.rate, 0));
   const taxable = r2(items.reduce((s, i) => s + lineAmount(i), 0));
   const discountTotal = r2(subtotal - taxable);
-  const tax = r2(items.reduce((s, i) => s + (lineAmount(i) * i.gstRate) / 100, 0));
   const interState = Boolean(firmState && placeOfSupply && firmState !== placeOfSupply);
-  const cgst = interState ? 0 : r2(tax / 2);
-  const sgst = interState ? 0 : r2(tax - cgst);
-  const igst = interState ? tax : 0;
-  const exact = r2(taxable + tax);
+  // Rate-wise tax table, as tax invoices show it (CGST 9% + SGST 9% on X, CGST 2.5% + SGST 2.5% on Y).
+  const byRate = new Map<number, number>();
+  for (const i of items) byRate.set(i.gstRate, (byRate.get(i.gstRate) ?? 0) + lineAmount(i));
+  const taxBreakup = [...byRate.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([rate, base]) => {
+      const tax = r2((base * rate) / 100);
+      const half = r2(tax / 2);
+      return { rate, taxable: r2(base), cgst: interState ? 0 : half, sgst: interState ? 0 : r2(tax - half), igst: interState ? tax : 0, tax };
+    });
+  const sum = (key: 'cgst' | 'sgst' | 'igst' | 'tax') => r2(taxBreakup.reduce((s, b) => s + b[key], 0));
+  const cgst = sum('cgst');
+  const sgst = sum('sgst');
+  const igst = sum('igst');
+  const exact = r2(taxable + sum('tax'));
   const total = Math.round(exact);
-  return { subtotal, discountTotal, taxable, cgst, sgst, igst, roundOff: r2(total - exact), total, interState };
+  return { subtotal, discountTotal, taxable, cgst, sgst, igst, roundOff: r2(total - exact), total, interState, taxBreakup };
+}
+
+/** Totals per room or area, in the order the rooms first appear. */
+export function sectionTotals(items: Array<ItemInput & { section: string }>) {
+  const map = new Map<string, number>();
+  for (const i of items) map.set(i.section, r2((map.get(i.section) ?? 0) + lineAmount(i)));
+  return [...map.entries()].map(([section, amount]) => ({ section, amount }));
 }

@@ -12,6 +12,7 @@ import { assertCan, requireMember, requireUser } from '../lib/context.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { firmTypeKeys } from '../lib/workspaces.js';
 import { normalizePhone } from '../lib/phone.js';
+import { allGstRates } from '../modules/quote-math.js';
 import { GSTIN_PATTERN, IFSC_PATTERN, indianStates, isValidGstin, PAN_PATTERN, PINCODE_PATTERN, stateKeys, UPI_PATTERN } from '../modules/india.js';
 
 const INVITE_DAYS = 7;
@@ -83,6 +84,11 @@ export async function settingsRoutes(app: FastifyInstance) {
       bankName: optional(120, 'Bank name'),
       bankBranch: optional(120, 'Branch'),
       upiId: optional(100, 'UPI ID').refine((v) => !v || UPI_PATTERN.test(v), 'Enter a valid UPI ID, for example yourfirm@okhdfcbank.'),
+      gstRates: z
+        .array(z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose valid GST rates.'))
+        .min(1, 'Keep at least one GST rate.')
+        .transform((v) => [...new Set(v)].sort((a, b) => a - b))
+        .optional(),
     });
   const workspaceBody = workspaceFields.superRefine((v, ctx) => {
       // The GSTIN starts with the state's GST code.

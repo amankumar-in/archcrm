@@ -30,6 +30,23 @@ describe('quote math', () => {
     expect(inter.igst).toBe(34605.45);
     expect(inter.cgst).toBe(0);
   });
+
+  it('gives a rate-wise tax table that adds up to the totals', () => {
+    const t = quoteTotals(
+      [
+        { quantity: 10, rate: 1000, discountPercent: 0, gstRate: 18 },
+        { quantity: 22, rate: 450, discountPercent: 0, gstRate: 5 },
+      ],
+      'MH',
+      'MH',
+    );
+    expect(t.taxBreakup).toEqual([
+      { rate: 5, taxable: 9900, cgst: 247.5, sgst: 247.5, igst: 0, tax: 495 },
+      { rate: 18, taxable: 10000, cgst: 900, sgst: 900, igst: 0, tax: 1800 },
+    ]);
+    expect(t.cgst + t.sgst).toBe(2295);
+    expect(t.total).toBe(22195);
+  });
 });
 
 describe('quotations', () => {
@@ -41,7 +58,7 @@ describe('quotations', () => {
     const created = await call(app, owner, 'POST', '/api/quotations', { dealId: d.id });
     expect(created.statusCode).toBe(201);
     const q = created.json().quotation;
-    expect(q).toMatchObject({ number: 1, version: 1, title: 'Mehta 3 BHK', clientName: 'Rohan Mehta', placeOfSupply: 'MH', status: 'draft' });
+    expect(q).toMatchObject({ number: 1, version: 1, title: 'Mehta 3 BHK', clientName: 'Rohan Mehta', clientPhone: '+919876500000', placeOfSupply: 'MH', status: 'draft' });
     expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' })).statusCode).toBe(400);
 
     const save = await call(app, owner, 'PUT', `/api/quotations/${q.id}`, {
@@ -71,5 +88,52 @@ describe('quotations', () => {
     expect(list).toHaveLength(1);
     const dealDetail = (await call(app, owner, 'GET', `/api/deals/${d.id}`)).json();
     expect(dealDetail.activities.map((a: { body: string }) => a.body).join(' | ')).toMatch(/Q-0001 sent to the client/);
+    // Sending moved the deal forward to "Quotation sent".
+    const stageName = stages.find((s: { id: string }) => s.id === dealDetail.deal.stageId)?.name;
+    expect(stageName).toBe('Quotation sent');
+  });
+
+  it('uses the firm’s GST rates (GST 2.0 by default), shares a client link and sets the deal value on acceptance', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    expect((await call(app, owner, 'GET', '/api/quotations/options')).json().gstRates).toEqual([0, 5, 18, 40]);
+    const stages = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].stages;
+    const d = (await call(app, owner, 'POST', '/api/deals', { name: 'Kulkarni flat', stageId: stages[0].id, contact: { name: 'Asha Kulkarni', phone: '9876511111', source: 'referral' } })).json().deal;
+    const q = (await call(app, owner, 'POST', '/api/quotations', { dealId: d.id })).json().quotation;
+    const body = (gstRate: number) => ({
+      title: 'Kitchen', quoteDate: q.quoteDate, clientName: 'Asha Kulkarni', clientPhone: q.clientPhone,
+      items: [{ section: '', description: 'Design fee', unit: 'lumpsum', quantity: 1, rate: 50000, gstRate }],
+    });
+    const old = await call(app, owner, 'PUT', `/api/quotations/${q.id}`, body(12));
+    expect(old.statusCode).toBe(400);
+    expect(old.json().message).toMatch(/0, 5, 18, 40/);
+    await call(app, owner, 'PATCH', '/api/workspace', { gstRates: [18, 12, 5, 0] });
+    expect((await call(app, owner, 'PUT', `/api/quotations/${q.id}`, body(12))).statusCode).toBe(200);
+    expect((await call(app, owner, 'PUT', `/api/quotations/${q.id}`, body(18))).statusCode).toBe(200);
+
+    expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).statusCode).toBe(400);
+    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' });
+    const share = (await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).json();
+    expect(share.phone).toBe('+919876511111');
+    const again = (await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).json();
+    expect(again.token).toBe(share.token);
+    const pub = await app.inject({ method: 'GET', url: `/api/public/quotations/${share.token}` });
+    expect(pub.statusCode).toBe(200);
+    expect(pub.json().quotation.total).toBe(59000);
+    expect(pub.json().quotation.shareToken).toBeUndefined();
+    expect((await app.inject({ method: 'GET', url: '/api/public/quotations/not-a-real-token-123456789' })).statusCode).toBe(404);
+
+    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'accepted', updateDealValue: true });
+    expect((await call(app, owner, 'GET', `/api/deals/${d.id}`)).json().deal.value).toBe(59000);
+  });
+
+  it('keeps an item library with starter items', async () => {
+    const { owner } = await firmWithMember(app, 'accounts');
+    expect((await call(app, owner, 'POST', '/api/quote-items/starter', {})).json().added).toBeGreaterThan(10);
+    expect((await call(app, owner, 'POST', '/api/quote-items/starter', {})).statusCode).toBe(400);
+    const created = await call(app, owner, 'POST', '/api/quote-items', { category: 'Furniture', description: 'Shoe rack', unit: 'nos', rate: 12000, gstRate: 18, hsnSac: '9403' });
+    expect(created.statusCode).toBe(201);
+    const found = (await call(app, owner, 'GET', '/api/quote-items?q=shoe')).json().items;
+    expect(found).toHaveLength(1);
+    expect((await call(app, owner, 'DELETE', `/api/quote-items/${found[0].id}`)).statusCode).toBe(204);
   });
 });

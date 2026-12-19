@@ -775,7 +775,7 @@
   order: 9;
 }
 
-/* Quotation editor */
+/* Quotation editor: cards on phones, a compact table on desktop. */
 .quote-items {
   display: flex;
   flex-direction: column;
@@ -801,14 +801,9 @@
   align-items: start;
 }
 
-@media (width >= 64rem) {
-  .quote-item-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
 .quote-item-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-100);
@@ -816,6 +811,39 @@
 
 .quote-item-amount {
   font-weight: var(--ds-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-item-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.quote-table-head {
+  display: none;
+}
+
+.quote-room-total {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.quote-library-pick {
+  flex: 1 1 16rem;
+  max-inline-size: 28rem;
+}
+
+.quote-decision {
+  border-color: var(--ds-border-brand);
 }
 
 .quote-totals dd {
@@ -825,4 +853,117 @@
 
 .quote-grand {
   font: var(--ds-font-heading-small);
+}
+
+@media (width >= 80rem) {
+  .quote-table {
+    /* Fixed tracks, so every row (each its own grid) lines up with the header. */
+    --quote-columns: minmax(12rem, 1fr) 4.5rem 6.5rem 6.5rem 4rem 5rem 5.5rem 7.5rem 7rem;
+
+    overflow-x: auto;
+  }
+
+  .quote-table-head {
+    display: grid;
+    grid-template-columns: var(--quote-columns);
+    gap: var(--ds-space-075);
+    padding: var(--ds-space-075) var(--ds-space-100);
+    border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+    color: var(--ds-text-subtle);
+    font: var(--ds-font-body-small);
+    font-weight: var(--ds-font-weight-semibold);
+  }
+
+  .quote-table-head .num {
+    text-align: end;
+  }
+
+  .quote-items {
+    gap: 0;
+  }
+
+  .quote-item {
+    display: grid;
+    grid-template-columns: var(--quote-columns);
+    gap: var(--ds-space-075);
+    align-items: start;
+    padding: var(--ds-space-075) var(--ds-space-100);
+    border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+    border-radius: 0;
+    background-color: transparent;
+  }
+
+  .quote-item:hover,
+  .quote-item:focus-within {
+    background-color: var(--ds-background-neutral-subtle-hovered);
+  }
+
+  .quote-item-grid,
+  .quote-item-foot {
+    display: contents;
+  }
+
+  /* The header row names the columns, so each cell's own label is for screen readers only. */
+  .quote-item .field > label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .quote-item-amount {
+    padding-block-start: var(--ds-space-100);
+    text-align: end;
+  }
+
+  .quote-item-amount-label {
+    display: none;
+  }
+
+  .quote-item-actions {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+.gst-rates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin-block-start: var(--ds-space-200);
+}
+
+.field-legend {
+  padding: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.gst-rate-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050) var(--ds-space-200);
+}
+
+.field-error {
+  margin: 0;
+  color: var(--ds-text-danger);
+  font: var(--ds-font-body-small);
+}
+
+.library-row {
+  inline-size: 100%;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.library-row:disabled {
+  cursor: default;
 }

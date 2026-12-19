@@ -9,8 +9,9 @@ import { DealDetail, DealForm } from './pages/deals/DealDetail';
 import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
 import { CalendarPage } from './pages/calendar/CalendarPage';
+import { ItemLibrary } from './pages/quotations/ItemLibrary';
 import { QuotationEditor } from './pages/quotations/QuotationEditor';
-import { QuotationPrint } from './pages/quotations/QuotationPrint';
+import { QuotationPrint, SharedQuotation } from './pages/quotations/QuotationPrint';
 import { QuotationsList } from './pages/quotations/QuotationsList';
 import { ContactDetail, ContactFormPage, ContactsList } from './pages/contacts/ContactsPages';
 import { TasksPage } from './pages/tasks/TasksPage';
@@ -110,6 +111,7 @@ const router = createBrowserRouter([
   },
   { element: <RequireNoWorkspace />, children: [{ path: '/setup', element: <CreateWorkspace /> }] },
   { path: '/invite/:token', element: <AcceptInvite /> },
+  { path: '/q/:token', element: <SharedQuotation /> },
   {
     element: <RequireMember />,
     children: [
@@ -130,6 +132,7 @@ const router = createBrowserRouter([
           { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
           { path: '/app/calendar', element: <RequirePermission permission="calendar.view"><CalendarPage /></RequirePermission> },
           { path: '/app/quotations', element: <RequirePermission permission="quotations.view"><QuotationsList /></RequirePermission> },
+          { path: '/app/quotations/items', element: <RequirePermission permission="quotations.view"><ItemLibrary /></RequirePermission> },
           { path: '/app/quotations/:id', element: <RequirePermission permission="quotations.view"><QuotationEditor /></RequirePermission> },
           { path: '/app/contacts', element: <RequirePermission permission="contacts.view"><ContactsList /></RequirePermission> },
           { path: '/app/contacts/new', element: <RequirePermission permission="contacts.create"><ContactFormPage /></RequirePermission> },

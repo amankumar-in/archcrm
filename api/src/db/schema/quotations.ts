@@ -29,6 +29,9 @@ export const quotation = pgTable(
     clientName: text('client_name').notNull(),
     clientAddress: text('client_address'),
     clientGstin: text('client_gstin'),
+    clientPhone: text('client_phone'),
+    /** Secret for the client's view-only link (shared on WhatsApp). Null until shared. */
+    shareToken: text('share_token').unique(),
     notes: text('notes'),
     terms: text('terms'),
     paymentTerms: text('payment_terms'),
@@ -74,4 +77,29 @@ export const quotationItem = pgTable(
     amount: money('amount').notNull(),
   },
   (t) => [index('quotation_item_quote_idx').on(t.quotationId, t.position)],
+);
+
+/** Saved items a firm reuses on quotations: description, unit, rate, HSN/SAC and GST. */
+export const quoteLibraryItem = pgTable(
+  'quote_library_item',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    category: text('category').notNull().default(''),
+    description: text('description').notNull(),
+    hsnSac: text('hsn_sac'),
+    unit: text('unit').notNull().default('nos'),
+    rate: money('rate').notNull().default(0),
+    gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
+  },
+  (t) => [index('quote_library_workspace_idx').on(t.workspaceId, t.category)],
 );
