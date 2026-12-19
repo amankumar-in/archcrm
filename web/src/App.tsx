@@ -7,6 +7,7 @@ import { SignUp } from './pages/auth/SignUp';
 import { DealDetail, DealForm } from './pages/deals/DealDetail';
 import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
+import { TasksPage } from './pages/tasks/TasksPage';
 import { VisitDetail } from './pages/visits/VisitDetail';
 import { VisitForm } from './pages/visits/VisitForm';
 import { VisitsList } from './pages/visits/VisitsList';
@@ -32,7 +33,7 @@ import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
 /** Only for signed-in members of a firm. */
-const builtModules = new Set(['leads', 'pipeline', 'site-visits']);
+const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
 function LegacyRedirect() {
@@ -118,6 +119,7 @@ const router = createBrowserRouter([
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
           { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
           { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
+          { path: '/app/tasks', element: <RequirePermission permission="tasks.view"><TasksPage /></RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems
             .filter((item) => item.path !== '/app' && !builtModules.has(item.key))

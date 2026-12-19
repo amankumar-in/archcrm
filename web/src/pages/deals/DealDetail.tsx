@@ -12,6 +12,7 @@ import { dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '..
 import { formatDate, formatDateTime, formatPhone, leadNumber, useMembers, whatsappUrl } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { RecordTasks } from '../tasks/TaskParts';
 
 const d = labels.deals;
 
@@ -234,6 +235,12 @@ export function DealDetail() {
             )}
           </Panel>
         </div>
+        <div className="stack">
+        {can('tasks.view') && (
+          <Panel title={labels.tasks.title}>
+            <RecordTasks dealId={deal.id} />
+          </Panel>
+        )}
         <Panel title={d.activity}>
           <div className="stack">
             <form
@@ -265,6 +272,7 @@ export function DealDetail() {
             </ol>
           </div>
         </Panel>
+        </div>
       </div>
 
       <ModalTransition>

@@ -28,6 +28,7 @@ import {
   type LeadActivity,
 } from '../../lib/leads';
 import { dealNumber } from '../../lib/deals';
+import { RecordTasks } from '../tasks/TaskParts';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -291,12 +292,19 @@ export function LeadDetail() {
           </Panel>
         </div>
 
+        <div className="stack">
+        {can('tasks.view') && (
+          <Panel title={labels.tasks.title}>
+            <RecordTasks leadId={lead.id} />
+          </Panel>
+        )}
         <Panel title={l.activity}>
           <div className="stack">
             <ActivityForm key={`${lead.id}-${lead.nextFollowUpAt}`} leadId={lead.id} followUp={lead.nextFollowUpAt} outcomes={options?.callOutcomes ?? []} />
             <Timeline items={activities} />
           </div>
         </Panel>
+        </div>
       </div>
 
       <ModalTransition>
