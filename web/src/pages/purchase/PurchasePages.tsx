@@ -166,6 +166,8 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const editable = o.status === 'draft' && can('purchase.edit') && data.seeCosts;
   const gstOptions = (data.firm.gstRates ?? [0, 5, 18, 40]).map((g) => ({ key: String(g), label: `${g}%` }));
   const [h, setH] = useState({
+    projectId: o.projectId,
+    projectLabel: data.project?.name ?? '',
     vendorId: o.vendorId,
     vendorLabel: o.vendorName,
     vendorName: o.vendorName,
@@ -200,7 +202,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       await api(`/api/purchase-orders/${o.id}`, {
         method: 'PUT',
         json: {
-          projectId: o.projectId,
+          projectId: h.projectId,
           vendorId: h.vendorId,
           vendorName: h.vendorName,
           vendorGstin: h.vendorGstin || null,
@@ -304,6 +306,29 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     classNamePrefix="modal-select"
                   />
                   <span className="muted">{t.vendorPickHint}</span>
+                </div>
+                <div className="field">
+                  <label htmlFor="po-project" className="field-legend">{t.project}</label>
+                  <AsyncSelect
+                    inputId="po-project"
+                    cacheOptions
+                    defaultOptions
+                    isClearable
+                    isDisabled={!editable}
+                    placeholder={t.projectPick}
+                    loadOptions={async (q: string) => {
+                      const res = await api<{ projects: Array<{ id: string; name: string; clientName: string; number: number; siteAddress: string | null }> }>(`/api/projects?q=${encodeURIComponent(q)}`);
+                      return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}`, address: x.siteAddress }));
+                    }}
+                    value={(h.projectId ? { value: h.projectId, label: h.projectLabel } : null) as never}
+                    onChange={(opt) => {
+                      const sel = opt as { value: string; label: string; address: string | null } | null;
+                      setH({ ...h, projectId: sel?.value ?? null, projectLabel: sel?.label ?? '', deliveryAddress: h.deliveryAddress || sel?.address || '' });
+                    }}
+                    menuPosition="fixed"
+                    menuPortalTarget={document.body}
+                    classNamePrefix="modal-select"
+                  />
                 </div>
                 <TextField id="po-vname" label={t.vendorName} required value={h.vendorName} onChange={(vendorName) => setH({ ...h, vendorName })} error={errors.vendorName} />
                 <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />

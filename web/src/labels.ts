@@ -560,6 +560,8 @@ export const labels = {
     dueAtStart: 'Due at start',
     paid: 'Paid',
     recordPayment: 'Record payment',
+    editPayment: 'Edit payment',
+    deletePayment: 'Delete payment',
     remindPayment: 'Remind on WhatsApp',
     paymentText: (client: string, project: string, label: string, amount: string, upi: string) =>
       `Dear ${client}, the payment "${label}" for ${project} is now due: ${amount}.${upi ? ` UPI: ${upi}.` : ''} Please share the transaction reference once paid. Thank you.`,
@@ -614,7 +616,7 @@ export const labels = {
   },
   purchase: {
     title: 'Purchase orders',
-    intro: 'Orders to vendors for each project, with GST, and what has reached site.',
+    intro: 'Orders to vendors with GST, and what has reached site.',
     add: 'New purchase order',
     search: 'Search vendor, project or PO number',
     empty: 'No purchase orders yet',
@@ -631,6 +633,7 @@ export const labels = {
     vendorState: 'Vendor’s state',
     vendorStateHint: 'Same state as your firm: CGST + SGST. Other state: IGST.',
     project: 'Project',
+    projectPick: 'Search project or client',
     orderDate: 'Order date',
     expectedDate: 'Expected delivery',
     deliveryAddress: 'Deliver to',

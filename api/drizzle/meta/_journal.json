@@ -190,6 +190,13 @@
       "when": 1797705160822,
       "tag": "0026_project_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797706837227,
+      "tag": "0027_gst_contract_values",
+      "breakpoints": true
     }
   ]
 }

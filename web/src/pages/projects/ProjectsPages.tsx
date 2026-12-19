@@ -224,6 +224,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
   const [paying, setPaying] = useState<string | null | false>(false);
+  const [editingPayment, setEditingPayment] = useState<ProjectDetail['payments'][number] | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const refresh = async () => {
@@ -377,11 +378,12 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   <summary>{`${t.paymentHistory} (${data.payments.length})`}</summary>
                   <ul className="followups">
                     {data.payments.map((pay) => (
-                      <li key={pay.id} className="followup">
+                      <li key={pay.id} className="followup milestone">
                         <div className="followup-main">
                           <span className="followup-name">{`${inr(pay.amount)} · ${t.modes[pay.mode] ?? pay.mode}${pay.reference ? ` · ${pay.reference}` : ''}`}</span>
                           <span className="followup-when">{[formatFullDate(pay.receivedOn), data.milestones.find((m) => m.id === pay.milestoneId)?.label, pay.note, pay.byName].filter(Boolean).join(' · ')}</span>
                         </div>
+                        {can('projects.edit') && <Button spacing="compact" appearance="subtle" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</Button>}
                       </li>
                     ))}
                   </ul>
@@ -511,6 +513,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         </ModalDialog>
       )}
       {paying !== false && <PaymentModal data={data} milestoneId={paying} onClose={() => setPaying(false)} />}
+      {editingPayment && <PaymentModal data={data} milestoneId={editingPayment.milestoneId} payment={editingPayment} onClose={() => setEditingPayment(null)} />}
       {scheduling && <ScheduleModal data={data} onClose={() => setScheduling(false)} />}
       {stageFor && <StageModal projectId={p.id} stage={stageFor === 'new' ? null : stageFor} onClose={() => setStageFor(null)} />}
     </>
@@ -783,19 +786,26 @@ export function DealProject({ dealId }: { dealId: string }) {
   );
 }
 
-function PaymentModal({ data, milestoneId, onClose }: { data: ProjectDetail; milestoneId: string | null; onClose: () => void }) {
+function PaymentModal({ data, milestoneId, payment, onClose }: { data: ProjectDetail; milestoneId: string | null; payment?: ProjectDetail['payments'][number]; onClose: () => void }) {
   const queryClient = useQueryClient();
   const modes = useProjectOptions().data?.paymentModes ?? ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'];
   const m = data.milestones.find((x) => x.id === milestoneId);
   const left = m && m.due !== null ? Math.max(0, m.due - m.received) : 0;
-  const [v, setV] = useState({ milestoneId, amount: left ? String(left) : '', receivedOn: data.today, mode: 'upi', reference: '', note: '' });
+  const [v, setV] = useState(() =>
+    payment
+      ? { milestoneId: payment.milestoneId, amount: String(payment.amount), receivedOn: payment.receivedOn, mode: payment.mode, reference: payment.reference ?? '', note: payment.note ?? '' }
+      : { milestoneId, amount: left ? String(left) : '', receivedOn: data.today, mode: 'upi', reference: '', note: '' },
+  );
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const save = async () => {
     setErrors({});
     setError(null);
     try {
-      await api(`/api/projects/${data.project.id}/payments`, { method: 'POST', json: { ...v, amount: Number(v.amount.replace(/,/g, '')) || 0, reference: v.reference || null, note: v.note || null } });
+      const json = { ...v, amount: Number(v.amount.replace(/,/g, '')) || 0, reference: v.reference || null, note: v.note || null };
+      if (payment) await api(`/api/projects/${data.project.id}/payments/${payment.id}`, { method: 'PATCH', json });
+      else await api(`/api/projects/${data.project.id}/payments`, { method: 'POST', json });
       await queryClient.invalidateQueries({ queryKey: ['project'] });
       onClose();
     } catch (e) {
@@ -806,7 +816,7 @@ function PaymentModal({ data, milestoneId, onClose }: { data: ProjectDetail; mil
   return (
     <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false}>
       <ModalHeader>
-        <ModalTitle>{t.recordPayment}</ModalTitle>
+        <ModalTitle>{payment ? t.editPayment : t.recordPayment}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="form">
@@ -824,6 +834,23 @@ function PaymentModal({ data, milestoneId, onClose }: { data: ProjectDetail; mil
         </div>
       </ModalBody>
       <ModalFooter>
+        {payment && (
+          <Button
+            appearance={confirmDelete ? 'danger' : 'subtle'}
+            onClick={async () => {
+              if (!confirmDelete) return setConfirmDelete(true);
+              try {
+                await api(`/api/projects/${data.project.id}/payments/${payment.id}`, { method: 'DELETE' });
+                await queryClient.invalidateQueries({ queryKey: ['project'] });
+                onClose();
+              } catch (e) {
+                setError(e as Error);
+              }
+            }}
+          >
+            {confirmDelete ? labels.documents.deleteYes : t.deletePayment}
+          </Button>
+        )}
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button appearance="primary" onClick={() => void save()}>{labels.common.save}</Button>
       </ModalFooter>
