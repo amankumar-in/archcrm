@@ -14,6 +14,7 @@ import { mapIndiaMart, type IndiaMartRecord } from '../lib/indiamart.js';
 import { fetchFormName, fetchLead, metaEnabled, validSignature, type MetaLead } from '../lib/meta.js';
 import { decrypt, safeEqual, sha256 } from '../lib/secrets.js';
 import { kindOf } from '../modules/capture-kinds.js';
+import { budgetBands, configurations, propertyTypes, serviceTypes } from '../modules/lead-options.js';
 import { rateLimit } from './public.js';
 
 declare module 'fastify' {
@@ -258,6 +259,13 @@ export async function captureRoutes(app: FastifyInstance) {
         submitLabel: c.submitLabel ?? 'Send',
         thankYou: c.thankYou ?? 'Thank you. We will call you shortly.',
         consent: c.consent ?? null,
+      },
+      // Choices for the optional picklist questions; the form sends back the label.
+      options: {
+        service: serviceTypes.filter((o) => o.key !== 'other').map((o) => o.label),
+        propertyType: propertyTypes.filter((o) => o.key !== 'other').map((o) => o.label),
+        configuration: configurations.filter((o) => o.key !== 'na').map((o) => o.label),
+        budget: budgetBands.map((o) => o.label),
       },
     };
   });

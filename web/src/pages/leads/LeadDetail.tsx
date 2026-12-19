@@ -110,13 +110,44 @@ function ActivityForm({ leadId, followUp, outcomes }: { leadId: string; followUp
   );
 }
 
+/** Where a captured lead came from: campaign, ad, form and website tracking (UTM) details. */
+function SourceDetails({ lead }: { lead: Lead }) {
+  const rows: Array<[string, string | null]> = [
+    [l.campaign, lead.campaign],
+    [l.adSet, lead.adSet],
+    [l.adName, lead.adName],
+    [l.formName, lead.formName],
+    [l.utmSource, lead.utmSource],
+    [l.utmMedium, lead.utmMedium],
+    [l.utmCampaign, lead.utmCampaign],
+    [l.utmTerm, lead.utmTerm],
+    [l.utmContent, lead.utmContent],
+    [l.landingPage, lead.landingPage],
+    [l.referrer, lead.referrer],
+    [l.clickId, lead.clickId],
+  ];
+  const filled = rows.filter(([, v]) => v);
+  if (!filled.length) return null;
+  return (
+    <Panel title={l.sectionSource}>
+      <dl className="details details-wrap">
+        {filled.map(([label, value]) => (
+          <Detail key={label} label={label}>
+            {/^https?:\/\//.test(value!) ? <a href={value!} target="_blank" rel="noreferrer noopener">{value}</a> : value}
+          </Detail>
+        ))}
+      </dl>
+    </Panel>
+  );
+}
+
 function Timeline({ items }: { items: LeadActivity[] }) {
   return (
     <ol className="timeline">
       {items.map((a) => (
         <li key={a.id} className={`timeline-item timeline-${a.type}`}>
           <span className="timeline-meta">
-            {[a.type === 'call' ? 'Call' : a.type === 'note' ? 'Note' : null, a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}
+            {[a.type === 'call' ? 'Call' : a.type === 'note' ? 'Note' : a.type === 'enquiry' ? l.repeatEnquiry : null, a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}
           </span>
           <span className="timeline-body">{a.body}</span>
         </li>
@@ -174,6 +205,7 @@ export function LeadDetail() {
             <span>{leadNumber(lead.number)}</span>
             <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
             <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
+            {lead.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
           </span>
         }
         actions={
@@ -258,6 +290,8 @@ export function LeadDetail() {
               {client && <Detail label={labels.contacts.client}><Link to={`/app/contacts/${client.id}`}>{client.name}</Link></Detail>}
             </dl>
           </Panel>
+
+          <SourceDetails lead={lead} />
 
           <Panel title={l.sectionContact}>
             <dl className="details">

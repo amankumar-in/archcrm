@@ -12,6 +12,7 @@ import './styles/site.css';
 import './styles/print.css';
 import './styles/calendar.css';
 import './styles/documents.css';
+import './styles/capture.css';
 
 import AppProvider from '@atlaskit/app-provider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
