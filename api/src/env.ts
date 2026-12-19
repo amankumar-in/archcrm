@@ -23,6 +23,18 @@ const schema = z.object({
   UPLOAD_DIR: z.string().default('./uploads'),
   /** Origin of the platform admin app, allowed to call /api/platform. */
   ADMIN_ORIGIN: z.string().optional(),
+  /** Public address of this API, used in webhook URLs shown to firms. Defaults to BETTER_AUTH_URL. */
+  PUBLIC_API_URL: z.url().optional(),
+  /** Meta app for Facebook and Instagram lead ads. Without these, the Meta connection is switched off. */
+  META_APP_ID: z.string().optional(),
+  META_APP_SECRET: z.string().optional(),
+  META_VERIFY_TOKEN: z.string().optional(),
+  META_GRAPH_VERSION: z.string().default('v27.0'),
+  /** Inbound lead emails: the domain firms forward portal emails to, and the secret the mail worker sends. */
+  INBOUND_EMAIL_DOMAIN: z.string().optional(),
+  INBOUND_EMAIL_SECRET: z.string().optional(),
+  /** Turns off the IndiaMART pull job (tests). */
+  DISABLE_JOBS: z.stringbool().optional(),
 });
 
 export type Env = z.infer<typeof schema>;

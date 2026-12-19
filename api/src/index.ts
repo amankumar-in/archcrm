@@ -4,6 +4,7 @@ import { runMigrations } from './db/migrate.js';
 import { env } from './env.js';
 
 import { startClockSync } from './lib/clock.js';
+import { startIndiaMartJob } from './lib/indiamart.js';
 
 await runMigrations();
 
@@ -12,6 +13,7 @@ const app = await buildApp({
 });
 
 startClockSync(app.log);
+if (!env.DISABLE_JOBS) startIndiaMartJob(app.log);
 
 const shutdown = async () => {
   await app.close();

@@ -53,6 +53,11 @@ import { AppShell } from './shell/AppShell';
 import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
+const LeadSources = lazy(() => import('./pages/settings/LeadSources').then((m) => ({ default: m.LeadSources })));
+const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetail').then((m) => ({ default: m.LeadSourceDetailPage })));
+const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
+const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
+
 /** Only for signed-in members of a firm. */
 const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents', 'projects', 'purchase']);
 
@@ -131,6 +136,7 @@ const router = createBrowserRouter([
   { path: '/invite/:token', element: <AcceptInvite /> },
   { path: '/q/:token', element: <SharedQuotation /> },
   { path: '/d/:token', element: <SharedDocument /> },
+  { path: '/f/:token', element: withSuspense(<HostedForm />) },
   {
     element: <RequireMember />,
     children: [
@@ -184,6 +190,9 @@ const router = createBrowserRouter([
           { path: '/app/settings/roles', element: <RolesSettings /> },
           { path: '/app/settings/roles/:id', element: <RoleEditor /> },
           { path: '/app/settings/profile', element: <ProfileSettings /> },
+          { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
+          { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
+          { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },
           { path: '*', element: <NotFound /> },
         ],
       },
