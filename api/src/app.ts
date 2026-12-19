@@ -19,6 +19,7 @@ import { documentRoutes } from './routes/documents.js';
 import { projectRoutes } from './routes/projects.js';
 import { purchaseRoutes } from './routes/purchase.js';
 import { viewRoutes } from './routes/views.js';
+import { reportRoutes } from './routes/reports.js';
 import { dealRoutes } from './routes/deals.js';
 import { mediaRoutes } from './routes/media.js';
 import { taskRoutes } from './routes/tasks.js';
@@ -122,6 +123,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(projectRoutes);
   await app.register(purchaseRoutes);
   await app.register(viewRoutes);
+  await app.register(reportRoutes);
   await app.register(visitRoutes);
   await app.register(taskRoutes);
   await app.register(mediaRoutes);

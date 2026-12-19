@@ -272,3 +272,131 @@
     grid-row: auto;
   }
 }
+
+/* Reports */
+.reports {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  align-items: start;
+}
+
+.report-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface);
+}
+
+.report-nav-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.report-nav-title {
+  margin: 0 0 var(--ds-space-050);
+  padding-inline: var(--ds-space-100);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.report-link {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: 0;
+  border-radius: var(--ds-radius-small, 3px);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.report-link:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.report-link.is-on {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.report-title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.toolbar-date {
+  inline-size: 9.5rem;
+}
+
+.kpi-sub.is-bad {
+  color: var(--ds-text-danger);
+}
+
+.kpi-sub.is-flat {
+  color: var(--ds-text-subtlest);
+}
+
+.chart-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 14rem) minmax(0, 1fr) 6rem;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: 2rem;
+}
+
+.chart-row .num .cell-sub {
+  display: block;
+}
+
+.chart-row.is-funnel .bar-meter {
+  block-size: 1rem;
+}
+
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.legend-swatch {
+  inline-size: 0.75rem;
+  block-size: 0.5rem;
+  border-radius: var(--ds-radius-xsmall, 2px);
+  background-color: var(--ds-background-brand-bold);
+}
+
+.legend-swatch.is-secondary {
+  margin-inline-start: var(--ds-space-150);
+  background-color: var(--ds-background-success-bold);
+}
+
+@media (width < 64rem) {
+  .reports {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .report-nav {
+    flex-flow: row wrap;
+  }
+}
+
+@media print {
+  .no-print,
+  .report-nav {
+    display: none;
+  }
+
+  .reports {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

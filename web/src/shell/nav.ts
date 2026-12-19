@@ -60,7 +60,7 @@ const item = {
     summary: 'Drawings, contracts and files for every lead and project.' },
   invoices: { key: 'invoices', planned: true, label: n.invoices, path: '/app/invoices', icon: PageIcon, permission: 'invoices.view',
     summary: 'Proforma and tax invoices, receipts and payment links.' },
-  reports: { key: 'reports', planned: true, label: n.reports, path: '/app/reports', icon: ChartBarIcon, permission: 'reports.view',
+  reports: { key: 'reports', label: n.reports, path: '/app/reports', icon: ChartBarIcon, permission: 'reports.view',
     summary: 'Lead sources, conversion, sales performance and collections.' },
 } satisfies Record<string, NavItem>;
 

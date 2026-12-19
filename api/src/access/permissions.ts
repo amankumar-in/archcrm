@@ -54,7 +54,7 @@ export const recordAccessLevels = [
 export type RecordAccess = (typeof recordAccessLevels)[number]['key'];
 
 /** Modules not built yet: their keys stay valid on roles, but the roles screen does not offer them. */
-const notBuiltYet = new Set<string>(['invoices', 'reports']);
+const notBuiltYet = new Set<string>(['invoices']);
 
 /** The catalog as sent to the web app for the roles screen. */
 export const permissionCatalog = {
