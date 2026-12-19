@@ -15,7 +15,10 @@ import { RadioGroup } from '@atlaskit/radio';
 import { AsyncSelect } from '@atlaskit/select';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
+import { RecordSchedule } from '../calendar/CalendarPage';
+import { RecordDocuments } from '../documents/DocumentsPages';
 
 const d = labels.deals;
 
@@ -162,6 +165,27 @@ export function DealForm() {
   );
 }
 
+function DealQuotes({ dealId }: { dealId: string }) {
+  const list = useQuery({
+    queryKey: ['quotations', `deal-${dealId}`],
+    queryFn: () => api<{ quotations: Array<{ id: string; number: number; version: number; status: string; total: number; title: string }> }>(`/api/quotations?dealId=${dealId}`),
+  });
+  const items = list.data?.quotations ?? [];
+  if (!items.length) return <p className="muted">{labels.quotes.emptyBody}</p>;
+  return (
+    <ul className="followups">
+      {items.map((x) => (
+        <li key={x.id} className="followup">
+          <Link to={`/app/quotations/${x.id}`} className="followup-main">
+            <span className="followup-name">{`${quoteNumber(x.number, x.version)} · ${x.title}`}</span>
+            <span className="followup-when">{`${labels.quotes.status[x.status]} · ${inr2(x.total)}`}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function DealDetail() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -174,11 +198,20 @@ export function DealDetail() {
   const [note, setNote] = useState('');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string } | null>(null);
+  const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
   const [booking, setBooking] = useState<{ value: string; advance: string; bookedOn: string } | null>(null);
   const leadOptions = useLeadOptions().data;
 
   const query = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealResponse>(`/api/deals/${id}`) });
+  const createQuote = async () => {
+    try {
+      const res = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: { dealId: id } });
+      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      navigate(`/app/quotations/${res.quotation.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { deal, lead, activities, pipeline } = query.data;
@@ -233,7 +266,6 @@ export function DealDetail() {
             {deal.value != null && <span>{inrShort(deal.value)}</span>}
           </span>
         }
-        actions={can('deals.delete') && <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>}
       />
       {lead && (
         <div className="quick-actions">
@@ -244,7 +276,7 @@ export function DealDetail() {
           )}
         </div>
       )}
-      <ErrorNotice error={error} />
+      {!edit && !booking && <ErrorNotice error={error} />}
       <div className="detail-layout">
         <div className="stack">
           {canEdit && (
@@ -273,20 +305,30 @@ export function DealDetail() {
               </div>
             </Panel>
           )}
-          <Panel title={labels.deals.details} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '' })}>{labels.common.edit}</Button>}>
+          <Panel title={labels.deals.details} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })}>{labels.common.edit}</Button>}>
             {edit ? (
               <form
                 className="form"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const ok = await update({ value: edit.value ? Number(edit.value.replace(/[^\d]/g, '')) : null, expectedCloseDate: edit.expectedCloseDate || null });
+                  const n = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
+                  const ok = await update({
+                    value: n(edit.value),
+                    expectedCloseDate: edit.expectedCloseDate || null,
+                    ...(deal.advanceAmount != null ? { advanceAmount: n(edit.advance) ?? 0 } : {}),
+                  });
                   if (ok) setEdit(null);
                 }}
               >
                 <div className="form-grid">
                   <TextField id="edit-value" label={d.value} inputMode="numeric" value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
-                  <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
+                  {deal.advanceAmount != null ? (
+                    <TextField id="edit-advance" label={d.advance} inputMode="numeric" value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} />
+                  ) : (
+                    <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
+                  )}
                 </div>
+                <ErrorNotice error={error} />
                 <div className="form-actions">
                   <Button type="submit" appearance="primary">{labels.common.save}</Button>
                   <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
@@ -359,11 +401,31 @@ export function DealDetail() {
               </p>
             </Panel>
           )}
+          {can('deals.delete') && (
+            <div className="danger-row">
+              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</Button>
+            </div>
+          )}
         </div>
         <div className="stack">
+        {can('quotations.view') && (
+          <Panel title={labels.quotes.title} className="order-tasks" actions={can('quotations.create') && <Button onClick={() => void createQuote()}>{labels.quotes.create}</Button>}>
+            <DealQuotes dealId={deal.id} />
+          </Panel>
+        )}
         {can('tasks.view') && (
           <Panel title={labels.tasks.title} className="order-tasks">
             <RecordTasks dealId={deal.id} />
+          </Panel>
+        )}
+        {can('documents.view') && (
+          <Panel title={labels.documents.title} className="order-tasks">
+            <RecordDocuments dealId={deal.id} clientName={deal.name} />
+          </Panel>
+        )}
+        {can('calendar.view') && (
+          <Panel title={labels.calendar.upcoming} className="order-tasks">
+            <RecordSchedule dealId={deal.id} title={deal.name} />
           </Panel>
         )}
         <Panel title={d.activity} className="order-activity">

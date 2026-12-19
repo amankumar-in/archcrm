@@ -1,0 +1,316 @@
+import Button, { LinkButton, LinkIconButton } from '@atlaskit/button/new';
+import EmptyState from '@atlaskit/empty-state';
+import CommentIcon from '@atlaskit/icon/core/comment';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import SearchIcon from '@atlaskit/icon/core/search';
+import Lozenge from '@atlaskit/lozenge';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import Select from '@atlaskit/select';
+import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
+import Textfield from '@atlaskit/textfield';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { api, ApiError } from '../../lib/api';
+import { contactNumber, useContactTypes, type Contact, type ContactSummary } from '../../lib/contacts';
+import { dealNumber, inrShort } from '../../lib/deals';
+import { formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import { useFirmTypes } from '../auth/fields';
+
+const c = labels.contacts;
+
+export function ContactsList() {
+  const navigate = useNavigate();
+  const { can } = useSession();
+  const [params, setParams] = useSearchParams();
+  const types = useContactTypes().data?.types ?? [];
+  const type = params.get('type') ?? '';
+  const [search, setSearch] = useState(params.get('q') ?? '');
+  const [q, setQ] = useState(search);
+  useEffect(() => {
+    const t = setTimeout(() => setQ(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  const query = new URLSearchParams();
+  if (q) query.set('q', q);
+  if (type) query.set('type', type);
+  const list = useQuery({ queryKey: ['contacts', query.toString()], queryFn: () => api<{ contacts: ContactSummary[] }>(`/api/contacts?${query}`), placeholderData: keepPreviousData });
+  const typeOptions = [{ label: c.allTypes, value: '' }, ...types.map((t) => ({ label: t.label, value: t.key }))];
+  const rows = list.data?.contacts ?? [];
+
+  return (
+    <>
+      <PageHeader title={c.title} actions={can('contacts.create') && <Button appearance="primary" onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>} />
+      <div className="filters filters-compact">
+        <div className="filter-search">
+          <Textfield aria-label={labels.top.search} placeholder={c.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
+        </div>
+        <div className="filter">
+          <Select
+            aria-label={c.type}
+            spacing="compact"
+            options={typeOptions}
+            value={typeOptions.find((o) => o.value === type)}
+            onChange={(o) => {
+              const next = new URLSearchParams(params);
+              if (o?.value) next.set('type', o.value);
+              else next.delete('type');
+              setParams(next, { replace: true });
+            }}
+          />
+        </div>
+      </div>
+      <ErrorNotice error={list.error} />
+      {list.isPending ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <EmptyState header={q || type ? c.noMatch : c.empty} description={q || type ? labels.leads.noMatchBody : c.emptyBody} />
+      ) : (
+        <ul className="card-list">
+          {rows.map((x) => (
+            <li key={x.id} className="lead-card-item">
+              <Link to={`/app/contacts/${x.id}`} className="lead-card">
+                <span className="lead-card-top">
+                  <span className="lead-card-name">{x.name}</span>
+                  <Lozenge>{labelOf(types, x.type)}</Lozenge>
+                </span>
+                <span className="lead-card-sub">{[x.company, x.phone ? formatPhone(x.phone) : null, x.city].filter(Boolean).join(' · ')}</span>
+                <span className="lead-card-meta">
+                  <span>{contactNumber(x.number)}</span>
+                  {x.ownerName && <span>{x.ownerName}</span>}
+                </span>
+              </Link>
+              {x.phone && (
+                <span className="lead-card-actions">
+                  <LinkIconButton href={`tel:${x.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.name}`} appearance="subtle" />
+                  <LinkIconButton href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+type Draft = Record<'type' | 'name' | 'company' | 'phone' | 'altPhone' | 'email' | 'city' | 'address' | 'state' | 'gstin' | 'commissionPercent' | 'notes' | 'ownerId', string>;
+const toDraft = (x?: Contact, userId?: string): Draft => ({
+  type: x?.type ?? 'client',
+  name: x?.name ?? '',
+  company: x?.company ?? '',
+  phone: x?.phone ?? '',
+  altPhone: x?.altPhone ?? '',
+  email: x?.email ?? '',
+  city: x?.city ?? '',
+  address: x?.address ?? '',
+  state: x?.state ?? '',
+  gstin: x?.gstin ?? '',
+  commissionPercent: x?.commissionPercent != null ? String(x.commissionPercent) : '',
+  notes: x?.notes ?? '',
+  ownerId: x ? (x.ownerId ?? '') : (userId ?? ''),
+});
+
+export function ContactFormPage() {
+  const { id } = useParams();
+  const existing = useQuery({ queryKey: ['contact', id], queryFn: () => api<{ contact: Contact }>(`/api/contacts/${id}`), enabled: Boolean(id) });
+  if (id && existing.isPending) return <Loading />;
+  if (id && !existing.data) return <ErrorNotice error={existing.error} />;
+  return <ContactForm key={id ?? 'new'} existing={existing.data?.contact} />;
+}
+
+function ContactForm({ existing }: { existing?: Contact }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user } = useSession();
+  const types = useContactTypes().data?.types ?? [];
+  const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const [d, setD] = useState<Draft>(() => toDraft(existing, user?.id));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<Error | null>(null);
+  const [duplicate, setDuplicate] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const set = (k: keyof Draft) => (v: string | null) => setD((s) => ({ ...s, [k]: v ?? '' }));
+
+  const save = async (allowDuplicate = false) => {
+    if (!d.name.trim()) return setErrors({ name: 'Enter a name.' });
+    setSaving(true);
+    setError(null);
+    setErrors({});
+    const body = {
+      ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.trim() === '' ? null : v])),
+      type: d.type,
+      commissionPercent: d.commissionPercent ? Number(d.commissionPercent) : null,
+      ...(existing ? {} : { allowDuplicate }),
+    };
+    try {
+      const res = existing
+        ? await api<{ contact: Contact }>(`/api/contacts/${existing.id}`, { method: 'PATCH', json: body })
+        : await api<{ contact: Contact }>('/api/contacts', { method: 'POST', json: body });
+      await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+      await queryClient.invalidateQueries({ queryKey: ['contact', res.contact.id] });
+      navigate(`/app/contacts/${res.contact.id}`, { replace: true });
+    } catch (e) {
+      setSaving(false);
+      if (e instanceof ApiError && e.code === 'duplicate') return setDuplicate(e.message);
+      if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((f) => [f.path, f.message])));
+      setError(e as Error);
+    }
+  };
+
+  const showCommission = d.type === 'channel_partner' || d.type === 'referrer';
+  return (
+    <>
+      <Link to={existing ? `/app/contacts/${existing.id}` : '/app/contacts'} className="back-link">{existing ? existing.name : c.title}</Link>
+      <PageHeader title={existing ? c.edit : c.newTitle} />
+      <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <ErrorNotice error={error} />
+        {duplicate && (
+          <SectionMessage appearance="warning" actions={[<SectionMessageAction key="s" onClick={() => void save(true)}>{c.duplicateHint}</SectionMessageAction>]}>
+            <p>{duplicate}</p>
+          </SectionMessage>
+        )}
+        <Panel>
+          <div className="form-grid">
+            <SelectField id="c-type" label={c.type} required options={types} value={d.type} onChange={(v) => set('type')(v ?? 'client')} />
+            <TextField id="c-name" label={c.name} required value={d.name} onChange={set('name')} error={errors.name} />
+            <TextField id="c-company" label={c.company} value={d.company} onChange={set('company')} error={errors.company} />
+            <TextField id="c-phone" label={c.phone} type="tel" inputMode="tel" value={d.phone} onChange={set('phone')} error={errors.phone} />
+            <TextField id="c-alt" label={c.altPhone} type="tel" inputMode="tel" value={d.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
+            <TextField id="c-email" label={c.email} type="email" inputMode="email" value={d.email} onChange={set('email')} error={errors.email} />
+            <TextField id="c-city" label={c.city} value={d.city} onChange={set('city')} error={errors.city} />
+            <SelectField id="c-state" label={c.state} options={states} value={d.state || null} onChange={set('state')} clearable />
+            <TextField id="c-gstin" label={c.gstin} value={d.gstin} onChange={set('gstin')} error={errors.gstin} hint={c.gstinHint} />
+            {showCommission && <TextField id="c-commission" label={c.commission} inputMode="decimal" value={d.commissionPercent} onChange={set('commissionPercent')} error={errors.commissionPercent} hint={c.commissionHint} />}
+            <SelectField id="c-owner" label={c.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={d.ownerId || null} onChange={set('ownerId')} clearable />
+          </div>
+          <TextAreaField id="c-address" label={c.address} value={d.address} onChange={set('address')} error={errors.address} />
+          <TextAreaField id="c-notes" label={c.notes} value={d.notes} onChange={set('notes')} error={errors.notes} />
+        </Panel>
+        <div className="form-actions form-actions-sticky">
+          <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
+          <Button appearance="subtle" onClick={() => navigate(-1)}>{labels.common.cancel}</Button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+interface ContactDetailResponse {
+  contact: Contact;
+  leads: Array<{ id: string; number: number; name: string; status: string }>;
+  referred: Array<{ id: string; number: number; name: string; status: string }>;
+  deals: Array<{ id: string; number: number; name: string; value: number | null; closedAt: string | null }>;
+}
+
+export function ContactDetail() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { can } = useSession();
+  const types = useContactTypes().data?.types ?? [];
+  const leadOptions = useLeadOptions().data;
+  const states = useFirmTypes().data?.states ?? [];
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const query = useQuery({ queryKey: ['contact', id], queryFn: () => api<ContactDetailResponse>(`/api/contacts/${id}`) });
+  if (query.isPending) return <Loading />;
+  if (!query.data) return <ErrorNotice error={query.error} />;
+  const { contact: x, leads, referred, deals } = query.data;
+  const list = (items: Array<{ id: string; label: string; href: string; meta?: string }>) =>
+    items.length ? (
+      <ul className="followups">
+        {items.map((i) => (
+          <li key={i.id} className="followup">
+            <Link to={i.href} className="followup-main">
+              <span className="followup-name">{i.label}</span>
+              {i.meta && <span className="followup-when">{i.meta}</span>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="muted">{c.noneYet}</p>
+    );
+
+  return (
+    <>
+      <Link to="/app/contacts" className="back-link">{c.title}</Link>
+      <PageHeader
+        title={x.name}
+        description={<span className="lead-head-meta"><span>{contactNumber(x.number)}</span><Lozenge>{labelOf(types, x.type)}</Lozenge>{x.company && <span>{x.company}</span>}</span>}
+        actions={can('contacts.edit') && <Button onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}
+      />
+      {x.phone && (
+        <div className="quick-actions">
+          <LinkButton href={`tel:${x.phone}`} appearance="primary">{`${labels.leads.call} ${formatPhone(x.phone)}`}</LinkButton>
+          <LinkButton href={whatsappUrl(x.phone)} target="_blank">{labels.leads.whatsapp}</LinkButton>
+        </div>
+      )}
+      <div className="detail-layout">
+        <div className="stack">
+          <Panel title={labels.leads.sectionContact}>
+            <dl className="details">
+              {[
+                [c.phone, x.phone ? formatPhone(x.phone) : ''],
+                [c.altPhone, x.altPhone ? formatPhone(x.altPhone) : ''],
+                [c.email, x.email ?? ''],
+                [c.city, x.city ?? ''],
+                [c.state, states.find((s) => s.key === x.state)?.label ?? ''],
+                [c.address, x.address ?? ''],
+                [c.gstin, x.gstin ?? ''],
+                [c.commission, x.commissionPercent != null ? `${x.commissionPercent}%` : ''],
+                [c.owner, x.ownerName ?? ''],
+              ]
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <div key={k} className="details-row">
+                    <dt>{k}</dt>
+                    <dd className="prewrap-inline">{v}</dd>
+                  </div>
+                ))}
+            </dl>
+            {x.notes && <p className="prewrap">{x.notes}</p>}
+          </Panel>
+          {can('contacts.delete') && (
+            <div className="danger-row">
+              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>
+            </div>
+          )}
+        </div>
+        <div className="stack">
+          <Panel title={c.deals}>{list(deals.map((dl) => ({ id: dl.id, label: dl.name, href: `/app/pipeline/${dl.id}`, meta: `${dealNumber(dl.number)} · ${inrShort(dl.value)}` })))}</Panel>
+          <Panel title={c.leads}>{list(leads.map((l) => ({ id: l.id, label: l.name, href: `/app/leads/${l.id}`, meta: `${leadNumber(l.number)} · ${labelOf(leadOptions?.statuses, l.status)}` })))}</Panel>
+          {(x.type === 'channel_partner' || x.type === 'referrer' || referred.length > 0) && (
+            <Panel title={c.referred}>{list(referred.map((l) => ({ id: l.id, label: l.name, href: `/app/leads/${l.id}`, meta: `${leadNumber(l.number)} · ${labelOf(leadOptions?.statuses, l.status)}` })))}</Panel>
+          )}
+        </div>
+      </div>
+      <ModalTransition>
+        {confirmDelete && (
+          <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
+            <ModalHeader><ModalTitle appearance="danger">{c.deleteTitle}</ModalTitle></ModalHeader>
+            <ModalBody><p>{c.deleteBody}</p></ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
+              <Button
+                appearance="danger"
+                onClick={async () => {
+                  await api(`/api/contacts/${x.id}`, { method: 'DELETE' });
+                  await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+                  navigate('/app/contacts', { replace: true });
+                }}
+              >
+                {labels.common.delete}
+              </Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+      </ModalTransition>
+    </>
+  );
+}

@@ -2,6 +2,7 @@ import { now } from '../../lib/clock.js';
 // Leads: enquiries before they become deals. Picklist values are keys from modules/lead-options.ts.
 import { date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
+import { contact } from './contacts.js';
 import { workspace } from './core.js';
 
 export const lead = pgTable(
@@ -34,6 +35,10 @@ export const lead = pgTable(
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
     nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
     requirements: text('requirements'),
+    /** The client contact this lead became (set on conversion or matched by phone). */
+    contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+    /** Who referred this lead: an existing client, partner or referrer. */
+    referredById: uuid('referred_by_id').references(() => contact.id, { onDelete: 'set null' }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),

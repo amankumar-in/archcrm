@@ -49,6 +49,8 @@ export interface Lead extends LeadSummary {
   possessionDate: string | null;
   unqualifiedReason: string | null;
   requirements: string | null;
+  referredById: string | null;
+  contactId: string | null;
   createdBy: string | null;
   updatedAt: string;
 }
@@ -107,6 +109,9 @@ export function formatDate(value: string | Date) {
   const d = new Date(value);
   return d.getFullYear() === new Date().getFullYear() ? dateFmt.format(d) : dateYearFmt.format(d);
 }
+
+/** Full date with year, for printed documents. */
+export const formatFullDate = (value: string | Date) => dateYearFmt.format(new Date(value));
 
 export function formatDateTime(value: string | Date) {
   const d = new Date(value);

@@ -4,9 +4,18 @@ import { AcceptInvite } from './pages/auth/AcceptInvite';
 import { CreateWorkspace } from './pages/auth/CreateWorkspace';
 import { SignIn } from './pages/auth/SignIn';
 import { SignUp } from './pages/auth/SignUp';
+import { ForgotPassword, ResetPassword } from './pages/auth/PasswordReset';
 import { DealDetail, DealForm } from './pages/deals/DealDetail';
 import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
+import { CalendarPage } from './pages/calendar/CalendarPage';
+import { DocumentDetailPage, DocumentsPage } from './pages/documents/DocumentsPages';
+import { SharedDocument } from './pages/documents/SharedDocument';
+import { ItemLibrary } from './pages/quotations/ItemLibrary';
+import { QuotationEditor } from './pages/quotations/QuotationEditor';
+import { QuotationPrint, SharedQuotation } from './pages/quotations/QuotationPrint';
+import { QuotationsList } from './pages/quotations/QuotationsList';
+import { ContactDetail, ContactFormPage, ContactsList } from './pages/contacts/ContactsPages';
 import { TasksPage } from './pages/tasks/TasksPage';
 import { VisitDetail } from './pages/visits/VisitDetail';
 import { VisitForm } from './pages/visits/VisitForm';
@@ -36,7 +45,7 @@ import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
 /** Only for signed-in members of a firm. */
-const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks']);
+const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
 function LegacyRedirect() {
@@ -105,13 +114,18 @@ const router = createBrowserRouter([
     children: [
       { path: '/login', element: <SignIn /> },
       { path: '/signup', element: <SignUp /> },
+      { path: '/forgot-password', element: <ForgotPassword /> },
+      { path: '/reset-password', element: <ResetPassword /> },
     ],
   },
   { element: <RequireNoWorkspace />, children: [{ path: '/setup', element: <CreateWorkspace /> }] },
   { path: '/invite/:token', element: <AcceptInvite /> },
+  { path: '/q/:token', element: <SharedQuotation /> },
+  { path: '/d/:token', element: <SharedDocument /> },
   {
     element: <RequireMember />,
     children: [
+      { path: '/app/quotations/:id/print', element: <RequirePermission permission="quotations.view"><QuotationPrint /></RequirePermission> },
       {
         path: '/app',
         element: <AppShell />,
@@ -126,6 +140,16 @@ const router = createBrowserRouter([
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
           { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
           { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
+          { path: '/app/documents', element: <RequirePermission permission="documents.view"><DocumentsPage /></RequirePermission> },
+          { path: '/app/documents/:id', element: <RequirePermission permission="documents.view"><DocumentDetailPage /></RequirePermission> },
+          { path: '/app/calendar', element: <RequirePermission permission="calendar.view"><CalendarPage /></RequirePermission> },
+          { path: '/app/quotations', element: <RequirePermission permission="quotations.view"><QuotationsList /></RequirePermission> },
+          { path: '/app/quotations/items', element: <RequirePermission permission="quotations.view"><ItemLibrary /></RequirePermission> },
+          { path: '/app/quotations/:id', element: <RequirePermission permission="quotations.view"><QuotationEditor /></RequirePermission> },
+          { path: '/app/contacts', element: <RequirePermission permission="contacts.view"><ContactsList /></RequirePermission> },
+          { path: '/app/contacts/new', element: <RequirePermission permission="contacts.create"><ContactFormPage /></RequirePermission> },
+          { path: '/app/contacts/:id', element: <RequirePermission permission="contacts.view"><ContactDetail /></RequirePermission> },
+          { path: '/app/contacts/:id/edit', element: <RequirePermission permission="contacts.edit"><ContactFormPage /></RequirePermission> },
           { path: '/app/tasks', element: <RequirePermission permission="tasks.view"><TasksPage /></RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems

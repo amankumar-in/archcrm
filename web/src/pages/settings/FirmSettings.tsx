@@ -1,11 +1,15 @@
+import { Checkbox } from '@atlaskit/checkbox';
 import Button from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
-import { useRef, useState } from 'react';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBlocker } from 'react-router';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import type { Workspace } from '../../lib/types';
+import { allGstRates, defaultGstRates } from '../../lib/quote-math';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -15,7 +19,7 @@ const f = labels.firm;
 
 type Draft = Record<
   | 'name' | 'firmType' | 'city' | 'legalName' | 'gstin' | 'pan' | 'addressLine' | 'state' | 'pincode' | 'phone' | 'email' | 'website'
-  | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId',
+  | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId' | 'gstRates' | 'dealValueIncludesGst',
   string
 >;
 
@@ -38,6 +42,8 @@ const fromWorkspace = (w: Workspace): Draft => ({
   bankName: w.bankName ?? '',
   bankBranch: w.bankBranch ?? '',
   upiId: w.upiId ?? '',
+  dealValueIncludesGst: w.dealValueIncludesGst ? 'true' : 'false',
+  gstRates: (w.gstRates?.length ? w.gstRates.map(Number) : defaultGstRates).sort((a, b) => a - b).join(','),
 });
 
 function FirmLogo({ hasLogo, editable, onChange }: { hasLogo: boolean; editable: boolean; onChange: () => Promise<void> }) {
@@ -113,6 +119,17 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const initial = useMemo(() => JSON.stringify(fromWorkspace(workspace)), [workspace]);
+  const dirty = JSON.stringify(draft) !== initial && !saving;
+  // Warn before leaving with unsaved changes: in-app links and closing or reloading the tab.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [dirty]);
+
   const set = (key: keyof Draft) => (value: string | null) => {
     setDraft((d) => ({ ...d, [key]: value ?? '' }));
     setSaved(false);
@@ -127,8 +144,12 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
     setError(null);
     setErrors({});
     try {
-      const body = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim() === '' && k !== 'name' && k !== 'firmType' ? null : v]));
-      await api('/api/workspace', { method: 'PATCH', json: body });
+      const body: Record<string, unknown> = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim() === '' && k !== 'name' && k !== 'firmType' ? null : v]));
+      body.gstRates = draft.gstRates ? draft.gstRates.split(',').map(Number) : [];
+      body.dealValueIncludesGst = draft.dealValueIncludesGst === 'true';
+      const res = await api<{ workspace: Workspace }>('/api/workspace', { method: 'PATCH', json: body });
+      // Show the saved values (the server tidies GSTIN, phone and so on), so nothing reads as unsaved.
+      setDraft(fromWorkspace(res.workspace));
       await refresh();
       setSaved(true);
     } catch (e) {
@@ -181,6 +202,35 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
                 {field('gstin', f.gstin, { hint: f.gstinHint })}
                 {field('pan', f.pan)}
               </div>
+              <fieldset className="fieldset gst-rates">
+                <legend className="field-legend">{f.gstRates}</legend>
+                <p className="muted">{labels.quotes.gstRatesHint}</p>
+                <div className="gst-rate-list">
+                  {allGstRates.map((rate) => {
+                    const chosen = draft.gstRates ? draft.gstRates.split(',').map(Number) : [];
+                    return (
+                      <Checkbox
+                        key={rate}
+                        label={`${rate}%`}
+                        isChecked={chosen.includes(rate)}
+                        onChange={(e) => {
+                          const next = e.currentTarget.checked ? [...chosen, rate] : chosen.filter((x) => x !== rate);
+                          set('gstRates')(next.sort((a, b) => a - b).join(','));
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                {errors.gstRates && <p className="field-error">{errors.gstRates}</p>}
+              </fieldset>
+              <div className="gst-rates">
+                <Checkbox
+                  label={f.dealValueIncludesGst}
+                  isChecked={draft.dealValueIncludesGst === 'true'}
+                  onChange={(e) => set('dealValueIncludesGst')(e.currentTarget.checked ? 'true' : 'false')}
+                />
+                <p className="muted">{f.dealValueHint}</p>
+              </div>
             </Panel>
             <Panel title={f.sectionAddress}>
               <TextAreaField id="firm-address" label={f.address} value={draft.addressLine} onChange={set('addressLine')} error={errors.addressLine} />
@@ -218,6 +268,22 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
           </div>
         )}
       </form>
+      <ModalTransition>
+        {blocker.state === 'blocked' && (
+          <ModalDialog onClose={() => blocker.reset()} width="small">
+            <ModalHeader>
+              <ModalTitle>{labels.common.unsavedTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <p>{labels.common.unsavedBody}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => blocker.proceed()}>{labels.common.discard}</Button>
+              <Button appearance="primary" onClick={() => blocker.reset()}>{labels.common.keepEditing}</Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+      </ModalTransition>
     </>
   );
 }

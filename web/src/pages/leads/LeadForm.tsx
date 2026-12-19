@@ -2,6 +2,8 @@ import Button from '@atlaskit/button/new';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { HelperMessage, Label } from '@atlaskit/form';
+import { AsyncSelect } from '@atlaskit/select';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -34,6 +36,8 @@ interface Draft {
   ownerId: string | null;
   nextFollowUpAt: string;
   requirements: string;
+  referredById: string | null;
+  referredByLabel: string | null;
 }
 
 const fromLead = (lead?: Lead, userId?: string, city?: string | null): Draft => ({
@@ -58,6 +62,8 @@ const fromLead = (lead?: Lead, userId?: string, city?: string | null): Draft => 
   ownerId: lead ? lead.ownerId : (userId ?? null),
   nextFollowUpAt: toLocalInput(lead?.nextFollowUpAt ?? null),
   requirements: lead?.requirements ?? '',
+  referredById: lead?.referredById ?? null,
+  referredByLabel: null,
 });
 
 const toBody = (d: Draft) => ({
@@ -82,23 +88,24 @@ const toBody = (d: Draft) => ({
   ownerId: d.ownerId,
   nextFollowUpAt: fromLocalInput(d.nextFollowUpAt),
   requirements: d.requirements || null,
+  referredById: d.referredById,
 });
 
 export function LeadFormPage() {
   const { id } = useParams();
   const lead = useQuery({
     queryKey: ['lead', id],
-    queryFn: () => api<{ lead: Lead }>(`/api/leads/${id}`),
+    queryFn: () => api<{ lead: Lead; referredBy: { name: string } | null }>(`/api/leads/${id}`),
     enabled: Boolean(id),
   });
   const options = useLeadOptions();
   const members = useMembers();
   if ((id && lead.isPending) || options.isPending || members.isPending) return <Loading />;
   if (id && !lead.data) return <ErrorNotice error={lead.error} />;
-  return <LeadForm key={id ?? 'new'} lead={lead.data?.lead} />;
+  return <LeadForm key={id ?? 'new'} lead={lead.data?.lead} referredName={lead.data?.referredBy?.name} />;
 }
 
-function LeadForm({ lead }: { lead?: Lead }) {
+function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string | null }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, workspace } = useSession();
@@ -214,6 +221,31 @@ function LeadForm({ lead }: { lead?: Lead }) {
 
         <Panel title={l.sectionLead}>
           <div className="form-grid">
+            {['referral', 'existing_client', 'builder'].includes(draft.source) && (
+              <div className="field">
+                <Label htmlFor="referredBy">{labels.contacts.referredBy}</Label>
+                <AsyncSelect
+                  inputId="referredBy"
+                  cacheOptions
+                  defaultOptions
+                  isClearable
+                  loadOptions={async (input: string) => {
+                    const res = await api<{ contacts: Array<{ id: string; name: string; company: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(input)}`);
+                    return res.contacts.map((x) => ({ value: x.id, label: x.company ? `${x.name}, ${x.company}` : x.name }));
+                  }}
+                  value={draft.referredById ? { value: draft.referredById, label: draft.referredByLabel ?? referredName ?? '…' } : null}
+                  onChange={(o) => {
+                    const opt = o as { value: string; label: string } | null;
+                    setDraft((x) => ({ ...x, referredById: opt?.value ?? null, referredByLabel: opt?.label ?? null }));
+                  }}
+                  placeholder={labels.contacts.search}
+                  menuPosition="fixed"
+                  menuPortalTarget={document.body}
+                  classNamePrefix="modal-select"
+                />
+                <HelperMessage>{labels.contacts.referredByHint}</HelperMessage>
+              </div>
+            )}
             <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
             <SelectField id="status" label={l.status} required options={options.statuses} value={draft.status} onChange={(v) => set('status')(v ?? 'new')} />
             {draft.status === 'unqualified' && (

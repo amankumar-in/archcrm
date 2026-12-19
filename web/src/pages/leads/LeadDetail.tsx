@@ -30,6 +30,8 @@ import {
 } from '../../lib/leads';
 import { dealNumber, usePipelines } from '../../lib/deals';
 import { RecordTasks } from '../tasks/TaskParts';
+import { RecordSchedule } from '../calendar/CalendarPage';
+import { RecordDocuments } from '../documents/DocumentsPages';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -137,14 +139,14 @@ export function LeadDetail() {
   const query = useQuery({
     queryKey: ['lead', id],
     queryFn: () =>
-      api<{ lead: Lead & { ownerName: string | null }; activities: LeadActivity[]; duplicates: Duplicate[]; deal: { id: string; number: number } | null }>(
+      api<{ lead: Lead & { ownerName: string | null }; activities: LeadActivity[]; duplicates: Duplicate[]; deal: { id: string; number: number } | null; referredBy: { id: string; name: string } | null; client: { id: string; name: string; number: number } | null }>(
         `/api/leads/${id}`,
       ),
   });
 
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { lead, activities, duplicates, deal } = query.data;
+  const { lead, activities, duplicates, deal, referredBy, client } = query.data;
   const canEdit = can('leads.edit');
 
   const update = async (body: Record<string, unknown>) => {
@@ -252,6 +254,8 @@ export function LeadDetail() {
               <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>
               {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
               <Detail label={l.createdOn}>{formatDate(lead.createdAt)}</Detail>
+              {referredBy && <Detail label={labels.contacts.referredBy}><Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link></Detail>}
+              {client && <Detail label={labels.contacts.client}><Link to={`/app/contacts/${client.id}`}>{client.name}</Link></Detail>}
             </dl>
           </Panel>
 
@@ -282,6 +286,16 @@ export function LeadDetail() {
         {can('tasks.view') && (
           <Panel title={labels.tasks.title} className="order-tasks">
             <RecordTasks leadId={lead.id} />
+          </Panel>
+        )}
+        {can('documents.view') && (
+          <Panel title={labels.documents.title} className="order-tasks">
+            <RecordDocuments leadId={lead.id} clientName={lead.name} />
+          </Panel>
+        )}
+        {can('calendar.view') && (
+          <Panel title={labels.calendar.upcoming} className="order-tasks">
+            <RecordSchedule leadId={lead.id} title={lead.name} />
           </Panel>
         )}
         <Panel title={l.activity} className="order-activity">

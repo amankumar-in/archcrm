@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Tenancy and access: workspaces (one per firm), roles, memberships and invitations.
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid , numeric } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 
 export const workspace = pgTable('workspace', {
@@ -12,6 +12,10 @@ export const workspace = pgTable('workspace', {
   // Details printed on quotations and invoices.
   legalName: text('legal_name'),
   gstin: text('gstin'),
+  /** GST rates offered on quotations. GST 2.0 (22 Sep 2025): 0, 5, 18 and 40%. */
+  /** Deal value set from an accepted quotation: false = before GST (taxable value), true = including GST. */
+  dealValueIncludesGst: boolean('deal_value_includes_gst').notNull().default(false),
+  gstRates: numeric('gst_rates', { precision: 5, scale: 2, mode: 'number' }).array().notNull().default(sql`'{0,5,18,40}'::numeric[]`),
   pan: text('pan'),
   addressLine: text('address_line'),
   state: text('state'),

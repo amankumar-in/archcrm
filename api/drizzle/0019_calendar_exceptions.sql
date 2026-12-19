@@ -1,0 +1,1 @@
+ALTER TABLE "calendar_event" ADD COLUMN "exceptions" date[] DEFAULT '{}' NOT NULL;

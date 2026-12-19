@@ -57,10 +57,10 @@ export function TextField({
   );
 }
 
-export function TextAreaField({ value, onChange, ...common }: Common & { value: string; onChange: (v: string) => void }) {
+export function TextAreaField({ value, onChange, rows = 3, ...common }: Common & { value: string; onChange: (v: string) => void; rows?: number }) {
   return (
     <Wrap {...common}>
-      <TextArea id={common.id} value={value} minimumRows={3} resize="vertical" isInvalid={Boolean(common.error)} onChange={(e) => onChange(e.currentTarget.value)} />
+      <TextArea id={common.id} value={value} minimumRows={rows} resize={rows === 1 ? 'smart' : 'vertical'} isInvalid={Boolean(common.error)} onChange={(e) => onChange(e.currentTarget.value)} />
     </Wrap>
   );
 }
@@ -96,6 +96,34 @@ export function SelectField({
         menuPlacement="auto"
         isSearchable={opts.length > 8}
         // Menus render on <body> so a dialog, panel or the phone tab bar never covers them.
+        menuPosition="fixed"
+        menuPortalTarget={document.body}
+        classNamePrefix="modal-select"
+        closeMenuOnScroll={(e) => !(e.target instanceof Element && e.target.closest('.modal-select__menu'))}
+      />
+    </Wrap>
+  );
+}
+
+export function MultiSelectField({
+  value,
+  onChange,
+  options,
+  placeholder = 'Choose',
+  ...common
+}: Common & { value: string[]; onChange: (v: string[]) => void; options: Option[]; placeholder?: string }) {
+  const opts = options.map((o) => ({ label: o.label, value: o.key }));
+  return (
+    <Wrap {...common}>
+      <Select
+        inputId={common.id}
+        isMulti
+        options={opts}
+        value={opts.filter((o) => value.includes(o.value))}
+        onChange={(list) => onChange(list.map((o) => o.value))}
+        placeholder={placeholder}
+        isInvalid={Boolean(common.error)}
+        menuPlacement="auto"
         menuPosition="fixed"
         menuPortalTarget={document.body}
         classNamePrefix="modal-select"

@@ -4,6 +4,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { sql } from 'drizzle-orm';
 import { ZodError } from 'zod';
+import './lib/zod-messages.js';
 import { auth } from './auth/auth.js';
 import { db } from './db/client.js';
 import { env } from './env.js';
@@ -11,6 +12,10 @@ import { HttpError } from './lib/errors.js';
 import { WORKSPACE_HEADER } from './lib/context.js';
 import { accountRoutes } from './routes/account.js';
 import { dashboardRoutes } from './routes/dashboard.js';
+import { contactRoutes } from './routes/contacts.js';
+import { quoteLibraryRoutes, quotationRoutes } from './routes/quotations.js';
+import { calendarRoutes } from './routes/calendar.js';
+import { documentRoutes } from './routes/documents.js';
 import { dealRoutes } from './routes/deals.js';
 import { mediaRoutes } from './routes/media.js';
 import { taskRoutes } from './routes/tasks.js';
@@ -51,7 +56,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
     if (error instanceof ZodError) {
       return reply.code(400).send({
         code: 'invalid_input',
-        message: 'Some fields are not valid.',
+        // Name the problem in the message too, for screens that only show one line.
+        message: error.issues.length === 1 ? error.issues[0]!.message : 'Some fields need attention: ' + error.issues.map((i) => i.message).join(' '),
         fields: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       });
     }
@@ -97,6 +103,11 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(leadRoutes);
   await app.register(dashboardRoutes);
   await app.register(dealRoutes);
+  await app.register(contactRoutes);
+  await app.register(quotationRoutes);
+  await app.register(quoteLibraryRoutes);
+  await app.register(calendarRoutes);
+  await app.register(documentRoutes);
   await app.register(visitRoutes);
   await app.register(taskRoutes);
   await app.register(mediaRoutes);

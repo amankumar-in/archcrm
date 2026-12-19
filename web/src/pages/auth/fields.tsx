@@ -11,7 +11,7 @@ const a = labels.auth;
 export function useFirmTypes() {
   return useQuery({
     queryKey: ['meta'],
-    queryFn: () => api<{ firmTypes: FirmType[]; states: Array<{ key: string; label: string; code: string }> }>('/api/meta'),
+    queryFn: () => api<{ firmTypes: FirmType[]; states: Array<{ key: string; label: string; code: string }>; emailEnabled: boolean }>('/api/meta'),
     staleTime: Infinity,
   });
 }

@@ -10,7 +10,8 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
+import { quotation, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
+import { quoteView } from './quotations.js';
 import { env } from '../env.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -31,8 +32,8 @@ const types: Record<string, { kind: 'photo' | 'video'; ext: string }> = {
   'video/3gpp': { kind: 'video', ext: '3gp' },
 };
 
-const root = path.resolve(env.UPLOAD_DIR);
-const filePath = (key: string) => {
+export const root = path.resolve(env.UPLOAD_DIR);
+export const filePath = (key: string) => {
   const full = path.resolve(root, key);
   if (!full.startsWith(root + path.sep)) throw new Error('Bad storage key');
   return full;
@@ -139,6 +140,33 @@ export async function mediaRoutes(app: FastifyInstance) {
     await db.update(workspace).set({ logoKey: key }).where(eq(workspace.id, ctx.workspace.id));
     if (old) await rm(filePath(old), { force: true });
     return reply.code(201).send({ ok: true });
+  });
+
+  // ---------- Client's view-only quotation link (no sign-in) ----------
+  const sharedQuote = async (token: string) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Quotation');
+    const [row] = await db.select({ q: quotation, w: workspace }).from(quotation).innerJoin(workspace, eq(workspace.id, quotation.workspaceId)).where(eq(quotation.shareToken, token));
+    if (!row || row.q.status === 'draft') throw notFound('Quotation');
+    return row;
+  };
+
+  app.get<{ Params: { token: string } }>('/api/public/quotations/:token', async (request, reply) => {
+    const { q, w } = await sharedQuote(request.params.token);
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Robots-Tag', 'noindex');
+    const view = await quoteView(w, q);
+    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, ...quote } = view.quotation;
+    return { ...view, quotation: quote };
+  });
+
+  app.get<{ Params: { token: string } }>('/api/public/quotations/:token/logo', async (request, reply) => {
+    const { w } = await sharedQuote(request.params.token);
+    if (!w.logoKey) throw notFound('Logo');
+    const full = filePath(w.logoKey);
+    const ext = path.extname(full).slice(1);
+    reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    reply.header('Cache-Control', 'private, max-age=300');
+    return reply.send(createReadStream(full));
   });
 
   app.get('/api/workspace/logo', async (request, reply) => {

@@ -1,0 +1,155 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../src/db/client.js';
+import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await freshApp();
+});
+afterAll(async () => {
+  await app?.close();
+  await pool.end();
+});
+
+const at = (dayOffset: number, hour: number, minute = 0) => {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + dayOffset);
+  d.setUTCHours(hour, minute, 0, 0);
+  return d.toISOString();
+};
+const range = `from=${encodeURIComponent(at(-1, 0))}&to=${encodeURIComponent(at(7, 0))}`;
+
+describe('calendar', () => {
+  let owner: Client;
+  let sales: Client;
+  let salesId: string;
+  let ownerId: string;
+  let leadId: string;
+  let meetingId: string;
+
+  it('creates a client meeting with an invited teammate and shows it on both calendars', async () => {
+    ({ owner, member: sales } = await firmWithMember(app, 'sales'));
+    const members = (await call(app, owner, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey: string }>;
+    salesId = members.find((m) => m.roleKey === 'sales')!.userId;
+    ownerId = members.find((m) => m.roleKey === 'owner')!.userId;
+    leadId = (await call(app, owner, 'POST', '/api/leads', { name: 'Rohit Mehra', phone: '9876501234', source: 'walk_in' })).json().lead.id;
+
+    const res = await call(app, owner, 'POST', '/api/calendar/events', {
+      title: 'Material selection at showroom',
+      type: 'showroom_visit',
+      startAt: at(2, 5),
+      endAt: at(2, 7),
+      location: 'Hettich showroom, Andheri',
+      leadId,
+      attendees: [salesId, salesId],
+    });
+    expect(res.statusCode).toBe(201);
+    meetingId = res.json().event.id;
+    expect(res.json().event.attendees).toEqual([salesId]);
+
+    const salesCal = (await call(app, sales, 'GET', `/api/calendar?${range}`)).json().items;
+    expect(salesCal.filter((i: { kind: string }) => i.kind === 'event')).toHaveLength(1);
+    const ownerCal = (await call(app, owner, 'GET', `/api/calendar?${range}`)).json().items;
+    expect(ownerCal[0]).toMatchObject({ kind: 'event', title: 'Material selection at showroom', leadId });
+  });
+
+  it('rejects an end before the start and people outside the firm', async () => {
+    const bad = await call(app, owner, 'POST', '/api/calendar/events', { title: 'x', type: 'call', startAt: at(1, 6), endAt: at(1, 5) });
+    expect(bad.statusCode).toBe(400);
+    const outsider = await call(app, owner, 'POST', '/api/calendar/events', { title: 'x', type: 'call', startAt: at(1, 5), endAt: at(1, 6), attendees: ['nobody'] });
+    expect(outsider.statusCode).toBe(400);
+  });
+
+  it('merges site visits, task due dates and lead follow-ups', async () => {
+    await call(app, owner, 'POST', '/api/site-visits', { leadId, scheduledAt: at(3, 4), assignedTo: salesId, purpose: 'measurement' });
+    await call(app, owner, 'POST', '/api/tasks', { title: 'Send mood board', dueAt: at(1, 9), assignedTo: salesId, priority: 'normal' });
+    await call(app, owner, 'PATCH', `/api/leads/${leadId}`, { ownerId: salesId });
+    await call(app, sales, 'POST', `/api/leads/${leadId}/activities`, { type: 'call', body: 'Asked to call back', outcome: 'call_back', nextFollowUpAt: at(4, 6) });
+    const items = (await call(app, sales, 'GET', `/api/calendar?${range}`)).json().items as Array<{ kind: string }>;
+    const kinds = items.map((i) => i.kind).sort();
+    expect(kinds).toEqual(['event', 'follow_up', 'task', 'visit']);
+    const onlyVisits = (await call(app, sales, 'GET', `/api/calendar?${range}&kinds=visit`)).json().items;
+    expect(onlyVisits).toHaveLength(1);
+    const leadCal = (await call(app, owner, 'GET', `/api/calendar?${range}&leadId=${leadId}`)).json().items as Array<{ kind: string }>;
+    expect(leadCal.map((i) => i.kind).sort()).toEqual(['event', 'follow_up', 'visit']);
+  });
+
+  it('warns about double bookings without showing private details', async () => {
+    const busy = (await call(app, sales, 'GET', `/api/calendar/busy?start=${encodeURIComponent(at(2, 6))}&end=${encodeURIComponent(at(2, 8))}&people=${salesId},${ownerId}`)).json().busy;
+    expect(busy.map((b: { userId: string }) => b.userId).sort()).toEqual([ownerId, salesId].sort());
+    const excluded = (await call(app, owner, 'GET', `/api/calendar/busy?start=${encodeURIComponent(at(2, 6))}&end=${encodeURIComponent(at(2, 8))}&people=${salesId}&exclude=${meetingId}`)).json().busy;
+    expect(excluded).toHaveLength(0);
+    // The owner's private meeting: the sales user learns the owner is busy, not what the meeting is.
+    await call(app, owner, 'POST', '/api/calendar/events', { title: 'Bank meeting', type: 'internal', startAt: at(5, 5), endAt: at(5, 6) });
+    const ownerBusy = (await call(app, sales, 'GET', `/api/calendar/busy?start=${encodeURIComponent(at(5, 5))}&end=${encodeURIComponent(at(5, 6))}&people=${ownerId}`)).json().busy;
+    expect(ownerBusy).toEqual([expect.objectContaining({ userId: ownerId, title: null })]);
+  });
+
+  it('lets attendees view but only the organiser change, and keeps other calendars private', async () => {
+    expect((await call(app, sales, 'GET', `/api/calendar/events/${meetingId}`)).json().canChange).toBe(false);
+    const body = { title: 'Moved', type: 'showroom_visit', startAt: at(2, 6), endAt: at(2, 8) };
+    expect((await call(app, sales, 'PATCH', `/api/calendar/events/${meetingId}`, body)).statusCode).toBe(403);
+    expect((await call(app, owner, 'PATCH', `/api/calendar/events/${meetingId}`, { ...body, attendees: [salesId] })).statusCode).toBe(200);
+    expect((await call(app, sales, 'GET', `/api/calendar?${range}&who=${ownerId}`)).statusCode).toBe(403);
+    const everyone = (await call(app, owner, 'GET', `/api/calendar?${range}&who=all`)).json().items as Array<{ title: string }>;
+    expect(everyone.some((i) => i.title === 'Bank meeting')).toBe(true);
+    const salesAll = (await call(app, sales, 'GET', `/api/calendar?${range}&who=all`)).json().items as Array<{ title: string }>;
+    expect(salesAll.some((i) => i.title === 'Bank meeting')).toBe(false);
+    expect((await call(app, sales, 'DELETE', `/api/calendar/events/${meetingId}`)).statusCode).toBe(403);
+    expect((await call(app, owner, 'DELETE', `/api/calendar/events/${meetingId}`)).statusCode).toBe(200);
+  });
+
+  it('repeats weekly until a date and reminds attendees when the time comes', async () => {
+    const { owner: o2, member: m2 } = await firmWithMember(app, 'designer');
+    const members = (await call(app, o2, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey: string }>;
+    const designerId = members.find((m) => m.roleKey === 'designer')!.userId;
+    const until = at(20, 0).slice(0, 10);
+    const res = await call(app, o2, 'POST', '/api/calendar/events', {
+      title: 'Weekly site review', type: 'internal', startAt: at(1, 4), endAt: at(1, 5), recurrence: 'weekly', recurrenceUntil: until, attendees: [designerId],
+    });
+    expect(res.statusCode).toBe(201);
+    const wide = `from=${encodeURIComponent(at(-1, 0))}&to=${encodeURIComponent(at(40, 0))}`;
+    const items = (await call(app, m2, 'GET', `/api/calendar?${wide}`)).json().items.filter((i: { title: string }) => i.title === 'Weekly site review');
+    expect(items).toHaveLength(3);
+    expect(items[0].repeats).toBe(true);
+    const busy = (await call(app, o2, 'GET', `/api/calendar/busy?start=${encodeURIComponent(at(8, 4))}&end=${encodeURIComponent(at(8, 5))}&people=${designerId}`)).json().busy;
+    expect(busy).toHaveLength(1);
+    // Reminder: a meeting 20 minutes away with a 30-minute reminder is due now; one 2 hours away is not.
+    const soon = new Date(Date.now() + 20 * 60_000);
+    await call(app, o2, 'POST', '/api/calendar/events', { title: 'Call Mr. Shah', type: 'call', startAt: soon.toISOString(), endAt: new Date(soon.getTime() + 15 * 60_000).toISOString(), reminderMinutes: 30, attendees: [designerId] });
+    const later = new Date(Date.now() + 120 * 60_000);
+    await call(app, o2, 'POST', '/api/calendar/events', { title: 'Later call', type: 'call', startAt: later.toISOString(), endAt: new Date(later.getTime() + 15 * 60_000).toISOString(), reminderMinutes: 30 });
+    const reminders = (await call(app, m2, 'GET', '/api/calendar/reminders')).json().reminders;
+    expect(reminders.map((r: { title: string }) => r.title)).toEqual(['Call Mr. Shah']);
+    expect((await call(app, o2, 'POST', '/api/calendar/events', { title: 'x', type: 'call', startAt: at(1, 4), endAt: at(1, 5), reminderMinutes: 7 })).statusCode).toBe(400);
+  });
+
+  it('changes or deletes one meeting, this and following, or the whole series', async () => {
+    const { owner: o3 } = await firmWithMember(app, 'accounts');
+    const created = (await call(app, o3, 'POST', '/api/calendar/events', { title: 'Site review', type: 'internal', startAt: at(1, 4), endAt: at(1, 5), recurrence: 'daily', recurrenceUntil: at(5, 0).slice(0, 10) })).json().event;
+    const wide = `from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(10, 0))}`;
+    const list = async () => (await call(app, o3, 'GET', `/api/calendar?${wide}`)).json().items.map((i: { title: string; start: string }) => `${i.title}@${i.start}`);
+    expect(await list()).toHaveLength(5);
+    const body = { title: 'Site review (client joins)', type: 'internal', startAt: at(2, 6), endAt: at(2, 7) };
+    // Only day 2 moves to 6:00.
+    await call(app, o3, 'PATCH', `/api/calendar/events/${created.id}?scope=one&occurrence=${encodeURIComponent(at(2, 4))}`, body);
+    let items = await list();
+    expect(items).toHaveLength(5);
+    expect(items).toContain(`Site review (client joins)@${at(2, 6)}`);
+    expect(items).not.toContain(`Site review@${at(2, 4)}`);
+    // Delete only day 3.
+    await call(app, o3, 'DELETE', `/api/calendar/events/${created.id}?scope=one&occurrence=${encodeURIComponent(at(3, 4))}`);
+    expect(await list()).toHaveLength(4);
+    // This and following from day 4: rename the rest.
+    await call(app, o3, 'PATCH', `/api/calendar/events/${created.id}?scope=following&occurrence=${encodeURIComponent(at(4, 4))}`, { title: 'Final reviews', type: 'internal', startAt: at(4, 4), endAt: at(4, 5), recurrence: 'daily', recurrenceUntil: at(5, 0).slice(0, 10) });
+    items = await list();
+    expect(items.filter((x: string) => x.startsWith('Final reviews@'))).toHaveLength(2);
+    expect(items.filter((x: string) => x.startsWith('Site review@'))).toHaveLength(1);
+  });
+
+  it('limits the range', async () => {
+    const res = await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(90, 0))}`);
+    expect(res.statusCode).toBe(400);
+  });
+});
