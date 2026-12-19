@@ -61,6 +61,8 @@ export const leadActivity = pgTable(
       .references(() => lead.id, { onDelete: 'cascade' }),
     type: text('type').$type<'note' | 'call' | 'created' | 'status' | 'owner'>().notNull(),
     body: text('body').notNull().default(''),
+    /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back. */
+    outcome: text('outcome'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

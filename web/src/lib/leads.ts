@@ -17,6 +17,7 @@ export interface LeadOptions {
   propertyStatuses: Option[];
   configurations: Option[];
   budgets: Option[];
+  callOutcomes: Option[];
 }
 
 export interface LeadSummary {

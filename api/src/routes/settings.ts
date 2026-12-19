@@ -151,6 +151,23 @@ export async function settingsRoutes(app: FastifyInstance) {
     permissions: z.array(z.string()).refine((list) => list.every(isPermission), 'Unknown permission'),
   });
 
+  /** Create, Edit or Delete without View makes no sense: drop those, and dedupe. */
+  const normalizePermissions = (list: string[]) => {
+    const set = new Set(list);
+    for (const p of [...set]) {
+      const [mod, action] = p.split('.');
+      if (action && ['create', 'edit', 'delete'].includes(action) && !set.has(`${mod}.view`)) set.delete(p);
+    }
+    return [...set];
+  };
+
+  async function assertUniqueName(workspaceId: string, name: string, exceptId?: string) {
+    const rows = await db.select({ id: role.id, name: role.name }).from(role).where(eq(role.workspaceId, workspaceId));
+    if (rows.some((r) => r.id !== exceptId && r.name.trim().toLowerCase() === name.trim().toLowerCase())) {
+      throw conflict(`A role called "${name.trim()}" already exists.`);
+    }
+  }
+
   const slugify = (name: string) =>
     name
       .toLowerCase()
@@ -162,10 +179,13 @@ export async function settingsRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.roles');
     const body = roleBody.parse(request.body);
+    const permissions = normalizePermissions(body.permissions);
+    if (!permissions.length) throw badRequest('Give the role at least one permission.');
+    await assertUniqueName(ctx.workspace.id, body.name);
     const key = `${slugify(body.name)}_${randomBytes(3).toString('hex')}`;
     const [created] = await db
       .insert(role)
-      .values({ ...body, key, workspaceId: ctx.workspace.id, permissions: [...new Set(body.permissions)] })
+      .values({ ...body, key, workspaceId: ctx.workspace.id, permissions })
       .returning();
     return reply.code(201).send({ role: created });
   });
@@ -178,12 +198,15 @@ export async function settingsRoutes(app: FastifyInstance) {
     const [target] = await db.select().from(role).where(and(eq(role.id, id), eq(role.workspaceId, ctx.workspace.id)));
     if (!target) throw notFound('Role');
     if (target.key === OWNER_ROLE_KEY) throw forbidden('The Owner role cannot be edited.');
-    if (target.id === ctx.role.id && body.permissions && !body.permissions.includes('settings.roles')) {
+    const permissions = body.permissions ? normalizePermissions(body.permissions) : undefined;
+    if (permissions && !permissions.length) throw badRequest('Give the role at least one permission.');
+    if (target.id === ctx.role.id && permissions && !permissions.includes('settings.roles')) {
       throw badRequest('You cannot remove "Manage roles" from your own role.');
     }
+    if (body.name) await assertUniqueName(ctx.workspace.id, body.name, target.id);
     const [updated] = await db
       .update(role)
-      .set({ ...body, ...(body.permissions ? { permissions: [...new Set(body.permissions)] } : {}) })
+      .set({ ...body, ...(permissions ? { permissions } : {}) })
       .where(eq(role.id, id))
       .returning();
     return { role: updated };

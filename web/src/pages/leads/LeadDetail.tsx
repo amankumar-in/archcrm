@@ -8,17 +8,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { SelectField } from '../../components/fields';
+import { SelectField, TextField } from '../../components/fields';
 import { api } from '../../lib/api';
 import {
   formatDate,
   formatDateTime,
   formatPhone,
+  fromLocalInput,
   isOverdue,
   labelOf,
   leadNumber,
   priorityAppearance,
   statusAppearance,
+  toLocalInput,
   useLeadOptions,
   whatsappUrl,
   type Duplicate,
@@ -39,24 +41,39 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
-function ActivityForm({ leadId }: { leadId: string }) {
+function ActivityForm({ leadId, followUp, outcomes }: { leadId: string; followUp: string | null; outcomes: { key: string; label: string }[] }) {
   const queryClient = useQueryClient();
-  const [type, setType] = useState<'note' | 'call'>('note');
+  const [type, setType] = useState<'note' | 'call'>('call');
   const [body, setBody] = useState('');
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const initialFollowUp = toLocalInput(followUp);
+  const [next, setNext] = useState(initialFollowUp);
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
+  const ready = type === 'call' ? Boolean(outcome) : Boolean(body.trim());
   return (
     <form
       className="form"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!body.trim()) return;
+        if (!ready) return;
         setSaving(true);
         setError(null);
         try {
-          await api(`/api/leads/${leadId}/activities`, { method: 'POST', json: { type, body } });
+          await api(`/api/leads/${leadId}/activities`, {
+            method: 'POST',
+            json: {
+              type,
+              body,
+              ...(type === 'call' ? { outcome } : {}),
+              ...(next !== initialFollowUp ? { nextFollowUpAt: fromLocalInput(next) } : {}),
+            },
+          });
           setBody('');
+          setOutcome(null);
           await queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
+          await queryClient.invalidateQueries({ queryKey: ['leads'] });
+          await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
         } catch (err) {
           setError(err as Error);
         } finally {
@@ -70,13 +87,17 @@ function ActivityForm({ leadId }: { leadId: string }) {
         value={type}
         onChange={(e) => setType(e.currentTarget.value as 'note' | 'call')}
         options={[
-          { name: 'activity-type', value: 'note', label: l.addNote },
           { name: 'activity-type', value: 'call', label: l.logCall },
+          { name: 'activity-type', value: 'note', label: l.addNote },
         ]}
       />
+      {type === 'call' && (
+        <SelectField id="call-outcome" label={l.callOutcome} required options={outcomes} value={outcome} onChange={setOutcome} />
+      )}
       <TextArea aria-label={l.notePlaceholder} placeholder={l.notePlaceholder} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
+      <TextField id="activity-next" label={l.nextFollowUp} type="datetime-local" value={next} onChange={setNext} />
       <div>
-        <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!body.trim()}>
+        <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!ready}>
           {labels.common.save}
         </Button>
       </div>
@@ -242,7 +263,7 @@ export function LeadDetail() {
 
         <Panel title={l.activity}>
           <div className="stack">
-            <ActivityForm leadId={lead.id} />
+            <ActivityForm key={`${lead.id}-${lead.nextFollowUpAt}`} leadId={lead.id} followUp={lead.nextFollowUpAt} outcomes={options?.callOutcomes ?? []} />
             <Timeline items={activities} />
           </div>
         </Panel>

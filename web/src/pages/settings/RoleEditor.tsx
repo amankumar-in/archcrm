@@ -47,8 +47,14 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
   const locked = role?.key === 'owner';
   const editable = can('settings.roles') && !locked;
   const has = (p: string) => draft.permissions.includes(p);
-  const toggle = (p: string, on: boolean) =>
-    setDraft({ ...draft, permissions: on ? [...draft.permissions, p] : draft.permissions.filter((x) => x !== p) });
+  // View is the base permission: Create, Edit and Delete need it, and removing View removes them.
+  const toggle = (p: string, on: boolean) => {
+    const [mod, action] = p.split('.');
+    let next = on ? [...draft.permissions, p] : draft.permissions.filter((x) => x !== p);
+    if (on && action !== 'view' && catalog.modules.some((m) => m.key === mod)) next.push(`${mod}.view`);
+    if (!on && action === 'view') next = next.filter((x) => !x.startsWith(`${mod}.`));
+    setDraft({ ...draft, permissions: [...new Set(next)] });
+  };
 
   const save = async () => {
     setSaving(true);
@@ -65,6 +71,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
   };
 
   const remove = async () => {
+    if (!window.confirm(s.deleteRoleConfirm(role?.name ?? ''))) return;
     setError(null);
     try {
       await api(`/api/roles/${id}`, { method: 'DELETE' });
@@ -97,7 +104,10 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
         <Panel>
           <div className="form">
             <div>
-              <Label htmlFor="role-name">{s.roleName}</Label>
+              <Label htmlFor="role-name">
+                {s.roleName}
+                <span className="required" aria-hidden="true"> *</span>
+              </Label>
               <Textfield id="role-name" value={draft.name} isDisabled={!editable}
                 onChange={(e) => setDraft({ ...draft, name: e.currentTarget.value })} />
             </div>

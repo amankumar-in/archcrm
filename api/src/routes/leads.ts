@@ -71,7 +71,6 @@ const leadFields = {
 const createBody = z
   .object({
     ...leadFields,
-    source: leadFields.source.default('other'),
     status: leadFields.status.default('new'),
     priority: leadFields.priority.default('warm'),
     allowDuplicate: z.boolean().optional(),
@@ -350,19 +349,65 @@ export async function leadRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  const activityBody = z.object({ type: z.enum(['note', 'call']), body: z.string().trim().min(1, 'Write something first.').max(4000) });
+  const activityBody = z
+    .object({
+      type: z.enum(['note', 'call']),
+      body: z.string().trim().max(4000).default(''),
+      outcome: z.enum(k.callOutcome).optional(),
+      /** Set or clear the next follow-up while logging. Leave out to keep it. */
+      nextFollowUpAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    })
+    .refine((v) => v.type === 'call' ? Boolean(v.outcome) : v.body.length > 0, {
+      message: 'Write a note, or choose how the call went.',
+      path: ['body'],
+    });
 
   app.post<{ Params: { id: string } }>('/api/leads/:id/activities', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'leads.view');
     const current = await loadLead(ctx, request.params.id);
-    const body = activityBody.parse(request.body);
-    const [created] = await db
-      .insert(leadActivity)
-      .values({ workspaceId: ctx.workspace.id, leadId: current.id, createdBy: ctx.user.id, ...body })
-      .returning();
-    // Logging a note or call counts as activity on the lead.
-    await db.update(lead).set({ updatedAt: new Date() }).where(eq(lead.id, current.id));
-    return reply.code(201).send({ activity: created });
+    const { nextFollowUpAt, ...body } = activityBody.parse(request.body);
+    const outcomeLabel = body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : '';
+
+    // A logged call moves a new lead along: connected means Contacted, anything else Attempting contact.
+    let nextStatus: string | null = null;
+    if (body.type === 'call' && body.outcome) {
+      const connected = body.outcome === 'connected' || body.outcome === 'call_back';
+      if (current.status === 'new') nextStatus = connected ? 'contacted' : 'attempting';
+      else if (current.status === 'attempting' && connected) nextStatus = 'contacted';
+    }
+
+    const created = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(leadActivity)
+        .values({
+          workspaceId: ctx.workspace.id,
+          leadId: current.id,
+          createdBy: ctx.user.id,
+          type: body.type,
+          outcome: body.outcome ?? null,
+          body: body.type === 'call' ? [outcomeLabel, body.body].filter(Boolean).join(': ') : body.body,
+        })
+        .returning();
+      if (nextStatus) {
+        await tx.insert(leadActivity).values({
+          workspaceId: ctx.workspace.id,
+          leadId: current.id,
+          createdBy: ctx.user.id,
+          type: 'status',
+          body: `Status changed from ${labelOf(leadOptions.statuses, current.status)} to ${labelOf(leadOptions.statuses, nextStatus)}`,
+        });
+      }
+      await tx
+        .update(lead)
+        .set({
+          updatedAt: new Date(),
+          ...(nextStatus ? { status: nextStatus } : {}),
+          ...(nextFollowUpAt !== undefined ? { nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt) : null } : {}),
+        })
+        .where(eq(lead.id, current.id));
+      return row;
+    });
+    return reply.code(201).send({ activity: created, status: nextStatus ?? current.status });
   });
 }

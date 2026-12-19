@@ -1,0 +1,1 @@
+ALTER TABLE "lead_activity" ADD COLUMN "outcome" text;

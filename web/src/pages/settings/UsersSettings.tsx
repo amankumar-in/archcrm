@@ -1,5 +1,5 @@
 import Avatar from '@atlaskit/avatar';
-import Button from '@atlaskit/button/new';
+import Button, { LinkButton } from '@atlaskit/button/new';
 import Field from '@atlaskit/form/field';
 import Form from '@atlaskit/form';
 import Lozenge from '@atlaskit/lozenge';
@@ -18,6 +18,16 @@ import { BackToSettings } from './SettingsHome';
 const s = labels.settings;
 
 const inviteUrl = (token: string) => `${window.location.origin}/invite/${token}`;
+
+function ShareWhatsApp({ token }: { token: string }) {
+  const { workspace } = useSession();
+  const text = s.inviteMessage(workspace?.name ?? 'our firm', inviteUrl(token));
+  return (
+    <LinkButton href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank">
+      {s.shareWhatsApp}
+    </LinkButton>
+  );
+}
 
 function CopyLink({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
@@ -94,6 +104,7 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
             <ModalFooter>
               {created ? (
                 <>
+                  <ShareWhatsApp token={created.token} />
                   <CopyLink token={created.token} />
                   <Button appearance="primary" onClick={onClose}>Done</Button>
                 </>
@@ -203,6 +214,7 @@ export function UsersSettings() {
                     <span className="row-sub">{`${inv.roleName}, expires ${new Date(inv.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}</span>
                   </div>
                   <div className="row-meta">
+                    <ShareWhatsApp token={inv.token} />
                     <CopyLink token={inv.token} />
                     <Button appearance="subtle" onClick={() => revoke.mutate(inv.id)}>{s.revoke}</Button>
                   </div>

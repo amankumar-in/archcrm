@@ -49,11 +49,11 @@ describe('leads', () => {
   });
 
   it('flags duplicates by phone and allows saving anyway', async () => {
-    const dup = await call(app, sales, 'POST', '/api/leads', { name: 'R. Mehta', phone: '+91 98765 43210' });
+    const dup = await call(app, sales, 'POST', '/api/leads', { name: 'R. Mehta', phone: '+91 98765 43210', source: 'referral' });
     expect(dup.statusCode).toBe(409);
     // Sales cannot open the owner's lead, so the name is hidden.
     expect(dup.json().duplicates[0]).toMatchObject({ number: 1, name: null, canOpen: false });
-    const forced = await call(app, sales, 'POST', '/api/leads', { name: 'R. Mehta', phone: '9876543210', allowDuplicate: true });
+    const forced = await call(app, sales, 'POST', '/api/leads', { name: 'R. Mehta', phone: '9876543210', source: 'referral', allowDuplicate: true });
     expect(forced.statusCode).toBe(201);
     expect(forced.json().lead.number).toBe(2);
   });
@@ -83,8 +83,27 @@ describe('leads', () => {
   });
 
   it('rejects bad input and non-member owners', async () => {
-    expect((await call(app, owner, 'POST', '/api/leads', { name: 'X', phone: '123' })).statusCode).toBe(400);
-    expect((await call(app, owner, 'POST', '/api/leads', { name: 'X', phone: '9123456780', ownerId: 'nobody' })).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', '/api/leads', { name: 'X', phone: '123', source: 'website' })).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', '/api/leads', { name: 'X', phone: '9123456780', source: 'website', ownerId: 'nobody' })).statusCode).toBe(400);
+  });
+
+  it('requires a lead source', async () => {
+    const res = await call(app, owner, 'POST', '/api/leads', { name: 'No Source', phone: '9000000001' });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('moves a new lead along when a call is logged and sets the next follow-up', async () => {
+    const created = await call(app, owner, 'POST', '/api/leads', { name: 'Call Me', phone: '9000000002', source: 'website' });
+    const id = created.json().lead.id;
+    const when = new Date(Date.now() + 86_400_000).toISOString();
+    const noAnswer = await call(app, owner, 'POST', `/api/leads/${id}/activities`, { type: 'call', outcome: 'no_answer', nextFollowUpAt: when });
+    expect(noAnswer.json().status).toBe('attempting');
+    const connected = await call(app, owner, 'POST', `/api/leads/${id}/activities`, { type: 'call', outcome: 'connected', body: 'Wants 3 BHK quote' });
+    expect(connected.json().status).toBe('contacted');
+    const detail = (await call(app, owner, 'GET', `/api/leads/${id}`)).json();
+    expect(detail.lead.nextFollowUpAt).toBe(when);
+    expect(detail.activities.map((a: { body: string }) => a.body)).toContain('Connected: Wants 3 BHK quote');
+    expect((await call(app, owner, 'POST', `/api/leads/${id}/activities`, { type: 'call' })).statusCode).toBe(400);
   });
 
   it('only lets roles with delete permission delete', async () => {

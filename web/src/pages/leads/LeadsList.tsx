@@ -1,4 +1,6 @@
-import Button from '@atlaskit/button/new';
+import Button, { LinkIconButton } from '@atlaskit/button/new';
+import CommentIcon from '@atlaskit/icon/core/comment';
+import PhoneIcon from '@atlaskit/icon/core/phone';
 import EmptyState from '@atlaskit/empty-state';
 import SearchIcon from '@atlaskit/icon/core/search';
 import Lozenge from '@atlaskit/lozenge';
@@ -20,6 +22,7 @@ import {
   statusAppearance,
   useLeadOptions,
   useMembers,
+  whatsappUrl,
   type LeadOptions,
   type LeadSummary,
 } from '../../lib/leads';
@@ -57,7 +60,7 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
   const place = [lead.locality, lead.city].filter(Boolean).join(', ');
   const requirement = [labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' · ');
   return (
-    <li>
+    <li className="lead-card-item">
       <Link to={`/app/leads/${lead.id}`} className="lead-card">
         <span className="lead-card-top">
           <span className="lead-card-name">{lead.name}</span>
@@ -71,6 +74,10 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
           {lead.nextFollowUpAt && <FollowUp value={lead.nextFollowUpAt} />}
         </span>
       </Link>
+      <span className="lead-card-actions">
+        <LinkIconButton href={`tel:${lead.phone}`} icon={PhoneIcon} label={`${l.call} ${lead.name}`} appearance="subtle" />
+        <LinkIconButton href={whatsappUrl(lead.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${lead.name}`} appearance="subtle" />
+      </span>
     </li>
   );
 }

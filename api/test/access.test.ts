@@ -138,6 +138,10 @@ describe('workspaces, roles and invitations', () => {
       permissions: ['leads.view', 'leads.create'],
     });
     expect(res.statusCode).toBe(201);
+    const duplicate = await call(owner, 'POST', '/api/roles', { name: 'pre-sales', recordAccess: 'own', permissions: ['leads.view'] });
+    expect(duplicate.statusCode).toBe(409);
+    const empty = await call(owner, 'POST', '/api/roles', { name: 'Nothing', recordAccess: 'own', permissions: ['leads.edit'] });
+    expect(empty.statusCode).toBe(400); // edit without view is dropped, leaving no permissions
     const bad = await call(owner, 'POST', '/api/roles', {
       name: 'Broken',
       recordAccess: 'own',

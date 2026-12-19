@@ -43,7 +43,7 @@ const fromLead = (lead?: Lead, userId?: string, city?: string | null): Draft => 
   email: lead?.email ?? '',
   city: lead?.city ?? city ?? '',
   locality: lead?.locality ?? '',
-  source: lead?.source ?? 'other',
+  source: lead?.source ?? '',
   sourceDetail: lead?.sourceDetail ?? '',
   service: lead?.service ?? null,
   propertyType: lead?.propertyType ?? null,
@@ -119,6 +119,7 @@ function LeadForm({ lead }: { lead?: Lead }) {
     const local: Record<string, string> = {};
     if (!draft.name.trim()) local.name = 'Enter a name.';
     if (!draft.phone.trim()) local.phone = 'Enter a phone number.';
+    if (!draft.source) local.source = l.sourceRequired;
     if (draft.status === 'unqualified' && !draft.unqualifiedReason) local.unqualifiedReason = 'Choose why the lead is unqualified.';
     setErrors(local);
     if (Object.keys(local).length) return;
@@ -190,6 +191,7 @@ function LeadForm({ lead }: { lead?: Lead }) {
           <div className="form-grid">
             <TextField id="name" label={l.name} required value={draft.name} onChange={set('name')} error={errors.name} autoComplete="off" />
             <TextField id="phone" label={l.phone} required type="tel" inputMode="tel" value={draft.phone} onChange={set('phone')} error={errors.phone} hint="10-digit mobile, or with country code." />
+            <SelectField id="source" label={l.source} required options={options.sources} value={draft.source || null} onChange={(v) => set('source')(v ?? '')} error={errors.source} />
             <TextField id="altPhone" label={l.altPhone} type="tel" inputMode="tel" value={draft.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
             <TextField id="email" label={l.email} type="email" inputMode="email" value={draft.email} onChange={set('email')} error={errors.email} />
             <TextField id="city" label={l.city} value={draft.city} onChange={set('city')} error={errors.city} />
@@ -212,7 +214,6 @@ function LeadForm({ lead }: { lead?: Lead }) {
 
         <Panel title={l.sectionLead}>
           <div className="form-grid">
-            <SelectField id="source" label={l.source} required options={options.sources} value={draft.source} onChange={(v) => set('source')(v ?? 'other')} />
             <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
             <SelectField id="status" label={l.status} required options={options.statuses} value={draft.status} onChange={(v) => set('status')(v ?? 'new')} />
             {draft.status === 'unqualified' && (

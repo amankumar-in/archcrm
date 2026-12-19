@@ -87,6 +87,16 @@ export const configurations = [
   { key: '3bhk', label: '3 BHK' },
   { key: '4bhk', label: '4 BHK' },
   { key: '5bhk', label: '5+ BHK' },
+  { key: 'na', label: 'Not applicable' },
+] as const;
+
+export const callOutcomes = [
+  { key: 'connected', label: 'Connected' },
+  { key: 'no_answer', label: 'No answer' },
+  { key: 'busy', label: 'Busy' },
+  { key: 'switched_off', label: 'Switched off or not reachable' },
+  { key: 'call_back', label: 'Asked to call back' },
+  { key: 'wrong_number', label: 'Wrong number' },
 ] as const;
 
 export const budgetBands = [
@@ -113,6 +123,7 @@ export const leadOptionKeys = {
   propertyStatus: keys(propertyStatuses),
   configuration: keys(configurations),
   budget: keys(budgetBands),
+  callOutcome: keys(callOutcomes),
 };
 
 export const leadOptions = {
@@ -125,6 +136,7 @@ export const leadOptions = {
   propertyStatuses,
   configurations,
   budgets: budgetBands,
+  callOutcomes,
 };
 
 export const labelOf = (list: readonly { key: string; label: string }[], key: string | null | undefined) =>

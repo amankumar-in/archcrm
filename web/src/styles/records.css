@@ -230,6 +230,13 @@
   align-items: start;
 }
 
+/* On phones, logging a call comes right after Call and WhatsApp; details follow. */
+@media (width < 64rem) {
+  .detail-layout > :last-child {
+    order: -1;
+  }
+}
+
 @media (width >= 64rem) {
   .detail-layout {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -264,4 +271,21 @@
 
 .timeline-body {
   white-space: pre-wrap;
+}
+
+/* Call and WhatsApp on each phone card, outside the card link. */
+.lead-card-item {
+  position: relative;
+}
+
+.lead-card-item .lead-card {
+  padding-inline-end: var(--ds-space-1000, 5rem);
+}
+
+.lead-card-actions {
+  position: absolute;
+  inset-block-end: var(--ds-space-100);
+  inset-inline-end: var(--ds-space-100);
+  display: flex;
+  gap: var(--ds-space-050);
 }
