@@ -50,6 +50,13 @@
       "when": 1797692619680,
       "tag": "0006_deals",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797693029735,
+      "tag": "0007_site_visits",
+      "breakpoints": true
     }
   ]
 }

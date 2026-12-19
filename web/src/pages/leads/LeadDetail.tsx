@@ -186,6 +186,9 @@ export function LeadDetail() {
       <div className="quick-actions">
         <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${l.call} ${formatPhone(lead.phone)}`}</LinkButton>
         <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{l.whatsapp}</LinkButton>
+        {can('site_visits.create') && (
+          <LinkButton href={`/app/site-visits/new?leadId=${lead.id}&name=${encodeURIComponent(lead.name)}`}>{labels.visits.schedule}</LinkButton>
+        )}
         {deal ? (
           <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>
         ) : (

@@ -1,0 +1,348 @@
+import Button, { LinkButton } from '@atlaskit/button/new';
+import Lozenge from '@atlaskit/lozenge';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { TextAreaField, TextField } from '../../components/fields';
+import { api, ApiError } from '../../lib/api';
+import { dealNumber } from '../../lib/deals';
+import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, whatsappUrl } from '../../lib/leads';
+import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room, type Visit } from '../../lib/visits';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+
+const v = labels.visits;
+
+interface VisitResponse {
+  visit: Visit;
+  rooms: Room[];
+  lead: { id: string; number: number; name: string } | null;
+  deal: { id: string; number: number; name: string } | null;
+}
+
+const fmt = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 1 });
+const area = (r: Room) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : null);
+const num = (s: string) => (s.trim() ? Number(s) : null);
+
+function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [r, setR] = useState({
+    name: room?.name ?? '',
+    lengthFt: room?.lengthFt?.toString() ?? '',
+    widthFt: room?.widthFt?.toString() ?? '',
+    heightFt: room?.heightFt?.toString() ?? '',
+    notes: room?.notes ?? '',
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const set = (k: keyof typeof r) => (value: string) => setR((s) => ({ ...s, [k]: value }));
+  return (
+    <form
+      className="room-form"
+      noValidate
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setErrors({});
+        const body = { name: r.name, lengthFt: num(r.lengthFt), widthFt: num(r.widthFt), heightFt: num(r.heightFt), notes: r.notes || null };
+        try {
+          await api(room ? `/api/site-visits/${visitId}/rooms/${room.id}` : `/api/site-visits/${visitId}/rooms`, { method: room ? 'PATCH' : 'POST', json: body });
+          await queryClient.invalidateQueries({ queryKey: ['visit', visitId] });
+          onDone();
+        } catch (err) {
+          if (err instanceof ApiError && err.fields.length) setErrors(Object.fromEntries(err.fields.map((x) => [x.path, x.message])));
+          else setErrors({ name: (err as Error).message });
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      <TextField id={`room-name-${room?.id ?? 'new'}`} label={v.roomName} required value={r.name} onChange={set('name')} error={errors.name} />
+      {!room && (
+        <div className="room-suggestions">
+          {v.roomSuggestions.map((s) => (
+            <button key={s} type="button" className="stage-tab" onClick={() => set('name')(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="room-dims">
+        <TextField id={`room-l-${room?.id ?? 'new'}`} label={v.length} inputMode="decimal" value={r.lengthFt} onChange={set('lengthFt')} error={errors.lengthFt} />
+        <TextField id={`room-w-${room?.id ?? 'new'}`} label={v.width} inputMode="decimal" value={r.widthFt} onChange={set('widthFt')} error={errors.widthFt} />
+        <TextField id={`room-h-${room?.id ?? 'new'}`} label={v.height} inputMode="decimal" value={r.heightFt} onChange={set('heightFt')} error={errors.heightFt} />
+      </div>
+      <TextField id={`room-notes-${room?.id ?? 'new'}`} label={v.roomNotes} value={r.notes} onChange={set('notes')} />
+      <div className="form-actions">
+        <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
+        <Button appearance="subtle" onClick={onDone}>{labels.common.cancel}</Button>
+      </div>
+    </form>
+  );
+}
+
+export function VisitDetail() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { can } = useSession();
+  const purposes = useVisitOptions().data?.purposes ?? [];
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [editingRoom, setEditingRoom] = useState<string | null>(null);
+  const [completing, setCompleting] = useState<{ outcome: string; nextStep: string } | null>(null);
+  const [rescheduling, setRescheduling] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const query = useQuery({ queryKey: ['visit', id], queryFn: () => api<VisitResponse>(`/api/site-visits/${id}`) });
+  if (query.isPending) return <Loading />;
+  if (!query.data) return <ErrorNotice error={query.error} />;
+  const { visit, rooms, lead, deal } = query.data;
+  const canEdit = can('site_visits.edit');
+  const open = visit.status === 'scheduled' || visit.status === 'checked_in';
+  const dir = directionsUrl(visit);
+  const total = rooms.reduce((s, r) => s + (area(r) ?? 0), 0);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['visit', id] });
+    await queryClient.invalidateQueries({ queryKey: ['visits'] });
+    if (visit.leadId) await queryClient.invalidateQueries({ queryKey: ['lead', visit.leadId] });
+  };
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await refresh();
+      return true;
+    } catch (e) {
+      setError(e as Error);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkIn = () =>
+    run(async () => {
+      // Location is optional: a refused or slow GPS still checks in.
+      const pos = await new Promise<GeolocationPosition | null>((resolve) => {
+        if (!navigator.geolocation) return resolve(null);
+        navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 8000 });
+      });
+      await api(`/api/site-visits/${visit.id}/check-in`, {
+        method: 'POST',
+        json: pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {},
+      });
+    });
+
+  return (
+    <>
+      <Link to="/app/site-visits" className="back-link">{v.title}</Link>
+      <PageHeader
+        title={visit.contactName}
+        description={
+          <span className="lead-head-meta">
+            <span>{visitNumber(visit.number)}</span>
+            <Lozenge appearance={statusAppearance[visit.status] ?? 'default'}>{v.status[visit.status]}</Lozenge>
+            <span>{formatDateTime(visit.scheduledAt)}</span>
+          </span>
+        }
+        actions={can('site_visits.delete') && <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>}
+      />
+      <div className="quick-actions">
+        {canEdit && visit.status === 'scheduled' && (
+          <Button appearance="primary" onClick={checkIn} isLoading={busy}>{v.checkIn}</Button>
+        )}
+        {canEdit && open && (
+          <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} onClick={() => setCompleting({ outcome: visit.outcome ?? '', nextStep: visit.nextStep ?? '' })}>
+            {v.complete}
+          </Button>
+        )}
+        {dir && <LinkButton href={dir} target="_blank">{v.directions}</LinkButton>}
+        {visit.contactPhone && <LinkButton href={`tel:${visit.contactPhone}`}>{`${labels.leads.call} ${formatPhone(visit.contactPhone)}`}</LinkButton>}
+        {visit.contactPhone && <LinkButton href={whatsappUrl(visit.contactPhone)} target="_blank">{labels.leads.whatsapp}</LinkButton>}
+      </div>
+      <ErrorNotice error={error} />
+
+      <div className="detail-layout">
+        <div className="stack">
+          <Panel title={v.details}>
+            <dl className="details">
+              <dt>{v.purpose}</dt>
+              <dd>{purposes.find((p) => p.key === visit.purpose)?.label ?? visit.purpose}</dd>
+              <dt>{v.when}</dt>
+              <dd>{`${formatDateTime(visit.scheduledAt)}, ${visit.durationMinutes} min`}</dd>
+              <dt>{v.assignedTo}</dt>
+              <dd>{visit.assignedName ?? labels.leads.unassigned}</dd>
+              <dt>{v.address}</dt>
+              <dd className="prewrap-inline">{visit.address ?? '—'}</dd>
+              {visit.checkInAt && (
+                <>
+                  <dt>{v.checkIn}</dt>
+                  <dd>{`${formatDateTime(visit.checkInAt)}${visit.checkInLat != null ? ` · ${v.gps}` : ''}`}</dd>
+                </>
+              )}
+              {lead && (
+                <>
+                  <dt>{labels.deals.fromLead}</dt>
+                  <dd><Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link></dd>
+                </>
+              )}
+              {deal && (
+                <>
+                  <dt>{labels.deals.title}</dt>
+                  <dd><Link to={`/app/pipeline/${deal.id}`}>{`${deal.name} (${dealNumber(deal.number)})`}</Link></dd>
+                </>
+              )}
+              {visit.instructions && (
+                <>
+                  <dt>{v.instructions}</dt>
+                  <dd className="prewrap-inline">{visit.instructions}</dd>
+                </>
+              )}
+              {visit.outcome && (
+                <>
+                  <dt>{v.outcome}</dt>
+                  <dd className="prewrap-inline">{visit.outcome}</dd>
+                </>
+              )}
+              {visit.nextStep && (
+                <>
+                  <dt>{v.nextStep}</dt>
+                  <dd>{visit.nextStep}</dd>
+                </>
+              )}
+            </dl>
+          </Panel>
+          {canEdit && open && (
+            <div className="form-actions">
+              <Button onClick={() => setRescheduling(toLocalInput(visit.scheduledAt))}>{v.reschedule}</Button>
+              <Button appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { status: 'no_show' } }))}>{v.noShow}</Button>
+              <Button appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { status: 'cancelled' } }))}>{v.cancelVisit}</Button>
+            </div>
+          )}
+        </div>
+
+        <Panel title={v.rooms} actions={canEdit && !adding && <Button onClick={() => setAdding(true)}>{v.addRoom}</Button>}>
+          <div className="stack">
+            {adding && <RoomForm visitId={visit.id} onDone={() => setAdding(false)} />}
+            {rooms.length === 0 && !adding && <p className="muted">{v.noRooms}</p>}
+            <ul className="rooms">
+              {rooms.map((r) =>
+                editingRoom === r.id ? (
+                  <li key={r.id}>
+                    <RoomForm visitId={visit.id} room={r} onDone={() => setEditingRoom(null)} />
+                  </li>
+                ) : (
+                  <li key={r.id} className="room">
+                    <div className="room-main">
+                      <span className="room-name">{r.name}</span>
+                      <span className="room-dims-text">
+                        {[r.lengthFt && r.widthFt ? `${fmt(r.lengthFt)} × ${fmt(r.widthFt)} ft` : null, r.heightFt ? `H ${fmt(r.heightFt)} ft` : null, area(r) ? `${fmt(area(r)!)} sq ft` : null]
+                          .filter(Boolean)
+                          .join(' · ') || '—'}
+                      </span>
+                      {r.notes && <span className="room-notes">{r.notes}</span>}
+                    </div>
+                    {canEdit && (
+                      <span className="room-actions">
+                        <Button spacing="compact" appearance="subtle" onClick={() => setEditingRoom(r.id)}>{labels.common.edit}</Button>
+                        <Button
+                          spacing="compact"
+                          appearance="subtle"
+                          onClick={() => run(() => api(`/api/site-visits/${visit.id}/rooms/${r.id}`, { method: 'DELETE' }))}
+                        >
+                          {labels.common.delete}
+                        </Button>
+                      </span>
+                    )}
+                  </li>
+                ),
+              )}
+            </ul>
+            {total > 0 && <p className="muted">{v.totalArea(fmt(total))}</p>}
+          </div>
+        </Panel>
+      </div>
+
+      <ModalTransition>
+        {completing && (
+          <ModalDialog onClose={() => setCompleting(null)}>
+            <ModalHeader>
+              <ModalTitle>{v.complete}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <div className="form">
+                <TextAreaField id="c-outcome" label={v.outcome} value={completing.outcome} onChange={(outcome) => setCompleting({ ...completing, outcome })} />
+                <TextField id="c-next" label={v.nextStep} value={completing.nextStep} onChange={(nextStep) => setCompleting({ ...completing, nextStep })} />
+              </div>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setCompleting(null)}>{labels.common.cancel}</Button>
+              <Button
+                appearance="primary"
+                isLoading={busy}
+                onClick={async () => {
+                  const ok = await run(() => api(`/api/site-visits/${visit.id}/complete`, { method: 'POST', json: { outcome: completing.outcome || null, nextStep: completing.nextStep || null } }));
+                  if (ok) setCompleting(null);
+                }}
+              >
+                {v.complete}
+              </Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+        {rescheduling !== null && (
+          <ModalDialog onClose={() => setRescheduling(null)} width="small">
+            <ModalHeader>
+              <ModalTitle>{v.reschedule}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <TextField id="r-when" label={v.when} type="datetime-local" value={rescheduling} onChange={setRescheduling} />
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setRescheduling(null)}>{labels.common.cancel}</Button>
+              <Button
+                appearance="primary"
+                isDisabled={!rescheduling}
+                onClick={async () => {
+                  const ok = await run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { scheduledAt: fromLocalInput(rescheduling) } }));
+                  if (ok) setRescheduling(null);
+                }}
+              >
+                {labels.common.save}
+              </Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+        {confirmDelete && (
+          <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
+            <ModalHeader>
+              <ModalTitle appearance="danger">{v.deleteTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <p>{v.deleteBody}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
+              <Button
+                appearance="danger"
+                onClick={async () => {
+                  await api(`/api/site-visits/${visit.id}`, { method: 'DELETE' });
+                  await queryClient.invalidateQueries({ queryKey: ['visits'] });
+                  navigate('/app/site-visits', { replace: true });
+                }}
+              >
+                {labels.common.delete}
+              </Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+      </ModalTransition>
+    </>
+  );
+}

@@ -1,0 +1,66 @@
+// Site visits: scheduled visits to a client's property, check-in/out, and room measurements.
+import { doublePrecision, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth.js';
+import { workspace } from './core.js';
+import { deal } from './deals.js';
+import { lead } from './leads.js';
+
+export const siteVisit = pgTable(
+  'site_visit',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Short sequential number per firm, shown as SV-0001. */
+    number: integer('number').notNull(),
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
+    dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    /** Who is visited, for visits without a lead: name and phone. */
+    contactName: text('contact_name').notNull(),
+    contactPhone: text('contact_phone'),
+    purpose: text('purpose').notNull().default('measurement'),
+    scheduledAt: timestamp('scheduled_at', { withTimezone: true }).notNull(),
+    durationMinutes: integer('duration_minutes').notNull().default(60),
+    address: text('address'),
+    mapsUrl: text('maps_url'),
+    assignedTo: text('assigned_to').references(() => user.id, { onDelete: 'set null' }),
+    status: text('status').$type<'scheduled' | 'checked_in' | 'completed' | 'cancelled' | 'no_show'>().notNull().default('scheduled'),
+    checkInAt: timestamp('check_in_at', { withTimezone: true }),
+    checkInLat: doublePrecision('check_in_lat'),
+    checkInLng: doublePrecision('check_in_lng'),
+    checkOutAt: timestamp('check_out_at', { withTimezone: true }),
+    outcome: text('outcome'),
+    nextStep: text('next_step'),
+    instructions: text('instructions'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index('site_visit_workspace_time_idx').on(t.workspaceId, t.scheduledAt),
+    index('site_visit_assigned_idx').on(t.workspaceId, t.assignedTo),
+  ],
+);
+
+/** Room-wise measurements recorded at the visit, in feet. */
+export const siteRoom = pgTable(
+  'site_room',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    visitId: uuid('visit_id')
+      .notNull()
+      .references(() => siteVisit.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    lengthFt: numeric('length_ft', { precision: 8, scale: 2, mode: 'number' }),
+    widthFt: numeric('width_ft', { precision: 8, scale: 2, mode: 'number' }),
+    heightFt: numeric('height_ft', { precision: 8, scale: 2, mode: 'number' }),
+    notes: text('notes'),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('site_room_visit_idx').on(t.visitId, t.position)],
+);

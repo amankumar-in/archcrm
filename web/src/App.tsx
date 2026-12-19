@@ -7,6 +7,9 @@ import { SignUp } from './pages/auth/SignUp';
 import { DealDetail, DealForm } from './pages/deals/DealDetail';
 import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
+import { VisitDetail } from './pages/visits/VisitDetail';
+import { VisitForm } from './pages/visits/VisitForm';
+import { VisitsList } from './pages/visits/VisitsList';
 import { LeadDetail } from './pages/leads/LeadDetail';
 import { LeadFormPage } from './pages/leads/LeadForm';
 import { LeadsList } from './pages/leads/LeadsList';
@@ -29,7 +32,7 @@ import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
 /** Only for signed-in members of a firm. */
-const builtModules = new Set(['leads', 'pipeline']);
+const builtModules = new Set(['leads', 'pipeline', 'site-visits']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
 function LegacyRedirect() {
@@ -112,6 +115,9 @@ const router = createBrowserRouter([
           { path: '/app/pipeline', element: <RequirePermission permission="deals.view"><PipelineBoard /></RequirePermission> },
           { path: '/app/pipeline/new', element: <RequirePermission permission="deals.create"><DealForm /></RequirePermission> },
           { path: '/app/pipeline/:id', element: <RequirePermission permission="deals.view"><DealDetail /></RequirePermission> },
+          { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
+          { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
+          { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems
             .filter((item) => item.path !== '/app' && !builtModules.has(item.key))

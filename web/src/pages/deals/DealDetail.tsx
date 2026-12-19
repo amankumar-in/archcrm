@@ -154,6 +154,9 @@ export function DealDetail() {
         <div className="quick-actions">
           <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${labels.leads.call} ${formatPhone(lead.phone)}`}</LinkButton>
           <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</LinkButton>
+          {can('site_visits.create') && (
+            <LinkButton href={`/app/site-visits/new?dealId=${deal.id}&name=${encodeURIComponent(deal.name)}`}>{labels.visits.schedule}</LinkButton>
+          )}
         </div>
       )}
       <ErrorNotice error={error} />
@@ -184,7 +187,7 @@ export function DealDetail() {
               </div>
             </Panel>
           )}
-          <Panel title={labels.leads.sectionLead} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '' })}>{labels.common.edit}</Button>}>
+          <Panel title={labels.deals.details} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '' })}>{labels.common.edit}</Button>}>
             {edit ? (
               <form
                 className="form"

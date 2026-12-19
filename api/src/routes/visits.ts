@@ -1,0 +1,312 @@
+import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { deal, lead, leadActivity, membership, siteRoom, siteVisit, user } from '../db/schema/index.js';
+import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { normalizePhone } from '../lib/phone.js';
+
+export const visitPurposes = [
+  { key: 'measurement', label: 'Measurement and survey' },
+  { key: 'first_meeting', label: 'First meeting' },
+  { key: 'design_presentation', label: 'Design presentation' },
+  { key: 'material_selection', label: 'Material selection' },
+  { key: 'progress_check', label: 'Progress check' },
+  { key: 'handover', label: 'Handover or snag inspection' },
+  { key: 'other', label: 'Other' },
+] as const;
+const purposeKeys = visitPurposes.map((p) => p.key) as [string, ...string[]];
+const purposeLabel = (k: string) => visitPurposes.find((p) => p.key === k)?.label ?? k;
+
+const visitNumber = (n: number) => `SV-${String(n).padStart(4, '0')}`;
+const istDateTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** Assigned person or creator can see a visit when the role only sees own records. */
+const canSee = (ctx: WorkspaceContext, v: { assignedTo: string | null; createdBy: string | null }) =>
+  ctx.role.recordAccess === 'all' || v.assignedTo === ctx.user.id || v.createdBy === ctx.user.id;
+const scope = (ctx: WorkspaceContext) =>
+  ctx.role.recordAccess === 'all' ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`;
+
+async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
+  const [m] = await db
+    .select({ id: membership.id })
+    .from(membership)
+    .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
+  if (!m) throw badRequest('Assign the visit to an active user in your firm.');
+}
+
+async function loadVisit(ctx: WorkspaceContext, id: string) {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) throw notFound('Site visit');
+  const [row] = await db.select().from(siteVisit).where(and(eq(siteVisit.id, parsed.data), eq(siteVisit.workspaceId, ctx.workspace.id)));
+  if (!row || !canSee(ctx, row)) throw notFound('Site visit');
+  return row;
+}
+
+const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
+const phone = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v, ctx) => {
+    if (!v) return null;
+    const n = normalizePhone(v);
+    if (!n) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a valid phone number.' });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+const visitFields = {
+  leadId: z.uuid().nullish(),
+  dealId: z.uuid().nullish(),
+  contactName: z.string().trim().max(120).optional(),
+  contactPhone: phone,
+  purpose: z.enum(purposeKeys),
+  scheduledAt: z.iso.datetime({ offset: true }),
+  durationMinutes: z.number().int().min(15).max(12 * 60),
+  address: text(500),
+  mapsUrl: z
+    .string()
+    .trim()
+    .max(1000)
+    .nullish()
+    .transform((v) => v || null)
+    .refine((v) => !v || /^https:\/\//.test(v), 'Paste a link that starts with https://'),
+  assignedTo: z.string().nullish(),
+  instructions: text(2000),
+  outcome: text(4000),
+  nextStep: text(1000),
+  status: z.enum(['scheduled', 'cancelled', 'no_show']),
+};
+
+const roomBody = z.object({
+  name: z.string().trim().min(1, 'Enter the room name.').max(80),
+  lengthFt: z.number().positive().max(1000).nullish(),
+  widthFt: z.number().positive().max(1000).nullish(),
+  heightFt: z.number().positive().max(100).nullish(),
+  notes: text(1000),
+});
+
+async function logOnLead(ctx: WorkspaceContext, leadId: string | null, body: string) {
+  if (!leadId) return;
+  await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId, type: 'note', body, createdBy: ctx.user.id });
+}
+
+export async function visitRoutes(app: FastifyInstance) {
+  app.get('/api/site-visits/options', async (request) => {
+    await requireMember(request);
+    return { purposes: visitPurposes };
+  });
+
+  app.get('/api/site-visits', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.view');
+    const q = z
+      .object({
+        range: z.enum(['today', 'upcoming', 'past', 'all']).default('upcoming'),
+        assigned: z.enum(['me', 'all']).default('all'),
+        leadId: z.uuid().optional(),
+        dealId: z.uuid().optional(),
+      })
+      .parse(request.query);
+    const today = sql`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
+    const filters: (SQL | undefined)[] = [eq(siteVisit.workspaceId, ctx.workspace.id), scope(ctx)];
+    if (q.assigned === 'me') filters.push(eq(siteVisit.assignedTo, ctx.user.id));
+    if (q.leadId) filters.push(eq(siteVisit.leadId, q.leadId));
+    if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
+    if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, today), lt(siteVisit.scheduledAt, sql`${today} + interval '1 day'`));
+    if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, today));
+    if (q.range === 'past') filters.push(lt(siteVisit.scheduledAt, today));
+
+    const visits = await db
+      .select({
+        id: siteVisit.id,
+        number: siteVisit.number,
+        contactName: siteVisit.contactName,
+        contactPhone: siteVisit.contactPhone,
+        purpose: siteVisit.purpose,
+        scheduledAt: siteVisit.scheduledAt,
+        durationMinutes: siteVisit.durationMinutes,
+        address: siteVisit.address,
+        mapsUrl: siteVisit.mapsUrl,
+        status: siteVisit.status,
+        assignedTo: siteVisit.assignedTo,
+        assignedName: user.name,
+        leadId: siteVisit.leadId,
+        dealId: siteVisit.dealId,
+      })
+      .from(siteVisit)
+      .leftJoin(user, eq(user.id, siteVisit.assignedTo))
+      .where(and(...filters))
+      .orderBy(q.range === 'past' ? desc(siteVisit.scheduledAt) : asc(siteVisit.scheduledAt))
+      .limit(200);
+    return { visits };
+  });
+
+  app.post('/api/site-visits', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.create');
+    const body = z
+      .object(visitFields)
+      .omit({ outcome: true, nextStep: true, status: true })
+      .extend({ durationMinutes: visitFields.durationMinutes.default(60), purpose: visitFields.purpose.default('measurement') })
+      .parse(request.body);
+
+    let contactName = body.contactName ?? '';
+    let contactPhone = body.contactPhone ?? null;
+    let leadId = body.leadId ?? null;
+    let address = body.address;
+    if (body.dealId) {
+      const [d] = await db.select().from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
+      if (!d) throw badRequest('That deal does not exist.');
+      leadId = leadId ?? d.leadId;
+      contactName = contactName || d.name;
+    }
+    if (leadId) {
+      const [l] = await db.select().from(lead).where(and(eq(lead.id, leadId), eq(lead.workspaceId, ctx.workspace.id)));
+      if (!l) throw badRequest('That lead does not exist.');
+      contactName = contactName || l.name;
+      contactPhone = contactPhone ?? l.phone;
+      address = address ?? ([l.locality, l.city].filter(Boolean).join(', ') || null);
+    }
+    if (!contactName) throw badRequest('Enter who you are visiting.');
+    const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
+    if (assignedTo) await assertActiveMember(ctx, assignedTo);
+
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`visits:${ctx.workspace.id}`}))`);
+      const [max] = await tx
+        .select({ value: sql<number>`coalesce(max(${siteVisit.number}), 0)::int` })
+        .from(siteVisit)
+        .where(eq(siteVisit.workspaceId, ctx.workspace.id));
+      const [row] = await tx
+        .insert(siteVisit)
+        .values({
+          ...body,
+          contactName,
+          contactPhone,
+          leadId,
+          address,
+          assignedTo,
+          scheduledAt: new Date(body.scheduledAt),
+          number: (max?.value ?? 0) + 1,
+          workspaceId: ctx.workspace.id,
+          createdBy: ctx.user.id,
+        })
+        .returning();
+      return row!;
+    });
+    await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
+    return reply.code(201).send({ visit: created });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/site-visits/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.view');
+    const visit = await loadVisit(ctx, request.params.id);
+    const [rooms, [assigned], [linkedLead], [linkedDeal]] = await Promise.all([
+      db.select().from(siteRoom).where(eq(siteRoom.visitId, visit.id)).orderBy(asc(siteRoom.position), asc(siteRoom.createdAt)),
+      visit.assignedTo ? db.select({ name: user.name }).from(user).where(eq(user.id, visit.assignedTo)) : Promise.resolve([]),
+      visit.leadId ? db.select({ id: lead.id, number: lead.number, name: lead.name }).from(lead).where(eq(lead.id, visit.leadId)) : Promise.resolve([]),
+      visit.dealId ? db.select({ id: deal.id, number: deal.number, name: deal.name }).from(deal).where(eq(deal.id, visit.dealId)) : Promise.resolve([]),
+    ]);
+    return { visit: { ...visit, assignedName: assigned?.name ?? null }, rooms, lead: linkedLead ?? null, deal: linkedDeal ?? null };
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/site-visits/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const current = await loadVisit(ctx, request.params.id);
+    const body = z.object(visitFields).omit({ leadId: true, dealId: true }).partial().parse(request.body);
+    if (body.assignedTo) await assertActiveMember(ctx, body.assignedTo);
+    const { scheduledAt, ...rest } = body;
+    const [updated] = await db
+      .update(siteVisit)
+      .set({ ...rest, ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}) })
+      .where(eq(siteVisit.id, current.id))
+      .returning();
+    if (scheduledAt && new Date(scheduledAt).getTime() !== current.scheduledAt.getTime()) {
+      await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} moved to ${istDateTime.format(new Date(scheduledAt))}`);
+    }
+    if (body.status && body.status !== current.status && body.status !== 'scheduled') {
+      await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} ${body.status === 'cancelled' ? 'cancelled' : 'marked as client not available'}`);
+    }
+    return { visit: updated };
+  });
+
+  /** Check in at the site. The phone's location is optional (people may refuse it). */
+  app.post<{ Params: { id: string } }>('/api/site-visits/:id/check-in', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const current = await loadVisit(ctx, request.params.id);
+    if (current.status !== 'scheduled') throw badRequest('This visit is not waiting for a check-in.');
+    const body = z.object({ lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional() }).parse(request.body ?? {});
+    const [updated] = await db
+      .update(siteVisit)
+      .set({ status: 'checked_in', checkInAt: new Date(), checkInLat: body.lat ?? null, checkInLng: body.lng ?? null })
+      .where(eq(siteVisit.id, current.id))
+      .returning();
+    return { visit: updated };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/site-visits/:id/complete', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const current = await loadVisit(ctx, request.params.id);
+    if (current.status === 'completed' || current.status === 'cancelled') throw badRequest('This visit is already closed.');
+    const body = z.object({ outcome: text(4000), nextStep: text(1000) }).parse(request.body ?? {});
+    const [updated] = await db
+      .update(siteVisit)
+      .set({ status: 'completed', checkOutAt: new Date(), checkInAt: current.checkInAt ?? new Date(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
+      .where(eq(siteVisit.id, current.id))
+      .returning();
+    const rooms = await db.select({ id: siteRoom.id }).from(siteRoom).where(eq(siteRoom.visitId, current.id));
+    await logOnLead(
+      ctx,
+      current.leadId,
+      [`Site visit ${visitNumber(current.number)} completed`, rooms.length ? `${rooms.length} rooms measured` : null, body.outcome].filter(Boolean).join('. '),
+    );
+    return { visit: updated };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/site-visits/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.delete');
+    const current = await loadVisit(ctx, request.params.id);
+    await db.delete(siteVisit).where(eq(siteVisit.id, current.id));
+    return reply.code(204).send();
+  });
+
+  app.post<{ Params: { id: string } }>('/api/site-visits/:id/rooms', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const body = roomBody.parse(request.body);
+    const [max] = await db.select({ value: sql<number>`coalesce(max(${siteRoom.position}), -1)::int` }).from(siteRoom).where(eq(siteRoom.visitId, visit.id));
+    const [room] = await db.insert(siteRoom).values({ ...body, visitId: visit.id, position: (max?.value ?? -1) + 1 }).returning();
+    return reply.code(201).send({ room });
+  });
+
+  app.patch<{ Params: { id: string; roomId: string } }>('/api/site-visits/:id/rooms/:roomId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const roomId = z.uuid().parse(request.params.roomId);
+    const body = roomBody.partial().parse(request.body);
+    const [room] = await db.update(siteRoom).set(body).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id))).returning();
+    if (!room) throw notFound('Room');
+    return { room };
+  });
+
+  app.delete<{ Params: { id: string; roomId: string } }>('/api/site-visits/:id/rooms/:roomId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const roomId = z.uuid().parse(request.params.roomId);
+    await db.delete(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id)));
+    return reply.code(204).send();
+  });
+}

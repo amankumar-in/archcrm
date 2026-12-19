@@ -1,0 +1,93 @@
+import Button, { LinkIconButton } from '@atlaskit/button/new';
+import EmptyState from '@atlaskit/empty-state';
+import LocationIcon from '@atlaskit/icon/core/location';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import Lozenge from '@atlaskit/lozenge';
+import Select from '@atlaskit/select';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import { api } from '../../lib/api';
+import { formatDateTime } from '../../lib/leads';
+import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type VisitSummary } from '../../lib/visits';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+
+const v = labels.visits;
+
+export function VisitsList() {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { can } = useSession();
+  const purposes = useVisitOptions().data?.purposes ?? [];
+  const range = params.get('range') ?? 'upcoming';
+  const assigned = params.get('assigned') ?? 'all';
+  const visits = useQuery({
+    queryKey: ['visits', range, assigned],
+    queryFn: () => api<{ visits: VisitSummary[] }>(`/api/site-visits?range=${range}&assigned=${assigned}`),
+  });
+  const set = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    next.set(key, value);
+    setParams(next, { replace: true });
+  };
+  const tabs = [
+    { key: 'today', label: v.today },
+    { key: 'upcoming', label: v.upcoming },
+    { key: 'past', label: v.past },
+  ];
+  const assignedOptions = [
+    { label: v.everyone, value: 'all' },
+    { label: v.mine, value: 'me' },
+  ];
+
+  return (
+    <>
+      <PageHeader title={v.title} actions={can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>} />
+      <div className="visit-filters">
+        <div className="stage-tabs" role="tablist" aria-label={v.title}>
+          {tabs.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={range === t.key} className={range === t.key ? 'stage-tab is-active' : 'stage-tab'} onClick={() => set('range', t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="filter visit-assigned">
+          <Select aria-label={v.assignedTo} spacing="compact" options={assignedOptions} value={assignedOptions.find((o) => o.value === assigned)} onChange={(o) => set('assigned', o?.value ?? 'all')} />
+        </div>
+      </div>
+      <ErrorNotice error={visits.error} />
+      {visits.isPending ? (
+        <Loading />
+      ) : !visits.data?.visits.length ? (
+        <EmptyState header={v.empty} description={v.emptyBody} />
+      ) : (
+        <ul className="card-list">
+          {visits.data.visits.map((x) => {
+            const dir = directionsUrl(x);
+            return (
+              <li key={x.id} className="lead-card-item">
+                <Link to={`/app/site-visits/${x.id}`} className="lead-card">
+                  <span className="lead-card-top">
+                    <span className="lead-card-name">{x.contactName}</span>
+                    <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge>
+                  </span>
+                  <span className="lead-card-sub">{`${formatDateTime(x.scheduledAt)} · ${purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose}`}</span>
+                  {x.address && <span className="lead-card-sub">{x.address}</span>}
+                  <span className="lead-card-meta">
+                    <span>{visitNumber(x.number)}</span>
+                    {x.assignedName && <span>{x.assignedName}</span>}
+                  </span>
+                </Link>
+                <span className="lead-card-actions">
+                  {x.contactPhone && <LinkIconButton href={`tel:${x.contactPhone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.contactName}`} appearance="subtle" />}
+                  {dir && <LinkIconButton href={dir} target="_blank" icon={LocationIcon} label={`${v.directions}: ${x.contactName}`} appearance="subtle" />}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
