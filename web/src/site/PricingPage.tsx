@@ -1,7 +1,7 @@
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { inr, plans, pricingFaq, site } from './content';
+import { inr, plans, planValue, pricingFaq, site } from './content';
 import { CtaBand, Faq, PageHeader } from './sections';
 
 export function PricingPage() {
@@ -22,6 +22,7 @@ export function PricingPage() {
         <div className="site-container site-price-grid">
           {plans.map((p) => (
             <article key={p.key} id={p.key} className={p.highlight ? 'site-price is-highlight' : 'site-price'}>
+              {p.tag && <span className="site-price-tag">{p.tag}</span>}
               <h2 className="site-h3">{p.name}</h2>
               <p className="site-price-desc">{p.description}</p>
               <p className="site-price-amount">
@@ -42,6 +43,11 @@ export function PricingPage() {
               </ul>
             </article>
           ))}
+        </div>
+      </section>
+      <section className="site-section site-section-tight">
+        <div className="site-container">
+          <p className="site-body-lg site-measure">{planValue}</p>
         </div>
       </section>
       <section className="site-section site-section-alt">

@@ -167,6 +167,8 @@ export interface Plan {
   yearly: number;
   description: string;
   highlight?: boolean;
+  /** A short honest label, such as who the plan suits. Never popularity claims. */
+  tag?: string;
   items: string[];
 }
 
@@ -178,7 +180,7 @@ export const plans: Plan[] = [
     monthly: 999,
     yearly: 799,
     description: 'For independent designers getting organised.',
-    items: ['Leads and follow-ups', 'Pipeline board', 'Site visits and tasks', 'Phone app', 'Email support'],
+    items: ['Leads, follow-ups and pipeline', 'Site visits and tasks', 'Phone app', 'Email support'],
   },
   {
     key: 'studio',
@@ -187,7 +189,8 @@ export const plans: Plan[] = [
     yearly: 1499,
     description: 'For studios running several projects at once.',
     highlight: true,
-    items: ['Everything in Starter', 'Roles and permissions', 'Custom pipelines and fields as they arrive', 'WhatsApp support', 'Help importing your data'],
+    tag: 'Recommended for studios with a team',
+    items: ['Everything in Starter', 'Roles and permissions for your team', 'WhatsApp support', 'Quotations when they launch'],
   },
   {
     key: 'firm',
@@ -195,9 +198,11 @@ export const plans: Plan[] = [
     monthly: 2999,
     yearly: 2499,
     description: 'For multi-city firms with larger teams.',
-    items: ['Everything in Studio', 'Several branches', 'Approval workflows as they arrive', 'Priority support', 'Onboarding for your team'],
+    items: ['Everything in Studio', 'Several branches', 'Priority support', 'Onboarding for your team'],
   },
 ];
+
+export const planValue = 'Every plan includes leads, follow-ups, the pipeline, site visits with room sizes and photos, tasks, the phone app and help importing your leads.';
 
 export const pricingFaq = [
   { q: 'What counts as a user?', a: 'Anyone in your firm who logs in. Clients and vendors who only open a shared link are free.' },
@@ -209,6 +214,7 @@ export const pricingFaq = [
 export const homeFaq = [
   { q: 'Can my site team use it on their phones?', a: 'Yes. Open ArchCRM on any phone and add it to the home screen. It works like an app, with a bottom menu for leads, site visits and tasks.' },
   { q: 'We keep our leads in Excel. Can you move them?', a: 'Yes. Send us the sheet during your trial and we will help you import it.' },
+  { q: 'Why is ArchCRM priced above general CRMs?', a: 'General CRMs need weeks of setup to fit a design firm. ArchCRM comes ready with BHK and carpet area, site visits with room sizes and photos, design stages on the pipeline, roles for site staff, and our help importing your leads.' },
   { q: 'Can we change the pipeline stages and fields?', a: 'The stages and fields come set up for interiors and architecture. Editing your own stages, fields and views is on the roadmap.' },
   { q: 'Is our data safe?', a: 'Each firm’s data is kept separate, every request is checked against the user’s role, and you can remove a user’s access at any time.' },
 ];

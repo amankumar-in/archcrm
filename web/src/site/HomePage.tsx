@@ -1,6 +1,7 @@
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
+import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { Link } from 'react-router';
-import { features, homeFaq, inr, journey, plans, proofPoints, roadmap, site } from './content';
+import { features, homeFaq, inr, journey, plans, planValue, proofPoints, roadmap, site } from './content';
 import { BrowserShot, PhoneShot, Photo, TourVideo } from './media';
 import { CtaBand, Faq, FeatureRow } from './sections';
 
@@ -98,13 +99,23 @@ export function HomePage() {
           <div className="site-price-teaser">
             {plans.map((p) => (
               <Link key={p.key} to={`/pricing#${p.key}`} className={p.highlight ? 'site-price-mini is-highlight' : 'site-price-mini'}>
+                {p.tag && <span className="site-price-tag">{p.tag}</span>}
                 <span className="site-h3">{p.name}</span>
                 <span className="site-price-number">{inr(p.yearly)}</span>
                 <span className="site-price-unit">per user / month, billed yearly</span>
                 <span className="site-price-desc">{p.description}</span>
+                <span className="site-checks">
+                  {p.items.map((i) => (
+                    <span key={i} className="site-check-line">
+                      <CheckMarkIcon label="" color="currentColor" size="small" />
+                      <span>{i}</span>
+                    </span>
+                  ))}
+                </span>
               </Link>
             ))}
           </div>
+          <p className="site-body-lg">{planValue}</p>
           <p className="site-fine">Prices are before 18% GST. Monthly billing is also available.</p>
         </div>
       </section>
