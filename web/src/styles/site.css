@@ -1279,3 +1279,50 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Section headings that are full sentences read better a size smaller. */
+.site-h2-line {
+  font-size: var(--site-h3-size);
+  line-height: 1.35;
+}
+
+@media (width >= 64rem) {
+  .site-h2-line {
+    font-size: clamp(1.375rem, 1.1rem + 0.8vw, 1.875rem);
+  }
+}
+
+@media (width >= 56rem) {
+  .site-price-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-inline-size: 52rem;
+  }
+}
+
+.site-price-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-300);
+}
+
+@media (width >= 48rem) {
+  .site-price-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.site-price-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  align-items: flex-start;
+  padding: var(--ds-space-400);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--site-radius-media);
+  background-color: var(--ds-surface);
+}
+
+.site-price-box .site-body-lg {
+  margin: 0;
+  color: var(--ds-text);
+}

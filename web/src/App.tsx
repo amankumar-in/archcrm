@@ -11,7 +11,6 @@ const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 import { NotFound } from './pages/NotFound';
 import { useSession } from './session/SessionProvider';
-import { AboutPage } from './site/AboutPage';
 import { ContactPage } from './site/ContactPage';
 import { DemoPage } from './site/DemoPage';
 import { PrivacyPage, TermsPage } from './site/LegalPages';
@@ -115,7 +114,7 @@ const router = createBrowserRouter([
       { path: '/features', element: <FeaturesPage /> },
       { path: '/pricing', element: <PricingPage /> },
       { path: '/demo', element: <DemoPage /> },
-      { path: '/about', element: <AboutPage /> },
+      { path: '/about', element: <Navigate to="/" replace /> },
       { path: '/contact', element: <ContactPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },

@@ -1,6 +1,6 @@
 import { usePageMeta } from './meta';
 import { Link } from 'react-router';
-import { company } from './content';
+import { company, site } from './content';
 import { PageHeader } from './sections';
 
 const updated = '19 December 2026';
@@ -15,7 +15,7 @@ function Contact() {
 }
 
 export function PrivacyPage() {
-  usePageMeta('Privacy policy', 'How ArchCRM collects, uses and protects personal data, under the Digital Personal Data Protection Act, 2023.', '/privacy');
+  usePageMeta('Privacy policy', site.heroBody, '/privacy');
   return (
     <>
       <PageHeader title="Privacy policy" lead={`Last updated ${updated}`} />
@@ -76,7 +76,7 @@ export function PrivacyPage() {
 }
 
 export function TermsPage() {
-  usePageMeta('Terms of service', 'The terms for using ArchCRM: accounts, free trial and payment, your data, fair use and liability.', '/terms');
+  usePageMeta('Terms of service', site.heroBody, '/terms');
   return (
     <>
       <PageHeader title="Terms of service" lead={`Last updated ${updated}`} />
