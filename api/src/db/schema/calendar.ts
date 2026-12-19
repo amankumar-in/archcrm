@@ -1,0 +1,45 @@
+import { now } from '../../lib/clock.js';
+// Calendar events: meetings and other appointments that are not site visits or tasks.
+// Site visits, tasks and lead follow-ups keep their own tables and are merged into the calendar view.
+import { boolean, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth.js';
+import { workspace } from './core.js';
+import { deal } from './deals.js';
+import { lead } from './leads.js';
+
+export const calendarEvent = pgTable(
+  'calendar_event',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    /** client_meeting, showroom_visit, vendor_meeting, internal, call, leave, other */
+    type: text('type').notNull().default('client_meeting'),
+    startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+    endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+    allDay: boolean('all_day').notNull().default(false),
+    location: text('location'),
+    notes: text('notes'),
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
+    dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    /** The organiser. */
+    ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Other people from the firm who attend (user ids). */
+    attendees: text('attendees').array().notNull().default([]),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+      .$defaultFn(() => now()),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
+  },
+  (t) => [
+    index('calendar_event_workspace_time_idx').on(t.workspaceId, t.startAt),
+    index('calendar_event_lead_idx').on(t.leadId),
+    index('calendar_event_deal_idx').on(t.dealId),
+  ],
+);

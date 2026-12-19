@@ -104,3 +104,31 @@ export function SelectField({
     </Wrap>
   );
 }
+
+export function MultiSelectField({
+  value,
+  onChange,
+  options,
+  placeholder = 'Choose',
+  ...common
+}: Common & { value: string[]; onChange: (v: string[]) => void; options: Option[]; placeholder?: string }) {
+  const opts = options.map((o) => ({ label: o.label, value: o.key }));
+  return (
+    <Wrap {...common}>
+      <Select
+        inputId={common.id}
+        isMulti
+        options={opts}
+        value={opts.filter((o) => value.includes(o.value))}
+        onChange={(list) => onChange(list.map((o) => o.value))}
+        placeholder={placeholder}
+        isInvalid={Boolean(common.error)}
+        menuPlacement="auto"
+        menuPosition="fixed"
+        menuPortalTarget={document.body}
+        classNamePrefix="modal-select"
+        closeMenuOnScroll={(e) => !(e.target instanceof Element && e.target.closest('.modal-select__menu'))}
+      />
+    </Wrap>
+  );
+}

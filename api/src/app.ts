@@ -14,6 +14,7 @@ import { accountRoutes } from './routes/account.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { contactRoutes } from './routes/contacts.js';
 import { quotationRoutes } from './routes/quotations.js';
+import { calendarRoutes } from './routes/calendar.js';
 import { dealRoutes } from './routes/deals.js';
 import { mediaRoutes } from './routes/media.js';
 import { taskRoutes } from './routes/tasks.js';
@@ -103,6 +104,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(dealRoutes);
   await app.register(contactRoutes);
   await app.register(quotationRoutes);
+  await app.register(calendarRoutes);
   await app.register(visitRoutes);
   await app.register(taskRoutes);
   await app.register(mediaRoutes);

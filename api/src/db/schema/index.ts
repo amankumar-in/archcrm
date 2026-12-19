@@ -8,3 +8,4 @@ export * from './visits.js';
 export * from './tasks.js';
 export * from './contacts.js';
 export * from './quotations.js';
+export * from './calendar.js';

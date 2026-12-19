@@ -1,0 +1,404 @@
+// Calendar: meetings stored here, merged with site visits, task due dates and lead follow-ups.
+import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { calendarEvent, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
+import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
+
+export const eventTypes = ['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'call', 'leave', 'other'] as const;
+
+const DAY = 86_400_000;
+const MAX_RANGE_DAYS = 62;
+
+type Event = typeof calendarEvent.$inferSelect;
+
+/** Own-records roles see events they organise, created or attend. */
+const canSee = (ctx: WorkspaceContext, e: Pick<Event, 'ownerId' | 'createdBy' | 'attendees'>) =>
+  ctx.role.recordAccess === 'all' || e.ownerId === ctx.user.id || e.createdBy === ctx.user.id || e.attendees.includes(ctx.user.id);
+/** Only the organiser or creator can change an event, unless the role sees all records. */
+const canChange = (ctx: WorkspaceContext, e: Pick<Event, 'ownerId' | 'createdBy'>) =>
+  ctx.role.recordAccess === 'all' || e.ownerId === ctx.user.id || e.createdBy === ctx.user.id;
+
+const eventScope = (ctx: WorkspaceContext): SQL | undefined =>
+  ctx.role.recordAccess === 'all'
+    ? undefined
+    : or(eq(calendarEvent.ownerId, ctx.user.id), eq(calendarEvent.createdBy, ctx.user.id), arrayOverlaps(calendarEvent.attendees, [ctx.user.id]));
+
+async function loadEvent(ctx: WorkspaceContext, id: string) {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) throw notFound('Event');
+  const [row] = await db
+    .select()
+    .from(calendarEvent)
+    .where(and(eq(calendarEvent.id, parsed.data), eq(calendarEvent.workspaceId, ctx.workspace.id)));
+  if (!row || !canSee(ctx, row)) throw notFound('Event');
+  return row;
+}
+
+async function activeMemberIds(ctx: WorkspaceContext) {
+  const rows = await db
+    .select({ userId: membership.userId })
+    .from(membership)
+    .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.status, 'active')));
+  return new Set(rows.map((r) => r.userId));
+}
+
+const eventFields = z
+  .object({
+    title: z.string().trim().min(1, 'Write what the meeting is about.').max(200),
+    type: z.enum(eventTypes),
+    startAt: z.iso.datetime({ offset: true }),
+    endAt: z.iso.datetime({ offset: true }),
+    allDay: z.boolean().default(false),
+    location: z.string().trim().max(500).nullish().transform((v) => v || null),
+    notes: z.string().trim().max(4000).nullish().transform((v) => v || null),
+    leadId: z.uuid().nullish(),
+    dealId: z.uuid().nullish(),
+    ownerId: z.string().nullish(),
+    attendees: z.array(z.string()).max(30).default([]),
+  })
+  .superRefine((v, c) => {
+    if (new Date(v.endAt) <= new Date(v.startAt)) c.addIssue({ code: 'custom', path: ['endAt'], message: 'End must be after the start.' });
+    if (new Date(v.endAt).getTime() - new Date(v.startAt).getTime() > 31 * DAY)
+      c.addIssue({ code: 'custom', path: ['endAt'], message: 'An event can last at most 31 days.' });
+  });
+
+async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventFields>) {
+  const members = await activeMemberIds(ctx);
+  const ownerId = body.ownerId || ctx.user.id;
+  if (!members.has(ownerId)) throw badRequest('Choose an organiser who is an active user in your firm.');
+  const attendees = [...new Set(body.attendees)].filter((id) => id !== ownerId);
+  if (attendees.some((id) => !members.has(id))) throw badRequest('Everyone invited must be an active user in your firm.');
+  if (body.leadId) {
+    const [l] = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.id, body.leadId), eq(lead.workspaceId, ctx.workspace.id)));
+    if (!l) throw badRequest('The linked lead does not exist.');
+  }
+  if (body.dealId) {
+    const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
+    if (!d) throw badRequest('The linked deal does not exist.');
+  }
+  return {
+    title: body.title,
+    type: body.type,
+    startAt: new Date(body.startAt),
+    endAt: new Date(body.endAt),
+    allDay: body.allDay,
+    location: body.location,
+    notes: body.notes,
+    leadId: body.leadId ?? null,
+    dealId: body.dealId ?? null,
+    ownerId,
+    attendees,
+  };
+}
+
+export type CalendarItem = {
+  kind: 'event' | 'visit' | 'task' | 'follow_up';
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  type: string;
+  status: string | null;
+  people: string[];
+  location: string | null;
+  leadId: string | null;
+  dealId: string | null;
+};
+
+/** Everything on the calendar for a time range, from every source the role may see. */
+async function calendarItems(
+  ctx: WorkspaceContext,
+  range: { from: Date; to: Date },
+  filter: { person: string | null; leadId?: string; dealId?: string; kinds: Set<string> },
+): Promise<CalendarItem[]> {
+  const { from, to } = range;
+  const items: CalendarItem[] = [];
+  const person = filter.person;
+  const seeAll = ctx.role.recordAccess === 'all';
+
+  if (filter.kinds.has('event')) {
+    const rows = await db
+      .select()
+      .from(calendarEvent)
+      .where(
+        and(
+          eq(calendarEvent.workspaceId, ctx.workspace.id),
+          lt(calendarEvent.startAt, to),
+          sql`${calendarEvent.endAt} > ${from.toISOString()}`,
+          eventScope(ctx),
+          person ? or(eq(calendarEvent.ownerId, person), arrayOverlaps(calendarEvent.attendees, [person])) : undefined,
+          filter.leadId ? eq(calendarEvent.leadId, filter.leadId) : undefined,
+          filter.dealId ? eq(calendarEvent.dealId, filter.dealId) : undefined,
+        ),
+      )
+      .orderBy(asc(calendarEvent.startAt));
+    for (const e of rows)
+      items.push({
+        kind: 'event',
+        id: e.id,
+        title: e.title,
+        start: e.startAt.toISOString(),
+        end: e.endAt.toISOString(),
+        allDay: e.allDay,
+        type: e.type,
+        status: null,
+        people: [e.ownerId, ...e.attendees].filter((x): x is string => Boolean(x)),
+        location: e.location,
+        leadId: e.leadId,
+        dealId: e.dealId,
+      });
+  }
+
+  if (filter.kinds.has('visit') && ctx.permissions.has('site_visits.view')) {
+    const rows = await db
+      .select()
+      .from(siteVisit)
+      .where(
+        and(
+          eq(siteVisit.workspaceId, ctx.workspace.id),
+          gte(siteVisit.scheduledAt, new Date(from.getTime() - DAY)),
+          lt(siteVisit.scheduledAt, to),
+          ne(siteVisit.status, 'cancelled'),
+          seeAll ? undefined : or(eq(siteVisit.assignedTo, ctx.user.id), eq(siteVisit.createdBy, ctx.user.id)),
+          person ? eq(siteVisit.assignedTo, person) : undefined,
+          filter.leadId ? eq(siteVisit.leadId, filter.leadId) : undefined,
+          filter.dealId ? eq(siteVisit.dealId, filter.dealId) : undefined,
+        ),
+      );
+    for (const v of rows) {
+      const end = new Date(v.scheduledAt.getTime() + v.durationMinutes * 60_000);
+      if (end <= from) continue;
+      items.push({
+        kind: 'visit',
+        id: v.id,
+        title: v.contactName,
+        start: v.scheduledAt.toISOString(),
+        end: end.toISOString(),
+        allDay: false,
+        type: v.purpose,
+        status: v.status,
+        people: v.assignedTo ? [v.assignedTo] : [],
+        location: v.address,
+        leadId: v.leadId,
+        dealId: v.dealId,
+      });
+    }
+  }
+
+  if (filter.kinds.has('task') && ctx.permissions.has('tasks.view')) {
+    const rows = await db
+      .select()
+      .from(task)
+      .where(
+        and(
+          eq(task.workspaceId, ctx.workspace.id),
+          isNotNull(task.dueAt),
+          gte(task.dueAt, from),
+          lt(task.dueAt, to),
+          seeAll ? undefined : or(eq(task.assignedTo, ctx.user.id), eq(task.createdBy, ctx.user.id)),
+          person ? eq(task.assignedTo, person) : undefined,
+          filter.leadId ? eq(task.leadId, filter.leadId) : undefined,
+          filter.dealId ? eq(task.dealId, filter.dealId) : undefined,
+        ),
+      );
+    for (const t of rows) {
+      const due = t.dueAt as Date;
+      items.push({
+        kind: 'task',
+        id: t.id,
+        title: t.title,
+        start: due.toISOString(),
+        end: due.toISOString(),
+        allDay: false,
+        type: t.priority,
+        status: t.status,
+        people: t.assignedTo ? [t.assignedTo] : [],
+        location: null,
+        leadId: t.leadId,
+        dealId: t.dealId,
+      });
+    }
+  }
+
+  if (filter.kinds.has('follow_up') && ctx.permissions.has('leads.view') && !filter.dealId) {
+    const rows = await db
+      .select({ id: lead.id, name: lead.name, at: lead.nextFollowUpAt, ownerId: lead.ownerId, status: lead.status })
+      .from(lead)
+      .where(
+        and(
+          eq(lead.workspaceId, ctx.workspace.id),
+          isNotNull(lead.nextFollowUpAt),
+          gte(lead.nextFollowUpAt, from),
+          lt(lead.nextFollowUpAt, to),
+          notInArray(lead.status, ['converted', 'unqualified']),
+          seeAll ? undefined : or(eq(lead.ownerId, ctx.user.id), eq(lead.createdBy, ctx.user.id)),
+          person ? eq(lead.ownerId, person) : undefined,
+          filter.leadId ? eq(lead.id, filter.leadId) : undefined,
+        ),
+      );
+    for (const l of rows) {
+      const at = l.at as Date;
+      items.push({
+        kind: 'follow_up',
+        id: l.id,
+        title: l.name,
+        start: at.toISOString(),
+        end: at.toISOString(),
+        allDay: false,
+        type: 'follow_up',
+        status: l.status,
+        people: l.ownerId ? [l.ownerId] : [],
+        location: null,
+        leadId: l.id,
+        dealId: null,
+      });
+    }
+  }
+
+  return items.sort((a, b) => a.start.localeCompare(b.start) || Number(b.allDay) - Number(a.allDay));
+}
+
+export async function calendarRoutes(app: FastifyInstance) {
+  app.get('/api/calendar', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.view');
+    const q = z
+      .object({
+        from: z.iso.datetime({ offset: true }),
+        to: z.iso.datetime({ offset: true }),
+        who: z.string().default('me'),
+        kinds: z.string().optional(),
+        leadId: z.uuid().optional(),
+        dealId: z.uuid().optional(),
+      })
+      .parse(request.query);
+    const from = new Date(q.from);
+    const to = new Date(q.to);
+    if (to <= from) throw badRequest('The end of the range must be after the start.');
+    if (to.getTime() - from.getTime() > MAX_RANGE_DAYS * DAY) throw badRequest(`Show at most ${MAX_RANGE_DAYS} days at a time.`);
+    let person: string | null;
+    if (q.who === 'me') person = ctx.user.id;
+    else if (q.who === 'all') person = null;
+    else {
+      // Looking at someone else's calendar needs access to all records.
+      if (q.who !== ctx.user.id && ctx.role.recordAccess !== 'all') throw forbidden();
+      person = q.who;
+    }
+    // A record's own calendar (lead or deal page) shows everyone's items for it.
+    if (q.leadId || q.dealId) person = null;
+    const allKinds = ['event', 'visit', 'task', 'follow_up'];
+    const kinds = new Set(q.kinds ? q.kinds.split(',').filter((k) => allKinds.includes(k)) : allKinds);
+    return { items: await calendarItems(ctx, { from, to }, { person, leadId: q.leadId, dealId: q.dealId, kinds }) };
+  });
+
+  /** Other meetings and site visits that overlap a time, for each person, so double bookings can be caught. */
+  app.get('/api/calendar/busy', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.view');
+    const q = z
+      .object({
+        start: z.iso.datetime({ offset: true }),
+        end: z.iso.datetime({ offset: true }),
+        people: z.string().min(1),
+        exclude: z.uuid().optional(),
+      })
+      .parse(request.query);
+    const start = new Date(q.start);
+    const end = new Date(q.end);
+    if (end <= start || end.getTime() - start.getTime() > 31 * DAY) return { busy: [] };
+    const people = [...new Set(q.people.split(','))].slice(0, 30);
+    const members = await activeMemberIds(ctx);
+    const ids = people.filter((p) => members.has(p));
+    if (!ids.length) return { busy: [] };
+    const names = new Map((await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids))).map((u) => [u.id, u.name]));
+
+    const events = await db
+      .select({ id: calendarEvent.id, title: calendarEvent.title, startAt: calendarEvent.startAt, endAt: calendarEvent.endAt, ownerId: calendarEvent.ownerId, attendees: calendarEvent.attendees, allDay: calendarEvent.allDay, type: calendarEvent.type })
+      .from(calendarEvent)
+      .where(
+        and(
+          eq(calendarEvent.workspaceId, ctx.workspace.id),
+          lt(calendarEvent.startAt, end),
+          sql`${calendarEvent.endAt} > ${start.toISOString()}`,
+          or(inArray(calendarEvent.ownerId, ids), arrayOverlaps(calendarEvent.attendees, ids)),
+          q.exclude ? ne(calendarEvent.id, q.exclude) : undefined,
+        ),
+      );
+    const visits = await db
+      .select({ id: siteVisit.id, contactName: siteVisit.contactName, scheduledAt: siteVisit.scheduledAt, durationMinutes: siteVisit.durationMinutes, assignedTo: siteVisit.assignedTo })
+      .from(siteVisit)
+      .where(
+        and(
+          eq(siteVisit.workspaceId, ctx.workspace.id),
+          inArray(siteVisit.assignedTo, ids),
+          inArray(siteVisit.status, ['scheduled', 'checked_in']),
+          gte(siteVisit.scheduledAt, new Date(start.getTime() - DAY)),
+          lt(siteVisit.scheduledAt, end),
+        ),
+      );
+
+    // Details of other people's meetings are private to roles that only see their own records.
+    const busy: Array<{ userId: string; name: string; kind: 'event' | 'visit' | 'leave'; title: string | null; start: string; end: string }> = [];
+    for (const e of events) {
+      const who = [e.ownerId, ...e.attendees].filter((x): x is string => Boolean(x) && ids.includes(x as string));
+      const visible = canSee(ctx, { ownerId: e.ownerId, createdBy: null, attendees: e.attendees });
+      for (const u of new Set(who))
+        busy.push({ userId: u, name: names.get(u) ?? '', kind: e.type === 'leave' ? 'leave' : 'event', title: visible ? e.title : null, start: e.startAt.toISOString(), end: e.endAt.toISOString() });
+    }
+    for (const v of visits) {
+      const vEnd = new Date(v.scheduledAt.getTime() + v.durationMinutes * 60_000);
+      if (vEnd <= start || !v.assignedTo) continue;
+      const visible = ctx.role.recordAccess === 'all' || v.assignedTo === ctx.user.id;
+      busy.push({ userId: v.assignedTo, name: names.get(v.assignedTo) ?? '', kind: 'visit', title: visible ? v.contactName : null, start: v.scheduledAt.toISOString(), end: vEnd.toISOString() });
+    }
+    return { busy: busy.sort((a, b) => a.start.localeCompare(b.start)) };
+  });
+
+  app.get('/api/calendar/events/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.view');
+    const e = await loadEvent(ctx, (request.params as { id: string }).id);
+    const [links] = await db
+      .select({ leadName: lead.name, dealName: deal.name })
+      .from(calendarEvent)
+      .leftJoin(lead, eq(lead.id, calendarEvent.leadId))
+      .leftJoin(deal, eq(deal.id, calendarEvent.dealId))
+      .where(eq(calendarEvent.id, e.id));
+    return { event: e, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, canChange: canChange(ctx, e) };
+  });
+
+  app.post('/api/calendar/events', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.create');
+    const values = await checkEvent(ctx, eventFields.parse(request.body));
+    const [row] = await db
+      .insert(calendarEvent)
+      .values({ ...values, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
+      .returning();
+    reply.code(201);
+    return { event: row };
+  });
+
+  app.patch('/api/calendar/events/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.edit');
+    const current = await loadEvent(ctx, (request.params as { id: string }).id);
+    if (!canChange(ctx, current)) throw forbidden();
+    const values = await checkEvent(ctx, eventFields.parse(request.body));
+    const [row] = await db.update(calendarEvent).set(values).where(eq(calendarEvent.id, current.id)).returning();
+    return { event: row };
+  });
+
+  app.delete('/api/calendar/events/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.delete');
+    const current = await loadEvent(ctx, (request.params as { id: string }).id);
+    if (!canChange(ctx, current)) throw forbidden();
+    await db.delete(calendarEvent).where(eq(calendarEvent.id, current.id));
+    return { ok: true };
+  });
+}
