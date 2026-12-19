@@ -379,3 +379,15 @@
   border-radius: var(--ds-radius-small, 3px);
   background: var(--ds-background-brand-bold);
 }
+
+.details-row {
+  display: contents;
+}
+
+/* Space between stacked fields that are not in a grid. */
+.panel .field + .field,
+.panel .form-grid + .field,
+.panel .field + .form-grid,
+.panel fieldset + .field {
+  margin-block-start: var(--ds-space-150);
+}

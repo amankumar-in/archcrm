@@ -159,7 +159,7 @@ export async function leadRoutes(app: FastifyInstance) {
         ),
       );
     }
-    if (q.status === 'open') filters.push(sql`${lead.status} not in ('qualified','unqualified')`);
+    if (q.status === 'open') filters.push(sql`${lead.status} not in ('qualified','unqualified','converted')`);
     else if (q.status) filters.push(eq(lead.status, q.status));
     if (q.priority) filters.push(eq(lead.priority, q.priority));
     if (q.source) filters.push(eq(lead.source, q.source));
@@ -309,6 +309,9 @@ export async function leadRoutes(app: FastifyInstance) {
       throw new HttpError(400, 'invalid_input', 'Choose why the lead is unqualified.');
     }
     if (status !== 'unqualified') body.unqualifiedReason = null;
+    if (body.status === 'converted' && current.status !== 'converted') {
+      throw badRequest('Use Convert to deal to convert a lead.');
+    }
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
 
     const changes: Array<typeof leadActivity.$inferInsert> = [];

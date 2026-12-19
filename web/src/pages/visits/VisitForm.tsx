@@ -1,5 +1,5 @@
 import Button from '@atlaskit/button/new';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
@@ -12,11 +12,16 @@ import { useSession } from '../../session/SessionProvider';
 
 const v = labels.visits;
 
-/** Next full hour from now, as the default visit time. */
-function nextHour() {
+/** A sensible default visit time: the next full hour between 10 am and 6 pm, otherwise 11 am the next day. */
+function defaultVisitTime() {
   const d = new Date();
   d.setMinutes(0, 0, 0);
   d.setHours(d.getHours() + 1);
+  if (d.getHours() < 10) d.setHours(10);
+  if (d.getHours() > 18) {
+    d.setDate(d.getDate() + 1);
+    d.setHours(11);
+  }
   return d.toISOString();
 }
 
@@ -29,12 +34,25 @@ export function VisitForm() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const leadId = params.get('leadId');
   const dealId = params.get('dealId');
-  const fromName = params.get('name');
+  const linkedLead = useQuery({
+    queryKey: ['lead', leadId],
+    queryFn: () => api<{ lead: { name: string; locality: string | null; city: string | null } }>(`/api/leads/${leadId}`),
+    enabled: Boolean(leadId),
+  });
+  const linkedDeal = useQuery({
+    queryKey: ['deal', dealId],
+    queryFn: () => api<{ deal: { name: string }; lead: { locality: string | null; city: string | null } | null }>(`/api/deals/${dealId}`),
+    enabled: Boolean(dealId),
+  });
+  const fromName = linkedLead.data?.lead.name ?? linkedDeal.data?.deal.name ?? null;
+  const area = linkedLead.data?.lead ?? linkedDeal.data?.lead ?? null;
+  const suggestedAddress = area ? [area.locality, area.city].filter(Boolean).join(', ') : '';
+  const [addressTouched, setAddressTouched] = useState(false);
   const [f, setF] = useState({
     contactName: '',
     contactPhone: '',
     purpose: 'measurement',
-    scheduledAt: toLocalInput(nextHour()),
+    scheduledAt: toLocalInput(defaultVisitTime()),
     durationMinutes: '60',
     address: '',
     mapsUrl: '',
@@ -74,7 +92,7 @@ export function VisitForm() {
                 purpose: f.purpose,
                 scheduledAt: fromLocalInput(f.scheduledAt),
                 durationMinutes: Number(f.durationMinutes) || 60,
-                address: f.address || undefined,
+                address: (addressTouched ? f.address : f.address || suggestedAddress) || undefined,
                 mapsUrl: f.mapsUrl || undefined,
                 assignedTo: f.assignedTo || null,
                 instructions: f.instructions || undefined,
@@ -100,7 +118,16 @@ export function VisitForm() {
             <TextField id="v-duration" label={v.duration} inputMode="numeric" value={f.durationMinutes} onChange={set('durationMinutes')} error={errors.durationMinutes} />
             <SelectField id="v-assigned" label={v.assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={f.assignedTo || null} onChange={set('assignedTo')} clearable />
           </div>
-          <TextAreaField id="v-address" label={v.address} value={f.address} onChange={set('address')} error={errors.address} hint={linked ? 'Leave blank to use the area from the lead.' : undefined} />
+          <TextAreaField
+            id="v-address"
+            label={v.address}
+            value={addressTouched ? f.address : f.address || suggestedAddress}
+            onChange={(value) => {
+              setAddressTouched(true);
+              set('address')(value);
+            }}
+            error={errors.address}
+          />
           <TextField id="v-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
           <TextAreaField id="v-instructions" label={v.instructions} value={f.instructions} onChange={set('instructions')} />
         </Panel>

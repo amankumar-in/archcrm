@@ -12,6 +12,7 @@ import { WORKSPACE_HEADER } from './lib/context.js';
 import { accountRoutes } from './routes/account.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { dealRoutes } from './routes/deals.js';
+import { mediaRoutes } from './routes/media.js';
 import { taskRoutes } from './routes/tasks.js';
 import { visitRoutes } from './routes/visits.js';
 import { leadRoutes } from './routes/leads.js';
@@ -33,7 +34,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
     }
   });
 
-  await app.register(helmet);
+  // Photos and videos are shown by the web app on another subdomain of the same site.
+  await app.register(helmet, { crossOriginResourcePolicy: { policy: 'same-site' } });
   await app.register(cors, {
     origin: [...env.WEB_ORIGINS, ...(env.ADMIN_ORIGIN ? [env.ADMIN_ORIGIN] : [])],
     credentials: true,
@@ -96,6 +98,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(dealRoutes);
   await app.register(visitRoutes);
   await app.register(taskRoutes);
+  await app.register(mediaRoutes);
   await app.register(publicRoutes);
   await app.register(platformRoutes);
 

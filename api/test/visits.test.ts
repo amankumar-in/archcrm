@@ -52,8 +52,58 @@ describe('site visits', () => {
     expect((await call(app, supervisor, 'GET', '/api/site-visits?range=all')).json().visits).toHaveLength(1);
   });
 
+  it('will not complete a future visit before check-in, and needs an outcome', async () => {
+    const later = new Date(Date.now() + 86_400_000).toISOString();
+    const v = (await call(app, owner, 'POST', '/api/site-visits', { contactName: 'Tomorrow client', scheduledAt: later })).json().visit;
+    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { outcome: 'x' })).statusCode).toBe(400);
+    await call(app, owner, 'POST', `/api/site-visits/${v.id}/check-in`, {});
+    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, {})).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { outcome: 'Measured' })).statusCode).toBe(200);
+  });
+
+  it('only accepts Google Maps links', async () => {
+    const when = new Date(Date.now() + 3600_000).toISOString();
+    const bad = await call(app, owner, 'POST', '/api/site-visits', { contactName: 'X', scheduledAt: when, mapsUrl: 'https://example.com/maps' });
+    expect(bad.statusCode).toBe(400);
+    for (const url of ['https://maps.app.goo.gl/AbC123', 'https://www.google.com/maps/place/Baner', 'https://www.google.co.in/maps/@18.5,73.7,15z']) {
+      expect((await call(app, owner, 'POST', '/api/site-visits', { contactName: 'X', scheduledAt: when, mapsUrl: url })).statusCode).toBe(201);
+    }
+  });
+
   it('rejects bad input', async () => {
     expect((await call(app, owner, 'POST', '/api/site-visits', { scheduledAt: new Date().toISOString() })).statusCode).toBe(400);
     expect((await call(app, owner, 'POST', '/api/site-visits', { contactName: 'X', scheduledAt: new Date().toISOString(), mapsUrl: 'javascript:alert(1)' })).statusCode).toBe(400);
+  });
+});
+
+describe('site visit photos', () => {
+  it('uploads, lists, serves with range and deletes a photo', async () => {
+    const { owner } = await firmWithMember(app, 'accounts');
+    const when = new Date(Date.now() + 3600_000).toISOString();
+    const v = (await call(app, owner, 'POST', '/api/site-visits', { contactName: 'Photo client', scheduledAt: when })).json().visit;
+    const boundary = '----archcrm';
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4ab0000000049454e44ae426082', 'hex');
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="caption"\r\n\r\nKitchen wall\r\n`),
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="wall.png"\r\nContent-Type: image/png\r\n\r\n`),
+      png,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const up = await app.inject({
+      method: 'POST',
+      url: `/api/site-visits/${v.id}/media`,
+      headers: { cookie: owner.cookie, 'x-workspace-id': owner.workspaceId!, 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: body,
+    });
+    expect(up.statusCode).toBe(201);
+    expect(up.json().media).toMatchObject({ kind: 'photo', caption: 'Kitchen wall', sizeBytes: png.length });
+    const id = up.json().media.id;
+    const list = (await call(app, owner, 'GET', `/api/site-visits/${v.id}/media`)).json();
+    expect(list.media).toHaveLength(1);
+    const file = await app.inject({ method: 'GET', url: `/api/media/${id}`, headers: { cookie: owner.cookie, 'x-workspace-id': owner.workspaceId!, range: 'bytes=0-7' } });
+    expect(file.statusCode).toBe(206);
+    expect(file.rawPayload.equals(png.subarray(0, 8))).toBe(true);
+    expect((await app.inject({ method: 'GET', url: `/api/media/${id}` })).statusCode).toBe(401);
+    expect((await call(app, owner, 'DELETE', `/api/media/${id}`)).statusCode).toBe(204);
   });
 });

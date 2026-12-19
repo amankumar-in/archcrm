@@ -8,7 +8,11 @@ export const leadStatuses = [
   { key: 'contacted', label: 'Contacted' },
   { key: 'qualified', label: 'Qualified' },
   { key: 'unqualified', label: 'Unqualified' },
+  { key: 'converted', label: 'Converted to deal' },
 ] as const;
+
+/** Statuses that are finished: they leave follow-up lists and "open leads". */
+export const closedLeadStatuses = ['qualified', 'unqualified', 'converted'] as const;
 
 export const unqualifiedReasons = [
   { key: 'not_reachable', label: 'Not reachable' },

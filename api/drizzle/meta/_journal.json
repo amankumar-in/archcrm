@@ -64,6 +64,20 @@
       "when": 1797693502092,
       "tag": "0008_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797694093939,
+      "tag": "0009_deal_booking",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797694341925,
+      "tag": "0010_site_media",
+      "breakpoints": true
     }
   ]
 }

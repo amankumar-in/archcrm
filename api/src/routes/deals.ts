@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { deal, dealActivity, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { normalizePhone } from '../lib/phone.js';
+import { leadOptionKeys } from '../modules/lead-options.js';
 import { canSeeRecord, recordScope } from '../lib/record-access.js';
 import { defaultPipelines, defaultStages, lostReasonKeys, lostReasons } from '../modules/deal-options.js';
 
@@ -70,6 +72,8 @@ const dealFields = {
   notes: z.string().trim().max(4000).nullish().transform((v) => v || null),
   stageId: z.uuid(),
   lostReason: z.enum(lostReasonKeys).nullish(),
+  advanceAmount: z.number().int().min(0).max(1_000_000_000_000).nullish(),
+  bookedOn: z.iso.date().nullish(),
 };
 
 async function createDeal(
@@ -103,6 +107,32 @@ async function createDeal(
       .returning();
     await tx.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: row!.id, type: 'created', body: note, createdBy: ctx.user.id });
     return row!;
+  });
+}
+
+/** The lead is done once it becomes a deal: status Converted, follow-up cleared (the deal carries on). */
+async function markConverted(ctx: WorkspaceContext, leadId: string, dealNo: number) {
+  await db.update(lead).set({ status: 'converted', unqualifiedReason: null, nextFollowUpAt: null }).where(eq(lead.id, leadId));
+  await db.insert(leadActivity).values({
+    workspaceId: ctx.workspace.id,
+    leadId,
+    type: 'status',
+    body: `Converted to deal D-${String(dealNo).padStart(4, '0')}`,
+    createdBy: ctx.user.id,
+  });
+}
+
+/** New client entered on the deal form becomes a lead too, so calls and visits have a home. */
+async function createLeadForDeal(ctx: WorkspaceContext, input: { name: string; phone: string; source: string; ownerId: string | null }) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
+    const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
+    const [row] = await tx
+      .insert(lead)
+      .values({ ...input, workspaceId: ctx.workspace.id, number: (max?.value ?? 0) + 1, status: 'new', createdBy: ctx.user.id })
+      .returning();
+    await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: row!.id, type: 'created', body: 'Added from a new deal', createdBy: ctx.user.id });
+    return row!.id;
   });
 }
 
@@ -155,9 +185,35 @@ export async function dealRoutes(app: FastifyInstance) {
   app.post('/api/deals', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.create');
-    const body = z.object(dealFields).omit({ lostReason: true }).parse(request.body);
+    const body = z
+      .object(dealFields)
+      .omit({ lostReason: true, advanceAmount: true, bookedOn: true })
+      .extend({
+        leadId: z.uuid().optional(),
+        // A deal always has a client: an existing lead, or a new one created here.
+        contact: z
+          .object({
+            name: z.string().trim().min(1, 'Enter the client’s name.').max(120),
+            phone: z.string().trim().min(1, 'Enter the client’s phone number.'),
+            source: z.enum(leadOptionKeys.source),
+          })
+          .optional(),
+      })
+      .refine((v) => v.leadId || v.contact, { message: 'Choose a lead or add the client’s name and phone.', path: ['contact'] })
+      .parse(request.body);
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
-    const created = await createDeal(ctx, body, 'Deal created');
+    const { contact, ...rest } = body;
+    let leadId = rest.leadId ?? null;
+    if (leadId) {
+      const [l] = await db.select().from(lead).where(and(eq(lead.id, leadId), eq(lead.workspaceId, ctx.workspace.id)));
+      if (!l || !canSeeRecord(ctx, l)) throw badRequest('That lead does not exist.');
+    } else if (contact) {
+      const phone = normalizePhone(contact.phone);
+      if (!phone) throw new HttpError(400, 'invalid_input', 'Enter a valid phone number.');
+      leadId = await createLeadForDeal(ctx, { name: contact.name, phone, source: contact.source, ownerId: rest.ownerId === undefined ? ctx.user.id : rest.ownerId ?? null });
+    }
+    const created = await createDeal(ctx, { ...rest, leadId }, 'Deal created');
+    if (leadId) await markConverted(ctx, leadId, created.number);
     return reply.code(201).send({ deal: created });
   });
 
@@ -179,20 +235,17 @@ export async function dealRoutes(app: FastifyInstance) {
       .parse(request.body ?? {});
     const pipelines = await loadPipelines(ctx.workspace.id);
     const stageId = body.stageId ?? pipelines[0]!.stages[0]!.id;
+    if (body.stageId) {
+      const s = await stageIn(ctx, body.stageId);
+      if (s.kind !== 'open') throw badRequest('Choose an open stage to start the deal.');
+    }
 
     const created = await createDeal(
       ctx,
       { name: body.name ?? source.name, stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: source.ownerId ?? ctx.user.id, leadId: source.id },
       `Converted from lead L-${String(source.number).padStart(4, '0')}`,
     );
-    const statusChanged = source.status !== 'qualified';
-    await db.update(lead).set({ status: 'qualified', unqualifiedReason: null }).where(eq(lead.id, source.id));
-    await db.insert(leadActivity).values([
-      ...(statusChanged
-        ? [{ workspaceId: ctx.workspace.id, leadId: source.id, type: 'status' as const, body: 'Status changed to Qualified', createdBy: ctx.user.id }]
-        : []),
-      { workspaceId: ctx.workspace.id, leadId: source.id, type: 'note' as const, body: `Converted to deal D-${String(created.number).padStart(4, '0')}`, createdBy: ctx.user.id },
-    ]);
+    await markConverted(ctx, source.id, created.number);
     return reply.code(201).send({ deal: created, existing: false });
   });
 
@@ -203,7 +256,26 @@ export async function dealRoutes(app: FastifyInstance) {
     const [[owner], [linked], activities, pipelines] = await Promise.all([
       row.ownerId ? db.select({ name: user.name }).from(user).where(eq(user.id, row.ownerId)) : Promise.resolve([]),
       row.leadId
-        ? db.select({ id: lead.id, number: lead.number, name: lead.name, phone: lead.phone, email: lead.email }).from(lead).where(eq(lead.id, row.leadId))
+        ? db
+            .select({
+              id: lead.id,
+              number: lead.number,
+              name: lead.name,
+              phone: lead.phone,
+              email: lead.email,
+              city: lead.city,
+              locality: lead.locality,
+              service: lead.service,
+              propertyType: lead.propertyType,
+              configuration: lead.configuration,
+              carpetArea: lead.carpetArea,
+              budget: lead.budget,
+              possessionDate: lead.possessionDate,
+              requirements: lead.requirements,
+              source: lead.source,
+            })
+            .from(lead)
+            .where(eq(lead.id, row.leadId))
         : Promise.resolve([]),
       db
         .select({ id: dealActivity.id, type: dealActivity.type, body: dealActivity.body, createdAt: dealActivity.createdAt, authorName: user.name })
@@ -231,12 +303,20 @@ export async function dealRoutes(app: FastifyInstance) {
     if (body.stageId && body.stageId !== current.stageId) {
       const [to, from] = await Promise.all([stageIn(ctx, body.stageId), stageIn(ctx, current.stageId)]);
       if (to.kind === 'lost' && !(body.lostReason ?? current.lostReason)) throw badRequest('Choose why the deal was lost.');
+      if (to.kind === 'won') {
+        const value = body.value !== undefined ? body.value : current.value;
+        if (!value) throw badRequest('Enter the deal value to mark it booked.');
+        if (body.advanceAmount == null && current.advanceAmount == null) throw badRequest('Enter the booking advance received.');
+        if ((body.advanceAmount ?? current.advanceAmount ?? 0) > value) throw badRequest('The advance cannot be more than the deal value.');
+        patch.bookedOn = body.bookedOn ?? current.bookedOn ?? new Date().toISOString().slice(0, 10);
+      }
       patch.pipelineId = to.pipelineId;
       patch.stageChangedAt = new Date();
       patch.closedAt = to.kind === 'open' ? null : new Date();
       if (to.kind !== 'lost') patch.lostReason = null;
       const reason = to.kind === 'lost' ? lostReasons.find((r) => r.key === (body.lostReason ?? current.lostReason))?.label : null;
-      changes.push({ ...base, type: 'stage', body: `Moved from ${from.name} to ${to.name}${reason ? ` (${reason})` : ''}` });
+      const booking = to.kind === 'won' ? `, advance ${inr(body.advanceAmount ?? current.advanceAmount ?? null)}` : '';
+      changes.push({ ...base, type: 'stage', body: `Moved from ${from.name} to ${to.name}${reason ? ` (${reason})` : ''}${booking}` });
     }
     if (body.value !== undefined && body.value !== current.value) {
       changes.push({ ...base, type: 'value', body: `Value changed from ${inr(current.value)} to ${inr(body.value ?? null)}` });

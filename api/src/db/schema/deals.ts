@@ -55,6 +55,9 @@ export const deal = pgTable(
     value: bigint('value', { mode: 'number' }),
     expectedCloseDate: date('expected_close_date'),
     lostReason: text('lost_reason'),
+    /** Booking advance received when the deal was booked, in rupees. */
+    advanceAmount: bigint('advance_amount', { mode: 'number' }),
+    bookedOn: date('booked_on'),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),

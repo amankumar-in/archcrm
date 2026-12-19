@@ -147,3 +147,8 @@ nav[data-layout-slot][aria-label='Main menu'] {
     overflow-y: auto;
   }
 }
+
+/* The pipeline board uses the full width so every stage column fits. */
+.page:has(.board) {
+  max-inline-size: none;
+}

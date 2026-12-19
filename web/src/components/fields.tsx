@@ -71,7 +71,7 @@ export function SelectField({
   options,
   clearable,
   placeholder = 'Choose',
-  inModal,
+  inModal: _inModal,
   ...common
 }: Common & {
   value: string | null;
@@ -79,7 +79,7 @@ export function SelectField({
   options: Option[];
   clearable?: boolean;
   placeholder?: string;
-  /** In a modal, the menu must escape the dialog's clipping. */
+  /** Kept for call sites; every menu now opens above dialogs and the tab bar. */
   inModal?: boolean;
 }) {
   const opts = options.map((o) => ({ label: o.label, value: o.key }));
@@ -95,9 +95,11 @@ export function SelectField({
         isInvalid={Boolean(common.error)}
         menuPlacement="auto"
         isSearchable={opts.length > 8}
-        menuPosition={inModal ? 'fixed' : undefined}
-        menuPortalTarget={inModal ? document.body : undefined}
-        classNamePrefix={inModal ? 'modal-select' : undefined}
+        // Menus render on <body> so a dialog, panel or the phone tab bar never covers them.
+        menuPosition="fixed"
+        menuPortalTarget={document.body}
+        classNamePrefix="modal-select"
+        closeMenuOnScroll={(e) => !(e.target instanceof Element && e.target.closest('.modal-select__menu'))}
       />
     </Wrap>
   );

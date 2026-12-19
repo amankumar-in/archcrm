@@ -7,13 +7,26 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
+import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
 import { dealNumber } from '../../lib/deals';
 import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, whatsappUrl } from '../../lib/leads';
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room, type Visit } from '../../lib/visits';
 import { labels } from '../../labels';
+import { VisitMedia } from './VisitMedia';
 import { useSession } from '../../session/SessionProvider';
 
 const v = labels.visits;
+
+/** True from 30 minutes before the visit time. */
+function startsSoon(when: string) {
+  return new Date(when).getTime() <= Date.now() + 30 * 60 * 1000;
+}
+
+/** Live read-back under a length field: shows how we understood it. */
+function lengthHint(value: string) {
+  const n = parseLength(value);
+  return n != null && !Number.isNaN(n) ? `= ${formatFeetInches(n)}` : undefined;
+}
 
 interface VisitResponse {
   visit: Visit;
@@ -24,15 +37,25 @@ interface VisitResponse {
 
 const fmt = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 1 });
 const area = (r: Room) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : null);
-const num = (s: string) => (s.trim() ? Number(s) : null);
+
+/** Each dimension that was recorded, in feet and inches. */
+function dimensions(r: Room) {
+  const parts = [
+    r.lengthFt != null ? `L ${formatFeetInches(r.lengthFt)}` : null,
+    r.widthFt != null ? `W ${formatFeetInches(r.widthFt)}` : null,
+    r.heightFt != null ? `H ${formatFeetInches(r.heightFt)}` : null,
+    area(r) ? `${fmt(area(r)!)} sq ft` : null,
+  ];
+  return parts.filter(Boolean).join(' · ');
+}
 
 function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onDone: () => void }) {
   const queryClient = useQueryClient();
   const [r, setR] = useState({
     name: room?.name ?? '',
-    lengthFt: room?.lengthFt?.toString() ?? '',
-    widthFt: room?.widthFt?.toString() ?? '',
-    heightFt: room?.heightFt?.toString() ?? '',
+    lengthFt: feetInchesInput(room?.lengthFt),
+    widthFt: feetInchesInput(room?.widthFt),
+    heightFt: feetInchesInput(room?.heightFt),
     notes: room?.notes ?? '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -44,9 +67,14 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onD
       noValidate
       onSubmit={async (e) => {
         e.preventDefault();
+        // Never drop a measurement silently: anything we cannot read is an error on that field.
+        const parsed = { lengthFt: parseLength(r.lengthFt), widthFt: parseLength(r.widthFt), heightFt: parseLength(r.heightFt) };
+        const bad: Record<string, string> = Object.fromEntries(Object.entries(parsed).filter(([, n]) => Number.isNaN(n)).map(([k]) => [k, v.badLength]));
+        if (!r.name.trim()) bad.name = 'Enter the room name.';
+        if (Object.keys(bad).length) return setErrors(bad);
         setSaving(true);
         setErrors({});
-        const body = { name: r.name, lengthFt: num(r.lengthFt), widthFt: num(r.widthFt), heightFt: num(r.heightFt), notes: r.notes || null };
+        const body = { name: r.name, ...parsed, notes: r.notes || null };
         try {
           await api(room ? `/api/site-visits/${visitId}/rooms/${room.id}` : `/api/site-visits/${visitId}/rooms`, { method: room ? 'PATCH' : 'POST', json: body });
           await queryClient.invalidateQueries({ queryKey: ['visit', visitId] });
@@ -70,10 +98,11 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onD
         </div>
       )}
       <div className="room-dims">
-        <TextField id={`room-l-${room?.id ?? 'new'}`} label={v.length} inputMode="decimal" value={r.lengthFt} onChange={set('lengthFt')} error={errors.lengthFt} />
-        <TextField id={`room-w-${room?.id ?? 'new'}`} label={v.width} inputMode="decimal" value={r.widthFt} onChange={set('widthFt')} error={errors.widthFt} />
-        <TextField id={`room-h-${room?.id ?? 'new'}`} label={v.height} inputMode="decimal" value={r.heightFt} onChange={set('heightFt')} error={errors.heightFt} />
+        <TextField id={`room-l-${room?.id ?? 'new'}`} label={v.length} value={r.lengthFt} onChange={set('lengthFt')} error={errors.lengthFt} hint={lengthHint(r.lengthFt)} autoComplete="off" />
+        <TextField id={`room-w-${room?.id ?? 'new'}`} label={v.width} value={r.widthFt} onChange={set('widthFt')} error={errors.widthFt} hint={lengthHint(r.widthFt)} autoComplete="off" />
+        <TextField id={`room-h-${room?.id ?? 'new'}`} label={v.height} value={r.heightFt} onChange={set('heightFt')} error={errors.heightFt} hint={lengthHint(r.heightFt)} autoComplete="off" />
       </div>
+      <p className="muted room-help">{v.lengthHelp}</p>
       <TextField id={`room-notes-${room?.id ?? 'new'}`} label={v.roomNotes} value={r.notes} onChange={set('notes')} />
       <div className="form-actions">
         <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
@@ -103,6 +132,8 @@ export function VisitDetail() {
   const { visit, rooms, lead, deal } = query.data;
   const canEdit = can('site_visits.edit');
   const open = visit.status === 'scheduled' || visit.status === 'checked_in';
+  // Same rule as the server: complete once checked in, or from 30 minutes before the visit time.
+  const canComplete = visit.status === 'checked_in' || startsSoon(visit.scheduledAt);
   const dir = directionsUrl(visit);
   const total = rooms.reduce((s, r) => s + (area(r) ?? 0), 0);
 
@@ -157,7 +188,7 @@ export function VisitDetail() {
         {canEdit && visit.status === 'scheduled' && (
           <Button appearance="primary" onClick={checkIn} isLoading={busy}>{v.checkIn}</Button>
         )}
-        {canEdit && open && (
+        {canEdit && open && canComplete && (
           <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} onClick={() => setCompleting({ outcome: visit.outcome ?? '', nextStep: visit.nextStep ?? '' })}>
             {v.complete}
           </Button>
@@ -227,6 +258,10 @@ export function VisitDetail() {
           )}
         </div>
 
+        <div className="stack">
+        <Panel title={v.media}>
+          <VisitMedia visitId={visit.id} canEdit={canEdit && visit.status !== 'cancelled'} />
+        </Panel>
         <Panel title={v.rooms} actions={canEdit && !adding && <Button onClick={() => setAdding(true)}>{v.addRoom}</Button>}>
           <div className="stack">
             {adding && <RoomForm visitId={visit.id} onDone={() => setAdding(false)} />}
@@ -241,11 +276,7 @@ export function VisitDetail() {
                   <li key={r.id} className="room">
                     <div className="room-main">
                       <span className="room-name">{r.name}</span>
-                      <span className="room-dims-text">
-                        {[r.lengthFt && r.widthFt ? `${fmt(r.lengthFt)} × ${fmt(r.widthFt)} ft` : null, r.heightFt ? `H ${fmt(r.heightFt)} ft` : null, area(r) ? `${fmt(area(r)!)} sq ft` : null]
-                          .filter(Boolean)
-                          .join(' · ') || '—'}
-                      </span>
+                      <span className="room-dims-text">{dimensions(r) || '—'}</span>
                       {r.notes && <span className="room-notes">{r.notes}</span>}
                     </div>
                     {canEdit && (
@@ -267,6 +298,7 @@ export function VisitDetail() {
             {total > 0 && <p className="muted">{v.totalArea(fmt(total))}</p>}
           </div>
         </Panel>
+        </div>
       </div>
 
       <ModalTransition>
@@ -277,7 +309,7 @@ export function VisitDetail() {
             </ModalHeader>
             <ModalBody>
               <div className="form">
-                <TextAreaField id="c-outcome" label={v.outcome} value={completing.outcome} onChange={(outcome) => setCompleting({ ...completing, outcome })} />
+                <TextAreaField id="c-outcome" label={v.outcome} required value={completing.outcome} onChange={(outcome) => setCompleting({ ...completing, outcome })} />
                 <TextField id="c-next" label={v.nextStep} value={completing.nextStep} onChange={(nextStep) => setCompleting({ ...completing, nextStep })} />
               </div>
             </ModalBody>
@@ -286,6 +318,7 @@ export function VisitDetail() {
               <Button
                 appearance="primary"
                 isLoading={busy}
+                isDisabled={!completing.outcome.trim()}
                 onClick={async () => {
                   const ok = await run(() => api(`/api/site-visits/${visit.id}/complete`, { method: 'POST', json: { outcome: completing.outcome || null, nextStep: completing.nextStep || null } }));
                   if (ok) setCompleting(null);

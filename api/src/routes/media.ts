@@ -1,0 +1,145 @@
+// Photos and videos for site visits, stored on disk (UPLOAD_DIR) and served only to members who can see the visit.
+import { randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import multipart from '@fastify/multipart';
+import { and, asc, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { siteMedia, siteRoom, siteVisit } from '../db/schema/index.js';
+import { env } from '../env.js';
+import { assertCan, requireMember } from '../lib/context.js';
+import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { loadVisit } from './visits.js';
+
+const PHOTO_MAX = 20 * 1024 * 1024; // 20 MB
+const VIDEO_MAX = 200 * 1024 * 1024; // 200 MB, about two minutes of phone video
+
+const types: Record<string, { kind: 'photo' | 'video'; ext: string }> = {
+  'image/jpeg': { kind: 'photo', ext: 'jpg' },
+  'image/png': { kind: 'photo', ext: 'png' },
+  'image/webp': { kind: 'photo', ext: 'webp' },
+  'image/heic': { kind: 'photo', ext: 'heic' },
+  'image/heif': { kind: 'photo', ext: 'heif' },
+  'video/mp4': { kind: 'video', ext: 'mp4' },
+  'video/quicktime': { kind: 'video', ext: 'mov' },
+  'video/webm': { kind: 'video', ext: 'webm' },
+  'video/3gpp': { kind: 'video', ext: '3gp' },
+};
+
+const root = path.resolve(env.UPLOAD_DIR);
+const filePath = (key: string) => {
+  const full = path.resolve(root, key);
+  if (!full.startsWith(root + path.sep)) throw new Error('Bad storage key');
+  return full;
+};
+
+async function loadMedia(request: Parameters<typeof requireMember>[0], id: string) {
+  const ctx = await requireMember(request);
+  assertCan(ctx, 'site_visits.view');
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) throw notFound('File');
+  const [row] = await db.select().from(siteMedia).where(and(eq(siteMedia.id, parsed.data), eq(siteMedia.workspaceId, ctx.workspace.id)));
+  if (!row) throw notFound('File');
+  await loadVisit(ctx, row.visitId); // applies the role's record access
+  return { ctx, row };
+}
+
+export async function mediaRoutes(app: FastifyInstance) {
+  await app.register(multipart, { limits: { fileSize: VIDEO_MAX, files: 1, fields: 4 } });
+
+  app.get<{ Params: { id: string } }>('/api/site-visits/:id/media', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.view');
+    const visit = await loadVisit(ctx, request.params.id);
+    const media = await db
+      .select({ id: siteMedia.id, kind: siteMedia.kind, fileName: siteMedia.fileName, mimeType: siteMedia.mimeType, sizeBytes: siteMedia.sizeBytes, caption: siteMedia.caption, roomId: siteMedia.roomId, createdAt: siteMedia.createdAt })
+      .from(siteMedia)
+      .where(eq(siteMedia.visitId, visit.id))
+      .orderBy(asc(siteMedia.createdAt));
+    return { media };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/site-visits/:id/media', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const file = await request.file();
+    if (!file) throw badRequest('Choose a photo or video.');
+    const type = types[file.mimetype];
+    if (!type) {
+      file.file.resume();
+      throw badRequest('Only photos (JPG, PNG, WebP, HEIC) and videos (MP4, MOV, WebM) can be added.');
+    }
+    const fields = file.fields as Record<string, { value?: string } | undefined>;
+    const roomId = fields.roomId?.value || null;
+    if (roomId) {
+      const [room] = await db.select({ id: siteRoom.id }).from(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id)));
+      if (!room) {
+        file.file.resume();
+        throw badRequest('That room is not part of this visit.');
+      }
+    }
+    const key = path.join(ctx.workspace.id, `${randomUUID()}.${type.ext}`);
+    const target = filePath(key);
+    await mkdir(path.dirname(target), { recursive: true });
+    await pipeline(file.file, createWriteStream(target));
+    const max = type.kind === 'photo' ? PHOTO_MAX : VIDEO_MAX;
+    const { size } = await stat(target);
+    if (file.file.truncated || size > max) {
+      await rm(target, { force: true });
+      throw new HttpError(413, 'too_large', type.kind === 'photo' ? 'Photos can be up to 20 MB.' : 'Videos can be up to 200 MB. Record a shorter clip.');
+    }
+    const [created] = await db
+      .insert(siteMedia)
+      .values({
+        workspaceId: ctx.workspace.id,
+        visitId: visit.id,
+        roomId,
+        kind: type.kind,
+        fileName: file.filename.slice(0, 200) || `${type.kind}.${type.ext}`,
+        mimeType: file.mimetype,
+        sizeBytes: size,
+        storageKey: key,
+        caption: fields.caption?.value?.slice(0, 300) || null,
+        createdBy: ctx.user.id,
+      })
+      .returning();
+    await db.update(siteVisit).set({ updatedAt: new Date() }).where(eq(siteVisit.id, visit.id));
+    return reply.code(201).send({ media: created });
+  });
+
+  /** Streams the file. Supports Range so videos can seek on phones. */
+  app.get<{ Params: { id: string } }>('/api/media/:id', async (request, reply) => {
+    const { row } = await loadMedia(request, request.params.id);
+    const full = filePath(row.storageKey);
+    const { size } = await stat(full).catch(() => {
+      throw notFound('File');
+    });
+    reply.header('Content-Type', row.mimeType);
+    reply.header('Cache-Control', 'private, max-age=86400');
+    reply.header('Accept-Ranges', 'bytes');
+    reply.header('Content-Disposition', `inline; filename="${encodeURIComponent(row.fileName)}"`);
+    const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
+    if (range) {
+      const start = range[1] ? Number(range[1]) : 0;
+      const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return reply.code(416).header('Content-Range', `bytes */${size}`).send();
+      reply.code(206).header('Content-Range', `bytes ${start}-${end}/${size}`).header('Content-Length', end - start + 1);
+      return reply.send(createReadStream(full, { start, end }));
+    }
+    reply.header('Content-Length', size);
+    return reply.send(createReadStream(full));
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/media/:id', async (request, reply) => {
+    const { ctx, row } = await loadMedia(request, request.params.id);
+    assertCan(ctx, 'site_visits.edit');
+    await db.delete(siteMedia).where(eq(siteMedia.id, row.id));
+    await rm(filePath(row.storageKey), { force: true });
+    return reply.code(204).send();
+  });
+}

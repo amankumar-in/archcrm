@@ -19,6 +19,19 @@ export const visitPurposes = [
 const purposeKeys = visitPurposes.map((p) => p.key) as [string, ...string[]];
 const purposeLabel = (k: string) => visitPurposes.find((p) => p.key === k)?.label ?? k;
 
+function isGoogleMapsUrl(value: string) {
+  try {
+    const u = new URL(value);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    if (host === 'maps.app.goo.gl' || host === 'maps.google.com') return true;
+    if (host === 'goo.gl') return u.pathname.startsWith('/maps');
+    return /^(www\.)?google\.[a-z.]+$/.test(host) && u.pathname.startsWith('/maps');
+  } catch {
+    return false;
+  }
+}
+
 const visitNumber = (n: number) => `SV-${String(n).padStart(4, '0')}`;
 const istDateTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -36,7 +49,7 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   if (!m) throw badRequest('Assign the visit to an active user in your firm.');
 }
 
-async function loadVisit(ctx: WorkspaceContext, id: string) {
+export async function loadVisit(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Site visit');
   const [row] = await db.select().from(siteVisit).where(and(eq(siteVisit.id, parsed.data), eq(siteVisit.workspaceId, ctx.workspace.id)));
@@ -74,7 +87,8 @@ const visitFields = {
     .max(1000)
     .nullish()
     .transform((v) => v || null)
-    .refine((v) => !v || /^https:\/\//.test(v), 'Paste a link that starts with https://'),
+    // Only Google Maps links, so "Directions" never opens an unrelated site.
+    .refine((v) => !v || isGoogleMapsUrl(v), 'Paste a Google Maps link (Share, then Copy link in Google Maps).'),
   assignedTo: z.string().nullish(),
   instructions: text(2000),
   outcome: text(4000),
@@ -257,7 +271,13 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.edit');
     const current = await loadVisit(ctx, request.params.id);
     if (current.status === 'completed' || current.status === 'cancelled') throw badRequest('This visit is already closed.');
-    const body = z.object({ outcome: text(4000), nextStep: text(1000) }).parse(request.body ?? {});
+    // A visit can only be completed once it has started: checked in, or its time has come.
+    if (current.status !== 'checked_in' && current.scheduledAt.getTime() > Date.now() + 30 * 60 * 1000) {
+      throw badRequest('This visit is in the future. Check in when you reach the site, or reschedule it.');
+    }
+    const body = z
+      .object({ outcome: z.string().trim().min(1, 'Write what happened at the visit.').max(4000), nextStep: text(1000) })
+      .parse(request.body ?? {});
     const [updated] = await db
       .update(siteVisit)
       .set({ status: 'completed', checkOutAt: new Date(), checkInAt: current.checkInAt ?? new Date(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })

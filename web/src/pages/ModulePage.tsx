@@ -8,7 +8,7 @@ import type { NavItem } from '../shell/nav';
 export function ModulePage({ item }: { item: NavItem }) {
   return (
     <>
-      <PageHeader title={item.label} actions={<Lozenge appearance="new">{labels.common.comingSoon}</Lozenge>} />
+      <PageHeader title={item.label} actions={<Lozenge>{labels.common.comingSoon}</Lozenge>} />
       <EmptyState header={`${item.label} is not available yet`} description={item.summary} headingLevel={2} />
     </>
   );
