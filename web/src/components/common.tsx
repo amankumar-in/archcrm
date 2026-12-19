@@ -1,7 +1,8 @@
 import Heading from '@atlaskit/heading';
 import SectionMessage from '@atlaskit/section-message';
 import Spinner from '@atlaskit/spinner';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { ApiError } from '../lib/api';
 import { labels } from '../labels';
 
 export function PageHeader({
@@ -34,13 +35,28 @@ export function Loading({ label = labels.common.loading }: { label?: string }) {
   );
 }
 
+/** Error box that lists each field problem and scrolls itself into view (so it is never off-screen on a phone). */
 export function ErrorNotice({ error }: { error: unknown }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [error]);
   if (!error) return null;
-  const message = error instanceof Error ? error.message : labels.common.errorGeneric;
+  const fields = error instanceof ApiError ? error.fields : [];
+  const message = fields.length > 1 ? labels.common.fixFields : error instanceof Error ? error.message : labels.common.errorGeneric;
   return (
-    <SectionMessage appearance="error">
-      <p>{message}</p>
-    </SectionMessage>
+    <div ref={ref} className="error-notice">
+      <SectionMessage appearance="error">
+        <p>{message}</p>
+        {fields.length > 1 && (
+          <ul className="plain-list">
+            {fields.map((f) => (
+              <li key={f.path + f.message}>{f.message}</li>
+            ))}
+          </ul>
+        )}
+      </SectionMessage>
+    </div>
   );
 }
 

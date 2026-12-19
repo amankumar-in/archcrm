@@ -4,6 +4,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { sql } from 'drizzle-orm';
 import { ZodError } from 'zod';
+import './lib/zod-messages.js';
 import { auth } from './auth/auth.js';
 import { db } from './db/client.js';
 import { env } from './env.js';
@@ -51,7 +52,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
     if (error instanceof ZodError) {
       return reply.code(400).send({
         code: 'invalid_input',
-        message: 'Some fields are not valid.',
+        // Name the problem in the message too, for screens that only show one line.
+        message: error.issues.length === 1 ? error.issues[0]!.message : 'Some fields need attention: ' + error.issues.map((i) => i.message).join(' '),
         fields: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       });
     }

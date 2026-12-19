@@ -132,8 +132,10 @@ export async function visitRoutes(app: FastifyInstance) {
     if (q.leadId) filters.push(eq(siteVisit.leadId, q.leadId));
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
     if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
-    if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()));
-    if (q.range === 'past') filters.push(lt(siteVisit.scheduledAt, sqlStartOfTodayIst()));
+    // Upcoming: still to happen (scheduled or in progress) from today on.
+    // Past: anything before today, plus visits already finished today (completed, cancelled, not available).
+    if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), sql`${siteVisit.status} in ('scheduled','checked_in')`);
+    if (q.range === 'past') filters.push(sql`(${siteVisit.scheduledAt} < ${sqlStartOfTodayIst()} or ${siteVisit.status} in ('completed','cancelled','no_show'))`);
 
     const visits = await db
       .select({

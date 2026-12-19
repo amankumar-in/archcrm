@@ -243,7 +243,7 @@ export function DealDetail() {
           )}
         </div>
       )}
-      <ErrorNotice error={error} />
+      {!edit && !booking && <ErrorNotice error={error} />}
       <div className="detail-layout">
         <div className="stack">
           {canEdit && (
@@ -295,6 +295,7 @@ export function DealDetail() {
                     <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
                   )}
                 </div>
+                <ErrorNotice error={error} />
                 <div className="form-actions">
                   <Button type="submit" appearance="primary">{labels.common.save}</Button>
                   <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
