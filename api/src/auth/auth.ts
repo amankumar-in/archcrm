@@ -1,8 +1,17 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError } from 'better-auth/api';
+import { magicLink } from 'better-auth/plugins';
 import { db } from '../db/client.js';
 import * as schema from '../db/schema/auth.js';
 import { env } from '../env.js';
+
+/**
+ * One-time login links exist only for test firms used by reviewers. There is no way to
+ * request one over HTTP: links are created by the server-side script
+ * src/scripts/test-login.ts, which sets this capture hook while it runs.
+ */
+export const testLoginLinks: { capture: ((url: string) => void) | null } = { capture: null };
 
 export const auth = betterAuth({
   appName: 'ArchCRM',
@@ -16,6 +25,17 @@ export const auth = betterAuth({
     minPasswordLength: 8,
     maxPasswordLength: 128,
   },
+  plugins: [
+    magicLink({
+      expiresIn: 30 * 60,
+      disableSignUp: true,
+      storeToken: 'hashed',
+      sendMagicLink: async ({ url }) => {
+        if (!testLoginLinks.capture) throw new APIError('NOT_FOUND', { message: 'Not available.' });
+        testLoginLinks.capture(url);
+      },
+    }),
+  ],
   session: {
     expiresIn: 60 * 60 * 24 * 30, // 30 days: field staff stay signed in on their phones
     updateAge: 60 * 60 * 24, // refresh the expiry once a day of use

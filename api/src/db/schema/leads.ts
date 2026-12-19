@@ -1,0 +1,68 @@
+// Leads: enquiries before they become deals. Picklist values are keys from modules/lead-options.ts.
+import { date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth.js';
+import { workspace } from './core.js';
+
+export const lead = pgTable(
+  'lead',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Short sequential number per firm, shown as L-0001. */
+    number: integer('number').notNull(),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    altPhone: text('alt_phone'),
+    email: text('email'),
+    city: text('city'),
+    locality: text('locality'),
+    source: text('source').notNull().default('other'),
+    sourceDetail: text('source_detail'),
+    service: text('service'),
+    propertyType: text('property_type'),
+    propertyStatus: text('property_status'),
+    configuration: text('configuration'),
+    carpetArea: integer('carpet_area'),
+    budget: text('budget'),
+    possessionDate: date('possession_date'),
+    status: text('status').notNull().default('new'),
+    unqualifiedReason: text('unqualified_reason'),
+    priority: text('priority').notNull().default('warm'),
+    ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
+    nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
+    requirements: text('requirements'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index('lead_workspace_created_idx').on(t.workspaceId, t.createdAt),
+    index('lead_workspace_phone_idx').on(t.workspaceId, t.phone),
+    index('lead_workspace_owner_idx').on(t.workspaceId, t.ownerId),
+    index('lead_workspace_number_idx').on(t.workspaceId, t.number),
+  ],
+);
+
+/** Timeline entries: notes, calls and automatic change records. */
+export const leadActivity = pgTable(
+  'lead_activity',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => lead.id, { onDelete: 'cascade' }),
+    type: text('type').$type<'note' | 'call' | 'created' | 'status' | 'owner'>().notNull(),
+    body: text('body').notNull().default(''),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('lead_activity_lead_idx').on(t.leadId, t.createdAt)],
+);

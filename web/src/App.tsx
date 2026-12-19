@@ -5,6 +5,9 @@ import { CreateWorkspace } from './pages/auth/CreateWorkspace';
 import { SignIn } from './pages/auth/SignIn';
 import { SignUp } from './pages/auth/SignUp';
 import { Home } from './pages/Home';
+import { LeadDetail } from './pages/leads/LeadDetail';
+import { LeadFormPage } from './pages/leads/LeadForm';
+import { LeadsList } from './pages/leads/LeadsList';
 import { ModulePage } from './pages/ModulePage';
 import { NotFound } from './pages/NotFound';
 import { FirmSettings } from './pages/settings/FirmSettings';
@@ -19,6 +22,8 @@ import { allNavItems } from './shell/nav';
 import { ErrorNotice } from './components/common';
 
 /** Only for signed-in members of a firm. */
+const builtModules = new Set(['leads']);
+
 function RequireMember() {
   const { status } = useSession();
   const location = useLocation();
@@ -72,8 +77,12 @@ const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { index: true, element: <Home /> },
+          { path: '/leads', element: <RequirePermission permission="leads.view"><LeadsList /></RequirePermission> },
+          { path: '/leads/new', element: <RequirePermission permission="leads.create"><LeadFormPage /></RequirePermission> },
+          { path: '/leads/:id', element: <RequirePermission permission="leads.view"><LeadDetail /></RequirePermission> },
+          { path: '/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems
-            .filter((item) => item.path !== '/')
+            .filter((item) => item.path !== '/' && !builtModules.has(item.key))
             .map((item) => ({
               path: item.path,
               element: (

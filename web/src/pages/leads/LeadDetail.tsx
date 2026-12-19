@@ -1,0 +1,306 @@
+import Button, { LinkButton } from '@atlaskit/button/new';
+import { RadioGroup } from '@atlaskit/radio';
+import Lozenge from '@atlaskit/lozenge';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import SectionMessage from '@atlaskit/section-message';
+import TextArea from '@atlaskit/textarea';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { SelectField } from '../../components/fields';
+import { api } from '../../lib/api';
+import {
+  formatDate,
+  formatDateTime,
+  formatPhone,
+  isOverdue,
+  labelOf,
+  leadNumber,
+  priorityAppearance,
+  statusAppearance,
+  useLeadOptions,
+  whatsappUrl,
+  type Duplicate,
+  type Lead,
+  type LeadActivity,
+} from '../../lib/leads';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+
+const l = labels.leads;
+
+function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{children || <span className="muted">{l.notSet}</span>}</dd>
+    </>
+  );
+}
+
+function ActivityForm({ leadId }: { leadId: string }) {
+  const queryClient = useQueryClient();
+  const [type, setType] = useState<'note' | 'call'>('note');
+  const [body, setBody] = useState('');
+  const [error, setError] = useState<Error | null>(null);
+  const [saving, setSaving] = useState(false);
+  return (
+    <form
+      className="form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!body.trim()) return;
+        setSaving(true);
+        setError(null);
+        try {
+          await api(`/api/leads/${leadId}/activities`, { method: 'POST', json: { type, body } });
+          setBody('');
+          await queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
+        } catch (err) {
+          setError(err as Error);
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      <ErrorNotice error={error} />
+      <RadioGroup
+        name="activity-type"
+        value={type}
+        onChange={(e) => setType(e.currentTarget.value as 'note' | 'call')}
+        options={[
+          { name: 'activity-type', value: 'note', label: l.addNote },
+          { name: 'activity-type', value: 'call', label: l.logCall },
+        ]}
+      />
+      <TextArea aria-label={l.notePlaceholder} placeholder={l.notePlaceholder} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
+      <div>
+        <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!body.trim()}>
+          {labels.common.save}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Timeline({ items }: { items: LeadActivity[] }) {
+  return (
+    <ol className="timeline">
+      {items.map((a) => (
+        <li key={a.id} className={`timeline-item timeline-${a.type}`}>
+          <span className="timeline-meta">
+            {[a.type === 'call' ? 'Call' : a.type === 'note' ? 'Note' : null, a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}
+          </span>
+          <span className="timeline-body">{a.body}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function LeadDetail() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { can } = useSession();
+  const options = useLeadOptions().data;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [statusError, setStatusError] = useState<Error | null>(null);
+  const [reasonFor, setReasonFor] = useState(false);
+
+  const query = useQuery({
+    queryKey: ['lead', id],
+    queryFn: () => api<{ lead: Lead & { ownerName: string | null }; activities: LeadActivity[]; duplicates: Duplicate[] }>(`/api/leads/${id}`),
+  });
+
+  if (query.isPending) return <Loading />;
+  if (!query.data) return <ErrorNotice error={query.error} />;
+  const { lead, activities, duplicates } = query.data;
+  const canEdit = can('leads.edit');
+
+  const update = async (body: Record<string, unknown>) => {
+    setStatusError(null);
+    try {
+      await api(`/api/leads/${lead.id}`, { method: 'PATCH', json: body });
+      await queryClient.invalidateQueries({ queryKey: ['lead', id] });
+      await queryClient.invalidateQueries({ queryKey: ['leads'] });
+    } catch (e) {
+      setStatusError(e as Error);
+    }
+  };
+
+  const place = [lead.locality, lead.city].filter(Boolean).join(', ');
+
+  return (
+    <>
+      <Link to="/leads" className="back-link">
+        {l.title}
+      </Link>
+      <PageHeader
+        title={lead.name}
+        description={
+          <span className="lead-head-meta">
+            <span>{leadNumber(lead.number)}</span>
+            <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
+            <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
+          </span>
+        }
+        actions={
+          <>
+            {canEdit && <Button onClick={() => navigate(`/leads/${lead.id}/edit`)}>{labels.common.edit}</Button>}
+            {can('leads.delete') && (
+              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>
+                {labels.common.delete}
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="quick-actions">
+        <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${l.call} ${formatPhone(lead.phone)}`}</LinkButton>
+        <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{l.whatsapp}</LinkButton>
+      </div>
+
+      <div className="detail-layout">
+        <div className="stack">
+          {duplicates.length > 0 && (
+            <SectionMessage appearance="warning">
+              <p>
+                {`${l.possibleDuplicate} `}
+                {duplicates.map((d, i) => (
+                  <span key={d.id}>
+                    {i > 0 && ', '}
+                    {d.canOpen ? <Link to={`/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link> : `${leadNumber(d.number)} (${l.duplicateHidden(d.ownerName)})`}
+                  </span>
+                ))}
+              </p>
+            </SectionMessage>
+          )}
+          <ErrorNotice error={statusError} />
+
+          {canEdit && options && (
+            <Panel>
+              <div className="form-grid">
+                <SelectField
+                  id="quick-status"
+                  label={l.status}
+                  options={options.statuses}
+                  value={lead.status}
+                  onChange={(v) => {
+                    if (!v || v === lead.status) return;
+                    if (v === 'unqualified') setReasonFor(true);
+                    else void update({ status: v });
+                  }}
+                />
+                <SelectField
+                  id="quick-priority"
+                  label={l.priority}
+                  options={options.priorities}
+                  value={lead.priority}
+                  onChange={(v) => v && v !== lead.priority && void update({ priority: v })}
+                />
+              </div>
+            </Panel>
+          )}
+
+          <Panel title={l.sectionLead}>
+            <dl className="details">
+              <Detail label={l.nextFollowUp}>
+                {lead.nextFollowUpAt && <span className={isOverdue(lead.nextFollowUpAt) ? 'text-danger' : undefined}>{formatDateTime(lead.nextFollowUpAt)}</span>}
+              </Detail>
+              <Detail label={l.owner}>{lead.ownerName ?? l.unassigned}</Detail>
+              <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>
+              {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
+              <Detail label={l.createdOn}>{formatDate(lead.createdAt)}</Detail>
+            </dl>
+          </Panel>
+
+          <Panel title={l.sectionContact}>
+            <dl className="details">
+              <Detail label={l.phone}>{formatPhone(lead.phone)}</Detail>
+              <Detail label={l.altPhone}>{lead.altPhone && <a href={`tel:${lead.altPhone}`}>{formatPhone(lead.altPhone)}</a>}</Detail>
+              <Detail label={l.email}>{lead.email && <a href={`mailto:${lead.email}`}>{lead.email}</a>}</Detail>
+              <Detail label={l.locality}>{place}</Detail>
+            </dl>
+          </Panel>
+
+          <Panel title={l.sectionProperty}>
+            <dl className="details">
+              <Detail label={l.service}>{labelOf(options?.services, lead.service)}</Detail>
+              <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
+              <Detail label={l.configuration}>{labelOf(options?.configurations, lead.configuration)}</Detail>
+              <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
+              <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
+              <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>
+              <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
+            </dl>
+            {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
+          </Panel>
+        </div>
+
+        <Panel title={l.activity}>
+          <div className="stack">
+            <ActivityForm leadId={lead.id} />
+            <Timeline items={activities} />
+          </div>
+        </Panel>
+      </div>
+
+      <ModalTransition>
+        {confirmDelete && (
+          <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
+            <ModalHeader>
+              <ModalTitle appearance="danger">{l.deleteTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <p>{l.deleteBody}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
+              <Button
+                appearance="danger"
+                onClick={async () => {
+                  await api(`/api/leads/${lead.id}`, { method: 'DELETE' });
+                  await queryClient.invalidateQueries({ queryKey: ['leads'] });
+                  navigate('/leads', { replace: true });
+                }}
+              >
+                {labels.common.delete}
+              </Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+        {reasonFor && options && (
+          <ReasonModal
+            options={options.unqualifiedReasons}
+            onClose={() => setReasonFor(false)}
+            onSave={async (reason) => {
+              setReasonFor(false);
+              await update({ status: 'unqualified', unqualifiedReason: reason });
+            }}
+          />
+        )}
+      </ModalTransition>
+    </>
+  );
+}
+
+function ReasonModal({ options, onClose, onSave }: { options: { key: string; label: string }[]; onClose: () => void; onSave: (r: string) => void }) {
+  const [reason, setReason] = useState<string | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>Mark as unqualified</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <SelectField id="reason" label={l.unqualifiedReason} required options={options} value={reason} onChange={setReason} />
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isDisabled={!reason} onClick={() => reason && onSave(reason)}>{labels.common.save}</Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}

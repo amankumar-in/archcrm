@@ -10,6 +10,7 @@ import { env } from './env.js';
 import { HttpError } from './lib/errors.js';
 import { WORKSPACE_HEADER } from './lib/context.js';
 import { accountRoutes } from './routes/account.js';
+import { leadRoutes } from './routes/leads.js';
 import { settingsRoutes } from './routes/settings.js';
 
 export async function buildApp(options: FastifyServerOptions = {}) {
@@ -84,6 +85,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
 
   await app.register(accountRoutes);
   await app.register(settingsRoutes);
+  await app.register(leadRoutes);
 
   return app;
 }

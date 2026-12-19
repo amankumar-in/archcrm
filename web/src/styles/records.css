@@ -1,0 +1,266 @@
+/* Record screens (leads now, other modules later): filters, lists, tables, forms and timelines. */
+
+.text-danger {
+  color: var(--ds-text-danger);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.prewrap {
+  margin: var(--ds-space-150) 0 0;
+  white-space: pre-wrap;
+}
+
+.plain-list {
+  margin: var(--ds-space-100) 0 0;
+  padding-inline-start: var(--ds-space-250);
+}
+
+/* Filter bar: search on its own row on phones, one row on wide screens. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-150);
+}
+
+.filter-search {
+  grid-column: 1 / -1;
+}
+
+@media (width >= 64rem) {
+  .filters {
+    grid-template-columns: minmax(16rem, 2fr) repeat(4, minmax(9rem, 1fr));
+  }
+
+  .filter-search {
+    grid-column: auto;
+  }
+}
+
+.input-icon {
+  display: inline-flex;
+  padding-inline-start: var(--ds-space-100);
+  color: var(--ds-icon-subtle);
+}
+
+.list-count {
+  margin: 0 0 var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.list-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--ds-space-200) 0;
+}
+
+/* Phone list: one tappable card per record. */
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium, 4px);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.lead-card:hover,
+.lead-card:active {
+  background-color: var(--ds-surface-hovered);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.lead-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.lead-card-name {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.lead-card-sub {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.lead-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  margin-block-start: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+/* Desktop table. */
+.table-wrap {
+  overflow-x: auto;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium, 4px);
+  background-color: var(--ds-surface);
+}
+
+.data-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font: var(--ds-font-body);
+}
+
+.data-table th {
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xxsmall);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  vertical-align: middle;
+}
+
+.data-table tr:last-child td {
+  border-block-end: 0;
+}
+
+.data-table tr.is-clickable {
+  cursor: pointer;
+}
+
+.data-table tr.is-clickable:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.cell-link {
+  display: block;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-xsmall);
+  text-decoration: none;
+}
+
+.cell-sub {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+/* Forms. */
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-150) var(--ds-space-200);
+  margin-block-end: var(--ds-space-150);
+}
+
+@media (width >= 48rem) {
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+}
+
+.required {
+  color: var(--ds-text-danger);
+}
+
+/* Keep Save reachable on long forms on phones, above the tab bar. */
+.form-actions-sticky {
+  position: sticky;
+  inset-block-end: calc(var(--ds-space-800, 4rem) + env(safe-area-inset-bottom));
+  z-index: 1;
+  padding: var(--ds-space-150) 0;
+  background-color: var(--ds-surface);
+}
+
+@media (width >= 48rem) {
+  .form-actions-sticky {
+    inset-block-end: 0;
+  }
+}
+
+/* Detail page. */
+.lead-head-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-200);
+}
+
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .detail-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  padding: var(--ds-space-100) 0 var(--ds-space-100) var(--ds-space-150);
+  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--ds-border);
+}
+
+.timeline-note,
+.timeline-call {
+  border-inline-start-color: var(--ds-border-brand);
+}
+
+.timeline-meta {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.timeline-body {
+  white-space: pre-wrap;
+}

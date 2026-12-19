@@ -1,11 +1,9 @@
-import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultRoles } from '../src/access/default-roles.js';
 import { allPermissions, isPermission } from '../src/access/permissions.js';
-import { buildApp } from '../src/app.js';
-import { db, pool } from '../src/db/client.js';
-import { runMigrations } from '../src/db/migrate.js';
+import { pool } from '../src/db/client.js';
+import { freshApp } from './helpers.js';
 
 const ORIGIN = 'http://localhost:5173';
 let app: FastifyInstance;
@@ -39,9 +37,7 @@ function call(client: Client, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: 
 }
 
 beforeAll(async () => {
-  await db.execute(sql`drop owned by current_user cascade`); // test database only
-  await runMigrations();
-  app = await buildApp();
+  app = await freshApp();
 });
 
 afterAll(async () => {

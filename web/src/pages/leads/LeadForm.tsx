@@ -1,0 +1,238 @@
+import Button from '@atlaskit/button/new';
+import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { api, ApiError } from '../../lib/api';
+import { fromLocalInput, leadNumber, toLocalInput, useLeadOptions, useMembers, type Duplicate, type Lead } from '../../lib/leads';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+
+const l = labels.leads;
+
+interface Draft {
+  name: string;
+  phone: string;
+  altPhone: string;
+  email: string;
+  city: string;
+  locality: string;
+  source: string;
+  sourceDetail: string;
+  service: string | null;
+  propertyType: string | null;
+  propertyStatus: string | null;
+  configuration: string | null;
+  carpetArea: string;
+  budget: string | null;
+  possessionDate: string;
+  status: string;
+  unqualifiedReason: string | null;
+  priority: string;
+  ownerId: string | null;
+  nextFollowUpAt: string;
+  requirements: string;
+}
+
+const fromLead = (lead?: Lead, userId?: string, city?: string | null): Draft => ({
+  name: lead?.name ?? '',
+  phone: lead?.phone ?? '',
+  altPhone: lead?.altPhone ?? '',
+  email: lead?.email ?? '',
+  city: lead?.city ?? city ?? '',
+  locality: lead?.locality ?? '',
+  source: lead?.source ?? 'other',
+  sourceDetail: lead?.sourceDetail ?? '',
+  service: lead?.service ?? null,
+  propertyType: lead?.propertyType ?? null,
+  propertyStatus: lead?.propertyStatus ?? null,
+  configuration: lead?.configuration ?? null,
+  carpetArea: lead?.carpetArea ? String(lead.carpetArea) : '',
+  budget: lead?.budget ?? null,
+  possessionDate: lead?.possessionDate ?? '',
+  status: lead?.status ?? 'new',
+  unqualifiedReason: lead?.unqualifiedReason ?? null,
+  priority: lead?.priority ?? 'warm',
+  ownerId: lead ? lead.ownerId : (userId ?? null),
+  nextFollowUpAt: toLocalInput(lead?.nextFollowUpAt ?? null),
+  requirements: lead?.requirements ?? '',
+});
+
+const toBody = (d: Draft) => ({
+  name: d.name,
+  phone: d.phone,
+  altPhone: d.altPhone || null,
+  email: d.email || null,
+  city: d.city || null,
+  locality: d.locality || null,
+  source: d.source,
+  sourceDetail: d.sourceDetail || null,
+  service: d.service,
+  propertyType: d.propertyType,
+  propertyStatus: d.propertyStatus,
+  configuration: d.configuration,
+  carpetArea: d.carpetArea ? Number(d.carpetArea.replace(/[^\d]/g, '')) || null : null,
+  budget: d.budget,
+  possessionDate: d.possessionDate || null,
+  status: d.status,
+  unqualifiedReason: d.status === 'unqualified' ? d.unqualifiedReason : null,
+  priority: d.priority,
+  ownerId: d.ownerId,
+  nextFollowUpAt: fromLocalInput(d.nextFollowUpAt),
+  requirements: d.requirements || null,
+});
+
+export function LeadFormPage() {
+  const { id } = useParams();
+  const lead = useQuery({
+    queryKey: ['lead', id],
+    queryFn: () => api<{ lead: Lead }>(`/api/leads/${id}`),
+    enabled: Boolean(id),
+  });
+  const options = useLeadOptions();
+  const members = useMembers();
+  if ((id && lead.isPending) || options.isPending || members.isPending) return <Loading />;
+  if (id && !lead.data) return <ErrorNotice error={lead.error} />;
+  return <LeadForm key={id ?? 'new'} lead={lead.data?.lead} />;
+}
+
+function LeadForm({ lead }: { lead?: Lead }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, workspace } = useSession();
+  const options = useLeadOptions().data!;
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active' || m.userId === lead?.ownerId);
+  const [draft, setDraft] = useState<Draft>(() => fromLead(lead, user?.id, workspace?.city));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<Error | null>(null);
+  const [duplicates, setDuplicates] = useState<Duplicate[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const set = <K extends keyof Draft>(key: K) => (value: Draft[K]) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    if (errors[key]) setErrors((e) => ({ ...e, [key]: '' }));
+  };
+
+  const save = async (allowDuplicate = false) => {
+    const local: Record<string, string> = {};
+    if (!draft.name.trim()) local.name = 'Enter a name.';
+    if (!draft.phone.trim()) local.phone = 'Enter a phone number.';
+    if (draft.status === 'unqualified' && !draft.unqualifiedReason) local.unqualifiedReason = 'Choose why the lead is unqualified.';
+    setErrors(local);
+    if (Object.keys(local).length) return;
+
+    setSaving(true);
+    setError(null);
+    try {
+      const body = toBody(draft);
+      const res = lead
+        ? await api<{ lead: Lead }>(`/api/leads/${lead.id}`, { method: 'PATCH', json: body })
+        : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, allowDuplicate } });
+      await queryClient.invalidateQueries({ queryKey: ['leads'] });
+      await queryClient.invalidateQueries({ queryKey: ['lead', res.lead.id] });
+      navigate(`/leads/${res.lead.id}`, { replace: true });
+    } catch (e) {
+      setSaving(false);
+      if (e instanceof ApiError && e.code === 'duplicate') {
+        setDuplicates((e.body as { duplicates: Duplicate[] }).duplicates);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (e instanceof ApiError && e.fields.length) {
+        setErrors(Object.fromEntries(e.fields.map((f) => [f.path, f.message])));
+        return;
+      }
+      setError(e as Error);
+    }
+  };
+
+  const ownerOptions = members.map((m) => ({ key: m.userId, label: m.name }));
+
+  return (
+    <>
+      <Link to={lead ? `/leads/${lead.id}` : '/leads'} className="back-link">
+        {lead ? `${lead.name} (${leadNumber(lead.number)})` : l.title}
+      </Link>
+      <PageHeader title={lead ? l.edit : l.newTitle} />
+      <form
+        className="stack"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <ErrorNotice error={error} />
+        {duplicates.length > 0 && (
+          <SectionMessage
+            appearance="warning"
+            title={l.duplicateTitle}
+            actions={[<SectionMessageAction key="save" onClick={() => void save(true)}>{l.saveAnyway}</SectionMessageAction>]}
+          >
+            <p>{l.duplicateBody}</p>
+            <ul className="plain-list">
+              {duplicates.map((d) => (
+                <li key={d.id}>
+                  {d.canOpen ? (
+                    <Link to={`/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link>
+                  ) : (
+                    `${leadNumber(d.number)}: ${l.duplicateHidden(d.ownerName)}`
+                  )}
+                </li>
+              ))}
+            </ul>
+          </SectionMessage>
+        )}
+
+        <Panel title={l.sectionContact}>
+          <div className="form-grid">
+            <TextField id="name" label={l.name} required value={draft.name} onChange={set('name')} error={errors.name} autoComplete="off" />
+            <TextField id="phone" label={l.phone} required type="tel" inputMode="tel" value={draft.phone} onChange={set('phone')} error={errors.phone} hint="10-digit mobile, or with country code." />
+            <TextField id="altPhone" label={l.altPhone} type="tel" inputMode="tel" value={draft.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
+            <TextField id="email" label={l.email} type="email" inputMode="email" value={draft.email} onChange={set('email')} error={errors.email} />
+            <TextField id="city" label={l.city} value={draft.city} onChange={set('city')} error={errors.city} />
+            <TextField id="locality" label={l.locality} value={draft.locality} onChange={set('locality')} error={errors.locality} />
+          </div>
+        </Panel>
+
+        <Panel title={l.sectionProperty}>
+          <div className="form-grid">
+            <SelectField id="service" label={l.service} options={options.services} value={draft.service} onChange={set('service')} clearable />
+            <SelectField id="propertyType" label={l.propertyType} options={options.propertyTypes} value={draft.propertyType} onChange={set('propertyType')} clearable />
+            <SelectField id="configuration" label={l.configuration} options={options.configurations} value={draft.configuration} onChange={set('configuration')} clearable />
+            <SelectField id="propertyStatus" label={l.propertyStatus} options={options.propertyStatuses} value={draft.propertyStatus} onChange={set('propertyStatus')} clearable />
+            <TextField id="carpetArea" label={l.carpetArea} inputMode="numeric" value={draft.carpetArea} onChange={set('carpetArea')} error={errors.carpetArea} />
+            <SelectField id="budget" label={l.budget} options={options.budgets} value={draft.budget} onChange={set('budget')} clearable />
+            <TextField id="possessionDate" label={l.possessionDate} type="date" value={draft.possessionDate} onChange={set('possessionDate')} error={errors.possessionDate} />
+          </div>
+          <TextAreaField id="requirements" label={l.requirements} value={draft.requirements} onChange={set('requirements')} error={errors.requirements} />
+        </Panel>
+
+        <Panel title={l.sectionLead}>
+          <div className="form-grid">
+            <SelectField id="source" label={l.source} required options={options.sources} value={draft.source} onChange={(v) => set('source')(v ?? 'other')} />
+            <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
+            <SelectField id="status" label={l.status} required options={options.statuses} value={draft.status} onChange={(v) => set('status')(v ?? 'new')} />
+            {draft.status === 'unqualified' && (
+              <SelectField id="unqualifiedReason" label={l.unqualifiedReason} required options={options.unqualifiedReasons} value={draft.unqualifiedReason} onChange={set('unqualifiedReason')} error={errors.unqualifiedReason} />
+            )}
+            <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />
+            <SelectField id="ownerId" label={l.owner} options={ownerOptions} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />
+            <TextField id="nextFollowUpAt" label={l.nextFollowUp} type="datetime-local" value={draft.nextFollowUpAt} onChange={set('nextFollowUpAt')} error={errors.nextFollowUpAt} />
+          </div>
+        </Panel>
+
+        <div className="form-actions form-actions-sticky">
+          <Button type="submit" appearance="primary" isLoading={saving}>
+            {labels.common.save}
+          </Button>
+          <Button appearance="subtle" onClick={() => navigate(lead ? `/leads/${lead.id}` : '/leads')}>
+            {labels.common.cancel}
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}

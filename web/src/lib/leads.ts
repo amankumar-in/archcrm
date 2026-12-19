@@ -1,0 +1,138 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from './api';
+import type { Member } from './types';
+
+export interface Option {
+  key: string;
+  label: string;
+}
+
+export interface LeadOptions {
+  statuses: Option[];
+  unqualifiedReasons: Option[];
+  priorities: Option[];
+  sources: Option[];
+  services: Option[];
+  propertyTypes: Option[];
+  propertyStatuses: Option[];
+  configurations: Option[];
+  budgets: Option[];
+}
+
+export interface LeadSummary {
+  id: string;
+  number: number;
+  name: string;
+  phone: string;
+  city: string | null;
+  locality: string | null;
+  source: string;
+  service: string | null;
+  configuration: string | null;
+  budget: string | null;
+  status: string;
+  priority: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  nextFollowUpAt: string | null;
+  createdAt: string;
+}
+
+export interface Lead extends LeadSummary {
+  altPhone: string | null;
+  email: string | null;
+  sourceDetail: string | null;
+  propertyType: string | null;
+  propertyStatus: string | null;
+  carpetArea: number | null;
+  possessionDate: string | null;
+  unqualifiedReason: string | null;
+  requirements: string | null;
+  createdBy: string | null;
+  updatedAt: string;
+}
+
+export interface LeadActivity {
+  id: string;
+  type: 'note' | 'call' | 'created' | 'status' | 'owner';
+  body: string;
+  createdAt: string;
+  authorName: string | null;
+}
+
+export interface Duplicate {
+  id: string;
+  number: number;
+  name: string | null;
+  ownerName: string | null;
+  canOpen: boolean;
+}
+
+export function useLeadOptions() {
+  return useQuery({ queryKey: ['lead-options'], queryFn: () => api<LeadOptions>('/api/leads/options'), staleTime: Infinity });
+}
+
+export function useMembers() {
+  return useQuery({ queryKey: ['members'], queryFn: () => api<{ members: Member[] }>('/api/members') });
+}
+
+export const labelOf = (list: Option[] | undefined, key: string | null | undefined) =>
+  (key && list?.find((o) => o.key === key)?.label) || key || '';
+
+export const leadNumber = (n: number) => `L-${String(n).padStart(4, '0')}`;
+
+/** +919876543210 → +91 98765 43210 */
+export function formatPhone(phone: string) {
+  const m = /^\+91(\d{5})(\d{5})$/.exec(phone);
+  return m ? `+91 ${m[1]} ${m[2]}` : phone;
+}
+
+/** WhatsApp click-to-chat link (digits only, with country code). */
+export const whatsappUrl = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '')}`;
+
+const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+const dateYearFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
+
+export function formatDate(value: string | Date) {
+  const d = new Date(value);
+  return d.getFullYear() === new Date().getFullYear() ? dateFmt.format(d) : dateYearFmt.format(d);
+}
+
+export function formatDateTime(value: string | Date) {
+  const d = new Date(value);
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const day = same(d, today) ? 'Today' : same(d, tomorrow) ? 'Tomorrow' : same(d, yesterday) ? 'Yesterday' : formatDate(d);
+  return `${day}, ${timeFmt.format(d)}`;
+}
+
+export const isOverdue = (value: string | null) => Boolean(value && new Date(value) < new Date());
+
+/** Value for <input type="datetime-local"> in the browser's time zone. */
+export function toLocalInput(value: string | null) {
+  if (!value) return '';
+  const d = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
+
+export const statusAppearance: Record<string, 'default' | 'inprogress' | 'moved' | 'new' | 'removed' | 'success'> = {
+  new: 'new',
+  attempting: 'moved',
+  contacted: 'inprogress',
+  qualified: 'success',
+  unqualified: 'removed',
+};
+
+export const priorityAppearance: Record<string, 'removed' | 'moved' | 'default'> = {
+  hot: 'removed',
+  warm: 'moved',
+  cold: 'default',
+};

@@ -14,6 +14,7 @@ export class ApiError extends Error {
     public readonly code: string,
     message: string,
     public readonly fields: Array<{ path: string; message: string }> = [],
+    public readonly body: unknown = null,
   ) {
     super(message);
   }
@@ -41,6 +42,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
       body?.code ?? 'error',
       body?.message ?? 'Something went wrong. Please try again.',
       body?.fields ?? [],
+      body,
     );
   }
   return body as T;
