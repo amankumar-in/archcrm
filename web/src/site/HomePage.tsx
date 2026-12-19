@@ -1,97 +1,129 @@
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
-import Lozenge from '@atlaskit/lozenge';
 import { Link } from 'react-router';
-import { DemoForm, NewsletterForm } from './forms';
-import { features, site } from './content';
+import { features, homeFaq, inr, journey, plans, proofPoints, roadmap, site } from './content';
+import { BrowserShot, PhoneShot, Photo, TourVideo } from './media';
+import { CtaBand, FeatureRow } from './sections';
 
-const preview = [
-  { stage: 'Enquiry', total: '₹3.1 Cr', cards: [['Kavya Iyer', 'Villa, Bengaluru', '₹1.2 Cr'], ['Sneha Patil', '2 BHK, Mumbai', '₹14 L']] },
-  { stage: 'Site visit', total: '₹1.9 Cr', cards: [['Rohan Mehta', '3 BHK, Pune', '₹32 L'], ['Ananya Sharma', 'Duplex, Noida', '₹45 L']] },
-  { stage: 'Quotation', total: '₹46 L', cards: [['Arjun Kapoor', 'Office, Gurugram', '₹58 L'], ['Divya Menon', '3 BHK, Kochi', '₹24 L']] },
+const audiences = [
+  { photo: 'livingKochi' as const, title: 'Interior designers', body: 'Full home interiors, modular kitchens and wardrobes. Track every enquiry from the first call to the booking advance.' },
+  { photo: 'siteTeam' as const, title: 'Architects', body: 'New houses, villas and offices. Keep site visits, measurements and client follow-ups in one place.' },
+  { photo: 'diningKitchen' as const, title: 'Design and build firms', body: 'Sales, design and site teams on the same records, each seeing only what their role allows.' },
 ];
 
 export function HomePage() {
   return (
     <>
       <section className="site-hero">
-        <div className="site-container site-hero-grid">
-          <div className="site-hero-text">
-            <p className="site-eyebrow">{site.tagline}</p>
-            <h1 className="site-display">{site.heroTitle}</h1>
-            <p className="site-lead">{site.heroBody}</p>
-            <div className="site-cta-row">
-              <Link to="/signup" className="site-btn site-btn-primary site-btn-lg">{site.startTrial}</Link>
-              <Link to="/demo" className="site-btn site-btn-lg">{site.requestDemo}</Link>
-            </div>
-            <p className="site-fine">{site.trialNote}</p>
+        <div className="site-container site-hero-text">
+          <h1 className="site-display">{site.heroTitle}</h1>
+          <p className="site-lead">{site.heroBody}</p>
+          <div className="site-cta-row">
+            <Link to="/signup" className="site-btn site-btn-primary site-btn-lg">{site.startTrial}</Link>
+            <Link to="/demo" className="site-btn site-btn-lg">{site.bookDemo}</Link>
           </div>
-          <figure className="site-preview" aria-label="Example sales pipeline board">
-            <figcaption className="site-preview-bar">
-              <span>Residential projects</span>
-              <span className="site-preview-note">{site.sampleData}</span>
-            </figcaption>
-            <div className="site-preview-board">
-              {preview.map((col) => (
-                <div key={col.stage} className="site-preview-col">
-                  <div className="site-preview-head">
-                    <span>{col.stage}</span>
-                    <span className="site-preview-total">{col.total}</span>
-                  </div>
-                  {col.cards.map(([name, sub, value]) => (
-                    <div key={name} className="site-preview-card">
-                      <span className="site-preview-name">{name}</span>
-                      <span className="site-preview-sub">{sub}</span>
-                      <span className="site-preview-value">{value}</span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </figure>
+          <p className="site-fine">{site.trialNote}</p>
+        </div>
+        <div className="site-container site-hero-media">
+          <BrowserShot name="home" className="site-hero-browser" eager />
+          <PhoneShot name="leads" className="site-hero-phone" eager />
+        </div>
+      </section>
+
+      <section className="site-proof" aria-label="Why ArchCRM">
+        <ul className="site-container site-proof-grid">
+          {proofPoints.map((p) => (
+            <li key={p.title}>
+              <strong>{p.title}</strong>
+              <span>{p.body}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="site-section">
+        <div className="site-container">
+          <h2 className="site-h2 site-measure">From the first call to the day you hand over the keys</h2>
+          <ol className="site-journey">
+            {journey.map((j, i) => (
+              <li key={j.title}>
+                <Photo name={j.photo} className="site-journey-photo" sizes="(width >= 64rem) 33vw, 100vw" />
+                <h3 className="site-h3">{`${i + 1}. ${j.title}`}</h3>
+                <p>{j.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {features.slice(0, 5).map((f, i) => (
+        <FeatureRow key={f.key} feature={f} index={i} />
+      ))}
+
+      <section className="site-section">
+        <div className="site-container site-tour">
+          <div className="site-tour-text">
+            <h2 className="site-h2">See ArchCRM in 2 minutes</h2>
+            <p className="site-body-lg">A narrated tour of the real app: the home screen, leads, calls, the pipeline, site visits, tasks and the phone view.</p>
+          </div>
+          <TourVideo />
+        </div>
+      </section>
+
+      <section className="site-section site-section-alt">
+        <div className="site-container">
+          <h2 className="site-h2 site-measure">Made for the way design firms in India work</h2>
+          <div className="site-audiences">
+            {audiences.map((a) => (
+              <article key={a.title} className="site-audience">
+                <Photo name={a.photo} className="site-audience-photo" sizes="(width >= 64rem) 33vw, 100vw" />
+                <h3 className="site-h3">{a.title}</h3>
+                <p>{a.body}</p>
+              </article>
+            ))}
+          </div>
+          <p className="site-roadmap">
+            <strong>Coming next</strong>
+            {roadmap.map((r) => (
+              <span key={r}>{r}</span>
+            ))}
+          </p>
         </div>
       </section>
 
       <section className="site-section">
         <div className="site-container">
-          <h2 className="site-h2">{site.featuresTitle}</h2>
-          <p className="site-section-lead">{site.featuresBody}</p>
-          <div className="site-feature-grid">
-            {features.slice(0, 6).map((f) => (
-              <article key={f.title} className="site-feature">
-                <h3 className="site-h3">{f.title}</h3>
-                <p>{f.body}</p>
-                {!f.available && <Lozenge>{site.comingSoon}</Lozenge>}
-              </article>
+          <div className="site-section-head">
+            <h2 className="site-h2">Priced per user, billed in rupees</h2>
+            <Link to="/pricing" className="site-text-link">Compare plans</Link>
+          </div>
+          <div className="site-price-teaser">
+            {plans.map((p) => (
+              <Link key={p.key} to={`/pricing#${p.key}`} className={p.highlight ? 'site-price-mini is-highlight' : 'site-price-mini'}>
+                <span className="site-h3">{p.name}</span>
+                <span className="site-price-number">{inr(p.yearly)}</span>
+                <span className="site-price-unit">per user / month, billed yearly</span>
+                <span className="site-price-desc">{p.description}</span>
+              </Link>
             ))}
           </div>
-          <p className="site-more">
-            <Link to="/features">See all features</Link>
-          </p>
+          <p className="site-fine">Prices are before 18% GST. Monthly billing is also available.</p>
         </div>
       </section>
 
       <section className="site-section site-section-alt">
-        <div className="site-container site-split">
-          <div className="site-split-text">
-            <h2 className="site-h2">{site.demoTitle}</h2>
-            <p className="site-section-lead">{site.demoBody}</p>
-            <ul className="site-checks">
-              {['A 30-minute call at a time that suits you', 'Set up with your lead sources and team roles', 'Help moving your leads from Excel or another CRM'].map((t) => (
-                <li key={t}>
-                  <CheckMarkIcon label="" color="currentColor" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="site-newsletter">
-              <h3 className="site-h3">{site.newsletterTitle}</h3>
-              <p>{site.newsletterBody}</p>
-              <NewsletterForm />
-            </div>
+        <div className="site-container site-narrow">
+          <h2 className="site-h2">Questions studios ask</h2>
+          <div className="site-faq">
+            {homeFaq.map((f) => (
+              <details key={f.q} className="site-faq-item">
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))}
           </div>
-          <DemoForm />
         </div>
       </section>
+
+      <CtaBand />
     </>
   );
 }

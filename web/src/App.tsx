@@ -23,7 +23,10 @@ import { RolesSettings } from './pages/settings/RolesSettings';
 import { SettingsHome } from './pages/settings/SettingsHome';
 import { UsersSettings } from './pages/settings/UsersSettings';
 import { useSession } from './session/SessionProvider';
+import { AboutPage } from './site/AboutPage';
+import { ContactPage } from './site/ContactPage';
 import { DemoPage } from './site/DemoPage';
+import { PrivacyPage, TermsPage } from './site/LegalPages';
 import { FeaturesPage } from './site/FeaturesPage';
 import { HomePage } from './site/HomePage';
 import { PricingPage } from './site/PricingPage';
@@ -86,6 +89,10 @@ const router = createBrowserRouter([
       { path: '/features', element: <FeaturesPage /> },
       { path: '/pricing', element: <PricingPage /> },
       { path: '/demo', element: <DemoPage /> },
+      { path: '/about', element: <AboutPage /> },
+      { path: '/contact', element: <ContactPage /> },
+      { path: '/privacy', element: <PrivacyPage /> },
+      { path: '/terms', element: <TermsPage /> },
       ...legacyPrefixes.flatMap((p) => [
         { path: `/${p}`, element: <LegacyRedirect /> },
         { path: `/${p}/*`, element: <LegacyRedirect /> },
