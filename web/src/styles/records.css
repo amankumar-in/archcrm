@@ -350,11 +350,11 @@
 }
 
 .board-col-won {
-  background-color: var(--ds-background-success-subtler, var(--ds-surface-sunken));
+  border-block-start: var(--ds-border-width-selected, 2px) solid var(--ds-border-success);
 }
 
 .board-col-lost {
-  background-color: var(--ds-background-neutral);
+  border-block-start: var(--ds-border-width-selected, 2px) solid var(--ds-border);
 }
 
 .board-col-head {
