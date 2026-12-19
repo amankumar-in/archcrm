@@ -39,9 +39,8 @@
   color: var(--ds-text-inverse);
 }
 
-.auth-aside .logo-wall,
-.auth-aside .logo-arch {
-  stroke: var(--ds-text-inverse);
+.auth-aside .logo-mark {
+  color: var(--ds-text-inverse);
 }
 
 .auth-aside-logo {
