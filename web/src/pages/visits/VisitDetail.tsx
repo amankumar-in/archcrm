@@ -182,7 +182,6 @@ export function VisitDetail() {
             <span>{formatDateTime(visit.scheduledAt)}</span>
           </span>
         }
-        actions={can('site_visits.delete') && <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>}
       />
       <div className="quick-actions">
         {canEdit && visit.status === 'scheduled' && (
@@ -254,6 +253,11 @@ export function VisitDetail() {
               <Button onClick={() => setRescheduling(toLocalInput(visit.scheduledAt))}>{v.reschedule}</Button>
               <Button appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { status: 'no_show' } }))}>{v.noShow}</Button>
               <Button appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { status: 'cancelled' } }))}>{v.cancelVisit}</Button>
+            </div>
+          )}
+          {can('site_visits.delete') && (
+            <div className="danger-row">
+              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{v.deleteVisit}</Button>
             </div>
           )}
         </div>

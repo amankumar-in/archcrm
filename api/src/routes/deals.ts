@@ -297,8 +297,19 @@ export async function dealRoutes(app: FastifyInstance) {
     const body = z.object(dealFields).partial().parse(request.body);
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
 
+    // The advance can be corrected after booking, but never be more than the deal value.
+    const nextValue = body.value !== undefined ? body.value : current.value;
+    const nextAdvance = body.advanceAmount !== undefined ? body.advanceAmount : current.advanceAmount;
+    if (nextAdvance != null && nextValue != null && nextAdvance > nextValue) {
+      throw badRequest(`The deal value cannot be less than the booking advance (₹${nextAdvance.toLocaleString('en-IN')}).`);
+    }
+    if (nextAdvance != null && nextValue == null && current.advanceAmount != null) throw badRequest('A booked deal needs a value.');
+
     const changes: Array<typeof dealActivity.$inferInsert> = [];
     const base = { workspaceId: ctx.workspace.id, dealId: current.id, createdBy: ctx.user.id };
+    if (body.advanceAmount !== undefined && body.advanceAmount !== current.advanceAmount && !body.stageId) {
+      changes.push({ ...base, type: 'value', body: `Booking advance changed from ${inr(current.advanceAmount)} to ${inr(body.advanceAmount ?? null)}` });
+    }
     const patch: Partial<typeof deal.$inferInsert> = { ...body };
 
     if (body.stageId && body.stageId !== current.stageId) {

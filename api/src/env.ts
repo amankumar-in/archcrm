@@ -16,6 +16,9 @@ const schema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  /** Email through Resend. Both are optional; without them email features are off. */
+  RESEND_API_KEY: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
   /** Where uploaded photos and videos are stored (a persistent volume in production). */
   UPLOAD_DIR: z.string().default('./uploads'),
   /** Origin of the platform admin app, allowed to call /api/platform. */

@@ -174,7 +174,7 @@ export function DealDetail() {
   const [note, setNote] = useState('');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string } | null>(null);
+  const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
   const [booking, setBooking] = useState<{ value: string; advance: string; bookedOn: string } | null>(null);
   const leadOptions = useLeadOptions().data;
 
@@ -233,7 +233,6 @@ export function DealDetail() {
             {deal.value != null && <span>{inrShort(deal.value)}</span>}
           </span>
         }
-        actions={can('deals.delete') && <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>}
       />
       {lead && (
         <div className="quick-actions">
@@ -273,19 +272,28 @@ export function DealDetail() {
               </div>
             </Panel>
           )}
-          <Panel title={labels.deals.details} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '' })}>{labels.common.edit}</Button>}>
+          <Panel title={labels.deals.details} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })}>{labels.common.edit}</Button>}>
             {edit ? (
               <form
                 className="form"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const ok = await update({ value: edit.value ? Number(edit.value.replace(/[^\d]/g, '')) : null, expectedCloseDate: edit.expectedCloseDate || null });
+                  const n = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
+                  const ok = await update({
+                    value: n(edit.value),
+                    expectedCloseDate: edit.expectedCloseDate || null,
+                    ...(deal.advanceAmount != null ? { advanceAmount: n(edit.advance) ?? 0 } : {}),
+                  });
                   if (ok) setEdit(null);
                 }}
               >
                 <div className="form-grid">
                   <TextField id="edit-value" label={d.value} inputMode="numeric" value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
-                  <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
+                  {deal.advanceAmount != null ? (
+                    <TextField id="edit-advance" label={d.advance} inputMode="numeric" value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} />
+                  ) : (
+                    <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
+                  )}
                 </div>
                 <div className="form-actions">
                   <Button type="submit" appearance="primary">{labels.common.save}</Button>
@@ -358,6 +366,11 @@ export function DealDetail() {
                 <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
               </p>
             </Panel>
+          )}
+          {can('deals.delete') && (
+            <div className="danger-row">
+              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</Button>
+            </div>
           )}
         </div>
         <div className="stack">

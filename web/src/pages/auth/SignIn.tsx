@@ -10,6 +10,8 @@ import { authClient } from '../../lib/auth-client';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { AuthLayout } from './AuthLayout';
+import { useFirmTypes } from './fields';
+import SectionMessage from '@atlaskit/section-message';
 
 const a = labels.auth;
 
@@ -19,6 +21,7 @@ export function SignIn() {
   const { refresh } = useSession();
   const [error, setError] = useState<Error | null>(null);
   const next = params.get('next') ?? '/app';
+  const emailEnabled = useFirmTypes().data?.emailEnabled;
 
   return (
     <AuthLayout
@@ -28,10 +31,15 @@ export function SignIn() {
           <p>
             {a.noAccount} <Link to={`/signup${params.size ? `?${params}` : ''}`}>{a.signUp}</Link>
           </p>
-          <p className="muted">{a.forgotPassword}</p>
+          {emailEnabled ? <p><Link to="/forgot-password">{a.forgotLink}</Link></p> : <p className="muted">{a.forgotPassword}</p>}
         </>
       }
     >
+      {params.get('reset') && (
+        <SectionMessage appearance="success">
+          <p>{a.resetDone}</p>
+        </SectionMessage>
+      )}
       <ErrorNotice error={error} />
       <Form<{ email: string; password: string }>
         noValidate

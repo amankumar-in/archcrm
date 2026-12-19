@@ -1,6 +1,8 @@
 import Button from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
-import { useRef, useState } from 'react';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBlocker } from 'react-router';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
@@ -113,6 +115,17 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const initial = useMemo(() => JSON.stringify(fromWorkspace(workspace)), [workspace]);
+  const dirty = JSON.stringify(draft) !== initial && !saving;
+  // Warn before leaving with unsaved changes: in-app links and closing or reloading the tab.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [dirty]);
+
   const set = (key: keyof Draft) => (value: string | null) => {
     setDraft((d) => ({ ...d, [key]: value ?? '' }));
     setSaved(false);
@@ -128,7 +141,9 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
     setErrors({});
     try {
       const body = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim() === '' && k !== 'name' && k !== 'firmType' ? null : v]));
-      await api('/api/workspace', { method: 'PATCH', json: body });
+      const res = await api<{ workspace: Workspace }>('/api/workspace', { method: 'PATCH', json: body });
+      // Show the saved values (the server tidies GSTIN, phone and so on), so nothing reads as unsaved.
+      setDraft(fromWorkspace(res.workspace));
       await refresh();
       setSaved(true);
     } catch (e) {
@@ -218,6 +233,22 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
           </div>
         )}
       </form>
+      <ModalTransition>
+        {blocker.state === 'blocked' && (
+          <ModalDialog onClose={() => blocker.reset()} width="small">
+            <ModalHeader>
+              <ModalTitle>{labels.common.unsavedTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <p>{labels.common.unsavedBody}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => blocker.proceed()}>{labels.common.discard}</Button>
+              <Button appearance="primary" onClick={() => blocker.reset()}>{labels.common.keepEditing}</Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+      </ModalTransition>
     </>
   );
 }

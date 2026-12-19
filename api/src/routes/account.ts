@@ -7,6 +7,7 @@ import { membership, role, workspace } from '../db/schema/index.js';
 import { requireMember, requireUser } from '../lib/context.js';
 import { createWorkspace, firmTypeKeys, firmTypes } from '../lib/workspaces.js';
 import { indianStates } from '../modules/india.js';
+import { emailEnabled } from '../lib/mail.js';
 
 export async function accountRoutes(app: FastifyInstance) {
   /** Who am I, and which workspaces can I open. */
@@ -35,7 +36,7 @@ export async function accountRoutes(app: FastifyInstance) {
     };
   });
 
-  app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog, states: indianStates }));
+  app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog, states: indianStates, emailEnabled: emailEnabled() }));
 
   const createBody = z.object({
     name: z.string().trim().min(2).max(120),

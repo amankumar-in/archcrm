@@ -82,3 +82,16 @@ describe('pipeline and deals', () => {
     expect((await call(app, other.owner, 'POST', '/api/deals', { name: 'X', stageId: stages[0]!.id })).statusCode).toBe(400);
   });
 });
+
+describe('deal value and advance', () => {
+  it('keeps the value at least the advance and lets the advance be corrected', async () => {
+    const { owner } = await firmWithMember(app, 'accounts');
+    const stages = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].stages as Array<{ id: string; kind: string }>;
+    const won = stages.find((s) => s.kind === 'won')!;
+    const d = (await call(app, owner, 'POST', '/api/deals', { name: 'Advance test', stageId: stages[0]!.id, contact: { name: 'A', phone: '9000022222', source: 'website' } })).json().deal;
+    await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 400000, advanceAmount: 100000 });
+    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { value: 50000 })).statusCode).toBe(400);
+    const fixed = await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { advanceAmount: 120000 });
+    expect(fixed.json().deal.advanceAmount).toBe(120000);
+  });
+});

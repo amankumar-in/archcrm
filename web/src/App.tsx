@@ -4,6 +4,7 @@ import { AcceptInvite } from './pages/auth/AcceptInvite';
 import { CreateWorkspace } from './pages/auth/CreateWorkspace';
 import { SignIn } from './pages/auth/SignIn';
 import { SignUp } from './pages/auth/SignUp';
+import { ForgotPassword, ResetPassword } from './pages/auth/PasswordReset';
 import { DealDetail, DealForm } from './pages/deals/DealDetail';
 import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
@@ -98,6 +99,8 @@ const router = createBrowserRouter([
     children: [
       { path: '/login', element: <SignIn /> },
       { path: '/signup', element: <SignUp /> },
+      { path: '/forgot-password', element: <ForgotPassword /> },
+      { path: '/reset-password', element: <ResetPassword /> },
     ],
   },
   { element: <RequireNoWorkspace />, children: [{ path: '/setup', element: <CreateWorkspace /> }] },

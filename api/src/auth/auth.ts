@@ -5,6 +5,7 @@ import { magicLink } from 'better-auth/plugins';
 import { db } from '../db/client.js';
 import * as schema from '../db/schema/auth.js';
 import { env } from '../env.js';
+import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 
 /**
  * One-time login links exist only for test firms used by reviewers. There is no way to
@@ -24,6 +25,20 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 8,
     maxPasswordLength: 128,
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      if (!emailEnabled()) throw new APIError('BAD_REQUEST', { message: 'Email is not set up. Ask your firm’s owner or admin to reset your password.' });
+      const { text, html } = simpleEmail({
+        greeting: `Hello ${user.name},`,
+        body: 'Someone asked to reset your ArchCRM password. If it was you, use the button below within one hour. If not, you can ignore this email.',
+        action: 'Choose a new password',
+        url,
+        footer: 'ArchCRM',
+      });
+      // Not awaited, so the response time does not reveal whether the email exists.
+      void sendMail({ to: user.email, subject: 'Reset your ArchCRM password', text, html }).catch((e) => console.error('Password reset email failed', e));
+    },
   },
   plugins: [
     magicLink({

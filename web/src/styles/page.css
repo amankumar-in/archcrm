@@ -385,9 +385,9 @@
 }
 
 /* Space between stacked fields that are not in a grid. */
-.panel .field + .field,
-.panel .form-grid + .field,
-.panel .field + .form-grid,
-.panel fieldset + .field {
+.panel > .field + .field,
+.panel > .form-grid + .field,
+.panel > .field + .form-grid,
+.form > .form-grid + .field {
   margin-block-start: var(--ds-space-150);
 }
