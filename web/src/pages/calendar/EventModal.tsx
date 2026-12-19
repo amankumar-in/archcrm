@@ -114,14 +114,15 @@ export function EventModal({ eventId, occurrence, defaults, onClose }: { eventId
     queryFn: () => api<EventData>(`/api/calendar/events/${eventId}`),
     enabled: Boolean(eventId),
   });
-  // A new meeting opens on the first free hour of the day, not on top of something already booked.
-  const day = defaults?.day ?? dayKey(new Date());
-  const dayStart = parseDay(day);
+  // A new meeting opens on the first free hour of the day, never in the past and never on top of
+  // something already booked. Late in the day, that is the next day's first free hour.
+  const wanted = defaults?.day ?? dayKey(new Date());
+  const dayStart = parseDay(wanted < dayKey(new Date()) ? dayKey(new Date()) : wanted);
   const dayBusy = useQuery({
-    queryKey: ['calendar-busy-day', day, user?.id],
+    queryKey: ['calendar-busy-day', dayKey(dayStart), user?.id],
     queryFn: () =>
       api<{ busy: BusySlot[] }>(
-        `/api/calendar/busy?start=${encodeURIComponent(dayStart.toISOString())}&end=${encodeURIComponent(addDays(dayStart, 1).toISOString())}&people=${user?.id ?? ''}`,
+        `/api/calendar/busy?start=${encodeURIComponent(dayStart.toISOString())}&end=${encodeURIComponent(addDays(dayStart, 2).toISOString())}&people=${user?.id ?? ''}`,
       ),
     enabled: !eventId && !defaults?.time && Boolean(user),
   });
@@ -144,7 +145,12 @@ export function EventModal({ eventId, occurrence, defaults, onClose }: { eventId
       </ModalDialog>
     );
   }
-  const time = defaults?.time ?? firstFreeSlot(day, dayBusy.data?.busy ?? []);
+  let day = dayKey(dayStart);
+  let time = defaults?.time ?? firstFreeSlot(day, dayBusy.data?.busy ?? []);
+  if (!time) {
+    day = dayKey(addDays(dayStart, 1));
+    time = firstFreeSlot(day, dayBusy.data?.busy ?? []) ?? '10:00';
+  }
   return <EventForm key={eventId ?? 'new'} data={existing.data} occurrence={existing.data?.event.recurrence ? (occurrence ?? null) : null} defaults={{ ...defaults, day, time }} onClose={onClose} />;
 }
 
@@ -389,7 +395,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   </ul>
                 </SectionMessage>
               )}
-              <div className="form-grid form-grid-pair">
+              <div className="form-grid">
                 <SelectField id="ev-reminder" label={t.reminder} options={reminderOptions} value={d.reminder} onChange={(reminder) => setD({ ...d, reminder: reminder ?? '0' })} />
                 <SelectField id="ev-repeat" label={t.repeat} options={repeatOptions} value={d.recurrence} onChange={(recurrence) => setD({ ...d, recurrence: recurrence ?? '' })} />
               </div>

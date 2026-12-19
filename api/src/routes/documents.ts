@@ -8,10 +8,10 @@ import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
 import { and, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { z } from 'zod';
+import { z, ZodError } from 'zod';
 import { db } from '../db/client.js';
 import { env } from '../env.js';
-import { deal, document, documentRevision, lead, user, workspace } from '../db/schema/index.js';
+import { contact, deal, dealActivity, document, documentResponse, documentRevision, lead, leadActivity, task, user, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -216,8 +216,20 @@ export async function documentRoutes(app: FastifyInstance) {
         .leftJoin(deal, eq(deal.id, document.dealId))
         .where(eq(document.id, doc.id)),
     ]);
+    const responses = await db
+      .select({ id: documentResponse.id, revision: documentResponse.revision, decision: documentResponse.decision, name: documentResponse.name, note: documentResponse.note, verifiedBy: documentResponse.verifiedBy, createdAt: documentResponse.createdAt })
+      .from(documentResponse)
+      .where(eq(documentResponse.documentId, doc.id))
+      .orderBy(desc(documentResponse.createdAt));
     const { shareToken, ...rest } = doc;
-    return { document: { ...rest, shared: Boolean(shareToken) }, revisions, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone: links?.leadPhone ?? null };
+    return {
+      document: { ...rest, shared: Boolean(shareToken) },
+      revisions,
+      responses,
+      leadName: links?.leadName ?? null,
+      dealName: links?.dealName ?? null,
+      clientPhone: await clientPhoneFor(doc),
+    };
   });
 
   app.patch<{ Params: { id: string } }>('/api/documents/:id', async (request) => {
@@ -244,7 +256,7 @@ export async function documentRoutes(app: FastifyInstance) {
       await tx.insert(documentRevision).values({ ...stored, note, documentId: doc.id, revision, uploadedBy: ctx.user.id });
       await tx
         .update(document)
-        .set({ currentRevision: revision, status: 'draft', clientResponseAt: null, clientResponseBy: null, clientResponseNote: null })
+        .set({ currentRevision: revision, status: 'draft' })
         .where(eq(document.id, doc.id));
     });
     return reply.code(201).send({ revision });
@@ -262,17 +274,35 @@ export async function documentRoutes(app: FastifyInstance) {
     return sendFile(reply, rev, request.query.download === '1');
   });
 
-  /** Ask the client to approve the current revision: makes the view-and-approve link. */
+  /**
+   * The client's link. Making it changes nothing for the client: they see a revision only after it is
+   * marked as sent. The client must be linked with a mobile number, which approvals are checked against.
+   */
   app.post<{ Params: { id: string } }>('/api/documents/:id/request-approval', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.edit');
     const doc = await loadDoc(ctx, request.params.id);
+    const phone = await clientPhoneFor(doc);
+    if (!phone) throw badRequest('Link this document to a client with a mobile number first, so the client can confirm who they are.');
     const token = doc.shareToken ?? randomBytes(18).toString('base64url');
-    await db
+    if (!doc.shareToken) await db.update(document).set({ shareToken: token }).where(eq(document.id, doc.id));
+    return { token, phone };
+  });
+
+  /** After the link is actually sent: the current revision becomes the one the client can approve. */
+  app.post<{ Params: { id: string } }>('/api/documents/:id/mark-sent', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const doc = await loadDoc(ctx, request.params.id);
+    if (!doc.shareToken) throw badRequest('Share the link with the client first.');
+    if (doc.status === 'approved' && doc.sharedRevision === doc.currentRevision) throw badRequest('This revision is already approved.');
+    const [row] = await db
       .update(document)
-      .set({ shareToken: token, status: doc.status === 'approved' ? 'approved' : 'for_approval' })
-      .where(eq(document.id, doc.id));
-    return { token };
+      .set({ status: 'for_approval', sharedRevision: doc.currentRevision, sentAt: now() })
+      .where(eq(document.id, doc.id))
+      .returning();
+    await logActivity(ctx.workspace.id, doc, `Document "${doc.title}" R${doc.currentRevision} sent to the client for approval`, ctx.user.id);
+    return { document: row };
   });
 
   app.delete<{ Params: { id: string } }>('/api/documents/:id', async (request, reply) => {
@@ -289,36 +319,58 @@ export async function documentRoutes(app: FastifyInstance) {
   const shared = async (token: string) => {
     if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Document');
     const [row] = await db
-      .select({ doc: document, firmName: workspace.name, legalName: workspace.legalName })
+      .select({ doc: document, firm: workspace })
       .from(document)
       .innerJoin(workspace, eq(workspace.id, document.workspaceId))
       .where(eq(document.shareToken, token));
-    if (!row) throw notFound('Document');
+    // Nothing is visible until a revision has been marked as sent; drafts are never shown.
+    if (!row || row.doc.sharedRevision === null) throw notFound('Document');
     const [rev] = await db
       .select()
       .from(documentRevision)
-      .where(and(eq(documentRevision.documentId, row.doc.id), eq(documentRevision.revision, row.doc.currentRevision)));
+      .where(and(eq(documentRevision.documentId, row.doc.id), eq(documentRevision.revision, row.doc.sharedRevision)));
     if (!rev) throw notFound('Document');
     return { ...row, rev };
   };
 
   app.get<{ Params: { token: string } }>('/api/public/documents/:token', async (request, reply) => {
-    const { doc, firmName, legalName, rev } = await shared(request.params.token);
+    const { doc, firm, rev } = await shared(request.params.token);
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
+    // The answer shown is the one for this revision only.
+    const answered = doc.clientResponseRevision === doc.sharedRevision && doc.status !== 'for_approval';
     return {
-      firm: legalName || firmName,
+      firm: {
+        name: firm.legalName || firm.name,
+        phone: firm.phone,
+        email: firm.email,
+        website: firm.website,
+        address: [firm.addressLine, firm.city, firm.pincode].filter(Boolean).join(', ') || null,
+        hasLogo: Boolean(firm.logoKey),
+      },
       document: {
         title: doc.title,
         category: doc.category,
-        status: doc.status,
-        revision: doc.currentRevision,
-        clientResponseBy: doc.clientResponseBy,
-        clientResponseNote: doc.clientResponseNote,
-        clientResponseAt: doc.clientResponseAt,
+        status: answered ? doc.status : 'for_approval',
+        revision: doc.sharedRevision,
+        note: rev.note,
+        sentAt: doc.sentAt,
+        clientResponseBy: answered ? doc.clientResponseBy : null,
+        clientResponseNote: answered ? doc.clientResponseNote : null,
+        clientResponseAt: answered ? doc.clientResponseAt : null,
       },
       file: { fileName: rev.fileName, mimeType: rev.mimeType, sizeBytes: rev.sizeBytes },
     };
+  });
+
+  app.get<{ Params: { token: string } }>('/api/public/documents/:token/logo', async (request, reply) => {
+    const { firm } = await shared(request.params.token);
+    if (!firm.logoKey) throw notFound('Logo');
+    const full = filePath(firm.logoKey);
+    const ext = path.extname(full).slice(1);
+    reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    reply.header('Cache-Control', 'private, max-age=300');
+    return reply.send(createReadStream(full));
   });
 
   app.get<{ Params: { token: string }; Querystring: { download?: string } }>('/api/public/documents/:token/file', async (request, reply) => {
@@ -326,26 +378,81 @@ export async function documentRoutes(app: FastifyInstance) {
     return sendFile(reply, rev, request.query.download === '1');
   });
 
-  app.post<{ Params: { token: string } }>(
-    '/api/public/documents/:token/respond',
-    async (request) => {
-      rateLimit(`doc:${request.ip}`, 10);
-      const { doc } = await shared(request.params.token);
-      const body = z
-        .object({
-          decision: z.enum(['approved', 'changes_requested']),
-          name: z.string().trim().min(2, 'Enter your name.').max(120),
-          note: z.string().trim().max(2000).nullish().transform((v) => v || null),
-        })
-        .refine((v) => v.decision === 'approved' || v.note, { path: ['note'], message: 'Tell the designer what to change.' })
-        .parse(request.body);
-      if (doc.status === 'approved') throw badRequest('This document is already approved.');
-      await db
+  app.post<{ Params: { token: string } }>('/api/public/documents/:token/respond', async (request) => {
+    rateLimit(`doc:${request.ip}`, 10);
+    const { doc } = await shared(request.params.token);
+    const body = z
+      .object({
+        decision: z.enum(['approved', 'changes_requested']),
+        name: z.string().trim().min(2, 'Enter your name.').max(120),
+        phoneLast4: z.string().trim().regex(/^\d{4}$/, 'Enter the last 4 digits of your mobile number.'),
+        note: z.string().trim().max(2000).nullish().transform((v) => v || null),
+      })
+      .refine((v) => v.decision === 'approved' || v.note, { path: ['note'], message: 'Tell the designer what to change.' })
+      .parse(request.body);
+    // Only the revision that was sent, and only once per revision.
+    if (doc.status !== 'for_approval' || doc.sharedRevision === null) throw badRequest('This revision has already been answered. The designer will share a new one if needed.');
+    const phone = await clientPhoneFor(doc);
+    if (!phone || phone.replace(/\D/g, '').slice(-4) !== body.phoneLast4) {
+      throw new ZodError([{ code: 'custom', path: ['phoneLast4'], message: 'Those digits do not match the mobile number the designer has for you.', input: body.phoneLast4 }]);
+    }
+    const revision = doc.sharedRevision;
+    await db.transaction(async (tx) => {
+      await tx.insert(documentResponse).values({
+        documentId: doc.id,
+        revision,
+        decision: body.decision,
+        name: body.name,
+        note: body.note,
+        verifiedBy: 'phone_digits',
+        ip: request.ip,
+        userAgent: String(request.headers['user-agent'] ?? '').slice(0, 300),
+      });
+      await tx
         .update(document)
-        .set({ status: body.decision, clientResponseBy: body.name, clientResponseNote: body.note, clientResponseAt: now() })
+        .set({ status: body.decision, clientResponseBy: body.name, clientResponseNote: body.note, clientResponseAt: now(), clientResponseRevision: revision })
         .where(eq(document.id, doc.id));
-      return { ok: true };
-    },
-  );
+    });
+    // Tell the team: an activity on the lead/deal and a task for whoever added the document.
+    const what = body.decision === 'approved' ? `approved "${doc.title}" R${revision}` : `asked for changes on "${doc.title}" R${revision}: ${body.note}`;
+    await logActivity(doc.workspaceId, doc, `${body.name} (client) ${what}`, null);
+    if (doc.createdBy) {
+      await db.insert(task).values({
+        workspaceId: doc.workspaceId,
+        title: body.decision === 'approved' ? `Client approved ${doc.title} R${revision}` : `Client asked for changes: ${doc.title} R${revision}`,
+        notes: body.note,
+        dueAt: now(),
+        priority: body.decision === 'approved' ? 'normal' : 'high',
+        assignedTo: doc.createdBy,
+        leadId: doc.leadId,
+        dealId: doc.dealId,
+        createdBy: doc.createdBy,
+      });
+    }
+    return { ok: true };
+  });
 }
 
+
+/** The client's mobile number: from the linked lead, or the deal's contact or lead. */
+async function clientPhoneFor(doc: Doc) {
+  if (doc.leadId) {
+    const [l] = await db.select({ phone: lead.phone }).from(lead).where(eq(lead.id, doc.leadId));
+    if (l?.phone) return l.phone;
+  }
+  if (doc.dealId) {
+    const [d] = await db
+      .select({ contactPhone: contact.phone, leadPhone: lead.phone })
+      .from(deal)
+      .leftJoin(contact, eq(contact.id, deal.contactId))
+      .leftJoin(lead, eq(lead.id, deal.leadId))
+      .where(eq(deal.id, doc.dealId));
+    return d?.contactPhone ?? d?.leadPhone ?? null;
+  }
+  return null;
+}
+
+async function logActivity(workspaceId: string, doc: Doc, body: string, userId: string | null) {
+  if (doc.leadId) await db.insert(leadActivity).values({ workspaceId, leadId: doc.leadId, type: 'note', body, createdBy: userId });
+  if (doc.dealId) await db.insert(dealActivity).values({ workspaceId, dealId: doc.dealId, type: 'note', body, createdBy: userId });
+}

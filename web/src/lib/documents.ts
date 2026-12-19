@@ -34,9 +34,13 @@ export interface DocumentDetail {
     clientResponseBy: string | null;
     clientResponseNote: string | null;
     clientResponseAt: string | null;
+    clientResponseRevision: number | null;
+    sharedRevision: number | null;
+    sentAt: string | null;
     createdAt: string;
   };
   revisions: Array<{ id: string; revision: number; fileName: string; mimeType: string; sizeBytes: number; note: string | null; createdAt: string; uploadedByName: string | null }>;
+  responses: Array<{ id: string; revision: number; decision: 'approved' | 'changes_requested'; name: string; note: string | null; verifiedBy: string; createdAt: string }>;
   leadName: string | null;
   dealName: string | null;
   clientPhone: string | null;
@@ -89,4 +93,20 @@ export function uploadForm<T>(path: string, fields: Record<string, string | null
     form.append('file', file);
     xhr.send(form);
   });
+}
+
+export const MAX_UPLOAD = 100 * 1024 * 1024;
+export const acceptTypes = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.dwg,.dxf,.skp,.rvt,.ifc,.max,.3dm,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip,.mp4,.mov';
+
+/** A sensible type from the file name: "agreement.pdf" is an agreement, a JPG is a site photo or 3D view. */
+export function guessCategory(name: string) {
+  const n = name.toLowerCase();
+  if (/agreement|contract|\bloi\b|work ?order/.test(n)) return 'agreement';
+  if (/quot|boq|estimate/.test(n)) return 'quotation';
+  if (/invoice|bill|receipt/.test(n)) return 'invoice';
+  if (/\bpo\b|purchase/.test(n)) return 'purchase_order';
+  if (/render|3d|view|elevation.*\.(jpg|jpeg|png|webp)$/.test(n)) return '3d_view';
+  if (/site|photo|img_|whatsapp image/.test(n) || /\.(jpg|jpeg|heic)$/.test(n)) return 'site_photo';
+  if (/\.(png|webp)$/.test(n)) return '3d_view';
+  return 'drawing';
 }

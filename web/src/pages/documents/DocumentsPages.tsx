@@ -12,7 +12,10 @@ import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import {
+  acceptTypes,
   documentCategories,
+  guessCategory,
+  MAX_UPLOAD,
   fileUrl,
   formatSize,
   previewKind,
@@ -131,7 +134,7 @@ function UploadModal({ leadId, dealId, clientName, onClose }: { leadId?: string;
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [v, setV] = useState({ title: '', category: 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null });
+  const [v, setV] = useState({ title: '', category: 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -139,6 +142,10 @@ function UploadModal({ leadId, dealId, clientName, onClose }: { leadId?: string;
   const submit = async () => {
     if (!file) {
       setErrors({ file: t.fileHint });
+      return;
+    }
+    if (file.size > MAX_UPLOAD) {
+      setErrors({ file: t.tooLarge(formatSize(file.size)) });
       return;
     }
     setError(null);
@@ -161,7 +168,7 @@ function UploadModal({ leadId, dealId, clientName, onClose }: { leadId?: string;
   };
 
   return (
-    <ModalDialog onClose={onClose}>
+    <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false}>
       <ModalHeader>
         <ModalTitle>{t.uploadTitle}</ModalTitle>
       </ModalHeader>
@@ -182,10 +189,13 @@ function UploadModal({ leadId, dealId, clientName, onClose }: { leadId?: string;
               ref={input}
               type="file"
               className="visually-hidden"
+              accept={acceptTypes}
               onChange={(e) => {
                 const f = e.currentTarget.files?.[0] ?? null;
                 setFile(f);
-                if (f && !v.title) setV((x) => ({ ...x, title: f.name.replace(/\.[^.]+$/, '') }));
+                setError(null);
+                setErrors(f && f.size > MAX_UPLOAD ? { file: t.tooLarge(formatSize(f.size)) } : {});
+                if (f) setV((x) => ({ ...x, title: x.title || f.name.replace(/\.[^.]+$/, ''), category: x.titleTouched ? x.category : guessCategory(f.name) }));
               }}
             />
             <div className="doc-pick">
@@ -195,7 +205,7 @@ function UploadModal({ leadId, dealId, clientName, onClose }: { leadId?: string;
             {errors.file && <p className="field-error">{errors.file}</p>}
           </div>
           <TextField id="doc-title" label={t.docTitle} value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
-          <SelectField id="doc-cat" label={t.category} options={categoryOptions} value={v.category} onChange={(category) => setV({ ...v, category: category ?? 'other' })} />
+          <SelectField id="doc-cat" label={t.category} options={categoryOptions} value={v.category} onChange={(category) => setV({ ...v, category: category ?? 'other', titleTouched: true })} />
           {!dealId && (
             <div className="field">
               <label htmlFor="doc-client" className="field-legend">{t.client}</label>
@@ -250,28 +260,57 @@ function DocumentView({ data }: { data: Detail }) {
   const [revising, setRevising] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [askSent, setAskSent] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const rev = data.revisions.find((r) => r.revision === shown) ?? data.revisions[0];
   const kind = previewKind(rev?.mimeType ?? null);
   const url = rev ? fileUrl(doc.id, rev.revision) : '';
+  const current = revLabel(doc.currentRevision);
+  const latest = data.responses[0];
+  const awaitingSend = doc.status === 'draft' || (doc.status !== 'for_approval' && doc.sharedRevision !== doc.currentRevision);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['documents'] });
   const shareLink = async () => {
     const { token } = await api<{ token: string }>(`/api/documents/${doc.id}/request-approval`, { method: 'POST' });
-    await refresh();
     return `${window.location.origin}/d/${token}`;
   };
-  const sendForApproval = async () => {
+  const sendOnWhatsApp = async () => {
+    setError(null);
+    if (!data.clientPhone) {
+      setError(new Error(t.needsClient));
+      return;
+    }
+    // Open the tab first (phones block pop-ups opened after a wait), always in a new tab so the app stays open.
     const win = window.open('', '_blank');
     try {
       const link = await shareLink();
-      const text = t.approvalText(workspace?.legalName || workspace?.name || '', doc.title, revLabel(doc.currentRevision), link);
-      const target = `https://wa.me/${data.clientPhone ? data.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
+      const text = t.approvalText(workspace?.legalName || workspace?.name || '', doc.title, current, link);
+      const target = `https://wa.me/${data.clientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
       if (win) win.location.href = target;
-      else window.location.href = target;
+      else window.open(target, '_blank', 'noopener');
+      setAskSent(true);
     } catch (e) {
       win?.close();
+      setError(e as Error);
+    }
+  };
+  const copyLink = async () => {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(await shareLink());
+      setCopied(true);
+      if (awaitingSend) setAskSent(true);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const markSent = async () => {
+    try {
+      await api(`/api/documents/${doc.id}/mark-sent`, { method: 'POST' });
+      await refresh();
+      setAskSent(false);
+    } catch (e) {
       setError(e as Error);
     }
   };
@@ -285,7 +324,7 @@ function DocumentView({ data }: { data: Detail }) {
         title={doc.title}
         description={
           <span className="lead-head-meta">
-            <span>{`${t.categories[doc.category]} · ${revLabel(doc.currentRevision)}`}</span>
+            <span>{`${t.categories[doc.category]} · ${current}`}</span>
             <Lozenge appearance={statusAppearance[doc.status] ?? 'default'}>{t.status[doc.status]}</Lozenge>
           </span>
         }
@@ -297,35 +336,46 @@ function DocumentView({ data }: { data: Detail }) {
             <a className="doc-action" href={fileUrl(doc.id, rev.revision, true)}>{t.download}</a>
           </>
         )}
-        {can('documents.edit') && doc.status !== 'approved' && <Button appearance="primary" onClick={() => void sendForApproval()}>{t.requestApproval}</Button>}
-        {can('documents.edit') && doc.shared && (
-          <Button
-            appearance="subtle"
-            onClick={async () => {
-              await navigator.clipboard.writeText(await shareLink());
-              setCopied(true);
-            }}
-          >
-            {copied ? t.linkCopied : t.copyLink}
-          </Button>
+        {can('documents.edit') && awaitingSend && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
+        {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && (
+          <Button appearance="subtle" onClick={() => void copyLink()}>{copied ? t.linkCopied : t.copyLink}</Button>
         )}
         {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
       </div>
       <ErrorNotice error={error} />
-      {doc.clientResponseAt && (
-        <SectionMessage appearance={doc.status === 'approved' ? 'success' : 'warning'} title={doc.status === 'approved' ? t.approvedBy : t.changesBy}>
-          <p>{t.clientResponse(doc.clientResponseBy ?? '', formatDateTime(doc.clientResponseAt))}</p>
-          {doc.clientResponseNote && <p className="prewrap-inline">{doc.clientResponseNote}</p>}
+      {shown !== doc.currentRevision && (
+        <SectionMessage appearance="information">
+          <p>{t.oldRevision(revLabel(shown), current)}</p>
+        </SectionMessage>
+      )}
+      {doc.status === 'for_approval' && doc.sharedRevision !== null && (
+        <SectionMessage appearance="information">
+          <p>{t.sentNotice(revLabel(doc.sharedRevision))}</p>
+        </SectionMessage>
+      )}
+      {doc.status === 'draft' && doc.sharedRevision !== null && (
+        <SectionMessage appearance="information">
+          <p>{t.draftNotice(current, revLabel(doc.sharedRevision))}</p>
+        </SectionMessage>
+      )}
+      {latest && (
+        <SectionMessage appearance={latest.decision === 'approved' ? 'success' : 'warning'}>
+          <p>
+            {latest.decision === 'approved'
+              ? t.revApproved(revLabel(latest.revision), latest.name, formatDateTime(latest.createdAt))
+              : t.revChanges(revLabel(latest.revision), latest.name, formatDateTime(latest.createdAt))}
+          </p>
+          {latest.note && <p className="prewrap-inline">{latest.note}</p>}
         </SectionMessage>
       )}
       <div className="doc-layout">
         <Panel className="doc-preview-panel">
           {kind === 'pdf' && (
-          <>
-            <iframe className="doc-preview" src={url} title={doc.title} />
-            <p className="doc-preview-phone muted">{t.pdfOnPhone}</p>
-          </>
-        )}
+            <>
+              <iframe className="doc-preview" src={url} title={doc.title} />
+              <p className="doc-preview-phone muted">{t.pdfOnPhone}</p>
+            </>
+          )}
           {kind === 'image' && <img className="doc-preview-image" src={url} alt={doc.title} />}
           {kind === 'video' && <video className="doc-preview-image" src={url} controls playsInline />}
           {!kind && <p className="muted">{t.noPreview}</p>}
@@ -344,31 +394,66 @@ function DocumentView({ data }: { data: Detail }) {
               ))}
             </ul>
           </Panel>
+          {data.responses.length > 0 && (
+            <Panel title={t.history}>
+              <ul className="followups">
+                {data.responses.map((r) => (
+                  <li key={r.id} className="followup">
+                    <div className="followup-main">
+                      <span className="followup-name">{`${revLabel(r.revision)} · ${r.decision === 'approved' ? t.status.approved : t.status.changes_requested}`}</span>
+                      <span className="followup-when">{`${r.name} · ${formatDateTime(r.createdAt)}`}</span>
+                      {r.note && <span className="followup-when prewrap-inline">{r.note}</span>}
+                      {r.verifiedBy === 'phone_digits' && <span className="followup-when">{t.verifiedDigits}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
           {doc.notes && (
             <Panel title={t.notes}>
               <p className="prewrap-inline">{doc.notes}</p>
             </Panel>
           )}
-          <div className="danger-row">
+          <div className="danger-row event-extra-actions">
             {can('documents.edit') && <Button appearance="subtle" onClick={() => setEditing(true)}>{t.edit}</Button>}
-            {can('documents.delete') && (
-              <Button
-                appearance={confirmDelete ? 'danger' : 'subtle'}
-                onClick={async () => {
-                  if (!confirmDelete) return setConfirmDelete(true);
-                  await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
-                  await refresh();
-                  navigate('/app/documents', { replace: true });
-                }}
-              >
-                {confirmDelete ? t.deleteConfirm : labels.common.delete}
-              </Button>
-            )}
+            {can('documents.delete') && !confirmDelete && <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>}
           </div>
+          {confirmDelete && (
+            <SectionMessage appearance="error" title={t.deleteConfirm}>
+              <div className="quick-actions">
+                <Button
+                  appearance="danger"
+                  onClick={async () => {
+                    await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
+                    await refresh();
+                    navigate('/app/documents', { replace: true });
+                  }}
+                >
+                  {t.deleteYes}
+                </Button>
+                <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
+              </div>
+            </SectionMessage>
+          )}
         </div>
       </div>
       {revising && <RevisionModal docId={doc.id} onClose={() => setRevising(false)} onDone={(n) => setShown(n)} />}
       {editing && <EditModal data={data} onClose={() => setEditing(false)} />}
+      {askSent && (
+        <ModalDialog onClose={() => setAskSent(false)} width="small">
+          <ModalHeader>
+            <ModalTitle>{t.didYouSend}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <p>{t.didYouSendBody(current)}</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setAskSent(false)}>{t.notYet}</Button>
+            <Button appearance="primary" onClick={() => void markSent()}>{t.markSent}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
     </>
   );
 }
@@ -388,7 +473,7 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <input ref={input} type="file" className="visually-hidden" onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} />
+          <input ref={input} type="file" accept={acceptTypes} className="visually-hidden" onChange={(e) => { setError(null); setFile(e.currentTarget.files?.[0] ?? null); }} />
           <div className="doc-pick">
             <Button onClick={() => input.current?.click()}>{t.chooseFile}</Button>
             <span className="muted">{file ? `${file.name} · ${formatSize(file.size)}` : t.fileHint}</span>
@@ -405,6 +490,10 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
           isLoading={progress !== null}
           onClick={async () => {
             if (!file) return;
+            if (file.size > MAX_UPLOAD) {
+              setError(new Error(t.tooLarge(formatSize(file.size))));
+              return;
+            }
             setProgress(0);
             try {
               const res = await uploadForm<{ revision: number }>(`/api/documents/${docId}/revisions`, { note }, file, setProgress);
@@ -427,11 +516,11 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
 function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
   const queryClient = useQueryClient();
   const doc = data.document;
-  const [v, setV] = useState({ title: doc.title, category: doc.category, notes: doc.notes ?? '' });
+  const [v, setV] = useState({ title: doc.title, category: doc.category, notes: doc.notes ?? '', leadId: doc.leadId, leadLabel: data.leadName });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   return (
-    <ModalDialog onClose={onClose}>
+    <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false}>
       <ModalHeader>
         <ModalTitle>{t.edit}</ModalTitle>
       </ModalHeader>
@@ -440,6 +529,30 @@ function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
           <ErrorNotice error={error} />
           <TextField id="de-title" label={t.docTitle} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
           <SelectField id="de-cat" label={t.category} options={categoryOptions} value={v.category} onChange={(category) => setV({ ...v, category: category ?? 'other' })} />
+          {!doc.dealId && (
+            <div className="field">
+              <label htmlFor="de-client" className="field-legend">{t.client}</label>
+              <AsyncSelect
+                inputId="de-client"
+                cacheOptions
+                defaultOptions
+                isClearable
+                placeholder={labels.calendar.clientPlaceholder}
+                loadOptions={async (q: string) => {
+                  const res = await api<{ leads: Array<{ id: string; name: string; phone: string }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(q)}`);
+                  return res.leads.map((x) => ({ value: x.id, label: `${x.name} · ${formatPhone(x.phone)}` }));
+                }}
+                value={v.leadId ? { value: v.leadId, label: v.leadLabel ?? '…' } : null}
+                onChange={(o) => {
+                  const opt = o as { value: string; label: string } | null;
+                  setV({ ...v, leadId: opt?.value ?? null, leadLabel: opt?.label ?? null });
+                }}
+                menuPosition="fixed"
+                menuPortalTarget={document.body}
+                classNamePrefix="modal-select"
+              />
+            </div>
+          )}
           <TextAreaField id="de-notes" label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
         </div>
       </ModalBody>
@@ -449,7 +562,7 @@ function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
           appearance="primary"
           onClick={async () => {
             try {
-              await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { ...v, leadId: doc.leadId, dealId: doc.dealId } });
+              await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { title: v.title, category: v.category, notes: v.notes, leadId: v.leadId, dealId: doc.dealId } });
               await queryClient.invalidateQueries({ queryKey: ['documents'] });
               onClose();
             } catch (e) {

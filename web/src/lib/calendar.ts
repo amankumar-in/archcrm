@@ -119,9 +119,9 @@ export const combine = (day: string, time: string) => new Date(`${day}T${time ||
 
 /**
  * The first free hour on a day for a new meeting: from 9 am (or the next half hour today) to 7 pm,
- * stepping by 30 minutes past anything already booked. Falls back to 11 am.
+ * stepping by 30 minutes past anything already booked. Null when the day has no free hour left.
  */
-export function firstFreeSlot(day: string, busy: Array<{ start: string; end: string }>, minutes = 60) {
+export function firstFreeSlot(day: string, busy: Array<{ start: string; end: string }>, minutes = 60): string | null {
   const base = parseDay(day);
   const now = new Date();
   let t = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 9, 0);
@@ -137,14 +137,7 @@ export function firstFreeSlot(day: string, busy: Array<{ start: string; end: str
     if (!clash) return timeKey(t);
     t = new Date(t.getTime() + 30 * 60_000);
   }
-  // Past working hours today: the next half hour; otherwise 11 am.
-  if (sameDay(base, now)) {
-    const next = new Date(now);
-    next.setSeconds(0, 0);
-    next.setMinutes(next.getMinutes() <= 30 ? 30 : 60);
-    if (sameDay(next, base) && next.getHours() < 23) return timeKey(next);
-  }
-  return '11:00';
+  return null;
 }
 
 /** "Add to Google Calendar" link for a client invite (no Google account needed on our side). */
@@ -162,7 +155,7 @@ export const GRID_ROWS = 60; // 7 am to 10 pm, 15 minutes each
 
 /**
  * Places timed items on the week grid: a starting row, a row span and a lane among items that overlap.
- * Items without a duration (tasks, follow-ups) take one 15-minute row. Up to 4 lanes; more share the last.
+ * Items without a duration (tasks, follow-ups) take one 15-minute row. Up to 3 lanes; more share the last.
  */
 export function layoutDay(items: CalendarItem[], day: Date) {
   const origin = new Date(day.getFullYear(), day.getMonth(), day.getDate(), GRID_START_HOUR).getTime();
@@ -180,7 +173,7 @@ export function layoutDay(items: CalendarItem[], day: Date) {
   let cluster: typeof placed = [];
   let clusterEnd = -1;
   const finish = () => {
-    const lanes = Math.min(4, Math.max(1, ...cluster.map((p) => p.lane + 1)));
+    const lanes = Math.min(3, Math.max(1, ...cluster.map((p) => p.lane + 1)));
     for (const p of cluster) {
       p.lane = Math.min(p.lane, lanes - 1);
       p.lanes = lanes;
@@ -200,5 +193,15 @@ export function layoutDay(items: CalendarItem[], day: Date) {
     clusterEnd = Math.max(clusterEnd, p.endRow);
   }
   if (cluster.length) finish();
-  return placed.map((p) => ({ ...p, className: `cal-at-${p.startRow + 1} cal-span-${p.endRow - p.startRow} cal-lane-${p.lane}-of-${p.lanes}` }));
+  return placed.map((p) => ({
+    ...p,
+    className: `cal-at-${p.startRow + 1} cal-span-${p.endRow - p.startRow} cal-lane-${p.lane}-of-${p.lanes}${p.endRow - p.startRow <= 2 ? ' is-short' : ''}`,
+  }));
+}
+
+/** Grid row (1-based) for the current time today, or null outside 7 am to 10 pm. */
+export function nowRow(at: Date) {
+  const minutes = (at.getHours() - GRID_START_HOUR) * 60 + at.getMinutes();
+  if (minutes < 0 || minutes >= GRID_ROWS * 15) return null;
+  return Math.floor(minutes / 15) + 1;
 }

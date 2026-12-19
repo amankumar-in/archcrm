@@ -141,6 +141,13 @@
       "when": 1797701260654,
       "tag": "0019_calendar_exceptions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797702307496,
+      "tag": "0020_document_approvals",
+      "breakpoints": true
     }
   ]
 }

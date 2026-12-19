@@ -162,3 +162,30 @@
     display: block;
   }
 }
+
+.shared-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding-block-end: var(--ds-space-200);
+  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border-brand);
+}
+
+.shared-brand p {
+  margin: 0;
+}
+
+.shared-logo {
+  max-inline-size: 4.5rem;
+  max-block-size: 3.5rem;
+  object-fit: contain;
+}
+
+.shared-firm {
+  font: var(--ds-font-heading-small);
+}
+
+.shared-subtitle {
+  margin: 0 0 var(--ds-space-050);
+  font: var(--ds-font-heading-xsmall);
+}

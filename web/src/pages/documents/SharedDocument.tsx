@@ -7,17 +7,27 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { formatSize, previewKind, revLabel } from '../../lib/documents';
+import { formatDateTime, formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.documents;
 
 interface Shared {
-  firm: string;
-  document: { title: string; category: string; status: string; revision: number; clientResponseBy: string | null };
+  firm: { name: string; phone: string | null; email: string | null; website: string | null; address: string | null; hasLogo: boolean };
+  document: {
+    title: string;
+    category: string;
+    status: string;
+    revision: number;
+    note: string | null;
+    clientResponseBy: string | null;
+    clientResponseNote: string | null;
+    clientResponseAt: string | null;
+  };
   file: { fileName: string; mimeType: string; sizeBytes: number };
 }
 
-/** The client's page: view the current revision and approve it or ask for changes. No sign-in. */
+/** The client's page: the revision the designer sent, with approve or ask for changes. No sign-in. */
 export function SharedDocument() {
   const { token = '' } = useParams();
   const queryClient = useQueryClient();
@@ -33,10 +43,12 @@ export function SharedDocument() {
   });
   const [mode, setMode] = useState<'approved' | 'changes_requested' | null>(null);
   const [name, setName] = useState('');
+  const [digits, setDigits] = useState('');
   const [note, setNote] = useState('');
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState(false);
 
   if (query.isPending) return <Loading />;
   if (!query.data) {
@@ -48,29 +60,52 @@ export function SharedDocument() {
   }
   const { firm, document: doc, file } = query.data;
   const kind = previewKind(file.mimeType);
+  const open = doc.status === 'for_approval';
 
   const respond = async () => {
     setError(null);
     setErrors({});
-    const res = await fetch(`${base}/respond`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision: mode, name, note }) });
-    const body = (await res.json().catch(() => ({}))) as { message?: string; fields?: Array<{ path: string; message: string }> };
-    if (!res.ok) {
-      if (body.fields?.length) setErrors(Object.fromEntries(body.fields.map((f) => [f.path, f.message])));
-      setError(new Error(body.message ?? labels.common.errorGeneric));
-      return;
+    setSending(true);
+    try {
+      const res = await fetch(`${base}/respond`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision: mode, name, phoneLast4: digits, note }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string; fields?: Array<{ path: string; message: string }> };
+      if (!res.ok) {
+        if (body.fields?.length) setErrors(Object.fromEntries(body.fields.map((f) => [f.path, f.message])));
+        else setError(new Error(body.message ?? labels.common.errorGeneric));
+        return;
+      }
+      setDone(mode === 'approved' ? t.thanksApproved : t.thanksChanges);
+      setMode(null);
+      await queryClient.invalidateQueries({ queryKey: ['shared-doc', token] });
+    } finally {
+      setSending(false);
     }
-    setDone(mode === 'approved' ? t.thanksApproved : t.thanksChanges);
-    setMode(null);
-    await queryClient.invalidateQueries({ queryKey: ['shared-doc', token] });
   };
 
   return (
     <div className="shared-page">
+      <header className="shared-brand">
+        {firm.hasLogo && <img className="shared-logo" src={`${base}/logo`} alt="" />}
+        <div>
+          <p className="shared-firm">{firm.name}</p>
+          <p className="muted">{[firm.phone ? formatPhone(firm.phone) : null, firm.email, firm.website].filter(Boolean).join(' · ')}</p>
+          {firm.address && <p className="muted">{firm.address}</p>}
+        </div>
+      </header>
       <header className="shared-head">
-        <p className="muted">{t.sharedBy(firm)}</p>
         <h1 className="shared-title">{doc.title}</h1>
         <p className="muted">{[t.categories[doc.category], revLabel(doc.revision), file.fileName, formatSize(file.sizeBytes)].filter(Boolean).join(' · ')}</p>
       </header>
+      {doc.note && (
+        <section className="panel">
+          <h2 className="shared-subtitle">{t.whatChanged}</h2>
+          <p className="prewrap-inline">{doc.note}</p>
+        </section>
+      )}
       <div className="quick-actions">
         <a className="doc-action" href={`${base}/file`} target="_blank" rel="noopener noreferrer">{t.open}</a>
         <a className="doc-action" href={`${base}/file?download=1`}>{t.download}</a>
@@ -91,13 +126,17 @@ export function SharedDocument() {
           <p>{done}</p>
         </SectionMessage>
       )}
-      {doc.status === 'approved' ? (
-        !done && (
-          <SectionMessage appearance="success">
-            <p>{t.alreadyApproved(doc.clientResponseBy ?? '')}</p>
-          </SectionMessage>
-        )
-      ) : (
+      {!open && !done && doc.clientResponseAt && (
+        <SectionMessage appearance={doc.status === 'approved' ? 'success' : 'information'}>
+          <p>
+            {doc.status === 'approved'
+              ? t.revApproved(revLabel(doc.revision), doc.clientResponseBy ?? '', formatDateTime(doc.clientResponseAt))
+              : t.revChanges(revLabel(doc.revision), doc.clientResponseBy ?? '', formatDateTime(doc.clientResponseAt))}
+          </p>
+          {doc.status !== 'approved' && <p>{t.answered}</p>}
+        </SectionMessage>
+      )}
+      {open && (
         <section className="panel shared-respond">
           <ErrorNotice error={error} />
           {!mode ? (
@@ -115,14 +154,27 @@ export function SharedDocument() {
               }}
             >
               <TextField id="sd-name" label={t.yourName} required value={name} onChange={setName} error={errors.name} autoComplete="name" />
+              <TextField
+                id="sd-digits"
+                label={t.phoneLast4}
+                required
+                inputMode="numeric"
+                value={digits}
+                onChange={(v) => setDigits(v.replace(/\D/g, '').slice(0, 4))}
+                error={errors.phoneLast4}
+                hint={t.phoneLast4Hint}
+              />
               {mode === 'changes_requested' && <TextAreaField id="sd-note" label={t.whatToChange} required value={note} onChange={setNote} error={errors.note} />}
               <div className="quick-actions">
-                <Button type="submit" appearance="primary">{mode === 'approved' ? t.approve : t.submit}</Button>
+                <Button type="submit" appearance="primary" isLoading={sending}>{mode === 'approved' ? t.approve : t.submit}</Button>
                 <Button appearance="subtle" onClick={() => setMode(null)}>{labels.common.cancel}</Button>
               </div>
             </form>
           )}
         </section>
+      )}
+      {(firm.phone || firm.email) && (
+        <p className="muted">{`${t.contactDesigner} ${firm.name}: ${[firm.phone ? formatPhone(firm.phone) : null, firm.email].filter(Boolean).join(' · ')}`}</p>
       )}
     </div>
   );

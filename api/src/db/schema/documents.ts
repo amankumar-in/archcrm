@@ -24,12 +24,16 @@ export const document = pgTable(
     /** draft → for_approval → approved or changes_requested. A new revision goes back to draft. */
     status: text('status').$type<'draft' | 'for_approval' | 'approved' | 'changes_requested'>().notNull().default('draft'),
     currentRevision: integer('current_revision').notNull().default(0),
+    /** The revision the client was asked to approve (marked as sent). The client link shows this one, never a draft. */
+    sharedRevision: integer('shared_revision'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
     notes: text('notes'),
     /** Secret for the client's view-and-approve link. */
     shareToken: text('share_token').unique(),
     clientResponseBy: text('client_response_by'),
     clientResponseNote: text('client_response_note'),
     clientResponseAt: timestamp('client_response_at', { withTimezone: true }),
+    clientResponseRevision: integer('client_response_revision'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -58,4 +62,25 @@ export const documentRevision = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('document_revision_doc_idx').on(t.documentId, t.revision)],
+);
+
+/** Every client answer, kept for the record: which revision, who, what they said, and how they were checked. */
+export const documentResponse = pgTable(
+  'document_response',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => document.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    decision: text('decision').$type<'approved' | 'changes_requested'>().notNull(),
+    name: text('name').notNull(),
+    note: text('note'),
+    /** How the person was checked: the last 4 digits of the client's mobile number on record. */
+    verifiedBy: text('verified_by').$type<'phone_digits' | 'none'>().notNull().default('none'),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('document_response_doc_idx').on(t.documentId, t.createdAt)],
 );
