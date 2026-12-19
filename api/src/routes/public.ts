@@ -1,3 +1,4 @@
+import { clientIp } from '../lib/ip.js';
 import { nowMs } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -51,14 +52,14 @@ const newsletterBody = z.object({
 
 export async function publicRoutes(app: FastifyInstance) {
   app.post('/api/public/demo-requests', async (request, reply) => {
-    rateLimit(request.ip);
+    rateLimit(clientIp(request));
     const { website: _website, ...body } = demoBody.parse(request.body);
     await db.insert(siteEnquiry).values({ type: 'demo', ...body });
     return reply.code(201).send({ ok: true });
   });
 
   app.post('/api/public/newsletter', async (request, reply) => {
-    rateLimit(request.ip);
+    rateLimit(clientIp(request));
     const { email } = newsletterBody.parse(request.body);
     await db.insert(siteEnquiry).values({ type: 'newsletter', email });
     return reply.code(201).send({ ok: true });

@@ -1,0 +1,230 @@
+/* Projects: list cards, stage steps, daily progress reports, crew counters. */
+
+.project-list {
+  display: grid;
+  gap: var(--ds-space-150);
+  margin: var(--ds-space-200) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (width >= 64rem) {
+  .project-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-large, 8px);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.project-card:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.project-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.project-card-title {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.project-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050) var(--ds-space-150);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.project-card .bar-meter {
+  inline-size: 100%;
+}
+
+.stage-list-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-075) 0 var(--ds-space-075) var(--ds-space-200);
+  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--ds-border);
+}
+
+.step-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.step-name {
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.step-in_progress {
+  border-inline-start-color: var(--ds-border-brand);
+}
+
+.step-done {
+  border-inline-start-color: var(--ds-border-success);
+}
+
+.step-done .step-name {
+  color: var(--ds-text-subtle);
+}
+
+.step.is-late {
+  border-inline-start-color: var(--ds-border-danger);
+}
+
+.step.is-late .followup-when:first-of-type {
+  color: var(--ds-text-danger);
+}
+
+.dpr-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dpr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  padding-block-end: var(--ds-space-200);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.dpr p {
+  margin: 0;
+}
+
+.dpr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-050) var(--ds-space-150);
+}
+
+.dpr-date {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.dpr-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: var(--ds-space-075);
+}
+
+.dpr-photos img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--ds-radius-small, 3px);
+  object-fit: cover;
+}
+
+.crew {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.crew-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--ds-space-100);
+}
+
+.crew-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium, 4px);
+}
+
+.crew-trade {
+  font: var(--ds-font-body-small);
+}
+
+.crew-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.crew-count {
+  min-inline-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: center;
+}
+
+/* Recording a delivery: one row per order line. */
+.receive-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receive-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+  align-items: end;
+  gap: var(--ds-space-150);
+}
+
+.receive-desc {
+  display: flex;
+  flex-direction: column;
+}
+
+.receive-qty {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ds-space-050);
+}
+
+.milestone {
+  flex-wrap: wrap;
+  padding-block: var(--ds-space-075);
+}
+
+.milestone .followup-main {
+  flex: 1 1 14rem;
+  padding: 0;
+}
+
+.payment-history summary {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}

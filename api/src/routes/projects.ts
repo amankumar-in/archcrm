@@ -1,0 +1,650 @@
+// Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
+import { randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import multipart from '@fastify/multipart';
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { contact, deal, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
+import { serviceTypes } from '../modules/lead-options.js';
+import { now } from '../lib/clock.js';
+import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { normalizePhone } from '../lib/phone.js';
+import { filePath } from './media.js';
+
+export const projectStatuses = ['planning', 'in_progress', 'on_hold', 'completed', 'cancelled'] as const;
+/** Trades on an Indian interior site, for the DPR manpower count. */
+export const trades = ['Carpenter', 'Electrician', 'Plumber', 'Painter', 'Mason', 'Tile layer', 'False ceiling', 'Fabricator', 'Polish', 'Helper', 'Supervisor'] as const;
+
+/**
+ * Stage templates by type of job. Each stage has its usual length in days. Payment milestones are set
+ * separately and add up to 100% of what the client pays (including GST).
+ */
+export const jobTemplates: Record<string, { label: string; stages: Array<{ name: string; days: number }>; milestones: Array<{ label: string; percent: number; stage: number | null }> }> = {
+  full_home: {
+    label: 'Full home interiors',
+    stages: [
+      { name: 'Design sign-off', days: 10 },
+      { name: 'Site preparation and civil work', days: 10 },
+      { name: 'Electrical and plumbing', days: 7 },
+      { name: 'False ceiling', days: 7 },
+      { name: 'Carpentry and modular (factory)', days: 25 },
+      { name: 'Installation', days: 10 },
+      { name: 'Painting and polishing', days: 7 },
+      { name: 'Cleaning and handover', days: 3 },
+    ],
+    milestones: [
+      { label: 'Booking advance', percent: 10, stage: null },
+      { label: 'On design sign-off', percent: 40, stage: 0 },
+      { label: 'On installation', percent: 40, stage: 5 },
+      { label: 'On handover', percent: 10, stage: 7 },
+    ],
+  },
+  modular: {
+    label: 'Modular kitchen and wardrobes',
+    stages: [
+      { name: 'Design sign-off', days: 7 },
+      { name: 'Factory production', days: 25 },
+      { name: 'Site readiness (electrical and plumbing points)', days: 5 },
+      { name: 'Installation', days: 7 },
+      { name: 'Handover', days: 2 },
+    ],
+    milestones: [
+      { label: 'Booking advance', percent: 10, stage: null },
+      { label: 'On design sign-off (production starts)', percent: 50, stage: 0 },
+      { label: 'On delivery and installation', percent: 35, stage: 3 },
+      { label: 'On handover', percent: 5, stage: 4 },
+    ],
+  },
+  renovation: {
+    label: 'Renovation',
+    stages: [
+      { name: 'Design and quantities sign-off', days: 7 },
+      { name: 'Demolition and civil work', days: 12 },
+      { name: 'Electrical and plumbing', days: 8 },
+      { name: 'Tiling and flooring', days: 10 },
+      { name: 'False ceiling', days: 6 },
+      { name: 'Painting', days: 7 },
+      { name: 'Cleaning and handover', days: 2 },
+    ],
+    milestones: [
+      { label: 'Booking advance', percent: 20, stage: null },
+      { label: 'On civil work done', percent: 30, stage: 1 },
+      { label: 'On tiling and flooring done', percent: 30, stage: 3 },
+      { label: 'On handover', percent: 20, stage: 6 },
+    ],
+  },
+  architecture: {
+    label: 'Architecture design',
+    stages: [
+      { name: 'Concept design', days: 15 },
+      { name: 'Design development', days: 20 },
+      { name: 'Approvals and permits', days: 30 },
+      { name: 'Working drawings', days: 30 },
+      { name: 'Site supervision', days: 120 },
+      { name: 'Completion', days: 5 },
+    ],
+    milestones: [
+      { label: 'Retainer', percent: 10, stage: null },
+      { label: 'On concept design', percent: 15, stage: 0 },
+      { label: 'On design development', percent: 20, stage: 1 },
+      { label: 'On approvals', percent: 15, stage: 2 },
+      { label: 'On working drawings', percent: 25, stage: 3 },
+      { label: 'During site supervision', percent: 15, stage: 4 },
+    ],
+  },
+};
+export const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'] as const;
+
+/** A template from the lead's service: kitchen or wardrobe jobs don't need civil work. */
+function templateFor(service: string | null | undefined) {
+  if (service === 'modular_kitchen' || service === 'wardrobes') return 'modular';
+  if (service === 'renovation') return 'renovation';
+  if (service === 'architecture') return 'architecture';
+  return 'full_home';
+}
+
+const PHOTO_MAX = 20 * 1024 * 1024;
+const photoTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
+
+const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+export const projectNumber = (n: number) => `P-${String(n).padStart(4, '0')}`;
+
+type Project = typeof project.$inferSelect;
+
+/** Own-records roles see projects they manage, supervise or created. */
+const canSee = (ctx: WorkspaceContext, p: Project) =>
+  ctx.role.recordAccess === 'all' || p.managerId === ctx.user.id || p.supervisorId === ctx.user.id || p.createdBy === ctx.user.id;
+const scope = (ctx: WorkspaceContext): SQL | undefined =>
+  ctx.role.recordAccess === 'all' ? undefined : or(eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id), eq(project.createdBy, ctx.user.id));
+
+async function loadProject(ctx: WorkspaceContext, id: string) {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) throw notFound('Project');
+  const [row] = await db.select().from(project).where(and(eq(project.id, parsed.data), eq(project.workspaceId, ctx.workspace.id)));
+  if (!row || !canSee(ctx, row)) throw notFound('Project');
+  return row;
+}
+
+async function assertMember(ctx: WorkspaceContext, userId: string | null | undefined, what: string) {
+  if (!userId) return;
+  const [m] = await db
+    .select({ id: membership.id })
+    .from(membership)
+    .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
+  if (!m) throw badRequest(`Choose an active user in your firm as the ${what}.`);
+}
+
+const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
+const projectBody = z
+  .object({
+    name: z.string().trim().min(1, 'Name the project.').max(160),
+    clientName: z.string().trim().min(1, 'Enter the client’s name.').max(160),
+    clientPhone: z
+      .string()
+      .trim()
+      .nullish()
+      .transform((v, c) => {
+        if (!v) return null;
+        const n = normalizePhone(v);
+        if (!n) {
+          c.addIssue({ code: 'custom', message: 'Enter a valid phone number.' });
+          return z.NEVER;
+        }
+        return n;
+      }),
+    siteAddress: text(500),
+    status: z.enum(projectStatuses).default('planning'),
+    jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).default('full_home'),
+    startDate: z.iso.date().nullish(),
+    targetDate: z.iso.date().nullish(),
+    contractValue: z.number().int().min(0).max(100_000_000_000).nullish(),
+    managerId: z.string().nullish(),
+    supervisorId: z.string().nullish(),
+    notes: text(4000),
+  })
+  .refine((v) => !v.startDate || !v.targetDate || v.targetDate >= v.startDate, { path: ['targetDate'], message: 'Handover must be on or after the start date.' });
+
+const stageBody = z
+  .object({
+    name: z.string().trim().min(1, 'Name the stage.').max(120),
+    status: z.enum(['not_started', 'in_progress', 'done']).default('not_started'),
+    plannedStart: z.iso.date().nullish(),
+    plannedEnd: z.iso.date().nullish(),
+    actualStart: z.iso.date().nullish(),
+    actualEnd: z.iso.date().nullish(),
+  })
+  .refine((v) => !v.plannedStart || !v.plannedEnd || v.plannedEnd >= v.plannedStart, { path: ['plannedEnd'], message: 'Planned end must be on or after the planned start.' });
+
+const reportBody = z.object({
+  reportDate: z.iso.date(),
+  stageId: z.uuid().nullish(),
+  workDone: z.string().trim().min(1, 'Write what was done on site today.').max(4000),
+  manpower: z
+    .array(z.object({ trade: z.string().trim().min(1).max(40), count: z.number().int().min(0).max(500) }))
+    .max(30)
+    .default([])
+    .transform((list) => list.filter((m) => m.count > 0)),
+  materials: text(2000),
+  issues: text(2000),
+  nextPlan: text(2000),
+});
+
+/** Progress: share of stages done, and whether any stage or the handover is late. */
+function summarise(stages: Array<typeof projectStage.$inferSelect>, p: Pick<Project, 'targetDate' | 'status'>, today: string) {
+  // Weighted by planned days: a 25-day factory stage counts for more than a 2-day handover.
+  const days = (s: (typeof stages)[number]) =>
+    s.plannedStart && s.plannedEnd ? Math.max(1, (new Date(s.plannedEnd).getTime() - new Date(s.plannedStart).getTime()) / 86_400_000 + 1) : 1;
+  const total = stages.reduce((sum, s) => sum + days(s), 0);
+  const done = stages.reduce((sum, s) => sum + (s.status === 'done' ? days(s) : s.status === 'in_progress' ? days(s) / 2 : 0), 0);
+  const lateStages = stages.filter((s) => s.status !== 'done' && s.plannedEnd && s.plannedEnd < today).length;
+  const current = stages.find((s) => s.status === 'in_progress') ?? stages.find((s) => s.status === 'not_started') ?? null;
+  return {
+    progress: total ? Math.round((done / total) * 100) : 0,
+    lateStages,
+    currentStage: current?.name ?? null,
+    overdue: Boolean(p.targetDate && p.targetDate < today && p.status !== 'completed' && p.status !== 'cancelled'),
+  };
+}
+
+export async function projectRoutes(app: FastifyInstance) {
+  await app.register(multipart, { limits: { fileSize: PHOTO_MAX, files: 1, fields: 4 } });
+
+  app.get('/api/projects/options', async (request) => {
+    await requireMember(request);
+    return { statuses: projectStatuses, trades, templates: Object.entries(jobTemplates).map(([key, t]) => ({ key, label: t.label })), paymentModes };
+  });
+
+  app.get('/api/projects', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const q = z.object({ q: z.string().trim().max(100).optional(), status: z.string().optional(), dealId: z.uuid().optional(), leadId: z.uuid().optional() }).parse(request.query);
+    const filters: (SQL | undefined)[] = [eq(project.workspaceId, ctx.workspace.id), scope(ctx)];
+    if (q.status === 'active') filters.push(inArray(project.status, ['planning', 'in_progress', 'on_hold']));
+    else if (q.status) filters.push(eq(project.status, q.status as Project['status']));
+    if (q.dealId) filters.push(eq(project.dealId, q.dealId));
+    if (q.leadId) filters.push(eq(project.leadId, q.leadId));
+    if (q.q) filters.push(or(ilike(project.name, `%${q.q}%`), ilike(project.clientName, `%${q.q}%`), ilike(project.siteAddress, `%${q.q}%`)));
+    const rows = await db
+      .select({ p: project, managerName: user.name })
+      .from(project)
+      .leftJoin(user, eq(user.id, project.managerId))
+      .where(and(...filters))
+      .orderBy(desc(project.updatedAt))
+      .limit(200);
+    const ids = rows.map((r) => r.p.id);
+    const stages = ids.length ? await db.select().from(projectStage).where(inArray(projectStage.projectId, ids)).orderBy(asc(projectStage.position)) : [];
+    const lastReports = ids.length
+      ? await db
+          .select({ projectId: projectReport.projectId, last: sql<string>`max(${projectReport.reportDate})::text` })
+          .from(projectReport)
+          .where(inArray(projectReport.projectId, ids))
+          .groupBy(projectReport.projectId)
+      : [];
+    const today = istToday();
+    return {
+      projects: rows.map(({ p, managerName }) => ({
+        id: p.id,
+        number: p.number,
+        name: p.name,
+        clientName: p.clientName,
+        siteAddress: p.siteAddress,
+        status: p.status,
+        startDate: p.startDate,
+        targetDate: p.targetDate,
+        managerName,
+        lastReport: lastReports.find((r) => r.projectId === p.id)?.last ?? null,
+        ...summarise(stages.filter((s) => s.projectId === p.id), p, today),
+      })),
+    };
+  });
+
+  /** New project, usually from a booked deal: client, site address and value are filled in, with the usual stages. */
+  app.post('/api/projects', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.create');
+    const raw = (request.body ?? {}) as Record<string, unknown>;
+    const fromDeal = z
+      .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional() })
+      .parse({ dealId: raw.dealId, startDate: raw.startDate, withStages: raw.withStages, jobType: raw.jobType });
+    let defaults: Record<string, unknown> = {};
+    let leadId: string | null = null;
+    let contactId: string | null = null;
+    if (fromDeal.dealId) {
+      const [d] = await db.select().from(deal).where(and(eq(deal.id, fromDeal.dealId), eq(deal.workspaceId, ctx.workspace.id)));
+      if (!d) throw badRequest('That deal does not exist.');
+      const [existing] = await db.select({ id: project.id }).from(project).where(eq(project.dealId, d.id));
+      if (existing) return reply.code(200).send({ project: existing, existing: true });
+      const [l] = d.leadId ? await db.select().from(lead).where(eq(lead.id, d.leadId)) : [];
+      const [c] = d.contactId ? await db.select().from(contact).where(eq(contact.id, d.contactId)) : [];
+      const [visit] = await db
+        .select({ address: siteVisit.address })
+        .from(siteVisit)
+        .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), sql`${siteVisit.address} is not null and ${siteVisit.address} <> ''`, or(eq(siteVisit.dealId, d.id), d.leadId ? eq(siteVisit.leadId, d.leadId) : undefined)))
+        .orderBy(desc(siteVisit.scheduledAt))
+        .limit(1);
+      leadId = d.leadId;
+      contactId = d.contactId;
+      // What the client pays: the accepted quotation's total (with GST), else the deal value.
+      const [accepted] = await db
+        .select({ total: quotation.total })
+        .from(quotation)
+        .where(and(eq(quotation.dealId, d.id), eq(quotation.status, 'accepted')))
+        .orderBy(desc(quotation.version))
+        .limit(1);
+      const service = serviceTypes.find((x) => x.key === l?.service && x.key !== 'other')?.label;
+      const clientName = c?.name || l?.name || d.name;
+      defaults = {
+        // "Modular kitchen – Baner", so two jobs for one client can be told apart.
+        name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName ? d.name : `${clientName} – interiors`),
+        clientName,
+        clientPhone: c?.phone || l?.phone || null,
+        siteAddress: visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
+        contractValue: accepted ? Math.round(accepted.total) : d.value,
+        managerId: d.ownerId,
+        jobType: fromDeal.jobType ?? templateFor(l?.service),
+        advance: d.advanceAmount,
+        bookedOn: d.bookedOn,
+      };
+    }
+    const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? 'full_home', startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
+    const template = jobTemplates[body.jobType];
+    await assertMember(ctx, body.managerId, 'project manager');
+    await assertMember(ctx, body.supervisorId, 'site supervisor');
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`projects:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ value: sql<number>`coalesce(max(${project.number}), 0)::int` }).from(project).where(eq(project.workspaceId, ctx.workspace.id));
+      let start = body.startDate ?? istToday();
+      const stages =
+        fromDeal.withStages && template
+          ? template.stages.map((s, position) => {
+              const plannedStart = start;
+              const plannedEnd = addDays(start, s.days - 1);
+              start = addDays(plannedEnd, 1);
+              return { name: s.name, position, plannedStart, plannedEnd };
+            })
+          : [];
+      const [row] = await tx
+        .insert(project)
+        .values({
+          ...body,
+          targetDate: body.targetDate ?? (stages.length ? stages[stages.length - 1]!.plannedEnd : null),
+          number: (max?.value ?? 0) + 1,
+          dealId: fromDeal.dealId ?? null,
+          leadId,
+          contactId,
+          workspaceId: ctx.workspace.id,
+          createdBy: ctx.user.id,
+        })
+        .returning();
+      if (stages.length) {
+        const saved = await tx.insert(projectStage).values(stages.map((s) => ({ ...s, projectId: row!.id }))).returning();
+        const milestones = await tx
+          .insert(projectMilestone)
+          .values(template!.milestones.map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })))
+          .returning();
+        // The booking advance already taken on the deal counts as received.
+        const advance = Number(defaults.advance ?? 0);
+        if (advance > 0) {
+          await tx.insert(projectPayment).values({
+            projectId: row!.id,
+            milestoneId: milestones[0]!.id,
+            amount: advance,
+            receivedOn: (defaults.bookedOn as string | null) ?? istToday(),
+            mode: 'neft',
+            note: 'Booking advance recorded on the deal',
+            createdBy: ctx.user.id,
+          });
+        }
+      }
+      return row!;
+    });
+    if (fromDeal.dealId) {
+      await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: fromDeal.dealId, type: 'note', body: `Project ${projectNumber(created.number)} started`, createdBy: ctx.user.id });
+    }
+    return reply.code(201).send({ project: created });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/projects/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const p = await loadProject(ctx, request.params.id);
+    const [milestones, payments] = await Promise.all([
+      db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)),
+      db
+        .select({ pay: projectPayment, byName: user.name })
+        .from(projectPayment)
+        .leftJoin(user, eq(user.id, projectPayment.createdBy))
+        .where(eq(projectPayment.projectId, p.id))
+        .orderBy(desc(projectPayment.receivedOn)),
+    ]);
+    const [stages, reports, photos, people] = await Promise.all([
+      db.select().from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
+      db
+        .select({ r: projectReport, byName: user.name })
+        .from(projectReport)
+        .leftJoin(user, eq(user.id, projectReport.createdBy))
+        .where(eq(projectReport.projectId, p.id))
+        .orderBy(desc(projectReport.reportDate))
+        .limit(60),
+      db
+        .select({ id: projectPhoto.id, reportId: projectPhoto.reportId, caption: projectPhoto.caption, createdAt: projectPhoto.createdAt })
+        .from(projectPhoto)
+        .where(eq(projectPhoto.projectId, p.id))
+        .orderBy(desc(projectPhoto.createdAt)),
+      db
+        .select({ id: user.id, name: user.name })
+        .from(user)
+        .where(inArray(user.id, [p.managerId, p.supervisorId].filter((x): x is string => Boolean(x)).concat('__none__'))),
+    ]);
+    const nameOf = (id: string | null) => people.find((u) => u.id === id)?.name ?? null;
+    const today = istToday();
+    return {
+      project: { ...p, managerName: nameOf(p.managerId), supervisorName: nameOf(p.supervisorId) },
+      stages,
+      reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
+      photoCount: photos.length,
+      today,
+      payments: payments.map(({ pay, byName }) => ({ ...pay, byName })),
+      milestones: milestones.map((m) => {
+        const stage = stages.find((s) => s.id === m.stageId);
+        const due = p.contractValue ? Math.round((p.contractValue * Number(m.percent)) / 100) : null;
+        const received = payments.filter((x) => x.pay.milestoneId === m.id).reduce((sum, x) => sum + x.pay.amount, 0);
+        // Due now: the booking advance, or a milestone whose stage is done.
+        const isDue = !m.stageId || stage?.status === 'done';
+        return { ...m, stageName: stage?.name ?? null, due, received, isDue };
+      }),
+      milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
+      received: payments.reduce((sum, x) => sum + x.pay.amount, 0),
+      ...summarise(stages, p, today),
+    };
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/projects/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = projectBody.parse(request.body);
+    await assertMember(ctx, body.managerId, 'project manager');
+    await assertMember(ctx, body.supervisorId, 'site supervisor');
+    const completedOn = body.status === 'completed' ? (p.completedOn ?? istToday()) : null;
+    const [row] = await db.update(project).set({ ...body, completedOn }).where(eq(project.id, p.id)).returning();
+    return { project: row };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/projects/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.delete');
+    const p = await loadProject(ctx, request.params.id);
+    const photos = await db.select({ key: projectPhoto.storageKey }).from(projectPhoto).where(eq(projectPhoto.projectId, p.id));
+    await db.delete(project).where(eq(project.id, p.id));
+    await Promise.all(photos.map((ph) => rm(filePath(ph.key), { force: true })));
+    return reply.code(204).send();
+  });
+
+  // ---------- Stages ----------
+  app.post<{ Params: { id: string } }>('/api/projects/:id/stages', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = stageBody.parse(request.body);
+    const [max] = await db.select({ value: sql<number>`coalesce(max(${projectStage.position}), -1)::int` }).from(projectStage).where(eq(projectStage.projectId, p.id));
+    const [row] = await db.insert(projectStage).values({ ...body, projectId: p.id, position: (max?.value ?? -1) + 1 }).returning();
+    return reply.code(201).send({ stage: row });
+  });
+
+  const loadStage = async (ctx: WorkspaceContext, projectId: string, stageId: string) => {
+    const p = await loadProject(ctx, projectId);
+    const parsed = z.uuid().safeParse(stageId);
+    if (!parsed.success) throw notFound('Stage');
+    const [s] = await db.select().from(projectStage).where(and(eq(projectStage.id, parsed.data), eq(projectStage.projectId, p.id)));
+    if (!s) throw notFound('Stage');
+    return { p, s };
+  };
+
+  /** Update a stage. Starting or finishing it fills in the actual dates; the project moves to In progress. */
+  app.patch<{ Params: { id: string; stageId: string } }>('/api/projects/:id/stages/:stageId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const { p, s } = await loadStage(ctx, request.params.id, request.params.stageId);
+    const body = stageBody.parse(request.body);
+    const today = istToday();
+    const values = {
+      ...body,
+      actualStart: body.actualStart ?? (body.status !== 'not_started' ? (s.actualStart ?? today) : null),
+      actualEnd: body.status === 'done' ? (body.actualEnd ?? s.actualEnd ?? today) : null,
+    };
+    const [row] = await db.update(projectStage).set(values).where(eq(projectStage.id, s.id)).returning();
+    if (body.status !== 'not_started' && p.status === 'planning') await db.update(project).set({ status: 'in_progress' }).where(eq(project.id, p.id));
+    else await db.update(project).set({ updatedAt: now() }).where(eq(project.id, p.id));
+    return { stage: row };
+  });
+
+  app.delete<{ Params: { id: string; stageId: string } }>('/api/projects/:id/stages/:stageId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const { s } = await loadStage(ctx, request.params.id, request.params.stageId);
+    await db.delete(projectStage).where(eq(projectStage.id, s.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- Payment schedule and payments received ----------
+  /** Replace the payment schedule. Shares must add up to 100%. */
+  app.put<{ Params: { id: string } }>('/api/projects/:id/milestones', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = z
+      .object({
+        milestones: z
+          .array(z.object({ id: z.uuid().optional(), label: z.string().trim().min(1, 'Name the payment.').max(120), percent: z.number().min(0).max(100), stageId: z.uuid().nullish() }))
+          .min(1, 'Add at least one payment.')
+          .max(20),
+      })
+      .parse(request.body);
+    const total = Math.round(body.milestones.reduce((sum, m) => sum + m.percent, 0) * 100) / 100;
+    if (total !== 100) throw badRequest(`The payments add up to ${total}%. They must add up to 100%.`);
+    const stageIds = new Set((await db.select({ id: projectStage.id }).from(projectStage).where(eq(projectStage.projectId, p.id))).map((s) => s.id));
+    if (body.milestones.some((m) => m.stageId && !stageIds.has(m.stageId))) throw badRequest('A payment is linked to a stage that is not part of this project.');
+    await db.transaction(async (tx) => {
+      const existing = await tx.select({ id: projectMilestone.id }).from(projectMilestone).where(eq(projectMilestone.projectId, p.id));
+      const keep = new Set(body.milestones.map((m) => m.id).filter(Boolean));
+      for (const e of existing) if (!keep.has(e.id)) await tx.delete(projectMilestone).where(eq(projectMilestone.id, e.id));
+      for (const [position, m] of body.milestones.entries()) {
+        const values = { label: m.label, percent: m.percent, stageId: m.stageId ?? null, position };
+        if (m.id && existing.some((e) => e.id === m.id)) await tx.update(projectMilestone).set(values).where(eq(projectMilestone.id, m.id));
+        else await tx.insert(projectMilestone).values({ ...values, projectId: p.id });
+      }
+    });
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/payments', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = z
+      .object({
+        milestoneId: z.uuid().nullish(),
+        amount: z.number().int().positive('Enter the amount received.').max(100_000_000_000),
+        receivedOn: z.iso.date(),
+        mode: z.enum(paymentModes),
+        reference: text(80),
+        note: text(500),
+      })
+      .parse(request.body);
+    if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
+    if (body.milestoneId) {
+      const [m] = await db.select({ id: projectMilestone.id }).from(projectMilestone).where(and(eq(projectMilestone.id, body.milestoneId), eq(projectMilestone.projectId, p.id)));
+      if (!m) throw badRequest('That payment is not part of this project.');
+    }
+    const [row] = await db.insert(projectPayment).values({ ...body, projectId: p.id, createdBy: ctx.user.id }).returning();
+    if (p.dealId) {
+      await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: p.dealId, type: 'note', body: `Payment received ₹${body.amount.toLocaleString('en-IN')} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`, createdBy: ctx.user.id });
+    }
+    return reply.code(201).send({ payment: row });
+  });
+
+  app.delete<{ Params: { id: string; paymentId: string } }>('/api/projects/:id/payments/:paymentId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const parsed = z.uuid().safeParse(request.params.paymentId);
+    if (!parsed.success) throw notFound('Payment');
+    const deleted = await db.delete(projectPayment).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id))).returning();
+    if (!deleted.length) throw notFound('Payment');
+    return reply.code(204).send();
+  });
+
+  // ---------- Daily progress reports ----------
+  /** One report per project per day: posting again for the same day updates it. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/reports', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = reportBody.parse(request.body);
+    if (body.reportDate > istToday()) throw badRequest('A daily report cannot be for a future date.');
+    if (body.stageId) {
+      const [s] = await db.select().from(projectStage).where(and(eq(projectStage.id, body.stageId), eq(projectStage.projectId, p.id)));
+      if (!s) throw badRequest('That stage is not part of this project.');
+      // Work reported on a stage means it has started.
+      if (s.status === 'not_started') await db.update(projectStage).set({ status: 'in_progress', actualStart: body.reportDate }).where(eq(projectStage.id, s.id));
+    }
+    const [existing] = await db.select().from(projectReport).where(and(eq(projectReport.projectId, p.id), eq(projectReport.reportDate, body.reportDate)));
+    const [row] = existing
+      ? await db.update(projectReport).set(body).where(eq(projectReport.id, existing.id)).returning()
+      : await db.insert(projectReport).values({ ...body, projectId: p.id, createdBy: ctx.user.id }).returning();
+    // The first report moves a planned project to In progress.
+    await db.update(project).set(p.status === 'planning' ? { status: 'in_progress' } : { updatedAt: now() }).where(eq(project.id, p.id));
+    return reply.code(existing ? 200 : 201).send({ report: row, updated: Boolean(existing) });
+  });
+
+  app.delete<{ Params: { id: string; reportId: string } }>('/api/projects/:id/reports/:reportId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const parsed = z.uuid().safeParse(request.params.reportId);
+    if (!parsed.success) throw notFound('Report');
+    const photos = await db.select({ key: projectPhoto.storageKey }).from(projectPhoto).where(eq(projectPhoto.reportId, parsed.data));
+    const deleted = await db.delete(projectReport).where(and(eq(projectReport.id, parsed.data), eq(projectReport.projectId, p.id))).returning();
+    if (!deleted.length) throw notFound('Report');
+    await Promise.all(photos.map((ph) => rm(filePath(ph.key), { force: true })));
+    return reply.code(204).send();
+  });
+
+  /** Site photo for a project, optionally attached to a day's report. Send fields before the file. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/photos', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const file = await request.file();
+    if (!file) throw badRequest('Choose a photo.');
+    const ext = photoTypes[file.mimetype];
+    if (!ext) {
+      file.file.resume();
+      throw badRequest('Only photos (JPG, PNG, WebP, HEIC) can be added here.');
+    }
+    const fields = file.fields as Record<string, { value?: string } | undefined>;
+    const reportId = fields.reportId?.value || null;
+    if (reportId) {
+      const [r] = await db.select({ id: projectReport.id }).from(projectReport).where(and(eq(projectReport.id, reportId), eq(projectReport.projectId, p.id)));
+      if (!r) {
+        file.file.resume();
+        throw badRequest('That report is not part of this project.');
+      }
+    }
+    const key = path.join(ctx.workspace.id, 'projects', `${randomUUID()}.${ext}`);
+    const target = filePath(key);
+    await mkdir(path.dirname(target), { recursive: true });
+    await pipeline(file.file, createWriteStream(target));
+    const { size } = await stat(target);
+    if (file.file.truncated || size > PHOTO_MAX) {
+      await rm(target, { force: true });
+      throw new HttpError(413, 'too_large', 'Photos can be up to 20 MB.');
+    }
+    const [row] = await db
+      .insert(projectPhoto)
+      .values({ workspaceId: ctx.workspace.id, projectId: p.id, reportId, fileName: file.filename.slice(0, 200) || `photo.${ext}`, mimeType: file.mimetype, sizeBytes: size, storageKey: key, caption: fields.caption?.value?.slice(0, 300) || null, createdBy: ctx.user.id })
+      .returning();
+    return reply.code(201).send({ photo: row });
+  });
+
+  app.get<{ Params: { id: string; photoId: string } }>('/api/projects/:id/photos/:photoId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const p = await loadProject(ctx, request.params.id);
+    const parsed = z.uuid().safeParse(request.params.photoId);
+    if (!parsed.success) throw notFound('Photo');
+    const [ph] = await db.select().from(projectPhoto).where(and(eq(projectPhoto.id, parsed.data), eq(projectPhoto.projectId, p.id)));
+    if (!ph) throw notFound('Photo');
+    reply.header('Content-Type', ph.mimeType);
+    reply.header('Cache-Control', 'private, max-age=3600');
+    return reply.send(createReadStream(filePath(ph.storageKey)));
+  });
+}

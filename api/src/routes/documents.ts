@@ -1,5 +1,6 @@
 // Documents: files for a client (drawings, 3D views, agreements…), each with revisions R0, R1, …
 // and an optional client approval through a view-only link.
+import { clientIp } from '../lib/ip.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
@@ -405,7 +406,7 @@ export async function documentRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Params: { token: string } }>('/api/public/documents/:token/respond', async (request) => {
-    rateLimit(`doc:${request.ip}`, 10);
+    rateLimit(`doc:${clientIp(request)}`, 10);
     const { doc } = await shared(request.params.token);
     if (doc.lockedUntil && doc.lockedUntil > now()) {
       throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
@@ -430,7 +431,7 @@ export async function documentRoutes(app: FastifyInstance) {
         .update(document)
         .set({ failedChecks: lock ? 0 : failed, lockedUntil: lock ? new Date(now().getTime() + 30 * 60_000) : doc.lockedUntil })
         .where(eq(document.id, doc.id));
-      if (lock) await logActivity(doc.workspaceId, doc, `Client link for "${doc.title}" locked for 30 minutes after ${MAX_CHECKS} wrong mobile-digit tries (last from ${request.ip})`, null);
+      if (lock) await logActivity(doc.workspaceId, doc, `Client link for "${doc.title}" locked for 30 minutes after ${MAX_CHECKS} wrong mobile-digit tries (last from ${clientIp(request)})`, null);
       if (lock) throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
       throw new ZodError([{ code: 'custom', path: ['phoneLast4'], message: 'Those digits do not match the mobile number the designer has for you.', input: body.phoneLast4 }]);
     }
@@ -443,7 +444,7 @@ export async function documentRoutes(app: FastifyInstance) {
         name: body.name,
         note: body.note,
         verifiedBy: 'phone_digits',
-        ip: request.ip,
+        ip: clientIp(request),
         userAgent: String(request.headers['user-agent'] ?? '').slice(0, 300),
       });
       await tx

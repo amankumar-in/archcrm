@@ -19,6 +19,7 @@ import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments } from '../documents/DocumentsPages';
+import { DealProject } from '../projects/ProjectsPages';
 
 const d = labels.deals;
 
@@ -408,6 +409,11 @@ export function DealDetail() {
           )}
         </div>
         <div className="stack">
+        {can('projects.view') && (
+          <Panel title={labels.projects.title} className="order-tasks">
+            <DealProject dealId={deal.id} />
+          </Panel>
+        )}
         {can('quotations.view') && (
           <Panel title={labels.quotes.title} className="order-tasks" actions={can('quotations.create') && <Button onClick={() => void createQuote()}>{labels.quotes.create}</Button>}>
             <DealQuotes dealId={deal.id} />

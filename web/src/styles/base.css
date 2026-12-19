@@ -54,24 +54,11 @@ a:hover {
 }
 
 .logo-mark {
-  inline-size: var(--ds-space-300);
+  inline-size: auto;
   block-size: var(--ds-space-300);
+  aspect-ratio: 38.8 / 37.8;
   flex: none;
-}
-
-.logo-wall,
-.logo-arch {
-  fill: none;
-  stroke-width: 5;
-  stroke-linecap: square;
-}
-
-.logo-wall {
-  stroke: var(--ds-background-brand-bold);
-}
-
-.logo-arch {
-  stroke: var(--ds-text);
+  color: var(--ds-background-brand-bold);
 }
 
 .logo-word {

@@ -97,7 +97,6 @@
 }
 
 .site-logo .logo-mark {
-  inline-size: var(--ds-space-400);
   block-size: var(--ds-space-400);
 }
 

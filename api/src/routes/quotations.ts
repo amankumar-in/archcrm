@@ -352,7 +352,13 @@ export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelec
     quotation: quote,
     items,
     interState: Boolean(firm.state && q.placeOfSupply && firm.state !== q.placeOfSupply),
-    firm: {
+    firm: firmDetails(firm),
+  };
+}
+
+/** The firm's details printed on quotations, purchase orders and invoices. */
+export function firmDetails(firm: Workspace) {
+  return {
       name: firm.name,
       legalName: firm.legalName,
       gstin: firm.gstin,
@@ -368,7 +374,6 @@ export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelec
       gstRates: firmGstRates(firm),
       dealValueIncludesGst: firm.dealValueIncludesGst,
       bank: { name: firm.bankAccountName, number: firm.bankAccountNumber, ifsc: firm.bankIfsc, bank: firm.bankName, branch: firm.bankBranch, upi: firm.upiId },
-    },
   };
 }
 

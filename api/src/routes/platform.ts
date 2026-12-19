@@ -1,3 +1,4 @@
+import { clientIp } from '../lib/ip.js';
 import { now, nowMs, sqlNow } from '../lib/clock.js';
 // Platform admin API for ArchCRM staff. Separate login and session from CRM users.
 import { createHash, randomBytes } from 'node:crypto';
@@ -57,7 +58,7 @@ const recordFailure = (key: string) => failures.set(key, [...(failures.get(key) 
 export async function platformRoutes(app: FastifyInstance) {
   app.post('/api/platform/login', async (request, reply) => {
     const body = z.object({ email: z.string().trim().toLowerCase(), password: z.string() }).parse(request.body);
-    const keys = [`ip:${request.ip}`, `email:${body.email}`];
+    const keys = [`ip:${clientIp(request)}`, `email:${body.email}`];
     keys.forEach(checkLimit);
     const [admin] = await db.select().from(platformAdmin).where(eq(platformAdmin.email, body.email));
     const ok = admin ? await verifyPassword(body.password, admin.passwordHash) : false;
@@ -70,7 +71,7 @@ export async function platformRoutes(app: FastifyInstance) {
       adminId: admin.id,
       tokenHash: sha256(token),
       expiresAt: new Date(nowMs() + SESSION_HOURS * 3600 * 1000),
-      ipAddress: request.ip,
+      ipAddress: clientIp(request),
       userAgent: request.headers['user-agent'] ?? null,
     });
     await db.update(platformAdmin).set({ lastLoginAt: now() }).where(eq(platformAdmin.id, admin.id));

@@ -1,4 +1,3 @@
-import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
 import { Loading } from './components/common';
 import { AcceptInvite } from './pages/auth/AcceptInvite';
@@ -9,6 +8,15 @@ import { ForgotPassword, ResetPassword } from './pages/auth/PasswordReset';
 import { DealDetail, DealForm } from './pages/deals/DealDetail';
 import { PipelineBoard } from './pages/deals/PipelineBoard';
 import { Home } from './pages/Home';
+import { lazy, Suspense } from 'react';
+
+const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectsList })));
+const ProjectForm = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectForm })));
+const ProjectDetailPage = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectDetailPage })));
+const PurchaseList = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseList })));
+const PurchaseDetail = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseDetail })));
+const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
+const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 import { CalendarPage } from './pages/calendar/CalendarPage';
 import { DocumentDetailPage, DocumentsPage } from './pages/documents/DocumentsPages';
 import { SharedDocument } from './pages/documents/SharedDocument';
@@ -49,10 +57,9 @@ const LeadSources = lazy(() => import('./pages/settings/LeadSources').then((m) =
 const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetail').then((m) => ({ default: m.LeadSourceDetailPage })));
 const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
 const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
-const lazyPage = (node: React.ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
 
 /** Only for signed-in members of a firm. */
-const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents']);
+const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents', 'projects', 'purchase']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
 function LegacyRedirect() {
@@ -129,10 +136,11 @@ const router = createBrowserRouter([
   { path: '/invite/:token', element: <AcceptInvite /> },
   { path: '/q/:token', element: <SharedQuotation /> },
   { path: '/d/:token', element: <SharedDocument /> },
-  { path: '/f/:token', element: lazyPage(<HostedForm />) },
+  { path: '/f/:token', element: withSuspense(<HostedForm />) },
   {
     element: <RequireMember />,
     children: [
+      { path: '/app/purchase/:id/print', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchasePrint />)}</RequirePermission> },
       { path: '/app/quotations/:id/print', element: <RequirePermission permission="quotations.view"><QuotationPrint /></RequirePermission> },
       {
         path: '/app',
@@ -148,6 +156,12 @@ const router = createBrowserRouter([
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
           { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
           { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
+          { path: '/app/projects', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectsList />)}</RequirePermission> },
+          { path: '/app/projects/new', element: <RequirePermission permission="projects.create">{withSuspense(<ProjectForm />)}</RequirePermission> },
+          { path: '/app/projects/:id', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectDetailPage />)}</RequirePermission> },
+          { path: '/app/projects/:id/edit', element: <RequirePermission permission="projects.edit">{withSuspense(<ProjectForm />)}</RequirePermission> },
+          { path: '/app/purchase', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseList />)}</RequirePermission> },
+          { path: '/app/purchase/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseDetail />)}</RequirePermission> },
           { path: '/app/documents', element: <RequirePermission permission="documents.view"><DocumentsPage /></RequirePermission> },
           { path: '/app/documents/:id', element: <RequirePermission permission="documents.view"><DocumentDetailPage /></RequirePermission> },
           { path: '/app/calendar', element: <RequirePermission permission="calendar.view"><CalendarPage /></RequirePermission> },
@@ -176,9 +190,9 @@ const router = createBrowserRouter([
           { path: '/app/settings/roles', element: <RolesSettings /> },
           { path: '/app/settings/roles/:id', element: <RoleEditor /> },
           { path: '/app/settings/profile', element: <ProfileSettings /> },
-          { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{lazyPage(<LeadSources />)}</RequirePermission> },
-          { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{lazyPage(<LeadSourceDetailPage />)}</RequirePermission> },
-          { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{lazyPage(<LeadAssignment />)}</RequirePermission> },
+          { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
+          { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
+          { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },
           { path: '*', element: <NotFound /> },
         ],
       },
