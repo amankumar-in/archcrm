@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { homeSections, inr, plans, pricing, site } from './content';
-import { BrowserShot, PhoneShot } from './media';
+import { BrowserShot, PhoneShot, TourVideo } from './media';
 import { usePageMeta } from './meta';
 import { CtaBand } from './sections';
 
@@ -48,6 +48,12 @@ export function HomePage() {
       ))}
 
       <section className="site-section">
+        <div className="site-container site-tour">
+          <TourVideo />
+        </div>
+      </section>
+
+      <section className="site-section site-section-alt">
         <div className="site-container">
           <div className="site-section-head">
             <h2 className="site-h2">{pricing.title}</h2>

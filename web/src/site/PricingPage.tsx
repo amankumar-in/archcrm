@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { inr, plans, pricing, site, yearlySaving } from './content';
+import { inr, plans, pricing, pricingFaq, site, yearlySaving } from './content';
 import { usePageMeta } from './meta';
-import { PageHeader } from './sections';
+import { Faq, PageHeader } from './sections';
 
 export function PricingPage() {
   usePageMeta(pricing.title, pricing.intro, '/pricing');
@@ -47,6 +47,11 @@ export function PricingPage() {
             <p className="site-body-lg">{site.requestDemo}</p>
             <Link to="/demo" className="site-btn">{site.requestDemo}</Link>
           </div>
+        </div>
+      </section>
+      <section className="site-section">
+        <div className="site-container site-narrow">
+          <Faq items={pricingFaq} />
         </div>
       </section>
     </>
