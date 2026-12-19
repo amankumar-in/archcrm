@@ -18,11 +18,12 @@ attribution required). Each photo's source page and photographer are listed in
 3. Screenshots (into `out/`): `SITE_DEMO_PASSWORD=... CH=<chrome-headless-shell> node screenshots.cjs <kavyaLeadId> <visitId>`. Shift today's follow-up times to later than now first, so "due today" and "overdue" agree.
    then convert to WebP at 1440 and 2400 px (desktop) and 390 and 780 px (phone) with `cwebp -q 86`.
 4. Tour video: `SITE_DEMO_PASSWORD=... CH=... node record-tour.cjs <kavyaLeadId> <visitId>` records the whole
-   tour in one continuous session at true 2x resolution (a 3200x1800 window with the page zoomed to 200%,
-   captured with the DevTools screencast), logging when each scene starts. `hidenav.js` hides menu links
+   tour in one continuous session with the DevTools screencast, logging when each scene starts. `hidenav.js` hides menu links
    to unbuilt modules and `cursor.js` draws the pointer. The narration in `narration.json` is generated
    with ElevenLabs (voice "Vidhita", `eleven_multilingual_v2`) into `<scene>.mp3` plus `durations.json`.
    Turn the frames into `raw.mp4` and `raw-phone.mp4` with ffmpeg's concat demuxer, then
    `python3 build-tour.py` zooms each scene, fits it to its narration and writes `archcrm-tour.en.vtt`.
+
+Daytime demo: run the API with `FAKE_NOW=2026-12-20T05:30:00Z NODE_OPTIONS="--require ./fakeclock.cjs"` and pass the same `FAKE_NOW` to the screenshot and tour scripts, so the app reads 11 am and follow-ups, visits and tasks can sit at normal working hours.
 
 Needs Node 22+, Playwright (`playwright-core`), ffmpeg and cwebp.
