@@ -11,6 +11,8 @@ export function SettingsHome() {
   const firm = [
     { to: '/app/settings/firm', title: s.firm, body: 'Name, type of firm and city.', show: true },
     { to: '/app/settings/users', title: s.users, body: 'Invite people, change their role, or deactivate them.', show: true },
+    { to: '/app/settings/lead-sources', title: labels.capture.title, body: labels.capture.summary, show: can('settings.workspace') },
+    { to: '/app/settings/lead-assignment', title: labels.capture.assignment, body: labels.capture.assignmentSummary, show: can('settings.workspace') },
     { to: '/app/settings/roles', title: s.roles, body: 'What each role can see and do.', show: can('settings.roles') || can('settings.users') },
   ].filter((i) => i.show);
   const personal = [{ to: '/app/settings/profile', title: s.profile, body: 'Your name, password and theme.' }];

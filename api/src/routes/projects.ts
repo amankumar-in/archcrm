@@ -525,30 +525,58 @@ export async function projectRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  const paymentBody = z.object({
+    milestoneId: z.uuid().nullish(),
+    amount: z.number().int().positive('Enter the amount received.').max(100_000_000_000),
+    receivedOn: z.iso.date(),
+    mode: z.enum(paymentModes),
+    reference: text(80),
+    note: text(500),
+  });
+
+  /** Refuse more than is still due: on the milestone when one is chosen, else on the whole contract. */
+  async function checkPayment(p: Project, body: z.infer<typeof paymentBody>, excludeId?: string) {
+    if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
+    const others = (await db.select().from(projectPayment).where(eq(projectPayment.projectId, p.id))).filter((x) => x.id !== excludeId);
+    const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+    if (body.milestoneId) {
+      const [m] = await db.select().from(projectMilestone).where(and(eq(projectMilestone.id, body.milestoneId), eq(projectMilestone.projectId, p.id)));
+      if (!m) throw badRequest('That payment is not part of this project.');
+      if (p.contractValue) {
+        const due = Math.round((p.contractValue * Number(m.percent)) / 100);
+        const left = due - others.filter((x) => x.milestoneId === m.id).reduce((sum, x) => sum + x.amount, 0);
+        if (body.amount > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${m.label}".` : `"${m.label}" is already paid in full.`);
+      }
+    } else if (p.contractValue) {
+      const left = p.contractValue - others.reduce((sum, x) => sum + x.amount, 0);
+      if (body.amount > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this project.` : 'This project is already paid in full.');
+    }
+  }
+
   app.post<{ Params: { id: string } }>('/api/projects/:id/payments', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
     const p = await loadProject(ctx, request.params.id);
-    const body = z
-      .object({
-        milestoneId: z.uuid().nullish(),
-        amount: z.number().int().positive('Enter the amount received.').max(100_000_000_000),
-        receivedOn: z.iso.date(),
-        mode: z.enum(paymentModes),
-        reference: text(80),
-        note: text(500),
-      })
-      .parse(request.body);
-    if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
-    if (body.milestoneId) {
-      const [m] = await db.select({ id: projectMilestone.id }).from(projectMilestone).where(and(eq(projectMilestone.id, body.milestoneId), eq(projectMilestone.projectId, p.id)));
-      if (!m) throw badRequest('That payment is not part of this project.');
-    }
+    const body = paymentBody.parse(request.body);
+    await checkPayment(p, body);
     const [row] = await db.insert(projectPayment).values({ ...body, projectId: p.id, createdBy: ctx.user.id }).returning();
     if (p.dealId) {
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: p.dealId, type: 'note', body: `Payment received ₹${body.amount.toLocaleString('en-IN')} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`, createdBy: ctx.user.id });
     }
     return reply.code(201).send({ payment: row });
+  });
+
+  app.patch<{ Params: { id: string; paymentId: string } }>('/api/projects/:id/payments/:paymentId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const parsed = z.uuid().safeParse(request.params.paymentId);
+    if (!parsed.success) throw notFound('Payment');
+    const body = paymentBody.parse(request.body);
+    await checkPayment(p, body, parsed.data);
+    const [row] = await db.update(projectPayment).set(body).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id))).returning();
+    if (!row) throw notFound('Payment');
+    return { payment: row };
   });
 
   app.delete<{ Params: { id: string; paymentId: string } }>('/api/projects/:id/payments/:paymentId', async (request, reply) => {

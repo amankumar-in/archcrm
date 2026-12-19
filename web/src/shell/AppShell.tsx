@@ -7,7 +7,7 @@ import {
   SideNavToggleButton,
   useToggleSideNav,
 } from '@atlaskit/navigation-system/layout/side-nav';
-import { TopNav, TopNavEnd, TopNavStart } from '@atlaskit/navigation-system/layout/top-nav';
+import { TopNav, TopNavEnd, TopNavMiddle, TopNavStart } from '@atlaskit/navigation-system/layout/top-nav';
 import { CustomLogo } from '@atlaskit/navigation-system/top-nav-items';
 import { ButtonMenuItem } from '@atlaskit/side-nav-items/button-menu-item';
 import { LinkMenuItem } from '@atlaskit/side-nav-items/link-menu-item';
@@ -23,6 +23,7 @@ import { MobileTabBar } from './MobileTabBar';
 import { Reminders } from './Reminders';
 import { navSections, settingsItem, type NavItem } from './nav';
 import { ProfileMenu } from './ProfileMenu';
+import { CreateMenu, GlobalSearch, HelpMenu, NotificationsMenu } from './TopBar';
 import { useIsMobile } from './use-is-mobile';
 
 function BrandIcon() {
@@ -86,9 +87,17 @@ export function AppShell() {
         >
           <CustomLogo href="/app" label={`${labels.appName} home`} icon={BrandIcon} logo={BrandLogo} />
         </TopNavStart>
+        <TopNavMiddle>
+          <div className="top-middle">
+            <GlobalSearch />
+            {!isMobile && <CreateMenu />}
+          </div>
+        </TopNavMiddle>
         {/* On phones the profile, theme and log out live in the menu instead (ADS folds end items into an overflow popup). */}
         {!isMobile && (
           <TopNavEnd>
+            <NotificationsMenu />
+            <HelpMenu />
             <ProfileMenu />
           </TopNavEnd>
         )}

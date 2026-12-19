@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { and, eq } from 'drizzle-orm';
 import { auth, testLoginLinks } from '../auth/auth.js';
 import { db, pool } from '../db/client.js';
-import { membership, user, workspace } from '../db/schema/index.js';
+import { membership, role, user, workspace } from '../db/schema/index.js';
 import { env } from '../env.js';
 import { createWorkspace } from '../lib/workspaces.js';
 
@@ -21,6 +21,8 @@ const { values } = parseArgs({
     email: { type: 'string' },
     name: { type: 'string', default: 'Test Reviewer' },
     redirect: { type: 'string' },
+    /** Add the user to an existing test firm with this role key (for example site_supervisor). */
+    role: { type: 'string' },
   },
 });
 
@@ -49,7 +51,12 @@ if (!firm) {
   const [sameName] = await db.select().from(workspace).where(eq(workspace.name, firmName));
   if (sameName) {
     const [m] = await db.select().from(membership).where(and(eq(membership.workspaceId, sameName.id), eq(membership.userId, existing.id)));
-    if (!m) throw new Error('A firm with this name exists and this user is not in it.');
+    if (!m) {
+      if (!values.role) throw new Error('A firm with this name exists and this user is not in it. Pass --role to add them.');
+      const [r] = await db.select().from(role).where(and(eq(role.workspaceId, sameName.id), eq(role.key, values.role)));
+      if (!r) throw new Error(`No role "${values.role}" in this firm.`);
+      await db.insert(membership).values({ workspaceId: sameName.id, userId: existing.id, roleId: r.id, status: 'active' });
+    }
     firm = sameName;
   } else {
     firm = await createWorkspace({ userId: existing.id, name: firmName, firmType: 'interior_design', city: 'Pune' });

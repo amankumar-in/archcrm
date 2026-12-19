@@ -69,7 +69,7 @@ export const defaultRoles: RoleTemplate[] = [
   {
     key: 'site_supervisor',
     name: 'Site supervisor',
-    description: 'Runs work on site: measurements, daily progress, material requests and labour.',
+    description: 'Runs work on site: measurements, daily progress reports and deliveries.',
     recordAccess: 'own',
     permissions: [
       ...viewOnly('contacts'),
@@ -88,7 +88,7 @@ export const defaultRoles: RoleTemplate[] = [
   {
     key: 'accounts',
     name: 'Accounts',
-    description: 'Handles invoices, payments, purchase orders and vendor bills.',
+    description: 'Handles client payments and purchase orders.',
     recordAccess: 'all',
     permissions: [
       ...viewOnly('contacts'),

@@ -46,15 +46,20 @@
 .page {
   box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: 75rem;
-  margin-inline: auto;
-  padding: var(--ds-space-200) var(--ds-space-200) calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
+  min-block-size: 100%;
+  padding: var(--ds-space-150) var(--ds-space-150) calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
 }
 
+/* Full width at every size, like the approved design: no centred column on wide screens. */
 @media (width >= 48rem) {
   .page {
-    padding: var(--ds-space-300) var(--ds-space-400) var(--ds-space-500);
+    padding: var(--ds-space-200);
   }
+}
+
+/* The work area sits on a light grey canvas; panels, tables and boards are white on it. */
+#main-content {
+  background-color: var(--ds-surface-sunken);
 }
 
 /* Phone tab bar: fixed to the bottom on small screens, hidden from tablets up. */
@@ -149,6 +154,185 @@ nav[data-layout-slot][aria-label='Main menu'] {
 }
 
 /* The pipeline board uses the full width so every stage column fits. */
-.page:has(.board) {
-  max-inline-size: none;
+
+
+/* ---------- Top bar: search, Create, notifications, help, avatar ---------- */
+.top-middle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ds-space-100);
+  inline-size: min(40rem, 60vw);
+  min-inline-size: 0;
+}
+
+.top-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-inline-size: 0;
+  block-size: 2rem;
+  padding: 0 var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: text;
+}
+
+.top-search-text {
+  flex: 1;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-search:hover {
+  background-color: var(--ds-background-input-hovered);
+}
+
+.top-search-key {
+  padding: 0 var(--ds-space-050);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  font: var(--ds-font-body-small);
+}
+
+@media (width < 48rem) {
+  .top-search-key {
+    display: none;
+  }
+}
+
+.top-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-small, 3px);
+  background: none;
+  color: var(--ds-icon);
+  cursor: pointer;
+}
+
+.top-icon-btn:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.top-badge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  min-inline-size: 1rem;
+  padding: 0 var(--ds-space-025);
+  border-radius: var(--ds-radius-full, 999px);
+  background-color: var(--ds-background-danger-bold);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+  line-height: 1rem;
+  text-align: center;
+}
+
+.notify-empty {
+  padding: var(--ds-space-100) var(--ds-space-200);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.avatar-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--ds-radius-full, 50%);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.search-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding-block: var(--ds-space-100);
+}
+
+.search-dialog-icon {
+  display: inline-flex;
+  padding-inline-start: var(--ds-space-100);
+  color: var(--ds-icon-subtle);
+}
+
+.search-group-title {
+  margin: 0 0 var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.search-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-hit {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border-radius: var(--ds-radius-small, 3px);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.search-hit:hover,
+.search-hit:focus-visible {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.cell-main {
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.cell-sub {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+/* ---------- Breadcrumbs (also the old back links, styled as a crumb) ---------- */
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+  margin-block-end: var(--ds-space-025);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.crumb + .crumb::before {
+  margin-inline-end: var(--ds-space-050);
+  content: "/";
+}
+
+.breadcrumbs a {
+  color: var(--ds-text-subtlest);
+  text-decoration: none;
+}
+
+.breadcrumbs a:hover {
+  color: var(--ds-link);
+  text-decoration: underline;
 }

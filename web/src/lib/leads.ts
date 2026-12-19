@@ -53,11 +53,26 @@ export interface Lead extends LeadSummary {
   contactId: string | null;
   createdBy: string | null;
   updatedAt: string;
+  leadSourceId: string | null;
+  externalId: string | null;
+  isTest: boolean;
+  campaign: string | null;
+  adSet: string | null;
+  adName: string | null;
+  formName: string | null;
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  utmTerm: string | null;
+  utmContent: string | null;
+  landingPage: string | null;
+  referrer: string | null;
+  clickId: string | null;
 }
 
 export interface LeadActivity {
   id: string;
-  type: 'note' | 'call' | 'created' | 'status' | 'owner';
+  type: 'note' | 'call' | 'created' | 'status' | 'owner' | 'enquiry';
   body: string;
   createdAt: string;
   authorName: string | null;

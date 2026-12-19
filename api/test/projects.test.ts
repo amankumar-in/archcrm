@@ -77,6 +77,12 @@ describe('projects', () => {
     const after = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
     expect(after.received).toBe(500000);
     expect(after.milestones[1].received).toBe(500000);
+    // More than is still due on the milestone is refused; payments can be corrected.
+    const over = await call(app, owner, 'POST', `/api/projects/${projectId}/payments`, { milestoneId: design.id, amount: 300000, receivedOn: '2026-12-16', mode: 'neft' });
+    expect(over.statusCode).toBe(400);
+    expect(over.json().message).toMatch(/Only ₹2,20,000 is still due/);
+    const edit = await call(app, owner, 'PATCH', `/api/projects/${projectId}/payments/${pay.json().payment.id}`, { milestoneId: design.id, amount: 720000, receivedOn: '2026-12-15', mode: 'upi', reference: 'UTR 4455' });
+    expect(edit.statusCode).toBe(200);
     const bad = await call(app, owner, 'PUT', `/api/projects/${projectId}/milestones`, { milestones: [{ label: 'Advance', percent: 50 }, { label: 'Handover', percent: 40 }] });
     expect(bad.statusCode).toBe(400);
     expect(bad.json().message).toMatch(/add up to 90%/);

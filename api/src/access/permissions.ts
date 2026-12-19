@@ -53,10 +53,13 @@ export const recordAccessLevels = [
 ] as const;
 export type RecordAccess = (typeof recordAccessLevels)[number]['key'];
 
+/** Modules not built yet: their keys stay valid on roles, but the roles screen does not offer them. */
+const notBuiltYet = new Set<string>(['invoices', 'reports']);
+
 /** The catalog as sent to the web app for the roles screen. */
 export const permissionCatalog = {
   actions: recordActions,
-  modules: modules.map((m) => ({ key: m.key, label: m.label, actions: [...m.actions] })),
+  modules: modules.filter((m) => !notBuiltYet.has(m.key)).map((m) => ({ key: m.key, label: m.label, actions: [...m.actions] })),
   admin: adminPermissions.map((p) => ({ ...p })),
   recordAccess: recordAccessLevels.map((r) => ({ ...r })),
 };

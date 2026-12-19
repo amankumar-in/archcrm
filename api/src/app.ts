@@ -26,6 +26,8 @@ import { leadRoutes } from './routes/leads.js';
 import { platformRoutes } from './routes/platform.js';
 import { publicRoutes } from './routes/public.js';
 import { settingsRoutes } from './routes/settings.js';
+import { captureRoutes } from './routes/capture.js';
+import { leadSourceRoutes } from './routes/lead-sources.js';
 
 export async function buildApp(options: FastifyServerOptions = {}) {
   const app = Fastify({ trustProxy: true, ...options });
@@ -43,12 +45,18 @@ export async function buildApp(options: FastifyServerOptions = {}) {
 
   // Photos and videos are shown by the web app on another subdomain of the same site.
   await app.register(helmet, { crossOriginResourcePolicy: { policy: 'same-site' } });
-  await app.register(cors, {
+  const appCors = {
     origin: [...env.WEB_ORIGINS, ...(env.ADMIN_ORIGIN ? [env.ADMIN_ORIGIN] : [])],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER],
     maxAge: 86400,
+  };
+  // Website forms and the lead API are called from firms' own websites, so any origin may call
+  // /api/capture/* (without cookies). Everything else only accepts the ArchCRM apps.
+  const captureCors = { origin: true, credentials: false, methods: ['GET', 'POST', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization', 'X-Api-Key'], maxAge: 86400 };
+  await app.register(cors, {
+    delegator: (request, callback) => callback(null, request.url?.startsWith('/api/capture/') ? captureCors : appCors),
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -117,6 +125,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(mediaRoutes);
   await app.register(publicRoutes);
   await app.register(platformRoutes);
+  await app.register(leadSourceRoutes);
+  await app.register(captureRoutes);
 
   return app;
 }

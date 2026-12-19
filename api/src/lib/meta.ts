@@ -1,0 +1,139 @@
+// Meta (Facebook and Instagram) lead ads through the Graph API.
+// Flow: the firm logs in with Facebook (Facebook Login for Business), we swap the code for a
+// long-lived user token, list the Pages they manage, and subscribe the chosen Pages to this app's
+// `leadgen` webhook. Meta then calls /api/capture/meta/webhook with a leadgen id for each new lead,
+// and we fetch the lead's answers with the Page token.
+import { createHmac } from 'node:crypto';
+import { env } from '../env.js';
+import { safeEqual } from './secrets.js';
+
+/** Permissions Meta's lead ads guides list for reading leads through webhooks. */
+export const META_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads', 'leads_retrieval', 'ads_management', 'business_management'];
+
+export const metaEnabled = () => Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_VERIFY_TOKEN);
+
+const graph = (path: string) => `https://graph.facebook.com/${env.META_GRAPH_VERSION}/${path.replace(/^\//, '')}`;
+
+export class MetaError extends Error {
+  constructor(message: string, public readonly code?: number) {
+    super(message);
+  }
+}
+
+/** Calls the Graph API. Tests replace this with a fake. */
+export let metaFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(15_000) });
+export const setMetaFetch = (f: typeof fetch) => (metaFetch = f);
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await metaFetch(url, init);
+  const body = (await res.json().catch(() => null)) as (T & { error?: { message?: string; code?: number } }) | null;
+  if (!res.ok || !body || body.error) throw new MetaError(body?.error?.message ?? `Meta returned ${res.status}`, body?.error?.code);
+  return body;
+}
+
+export function redirectUri() {
+  return `${(env.PUBLIC_API_URL ?? env.BETTER_AUTH_URL).replace(/\/$/, '')}/api/integrations/meta/callback`;
+}
+
+export function loginUrl(state: string) {
+  const params = new URLSearchParams({
+    client_id: env.META_APP_ID!,
+    redirect_uri: redirectUri(),
+    state,
+    response_type: 'code',
+    scope: META_SCOPES.join(','),
+  });
+  return `https://www.facebook.com/${env.META_GRAPH_VERSION}/dialog/oauth?${params}`;
+}
+
+/** Code -> short-lived token -> long-lived user token (about 60 days). */
+export async function exchangeCode(code: string) {
+  const short = await call<{ access_token: string }>(
+    graph(`oauth/access_token?${new URLSearchParams({ client_id: env.META_APP_ID!, client_secret: env.META_APP_SECRET!, redirect_uri: redirectUri(), code })}`),
+  );
+  const long = await call<{ access_token: string; expires_in?: number }>(
+    graph(
+      `oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: env.META_APP_ID!, client_secret: env.META_APP_SECRET!, fb_exchange_token: short.access_token })}`,
+    ),
+  );
+  const me = await call<{ id: string; name?: string }>(graph(`me?fields=id,name&access_token=${encodeURIComponent(long.access_token)}`));
+  return { token: long.access_token, expiresIn: long.expires_in ?? null, userId: me.id, userName: me.name ?? null };
+}
+
+export interface MetaPageInfo {
+  id: string;
+  name: string;
+  access_token: string;
+  tasks?: string[];
+}
+
+/** Pages the person manages, with Page tokens (which do not expire when taken from a long-lived user token). */
+export async function listPages(userToken: string): Promise<MetaPageInfo[]> {
+  const pages: MetaPageInfo[] = [];
+  let url: string | null = graph(`me/accounts?fields=id,name,access_token,tasks&limit=100&access_token=${encodeURIComponent(userToken)}`);
+  for (let i = 0; url && i < 10; i++) {
+    const body: { data: MetaPageInfo[]; paging?: { next?: string } } = await call(url);
+    pages.push(...body.data);
+    url = body.paging?.next ?? null;
+  }
+  return pages;
+}
+
+export async function subscribePage(pageId: string, pageToken: string) {
+  await call(graph(`${pageId}/subscribed_apps`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ subscribed_fields: 'leadgen', access_token: pageToken }),
+  });
+}
+
+export async function unsubscribePage(pageId: string, pageToken: string) {
+  await call(graph(`${pageId}/subscribed_apps?access_token=${encodeURIComponent(pageToken)}`), { method: 'DELETE' });
+}
+
+export interface MetaLead {
+  id: string;
+  created_time?: string;
+  ad_id?: string;
+  ad_name?: string;
+  adset_id?: string;
+  adset_name?: string;
+  campaign_id?: string;
+  campaign_name?: string;
+  form_id?: string;
+  platform?: string;
+  is_organic?: boolean;
+  field_data?: Array<{ name: string; values: string[] }>;
+}
+
+const fullFields = 'id,created_time,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,form_id,platform,is_organic,field_data';
+const basicFields = 'id,created_time,ad_id,form_id,field_data';
+
+/** Reads one lead. Asks for ad and campaign names too; if Meta refuses those fields, falls back to the basic set. */
+export async function fetchLead(leadgenId: string, pageToken: string): Promise<MetaLead> {
+  try {
+    return await call<MetaLead>(graph(`${leadgenId}?fields=${fullFields}&access_token=${encodeURIComponent(pageToken)}`));
+  } catch (err) {
+    if (err instanceof MetaError && err.code === 100) {
+      return call<MetaLead>(graph(`${leadgenId}?fields=${basicFields}&access_token=${encodeURIComponent(pageToken)}`));
+    }
+    throw err;
+  }
+}
+
+/** Lead form name, for the lead's Source detail. Returns null if Meta does not allow it. */
+export async function fetchFormName(formId: string, pageToken: string): Promise<string | null> {
+  try {
+    const form = await call<{ name?: string }>(graph(`${formId}?fields=name&access_token=${encodeURIComponent(pageToken)}`));
+    return form.name ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** X-Hub-Signature-256: sha256=<HMAC-SHA256 of the raw body with the app secret>. */
+export function validSignature(rawBody: string, header: string | undefined): boolean {
+  if (!env.META_APP_SECRET || !header?.startsWith('sha256=')) return false;
+  const expected = createHmac('sha256', env.META_APP_SECRET).update(rawBody, 'utf8').digest('hex');
+  return safeEqual(header.slice(7), expected);
+}

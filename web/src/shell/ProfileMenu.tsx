@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { useColorModePreference, type ColorModePreference } from '../theme/color-mode';
+import { initials } from './TopBar';
 
 export function ProfileMenu() {
   const { user, role, workspace, workspaces, switchWorkspace, signOut } = useSession();
@@ -18,7 +19,7 @@ export function ProfileMenu() {
       shouldRenderToParent
       trigger={({ triggerRef, isSelected: _isSelected, testId: _testId, ...props }) => (
         <button {...props} ref={triggerRef} type="button" className="profile-trigger" aria-label={labels.top.profile}>
-          <Avatar name={user?.name} src={user?.image ?? undefined} size="small" />
+          {user?.image ? <Avatar name={user.name} src={user.image} size="small" /> : <span className="avatar-initials">{initials(user?.name)}</span>}
         </button>
       )}
     >

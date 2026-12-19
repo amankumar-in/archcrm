@@ -1,0 +1,144 @@
+/* Approved design (style C): dashboard KPIs, meters, today list and other compact pieces. */
+
+.dash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.dash .page-header {
+  margin-block-end: 0;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-150);
+}
+
+@media (width >= 64rem) {
+  .kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.kpi:hover {
+  border-color: var(--ds-border-bold);
+}
+
+.kpi-label {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.kpi-value {
+  font: var(--ds-font-heading-large);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-sub {
+  color: var(--ds-text-success);
+  font: var(--ds-font-body-small);
+}
+
+.dash-main {
+  display: grid;
+  gap: var(--ds-space-150);
+}
+
+@media (width >= 64rem) {
+  .dash-main {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.panel-title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.meter-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr) 2.5rem 5.5rem;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: 2rem;
+}
+
+.meter-row .bar-meter {
+  inline-size: 100%;
+}
+
+.num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.strong {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.today-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: 2.25rem;
+  padding: var(--ds-space-075) 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.today-list li:last-child .list-item {
+  border-block-end: 0;
+}
+
+.list-item:hover .cell-main {
+  color: var(--ds-link);
+}
+
+.time {
+  flex: none;
+  inline-size: 3.25rem;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.grow {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.avatar-sm {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  font-size: 0.625rem;
+}
+
+/* A table inside a panel uses the panel's border. */
+.panel .table-wrap {
+  border: 0;
+  border-radius: 0;
+}
