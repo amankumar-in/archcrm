@@ -130,6 +130,7 @@ export const statusAppearance: Record<string, 'default' | 'inprogress' | 'moved'
   contacted: 'inprogress',
   qualified: 'success',
   unqualified: 'removed',
+  converted: 'success',
 };
 
 export const priorityAppearance: Record<string, 'removed' | 'moved' | 'default'> = {

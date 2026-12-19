@@ -9,7 +9,10 @@ import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common
 import { SelectField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
-import { formatDate, formatDateTime, formatPhone, leadNumber, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
+import { ErrorMessage, Label } from '@atlaskit/form';
+import { RadioGroup } from '@atlaskit/radio';
+import { AsyncSelect } from '@atlaskit/select';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { RecordTasks } from '../tasks/TaskParts';
@@ -17,8 +20,23 @@ import { RecordTasks } from '../tasks/TaskParts';
 const d = labels.deals;
 
 interface DealResponse {
-  deal: Deal & { ownerName: string | null };
-  lead: { id: string; number: number; name: string; phone: string; email: string | null } | null;
+  deal: Deal & { ownerName: string | null; advanceAmount: number | null; bookedOn: string | null };
+  lead: {
+    id: string;
+    number: number;
+    name: string;
+    phone: string;
+    email: string | null;
+    city: string | null;
+    locality: string | null;
+    service: string | null;
+    propertyType: string | null;
+    configuration: string | null;
+    carpetArea: number | null;
+    budget: string | null;
+    possessionDate: string | null;
+    requirements: string | null;
+  } | null;
   activities: Array<{ id: string; type: string; body: string; createdAt: string; authorName: string | null }>;
   pipeline: Pipeline;
 }
@@ -33,6 +51,10 @@ export function DealForm() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const pipeline = pipelines.find((p) => p.id === params.get('pipeline')) ?? pipelines[0];
   const [v, setV] = useState({ name: '', value: '', expectedCloseDate: '', stageId: '', ownerId: user?.id ?? '', notes: '' });
+  const [clientMode, setClientMode] = useState<'lead' | 'new'>('lead');
+  const [clientLead, setClientLead] = useState<{ label: string; value: string } | null>(null);
+  const [client, setClient] = useState({ name: '', phone: '', source: '' });
+  const leadOptions = useLeadOptions().data;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
@@ -49,7 +71,16 @@ export function DealForm() {
         noValidate
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!v.name.trim()) return setErrors({ name: 'Enter a deal name.' });
+          const local: Record<string, string> = {};
+          if (!v.name.trim()) local.name = 'Enter a deal name.';
+          if (clientMode === 'lead' && !clientLead) local.clientLead = d.clientRequired;
+          if (clientMode === 'new') {
+            if (!client.name.trim()) local.clientName = 'Enter the client’s name.';
+            if (!client.phone.trim()) local.clientPhone = 'Enter the client’s phone number.';
+            if (!client.source) local.clientSource = labels.leads.sourceRequired;
+          }
+          setErrors(local);
+          if (Object.keys(local).length) return;
           setSaving(true);
           setError(null);
           try {
@@ -62,6 +93,7 @@ export function DealForm() {
                 expectedCloseDate: v.expectedCloseDate || null,
                 ownerId: v.ownerId || null,
                 notes: v.notes || null,
+                ...(clientMode === 'lead' ? { leadId: clientLead!.value } : { contact: client }),
               },
             });
             await queryClient.invalidateQueries({ queryKey: ['deals'] });
@@ -74,7 +106,45 @@ export function DealForm() {
         }}
       >
         <ErrorNotice error={error} />
-        <Panel>
+        <Panel title={d.client}>
+          <RadioGroup
+            name="client-mode"
+            value={clientMode}
+            onChange={(e) => setClientMode(e.currentTarget.value as 'lead' | 'new')}
+            options={[
+              { name: 'client-mode', value: 'lead', label: d.existingLead },
+              { name: 'client-mode', value: 'new', label: d.newClient },
+            ]}
+          />
+          {clientMode === 'lead' ? (
+            <div className="field">
+              <Label htmlFor="deal-lead">{d.existingLead}</Label>
+              <AsyncSelect
+                inputId="deal-lead"
+                cacheOptions
+                defaultOptions
+                loadOptions={async (input: string) => {
+                  const res = await api<{ leads: Array<{ id: string; name: string; phone: string; number: number }> }>(`/api/leads?status=all&pageSize=20&q=${encodeURIComponent(input)}`);
+                  return res.leads.map((x) => ({ value: x.id, label: `${x.name} · ${formatPhone(x.phone)} · ${leadNumber(x.number)}` }));
+                }}
+                value={clientLead}
+                onChange={(o) => setClientLead(o as { label: string; value: string } | null)}
+                placeholder={labels.leads.searchPlaceholder}
+                menuPosition="fixed"
+                menuPortalTarget={document.body}
+                classNamePrefix="modal-select"
+              />
+              {errors.clientLead && <ErrorMessage>{errors.clientLead}</ErrorMessage>}
+            </div>
+          ) : (
+            <div className="form-grid">
+              <TextField id="client-name" label={labels.leads.name} required value={client.name} onChange={(name) => setClient({ ...client, name })} error={errors.clientName} />
+              <TextField id="client-phone" label={labels.leads.phone} required type="tel" inputMode="tel" value={client.phone} onChange={(phone) => setClient({ ...client, phone })} error={errors.clientPhone} />
+              <SelectField id="client-source" label={labels.leads.source} required options={leadOptions?.sources ?? []} value={client.source || null} onChange={(source) => setClient({ ...client, source: source ?? '' })} error={errors.clientSource} />
+            </div>
+          )}
+        </Panel>
+        <Panel title={d.details}>
           <div className="form-grid">
             <TextField id="deal-name" label={d.name} required value={v.name} onChange={set('name')} error={errors.name} />
             <TextField id="deal-value" label={d.value} inputMode="numeric" value={v.value} onChange={set('value')} error={errors.value} />
@@ -105,6 +175,8 @@ export function DealDetail() {
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string } | null>(null);
+  const [booking, setBooking] = useState<{ value: string; advance: string; bookedOn: string } | null>(null);
+  const leadOptions = useLeadOptions().data;
 
   const query = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealResponse>(`/api/deals/${id}`) });
   if (query.isPending) return <Loading />;
@@ -112,6 +184,16 @@ export function DealDetail() {
   const { deal, lead, activities, pipeline } = query.data;
   const stage = pipeline.stages.find((s) => s.id === deal.stageId);
   const lostStage = pipeline.stages.find((s) => s.kind === 'lost');
+  const wonStage = pipeline.stages.find((s) => s.kind === 'won');
+  const startBooking = () =>
+    setBooking({ value: deal.value ? String(deal.value) : '', advance: deal.advanceAmount ? String(deal.advanceAmount) : '', bookedOn: new Date().toISOString().slice(0, 10) });
+  if (params.get('book') === '1' && !booking && wonStage && deal.stageId !== wonStage.id) {
+    // Opened from the board by dropping the card on Booked.
+    queueMicrotask(() => {
+      setParams({}, { replace: true });
+      startBooking();
+    });
+  }
   const canEdit = can('deals.edit');
   const losing = params.get('lose') === '1';
 
@@ -146,7 +228,7 @@ export function DealDetail() {
           <span className="lead-head-meta">
             <span>{dealNumber(deal.number)}</span>
             {stage && <Lozenge appearance={stage.kind === 'won' ? 'success' : stage.kind === 'lost' ? 'removed' : 'inprogress'}>{stage.name}</Lozenge>}
-            <span>{inrShort(deal.value)}</span>
+            {deal.value != null && <span>{inrShort(deal.value)}</span>}
           </span>
         }
         actions={can('deals.delete') && <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>}
@@ -156,7 +238,7 @@ export function DealDetail() {
           <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${labels.leads.call} ${formatPhone(lead.phone)}`}</LinkButton>
           <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</LinkButton>
           {can('site_visits.create') && (
-            <LinkButton href={`/app/site-visits/new?dealId=${deal.id}&name=${encodeURIComponent(deal.name)}`}>{labels.visits.schedule}</LinkButton>
+            <LinkButton href={`/app/site-visits/new?dealId=${deal.id}`}>{labels.visits.schedule}</LinkButton>
           )}
         </div>
       )}
@@ -174,6 +256,7 @@ export function DealDetail() {
                   onChange={(v) => {
                     if (!v || v === deal.stageId) return;
                     if (v === lostStage?.id) setParams({ lose: '1' }, { replace: true });
+                    else if (v === wonStage?.id) startBooking();
                     else void update({ stageId: v });
                   }}
                 />
@@ -213,8 +296,18 @@ export function DealDetail() {
                 <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
                 <dt>{d.expectedClose}</dt>
                 <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
-                <dt>{d.owner}</dt>
-                <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
+                {!canEdit && (
+                  <>
+                    <dt>{d.owner}</dt>
+                    <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
+                  </>
+                )}
+                {deal.advanceAmount != null && (
+                  <>
+                    <dt>{d.advance}</dt>
+                    <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>
+                  </>
+                )}
                 <dt>{d.pipeline}</dt>
                 <dd>{pipeline.name}</dd>
                 {deal.lostReason && (
@@ -234,6 +327,32 @@ export function DealDetail() {
               </dl>
             )}
           </Panel>
+          {lead && (
+            <Panel title={d.requirement}>
+              <dl className="details">
+                {[
+                  [labels.leads.service, labelOf(leadOptions?.services, lead.service)],
+                  [labels.leads.propertyType, labelOf(leadOptions?.propertyTypes, lead.propertyType)],
+                  [labels.leads.configuration, labelOf(leadOptions?.configurations, lead.configuration)],
+                  [labels.leads.carpetArea, lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : ''],
+                  [labels.leads.budget, labelOf(leadOptions?.budgets, lead.budget)],
+                  [labels.leads.possessionDate, lead.possessionDate ? formatDate(lead.possessionDate) : ''],
+                  [labels.leads.locality, [lead.locality, lead.city].filter(Boolean).join(', ')],
+                ]
+                  .filter(([, value]) => value)
+                  .map(([label, value]) => (
+                    <div key={label} className="details-row">
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+              </dl>
+              {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
+              <p className="muted">
+                <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
+              </p>
+            </Panel>
+          )}
         </div>
         <div className="stack">
         {can('tasks.view') && (
@@ -295,6 +414,34 @@ export function DealDetail() {
                 }}
               >
                 {labels.common.save}
+              </Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+        {booking && wonStage && (
+          <ModalDialog onClose={() => setBooking(null)} width="small">
+            <ModalHeader>
+              <ModalTitle>{d.bookTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <div className="form">
+                <TextField id="b-value" label={d.value} required inputMode="numeric" value={booking.value} onChange={(value) => setBooking({ ...booking, value })} />
+                <TextField id="b-advance" label={d.advance} required inputMode="numeric" value={booking.advance} onChange={(advance) => setBooking({ ...booking, advance })} />
+                <TextField id="b-date" label={d.bookedOn} type="date" value={booking.bookedOn} onChange={(bookedOn) => setBooking({ ...booking, bookedOn })} />
+              </div>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setBooking(null)}>{labels.common.cancel}</Button>
+              <Button
+                appearance="primary"
+                isDisabled={!booking.value || !booking.advance}
+                onClick={async () => {
+                  const n = (x: string) => Number(x.replace(/[^\d]/g, '')) || 0;
+                  const ok = await update({ stageId: wonStage.id, value: n(booking.value), advanceAmount: n(booking.advance), bookedOn: booking.bookedOn || null });
+                  if (ok) setBooking(null);
+                }}
+              >
+                {d.markBooked}
               </Button>
             </ModalFooter>
           </ModalDialog>

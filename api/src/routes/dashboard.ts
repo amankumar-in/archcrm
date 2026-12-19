@@ -8,7 +8,7 @@ import { recordScope } from '../lib/record-access.js';
 // "Today" is India time, where the firms work.
 const startOfTodayIst = sql`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
 const startOfTomorrowIst = sql`(${startOfTodayIst} + interval '1 day')`;
-const openStatus = sql`${lead.status} not in ('qualified','unqualified')`;
+const openStatus = sql`${lead.status} not in ('qualified','unqualified','converted')`;
 
 export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/api/dashboard', async (request) => {

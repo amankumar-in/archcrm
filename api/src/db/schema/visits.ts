@@ -64,3 +64,27 @@ export const siteRoom = pgTable(
   },
   (t) => [index('site_room_visit_idx').on(t.visitId, t.position)],
 );
+
+/** Photos and videos taken at a site visit. Files live on disk under UPLOAD_DIR. */
+export const siteMedia = pgTable(
+  'site_media',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    visitId: uuid('visit_id')
+      .notNull()
+      .references(() => siteVisit.id, { onDelete: 'cascade' }),
+    roomId: uuid('room_id').references(() => siteRoom.id, { onDelete: 'set null' }),
+    kind: text('kind').$type<'photo' | 'video'>().notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    storageKey: text('storage_key').notNull(),
+    caption: text('caption'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('site_media_visit_idx').on(t.visitId, t.createdAt)],
+);

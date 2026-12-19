@@ -25,9 +25,10 @@ import {
   whatsappUrl,
   type Duplicate,
   type Lead,
+  type LeadOptions,
   type LeadActivity,
 } from '../../lib/leads';
-import { dealNumber } from '../../lib/deals';
+import { dealNumber, usePipelines } from '../../lib/deals';
 import { RecordTasks } from '../tasks/TaskParts';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -131,6 +132,7 @@ export function LeadDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusError, setStatusError] = useState<Error | null>(null);
   const [reasonFor, setReasonFor] = useState(false);
+  const [converting, setConverting] = useState(false);
 
   const query = useQuery({
     queryKey: ['lead', id],
@@ -188,30 +190,14 @@ export function LeadDetail() {
         <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${l.call} ${formatPhone(lead.phone)}`}</LinkButton>
         <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{l.whatsapp}</LinkButton>
         {can('site_visits.create') && (
-          <LinkButton href={`/app/site-visits/new?leadId=${lead.id}&name=${encodeURIComponent(lead.name)}`}>{labels.visits.schedule}</LinkButton>
+          <LinkButton href={`/app/site-visits/new?leadId=${lead.id}`}>{labels.visits.schedule}</LinkButton>
         )}
         {deal ? (
           <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>
         ) : (
           can('deals.create') &&
           canEdit &&
-          lead.status !== 'unqualified' && (
-            <Button
-              onClick={async () => {
-                setStatusError(null);
-                try {
-                  const res = await api<{ deal: { id: string } }>(`/api/leads/${lead.id}/convert`, { method: 'POST', json: {} });
-                  await queryClient.invalidateQueries({ queryKey: ['leads'] });
-                  await queryClient.invalidateQueries({ queryKey: ['deals'] });
-                  navigate(`/app/pipeline/${res.deal.id}`);
-                } catch (e) {
-                  setStatusError(e as Error);
-                }
-              }}
-            >
-              {labels.deals.convert}
-            </Button>
-          )
+          lead.status !== 'unqualified' && <Button onClick={() => setConverting(true)}>{labels.deals.convert}</Button>
         )}
       </div>
 
@@ -238,7 +224,7 @@ export function LeadDetail() {
                 <SelectField
                   id="quick-status"
                   label={l.status}
-                  options={options.statuses}
+                  options={options.statuses.filter((s) => s.key !== 'converted' || lead.status === 'converted')}
                   value={lead.status}
                   onChange={(v) => {
                     if (!v || v === lead.status) return;
@@ -331,6 +317,7 @@ export function LeadDetail() {
             </ModalFooter>
           </ModalDialog>
         )}
+        {converting && options && <ConvertModal lead={lead} options={options} onClose={() => setConverting(false)} />}
         {reasonFor && options && (
           <ReasonModal
             options={options.unqualifiedReasons}
@@ -343,6 +330,68 @@ export function LeadDetail() {
         )}
       </ModalTransition>
     </>
+  );
+}
+
+function ConvertModal({ lead, options, onClose }: { lead: Lead; options: LeadOptions; onClose: () => void }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const pipelines = usePipelines().data?.pipelines ?? [];
+  const detail = [labelOf(options.configurations, lead.configuration), labelOf(options.services, lead.service)].filter(Boolean).join(' ');
+  const [name, setName] = useState(detail ? `${lead.name}, ${detail}` : lead.name);
+  const [pipelineId, setPipelineId] = useState<string | null>(null);
+  const [stageId, setStageId] = useState<string | null>(null);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pipeline = pipelines.find((p) => p.id === pipelineId) ?? pipelines[0];
+  const openStages = (pipeline?.stages ?? []).filter((s) => s.kind === 'open');
+  const stage = openStages.find((s) => s.id === stageId) ?? openStages[0];
+  return (
+    <ModalDialog onClose={onClose}>
+      <ModalHeader>
+        <ModalTitle>{labels.deals.convertTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <p className="muted">{labels.deals.convertBody}</p>
+          <ErrorNotice error={error} />
+          <TextField id="cv-name" label={labels.deals.name} required value={name} onChange={setName} hint={labels.deals.nameHint} />
+          <div className="form-grid">
+            <SelectField id="cv-pipeline" label={labels.deals.pipeline} options={pipelines.map((p) => ({ key: p.id, label: p.name }))} value={pipeline?.id ?? null} onChange={(v) => { setPipelineId(v); setStageId(null); }} />
+            <SelectField id="cv-stage" label={labels.deals.stage} options={openStages.map((s) => ({ key: s.id, label: s.name }))} value={stage?.id ?? null} onChange={setStageId} />
+          </div>
+          <TextField id="cv-value" label={labels.deals.value} inputMode="numeric" value={value} onChange={setValue} hint={lead.budget ? `${labels.leads.budget}: ${labelOf(options.budgets, lead.budget)}` : undefined} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          isDisabled={!name.trim() || !stage}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              const res = await api<{ deal: { id: string } }>(`/api/leads/${lead.id}/convert`, {
+                method: 'POST',
+                json: { name: name.trim(), stageId: stage!.id, value: value ? Number(value.replace(/[^\d]/g, '')) || null : null },
+              });
+              await queryClient.invalidateQueries({ queryKey: ['leads'] });
+              await queryClient.invalidateQueries({ queryKey: ['deals'] });
+              await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+              navigate(`/app/pipeline/${res.deal.id}`);
+            } catch (e) {
+              setError(e as Error);
+              setBusy(false);
+            }
+          }}
+        >
+          {labels.deals.convert}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }
 

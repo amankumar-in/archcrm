@@ -16,6 +16,8 @@ const schema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  /** Where uploaded photos and videos are stored (a persistent volume in production). */
+  UPLOAD_DIR: z.string().default('./uploads'),
   /** Origin of the platform admin app, allowed to call /api/platform. */
   ADMIN_ORIGIN: z.string().optional(),
 });

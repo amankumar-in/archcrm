@@ -69,6 +69,10 @@ export function PipelineBoard() {
       navigate(`/app/pipeline/${dealId}?lose=1`);
       return;
     }
+    if (stage.kind === 'won') {
+      navigate(`/app/pipeline/${dealId}?book=1`);
+      return;
+    }
     setError(null);
     try {
       await api(`/api/deals/${dealId}`, { method: 'PATCH', json: { stageId: stage.id } });
@@ -98,13 +102,15 @@ export function PipelineBoard() {
   const activePhoneStage = phoneStage && openStages.some((s) => s.id === phoneStage) ? phoneStage : openStages[0]?.id;
   const openTotal = deals.filter((x) => pipeline.stages.find((s) => s.id === x.stageId)?.kind === 'open');
   const openSum = openTotal.reduce((s, x) => s + (x.value ?? 0), 0);
+  const booked = deals.filter((x) => pipeline.stages.find((s) => s.id === x.stageId)?.kind === 'won');
+  const bookedSum = booked.reduce((s, x) => s + (x.value ?? 0), 0);
   const openWeighted = openTotal.reduce((s, x) => s + Math.round(((x.value ?? 0) * (pipeline.stages.find((st) => st.id === x.stageId)?.probability ?? 0)) / 100), 0);
 
   return (
     <>
       <PageHeader
         title={d.title}
-        description={`${openTotal.length} open · ${d.total} ${inrShort(openSum)} · ${d.weighted} ${inrShort(openWeighted)}`}
+        description={`${openTotal.length} open · ${d.total} ${inrShort(openSum)} · ${d.weighted} ${inrShort(openWeighted)} · ${d.bookedRecent(booked.length, inrShort(bookedSum))}`}
         actions={can('deals.create') && <Button appearance="primary" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}`)}>{d.add}</Button>}
       />
       <div className="filters filters-compact">

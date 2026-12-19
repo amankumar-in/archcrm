@@ -35,7 +35,8 @@ describe('pipeline and deals', () => {
     const again = await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {});
     expect(again.json()).toMatchObject({ existing: true, deal: { id: dealId } });
     const leadDetail = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json();
-    expect(leadDetail.lead.status).toBe('qualified');
+    expect(leadDetail.lead.status).toBe('converted');
+    expect(leadDetail.lead.nextFollowUpAt).toBeNull();
     expect(leadDetail.deal.number).toBe(1);
   });
 
@@ -48,6 +49,26 @@ describe('pipeline and deals', () => {
     expect(lostOk.json().deal.closedAt).not.toBeNull();
     const detail = (await call(app, owner, 'GET', `/api/deals/${dealId}`)).json();
     expect(detail.activities[0].body).toBe('Moved from Quotation sent to Lost (Price too high)');
+  });
+
+  it('needs value and booking advance to mark booked', async () => {
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Arjun Kapoor', phone: '9811122233', source: 'referral' })).json().lead;
+    const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {})).json().deal;
+    const won = stages.find((s) => s.kind === 'won')!;
+    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id })).json().message).toBe('Enter the deal value to mark it booked.');
+    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 500000 })).json().message).toBe('Enter the booking advance received.');
+    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 500000, advanceAmount: 900000 })).statusCode).toBe(400);
+    const ok = await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 500000, advanceAmount: 50000 });
+    expect(ok.json().deal).toMatchObject({ advanceAmount: 50000, value: 500000 });
+    expect(ok.json().deal.bookedOn).not.toBeNull();
+  });
+
+  it('creates a deal with a new client as a lead, and refuses a deal with no client', async () => {
+    expect((await call(app, owner, 'POST', '/api/deals', { name: 'No client', stageId: stages[0]!.id })).statusCode).toBe(400);
+    const res = await call(app, owner, 'POST', '/api/deals', { name: 'Office fit-out', stageId: stages[0]!.id, contact: { name: 'Divya Menon', phone: '9845012345', source: 'walk_in' } });
+    expect(res.statusCode).toBe(201);
+    const detail = (await call(app, owner, 'GET', `/api/deals/${res.json().deal.id}`)).json();
+    expect(detail.lead).toMatchObject({ name: 'Divya Menon', phone: '+919845012345' });
   });
 
   it('keeps designers to view only and own records', async () => {
