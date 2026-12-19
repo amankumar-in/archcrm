@@ -184,3 +184,31 @@
   font-weight: var(--ds-font-weight-semibold);
   text-align: center;
 }
+
+/* Recording a delivery: one row per order line. */
+.receive-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receive-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+  align-items: end;
+  gap: var(--ds-space-150);
+}
+
+.receive-desc {
+  display: flex;
+  flex-direction: column;
+}
+
+.receive-qty {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ds-space-050);
+}

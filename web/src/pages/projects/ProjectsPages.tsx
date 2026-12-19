@@ -25,6 +25,7 @@ import {
 } from '../../lib/projects';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { ProjectPurchase } from '../purchase/PurchasePages';
 
 const t = labels.projects;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -327,6 +328,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               })}
             </ol>
           </Panel>
+          {can('purchase.view') && (
+            <Panel title={labels.purchase.title}>
+              <ProjectPurchase projectId={p.id} />
+            </Panel>
+          )}
           <Panel title={t.team}>
             <dl className="details">
               <dt>{t.client}</dt>

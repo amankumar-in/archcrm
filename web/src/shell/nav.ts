@@ -69,7 +69,7 @@ export const navSections: NavSection[] = [
   {
     title: n.sectionFinance,
     items: [
-      { key: 'purchase', planned: true, label: n.purchase, path: '/app/purchase', icon: ClipboardIcon, permission: 'purchase.view',
+      { key: 'purchase', label: n.purchase, path: '/app/purchase', icon: ClipboardIcon, permission: 'purchase.view',
         summary: 'Vendors, purchase orders, material receipts and vendor bills.' },
       { key: 'invoices', planned: true, label: n.invoices, path: '/app/invoices', icon: PageIcon, permission: 'invoices.view',
         summary: 'Proforma and tax invoices, receipts and payment links.' },

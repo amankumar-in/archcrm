@@ -79,8 +79,10 @@ export const defaultRoles: RoleTemplate[] = [
       ...all('tasks'),
       ...all('calendar'),
       ...noDelete('documents'),
+      // Material requests, and goods received on site (without cost prices).
       'purchase.view',
       'purchase.create',
+      'purchase.edit',
     ],
   },
   {
