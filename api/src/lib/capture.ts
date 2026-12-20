@@ -1,3 +1,4 @@
+import { linkLeadContact } from './spine.js';
 import { notify } from './notify.js';
 // The one path every captured lead takes, whatever sent it: map the fields, ignore repeat
 // deliveries, check for an open lead with the same phone or email, assign an owner by the
@@ -318,7 +319,7 @@ export async function ingestLead(
   const leadSourceKey =
     input.leadSource && leadSources.some((s) => s.key === input.leadSource) ? input.leadSource : (kind?.leadSource ?? 'other');
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const base = { workspaceId: source.workspaceId, sourceId: source.id, externalId, summary, payload };
 
     // Repeat delivery of something already received: claim the external id first.
@@ -450,4 +451,7 @@ export async function ingestLead(
     await tx.insert(leadActivity).values(activities);
     return finish({ outcome: opts.isTest ? 'test' : 'created', leadId: row!.id });
   });
+  // The enquirer becomes (or is matched to) a contact, after the lead is saved.
+  if (result.leadId && (result.outcome === 'created' || result.outcome === 'merged')) await linkLeadContact(source.workspaceId, result.leadId);
+  return result;
 }

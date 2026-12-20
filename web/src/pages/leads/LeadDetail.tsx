@@ -238,7 +238,7 @@ export function LeadDetail() {
                 <DropdownItemGroup>
                   {canEdit && <DropdownItem onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.common.edit}</DropdownItem>}
                   {canEdit && lead.status !== 'unqualified' && lead.status !== 'converted' && <DropdownItem onClick={() => setReasonFor(true)}>{l.markUnqualified}</DropdownItem>}
-                  {can('leads.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{labels.common.delete}</DropdownItem>}
+                  {can('leads.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{labels.common.archive}</DropdownItem>}
                 </DropdownItemGroup>
               </DropdownMenu>
             )}
@@ -458,7 +458,7 @@ export function LeadDetail() {
                   navigate('/app/leads', { replace: true });
                 }}
               >
-                {labels.common.delete}
+                {labels.common.archive}
               </Button>
             </ModalFooter>
           </ModalDialog>

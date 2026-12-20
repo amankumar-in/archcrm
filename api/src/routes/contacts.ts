@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { OWNER_ROLE_KEY } from '../access/default-roles.js';
+import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { now } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { contact, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, notFound, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { canSeeRecord, recordScope } from '../lib/record-access.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
@@ -101,7 +103,7 @@ export async function contactRoutes(app: FastifyInstance) {
     const q = z
       .object({ q: z.string().trim().max(100).optional(), type: z.enum(typeKeys).optional(), pageSize: z.coerce.number().int().min(1).max(1000).default(50) })
       .parse(request.query);
-    const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), recordScope(ctx, contact)];
+    const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), recordScope(ctx, contact), isNull(contact.archivedAt)];
     if (q.type) filters.push(eq(contact.type, q.type));
     if (q.q) {
       const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
@@ -178,7 +180,14 @@ export async function contactRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'contacts.delete');
     const current = await loadContact(ctx, request.params.id);
-    await db.delete(contact).where(eq(contact.id, current.id));
+    // Contacts are archived, not deleted: no one drops out of the firm's database. The owner can delete for good.
+    const permanent = (request.query as { permanent?: string }).permanent === '1';
+    if (permanent) {
+      if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the firm owner can delete a contact for good. Archive it instead.');
+      await db.delete(contact).where(eq(contact.id, current.id));
+    } else {
+      await db.update(contact).set({ archivedAt: now() }).where(eq(contact.id, current.id));
+    }
     return reply.code(204).send();
   });
 }

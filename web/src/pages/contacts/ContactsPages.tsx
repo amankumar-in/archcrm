@@ -189,7 +189,7 @@ export function ContactsList() {
                     { label: c.bulkType, choices: types.map((ty) => ({ value: ty.key, label: ty.label })), run: (list: ContactSummary[], v?: string) => bulkPatch(list, { type: v }) },
                   ]
                 : []),
-              ...(can('contacts.delete') ? [{ label: labels.common.delete, confirm: c.bulkDeleteTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
+              ...(can('contacts.delete') ? [{ label: labels.common.archive, confirm: c.bulkArchiveTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
             ]}
             search={{ value: search, onChange: setSearch, placeholder: c.search }}
             views={[
@@ -367,7 +367,7 @@ export function ContactDetail() {
               </LinkButton>
             )}
             {can('contacts.edit') && <Button onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}
-            <MoreActions label={labels.invoices.more} items={[can('contacts.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) }]} />
+            <MoreActions label={labels.invoices.more} items={[can('contacts.delete') && { label: labels.common.archive, onClick: () => setConfirmDelete(true) }]} />
           </span>
         }
       />
@@ -420,7 +420,7 @@ export function ContactDetail() {
                   navigate('/app/contacts', { replace: true });
                 }}
               >
-                {labels.common.delete}
+                {labels.common.archive}
               </Button>
             </ModalFooter>
           </ModalDialog>

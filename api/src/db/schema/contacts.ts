@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Contacts: people and companies the firm works with (clients, builders, channel partners, referrers, consultants).
-import { index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, numeric, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 
@@ -16,6 +16,8 @@ export const contact = pgTable(
     type: text('type').notNull().default('client'),
     name: text('name').notNull(),
     company: text('company'),
+    /** The company record this person belongs to (HubSpot's associated company). */
+    companyId: uuid('company_id'),
     phone: text('phone'),
     altPhone: text('alt_phone'),
     email: text('email'),
@@ -27,6 +29,8 @@ export const contact = pgTable(
     commissionPercent: numeric('commission_percent', { precision: 5, scale: 2, mode: 'number' }),
     notes: text('notes'),
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Archived contacts are hidden from lists but keep their history. Only an owner can delete for good. */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -36,4 +40,50 @@ export const contact = pgTable(
       .$onUpdate(() => now()),
   },
   (t) => [index('contact_workspace_name_idx').on(t.workspaceId, t.name), index('contact_workspace_phone_idx').on(t.workspaceId, t.phone)],
+);
+
+/** A company: the firm a client, vendor or architect works for. */
+export const company = pgTable(
+  'company',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    gstin: text('gstin'),
+    city: text('city'),
+    phone: text('phone'),
+    website: text('website'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('company_workspace_name_idx').on(t.workspaceId, t.name)],
+);
+
+/** Relationship tags each firm manages (client, vendor, contractor, referrer…). A contact can have several. */
+export const contactTag = pgTable(
+  'contact_tag',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color').notNull().default('gray'),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [index('contact_tag_workspace_idx').on(t.workspaceId, t.position)],
+);
+
+export const contactTagLink = pgTable(
+  'contact_tag_link',
+  {
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contact.id, { onDelete: 'cascade' }),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => contactTag.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.contactId, t.tagId] }), index('contact_tag_link_tag_idx').on(t.tagId)],
 );
