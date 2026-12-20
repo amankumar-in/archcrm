@@ -10,8 +10,8 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { quotation, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
-import { applyStatus, quoteNumber, quoteView } from './quotations.js';
+import { quotation, quotationItem, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
+import { applyStatus, quoteNumber, quoteView, recalcQuote } from './quotations.js';
 import { notify } from '../lib/notify.js';
 import { env } from '../env.js';
 import { assertCan, requireMember } from '../lib/context.js';
@@ -165,15 +165,33 @@ export async function mediaRoutes(app: FastifyInstance) {
     return { ...view, quotation: quote };
   });
 
-  /** The client accepts or declines on the link. Only a sent quotation that is still valid can be decided. */
+  /** The client accepts (typing their name and signing) or declines on the link, and picks optional lines. */
   app.post<{ Params: { token: string } }>('/api/public/quotations/:token/decision', async (request) => {
     const { q, w } = await sharedQuote(request.params.token);
     const body = z
-      .object({ decision: z.enum(['accepted', 'rejected']), name: z.string().trim().min(1, 'Enter your name.').max(120), comment: z.string().trim().max(1000).optional() })
+      .object({
+        decision: z.enum(['accepted', 'rejected']),
+        name: z.string().trim().min(1, 'Enter your name.').max(120),
+        comment: z.string().trim().max(1000).optional(),
+        /** PNG data URL from the signature pad. */
+        signature: z.string().max(300_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, 'Sign again.').optional(),
+        /** Optional lines the client chose to include. */
+        optionalIds: z.array(z.uuid()).max(200).optional(),
+      })
       .parse(request.body);
     if (q.status !== 'sent') throw badRequest(q.status === 'accepted' ? 'This quotation is already accepted.' : 'This quotation can no longer be accepted or declined.');
     if (q.validUntil && q.validUntil < now().toISOString().slice(0, 10)) throw badRequest('This quotation has expired. Ask for a fresh one.');
-    const updated = await applyStatus(w, null, q, body.decision, body.decision === 'accepted', body.comment ? `${body.name}: “${body.comment}”` : body.name);
+    let current = q;
+    if (body.decision === 'accepted') {
+      if (body.optionalIds) {
+        const picked = new Set(body.optionalIds);
+        const optional = await db.select({ id: quotationItem.id }).from(quotationItem).where(and(eq(quotationItem.quotationId, q.id), eq(quotationItem.optional, true)));
+        for (const o of optional) await db.update(quotationItem).set({ selected: picked.has(o.id) }).where(eq(quotationItem.id, o.id));
+      }
+      await db.update(quotation).set({ signedName: body.name, signature: body.signature ?? null, signedAt: now() }).where(eq(quotation.id, q.id));
+      current = await recalcQuote(w, { ...q, signedName: body.name });
+    }
+    const updated = await applyStatus(w, null, current, body.decision, body.decision === 'accepted', body.comment ? `${body.name}: “${body.comment}”` : body.name);
     return { status: updated.status };
   });
 

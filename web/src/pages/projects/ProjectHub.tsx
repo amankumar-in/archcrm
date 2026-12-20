@@ -1,0 +1,325 @@
+// Project hub tabs (Procore project home, Buildertrend job): overview, site rooms, visits, quotations,
+// team and activity. The other tabs live in ProjectsPages and ProjectTools.
+import Button, { LinkButton } from '@atlaskit/button/new';
+import EmptyState from '@atlaskit/empty-state';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import Lozenge from '../../components/Lozenge';
+import { ErrorNotice, Loading, Panel } from '../../components/common';
+import { api } from '../../lib/api';
+import { formatDate, formatDateTime } from '../../lib/leads';
+import type { ProjectDetail } from '../../lib/projects';
+import { displayStatus, inr0, inr2, quoteNumber, roomArea, statusAppearance, useNewQuote } from '../../lib/quotations';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import type { Tools } from './ProjectTools';
+import { useVisitOptions } from '../../lib/visits';
+
+const t = labels.hub;
+
+function Kpi({ label, value, tone, to }: { label: string; value: string; tone?: 'success' | 'warning' | 'danger'; to?: string }) {
+  const body = (
+    <>
+      <span className="kpi-label">{label}</span>
+      <span className="kpi-value">{value}</span>
+    </>
+  );
+  return to ? (
+    <Link to={to} className={`kpi kpi-link${tone ? ` kpi-${tone}` : ''}`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={`kpi${tone ? ` kpi-${tone}` : ''}`}>{body}</div>
+  );
+}
+
+export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: Tools; base: string }) {
+  const p = data.project;
+  const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
+  const next = current ? data.stages[data.stages.indexOf(current) + 1] : undefined;
+  const openSnags = tools?.punch.filter((x) => x.status !== 'closed').length ?? 0;
+  const openRfis = tools?.rfis.filter((x) => x.status === 'open').length ?? 0;
+  const pendingChanges = tools?.changeOrders.filter((c) => c.status === 'sent').length ?? 0;
+  const openSelections = tools?.selections.filter((s) => s.status === 'open').length ?? 0;
+  const contract = tools?.changeSummary?.revisedContract ?? p.contractValue;
+  const balance = contract !== null && data.received !== null ? contract - data.received : null;
+  const lastReport = data.reports[0];
+  return (
+    <div className="stack">
+      <div className="kpi-strip">
+        <Kpi label={t.progress} value={`${data.progress}%`} to={`${base}/schedule`} />
+        <Kpi label={t.currentStage} value={current?.name ?? t.allDone} to={`${base}/schedule`} />
+        {data.canSeeMoney && contract !== null && <Kpi label={t.contract} value={inr0(contract)} to={`${base}/money`} />}
+        {data.canSeeMoney && balance !== null && <Kpi label={t.balance} value={inr0(balance)} tone={balance > 0 ? 'warning' : 'success'} to={`${base}/money`} />}
+        <Kpi label={t.openSnags} value={String(openSnags)} tone={openSnags ? 'warning' : undefined} to={`${base}/punch`} />
+        <Kpi label={t.openRfis} value={String(openRfis)} tone={openRfis ? 'warning' : undefined} to={`${base}/rfis`} />
+      </div>
+      {(pendingChanges > 0 || openSelections > 0 || data.lateStages > 0) && (
+        <Panel title={t.needsAttention}>
+          <ul className="tool-list">
+            {data.lateStages > 0 && (
+              <li className="tool-row">
+                <Lozenge appearance="removed">{t.late}</Lozenge>
+                <Link to={`${base}/schedule`} className="tool-main">{labels.projects.late(data.lateStages)}</Link>
+              </li>
+            )}
+            {pendingChanges > 0 && (
+              <li className="tool-row">
+                <Lozenge appearance="inprogress">{t.waiting}</Lozenge>
+                <Link to={`${base}/changes`} className="tool-main">{t.changesWaiting(pendingChanges)}</Link>
+              </li>
+            )}
+            {openSelections > 0 && (
+              <li className="tool-row">
+                <Lozenge appearance="inprogress">{t.waiting}</Lozenge>
+                <Link to={`${base}/selections`} className="tool-main">{t.selectionsOpen(openSelections)}</Link>
+              </li>
+            )}
+          </ul>
+        </Panel>
+      )}
+      <div className="hub-grid">
+        <Panel title={t.schedule}>
+          <ol className="portal-stages">
+            {data.stages.map((s) => (
+              <li key={s.id} className={`portal-stage portal-stage-${s.status}`}>
+                <span className="portal-stage-dot" aria-hidden="true" />
+                <span className="portal-stage-name">{s.name}</span>
+                <span className="muted">{s.plannedEnd ? formatDate(s.plannedEnd) : ''}</span>
+              </li>
+            ))}
+          </ol>
+          {next && <p className="muted">{t.nextUp(next.name)}</p>}
+        </Panel>
+        <Panel title={t.lastReport} actions={<LinkButton spacing="compact" href={`${base}/reports`}>{t.allReports}</LinkButton>}>
+          {lastReport ? (
+            <div className="stack-sm">
+              <span className="strong">{formatDate(lastReport.reportDate)}</span>
+              <p className="prewrap-inline">{lastReport.workDone}</p>
+              {lastReport.manpower.length > 0 && <p className="muted">{lastReport.manpower.map((m) => `${m.trade} × ${m.count}`).join(', ')}</p>}
+            </div>
+          ) : (
+            <p className="muted">{t.noReport}</p>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+interface SiteVisit {
+  id: string;
+  number: number;
+  purpose: string;
+  status: string;
+  scheduledAt: string;
+  address: string | null;
+  outcome: string | null;
+  assignedName: string | null;
+  mediaCount: number;
+  rooms: Array<{ id: string; name: string; lengthFt: number | null; widthFt: number | null; heightFt: number | null; notes: string | null }>;
+}
+
+function useSite(projectId: string) {
+  return useQuery({ queryKey: ['project-site', projectId], queryFn: () => api<{ visits: SiteVisit[] }>(`/api/projects/${projectId}/site`) });
+}
+
+/** Rooms and sizes measured on the linked visits; the latest measurement of each room wins. */
+export function Site({ data }: { data: ProjectDetail }) {
+  const q = useSite(data.project.id);
+  if (q.isPending) return <Loading />;
+  if (!q.data) return <ErrorNotice error={q.error} />;
+  const seen = new Set<string>();
+  const rooms = q.data.visits.flatMap((v) => v.rooms.map((r) => ({ ...r, visit: v }))).filter((r) => (seen.has(r.name.toLowerCase()) ? false : (seen.add(r.name.toLowerCase()), true)));
+  const total = rooms.reduce((s, r) => s + (roomArea(r) ?? 0), 0);
+  return (
+    <Panel title={t.site} actions={data.project.siteAddress && <span className="muted">{data.project.siteAddress.split('\n')[0]}</span>}>
+      {rooms.length === 0 ? (
+        <EmptyState header={t.noRooms} description={t.noRoomsBody} />
+      ) : (
+        <div className="rate-matrix-wrap">
+          <table className="budget-table">
+            <thead>
+              <tr>
+                <th scope="col">{t.room}</th>
+                <th scope="col" className="num">{t.length}</th>
+                <th scope="col" className="num">{t.width}</th>
+                <th scope="col" className="num">{t.height}</th>
+                <th scope="col" className="num">{t.area}</th>
+                <th scope="col">{t.notes}</th>
+                <th scope="col">{t.measuredOn}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rooms.map((r) => (
+                <tr key={r.id}>
+                  <th scope="row">{r.name}</th>
+                  <td className="num">{r.lengthFt ? `${r.lengthFt} ft` : '—'}</td>
+                  <td className="num">{r.widthFt ? `${r.widthFt} ft` : '—'}</td>
+                  <td className="num">{r.heightFt ? `${r.heightFt} ft` : '—'}</td>
+                  <td className="num strong">{roomArea(r) ? `${roomArea(r)!.toLocaleString('en-IN')} sq ft` : '—'}</td>
+                  <td>{r.notes ?? ''}</td>
+                  <td>
+                    <Link to={`/app/site-visits/${r.visit.id}`}>{formatDate(r.visit.scheduledAt)}</Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={4}>{t.totalArea}</th>
+                <td className="num strong">{`${Math.round(total).toLocaleString('en-IN')} sq ft`}</td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+export function Visits({ data }: { data: ProjectDetail }) {
+  const { can } = useSession();
+  const q = useSite(data.project.id);
+  const purposes = useVisitOptions().data?.purposes ?? [];
+  const statusText = labels.visits.status as Record<string, string>;
+  return (
+    <Panel title={t.visits} actions={can('site_visits.create') && <LinkButton appearance="primary" href={`/app/site-visits/new?projectId=${data.project.id}`}>{t.scheduleVisit}</LinkButton>}>
+      {q.isPending ? (
+        <Loading />
+      ) : !q.data?.visits.length ? (
+        <EmptyState header={t.noVisits} description={t.noVisitsBody} />
+      ) : (
+        <ul className="tool-list">
+          {q.data.visits.map((v) => (
+            <li key={v.id} className="tool-row">
+              <span className="tool-key">{`V-${String(v.number).padStart(4, '0')}`}</span>
+              <span className="tool-main">
+                <Link to={`/app/site-visits/${v.id}`} className="strong">{purposes.find((x) => x.key === v.purpose)?.label ?? v.purpose}</Link>
+                <span className="muted">{[formatDateTime(v.scheduledAt), v.assignedName, t.roomsAndMedia(v.rooms.length, v.mediaCount)].filter(Boolean).join(' · ')}</span>
+                {v.outcome && <span className="tool-note">{v.outcome}</span>}
+              </span>
+              <Lozenge appearance={v.status === 'completed' ? 'success' : v.status === 'cancelled' || v.status === 'no_show' ? 'removed' : 'inprogress'}>{statusText[v.status] ?? v.status}</Lozenge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+interface QuoteRow {
+  id: string;
+  number: number;
+  version: number;
+  title: string;
+  status: string;
+  validUntil: string | null;
+  viewedAt: string | null;
+  total: number;
+  quoteDate: string;
+}
+
+export function Quotes({ data }: { data: ProjectDetail }) {
+  const { can } = useSession();
+  const newQuote = useNewQuote();
+  const q = useQuery({ queryKey: ['quotations', `projectId=${data.project.id}`], queryFn: () => api<{ quotations: QuoteRow[] }>(`/api/quotations?projectId=${data.project.id}`) });
+  const rows = q.data?.quotations ?? [];
+  return (
+    <Panel title={labels.quotes.title} actions={can('quotations.create') && <Button appearance="primary" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}>
+      {q.isPending ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <EmptyState header={labels.quotes.empty} description={t.quotesBody} />
+      ) : (
+        <ul className="tool-list">
+          {rows.map((x) => {
+            const shown = displayStatus(x);
+            return (
+              <li key={x.id} className="tool-row">
+                <span className="tool-key">{quoteNumber(x.number, x.version)}</span>
+                <span className="tool-main">
+                  <Link to={`/app/quotations/${x.id}`} className="strong">{x.title}</Link>
+                  <span className="muted">{formatDate(x.quoteDate)}</span>
+                </span>
+                {data.canSeeMoney && <span className="tool-amount strong">{inr2(x.total)}</span>}
+                <Lozenge appearance={statusAppearance[shown] ?? 'default'}>{labels.quotes.status[shown] ?? labels.quotes.status2[shown]}</Lozenge>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/** Who works on the job: manager, supervisor, and everyone with tasks or snags on it. */
+export function Team({ data, tools }: { data: ProjectDetail; tools?: Tools }) {
+  const p = data.project;
+  const people = new Map<string, { name: string; roles: Set<string> }>();
+  const add = (id: string | null | undefined, name: string | null | undefined, role: string) => {
+    if (!id || !name) return;
+    const cur = people.get(id) ?? { name, roles: new Set<string>() };
+    cur.roles.add(role);
+    people.set(id, cur);
+  };
+  add(p.managerId, p.managerName, t.roleManager);
+  add(p.supervisorId, p.supervisorName, t.roleSupervisor);
+  for (const x of tools?.punch ?? []) add(x.assigneeId, x.assigneeName, t.roleSnags);
+  for (const x of tools?.rfis ?? []) add(x.assigneeId, x.assigneeName, t.roleRfis);
+  return (
+    <Panel title={t.team} actions={<LinkButton spacing="compact" href={`/app/projects/${p.id}/edit`}>{labels.common.edit}</LinkButton>}>
+      <ul className="tool-list">
+        <li className="tool-row">
+          <span className="tool-main">
+            <span className="strong">{p.clientName}</span>
+            <span className="muted">{[t.roleClient, p.clientPhone].filter(Boolean).join(' · ')}</span>
+          </span>
+        </li>
+        {[...people.entries()].map(([id, x]) => (
+          <li key={id} className="tool-row">
+            <span className="tool-main">
+              <span className="strong">{x.name}</span>
+              <span className="muted">{[...x.roles].join(', ')}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+/** Everything that happened on the job, newest first. */
+export function Activity({ data, tools }: { data: ProjectDetail; tools?: Tools }) {
+  const events: Array<{ at: string; text: string; who?: string | null }> = [];
+  for (const r of data.reports) events.push({ at: `${r.reportDate}T18:00:00`, text: t.evReport(r.workDone.split('\n')[0] ?? ''), who: r.byName });
+  for (const s of data.stages) {
+    if (s.actualStart) events.push({ at: `${s.actualStart}T09:00:00`, text: t.evStageStarted(s.name) });
+    if (s.actualEnd) events.push({ at: `${s.actualEnd}T17:00:00`, text: t.evStageDone(s.name) });
+  }
+  for (const pay of data.payments) events.push({ at: `${pay.receivedOn}T12:00:00`, text: t.evPayment(inr0(pay.amount)), who: pay.byName });
+  for (const c of tools?.changeOrders ?? []) {
+    events.push({ at: c.createdAt, text: t.evChange(c.number, c.title) });
+    if (c.decidedAt && c.decidedBy) events.push({ at: c.decidedAt, text: t.evChangeDecided(c.number, labels.ptools.coStatus[c.status] ?? c.status), who: c.decidedBy });
+  }
+  for (const x of tools?.punch ?? []) if (x.closedAt) events.push({ at: x.closedAt, text: t.evSnagClosed(x.number, x.title) });
+  for (const x of tools?.rfis ?? []) if (x.answeredAt) events.push({ at: x.answeredAt, text: t.evRfi(x.number, x.subject), who: x.answeredBy });
+  events.sort((a, b) => b.at.localeCompare(a.at));
+  return (
+    <Panel title={t.activity}>
+      {events.length === 0 ? (
+        <p className="muted">{t.noActivity}</p>
+      ) : (
+        <ol className="quote-history">
+          {events.slice(0, 100).map((e, i) => (
+            <li key={`${e.at}-${i}`} className="quote-history-item">
+              <span className="quote-history-label">{e.text}</span>
+              <span className="quote-history-when">{[formatDate(e.at), e.who].filter(Boolean).join(' · ')}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
+  );
+}

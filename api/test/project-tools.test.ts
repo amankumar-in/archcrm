@@ -106,4 +106,35 @@ describe('project tools', () => {
     const moved = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json().stages.find((s: { id: string }) => s.id === b!.id);
     expect(moved.plannedEnd).toBe(new Date(Date.parse(b!.plannedEnd) + 3 * 86_400_000).toISOString().slice(0, 10));
   });
+
+  it('turns the accepted quotation into a budget and purchase orders (Create PO from BOQ)', async () => {
+    const q = (await call(app, owner, 'POST', '/api/quotations', { projectId })).json().quotation;
+    const cat = (await call(app, owner, 'GET', '/api/quote-catalogue')).json();
+    const ply = cat.items.find((i: { brand: string }) => i.brand === 'Greenply BWP');
+    await call(app, owner, 'PATCH', `/api/quote-items/${ply.id}`, { ...ply, purchaseRate: 90 });
+    await call(app, owner, 'PUT', `/api/quotations/${q.id}`, {
+      title: 'Rao villa interiors',
+      quoteDate: q.quoteDate,
+      clientName: 'Mrs. Rao',
+      items: [
+        { section: 'Kitchen', description: ply.description, libraryItemId: ply.id, unit: 'sqft', quantity: 200, rate: 108, gstRate: 18 },
+        { section: 'Living room', description: 'Gypsum false ceiling', unit: 'sqft', quantity: 300, rate: 110, gstRate: 18 },
+      ],
+    });
+    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' });
+    expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'accepted' })).statusCode).toBe(200);
+    expect((await call(app, owner, 'POST', `/api/projects/${projectId}/budget/from-quote`)).statusCode).toBe(200);
+    const tools = (await call(app, owner, 'GET', `/api/projects/${projectId}/tools`)).json();
+    expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'Carpentry').budget).toBe(18000);
+    expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'False ceiling').budget).toBe(33000);
+    const boq = (await call(app, owner, 'GET', `/api/projects/${projectId}/boq`)).json().lines;
+    expect(boq).toHaveLength(2);
+    const po = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, fromQuote: [{ quotationItemId: boq[0].id, quantity: 200 }] });
+    expect(po.statusCode).toBe(201);
+    const order = (await call(app, owner, 'GET', `/api/purchase-orders/${po.json().order.id}`)).json();
+    expect(order.items[0]).toMatchObject({ quantity: 200, rate: 90, quotationItemId: boq[0].id });
+    expect(order.order.costCode).toBe('Carpentry');
+    const after = (await call(app, owner, 'GET', `/api/projects/${projectId}/boq`)).json().lines;
+    expect(after[0].ordered).toBe(200);
+  });
 });

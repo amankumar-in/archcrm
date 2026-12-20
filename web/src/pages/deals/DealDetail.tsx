@@ -47,7 +47,7 @@ interface DealResponse {
     possessionDate: string | null;
     requirements: string | null;
   } | null;
-  activities: Array<{ id: string; type: string; body: string; createdAt: string; authorName: string | null }>;
+  activities: Array<{ asLead?: boolean; id: string; type: string; body: string; createdAt: string; authorName: string | null }>;
   pipeline: Pipeline;
 }
 
@@ -204,7 +204,7 @@ export function DealDetail() {
   const [error, setError] = useState<Error | null>(null);
   const [note, setNote] = useState('');
   const [askConfirm, confirmDialog] = useConfirm();
-  const [tab, setTab] = useState<'overview' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
+  const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
@@ -322,6 +322,8 @@ export function DealDetail() {
         onChange={setTab}
         tabs={[
           { key: 'overview', label: labels.leads.tabOverview },
+          ...(can('site_visits.view') ? [{ key: 'site' as const, label: d.tabSite }] : []),
+          ...(can('documents.view') ? [{ key: 'design' as const, label: d.tabDesign }] : []),
           ...(can('quotations.view') ? [{ key: 'quotations' as const, label: labels.quotes.title }] : []),
           ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title }] : []),
           { key: 'activity', label: d.activity, count: activities.length },
@@ -466,7 +468,7 @@ export function DealDetail() {
             <ol className="timeline">
               {activities.map((a) => (
                 <li key={a.id} className={`timeline-item timeline-${a.type}`}>
-                  <span className="timeline-meta">{[a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}</span>
+                  <span className="timeline-meta">{[a.asLead ? d.asLead : null, a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}</span>
                   <span className="timeline-body">{a.body}</span>
                 </li>
               ))}
@@ -479,6 +481,8 @@ export function DealDetail() {
                 <RecordDocuments dealId={deal.id} clientName={deal.name} />
               </Panel>
             )}
+            {tab === 'site' && <DealSite dealId={deal.id} leadId={deal.leadId ?? null} />}
+            {tab === 'design' && <DealDesign dealId={deal.id} />}
           </>
         }
         side={
@@ -605,5 +609,66 @@ export function DealDetail() {
       </ModalTransition>
       {confirmDialog}
     </>
+  );
+}
+
+/** The deal's Site tab: every site visit, including those made while it was a lead, with rooms and photos (spec step 2). */
+function DealSite({ dealId, leadId }: { dealId: string; leadId: string | null }) {
+  const q = useQuery({
+    queryKey: ['visits', 'deal', dealId],
+    queryFn: () => api<{ visits: Array<{ id: string; number: number; purpose: string; status: string; scheduledAt: string; roomCount?: number; photoCount?: number; assignedName?: string | null }> }>(`/api/site-visits?range=all&dealId=${dealId}`),
+  });
+  const visits = q.data?.visits ?? [];
+  return (
+    <Panel title={d.tabSite}>
+      {visits.length === 0 ? (
+        <div className="stack-sm">
+          <p className="muted">{d.noVisits}</p>
+          <div>
+            <LinkButton href={`/app/site-visits/new?dealId=${dealId}${leadId ? `&leadId=${leadId}` : ''}`}>{labels.visits.schedule}</LinkButton>
+          </div>
+        </div>
+      ) : (
+        <ul className="lvisits">
+          {visits.map((v) => (
+            <li key={v.id}>
+              <Link to={`/app/site-visits/${v.id}`}>{`SV-${String(v.number).padStart(4, '0')}`}</Link>
+              <span>{formatDateTime(v.scheduledAt)}</span>
+              <Lozenge appearance={v.status === 'completed' ? 'success' : v.status === 'cancelled' || v.status === 'no_show' ? 'removed' : 'inprogress'}>{labels.leadRecord.visitStatus[v.status] ?? v.status}</Lozenge>
+              {v.assignedName && <span className="muted">{v.assignedName}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+const DESIGN = ['drawing', '3d_view', 'approval'];
+
+/** The deal's Design tab: brief, concepts, 3D and drawings with their client approval status. */
+function DealDesign({ dealId }: { dealId: string }) {
+  const q = useQuery({
+    queryKey: ['documents', `dealId=${dealId}`, 'design'],
+    queryFn: () => api<{ documents: Array<{ id: string; title: string; category: string; status: string; currentRevision: number; updatedAt: string }> }>(`/api/documents?dealId=${dealId}`),
+  });
+  const docs = (q.data?.documents ?? []).filter((x) => DESIGN.includes(x.category));
+  return (
+    <Panel title={d.tabDesign}>
+      {docs.length === 0 ? (
+        <p className="muted">{d.noDesign}</p>
+      ) : (
+        <ul className="lvisits">
+          {docs.map((x) => (
+            <li key={x.id}>
+              <Link to={`/app/documents/${x.id}`}>{x.title}</Link>
+              <span className="muted">{`${labels.documents.categories[x.category] ?? x.category} · R${x.currentRevision}`}</span>
+              <Lozenge appearance={x.status === 'approved' ? 'success' : x.status === 'changes_requested' ? 'removed' : x.status === 'for_approval' ? 'inprogress' : 'default'}>{labels.documents.status[x.status] ?? x.status}</Lozenge>
+              <span className="muted">{formatDate(x.updatedAt)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

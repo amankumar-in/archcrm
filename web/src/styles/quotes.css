@@ -767,6 +767,8 @@
 
 /* ---------- Quote document (Zoho Books New Quote, PandaDoc pricing table) ---------- */
 .autosave {
+  display: inline-block;
+  min-block-size: var(--ds-space-250);
   color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
 }
@@ -950,7 +952,7 @@
 
 .qt-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--ds-space-100);
   padding: var(--ds-space-100) var(--ds-space-150);
@@ -1142,4 +1144,107 @@
   border-block-start: var(--ds-border-width) solid var(--ds-border-bold);
   color: var(--ds-text);
   font: var(--ds-font-heading-small);
+}
+
+/* Review fixes: drag handle, size boxes, optional lines, discount inputs, steady status line, phone spacing. */
+.qt-details-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ds-space-050);
+}
+
+.qt-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ds-space-300);
+  min-block-size: var(--ds-space-500);
+  color: var(--ds-icon-subtlest);
+  cursor: grab;
+}
+
+.qt-drag:hover {
+  color: var(--ds-icon);
+}
+
+.qt-row.is-dragging,
+.qt-heading.is-dragging {
+  opacity: var(--ds-opacity-disabled);
+}
+
+.qt-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-050);
+  margin-block-end: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+}
+
+.qt-warn {
+  color: var(--ds-text-warning);
+  font: var(--ds-font-body-small);
+}
+
+.qt-row.is-optional {
+  background: var(--ds-background-accent-orange-subtlest);
+}
+
+.qt-optional-amount {
+  color: var(--ds-text-subtle);
+  text-decoration: line-through;
+}
+
+.qdoc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-150);
+  font: var(--ds-font-body-small);
+}
+
+.qdoc-discount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.qdoc-discount-input {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  max-inline-size: 15rem;
+}
+
+.qdoc-discount-input .seg {
+  flex: none;
+}
+
+/* Phones: the heading name takes the full width, totals wrap under it, and the sticky save bar never covers the last row. */
+@media (width < 64rem) {
+  .qt-heading {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .qt-heading-total {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .qdoc {
+    margin-block-end: var(--ds-space-1000);
+  }
+}
+
+.signature-pad {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 10 / 3;
+  border: var(--ds-border-width) dashed var(--ds-border-bold);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  touch-action: none;
 }

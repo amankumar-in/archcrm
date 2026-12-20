@@ -1,3 +1,4 @@
+import AddIcon from '@atlaskit/icon/core/add';
 import { useRecent } from '../../lib/recent';
 import Button, { LinkButton, LinkIconButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
@@ -51,6 +52,8 @@ export function ContactsList() {
   const rows = list.data?.contacts ?? [];
   const isMobile = useIsMobile();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const tagList = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
+  const tagColour = (name: string) => tagList.data?.tags.find((t) => t.name === name)?.color ?? 'gray';
   const queryClient = useQueryClient();
   const bulkPatch = async (list: ContactSummary[], json: Record<string, unknown>) => {
     for (const x of list) await api(`/api/contacts/${x.id}`, { method: 'PATCH', json });
@@ -63,7 +66,12 @@ export function ContactsList() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={can('contacts.create') && <Button appearance="primary" onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>} />
+      <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
+          <span className="quick-actions">
+            <Button onClick={() => navigate('/app/contacts/duplicates')}>{labels.contactRecord.duplicates}</Button>
+            {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>}
+          </span>
+        } />
       <div className="list-panel">
       {isMobile && (
       <div className="toolbar">
@@ -137,7 +145,21 @@ export function ContactsList() {
                   </span>
                 ),
               },
-              { key: 'type', label: c.type, value: (x) => labelOf(types, x.type), filter: types.map((ty) => ({ value: ty.label, label: ty.label })), render: (x) => <Lozenge>{labelOf(types, x.type)}</Lozenge> },
+              {
+                key: 'lifecycle',
+                label: labels.contactRecord.lifecycle,
+                value: (x) => labels.contactRecord.lifecycles[x.lifecycle ?? 'other'],
+                filter: Object.values(labels.contactRecord.lifecycles).map((v) => ({ value: v, label: v })),
+                render: (x) => <Lozenge appearance={x.lifecycle === 'client' ? 'success' : x.lifecycle === 'lost' ? 'removed' : x.lifecycle === 'prospect' ? 'inprogress' : x.lifecycle === 'enquiry' ? 'new' : x.lifecycle === 'vendor' ? 'moved' : 'default'}>{labels.contactRecord.lifecycles[x.lifecycle ?? 'other']}</Lozenge>,
+              },
+              {
+                key: 'tags',
+                label: labels.contactRecord.tagsCol,
+                value: (x) => (x.tags ?? []).join(', '),
+                filter: (tagList.data?.tags ?? []).map((t) => ({ value: t.name, label: t.name })),
+                render: (x) => (x.tags?.length ? <span className="ctags">{x.tags.map((t) => <span key={t} className={`tlabel tlabel-${tagColour(t)}`}>{t}</span>)}</span> : '—'),
+              },
+              { key: 'type', label: c.type, hidden: true, value: (x) => labelOf(types, x.type), filter: types.map((ty) => ({ value: ty.label, label: ty.label })), render: (x) => <Lozenge>{labelOf(types, x.type)}</Lozenge> },
               {
                 key: 'company',
                 label: c.colCompany,
@@ -169,7 +191,7 @@ export function ContactsList() {
                     '—'
                   ),
               },
-              { key: 'city', label: c.colCity, value: (x) => x.city, render: (x) => x.city ?? '—' },
+              { key: 'city', label: c.colCity, value: (x) => x.city, filter: [...new Set(rows.map((r) => r.city).filter(Boolean))].map((v) => ({ value: v!, label: v! })), render: (x) => x.city ?? '—' },
               { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
               { key: 'activity', label: c.colActivity, value: (x) => x.lastActivityAt ?? null, filter: 'date', render: (x) => (x.lastActivityAt ? formatDateTime(x.lastActivityAt) : '—') },
               { key: 'created', label: c.colCreated, value: (x) => x.createdAt, filter: 'date', render: (x) => formatDate(x.createdAt) },
@@ -189,15 +211,17 @@ export function ContactsList() {
                     { label: c.bulkType, choices: types.map((ty) => ({ value: ty.key, label: ty.label })), run: (list: ContactSummary[], v?: string) => bulkPatch(list, { type: v }) },
                   ]
                 : []),
-              ...(can('contacts.delete') ? [{ label: labels.common.delete, confirm: c.bulkDeleteTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
+              ...(can('contacts.delete') ? [{ label: labels.common.archive, confirm: c.bulkArchiveTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
             ]}
             search={{ value: search, onChange: setSearch, placeholder: c.search }}
             views={[
               { key: 'mine', label: c.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },
               { key: 'unassigned', label: c.viewUnassigned, state: { filters: [{ col: 'owner', op: 'empty', value: '' }] } },
-              { key: 'clients', label: c.viewClients, state: { filters: [{ col: 'type', op: 'in', value: labelOf(types, 'client') }] } },
+              { key: 'clients', label: c.viewClients, state: { filters: [{ col: 'lifecycle', op: 'in', value: `${labels.contactRecord.lifecycles.client}|${labels.contactRecord.lifecycles.past_client}` }] } },
+              { key: 'vendors', label: labels.contactRecord.lifecycles.vendor!, state: { filters: [{ col: 'lifecycle', op: 'in', value: labels.contactRecord.lifecycles.vendor! }] } },
+              { key: 'lost', label: labels.contactRecord.lifecycles.lost!, state: { filters: [{ col: 'lifecycle', op: 'in', value: labels.contactRecord.lifecycles.lost! }] } },
             ]}
-            quick={['owner', 'created', 'activity', 'type']}
+            quick={['owner', 'lifecycle', 'tags', 'city', 'activity']}
             expand={(x) => <ContactLinks contact={x} />}
           />
         )
@@ -367,7 +391,7 @@ export function ContactDetail() {
               </LinkButton>
             )}
             {can('contacts.edit') && <Button onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}
-            <MoreActions label={labels.invoices.more} items={[can('contacts.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) }]} />
+            <MoreActions label={labels.invoices.more} items={[can('contacts.delete') && { label: labels.common.archive, onClick: () => setConfirmDelete(true) }]} />
           </span>
         }
       />
@@ -420,7 +444,7 @@ export function ContactDetail() {
                   navigate('/app/contacts', { replace: true });
                 }}
               >
-                {labels.common.delete}
+                {labels.common.archive}
               </Button>
             </ModalFooter>
           </ModalDialog>

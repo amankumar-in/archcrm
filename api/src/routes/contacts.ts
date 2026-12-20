@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { OWNER_ROLE_KEY } from '../access/default-roles.js';
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { now } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, deal, lead, user } from '../db/schema/index.js';
+import { contact, contactTag, contactTagLink, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, notFound, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { canSeeRecord, recordScope } from '../lib/record-access.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
@@ -89,6 +91,22 @@ async function loadContact(ctx: WorkspaceContext, id: string) {
   return row;
 }
 
+
+/**
+ * Lifecycle, worked out from linked records and never typed in (HubSpot's lifecycle stage):
+ * Vendor, Client (a running project or a booked deal), Past client (projects done), Prospect (open deal), Lost, Enquiry.
+ */
+export const lifecycleSql = (id: unknown) => sql<string>`case
+  when exists (select 1 from purchase_order po where po.vendor_id = ${id}) or exists (select 1 from contact_tag_link l join contact_tag t on t.id = l.tag_id where l.contact_id = ${id} and t.name in ('Vendor','Supplier','Contractor','Labour')) then 'vendor'
+  when exists (select 1 from project p where p.contact_id = ${id} and p.status in ('planning','in_progress','on_hold')) or exists (select 1 from deal d join pipeline_stage s on s.id = d.stage_id where d.contact_id = ${id} and s.kind = 'won' and not exists (select 1 from project p2 where p2.deal_id = d.id and p2.status = 'completed')) then 'client'
+  when exists (select 1 from project p where p.contact_id = ${id} and p.status = 'completed') then 'past_client'
+  when exists (select 1 from deal d join pipeline_stage s on s.id = d.stage_id where d.contact_id = ${id} and s.kind = 'open' and d.archived_at is null) then 'prospect'
+  when exists (select 1 from lead l where l.contact_id = ${id} and l.archived_at is null and l.status not in ('converted','unqualified')) then 'enquiry'
+  when exists (select 1 from deal d join pipeline_stage s on s.id = d.stage_id where d.contact_id = ${id} and s.kind = 'lost') or exists (select 1 from lead l where l.contact_id = ${id} and l.status = 'unqualified') then 'lost'
+  else 'other' end`;
+
+const q2 = async (query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: unknown[] }).rows;
+
 export async function contactRoutes(app: FastifyInstance) {
   app.get('/api/contacts/options', async (request) => {
     await requireMember(request);
@@ -101,12 +119,19 @@ export async function contactRoutes(app: FastifyInstance) {
     const q = z
       .object({ q: z.string().trim().max(100).optional(), type: z.enum(typeKeys).optional(), pageSize: z.coerce.number().int().min(1).max(1000).default(50) })
       .parse(request.query);
-    const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), recordScope(ctx, contact)];
+    const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), recordScope(ctx, contact), isNull(contact.archivedAt)];
     if (q.type) filters.push(eq(contact.type, q.type));
     if (q.q) {
-      const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
       const digits = q.q.replace(/\D/g, '');
-      filters.push(or(ilike(contact.name, term), ilike(contact.company, term), ilike(contact.city, term), digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined));
+      // Every word must match somewhere ("TEST Anj" finds "TEST DATA - Anjali Rao").
+      const words = q.q.split(/\s+/).filter(Boolean).slice(0, 6);
+      const like = (w: string) => `%${w.replace(/[%_\\]/g, '\\$&')}%`;
+      filters.push(
+        or(
+          and(...words.map((w) => or(ilike(contact.name, like(w)), ilike(contact.company, like(w)), ilike(contact.city, like(w))))),
+          digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined,
+        ),
+      );
     }
     const contacts = await db
       .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt,
@@ -114,7 +139,9 @@ export async function contactRoutes(app: FastifyInstance) {
         lastActivityAt: sql<string | null>`greatest((select max(la.created_at) from lead_activity la join lead l on l.id = la.lead_id where l.contact_id = ${contact.id}), (select max(da.created_at) from deal_activity da join deal d on d.id = da.deal_id where d.contact_id = ${contact.id}))`,
         leadCount: sql<number>`(select count(*)::int from lead l where l.contact_id = ${contact.id})`,
         dealCount: sql<number>`(select count(*)::int from deal d where d.contact_id = ${contact.id})`,
-        projectCount: sql<number>`(select count(*)::int from project p where p.contact_id = ${contact.id})` })
+        projectCount: sql<number>`(select count(*)::int from project p where p.contact_id = ${contact.id})`,
+        tags: sql<string[]>`coalesce((select array_agg(t.name order by t.position) from contact_tag_link l join contact_tag t on t.id = l.tag_id where l.contact_id = ${contact.id}), '{}')`,
+        lifecycle: lifecycleSql(contact.id) })
       .from(contact)
       .leftJoin(user, eq(user.id, contact.ownerId))
       .where(and(...filters))
@@ -156,7 +183,137 @@ export async function contactRoutes(app: FastifyInstance) {
       db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(eq(lead.referredById, row.id)).orderBy(desc(lead.createdAt)),
       db.select({ id: deal.id, number: deal.number, name: deal.name, value: deal.value, stageId: deal.stageId, closedAt: deal.closedAt }).from(deal).where(eq(deal.contactId, row.id)).orderBy(desc(deal.createdAt)),
     ]);
-    return { contact: row, leads, referred, deals };
+    // Everything this person has touched, as HubSpot shows associations: leads, deals, projects, visits, quotes, money, POs, files.
+    const q = async <T,>(query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: T[] }).rows;
+    const [tags, life, projects, visits, quotes, invoices, payments, orders, documents, activity, company] = await Promise.all([
+      q<{ id: string; name: string; color: string }>(sql`select t.id, t.name, t.color from contact_tag_link l join contact_tag t on t.id = l.tag_id where l.contact_id = ${row.id} order by t.position`),
+      q<{ lifecycle: string }>(sql`select ${lifecycleSql(row.id)} as lifecycle`),
+      q(sql`select id, number, name, status, site_address as "siteAddress", contract_value::float as "contractValue", start_date as "startDate" from project where contact_id = ${row.id} order by created_at desc`),
+      q(sql`select v.id, v.number, v.purpose, v.status, v.scheduled_at as "scheduledAt" from site_visit v where v.contact_id = ${row.id} or v.lead_id in (select id from lead where contact_id = ${row.id}) order by v.scheduled_at desc limit 50`),
+      q(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt" from quotation where contact_id = ${row.id} or deal_id in (select id from deal where contact_id = ${row.id}) order by created_at desc limit 50`),
+      q(sql`select id, number, kind, status, total::float as total, invoice_date as "invoiceDate", due_date as "dueDate" from invoice where contact_id = ${row.id} order by created_at desc limit 50`),
+      q<{ received: number }>(sql`select coalesce(sum(p.amount), 0)::float as received from invoice_payment p join invoice i on i.id = p.invoice_id where i.contact_id = ${row.id}`),
+      q(sql`select id, number, status, total::float as total, order_date as "orderDate" from purchase_order where vendor_id = ${row.id} order by created_at desc limit 50`),
+      q(sql`select id, title, category, status, updated_at as "updatedAt" from document where contact_id = ${row.id} or lead_id in (select id from lead where contact_id = ${row.id}) or deal_id in (select id from deal where contact_id = ${row.id}) order by updated_at desc limit 50`),
+      q(sql`select * from (
+          select a.id, a.type, a.body, a.created_at as "createdAt", 'lead' as "on", l.id as "recordId", u.name as "authorName" from lead_activity a join lead l on l.id = a.lead_id left join "user" u on u.id = a.created_by where l.contact_id = ${row.id}
+          union all
+          select a.id, a.type, a.body, a.created_at, 'deal', d.id, u.name from deal_activity a join deal d on d.id = a.deal_id left join "user" u on u.id = a.created_by where d.contact_id = ${row.id}
+        ) x order by "createdAt" desc limit 100`),
+      row.companyId ? q<{ id: string; name: string }>(sql`select id, name from company where id = ${row.companyId}`) : Promise.resolve([]),
+    ]);
+    const invoiced = (invoices as Array<{ total: number; kind: string; status: string }>).filter((i) => i.kind === 'tax' && i.status !== 'void' && i.status !== 'draft').reduce((a, i) => a + i.total, 0);
+    const received = payments[0]?.received ?? 0;
+    return {
+      contact: row,
+      tags,
+      lifecycle: life[0]?.lifecycle ?? 'other',
+      company: company[0] ?? null,
+      leads,
+      referred,
+      deals,
+      projects,
+      visits,
+      quotations: quotes,
+      invoices,
+      orders,
+      documents,
+      activity,
+      money: { invoiced, received, due: Math.max(0, invoiced - received), contractValue: (projects as Array<{ contractValue: number | null }>).reduce((a, p) => a + (p.contractValue ?? 0), 0) },
+    };
+  });
+
+  /** Set a contact's relationship tags. */
+  app.put<{ Params: { id: string } }>('/api/contacts/:id/tags', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.edit');
+    const current = await loadContact(ctx, request.params.id);
+    const { tagIds } = z.object({ tagIds: z.array(z.uuid()).max(30) }).parse(request.body);
+    const valid = tagIds.length ? await db.select({ id: contactTag.id }).from(contactTag).where(and(eq(contactTag.workspaceId, ctx.workspace.id), inArray(contactTag.id, tagIds))) : [];
+    await db.transaction(async (tx) => {
+      await tx.delete(contactTagLink).where(eq(contactTagLink.contactId, current.id));
+      if (valid.length) await tx.insert(contactTagLink).values(valid.map((t) => ({ contactId: current.id, tagId: t.id })));
+    });
+    return { ok: true };
+  });
+
+  /** The firm's relationship tags (Settings). */
+  app.get('/api/contact-tags', async (request) => {
+    const ctx = await requireMember(request);
+    const tags = await db.select().from(contactTag).where(eq(contactTag.workspaceId, ctx.workspace.id)).orderBy(asc(contactTag.position), asc(contactTag.name));
+    return { tags };
+  });
+
+  app.post('/api/contact-tags', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const body = z.object({ name: z.string().trim().min(1).max(40), color: z.string().max(20).default('gray') }).parse(request.body);
+    const [row] = await db.insert(contactTag).values({ ...body, workspaceId: ctx.workspace.id, position: 99 }).returning();
+    return reply.code(201).send({ tag: row });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/contact-tags/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const body = z.object({ name: z.string().trim().min(1).max(40), color: z.string().max(20), position: z.number().int() }).partial().parse(request.body);
+    const [row] = await db.update(contactTag).set(body).where(and(eq(contactTag.id, request.params.id), eq(contactTag.workspaceId, ctx.workspace.id))).returning();
+    if (!row) throw badRequest('That tag does not exist.');
+    return { tag: row };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/contact-tags/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    await db.delete(contactTag).where(and(eq(contactTag.id, request.params.id), eq(contactTag.workspaceId, ctx.workspace.id)));
+    return reply.code(204).send();
+  });
+
+  /** Contacts that look like the same person: same phone or the same email. */
+  app.get('/api/contacts/duplicates', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.view');
+    const rows = await q2(sql`select a.id as "aId", a.name as "aName", a.number as "aNumber", b.id as "bId", b.name as "bName", b.number as "bNumber",
+        case when a.phone is not null and a.phone = b.phone then 'phone' else 'email' end as reason
+      from contact a join contact b on a.workspace_id = b.workspace_id and a.id < b.id
+      where a.workspace_id = ${ctx.workspace.id} and a.archived_at is null and b.archived_at is null
+        and ((a.phone is not null and a.phone = b.phone) or (a.email is not null and lower(a.email) = lower(b.email)))
+      order by a.name limit 200`);
+    return { pairs: rows };
+  });
+
+  /** Merge another contact into this one: every link moves here, the other is archived (HubSpot's merge). */
+  app.post<{ Params: { id: string } }>('/api/contacts/:id/merge', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.edit');
+    const keep = await loadContact(ctx, request.params.id);
+    const { otherId } = z.object({ otherId: z.uuid() }).parse(request.body);
+    const other = await loadContact(ctx, otherId);
+    if (other.id === keep.id) throw badRequest('Choose a different contact to merge.');
+    await db.transaction(async (tx) => {
+      for (const t of ['lead', 'deal', 'project', 'invoice', 'quotation', 'document', 'site_visit']) {
+        await tx.execute(sql`update ${sql.raw(`"${t}"`)} set contact_id = ${keep.id} where contact_id = ${other.id}`);
+      }
+      await tx.execute(sql`update lead set referred_by_id = ${keep.id} where referred_by_id = ${other.id}`);
+      await tx.execute(sql`update purchase_order set vendor_id = ${keep.id} where vendor_id = ${other.id}`);
+      await tx.execute(sql`insert into contact_tag_link (contact_id, tag_id) select ${keep.id}, tag_id from contact_tag_link where contact_id = ${other.id} on conflict do nothing`);
+      // Fill blanks on the kept contact from the merged one.
+      await tx
+        .update(contact)
+        .set({
+          phone: keep.phone ?? other.phone,
+          altPhone: keep.altPhone ?? (other.phone !== keep.phone ? other.phone : other.altPhone),
+          email: keep.email ?? other.email,
+          city: keep.city ?? other.city,
+          company: keep.company ?? other.company,
+          companyId: keep.companyId ?? other.companyId,
+          gstin: keep.gstin ?? other.gstin,
+          address: keep.address ?? other.address,
+          notes: [keep.notes, other.notes].filter(Boolean).join('\n\n') || null,
+        })
+        .where(eq(contact.id, keep.id));
+      await tx.update(contact).set({ archivedAt: now(), notes: `Merged into ${contactNumber(keep.number)} ${keep.name}` }).where(eq(contact.id, other.id));
+    });
+    return { ok: true };
   });
 
   app.patch<{ Params: { id: string } }>('/api/contacts/:id', async (request) => {
@@ -178,7 +335,14 @@ export async function contactRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'contacts.delete');
     const current = await loadContact(ctx, request.params.id);
-    await db.delete(contact).where(eq(contact.id, current.id));
+    // Contacts are archived, not deleted: no one drops out of the firm's database. The owner can delete for good.
+    const permanent = (request.query as { permanent?: string }).permanent === '1';
+    if (permanent) {
+      if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the firm owner can delete a contact for good. Archive it instead.');
+      await db.delete(contact).where(eq(contact.id, current.id));
+    } else {
+      await db.update(contact).set({ archivedAt: now() }).where(eq(contact.id, current.id));
+    }
     return reply.code(204).send();
   });
 }

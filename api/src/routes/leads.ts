@@ -1,3 +1,5 @@
+import { linkLeadContact } from '../lib/spine.js';
+import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, inArray, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
@@ -86,7 +88,8 @@ const updateBody = z.object(leadFields).partial();
 
 const listQuery = z.object({
   q: z.string().trim().max(100).optional(),
-  status: z.enum(['open', ...k.status]).optional(),
+  /** 'all' (or leaving it out) lists every status. */
+  status: z.enum(['open', 'all', ...k.status]).optional(),
   priority: z.enum(k.priority).optional(),
   source: z.enum(k.source).optional(),
   owner: z.string().optional(), // 'me', 'unassigned' or a user id
@@ -102,7 +105,7 @@ const listQuery = z.object({
 
 /** Filters shared by the list, export and bulk actions. */
 function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
-  const filters: (SQL | undefined)[] = [eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead)];
+  const filters: (SQL | undefined)[] = [eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead), isNull(lead.archivedAt)];
   if (q.q) {
     const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
     const digits = q.q.replace(/\D/g, '');
@@ -119,7 +122,7 @@ function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
     );
   }
   if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted')`);
-  else if (q.status) filters.push(eq(lead.status, q.status));
+  else if (q.status && q.status !== 'all') filters.push(eq(lead.status, q.status as (typeof k.status)[number]));
   if (q.priority) filters.push(eq(lead.priority, q.priority));
   if (q.source) filters.push(eq(lead.source, q.source));
   if (q.owner === 'me') filters.push(eq(lead.ownerId, ctx.user.id));
@@ -316,7 +319,8 @@ export async function leadRoutes(app: FastifyInstance) {
     if (!allowed.length) throw badRequest('None of the selected leads can be changed.');
     const ids = allowed.map((r) => r.id);
     if (body.action === 'delete') {
-      await db.delete(lead).where(inArray(lead.id, ids));
+      // Archived, never deleted: the person stays in Contacts with their history (spec step 8).
+      await db.update(lead).set({ archivedAt: now() }).where(inArray(lead.id, ids));
       return { updated: ids.length };
     }
     let set: Partial<typeof lead.$inferInsert> = {};
@@ -407,6 +411,9 @@ export async function leadRoutes(app: FastifyInstance) {
       });
       results.created++;
     }
+    // Imported people join Contacts too (matched by phone or email).
+    const fresh = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, ctx.workspace.id), isNull(lead.contactId), isNull(lead.archivedAt)));
+    for (const f of fresh) await linkLeadContact(ctx.workspace.id, f.id);
     return results;
   });
 
@@ -466,6 +473,7 @@ export async function leadRoutes(app: FastifyInstance) {
       return row!;
     });
     await notify([created.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a new lead', recordType: 'lead', recordLabel: leadLabel(created), link: `/app/leads/${created.id}` });
+    await linkLeadContact(ctx.workspace.id, created.id);
     return reply.code(201).send({ lead: created });
   });
 
@@ -586,7 +594,14 @@ export async function leadRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'leads.delete');
     const current = await loadLead(ctx, request.params.id);
-    await db.delete(lead).where(eq(lead.id, current.id));
+    // Archive by default. Deleting for good is for the firm's owner only, and keeps the contact.
+    const permanent = (request.query as { permanent?: string }).permanent === '1';
+    if (permanent) {
+      if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the firm owner can delete a lead for good. Archive it instead.');
+      await db.delete(lead).where(eq(lead.id, current.id));
+    } else {
+      await db.update(lead).set({ archivedAt: now() }).where(eq(lead.id, current.id));
+    }
     return reply.code(204).send();
   });
 

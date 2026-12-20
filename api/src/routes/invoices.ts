@@ -99,7 +99,7 @@ async function saveItems(inv: Invoice, items: z.infer<typeof itemBody>[], firmSt
   await db.transaction(async (tx) => {
     await tx.delete(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (items.length) await tx.insert(invoiceItem).values(items.map((i, position) => ({ ...i, invoiceId: inv.id, position, amount: lineAmount(i) })));
-    const { interState: _i, taxBreakup: _b, ...stored } = totals;
+    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
     await tx.update(invoice).set(stored).where(eq(invoice.id, inv.id));
   });
   return totals;
@@ -127,7 +127,7 @@ async function milestoneItems(p: typeof project.$inferSelect, m: typeof projectM
     ? await db.select().from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1)
     : [];
   if (accepted) {
-    const qi = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, accepted.id));
+    const qi = (await db.select().from(quotationItem).where(eq(quotationItem.quotationId, accepted.id))).filter((i) => !i.optional || i.selected);
     const byRate = new Map<number, { taxable: number; hsn: Set<string> }>();
     for (const i of qi) {
       const g = byRate.get(Number(i.gstRate)) ?? { taxable: 0, hsn: new Set<string>() };
@@ -341,7 +341,19 @@ export async function invoiceRoutes(app: FastifyInstance) {
       const [p] = q.dealId ? await db.select({ id: project.id }).from(project).where(eq(project.dealId, q.dealId)) : [];
       values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: q.placeOfSupply };
       const qi = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position));
-      items = qi.map((i) => ({ description: i.section ? `${i.section}: ${i.description}` : i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) }));
+      // Optional lines the client did not pick stay off the invoice; the quote-level discount is folded into each line.
+      const counted = qi.filter((i) => !i.optional || i.selected);
+      const afterLines = counted.reduce((sum, i) => sum + Number(i.amount), 0);
+      const factor = afterLines > 0 ? Number(q.taxable) / afterLines : 1;
+      items = counted.map((i) => ({
+        description: i.section ? `${i.section}: ${i.description}` : i.description,
+        hsnSac: i.hsnSac,
+        unit: i.unit,
+        quantity: Number(i.quantity),
+        rate: Number(i.rate),
+        discountPercent: Math.round((100 - (100 - Number(i.discountPercent)) * Math.min(1, factor)) * 100) / 100,
+        gstRate: Number(i.gstRate),
+      }));
     } else if (body.contactId) {
       const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
       if (!c) throw badRequest('That contact does not exist.');

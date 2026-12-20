@@ -49,14 +49,31 @@ export const lineAmount = (i: ItemInput) => r2(i.quantity * i.rate * (1 - i.disc
  * otherwise it is IGST. When either state is unknown, it is treated as intra-state.
  * The grand total is rounded to the nearest rupee with a round-off line, as on Indian invoices.
  */
-export function quoteTotals(items: ItemInput[], firmState: string | null, placeOfSupply: string | null) {
+export interface QuoteOptions {
+  /** Quote-level discount before GST: a percentage or a rupee amount (Zoho's entity discount). */
+  discountType?: 'percent' | 'amount';
+  discountValue?: number;
+  /** Plus or minus after GST (Zoho's Adjustment). */
+  adjustment?: number;
+}
+
+/** Optional lines the client has not picked stay out of every total. */
+const counted = <T extends ItemInput & { optional?: boolean; selected?: boolean }>(items: T[]) => items.filter((i) => !i.optional || i.selected !== false);
+
+export function quoteTotals(all: Array<ItemInput & { optional?: boolean; selected?: boolean }>, firmState: string | null, placeOfSupply: string | null, opts: QuoteOptions = {}) {
+  const items = counted(all);
   const subtotal = r2(items.reduce((s, i) => s + i.quantity * i.rate, 0));
-  const taxable = r2(items.reduce((s, i) => s + lineAmount(i), 0));
+  const afterLines = r2(items.reduce((s, i) => s + lineAmount(i), 0));
+  const value = Math.max(0, opts.discountValue ?? 0);
+  const docDiscount = r2(Math.min(afterLines, opts.discountType === 'amount' ? value : (afterLines * Math.min(value, 100)) / 100));
+  // The quote discount is spread over the lines by value, so GST is charged on what the client pays.
+  const factor = afterLines > 0 ? (afterLines - docDiscount) / afterLines : 1;
+  const taxable = r2(afterLines - docDiscount);
   const discountTotal = r2(subtotal - taxable);
   const interState = Boolean(firmState && placeOfSupply && firmState !== placeOfSupply);
   // Rate-wise tax table, as tax invoices show it (CGST 9% + SGST 9% on X, CGST 2.5% + SGST 2.5% on Y).
   const byRate = new Map<number, number>();
-  for (const i of items) byRate.set(i.gstRate, (byRate.get(i.gstRate) ?? 0) + lineAmount(i));
+  for (const i of items) byRate.set(i.gstRate, (byRate.get(i.gstRate) ?? 0) + lineAmount(i) * factor);
   const taxBreakup = [...byRate.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([rate, base]) => {
@@ -69,9 +86,10 @@ export function quoteTotals(items: ItemInput[], firmState: string | null, placeO
   const cgst = sum('cgst');
   const sgst = sum('sgst');
   const igst = sum('igst');
-  const exact = r2(taxable + sum('tax'));
+  const adjustment = r2(opts.adjustment ?? 0);
+  const exact = r2(taxable + sum('tax') + adjustment);
   const total = Math.round(exact);
-  return { subtotal, discountTotal, taxable, cgst, sgst, igst, roundOff: r2(total - exact), total, interState, taxBreakup };
+  return { subtotal, discountTotal, docDiscount, taxable, cgst, sgst, igst, adjustment, roundOff: r2(total - exact), total, interState, taxBreakup };
 }
 
 /** Totals per room or area, in the order the rooms first appear. */

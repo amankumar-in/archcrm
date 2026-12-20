@@ -88,7 +88,7 @@ function LeadsTable() {
   }, [search]);
   const leads = useQuery({
     queryKey: ['leads', 'table', q],
-    queryFn: () => api<{ leads: LeadSummary[]; total: number }>(`/api/leads?status=all&pageSize=2000${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    queryFn: () => api<{ leads: LeadSummary[]; total: number }>(`/api/leads?pageSize=2000${q ? `&q=${encodeURIComponent(q)}` : ''}`),
     placeholderData: keepPreviousData,
   });
   const rows = leads.data?.leads ?? [];
@@ -163,7 +163,7 @@ function LeadsTable() {
                     { label: t.bulkPriority, choices: (options?.priorities ?? []).map((x) => ({ value: x.key, label: x.label })), run: (list: LeadSummary[], v?: string) => bulk(list, 'priority', v ?? null) },
                   ]
                 : []),
-              ...(can('leads.delete') ? [{ label: labels.common.delete, confirm: t.bulkDeleteConfirm(2).replace(/these 2 leads/, 'these leads'), run: (list: LeadSummary[]) => bulk(list, 'delete', null) }] : []),
+              ...(can('leads.delete') ? [{ label: labels.common.archive, confirm: labels.leads.deleteTitle, run: (list: LeadSummary[]) => bulk(list, 'delete', null) }] : []),
             ]}
           />
         )}

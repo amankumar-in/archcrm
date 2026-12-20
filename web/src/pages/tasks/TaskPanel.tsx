@@ -60,7 +60,7 @@ export function TaskPanel({
   );
 }
 
-export function NewTask({ board, defaults, onClose, onCreated }: { board: BoardData; defaults: { assignedTo: string | null; projectId: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
+export function NewTask({ board, defaults, onClose, onCreated }: { board: BoardData; defaults: { assignedTo: string | null; projectId: string | null; leadId?: string | null; dealId?: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
   const queryClient = useQueryClient();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const { can } = useSession();
@@ -73,7 +73,7 @@ export function NewTask({ board, defaults, onClose, onCreated }: { board: BoardD
     try {
       const res = await api<{ task: { id: string } }>('/api/tasks', {
         method: 'POST',
-        json: { title: v.title, notes: v.notes, statusId: v.statusId, assignedTo: v.assignedTo, dueAt: fromLocalInput(v.dueAt), priority: v.priority, projectId: v.projectId, labels: v.labels, location: v.location || null, flagged: v.flagged },
+        json: { title: v.title, notes: v.notes, statusId: v.statusId, assignedTo: v.assignedTo, dueAt: fromLocalInput(v.dueAt), priority: v.priority, projectId: v.projectId, leadId: defaults.leadId ?? undefined, dealId: defaults.dealId ?? undefined, labels: v.labels, location: v.location || null, flagged: v.flagged },
       });
       await queryClient.invalidateQueries({ queryKey: ['task-board'] });
       onCreated(res.task.id);

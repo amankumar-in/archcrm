@@ -39,6 +39,8 @@ export const lead = pgTable(
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     /** People following this lead (HubSpot's Follow): they get its changes in their Watching notifications. */
     watchers: text('watchers').array().notNull().default([]),
+    /** Archived instead of deleted, so the person and their history stay in Contacts. */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** Who referred this lead: an existing client, partner or referrer. */
     referredById: uuid('referred_by_id').references(() => contact.id, { onDelete: 'set null' }),
     /** Captured leads: which connected lead source sent it (Settings > Lead sources). */

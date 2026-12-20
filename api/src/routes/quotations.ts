@@ -12,7 +12,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, notFound } from '../lib/errors.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { serviceTypes } from '../modules/lead-options.js';
-import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
+import { allGstRates, lineAmount, quoteTotals, units, type QuoteOptions } from '../modules/quote-math.js';
 
 type Workspace = typeof workspace.$inferSelect;
 export const firmGstRates = (w: Workspace) => (w.gstRates?.length ? w.gstRates.map(Number) : [0, 5, 18, 40]).sort((a, b) => a - b);
@@ -49,6 +49,11 @@ const itemBody = z.object({
   material: z.string().trim().max(120).nullish().transform((v) => v || null),
   brand: z.string().trim().max(120).nullish().transform((v) => v || null),
   libraryItemId: z.uuid().nullish().transform((v) => v || null),
+  details: z.string().trim().max(2000).nullish().transform((v) => v || null),
+  lengthFt: z.number().positive().max(100_000).nullish().transform((v) => v || null),
+  widthFt: z.number().positive().max(100_000).nullish().transform((v) => v || null),
+  optional: z.boolean().default(false),
+  selected: z.boolean().default(true),
   hsnSac: z.string().trim().max(10).nullish().transform((v) => v || null),
   unit: z.enum(units.map((u) => u.key) as [string, ...string[]]),
   quantity: z.number().positive('Quantity must be more than 0.').max(10_000_000),
@@ -78,6 +83,12 @@ const headerBody = z.object({
   referenceNumber: text(60),
   salespersonId: text(64),
   contactId: z.uuid().nullable().optional(),
+  clientEmail: z.email('Enter a valid email.').nullish().or(z.literal('')).transform((v) => v || null),
+  siteAddress: text(500),
+  scope: text(8000),
+  discountType: z.enum(['percent', 'amount']).default('percent'),
+  discountValue: z.number().min(0).max(1_000_000_000).default(0),
+  adjustment: z.number().min(-1_000_000_000).max(1_000_000_000).default(0),
 });
 
 /** Work type, tier and salesperson must belong to the firm. */
@@ -134,14 +145,15 @@ async function templateLines(ctx: WorkspaceContext, templateId: string, tierId: 
   return { tpl, items };
 }
 
-async function saveItems(quoteId: string, items: z.infer<typeof itemBody>[], firmState: string | null, placeOfSupply: string | null) {
-  const totals = quoteTotals(items, firmState, placeOfSupply);
+type ItemRow = z.input<typeof itemBody> & { description: string; unit: string; quantity: number; rate: number; gstRate: number; section: string };
+async function saveItems(quoteId: string, items: ItemRow[], firmState: string | null, placeOfSupply: string | null, opts: QuoteOptions = {}) {
+  const totals = quoteTotals(items.map((i) => ({ ...i, discountPercent: i.discountPercent ?? 0 })), firmState, placeOfSupply, opts);
   await db.transaction(async (tx) => {
     await tx.delete(quotationItem).where(eq(quotationItem.quotationId, quoteId));
     if (items.length) {
-      await tx.insert(quotationItem).values(items.map((i, position) => ({ ...i, quotationId: quoteId, position, amount: lineAmount(i) })));
+      await tx.insert(quotationItem).values(items.map((i, position) => ({ ...i, discountPercent: i.discountPercent ?? 0, quotationId: quoteId, position, amount: lineAmount({ ...i, discountPercent: i.discountPercent ?? 0 }) })));
     }
-    const { interState: _inter, taxBreakup: _b, ...stored } = totals;
+    const { interState: _inter, taxBreakup: _b, docDiscount: _d, ...stored } = totals;
     await tx.update(quotation).set(stored).where(eq(quotation.id, quoteId));
   });
   return totals;
@@ -251,12 +263,15 @@ export async function quotationRoutes(app: FastifyInstance) {
         q: z.string().trim().max(100).optional(),
         status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'superseded']).optional(),
         dealId: z.uuid().optional(),
+        projectId: z.uuid().optional(),
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(quotation.workspaceId, ctx.workspace.id), q.status === 'superseded' ? undefined : ne(quotation.status, 'superseded')];
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(quotation.createdBy, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
     if (q.status) filters.push(eq(quotation.status, q.status));
     if (q.dealId) filters.push(eq(quotation.dealId, q.dealId));
+    // A project's quotations: linked to it, or to the deal it was booked from.
+    if (q.projectId) filters.push(or(eq(quotation.projectId, q.projectId), sql`${quotation.dealId} = (select deal_id from project where id = ${q.projectId})`));
     if (q.q) filters.push(or(ilike(quotation.title, `%${q.q}%`), ilike(quotation.clientName, `%${q.q}%`), /^\d{1,7}$/.test(q.q.replace(/^Q-?/i, '')) ? eq(quotation.number, Number(q.q.replace(/^Q-?/i, ''))) : undefined));
     const quotations = await db
       .select({
@@ -411,6 +426,7 @@ export async function quotationRoutes(app: FastifyInstance) {
           workspaceId: ctx.workspace.id,
           number: (max?.value ?? 0) + 1,
           dealId,
+          projectId: body.projectId ?? null,
           contactId,
           title: title || fromTemplate?.tpl.title || 'Quotation',
           workTypeId,
@@ -512,7 +528,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const badRate = items.findIndex((i) => !rates.includes(i.gstRate));
     if (badRate >= 0) throw badRequest(`Item ${badRate + 1}: your firm uses GST rates ${rates.join(', ')}%. Change the rate, or turn the rate on in Firm settings.`);
     await db.update(quotation).set(header).where(eq(quotation.id, q.id));
-    const totals = await saveItems(q.id, items, ctx.workspace.state, header.placeOfSupply ?? null);
+    const totals = await saveItems(q.id, items, ctx.workspace.state, header.placeOfSupply ?? null, header);
     return { totals };
   });
 
@@ -600,7 +616,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const existing = body.mode === 'append' ? await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position)) : [];
     const kept = existing.map(({ id: _i, quotationId: _q, position: _p, amount: _a, ...i }) => i);
     await db.update(quotation).set({ ...header, workTypeId, tierId, area }).where(eq(quotation.id, q.id));
-    const totals = await saveItems(q.id, [...kept, ...lines], ctx.workspace.state, q.placeOfSupply);
+    const totals = await saveItems(q.id, [...kept, ...lines], ctx.workspace.state, q.placeOfSupply, q);
     return { totals };
   });
 
@@ -632,6 +648,15 @@ export async function quotationRoutes(app: FastifyInstance) {
     await db.delete(quotation).where(eq(quotation.id, q.id));
     return reply.code(204).send();
   });
+}
+
+/** Recalculates and stores a quotation's totals from its saved lines (after the client picks optional lines). */
+export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect) {
+  const items = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id));
+  const totals = quoteTotals(items, w.state, q.placeOfSupply, q);
+  const { interState: _i, taxBreakup: _b, docDiscount: _d, ...stored } = totals;
+  const [row] = await db.update(quotation).set(stored).where(eq(quotation.id, q.id)).returning();
+  return row!;
 }
 
 /** Records a status change and its effects on the deal, other versions and notifications. Used by the team and by the client's link. */

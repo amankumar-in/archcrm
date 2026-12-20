@@ -102,7 +102,7 @@ export function ProjectBoardRoute() {
  * Without a project this is "My work" (Jira's For you): tasks from every lead, deal and project, grouped by project,
  * with Assigned to me, Created by me, Watching and All tabs. With a project it is that project's board.
  */
-export function TaskBoardPage({ projectId: fixedProject }: { projectId?: string } = {}) {
+export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { projectId?: string; embedded?: boolean } = {}) {
   const [params, setParams] = useSearchParams();
   const { can, user } = useSession();
   const queryClient = useQueryClient();
@@ -170,7 +170,7 @@ export function TaskBoardPage({ projectId: fixedProject }: { projectId?: string 
 
   return (
     <div className="taskboard-page">
-      <PageHeader
+      {!embedded && (<PageHeader
         crumbs={scope === 'project' ? [{ label: labels.nav.projects, to: '/app/projects' }, { label: project?.name ?? b.projectBoard, to: `/app/projects/${projectId}` }] : [{ label: b.myWork, to: '/app/tasks' }]}
         title={
           <span className="tb-title">
@@ -250,7 +250,7 @@ export function TaskBoardPage({ projectId: fixedProject }: { projectId?: string 
             )}
           </span>
         }
-      />
+      />)}
       <div className="tb-tabs" role="tablist" aria-label={b.views}>
         {VIEWS.map((v) => {
           const Icon = viewIcon[v];

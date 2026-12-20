@@ -98,7 +98,11 @@ function test(raw: string | number | null | undefined, c: Condition, kind: Filte
   if (c.op === 'empty') return blank;
   if (c.op === 'filled') return !blank;
   if (blank) return c.op === 'not';
-  if (c.op === 'in') return c.value.split('|').includes(String(raw));
+  if (c.op === 'in') {
+    // A cell may hold several values (tags), listed with commas.
+    const parts = String(raw).split(', ');
+    return c.value.split('|').some((v) => parts.includes(v));
+  }
   if (kind === 'number') {
     const n = Number(raw);
     const v = Number(c.value);

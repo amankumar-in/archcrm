@@ -4,15 +4,15 @@ import { Link, useLocation } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { isActivePath } from './AppShell';
-import { allNavItems, mobileTabKeys } from './nav';
+import { allNavItems, mobileTabsFor } from './nav';
 
 /** Bottom tab bar shown on phones only (see shell.css). "More" opens the full side menu. */
 export function MobileTabBar() {
   const { pathname } = useLocation();
-  const { can } = useSession();
+  const { can, role } = useSession();
   const expandSideNav = useExpandSideNav();
 
-  const tabs = mobileTabKeys
+  const tabs = mobileTabsFor(role?.key)
     .map((key) => allNavItems.find((i) => i.key === key))
     .filter((i): i is NonNullable<typeof i> => Boolean(i) && (!i!.permission || can(i!.permission)));
 

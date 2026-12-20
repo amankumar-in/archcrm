@@ -17,6 +17,8 @@ export interface ContactSummary {
   leadCount?: number;
   dealCount?: number;
   projectCount?: number;
+  tags?: string[];
+  lifecycle?: string;
 }
 
 export interface Contact extends ContactSummary {

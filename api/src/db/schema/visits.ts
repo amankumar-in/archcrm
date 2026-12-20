@@ -1,5 +1,6 @@
 import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
+import { contact } from './contacts.js';
 // Site visits: scheduled visits to a client's property, check-in/out, and room measurements.
 import { doublePrecision, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
@@ -19,6 +20,7 @@ export const siteVisit = pgTable(
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     /** Who is visited, for visits without a lead: name and phone. */
     contactName: text('contact_name').notNull(),
     contactPhone: text('contact_phone'),
