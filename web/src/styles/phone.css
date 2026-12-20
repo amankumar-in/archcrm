@@ -841,3 +841,62 @@ body.ph-sheet-open {
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
 }
+
+/* Full-page event detail on a phone (Google Calendar app). Sits under ADS modals (z 510) so Edit opens on top. */
+.ph-full {
+  position: fixed;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  background-color: var(--ds-surface);
+}
+
+.ph-full-bar {
+  display: flex;
+  align-items: center;
+  min-block-size: 3.5rem;
+  padding-inline: var(--ds-space-100);
+}
+
+.ph-full-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.ph-full-body .gc-pop {
+  flex: 1 1 auto;
+  inline-size: auto;
+  max-inline-size: none;
+  padding: 0 var(--ds-space-200) var(--ds-space-200);
+  border: none;
+  box-shadow: none;
+}
+
+.ph-full-body .gc-pop-title {
+  font: var(--ds-font-heading-large);
+}
+
+.ph-full-body .gc-pop-head .gc-pop-tools > :last-child {
+  display: none;
+}
+
+.ph-full-body .gc-pop-actions {
+  position: sticky;
+  inset-block-end: 0;
+  margin-block-start: auto;
+  padding-block: var(--ds-space-150);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+}
+
+.contents {
+  display: contents;
+}
+
+/* The sheet has its own title and close, so the popover head is not repeated inside it. */
+.ph-sheet .gc-quick .gc-pop-head {
+  display: none;
+}

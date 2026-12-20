@@ -10,6 +10,7 @@ import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import ChevronUpIcon from '@atlaskit/icon/core/chevron-up';
 import ClockIcon from '@atlaskit/icon/core/clock';
 import CopyIcon from '@atlaskit/icon/core/copy';
+import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import DeleteIcon from '@atlaskit/icon/core/delete';
 import EditIcon from '@atlaskit/icon/core/edit';
@@ -24,6 +25,7 @@ import Toggle from '@atlaskit/toggle';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { createPortal } from 'react-dom';
 import { ErrorNotice, useConfirm } from '../../components/common';
 import { Initials } from '../../components/Initials';
 import { api } from '../../lib/api';
@@ -60,11 +62,17 @@ import TaskIcon from '@atlaskit/icon/core/task';
 import SearchIcon from '@atlaskit/icon/core/search';
 import { EventModal } from './EventModal';
 import { repeatWords } from '../../lib/calendar';
+import { isOverdueTask } from '../../lib/taskboard';
 
 const t = labels.calendar;
 const VIEWS = ['day', '3day', '4day', 'week', 'month', 'year', 'agenda', 'team'] as const;
 /** Google Calendar's view letters (CAL-044). */
 const VIEW_KEYS: Record<string, string> = { day: 'D', week: 'W', month: 'M', year: 'Y', agenda: 'A', '4day': 'X', team: 'T' };
+/** The display time zone in words and as an offset, as Google Calendar's footer and gutter show it (CAL-121, CAL-022). */
+const zonePart = (type: 'long' | 'longOffset') => new Intl.DateTimeFormat('en-IN', { timeZoneName: type }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value ?? '';
+const ZONE_CITY = (Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop() ?? '').replace(/_/g, ' ').replace(/^Calcutta$/, 'Kolkata');
+const ZONE_WORDS = `${zonePart('long')}${ZONE_CITY ? ` - ${ZONE_CITY}` : ''}`;
+const ZONE_OFFSET = zonePart('longOffset');
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 const SLOT_MIN = 15;
 const MONTH_CHIPS = 3;
@@ -94,6 +102,24 @@ interface Col {
  * create popover with "More options", drag to move, drag the bottom edge to resize, an event popover with actions,
  * a mini month, calendars and teammates to show or hide, the current-time line and keyboard shortcuts.
  */
+/** Event detail on a phone: a full page with close at the top left and the actions pinned at the bottom (CAL-164). */
+function PhoneDetail({ onClose, label, children }: { onClose: () => void; label: string; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="ph-full" role="dialog" aria-modal="true">
+      <div className="ph-full-bar">
+        <IconButton appearance="subtle" icon={CrossIcon} label={label} onClick={onClose} />
+      </div>
+      <div className="ph-full-body">{children}</div>
+    </div>,
+    document.body,
+  );
+}
+
 /** Six weeks starting on the Monday on or before the 1st. */
 function monthGridOf(month: Date) {
   const start = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -172,6 +198,10 @@ export function CalendarPage() {
     queryFn: () => api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&who=${who}&kinds=${shown.join(',') || 'none'}${projectFilter ? `&projectId=${projectFilter}` : ''}`),
     placeholderData: (prev) => prev,
   });
+  // Overdue tasks, gathered into one "N pending tasks" chip on today (Google Calendar CAL-124).
+  const pendingQ = useQuery({ queryKey: ['task-board', 'pending-chip'], queryFn: () => api<{ tasks: Array<{ id: string; title: string; dueAt: string | null; status: string }> }>('/api/task-board?scope=mine'), enabled: !hidden.has('task') });
+  const pending = (pendingQ.data?.tasks ?? []).filter(isOverdueTask).sort((x, y) => (x.dueAt ?? '').localeCompare(y.dueAt ?? ''));
+  const [pendingOpen, setPendingOpen] = useState(false);
   const allItems = query.data?.items ?? [];
   // With teammates shown, the ticked people filter whose items appear.
   const needle = search.trim().toLowerCase();
@@ -234,6 +264,8 @@ export function CalendarPage() {
     else if (item.kind === 'delivery') navigate(`/app/purchase/${item.id}`);
     else navigate(`/app/tasks?task=${item.id}`);
   };
+  /** On a phone an item opens full screen first (CAL-164); on a computer the list opens the record. */
+  const tapItem = (item: CalendarItem) => (isMobile ? setOpenKey(itemKey(item)) : openRecord(item));
   const label = (item: CalendarItem) => (item.kind === 'visit' ? (purposes.find((p) => p.key === item.type)?.label ?? t.kindOne.visit) : item.kind === 'event' ? (t.types[item.type] ?? t.kindOne.event) : t.kindOne[item.kind]);
   const subOf = (item: CalendarItem) => [label(item), item.client !== item.title ? item.client : null, item.location].filter(Boolean).join(' · ');
   const when = (item: CalendarItem) => (item.allDay ? t.allDay : item.start === item.end ? formatTime(item.start) : formatRange(item.start, item.end));
@@ -282,6 +314,53 @@ export function CalendarPage() {
     }
   };
 
+  const rtf = new Intl.RelativeTimeFormat('en-IN', { numeric: 'auto' });
+  const ago = (iso: string) => rtf.format(Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000), 'day');
+  const pendingChip = (className: string) =>
+    pending.length > 0 ? (
+      <Popup
+        isOpen={pendingOpen}
+        onClose={() => setPendingOpen(false)}
+        placement="bottom-start"
+        content={() => (
+          <div className="gc-pop gc-pending-pop" role="dialog" aria-label={t.pendingTasks(pending.length)}>
+            <div className="gc-pop-head">
+              <h3 className="gc-pop-title">{t.pendingTasks(pending.length)}</h3>
+              <span className="gc-pop-tools">
+                <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.close} onClick={() => setPendingOpen(false)} />
+              </span>
+            </div>
+            <ul className="gc-pending-list">
+              {pending.map((x) => (
+                <li key={x.id}>
+                  <IconButton
+                    appearance="subtle"
+                    spacing="compact"
+                    icon={CheckCircleIcon}
+                    label={t.markCompleted}
+                    onClick={async () => {
+                      await api(`/api/tasks/${x.id}`, { method: 'PATCH', json: { status: 'done' } });
+                      await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+                      await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+                    }}
+                  />
+                  <button type="button" className="gc-pending-title" onClick={() => navigate(`/app/tasks?task=${x.id}`)}>
+                    {x.title}
+                  </button>
+                  {x.dueAt && <span className="gc-pending-due">{ago(x.dueAt)}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        trigger={(props) => (
+          <button {...props} type="button" className={`gc-pending ${className}`} onClick={() => setPendingOpen(!pendingOpen)}>
+            <CheckCircleIcon label="" size="small" color="currentColor" />
+            {t.pendingTasks(pending.length)}
+          </button>
+        )}
+      />
+    ) : null;
   // ---------- Columns for the time grid ----------
   const today = now;
   const dayCols: Col[] = days.map((d) => ({
@@ -480,7 +559,7 @@ export function CalendarPage() {
     return (
       <Popup
         key={key}
-        isOpen={openKey === key}
+        isOpen={openKey === key && !isMobile}
         onClose={() => setOpenKey(null)}
         placement="right-start"
         shouldRenderToParent={false}
@@ -539,12 +618,7 @@ export function CalendarPage() {
       const c = cols[col]!;
       const start = slotTime(c.day, quick.from);
       const end = slotTime(c.day, quick.to + 1);
-      return (
-        <Popup
-          isOpen
-          onClose={() => setQuick(null)}
-          placement="right-start"
-          content={() => (
+      const quickForm = (
             <form
               className="gc-pop gc-quick"
               onPointerDown={(e) => e.stopPropagation()}
@@ -588,10 +662,22 @@ export function CalendarPage() {
                 </Button>
               </div>
             </form>
-          )}
-          trigger={(props) => <div {...props} className={`gc-ghost gc-at-${quick.from + 1} gc-span-${quick.to - quick.from + 1} gc-lane-0-of-1 cal-kind-event`} aria-hidden="true" />}
-        />
       );
+      const ghostClass = `gc-ghost gc-at-${quick.from + 1} gc-span-${quick.to - quick.from + 1} gc-lane-0-of-1 cal-kind-event`;
+      // Phone: the provisional block stays on the grid and the form rises as a bottom sheet (Google Calendar app, CAL-163).
+      if (isMobile)
+        return (
+          <>
+            <div className={ghostClass} aria-hidden="true" />
+            {/* The sheet is portalled but React events still bubble to the column; stop them so a tap in it does not start a new slot. */}
+            <span className="contents" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+              <BottomSheet open title={t.newEvent} footer="none" onClose={() => setQuick(null)}>
+                {quickForm}
+              </BottomSheet>
+            </span>
+          </>
+        );
+      return <Popup isOpen onClose={() => setQuick(null)} placement="right-start" content={() => quickForm} trigger={(props) => <div {...props} className={ghostClass} aria-hidden="true" />} />;
     }
     return null;
   };
@@ -616,7 +702,9 @@ export function CalendarPage() {
     else lanes.push([p]);
   }
   const collapsed = !alldayOpen && lanes.length > ALLDAY_LANES;
-  const shownLanes = Math.max(1, Math.min(collapsed ? ALLDAY_LANES : lanes.length, 12));
+  const todayCol = view === 'team' ? -1 : cols.findIndex((c) => c.today);
+  const pendingRow = todayCol >= 0 && pending.length > 0 ? Math.min(collapsed ? ALLDAY_LANES : lanes.length, 11) + 1 : 0;
+  const shownLanes = Math.max(1, pendingRow || Math.min(collapsed ? ALLDAY_LANES : lanes.length, 12));
   const hourLabels = Array.from({ length: 24 }, (_, h) => h);
   const nowSlot = nowRow(now);
   const timeGrid = (
@@ -631,6 +719,7 @@ export function CalendarPage() {
       </div>
       <div className="gc-allday-row">
         <div className={`gc-gutter-head gc-allday-label gc-arspan-${shownLanes}`}>
+          <span className="gc-zone-offset">{ZONE_OFFSET}</span>
           {t.allDayShort}
           {lanes.length > ALLDAY_LANES && (
             <IconButton appearance="subtle" spacing="compact" icon={alldayOpen ? ChevronUpIcon : ChevronDownIcon} label={alldayOpen ? t.collapseAllDay : t.expandAllDay} onClick={() => setAlldayOpen(!alldayOpen)} />
@@ -642,11 +731,12 @@ export function CalendarPage() {
         {/* Google Calendar: an item that covers several days is one bar across them (CAL-024); extra rows fold into "N more" (CAL-035, 036). */}
         {lanes.slice(0, collapsed ? ALLDAY_LANES - 1 : lanes.length).flatMap((lane, li) =>
           lane.map((p) => (
-            <button key={itemKey(p.item)} type="button" className={`gc-chip gc-abar gc-ac-${p.start + 1} gc-as-${p.end - p.start + 1} gc-ar-${li + 1} ${kindClass(p.item)}`} onClick={() => openRecord(p.item)} title={p.item.title}>
+            <button key={itemKey(p.item)} type="button" className={`gc-chip gc-abar gc-ac-${p.start + 1} gc-as-${p.end - p.start + 1} gc-ar-${li + 1} ${kindClass(p.item)}`} onClick={() => tapItem(p.item)} title={p.item.title}>
               {p.item.title}
             </button>
           )),
         )}
+        {pendingRow > 0 && <span className={`gc-ac-${todayCol + 1} gc-ar-${pendingRow} gc-pending-cell`}>{pendingChip('')}</span>}
         {collapsed &&
           cols.map((c, i) => {
             const hiddenHere = lanes.slice(ALLDAY_LANES - 1).reduce((n, lane) => n + lane.filter((p) => p.start <= i && p.end >= i).length, 0);
@@ -789,11 +879,12 @@ export function CalendarPage() {
               </span>
             </div>
             <ul className="gc-schedule-items">
+              {isToday && pending.length > 0 && <li>{pendingChip('')}</li>}
               {list.length === 0 && <li className="gc-schedule-none">{t.nothingToday}</li>}
               {list.map((item, i) => [
                 i === nowAt ? nowLine : null,
                 <li key={itemKey(item)}>
-                  <button type="button" className={`gc-schedule-item ${kindClass(item)}`} onClick={() => openRecord(item)}>
+                  <button type="button" className={`gc-schedule-item ${kindClass(item)}`} onClick={() => tapItem(item)}>
                     <span className="gc-dot" aria-hidden="true" />
                     <span className="gc-schedule-time">{when(item)}</span>
                     <span className="gc-schedule-title">
@@ -912,7 +1003,7 @@ export function CalendarPage() {
             <button
               key={dayKey(d)}
               type="button"
-              className={`gc-mini-day${d.getMonth() !== miniMonth.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${range.has(dayKey(d)) && view !== 'month' ? ' is-range' : ''}`}
+              className={`gc-mini-day${d.getMonth() !== miniMonth.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${range.has(dayKey(d)) && view !== 'month' ? ' is-range' : ''}${itemsOn(d).length ? ' has-dot' : ''}`}
               aria-label={formatDay(d)}
               onClick={() => update({ date: dayKey(d), view: view === 'month' || view === 'agenda' ? 'day' : view === fallback ? null : view })}
             >
@@ -961,7 +1052,7 @@ export function CalendarPage() {
           // Swipe left or right to move a day, week or month, as in the Google Calendar app.
           const st = swipeRef.current;
           swipeRef.current = null;
-          if (!st || (e.target as HTMLElement).closest('.gc-event, .gc-chip, .ph-month')) return;
+          if (!st || (e.target as HTMLElement).closest('.gc-event, .gc-chip, .ph-month, .ph-full, .ph-sheet-wrap')) return;
           const tch = e.changedTouches[0]!;
           const dx = tch.clientX - st.x;
           const dy = tch.clientY - st.y;
@@ -1055,7 +1146,7 @@ export function CalendarPage() {
                 <ul>
                   {selected.map((item) => (
                     <li key={itemKey(item)}>
-                      <button type="button" className="ph-agenda-item" onClick={() => openRecord(item)}>
+                      <button type="button" className="ph-agenda-item" onClick={() => tapItem(item)}>
                         <span className="ph-agenda-time">{item.allDay ? t.allDay : formatTime(item.start)}</span>
                         <span className="ph-agenda-main">
                           <span className="ph-agenda-title">{item.title}</span>
@@ -1069,6 +1160,7 @@ export function CalendarPage() {
             </section>
           </>
         )}
+        <p className="muted gc-tz">{t.zoneNote(ZONE_WORDS)}</p>
         <BottomSheet open={railSheet} title={t.calendars} footer="done" onClose={() => setRailSheet(false)}>
           {/* The Android app's drawer: views first, then calendars (CAL-162). */}
           <nav className="ph-actions" aria-label={t.viewsTitle}>
@@ -1101,6 +1193,11 @@ export function CalendarPage() {
           </div>
         </BottomSheet>
         {canCreate && !params.get('new') && !params.get('event') && <Fab label={t.create} onClick={() => setCreateSheet(true)} />}
+        {openKey && items.find((i) => itemKey(i) === openKey) && (
+          <PhoneDetail onClose={() => setOpenKey(null)} label={t.close}>
+            {popover(items.find((i) => itemKey(i) === openKey)!)}
+          </PhoneDetail>
+        )}
         {modals}
       </div>
     );
@@ -1265,6 +1362,7 @@ export function CalendarPage() {
           {view === 'month' && month}
           {view === 'year' && yearView}
           {view === 'agenda' && schedule}
+          <p className="muted gc-tz">{t.zoneNote(ZONE_WORDS)}</p>
           <p className="muted gc-hint">{t.shortcuts}</p>
         </div>
       </div>
