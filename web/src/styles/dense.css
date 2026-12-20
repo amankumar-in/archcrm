@@ -134,7 +134,8 @@
 .avatar-sm {
   inline-size: 1.5rem;
   block-size: 1.5rem;
-  font-size: 0.6875rem;
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
 }
 
 /* A table inside a panel uses the panel's border. */

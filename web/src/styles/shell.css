@@ -446,7 +446,6 @@ form,
   max-inline-size: 100%;
   overflow: hidden;
   font: var(--ds-font-body-small);
-  font-size: 0.6875rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -768,7 +767,7 @@ form,
   padding: var(--ds-space-050) var(--ds-space-100) var(--ds-space-050) var(--ds-space-500);
   border-radius: var(--ds-radius-medium);
   color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
+  font: var(--ds-font-body);
   text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;

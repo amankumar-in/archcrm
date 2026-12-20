@@ -23,8 +23,15 @@
         "/^0$/",
         "/^(var\\(--ds-radius-(xsmall|medium|full)\\)( |$))+$/",
         "/^(0|var\\(--ds-radius-(xsmall|medium)\\))( (0|var\\(--ds-radius-(xsmall|medium)\\)))+$/"
+      ],
+      "font": [
+        "/^var\\(--ds-font-[a-z-]+\\)$/",
+        "inherit"
       ]
-    }
+    },
+    "property-disallowed-list": [
+      "font-size"
+    ]
   },
   "overrides": [
     {
@@ -33,7 +40,8 @@
         "src/styles/site-home.css"
       ],
       "rules": {
-        "declaration-property-value-allowed-list": null
+        "declaration-property-value-allowed-list": null,
+        "property-disallowed-list": null
       }
     }
   ]

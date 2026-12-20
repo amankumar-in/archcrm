@@ -422,7 +422,8 @@
 .avatar-filter-item .avatar-sm {
   inline-size: 2rem;
   block-size: 2rem;
-  font-size: 0.75rem;
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
 }
 
 .avatar-filter-more {
