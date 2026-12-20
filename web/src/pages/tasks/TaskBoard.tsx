@@ -1,3 +1,4 @@
+import { BottomSheet, ChipRow, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
@@ -50,7 +51,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { activeWorkspace, api } from '../../lib/api';
@@ -167,6 +168,99 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     link.click();
     URL.revokeObjectURL(url);
   };
+
+  if (isMobile) {
+    const members2 = members;
+    const filterCount = ['assignee', 'label', 'priority', 'due'].filter((k) => params.get(k)).length + (sort !== 'updated' ? 1 : 0);
+    const chips = [
+      params.get('assignee') && { key: 'assignee', label: members2.find((m) => m.userId === params.get('assignee'))?.name ?? b.assignee, onRemove: () => set({ assignee: null }) },
+      ...pickedLabels.map((id) => ({ key: `l${id}`, label: data?.labels.find((x) => x.id === id)?.name ?? b.label, onRemove: () => set({ label: pickedLabels.filter((k) => k !== id).join(',') || null }) })),
+      params.get('priority') && { key: 'priority', label: t.priorities[params.get('priority')!] ?? '', onRemove: () => set({ priority: null }) },
+      params.get('due') && { key: 'due', label: b.dues[params.get('due')!] ?? '', onRemove: () => set({ due: null }) },
+      sort !== 'updated' && { key: 'sort', label: b.sorts[sort], onRemove: () => set({ sort: null }) },
+    ].filter(Boolean) as Array<{ key: string; label: string; onRemove: () => void }>;
+    return (
+      <div className="taskboard-page ph-page">
+        <div className="ph-titlebar">
+          <h1 className="ph-title">{scope === 'project' ? title : b.myWork}</h1>
+          {overdue > 0 && <span className="tb-pill is-late">{b.overdueCount(overdue)}</span>}
+          <span className="spacer" />
+          <DropdownMenu<HTMLButtonElement>
+            placement="bottom-end"
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={b.more} />}
+          >
+            <DropdownItemGroup>
+              <DropdownItem
+                onClick={async () => {
+                  await navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+                  toast(b.linkCopied);
+                }}
+              >
+                {b.share}
+              </DropdownItem>
+              <DropdownItem onClick={() => setInsights(true)}>{b.insights}</DropdownItem>
+              <DropdownItem onClick={exportCsv}>{b.exportCsv}</DropdownItem>
+            </DropdownItemGroup>
+          </DropdownMenu>
+        </div>
+        <div className="tb-tabs" role="tablist" aria-label={b.views}>
+          {(['list', 'board', 'calendar'] as const).map((v) => {
+            const Icon = viewIcon[v];
+            return (
+              <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'tb-tab is-active' : 'tb-tab'} onClick={() => set({ view: v === (scope === 'project' ? 'board' : 'list') ? null : v })}>
+                <Icon label="" color="currentColor" />
+                <span className="tb-tab-text">{b.viewNames[v]}</span>
+              </button>
+            );
+          })}
+        </div>
+        {scope !== 'project' && (
+          <div className="ph-chips ph-scopes" role="tablist" aria-label={b.whose}>
+            {(['mine', 'created', 'watching', 'all'] as const).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={scope === k} className={scope === k ? 'ph-choice is-on' : 'ph-choice'} onClick={() => set({ scope: k === 'mine' ? null : k })}>
+                {b.scopes[k]}
+              </button>
+            ))}
+          </div>
+        )}
+        <PhoneSearchBar value={search} onChange={(v) => { setSearch(v); set({ q: v.trim() || null }); }} placeholder={b.searchDots} filterCount={filterCount} onFilter={() => setShowFilters(true)} />
+        <ChipRow chips={chips} onClearAll={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })} />
+        <ErrorNotice error={query.error} />
+        {!data ? (
+          <Loading />
+        ) : view === 'board' ? (
+          <PhoneBoard data={data} sort={sort} onOpen={(id) => set({ task: id })} />
+        ) : view === 'calendar' ? (
+          <TaskCalendar data={data} onOpen={(id) => set({ task: id })} />
+        ) : (
+          <MyWorkList data={data} projects={projects.data?.projects ?? []} onOpen={(id) => set({ task: id })} />
+        )}
+        <BottomSheet open={showFilters} title={labels.phone.filters} onClose={() => setShowFilters(false)} onClear={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })}>
+          {members2.length > 1 && <SheetChoices title={b.assignee} options={members2.map((m) => ({ value: m.userId, label: m.name }))} value={params.get('assignee') ? [params.get('assignee')!] : []} onChange={(v) => set({ assignee: v[0] ?? null })} />}
+          <SheetChoices title={b.due} options={Object.entries(b.dues).map(([value, label]) => ({ value, label }))} value={params.get('due') ? [params.get('due')!] : []} onChange={(v) => set({ due: v[0] ?? null })} />
+          <SheetChoices title={b.priority} options={Object.entries(t.priorities).map(([value, label]) => ({ value, label }))} value={params.get('priority') ? [params.get('priority')!] : []} onChange={(v) => set({ priority: v[0] ?? null })} />
+          {(data?.labels.length ?? 0) > 0 && <SheetChoices multi title={b.label} options={data!.labels.map((x) => ({ value: x.id, label: x.name }))} value={pickedLabels} onChange={(v) => set({ label: v.join(',') || null })} />}
+          <SheetChoices title={b.sortBy} options={(Object.keys(b.sorts) as Sort[]).map((k) => ({ value: k, label: b.sorts[k] }))} value={[sort]} onChange={(v) => set({ sort: !v[0] || v[0] === 'updated' ? null : v[0] })} />
+        </BottomSheet>
+        {insights && data && (
+          <BottomSheet open title={b.insights} onClose={() => setInsights(false)}>
+            <Insights data={data} onClose={() => setInsights(false)} />
+          </BottomSheet>
+        )}
+        {can('tasks.create') && data && !openId && <Fab label={b.createTask} onClick={() => set({ task: 'new' })} />}
+        {openId && data && (
+          <TaskPanel
+            taskId={openId === 'new' ? null : openId}
+            board={data}
+            defaults={{ assignedTo: scope === 'mine' ? (user?.id ?? null) : null, projectId: scope === 'project' ? projectId || null : null }}
+            onClose={() => set({ task: null })}
+            onCreated={(id) => set({ task: id })}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="taskboard-page">
@@ -554,6 +648,52 @@ function MyWorkList({ data, projects, onOpen }: { data: BoardData; projects: Arr
         </section>
       ))}
     </div>
+  );
+}
+
+/** A phone board: one column at a time, with column tabs and counts you can tap or swipe (Jira and Trello mobile). */
+function PhoneBoard({ data, sort, onOpen }: { data: BoardData; sort: Sort; onOpen: (id: string) => void }) {
+  const [active, setActive] = useState(0);
+  const cols = data.statuses.map((st) => ({ status: st, tasks: sortTasks(data.tasks.filter((x) => x.statusId === st.id), sort) }));
+  const scroller = useRef<HTMLDivElement>(null);
+  const go = (i: number) => {
+    setActive(i);
+    scroller.current?.children[i]?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+  };
+  return (
+    <>
+      <div className="ph-coltabs" role="tablist">
+        {cols.map((c, i) => (
+          <button key={c.status.id} type="button" role="tab" aria-selected={i === active} className={i === active ? 'ph-coltab is-active' : 'ph-coltab'} onClick={() => go(i)}>
+            {c.status.name}
+            <span className="tcol-count">{c.tasks.length}</span>
+          </button>
+        ))}
+      </div>
+      <div
+        className="ph-columns"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const i = Math.round(el.scrollLeft / el.clientWidth);
+          if (i !== active) setActive(i);
+        }}
+      >
+        {cols.map((c) => (
+          <section key={c.status.id} className="ph-column" aria-label={c.status.name}>
+            {c.tasks.length === 0 ? (
+              <p className="ph-empty">{b.noCards}</p>
+            ) : (
+              c.tasks.map((x) => (
+                <button key={x.id} type="button" className="ph-card" onClick={() => onOpen(x.id)}>
+                  <CardBody task={x} data={data} />
+                </button>
+              ))
+            )}
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
 

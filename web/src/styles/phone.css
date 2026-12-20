@@ -1,0 +1,405 @@
+/* ---------- Phone patterns (Jira, Trello and HubSpot mobile) ---------- */
+.ph-search {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.ph-search-field {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-block-size: 2.75rem;
+  padding: 0 var(--ds-space-150);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-icon-subtle);
+}
+
+.ph-search-field input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body-large);
+  outline: none;
+}
+
+.ph-filter-btn {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-icon);
+  cursor: pointer;
+}
+
+.ph-filter-btn.is-on {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-icon-selected);
+}
+
+.ph-filter-count {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  min-inline-size: 1.25rem;
+  padding: 0 var(--ds-space-050);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.ph-chips {
+  display: flex;
+  gap: var(--ds-space-075);
+  margin-inline: calc(-1 * var(--ds-space-200));
+  padding: var(--ds-space-100) var(--ds-space-200);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ph-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-050) 0 var(--ds-space-150);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  white-space: nowrap;
+}
+
+.ph-chip button {
+  display: inline-flex;
+  padding: var(--ds-space-050);
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ph-chip-clear {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ph-sheet-wrap {
+  position: fixed;
+  z-index: 700;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background-color: var(--ds-blanket);
+}
+
+.ph-sheet {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  max-block-size: 85dvh;
+  border-start-start-radius: var(--ds-radius-medium);
+  border-start-end-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+  animation: ph-sheet-in 180ms ease-out;
+}
+
+@keyframes ph-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-sheet {
+    animation: none;
+  }
+}
+
+.ph-sheet-handle {
+  align-self: center;
+  inline-size: 2.5rem;
+  block-size: 0.25rem;
+  margin-block-start: var(--ds-space-100);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-border-bold);
+}
+
+.ph-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-100) var(--ds-space-200);
+}
+
+.ph-sheet-head h2 {
+  flex: 1 1 auto;
+  margin: 0;
+  font: var(--ds-font-heading-medium);
+}
+
+.ph-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-250, 1.25rem);
+  padding: var(--ds-space-100) var(--ds-space-200) var(--ds-space-200);
+  overflow-y: auto;
+}
+
+.ph-sheet-foot {
+  padding: var(--ds-space-150) var(--ds-space-200) calc(var(--ds-space-150) + env(safe-area-inset-bottom));
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.ph-sheet-done {
+  inline-size: 100%;
+  min-block-size: 3rem;
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-heading-xsmall);
+  cursor: pointer;
+}
+
+.ph-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ph-choices legend {
+  margin-block-end: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xxsmall);
+}
+
+.ph-choice-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+}
+
+.ph-choice {
+  min-block-size: 2.5rem;
+  padding: 0 var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.ph-choice.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.ph-fab {
+  position: fixed;
+  z-index: 20;
+  inset-block-end: calc(4.5rem + env(safe-area-inset-bottom));
+  inset-inline-end: var(--ds-space-200);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-brand-bold);
+  box-shadow: var(--ds-shadow-overlay);
+  color: var(--ds-icon-inverse);
+  cursor: pointer;
+}
+
+@media (width >= 48rem) {
+  .ph-fab {
+    display: none;
+  }
+}
+
+/* Phone board: one column at a time with column tabs and counts (Jira and Trello mobile). */
+.ph-coltabs {
+  display: flex;
+  gap: var(--ds-space-050);
+  margin-inline: calc(-1 * var(--ds-space-200));
+  padding: 0 var(--ds-space-200);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.ph-coltab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin-block-end: -1px;
+  padding: var(--ds-space-150) var(--ds-space-100);
+  border: 0;
+  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ph-coltab.is-active {
+  border-block-end-color: var(--ds-border-brand);
+  color: var(--ds-text-brand);
+}
+
+.ph-columns {
+  display: flex;
+  margin-inline: calc(-1 * var(--ds-space-200));
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.ph-column {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  box-sizing: border-box;
+  padding: var(--ds-space-150) var(--ds-space-200) var(--ds-space-1000, 5rem);
+  scroll-snap-align: start;
+}
+
+.ph-empty {
+  padding: var(--ds-space-400) 0;
+  color: var(--ds-text-subtle);
+  text-align: center;
+}
+
+body.ph-sheet-open {
+  overflow: hidden;
+}
+
+/* Phone page frame: compact title row (Jira mobile). */
+.ph-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.ph-titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-block-size: 2.5rem;
+}
+
+.ph-title {
+  margin: 0;
+  font: var(--ds-font-heading-large);
+}
+
+.ph-scopes {
+  padding-block: 0;
+}
+
+.ph-scopes .ph-choice {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ph-card {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (width < 48rem) {
+  .ph-page .tb-tabs {
+    margin-block-end: 0;
+  }
+
+  /* My work rows on a phone: title on its own line, then status, due date and assignee. */
+  .ph-page .tbl-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "title title avatar"
+      "meta due avatar";
+    row-gap: var(--ds-space-050);
+    padding: var(--ds-space-150);
+  }
+
+  .ph-page .tbl-row > .tcard-key,
+  .ph-page .tbl-row > .tbl-labels,
+  .ph-page .tbl-row > .tprio-icon {
+    display: none;
+  }
+
+  .ph-page .tbl-row > .tbl-title {
+    grid-area: title;
+    font: var(--ds-font-body-large);
+    white-space: normal;
+  }
+
+  .ph-page .tbl-row > .tbl-loc {
+    grid-area: meta;
+  }
+
+  .ph-page .tbl-row > .tcard-due,
+  .ph-page .tbl-row > span:nth-last-child(2) {
+    grid-area: due;
+  }
+
+  .ph-page .tbl-row > :last-child {
+    grid-area: avatar;
+    align-self: center;
+  }
+
+  .ph-page .mw-head {
+    flex-wrap: nowrap;
+  }
+
+  .ph-page .mw-head .tlane-name {
+    overflow: hidden;
+    font: var(--ds-font-heading-xsmall);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ph-page .mw-board {
+    flex: none;
+  }
+}
+
+.ph-scopes .ph-choice {
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-150);
+}

@@ -2,6 +2,15 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  phone: {
+    filters: 'Filters',
+    filtersN: (n: number) => `Filters, ${n} on`,
+    remove: (what: string) => `Remove ${what}`,
+    clearAll: 'Clear all',
+    done: 'Show results',
+    sort: 'Sort',
+    view: 'Show',
+  },
   emptyFlow: { goLeads: 'Go to leads', goDeals: 'Go to deals', goProjects: 'Go to projects', connectSource: 'Connect a lead source' },
   lost: {
     notNow: 'Not now',
