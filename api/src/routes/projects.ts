@@ -12,7 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { allocate } from '../lib/milestones.js';
-import { contact, contactTag, contactTagLink, deal, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
+import { contact, contactTag, contactTagLink, deal, pipelineStage, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -334,7 +334,7 @@ export async function projectRoutes(app: FastifyInstance) {
       const clientName = c?.name || l?.name || d.name;
       defaults = {
         // "Modular kitchen – Baner", so two jobs for one client can be told apart.
-        name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName ? d.name : `${clientName} – interiors`),
+        name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName && !/^(quotation|interior work)$/i.test(d.name) ? d.name : [clientName, l?.locality].filter(Boolean).join(' – ') || `${clientName} – interiors`),
         clientName,
         clientPhone: c?.phone || l?.phone || null,
         siteAddress: visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
@@ -445,6 +445,15 @@ export async function projectRoutes(app: FastifyInstance) {
     ]);
     const nameOf = (id: string | null) => people.find((u) => u.id === id)?.name ?? null;
     const today = istToday();
+    // Associated records for the details card (HubSpot associations): the deal with its number and stage, and the lead.
+    const [assoc] = p.dealId
+      ? await db
+          .select({ id: deal.id, number: deal.number, name: deal.name, stage: pipelineStage.name, value: deal.value })
+          .from(deal)
+          .leftJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+          .where(eq(deal.id, p.dealId))
+      : [];
+    const [assocLead] = p.leadId ? await db.select({ id: lead.id, number: lead.number, name: lead.name }).from(lead).where(eq(lead.id, p.leadId)) : [];
     // Deliveries received on site, so each day's report shows what material came in (no prices).
     const deliveryRows = (
       await db.execute(sql`
@@ -473,6 +482,8 @@ export async function projectRoutes(app: FastifyInstance) {
       canSeeMoney: money,
       deliveries,
       project: { ...p, contractValue: money ? p.contractValue : null, managerName: nameOf(p.managerId), supervisorName: nameOf(p.supervisorId) },
+      deal: assoc ? { ...assoc, value: money ? assoc.value : null } : null,
+      lead: assocLead ?? null,
       stages,
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
       photoCount: photos.length,

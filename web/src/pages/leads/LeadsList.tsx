@@ -127,7 +127,7 @@ function LeadsTable() {
             rowHref={(x) => `/app/leads/${x.id}`}
             exportName="leads"
             search={{ value: search, onChange: setSearch, placeholder: t.search }}
-            empty={<p className="muted">{q ? l.noMatch : l.empty}</p>}
+            empty={q ? <p className="muted">{l.noMatch}</p> : <EmptyState header={l.empty} description={l.emptyBody} primaryAction={can('leads.create') ? <Button appearance="primary" onClick={() => navigate('/app/leads/new')}>{l.add}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
             views={[
               { key: 'open', label: t.viewOpen, state: { filters: [{ col: 'status', op: 'in', value: openStatuses.join('|') }] } },
               { key: 'mine', label: t.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },

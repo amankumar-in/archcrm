@@ -1,6 +1,11 @@
 // Vendor bills and payments made (Zoho Books Bills and Payments Made): convert a purchase order into the
 // vendor's bill for what was received, pay it in parts with TDS, and see what is owed to whom.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import multipart from '@fastify/multipart';
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -8,7 +13,9 @@ import { db } from '../db/client.js';
 import { project, purchaseBill, purchaseBillItem, purchaseBillPayment, purchaseOrder, purchaseOrderItem, user, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
+import { notify } from '../lib/notify.js';
+import { filePath } from './media.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { paymentModes } from './projects.js';
 import { firmDetails } from './quotations.js';
@@ -72,7 +79,50 @@ const billBody = z.object({
   items: z.array(itemBody).min(1, 'Add at least one line.').max(300),
 });
 
+const ATTACH_MAX = 20 * 1024 * 1024;
+const attachTypes: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
+
 export async function purchaseBillRoutes(app: FastifyInstance) {
+  await app.register(multipart, { limits: { fileSize: ATTACH_MAX, files: 1, fields: 2 } });
+
+  /** The vendor's invoice (PDF or photo) on the bill, needed to claim input GST. Replaces any earlier file. */
+  app.post<{ Params: { id: string } }>('/api/purchase-bills/:id/attachment', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    money(ctx);
+    const b = await loadBill(ctx, request.params.id);
+    const file = await request.file();
+    if (!file) throw badRequest('Choose the vendor\'s invoice.');
+    const ext = attachTypes[file.mimetype];
+    if (!ext) {
+      file.file.resume();
+      throw badRequest('Attach a PDF or a photo (JPG, PNG, WebP, HEIC).');
+    }
+    const key = path.join(ctx.workspace.id, 'bills', `${randomUUID()}.${ext}`);
+    const target = filePath(key);
+    await mkdir(path.dirname(target), { recursive: true });
+    await pipeline(file.file, createWriteStream(target));
+    const { size } = await stat(target);
+    if (file.file.truncated || size > ATTACH_MAX) {
+      await rm(target, { force: true });
+      throw new HttpError(413, 'too_large', 'Files can be up to 20 MB.');
+    }
+    if (b.attachmentKey) await rm(filePath(b.attachmentKey), { force: true });
+    await db.update(purchaseBill).set({ attachmentKey: key, attachmentName: file.filename.slice(0, 200) || `bill.${ext}`, attachmentType: file.mimetype }).where(eq(purchaseBill.id, b.id));
+    return { ok: true };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/purchase-bills/:id/attachment', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    money(ctx);
+    const b = await loadBill(ctx, request.params.id);
+    if (!b.attachmentKey) throw notFound('Attachment');
+    reply.header('Content-Type', b.attachmentType ?? 'application/octet-stream');
+    reply.header('Content-Disposition', `inline; filename="${(b.attachmentName ?? 'bill').replace(/"/g, '')}"`);
+    return reply.send(createReadStream(filePath(b.attachmentKey)));
+  });
+
   app.get('/api/purchase-bills', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.view');
@@ -235,6 +285,18 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       await db.update(purchaseOrder).set({ shareToken: token }).where(eq(purchaseOrder.id, o!.id));
     }
     return { token, phone: o!.vendorPhone };
+  });
+
+  /** The vendor acknowledges the order on their link and commits a delivery date. */
+  app.post<{ Params: { token: string } }>('/api/public/purchase-orders/:token/acknowledge', async (request) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(request.params.token)) throw notFound('Purchase order');
+    const [o] = await db.select().from(purchaseOrder).where(eq(purchaseOrder.shareToken, request.params.token));
+    if (!o || o.status === 'draft' || o.status === 'cancelled') throw notFound('Purchase order');
+    const body = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), deliveryDate: z.iso.date() }).parse(request.body);
+    if (body.deliveryDate < istToday()) throw badRequest('Choose a delivery date from today on.');
+    await db.update(purchaseOrder).set({ acknowledgedAt: now(), acknowledgedBy: body.name, vendorDeliveryDate: body.deliveryDate }).where(eq(purchaseOrder.id, o.id));
+    await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, channel: 'watching', kind: 'accepted', action: 'acknowledged by the vendor', recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: `${body.name}, delivery ${body.deliveryDate}` });
+    return { ok: true };
   });
 
   app.get<{ Params: { token: string } }>('/api/public/purchase-orders/:token', async (request, reply) => {

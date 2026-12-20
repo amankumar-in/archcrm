@@ -8,7 +8,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { SelectField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { daysInStage, dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
 import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
@@ -697,7 +698,7 @@ function DealSite({ dealId, leadId }: { dealId: string; leadId: string | null })
 
 const DESIGN_SECTIONS: Array<{ key: string; cats: string[] }> = [
   { key: 'brief', cats: ['design_brief'] },
-  { key: 'concepts', cats: ['concept'] },
+  { key: 'concepts', cats: ['concept', 'moodboard'] },
   { key: 'drawings', cats: ['drawing', 'approval'] },
   { key: 'renders', cats: ['3d_view', 'render'] },
 ];
@@ -719,6 +720,7 @@ function DealDesign({ dealId }: { dealId: string }) {
   const changes = design.filter((x) => x.status === 'changes_requested').length;
   return (
     <div className="stack-sm">
+      <DesignBriefForm dealId={dealId} />
       <div className="lkpis">
         {(
           [
@@ -773,5 +775,108 @@ function DealDesign({ dealId }: { dealId: string }) {
       })}
       {uploading && <UploadModal dealId={dealId} category={uploading} onClose={() => { setUploading(null); void q.refetch(); }} />}
     </div>
+  );
+}
+
+interface Brief {
+  rooms: string[];
+  styles: string[];
+  household: string | null;
+  lifestyle: string | null;
+  colours: string | null;
+  materialsLiked: string | null;
+  avoid: string | null;
+  mustHaves: string | null;
+  storage: string | null;
+  vastu: string | null;
+  budget: string | null;
+  moveIn: string | null;
+  references: string | null;
+  notes: string | null;
+}
+
+/** The design brief as a real form (Programa / Houzz Pro client questionnaire), saved on the deal. */
+function DesignBriefForm({ dealId }: { dealId: string }) {
+  const b = d.design.brief;
+  const { can } = useSession();
+  const q = useQuery({ queryKey: ['deal-brief', dealId], queryFn: () => api<{ brief: Brief | null; suggested: { budget: string | null } | null; styles: string[] }>(`/api/deals/${dealId}/brief`) });
+  if (q.isPending) return <Loading />;
+  if (!q.data) return <ErrorNotice error={q.error} />;
+  return <BriefEditor key={dealId} dealId={dealId} initial={q.data.brief} suggestedBudget={q.data.suggested?.budget ?? null} styles={q.data.styles} editable={can('deals.edit')} labelsFor={b} />;
+}
+
+function BriefEditor({ dealId, initial, suggestedBudget, styles, editable, labelsFor: b }: { dealId: string; initial: Brief | null; suggestedBudget: string | null; styles: string[]; editable: boolean; labelsFor: (typeof d.design)['brief'] }) {
+  const queryClient = useQueryClient();
+  const empty: Brief = { rooms: [], styles: [], household: null, lifestyle: null, colours: null, materialsLiked: null, avoid: null, mustHaves: null, storage: null, vastu: null, budget: suggestedBudget, moveIn: null, references: null, notes: null };
+  const [v, setV] = useState<Brief>(initial ?? empty);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const toggle = (key: 'rooms' | 'styles', value: string) => setV({ ...v, [key]: v[key].includes(value) ? v[key].filter((x) => x !== value) : [...v[key], value] });
+  const field = (key: keyof Brief) => (value: string) => setV({ ...v, [key]: value });
+  const str = (key: keyof Brief) => (v[key] as string | null) ?? '';
+  return (
+    <Panel title={b.title}>
+      <fieldset className="fieldset form" disabled={!editable}>
+        <p className="muted">{b.hint}</p>
+        <ErrorNotice error={error} />
+        <div className="field">
+          <span className="field-label">{b.rooms}</span>
+          <div className="chip-radio" role="group" aria-label={b.rooms}>
+            {labels.visits.roomSuggestions.map((r) => (
+              <button key={r} type="button" aria-pressed={v.rooms.includes(r)} className={`chip-radio-option${v.rooms.includes(r) ? ' is-selected' : ''}`} onClick={() => toggle('rooms', r)}>
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span className="field-label">{b.styles}</span>
+          <div className="chip-radio" role="group" aria-label={b.styles}>
+            {styles.map((st) => (
+              <button key={st} type="button" aria-pressed={v.styles.includes(st)} className={`chip-radio-option${v.styles.includes(st) ? ' is-selected' : ''}`} onClick={() => toggle('styles', st)}>
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="form-grid form-grid-pair">
+          <TextAreaField id="br-house" label={b.household} hint={b.householdHint} value={str('household')} onChange={field('household')} />
+          <TextAreaField id="br-life" label={b.lifestyle} hint={b.lifestyleHint} value={str('lifestyle')} onChange={field('lifestyle')} />
+          <TextField id="br-col" label={b.colours} value={str('colours')} onChange={field('colours')} />
+          <TextField id="br-mat" label={b.materialsLiked} value={str('materialsLiked')} onChange={field('materialsLiked')} />
+          <TextAreaField id="br-must" label={b.mustHaves} value={str('mustHaves')} onChange={field('mustHaves')} />
+          <TextAreaField id="br-avoid" label={b.avoid} value={str('avoid')} onChange={field('avoid')} />
+          <TextAreaField id="br-store" label={b.storage} value={str('storage')} onChange={field('storage')} />
+          <TextField id="br-vastu" label={b.vastu} value={str('vastu')} onChange={field('vastu')} />
+          <TextField id="br-budget" label={b.budget} value={str('budget')} onChange={field('budget')} />
+          <TextField id="br-move" label={b.moveIn} type="date" value={str('moveIn')} onChange={field('moveIn')} />
+        </div>
+        <TextAreaField id="br-ref" label={b.references} value={str('references')} onChange={field('references')} />
+        <TextAreaField id="br-notes" label={b.notes} value={str('notes')} onChange={field('notes')} />
+        {editable && (
+          <span>
+            <Button
+              appearance="primary"
+              isLoading={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  await api(`/api/deals/${dealId}/brief`, { method: 'PUT', json: { ...v, moveIn: v.moveIn || null } });
+                  await queryClient.invalidateQueries({ queryKey: ['deal-brief', dealId] });
+                  toast(b.saved);
+                } catch (e) {
+                  setError(e as Error);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {b.save}
+            </Button>
+          </span>
+        )}
+      </fieldset>
+    </Panel>
   );
 }

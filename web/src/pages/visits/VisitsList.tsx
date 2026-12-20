@@ -73,7 +73,7 @@ export function VisitsList() {
         </div>
             </div>
             {rows.length === 0 ? (
-              <EmptyState header={v.empty} description={v.emptyBody} />
+              <EmptyState header={v.empty} description={v.emptyBody} primaryAction={<Button onClick={() => navigate('/app/leads')}>{labels.emptyFlow.goLeads}</Button>} />
             ) : (
               <ul className="card-list">
           {rows.map((x) => {
@@ -110,7 +110,7 @@ export function VisitsList() {
             rowKey={(x) => x.id}
             rowHref={(x) => `/app/site-visits/${x.id}`}
             exportName="site-visits"
-            empty={<EmptyState header={v.empty} description={v.emptyBody} />}
+            empty={<EmptyState header={v.empty} description={v.emptyBody} primaryAction={<Button onClick={() => navigate('/app/leads')}>{labels.emptyFlow.goLeads}</Button>} />}
             toolbar={<>
         <div className="seg" role="group" aria-label={v.title}>
           {tabs.map((t) => (

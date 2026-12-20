@@ -31,8 +31,9 @@ export default defineConfig({
       },
       injectRegister: false,
       workbox: {
-        // A new release waits until the person chooses Reload, so open pages never lose the files they were built with.
-        skipWaiting: false,
+        // A new release takes over at once, without a banner or a forced reload. A page left open keeps running its
+        // loaded code; if it needs a file that is gone, it reloads once into the new version (see main.tsx).
+        skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         navigateFallback: '/index.html',

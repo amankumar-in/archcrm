@@ -10,7 +10,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { quotation, quotationItem, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
+import { dealActivity, quotation, quotationItem, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
 import { applyStatus, quoteNumber, quoteView, recalcQuote } from './quotations.js';
 import { notify } from '../lib/notify.js';
 import { env } from '../env.js';
@@ -163,6 +163,15 @@ export async function mediaRoutes(app: FastifyInstance) {
     const view = await quoteView(w, q);
     const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, salespersonId: _s, templateId: _t, ...quote } = view.quotation;
     return { ...view, quotation: quote };
+  });
+
+  /** The client asks a question before deciding (PandaDoc's comment, Zoho's portal message): the team is told. */
+  app.post<{ Params: { token: string } }>('/api/public/quotations/:token/question', async (request) => {
+    const { q, w } = await sharedQuote(request.params.token);
+    const body = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), message: z.string().trim().min(1, 'Write your question.').max(2000) }).parse(request.body);
+    await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, kind: 'comment', action: 'asked a question about', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `${body.name}: ${body.message}` });
+    if (q.dealId) await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Question on quotation ${quoteNumber(q.number, q.version)} from ${body.name} (client link): ${body.message}`, createdBy: q.createdBy });
+    return { ok: true };
   });
 
   /** The client accepts (typing their name and signing) or declines on the link, and picks optional lines. */

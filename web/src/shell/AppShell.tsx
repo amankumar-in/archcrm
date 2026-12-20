@@ -1,6 +1,6 @@
 import { api } from '../lib/api';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Main } from '@atlaskit/navigation-system/layout/main';
 import { Root } from '@atlaskit/navigation-system/layout/root';
 import {
@@ -173,11 +173,22 @@ export function AppShell() {
   );
 }
 
-/** Up to five recent active projects under Projects, like Jira's recent projects (spec step 4). */
+/** Up to five projects under Projects: the ones this person opened most recently (Jira), else the active ones. */
 function RecentProjects({ pathname }: { pathname: string }) {
   const { can } = useSession();
-  const q = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects?status=active'), enabled: can('projects.view'), staleTime: 60_000 });
-  const list = (q.data?.projects ?? []).slice(0, 5);
+  // All projects, so completed ones you opened stay reachable; active ones fill in when there's no history.
+  const q = useQuery({ queryKey: ['projects', 'nav'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string; status?: string }> }>('/api/projects'), enabled: can('projects.view'), staleTime: 60_000 });
+  const [stored] = useState<string[]>(() => JSON.parse(localStorage.getItem('archcrm.recent.projects') ?? '[]') as string[]);
+  const current = /^\/app\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
+  const opened = current ? [current, ...stored.filter((x) => x !== current)] : stored;
+  useEffect(() => {
+    if (!current) return;
+    const saved = JSON.parse(localStorage.getItem('archcrm.recent.projects') ?? '[]') as string[];
+    localStorage.setItem('archcrm.recent.projects', JSON.stringify([current, ...saved.filter((x) => x !== current)].slice(0, 10)));
+  }, [current]);
+  const all = q.data?.projects ?? [];
+  const active = all.filter((p) => !p.status || p.status === 'planning' || p.status === 'in_progress' || p.status === 'on_hold');
+  const list = [...opened.map((id) => all.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => Boolean(p)), ...active.filter((p) => !opened.includes(p.id))].slice(0, 5);
   if (!list.length) return null;
   return (
     <>
@@ -192,6 +203,11 @@ function RecentProjects({ pathname }: { pathname: string }) {
           </li>
         );
       })}
+      <li className="nav-recent">
+        <Link to="/app/projects" className="nav-recent-link is-all">
+          {labels.navGroups.allProjects}
+        </Link>
+      </li>
     </>
   );
 }
