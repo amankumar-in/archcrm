@@ -170,3 +170,64 @@ Other checks:
 8. **HubSpot notifications**: add Google Chat to the channel list (img 60). Describe the new notifications sidebar panel (beta) next to the classic one. Correct "three AI summaries per day" to "up to three per rolling 24 hours (beta)".
 9. **HubSpot menus**: use the current KB list (Global Home, Bookmarks, CRM, Marketing, Content, Sales, Revenue, Service, Data management, Automations, Reporting, Breeze, Development, Partners) and label the img 44 Commerce flyout as 2024. Add the settings area ("Back to all settings", tool-context settings) and the custom-navigation rules (plans, roles, templates, one menu per user).
 10. **Unevidenced list**: drop U-08 (`/` and `g` `d` aren't documented). Add the space-tab rules (default, List and Apps tabs can't be removed) and the "Upgrade" top-bar button. Reword the 31 Partly items so the checklist says which part the picture shows and which part comes from docs.
+
+---
+
+## Re-check, 20 December 2026 (revised file: 173 items, 42 unevidenced)
+
+I read the revised file, compared it against my ten fixes, checked the image numbers the new text cites, and made one attempt to find post-rename and Appearance screenshots. I did not edit the research file.
+
+### Status of the ten fixes
+
+| # | Fix | Status | Notes |
+|---|---|---|---|
+| 1 | Projects → Spaces rename | **Fixed** | Added to the header note, §1 (S19), §3.4/3.5/3.7/3.8, SHL-045/056/057/070/071/159 and U-33. Pre-rename images are labelled. Two captions still say "Project" without a pre-rename label (img 15 caption at line 218, img 01 caption). This is minor. |
+| 2 | Theme becomes Appearance; Original removed | **Fixed** | §3.10 is rewritten, img 30/31 are marked LEGACY, SHL-096/098 are reworded and U-11 is added. One addition is still needed: Atlassian's page says Appearance is "rolling out gradually", so some sites still show the old Theme entry. That is why img 24 shows "Theme ›". Say both exist during rollout. |
+| 3 | "Ask Rovo" | **Fixed** | §3.1, §3.12, SHL-017 and U-35, plus the bottom-right Rovo button and `/ai`. |
+| 4 | Create-dialog docking | **Fixed** | §3.4 and U-17 now cite S20. |
+| 5 | SHL-093 search box | **Fixed** | Withdrawn to U-42. SHL-093 is now the grouped-headings item, which img 26 supports. |
+| 6 | Captions that don't match images | **Fixed** | The img 42 caption no longer mentions the trial card or recorder. The §3.11 context lines are corrected. §3.13 now matches img 23/27; it mentions an error state "at 3:14" that is not saved and that I can't verify. The §3.19 All-filters text and SHL-036 icons (Breeze, email, call, note) are corrected. |
+| 7 | HubSpot mobile tab bar vs Menu sidebar | **Fixed** | New source H13, §4.2 split into "App Store images" and "documented path", SHL-168 and U-36. |
+| 8 | HubSpot notifications | **Partly** | Google Chat (SHL-121), the beta sidebar panel and "up to three per rolling 24 hours" are in the body and U-12. But the §1 source row H3 still says "three per day". |
+| 9 | HubSpot menus, settings, custom nav | **Fixed** | The current menu list with Revenue, the img 44 caption marked 2024, the settings area (§3.18, U-16) and the custom-nav rules (U-37). |
+| 10 | U-08 removal, space-tab rules, Upgrade button, Partly rewording | **Fixed** | `/` and `g` then `d` are removed. Space-tab rules are in §3.8, §5 and U-34. Upgrade is SHL-018. The Partly items now say what comes from "Docs:", e.g. SHL-029/030/033/043/047/068/084/085/088/130/132/134/151/166. |
+
+### New problems in the revision
+
+1. **§8a cross-references point to the wrong U-numbers.** Most gap entries are off by one or more. The rename is cited as U-34 but is U-33. Appearance is cited as U-12 but is U-11. Docking: U-18 vs U-17. HubSpot panel: U-13 vs U-12. Space tabs: U-35 vs U-34. Rovo: U-36 vs U-35. HubSpot settings: U-17 vs U-16. Phone menu: U-37 vs U-36. Custom nav: U-38 vs U-37. Help by plan: U-39 vs U-38. Workspaces: U-42 vs U-41; U-42 is actually the withdrawn admin search box. The "Mark all as read" bug is cited as U-40 but is U-39. Renumber them.
+2. **This review (R1) is cited as a source for vendor facts.** Examples: SHL-006 "per R1", §3.18 "per R1", U-39 "per R1", "confirmed by R1". A review is not primary evidence. Cite the vendor pages directly instead:
+   - Appearance: S16.
+   - Atlaskit chat panel: https://www.npmjs.com/package/@atlaskit/navigation-system.
+   - Tool-context settings: H1.
+   - Mark-all bug: https://jira.atlassian.com/browse/JRACLOUD-85017.
+   R1 can stay in §1 as a pointer to the review.
+3. **The §5 Theme row contradicts §4.3.** The HubSpot column still says "Phone app follows the phone's theme (image 67)", while §4.3 and SHL-166 now correctly say this is not confirmed.
+4. **New gap found while searching: Jira Service Management spaces keep their navigation in the sidebar.** A public post-rename screenshot (spaces.jpg, below) shows a JSM space expanded in the sidebar into Queues, Views, Reports, Operations, Knowledge Base, AI agents (NEW), Customers, Channels, Raise a request and Customer notification logs, with the breadcrumb "Spaces / … / Knowledge base". So SHL-003's rule that module navigation is horizontal tabs, not sidebar items, holds for Jira software spaces but not for JSM. Add this as a variant.
+5. **New gap: post-rename "More spaces ›" flyout.** A user screenshot from Oct 2025 (2025-10-02_001.png, below; German UI) shows the Spaces section with + and •••, Starred and Recent sub-lists, then "Weitere Bereiche ›" (More spaces). That opens a flyout with an "Alle Spaces suchen" (Search all spaces) box, a "Letzte" (Recent) group and "Alle Bereiche anzeigen" (View all spaces) at the bottom. This replaces the inline "View all projects" row the file describes. It needs a signed-in check on an English site.
+
+### Screenshot search (one attempt)
+
+**Post-rename Jira (found):**
+- Atlassian's announcement graphic showing the sidebar before and after: "Projects" (rocket icon) becomes "Spaces" (planet icon), and "View all projects" becomes "View all spaces". It is a stylised marketing mock that still uses the old "Your work" item, so it is useful for the label and icon only. https://us.v-cdn.net/6038660/uploads/images/409451i988353C632C188B7/blog-project-spaces.png, from https://community.atlassian.com/forums/Jira-articles/Jira-Spaces-have-landed/ba-p/3117620. The same graphic appears in the S19 article.
+- A real JSM site after the rename, posted in a comment on the same article: sidebar "Spaces" with + and •••, space sub-navigation in the sidebar, breadcrumb "Spaces /", and a "Space" field in the right panel. https://us.v-cdn.net/6038660/uploads/images/410629iDF36DC9DD39199C9/spaces.jpg
+- A real site in German, from the same article's comments: "Bereiche" (Spaces), the "Weitere Bereiche ›" flyout, "Alle Spaces suchen" and "Alle Bereiche anzeigen". https://us.v-cdn.net/6038660/uploads/images/409937i3BFC122C25B908B4/2025-10-02_001.png
+- The article also hosts Timeline.png, 2025-10-02_002.png and 21032.png, which I did not inspect.
+
+All of these are publicly hosted and can be saved as evidence with attribution. My copies are in /private/tmp/claude-501/s/875366547838/scratchpad/recheck-shell/.
+
+**Appearance menu: no screenshot found.** The help page describes the path: avatar > Appearance > App display mode, "Synced across apps", then Customize display settings > Global display mode, rolling out gradually. https://support.atlassian.com/jira-product-discovery/docs/change-your-display-mode-in-jira-product-discovery-and-sync-across-other. A third-party walkthrough, https://supademo.com/tutorials/jira/how-to-change-the-theme-in-jira, may have pictures; I did not open it.
+
+### New verdict
+
+**Usable with corrections.** It is close to ready. The substantive fixes are all done, and the image evidence is strong. What remains is mostly bookkeeping, plus two new leader behaviours that a builder needs.
+
+### Remaining fixes
+
+1. Renumber the U-references in §8a so each one points to the right item.
+2. Cite vendor URLs instead of "R1" in SHL-006, §3.18, U-39 and §8 item 4.
+3. Correct the §1 H3 row to "up to three per rolling 24 hours (beta)".
+4. Correct the §5 Theme row: say HubSpot's phone app has a dark appearance and that following the phone's setting is not confirmed.
+5. Add the JSM variant (space navigation in the sidebar, not tabs) and qualify SHL-003. Save spaces.jpg as evidence.
+6. Add the post-rename "More spaces ›" flyout (search, Recent, View all spaces) as unevidenced in English. Save the German screenshot and the Atlassian before/after graphic as evidence for the Spaces label, icon and "View all spaces".
+7. In §3.10, note that Appearance is rolling out gradually and the older Theme entry (img 24) can still appear.
+8. Optional: label the img 01 and img 15 captions "pre-rename".
