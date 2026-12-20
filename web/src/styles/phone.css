@@ -387,9 +387,18 @@ body.ph-sheet-open {
 
   .ph-page .mw-head {
     flex-wrap: nowrap;
+    min-inline-size: 0;
+  }
+
+  .ph-page .mw-head .tlane-count,
+  .ph-page .mw-head .mw-kind {
+    flex: none;
+    white-space: nowrap;
   }
 
   .ph-page .mw-head .tlane-name {
+    flex: 0 1 auto;
+    min-inline-size: 0;
     overflow: hidden;
     font: var(--ds-font-heading-xsmall);
     text-overflow: ellipsis;
@@ -628,4 +637,118 @@ body.ph-sheet-open {
 /* Narrow time gutter on a phone: the red line and dot say "now", the time pill would be cut off. */
 .gc-phone .gc-now-pill {
   display: none;
+}
+
+.ph-titlebar .ph-search-field {
+  min-block-size: 2.5rem;
+}
+
+.ph-icon-badge {
+  position: relative;
+  display: inline-flex;
+}
+
+.ph-icon-badge .ph-filter-count {
+  pointer-events: none;
+}
+
+.ph-agenda-date-sm {
+  display: block;
+  color: var(--ds-text-danger);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+/* Task detail on a phone (Jira mobile issue view): title first, then the key fields as one row of tappable pills,
+   then everything else. The two desktop columns melt into one ordered column. */
+@media (width < 48rem) {
+  .tpanel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-200);
+  }
+
+  .tpanel-main,
+  .tpanel-side {
+    display: contents;
+  }
+
+  .tpanel-title {
+    order: 0;
+  }
+
+  .tp-keys {
+    order: 1;
+  }
+
+  .tpanel-main > .stack-sm {
+    order: 1;
+  }
+
+  .tpanel-side > * {
+    order: 2;
+  }
+
+  .tpanel-main > .tpanel-section {
+    order: 3;
+  }
+}
+
+.tp-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+}
+
+.tp-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-block-size: 2.25rem;
+  padding: 0 var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.tp-key.is-status {
+  border-color: transparent;
+  background-color: var(--ds-background-neutral);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.tp-key.is-late {
+  border-color: var(--ds-border-danger);
+  color: var(--ds-text-danger);
+}
+
+.tp-key input {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.ph-quick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+.ph-quick-title {
+  min-block-size: 3rem;
+  padding: 0 var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body-large);
+}
+
+.ph-quick-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
