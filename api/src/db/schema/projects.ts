@@ -39,6 +39,8 @@ export const project = pgTable(
     notes: text('notes'),
     /** Secret for the client's project page (progress, change orders, selections). Null until shared. */
     clientToken: text('client_token').unique(),
+    /** The picture on project cards, lists and the header: a project photo id. Empty means the latest photo. */
+    coverPhotoId: uuid('cover_photo_id'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -123,6 +125,13 @@ export const projectPhoto = pgTable(
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     storageKey: text('storage_key').notNull(),
     caption: text('caption'),
+    /** photo, render (3D still), pano (360° equirectangular), model (GLB 3D model) or video. */
+    kind: text('kind').$type<'photo' | 'render' | 'pano' | 'model' | 'video'>().notNull().default('photo'),
+    /** Album: the room or area it shows, and the stage it was taken in. */
+    room: text('room'),
+    stageId: uuid('stage_id'),
+    /** before / after pairs (Houzz Pro's before-and-after). */
+    phase: text('phase').$type<'before' | 'after'>(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },

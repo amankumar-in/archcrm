@@ -26,6 +26,7 @@ import {
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
 import { Activity, Overview, Quotes, Site, Team, Visits } from './ProjectHub';
+import { mediaSrc, ProjectGallery } from '../../components/media/Gallery';
 import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
@@ -101,6 +102,7 @@ export function ProjectsList() {
                 {projects.map((p) => (
                   <li key={p.id}>
                     <Link to={`/app/projects/${p.id}`} className="project-card">
+                      {p.coverUrl && <img className="project-card-cover" src={mediaSrc(p.coverUrl)} alt="" loading="lazy" />}
                       <span className="project-card-head">
                         <span className="project-card-title">{p.name}</span>
                         <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
@@ -138,10 +140,13 @@ export function ProjectsList() {
                 fixed: true,
                 value: (p) => p.name,
                 render: (p) => (
-                  <>
-                    <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
-                    <span className="cell-sub">{projectNumber(p.number)}</span>
-                  </>
+                  <span className="cell-with-thumb">
+                    {p.coverUrl ? <img className="cell-thumb" src={mediaSrc(p.coverUrl)} alt="" loading="lazy" /> : <span className="cell-thumb cell-thumb-empty" aria-hidden="true" />}
+                    <span>
+                      <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
+                      <span className="cell-sub">{projectNumber(p.number)}</span>
+                    </span>
+                  </span>
                 ),
               },
               { key: 'client', label: t.colClient, value: (p) => p.clientName, render: (p) => p.clientName ?? '—' },
@@ -293,8 +298,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
-  type Tab = 'overview' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'money' | 'documents' | 'team' | 'activity';
-  const tabKeys: Tab[] = ['overview', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'money', 'documents', 'team', 'activity'];
+  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'money' | 'documents' | 'team' | 'activity';
+  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'money', 'documents', 'team', 'activity'];
   const legacy: Record<string, Tab> = { stages: 'schedule', payments: 'money', budget: 'money' };
   const { tab: tabParam } = useParams();
   const [params] = useSearchParams();
@@ -346,6 +351,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         crumbs={[{ label: labels.sections.work }, { label: t.title, to: '/app/projects' }]}
         title={
           <span className="title-with-tag">
+            {data.coverUrl && (
+              <Link to={`/app/projects/${p.id}/photos`} className="header-cover-link" aria-label={labels.hub.tabs.photos}>
+                <img className="header-cover" src={mediaSrc(data.coverUrl)} alt="" />
+              </Link>
+            )}
             {p.name}
             <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
           </span>
@@ -415,6 +425,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         onChange={setTab}
         tabs={[
           { key: 'overview', label: labels.hub.tabs.overview },
+          { key: 'photos', label: labels.hub.tabs.photos },
           ...(can('tasks.view') ? [{ key: 'board' as const, label: labels.hub.tabs.board }] : []),
           { key: 'schedule', label: labels.hub.tabs.schedule, count: data.stages.length },
           { key: 'site', label: labels.hub.tabs.site },
@@ -439,6 +450,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         main={
           <>
             {tab === 'overview' && <Overview data={data} tools={tools} base={base} />}
+            {tab === 'photos' && <ProjectGallery projectId={p.id} canEdit={can('projects.edit')} />}
             {tab === 'site' && <Site data={data} />}
             {tab === 'visits' && <Visits data={data} />}
             {tab === 'quotes' && <Quotes data={data} />}
@@ -699,7 +711,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       <span className="mw-kind k-deal">{labels.tasks.board.groupKinds.deal}</span>
                       <span className="assoc-main">
                         <Link to={`/app/pipeline/${data.deal.id}`} className="strong">{data.deal.name}</Link>
-                        <span className="muted">{[`D-${String(data.deal.number).padStart(4, '0')}`, data.deal.stage, data.deal.value ? inr(data.deal.value) : null].filter(Boolean).join(' · ')}</span>
+                        <span className="muted">{[`D-${String(data.deal.number).padStart(4, '0')}`, data.deal.stage, data.deal.value ? labels.hub.dealValue(inr(data.deal.value), Boolean(workspace?.dealValueIncludesGst)) : null].filter(Boolean).join(' · ')}</span>
                       </span>
                     </li>
                   )}

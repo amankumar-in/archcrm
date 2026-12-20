@@ -17,6 +17,7 @@ import './styles/projects.css';
 import './styles/dense.css';
 import './styles/taskboard.css';
 import './styles/leadrecord.css';
+import './styles/phone.css';
 import './styles/pipeline.css';
 import './styles/invoices.css';
 import './styles/colour.css';
@@ -26,6 +27,7 @@ import './styles/capture.css';
 import './styles/quotes.css';
 import './styles/project-tools.css';
 import './styles/client-quote.css';
+import './styles/media.css';
 
 import AppProvider from '@atlaskit/app-provider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

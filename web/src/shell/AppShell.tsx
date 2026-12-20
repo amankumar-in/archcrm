@@ -1,6 +1,6 @@
 import { api } from '../lib/api';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo } from 'react';
 import { Main } from '@atlaskit/navigation-system/layout/main';
 import { Root } from '@atlaskit/navigation-system/layout/root';
 import {
@@ -178,7 +178,8 @@ function RecentProjects({ pathname }: { pathname: string }) {
   const { can } = useSession();
   // All projects, so completed ones you opened stay reachable; active ones fill in when there's no history.
   const q = useQuery({ queryKey: ['projects', 'nav'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string; status?: string }> }>('/api/projects'), enabled: can('projects.view'), staleTime: 60_000 });
-  const [stored] = useState<string[]>(() => JSON.parse(localStorage.getItem('archcrm.recent.projects') ?? '[]') as string[]);
+  // Read on every page change so the order follows the last views.
+  const stored = useMemo(() => (pathname ? (JSON.parse(localStorage.getItem('archcrm.recent.projects') ?? '[]') as string[]) : []), [pathname]);
   const current = /^\/app\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
   const opened = current ? [current, ...stored.filter((x) => x !== current)] : stored;
   useEffect(() => {

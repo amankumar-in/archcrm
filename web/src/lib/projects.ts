@@ -4,6 +4,7 @@ import { activeWorkspace, api, ApiError } from './api';
 import { labels } from '../labels';
 
 export interface ProjectRow {
+  coverUrl?: string | null;
   id: string;
   number: number;
   name: string;
@@ -78,6 +79,7 @@ export interface ProjectDetail {
   today: string;
   milestones: Array<{ id: string; label: string; percent: number; stageId: string | null; stageName: string | null; due: number | null; received: number; isDue: boolean }>;
   milestoneTotal: number;
+  coverUrl?: string | null;
   deal?: { id: string; number: number; name: string; stage: string | null; value: number | null } | null;
   lead?: { id: string; number: number; name: string } | null;
   received: number | null;
