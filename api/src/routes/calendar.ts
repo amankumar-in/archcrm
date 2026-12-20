@@ -50,7 +50,8 @@ export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 
 
 type Event = typeof calendarEvent.$inferSelect;
 const DAY = 86_400_000;
-const MAX_RANGE_DAYS = 62;
+// A year, for the Year view (Google Calendar shows twelve months at once).
+const MAX_RANGE_DAYS = 367;
 
 
 /** Own-records roles see events they organise, created or attend. */

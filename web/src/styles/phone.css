@@ -437,7 +437,7 @@ body.ph-sheet-open {
 
 .ph-month-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   row-gap: var(--ds-space-050);
   text-align: center;
 }
@@ -451,6 +451,8 @@ body.ph-sheet-open {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
+  min-inline-size: 0;
+  overflow: hidden;
   gap: var(--ds-space-025);
   min-block-size: 2.75rem;
   border: 0;
@@ -598,6 +600,11 @@ body.ph-sheet-open {
   flex: 1 1 auto;
   font: var(--ds-font-heading-xsmall);
   text-align: center;
+}
+
+.gc-phone-month .ph-month-day {
+  justify-content: flex-start;
+  min-block-size: 4rem;
 }
 
 .gc-phone-month {
@@ -751,4 +758,86 @@ body.ph-sheet-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* Phone Schedule (Google Calendar Android): day label on the left, filled cards on the right. */
+.gc-phone .gc-schedule {
+  border: none;
+  background: none;
+}
+
+.gc-phone .gc-schedule-day {
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150) 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.gc-phone .gc-schedule-date {
+  flex-direction: column-reverse;
+  align-items: center;
+  align-self: start;
+  gap: 0;
+}
+
+.gc-phone .gc-schedule-meta-date {
+  display: none;
+}
+
+.gc-phone .gc-schedule-meta {
+  font: var(--ds-font-body-small);
+}
+
+.gc-phone .gc-schedule-items {
+  gap: var(--ds-space-075);
+}
+
+.gc-phone .gc-schedule-item {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  background-color: var(--cal-accent);
+  color: var(--cal-accent-text);
+}
+
+.gc-phone .gc-schedule-item .gc-dot {
+  display: none;
+}
+
+.gc-phone .gc-schedule-time,
+.gc-phone .gc-schedule-title {
+  grid-column: 1;
+}
+
+.gc-phone .gc-schedule-title {
+  order: -1;
+}
+
+.gc-phone .gc-schedule-item .gc-pop-sub {
+  color: var(--ds-text-subtle);
+}
+
+.ph-action.is-on {
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.ph-month-chip {
+  display: block;
+  inline-size: 100%;
+  overflow: hidden;
+  padding: 0 var(--ds-space-025);
+  border-radius: var(--ds-radius-xsmall);
+  background-color: var(--cal-accent);
+  color: var(--cal-accent-text);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-regular);
+  text-align: start;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.ph-month-more {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
 }

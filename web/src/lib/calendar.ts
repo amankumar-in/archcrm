@@ -95,6 +95,10 @@ export function rangeFor(view: string, anchor: Date): { from: Date; to: Date; da
     const days = Array.from({ length: 30 }, (_, i) => addDays(start, i));
     return { from: start, to: addDays(start, 30), days };
   }
+  if (view === 'year') {
+    const start = new Date(anchor.getFullYear(), 0, 1);
+    return { from: start, to: new Date(anchor.getFullYear() + 1, 0, 1), days: [start] };
+  }
   const days = monthGrid(anchor);
   return { from: days[0]!, to: addDays(days[41]!, 1), days };
 }
@@ -105,6 +109,7 @@ export function shift(view: string, anchor: Date, step: number) {
   if (view === '4day') return addDays(anchor, 4 * step);
   if (view === '3day') return addDays(anchor, 3 * step);
   if (view === 'agenda') return addDays(anchor, 30 * step);
+  if (view === 'year') return new Date(anchor.getFullYear() + step, 0, 1);
   return new Date(anchor.getFullYear(), anchor.getMonth() + step, 1);
 }
 
