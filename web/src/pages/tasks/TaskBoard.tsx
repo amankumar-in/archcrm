@@ -328,7 +328,7 @@ export function TaskBoardPage({ projectId: fixedProject }: { projectId?: string 
         )}
         {user && scope === 'project' && (
           <label className="gc-toggle">
-            <Toggle isChecked={scope === 'mine' || params.get('assignee') === user.id} isDisabled={scope === 'mine'} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
+            <Toggle isChecked={params.get('assignee') === user.id} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
             <span>{b.onlyMine}</span>
           </label>
         )}
