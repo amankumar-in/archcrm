@@ -1,7 +1,7 @@
 // Project tools (Procore, Buildertrend): change orders, selections with allowances, punch list, RFIs,
 // budget vs actual, Gantt links, and the client's project page where they approve and choose.
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -19,6 +19,9 @@ import {
   purchaseOrder,
   quoteLibraryItem,
   rfi,
+  siteMedia,
+  siteRoom,
+  siteVisit,
   user,
   workspace,
 } from '../db/schema/index.js';
@@ -463,6 +466,28 @@ export async function projectToolRoutes(app: FastifyInstance) {
       }
     });
     return { ok: true };
+  });
+
+  // ---------- Site: visits and measured rooms ----------
+  /** Visits for the project, its deal or its lead, with the rooms measured on each (latest visit first). */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/site', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const p = await loadProject(ctx, request.params.id);
+    const visits = await db
+      .select({ id: siteVisit.id, number: siteVisit.number, purpose: siteVisit.purpose, status: siteVisit.status, scheduledAt: siteVisit.scheduledAt, address: siteVisit.address, outcome: siteVisit.outcome, assignedName: user.name })
+      .from(siteVisit)
+      .leftJoin(user, eq(user.id, siteVisit.assignedTo))
+      .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), or(eq(siteVisit.projectId, p.id), p.dealId ? eq(siteVisit.dealId, p.dealId) : undefined, p.leadId ? eq(siteVisit.leadId, p.leadId) : undefined)))
+      .orderBy(desc(siteVisit.scheduledAt));
+    const ids = visits.map((v) => v.id);
+    const [rooms, media] = ids.length
+      ? await Promise.all([
+          db.select().from(siteRoom).where(inArray(siteRoom.visitId, ids)).orderBy(asc(siteRoom.position)),
+          db.select({ visitId: siteMedia.visitId, n: sql<number>`count(*)::int` }).from(siteMedia).where(inArray(siteMedia.visitId, ids)).groupBy(siteMedia.visitId),
+        ])
+      : [[], []];
+    return { visits: visits.map((v) => ({ ...v, rooms: rooms.filter((r) => r.visitId === v.id), mediaCount: media.find((m) => m.visitId === v.id)?.n ?? 0 })) };
   });
 
   // ---------- Client project page ----------

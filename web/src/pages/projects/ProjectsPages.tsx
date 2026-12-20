@@ -25,6 +25,8 @@ import {
 } from '../../lib/projects';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
+import { Activity, Overview, Quotes, Site, Team, Visits } from './ProjectHub';
+import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -290,11 +292,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(null);
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  type Tab = 'reports' | 'stages' | 'changes' | 'selections' | 'punch' | 'rfis' | 'budget' | 'payments' | 'purchase' | 'documents';
-  const [params, setParams] = useSearchParams();
-  const tabKeys: Tab[] = ['reports', 'stages', 'changes', 'selections', 'punch', 'rfis', 'budget', 'payments', 'purchase', 'documents'];
-  const tab: Tab = (tabKeys as string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'reports';
-  const setTab = (k: Tab) => setParams(k === 'reports' ? {} : { tab: k }, { replace: true });
+  // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
+  type Tab = 'overview' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'money' | 'documents' | 'team' | 'activity';
+  const tabKeys: Tab[] = ['overview', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'money', 'documents', 'team', 'activity'];
+  const legacy: Record<string, Tab> = { stages: 'schedule', payments: 'money', budget: 'money' };
+  const { tab: tabParam } = useParams();
+  const [params] = useSearchParams();
+  const wanted = tabParam ?? params.get('tab') ?? 'overview';
+  const tab: Tab = (tabKeys as string[]).includes(wanted) ? (wanted as Tab) : (legacy[wanted] ?? 'overview');
+  const base = `/app/projects/${p.id}`;
+  const setTab = (k: Tab) => navigate(k === 'overview' ? base : `${base}/${k}`);
   const tools = useProjectTools(p.id).data;
   const clientLink = useClientLink(p.id);
   const newQuote = useNewQuote();
@@ -407,21 +414,36 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         active={tab}
         onChange={setTab}
         tabs={[
-          { key: 'reports', label: t.reports, count: data.reports.length },
-          { key: 'stages', label: labels.ptools.tabs.timeline, count: data.stages.length },
-          ...(data.canSeeMoney ? [{ key: 'changes' as const, label: labels.ptools.tabs.changes, count: tools?.changeOrders.length }] : []),
-          { key: 'selections', label: labels.ptools.tabs.selections, count: tools?.selections.length },
-          { key: 'punch', label: labels.ptools.tabs.punch, count: tools?.punch.filter((x) => x.status !== 'closed').length },
-          { key: 'rfis', label: labels.ptools.tabs.rfis, count: tools?.rfis.filter((x) => x.status === 'open').length },
-          ...(data.canSeeMoney ? [{ key: 'budget' as const, label: labels.ptools.tabs.budget }] : []),
-          ...(data.canSeeMoney ? [{ key: 'payments' as const, label: t.payments }] : []),
-          ...(can('purchase.view') ? [{ key: 'purchase' as const, label: labels.purchase.title }] : []),
-          ...(can('documents.view') && (p.dealId || p.leadId) ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
+          { key: 'overview', label: labels.hub.tabs.overview },
+          ...(can('tasks.view') ? [{ key: 'board' as const, label: labels.hub.tabs.board }] : []),
+          { key: 'schedule', label: labels.hub.tabs.schedule, count: data.stages.length },
+          { key: 'site', label: labels.hub.tabs.site },
+          ...(can('site_visits.view') ? [{ key: 'visits' as const, label: labels.hub.tabs.visits }] : []),
+          { key: 'reports', label: labels.hub.tabs.reports, count: data.reports.length },
+          ...(can('quotations.view') ? [{ key: 'quotes' as const, label: labels.hub.tabs.quotes }] : []),
+          ...(data.canSeeMoney ? [{ key: 'changes' as const, label: labels.hub.tabs.changes, count: tools?.changeOrders.length }] : []),
+          { key: 'selections', label: labels.hub.tabs.selections, count: tools?.selections.length },
+          { key: 'punch', label: labels.hub.tabs.punch, count: tools?.punch.filter((x) => x.status !== 'closed').length },
+          { key: 'rfis', label: labels.hub.tabs.rfis, count: tools?.rfis.filter((x) => x.status === 'open').length },
+          ...(can('purchase.view') ? [{ key: 'purchase' as const, label: labels.hub.tabs.purchase }] : []),
+          ...(data.canSeeMoney ? [{ key: 'money' as const, label: labels.hub.tabs.money }] : []),
+          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.hub.tabs.documents }] : []),
+          { key: 'team', label: labels.hub.tabs.team },
+          { key: 'activity', label: labels.hub.tabs.activity },
         ]}
       />
+      {tab === 'board' ? (
+        <TaskBoardPage projectId={p.id} embedded />
+      ) : (
       <RecordLayout
         main={
           <>
+            {tab === 'overview' && <Overview data={data} tools={tools} base={base} />}
+            {tab === 'site' && <Site data={data} />}
+            {tab === 'visits' && <Visits data={data} />}
+            {tab === 'quotes' && <Quotes data={data} />}
+            {tab === 'team' && <Team data={data} tools={tools} />}
+            {tab === 'activity' && <Activity data={data} tools={tools} />}
             {tab === 'reports' && (
               <>
                 <Panel
@@ -485,8 +507,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'selections' && tools && <Selections data={data} tools={tools} />}
             {tab === 'punch' && tools && <PunchList data={data} tools={tools} />}
             {tab === 'rfis' && tools && <Rfis data={data} tools={tools} />}
-            {tab === 'budget' && tools && <Budget data={data} tools={tools} />}
-            {tab === 'stages' && (
+            {tab === 'schedule' && (
               <>
                 <Timeline data={data} />
                 <Panel title={t.stages} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}>
@@ -514,8 +535,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 </Panel>
               </>
             )}
-            {tab === 'payments' && (
+            {tab === 'money' && (
               <>
+                {tools && <Budget data={data} tools={tools} />}
                 {data.canSeeMoney && (
                 <Panel title={t.payments} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}>
                   <div className="stack-sm">
@@ -607,9 +629,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             )}
             {tab === 'documents' && (
               <>
-                {can('documents.view') && (p.dealId || p.leadId) && (
+                {can('documents.view') && (
                   <Panel title={labels.documents.title}>
-                    <RecordDocuments dealId={p.dealId ?? undefined} leadId={p.dealId ? undefined : (p.leadId ?? undefined)} clientName={p.clientName} />
+                    <RecordDocuments projectId={p.id} dealId={p.dealId ?? undefined} clientName={p.clientName} />
                   </Panel>
                 )}
               </>
@@ -682,6 +704,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </>
         }
       />
+      )}
       {reportFor && <ReportModal data={data} report={reportFor === 'new' || reportFor === 'other' ? null : reportFor} otherDay={reportFor === 'other'} onClose={() => setReportFor(null)} />}
       {confirmDone && (
         <ModalDialog onClose={() => setConfirmDone(null)} width="small">

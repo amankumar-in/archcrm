@@ -183,10 +183,10 @@ function DocumentList({ docs, showClient }: { docs: DocumentRow[]; showClient?: 
 }
 
 /** Documents panel for a lead or deal page. */
-export function RecordDocuments({ leadId, dealId, clientName }: { leadId?: string; dealId?: string; clientName?: string }) {
+export function RecordDocuments({ leadId, dealId, projectId, clientName }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string }) {
   const { can } = useSession();
   const [uploading, setUploading] = useState(false);
-  const key = leadId ? `leadId=${leadId}` : `dealId=${dealId}`;
+  const key = projectId ? `projectId=${projectId}` : leadId ? `leadId=${leadId}` : `dealId=${dealId}`;
   const query = useQuery({ queryKey: ['documents', 'record', key], queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${key}`) });
   const docs = query.data?.documents ?? [];
   return (
@@ -197,12 +197,12 @@ export function RecordDocuments({ leadId, dealId, clientName }: { leadId?: strin
           <Button onClick={() => setUploading(true)}>{t.upload}</Button>
         </div>
       )}
-      {uploading && <UploadModal leadId={leadId} dealId={dealId} clientName={clientName} onClose={() => setUploading(false)} />}
+      {uploading && <UploadModal leadId={leadId} dealId={dealId} projectId={projectId} clientName={clientName} onClose={() => setUploading(false)} />}
     </div>
   );
 }
 
-function UploadModal({ leadId, dealId, clientName, onClose }: { leadId?: string; dealId?: string; clientName?: string; onClose: () => void }) {
+function UploadModal({ leadId, dealId, projectId, clientName, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
@@ -226,13 +226,13 @@ function UploadModal({ leadId, dealId, clientName, onClose }: { leadId?: string;
     try {
       const res = await uploadForm<{ document: { id: string } }>(
         '/api/documents',
-        { title: v.title.trim() || file.name.replace(/\.[^.]+$/, ''), category: v.category, notes: v.notes, leadId: v.leadId, dealId },
+        { title: v.title.trim() || file.name.replace(/\.[^.]+$/, ''), category: v.category, notes: v.notes, leadId: v.leadId, dealId, projectId },
         file,
         setProgress,
       );
       await queryClient.invalidateQueries({ queryKey: ['documents'] });
       onClose();
-      if (!leadId && !dealId) navigate(`/app/documents/${res.document.id}`);
+      if (!leadId && !dealId && !projectId) navigate(`/app/documents/${res.document.id}`);
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);

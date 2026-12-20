@@ -251,12 +251,15 @@ export async function quotationRoutes(app: FastifyInstance) {
         q: z.string().trim().max(100).optional(),
         status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'superseded']).optional(),
         dealId: z.uuid().optional(),
+        projectId: z.uuid().optional(),
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(quotation.workspaceId, ctx.workspace.id), q.status === 'superseded' ? undefined : ne(quotation.status, 'superseded')];
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(quotation.createdBy, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
     if (q.status) filters.push(eq(quotation.status, q.status));
     if (q.dealId) filters.push(eq(quotation.dealId, q.dealId));
+    // A project's quotations: linked to it, or to the deal it was booked from.
+    if (q.projectId) filters.push(or(eq(quotation.projectId, q.projectId), sql`${quotation.dealId} = (select deal_id from project where id = ${q.projectId})`));
     if (q.q) filters.push(or(ilike(quotation.title, `%${q.q}%`), ilike(quotation.clientName, `%${q.q}%`), /^\d{1,7}$/.test(q.q.replace(/^Q-?/i, '')) ? eq(quotation.number, Number(q.q.replace(/^Q-?/i, ''))) : undefined));
     const quotations = await db
       .select({
