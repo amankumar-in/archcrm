@@ -485,6 +485,9 @@ function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) 
             {step.call ? <PhoneIcon label="" size="small" color="currentColor" /> : <CalendarIcon label="" size="small" color="currentColor" />}
             {step.text}
           </span>
+        ) : deal.closedAt ? (
+          // A booked or lost deal needs no next step, so it never shows "No activity".
+          <span className="dchip is-next">{d.closedOn(formatDate(deal.closedAt))}</span>
         ) : (
           <span className="dchip is-none">
             <WarningIcon label="" size="small" color="currentColor" />

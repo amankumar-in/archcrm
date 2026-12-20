@@ -182,7 +182,23 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
               {duplicates.map((d) => (
                 <li key={d.id}>
                   {d.canOpen ? (
-                    <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link>
+                    <span className="dup-row">
+                      <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link>
+                      {/* A returning client: reopen the old lead with its history instead of starting a new one (spec step 7). */}
+                      <Button
+                        spacing="compact"
+                        appearance="primary"
+                        onClick={async () => {
+                          const closed = d.status === 'unqualified' || d.status === 'not_now' || d.status === 'converted';
+                          if (closed && d.status !== 'converted') await api(`/api/leads/${d.id}`, { method: 'PATCH', json: { status: 'contacted' } });
+                          const note = [l.returnedNote, draft.requirements].filter(Boolean).join('\n');
+                          await api(`/api/leads/${d.id}/activities`, { method: 'POST', json: { type: 'note', body: note } });
+                          navigate(`/app/leads/${d.id}`);
+                        }}
+                      >
+                        {d.status === 'unqualified' || d.status === 'not_now' ? l.reopenOld : l.addToOld}
+                      </Button>
+                    </span>
                   ) : (
                     `${leadNumber(d.number)}: ${l.duplicateHidden(d.ownerName)}`
                   )}

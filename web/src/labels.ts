@@ -5,6 +5,10 @@ export const labels = {
   lost: {
     notNow: 'Not now',
     notNowTitle: 'Not now: get back in touch later',
+    why: 'Why',
+    notNowReasons: ['Possession later', 'Budget not ready', 'Still comparing firms', 'Travelling', 'Family decision pending'],
+    quick: 'Quick dates',
+    quickDates: [[7, 'In a week'], [14, 'In 2 weeks'], [30, 'In a month'], [90, 'In 3 months'], [180, 'In 6 months']] as Array<[number, string]>,
     notNowBody: 'The client is real but not ready. The lead leaves your open lists and reopens on this day with a Call back task for its owner.',
     reengageOn: 'Get back in touch on',
     note: 'Note',
@@ -458,6 +462,7 @@ export const labels = {
   },
   home: {
     newThis: 'New this period',
+    same: 'Same',
     vsPrev: { week: 'vs last week', month: 'vs last month', quarter: 'vs last quarter' } as Record<string, string>,
     k: { leads: 'New leads', visits: 'Site visits', quotes: 'Quotations sent', booked: 'Booked', due: 'Payments due' },
     quotesCount: (n: number) => (n === 1 ? '1 quote' : `${n} quotes`),
@@ -539,6 +544,9 @@ export const labels = {
     setupFirmBody: 'Firm name, type and city appear on quotations and invoices.',
   },
   leads: {
+    reopenOld: 'Reopen this lead',
+    addToOld: 'Add to this lead',
+    returnedNote: 'Enquired again.',
     tabOverview: 'Overview',
     recentActivity: 'Recent activity',
     markUnqualified: 'Mark as unqualified',
@@ -634,6 +642,8 @@ export const labels = {
     choose: 'Choose',
   },
   deals: {
+    closedOn: (d: string) => `Closed ${d}`,
+    markLost: 'Mark as lost',
     lostTo: 'Lost to',
     lostToHint: 'The firm or contractor the client chose, if you know.',
     revisitOn: 'Revisit on',

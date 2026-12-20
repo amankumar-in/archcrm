@@ -10,13 +10,15 @@ import { sqlNow } from './clock.js';
  */
 export async function runReengage(log?: FastifyBaseLogger) {
   const today = sql`(${sqlNow()} at time zone 'Asia/Kolkata')::date`;
-  const leads = ((await db.execute(sql`update lead set status = 'contacted', reengage_on = null, next_follow_up_at = ${sqlNow()}, updated_at = ${sqlNow()}
+  const leads = ((await db.execute(sql`update lead set status = 'contacted', reengage_on = null, next_follow_up_at = coalesce(next_follow_up_at, ${sqlNow()}), updated_at = ${sqlNow()}
       where status = 'not_now' and reengage_on <= ${today} and archived_at is null
       returning id, workspace_id as "workspaceId", number, name, owner_id as "ownerId"`)) as unknown as { rows: Array<{ id: string; workspaceId: string; number: number; name: string; ownerId: string | null }> }).rows;
   for (const l of leads) {
     await db.execute(sql`insert into lead_activity (workspace_id, lead_id, type, body) values (${l.workspaceId}, ${l.id}, 'status', 'Re-engage date reached: lead reopened')`);
+    // The Call back task was made when the lead was set to Not now; add one only if it is missing.
     await db.execute(sql`insert into task (workspace_id, number, title, lead_id, assigned_to, due_at, priority, status)
-      values (${l.workspaceId}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${l.workspaceId}), ${`Call back ${l.name}`}, ${l.id}, ${l.ownerId}, ${sqlNow()}, 'high', 'open')`);
+      select ${l.workspaceId}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${l.workspaceId}), ${`Call back ${l.name}`}, ${l.id}, ${l.ownerId}, ${sqlNow()}, 'high', 'open'
+      where not exists (select 1 from task where lead_id = ${l.id} and status = 'open' and title = ${`Call back ${l.name}`})`);
     await notify([l.ownerId], { workspaceId: l.workspaceId, actorId: null, kind: 'assigned', action: 'Time to call back', recordType: 'lead', recordLabel: `L-${String(l.number).padStart(4, '0')} ${l.name}`, link: `/app/leads/${l.id}`, snippet: 'You set this lead to Not now until today.' });
   }
   const deals = ((await db.execute(sql`select d.id, d.workspace_id as "workspaceId", d.number, d.name, d.owner_id as "ownerId", d.lead_id as "leadId" from deal d

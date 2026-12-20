@@ -59,13 +59,15 @@ export function Home() {
   const { kpis, pipelineStages, todayItems, newLeads, leads, leadsByWeek, leadsBySource } = query.data;
 
   const o = overview.data;
-  const change = (cur: number, prev: number) => (prev === 0 ? (cur > 0 ? h.newThis : '') : `${cur >= prev ? '↑' : '↓'} ${Math.abs(Math.round(((cur - prev) / prev) * 100))}% ${h.vsPrev[range]}`);
+  // Always against the same part of the previous period (HubSpot's comparison): a % when there is a base, else the difference.
+  const change = (cur: number, prev: number, fmt: (n: number) => string = String) =>
+    cur === prev ? `${h.same} ${h.vsPrev[range]}` : prev === 0 ? `↑ ${fmt(cur)} ${h.vsPrev[range]}` : `${cur > prev ? '↑' : '↓'} ${Math.abs(Math.round(((cur - prev) / prev) * 100))}% ${h.vsPrev[range]} (${fmt(prev)})`;
   const stats: Array<{ label: string; value: string; sub: string; up: boolean; to: string }> = o
     ? ([
         o.leads && { label: h.k.leads, value: String(o.leads.added), sub: change(o.leads.added, o.leads.addedPrev), up: o.leads.added >= o.leads.addedPrev, to: '/app/leads' },
         o.visits && { label: h.k.visits, value: String(o.visits.count), sub: change(o.visits.count, o.visits.prev), up: o.visits.count >= o.visits.prev, to: '/app/site-visits' },
-        o.quotes && { label: h.k.quotes, value: inrShort(o.quotes.value), sub: [h.quotesCount(o.quotes.count), change(o.quotes.value, o.quotes.prevValue)].filter(Boolean).join(' · '), up: o.quotes.value >= o.quotes.prevValue, to: '/app/quotations' },
-        o.booked && { label: h.k.booked, value: inrShort(o.booked.value), sub: [h.dealsCount(o.booked.count), change(o.booked.value, o.booked.prevValue)].filter(Boolean).join(' · '), up: o.booked.value >= o.booked.prevValue, to: '/app/pipeline' },
+        o.quotes && { label: h.k.quotes, value: inrShort(o.quotes.value), sub: [h.quotesCount(o.quotes.count), change(o.quotes.value, o.quotes.prevValue, inrShort)].filter(Boolean).join(' · '), up: o.quotes.value >= o.quotes.prevValue, to: '/app/quotations' },
+        o.booked && { label: h.k.booked, value: inrShort(o.booked.value), sub: [h.dealsCount(o.booked.count), change(o.booked.value, o.booked.prevValue, inrShort)].filter(Boolean).join(' · '), up: o.booked.value >= o.booked.prevValue, to: '/app/pipeline' },
         o.collections && { label: h.k.due, value: inrShort(o.collections.due), sub: o.collections.overdue ? h.overdueAmt(inrShort(o.collections.overdue)) : h.nothingOverdue, up: !o.collections.overdue, to: '/app/invoices?tab=unpaid' },
       ] as Array<{ label: string; value: string; sub: string; up: boolean; to: string } | undefined | null>).filter((k): k is NonNullable<typeof k> => Boolean(k))
     : [];

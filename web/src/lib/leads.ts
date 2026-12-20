@@ -87,6 +87,7 @@ export interface Duplicate {
   number: number;
   name: string | null;
   ownerName: string | null;
+  status?: string | null;
   canOpen: boolean;
 }
 

@@ -107,10 +107,11 @@ export async function dashboardRoutes(app: FastifyInstance) {
     }
     if (can('quotations.view')) {
       const mine = ctx.role.recordAccess === 'all' ? undefined : eq(quotation.createdBy, ctx.user.id);
-      const [cur] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float`, n: count() }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, eq(quotation.status, 'sent')));
-      const [prev] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float` }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.createdAt, startPrev), lt(quotation.createdAt, startCur)));
-      const spark = await db.select({ w: wk(quotation.createdAt), n: sql<number>`coalesce(sum(${quotation.total}),0)::float` }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.createdAt, since8))).groupBy(wk(quotation.createdAt));
-      out.quotes = { value: Number(cur?.v ?? 0), count: cur?.n ?? 0, prevValue: Number(prev?.v ?? 0), spark: weeks(spark) };
+      // Quotations sent in the period (by sent date, whatever their status now), against the same part of the previous period.
+      const [cur] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float`, n: count() }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.sentAt, startCur)));
+      const [prev] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float`, n: count() }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.sentAt, startPrev), lt(quotation.sentAt, prevSameAt)));
+      const spark = await db.select({ w: wk(quotation.sentAt), n: sql<number>`coalesce(sum(${quotation.total}),0)::float` }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.sentAt, since8))).groupBy(wk(quotation.sentAt));
+      out.quotes = { value: Number(cur?.v ?? 0), count: cur?.n ?? 0, prevValue: Number(prev?.v ?? 0), prevCount: prev?.n ?? 0, spark: weeks(spark) };
     }
     if (can('deals.view')) {
       const scope = and(eq(deal.workspaceId, ws), recordScope(ctx, deal));
