@@ -219,7 +219,7 @@ export function UsersSettings() {
           {members.isPending ? (
             <Loading />
           ) : (
-            <ul className="row-list">
+            <ul className="row-list row-list-members">
               {members.data?.members.map((m) => (
                 <li key={m.id} className="row">
                   <Avatar name={m.name} src={m.image ?? undefined} size="medium" />
@@ -269,7 +269,7 @@ export function UsersSettings() {
 
         {manage && (invites.data?.invitations.length ?? 0) > 0 && (
           <Panel title={s.pendingInvites}>
-            <ul className="row-list">
+            <ul className="row-list row-list-members">
               {invites.data!.invitations.map((inv) => (
                 <li key={inv.id} className="row">
                   <div className="row-main">

@@ -59,9 +59,9 @@ export function ProjectsList() {
   return (
     <>
       <PageHeader title={t.title} description={t.intro} actions={can('projects.create') && <LinkButton appearance="primary" href="/app/projects/new">{t.add}</LinkButton>} />
-      <div className="stage-tabs" role="tablist">
+      <div className="seg seg-block" role="group">
         {tabs.map((tab) => (
-          <button key={tab.key} type="button" role="tab" aria-selected={status === tab.key} className={`stage-tab${status === tab.key ? ' is-active' : ''}`} onClick={() => set('status', tab.key === 'active' ? '' : tab.key)}>
+          <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'active' ? '' : tab.key)}>
             {tab.label}
           </button>
         ))}
@@ -615,7 +615,7 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
   return (
     <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false} width="medium">
       <ModalHeader>
-        <ModalTitle>{report ? t.editReport : t.addReport}</ModalTitle>
+        <ModalTitle>{report ? t.editReport : otherDay ? t.reportOtherDay : t.addReport}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <form

@@ -177,8 +177,10 @@
 .btn-link {
   display: inline-flex;
   align-items: center;
+  box-sizing: border-box;
   block-size: 2rem;
   padding: 0 var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
   border-radius: var(--ds-radius-small, 3px);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body);
@@ -249,4 +251,19 @@
 
 .text-warning {
   color: var(--ds-text-warning);
+}
+
+/* Phones: list cards sit straight on the page, not inside another card. */
+@media (width < 48rem) {
+  .surface:has(> .card-list) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
+
+/* A left-aligned column after a right-aligned number gets a gutter so they never touch. */
+.dtable td.r + td:not(.r),
+.dtable th.r + th:not(.r) {
+  padding-inline-start: var(--ds-space-300);
 }

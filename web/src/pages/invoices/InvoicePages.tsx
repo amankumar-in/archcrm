@@ -1,3 +1,4 @@
+import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -47,12 +48,12 @@ export function InvoiceList() {
   const { can } = useSession();
   const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
-  const create = useCreateInvoice();
   const navigate = useNavigate();
   const tab = params.get('tab') ?? 'all';
   const [search, setSearch] = useState(params.get('q') ?? '');
-  const [error, setError] = useState<Error | null>(null);
+  const [error] = useState<Error | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [newKind, setNewKind] = useState<'tax' | 'proforma' | null>(null);
   useEffect(() => {
     const id = setTimeout(() => {
       const next = new URLSearchParams(params);
@@ -72,13 +73,6 @@ export function InvoiceList() {
   });
   const rows = list.data?.invoices ?? [];
   const s = list.data?.summary;
-  const start = async (kind: 'tax' | 'proforma') => {
-    try {
-      await create({ kind });
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
   return (
     <>
       <PageHeader
@@ -99,8 +93,8 @@ export function InvoiceList() {
                 )}
               >
                 <DropdownItemGroup>
-                  <DropdownItem onClick={() => void start('tax')}>{t.newTax}</DropdownItem>
-                  <DropdownItem onClick={() => void start('proforma')}>{t.newProforma}</DropdownItem>
+                  <DropdownItem onClick={() => setNewKind('tax')}>{t.newTax}</DropdownItem>
+                  <DropdownItem onClick={() => setNewKind('proforma')}>{t.newProforma}</DropdownItem>
                 </DropdownItemGroup>
               </DropdownMenu>
             )}
@@ -202,7 +196,79 @@ export function InvoiceList() {
         )}
       </div>
       {exporting && <ExportModal onClose={() => setExporting(false)} />}
+      {newKind && <NewInvoiceModal kind={newKind} onClose={() => setNewKind(null)} />}
     </>
+  );
+}
+
+/** Who the invoice is for, before anything is saved: cancelling leaves no empty draft behind. */
+function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma'; onClose: () => void }) {
+  const create = useCreateInvoice();
+  const [pick, setPick] = useState<{ type: 'project' | 'contact'; value: string; label: string } | null>(null);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async (s: string) => {
+    const [projects, contacts] = await Promise.all([
+      api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${encodeURIComponent(s)}`).catch(() => ({ projects: [] })),
+      api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`).catch(() => ({ contacts: [] })),
+    ]);
+    return [
+      { label: t.newFromProject, options: projects.projects.map((p) => ({ type: 'project' as const, value: p.id, label: `${p.name} · ${p.clientName}` })) },
+      { label: t.newFromContact, options: contacts.contacts.map((c) => ({ type: 'contact' as const, value: c.id, label: [c.company ? `${c.company} (${c.name})` : c.name, c.phone].filter(Boolean).join(' · ') })) },
+    ];
+  };
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{kind === 'tax' ? t.newTax : t.newProforma}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <div className="field">
+            <label htmlFor="ni-pick" className="field-legend">
+              {t.newWho}
+            </label>
+            <AsyncSelect
+              inputId="ni-pick"
+              cacheOptions
+              defaultOptions
+              isClearable
+              placeholder={t.newWhoHint}
+              loadOptions={load}
+              value={pick as never}
+              onChange={(o) => setPick(o as typeof pick)}
+              menuPosition="fixed"
+              menuPortalTarget={document.body}
+              classNamePrefix="modal-select"
+            />
+          </div>
+          {!pick && <TextField id="ni-name" label={t.newOrName} value={name} onChange={setName} />}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          isDisabled={!pick && !name.trim()}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await create({ kind, ...(pick ? { [pick.type === 'project' ? 'projectId' : 'contactId']: pick.value } : { clientName: name.trim() }) });
+            } catch (e) {
+              setError(e as Error);
+              setBusy(false);
+            }
+          }}
+        >
+          {t.newContinue}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }
 
@@ -288,7 +354,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | null>(null);
+  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | 'delete' | 'remove' | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) }));
   const totals = quoteTotals(items, data.firm.state, h.placeOfSupply || null);
@@ -395,19 +462,54 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           <span className="quick-actions">
             {inv.status !== 'draft' && <LinkButton href={`/app/invoices/${inv.id}/print`}>{t.print}</LinkButton>}
             {inv.status !== 'draft' && inv.status !== 'void' && <Button onClick={() => void whatsapp(false)}>{t.share}</Button>}
-            {open && <Button onClick={() => void whatsapp(true)}>{t.remind}</Button>}
-            {inv.status !== 'draft' && inv.status !== 'void' && (
-              <Button
-                appearance="subtle"
-                onClick={async () => {
-                  const { link } = await clientLink();
-                  await navigator.clipboard.writeText(link);
-                  setNotice(t.copied);
-                }}
-              >
-                {t.copyLink}
-              </Button>
-            )}
+            {(() => {
+              // Less frequent actions live in a More menu, as in Zoho Books, so the row stays short.
+              const more: Array<{ key: string; label: string; run: () => void }> = [];
+              if (open) more.push({ key: 'remind', label: t.remind, run: () => void whatsapp(true) });
+              if (inv.status !== 'draft' && inv.status !== 'void')
+                more.push({
+                  key: 'copy',
+                  label: t.copyLink,
+                  run: () =>
+                    void clientLink().then(async ({ link }) => {
+                      await navigator.clipboard.writeText(link);
+                      setNotice(t.copied);
+                    }),
+                });
+              if (open && (data.projectBilling?.unapplied ?? 0) > 0 && can('invoices.edit'))
+                more.push({ key: 'apply', label: t.applyProjectPayments(inr2(Math.min(data.projectBilling!.unapplied, data.balance))), run: () => void act(() => api(`/api/invoices/${inv.id}/apply-payments`, { method: 'POST' })) });
+              if (inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && can('invoices.create') && data.balance > 0)
+                more.push({
+                  key: 'credit',
+                  label: t.newCreditNote,
+                  run: () =>
+                    void act(async () => {
+                      const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/credit-note`, { method: 'POST' });
+                      navigate(`/app/invoices/${res.invoice.id}`);
+                    }),
+                });
+              if (inv.status !== 'draft' && inv.status !== 'void' && data.paid === 0 && can('invoices.edit')) more.push({ key: 'void', label: t.void, run: () => setModal('void') });
+              if (editable && can('invoices.delete')) more.push({ key: 'delete', label: t.deleteDraft, run: () => setModal('delete') });
+              return more.length ? (
+                <DropdownMenu<HTMLButtonElement>
+                  placement="bottom-end"
+                  shouldRenderToParent
+                  trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                    <Button {...props} ref={triggerRef} iconAfter={ChevronDownIcon}>
+                      {t.more}
+                    </Button>
+                  )}
+                >
+                  <DropdownItemGroup>
+                    {more.map((m) => (
+                      <DropdownItem key={m.key} onClick={m.run}>
+                        {m.label}
+                      </DropdownItem>
+                    ))}
+                  </DropdownItemGroup>
+                </DropdownMenu>
+              ) : null;
+            })()}
             {open && can('invoices.edit') && (
               <Button appearance="primary" onClick={() => setModal('pay')}>
                 {t.recordPayment}
@@ -416,22 +518,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
             {editable && (
               <Button appearance="primary" onClick={() => void save().then((ok) => ok && setModal('issue'))}>
                 {inv.kind === 'credit_note' ? t.issueCredit : t.issue}
-              </Button>
-            )}
-            {open && (data.projectBilling?.unapplied ?? 0) > 0 && can('invoices.edit') && (
-              <Button onClick={() => void act(() => api(`/api/invoices/${inv.id}/apply-payments`, { method: 'POST' }))}>{t.applyProjectPayments(inr2(Math.min(data.projectBilling!.unapplied, data.balance)))}</Button>
-            )}
-            {inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && can('invoices.create') && data.balance > 0 && (
-              <Button
-                appearance="subtle"
-                onClick={() =>
-                  void act(async () => {
-                    const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/credit-note`, { method: 'POST' });
-                    navigate(`/app/invoices/${res.invoice.id}`);
-                  })
-                }
-              >
-                {t.newCreditNote}
               </Button>
             )}
             {inv.kind === 'proforma' && (inv.status === 'issued' || inv.status === 'paid') && can('invoices.create') && !(data.related ?? []).some((r) => r.kind === 'tax') && (
@@ -603,6 +689,18 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               </Panel>
               <Panel title={t.items}>
                 <div className="stack">
+                  <div className="quote-table" role="table" aria-label={t.items}>
+                  <div className="quote-table-head" role="row" aria-hidden="true">
+                    <span>{q.description}</span>
+                    <span>{q.qty}</span>
+                    <span>{q.unit}</span>
+                    <span>{q.rate}</span>
+                    <span>{q.discount}</span>
+                    <span>{q.gst}</span>
+                    <span>{q.hsn}</span>
+                    <span className="num">{q.amount}</span>
+                    <span />
+                  </div>
                   <ul className="quote-items">
                     {rows.map((r) => (
                       <li key={r.key} className="quote-item">
@@ -616,16 +714,22 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                           <TextField id={`ih-${r.key}`} label={q.hsn} value={r.hsnSac} onChange={(hsnSac) => setRow(r.key, { hsnSac })} />
                         </div>
                         <div className="quote-item-foot">
-                          <span className="quote-item-amount">{`${q.amount}: ${inr2(lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: 0 }))}`}</span>
+                          <span className="quote-item-amount">
+                            <span className="quote-item-amount-label">{`${q.amount}: `}</span>
+                            {inr2(lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: 0 }))}
+                          </span>
                           {editable && (
-                            <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
-                              {q.removeItem}
-                            </Button>
+                            <span className="quote-item-actions">
+                              <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                                {q.removeItem}
+                              </Button>
+                            </span>
                           )}
                         </div>
                       </li>
                     ))}
                   </ul>
+                  </div>
                   {editable && (
                     <div>
                       <Button onClick={() => setRows((rs) => [...rs, { key: `i${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: '18' }])}>{t.addItem}</Button>
@@ -644,19 +748,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               <Button type="submit" appearance="primary" isLoading={saving}>
                 {t.saveDraft}
               </Button>
-              {can('invoices.delete') && (
-                <Button
-                  appearance="subtle"
-                  onClick={async () => {
-                    if (!window.confirm(`${t.deleteDraft}?`)) return;
-                    await api(`/api/invoices/${inv.id}`, { method: 'DELETE' });
-                    await refresh();
-                    navigate('/app/invoices', { replace: true });
-                  }}
-                >
-                  {t.deleteDraft}
-                </Button>
-              )}
+
             </div>
           )}
         </form>
@@ -716,7 +808,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                           appearance="subtle"
                           spacing="compact"
                           onClick={() => {
-                            if (window.confirm(t.removePaymentConfirm)) void act(() => api(`/api/invoices/${inv.id}/payments/${p.id}`, { method: 'DELETE' }));
+                            setRemoveId(p.id);
+                            setModal('remove');
                           }}
                         >
                           {t.removePayment}
@@ -742,13 +835,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               </ul>
             </Panel>
           )}
-          {inv.status !== 'draft' && inv.status !== 'void' && data.paid === 0 && can('invoices.edit') && (
-            <div>
-              <Button appearance="subtle" onClick={() => setModal('void')}>
-                {t.void}
-              </Button>
-            </div>
-          )}
         </aside>
       </div>
       {modal === 'issue' && (
@@ -765,6 +851,34 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
             </Button>
             <Button appearance="primary" onClick={() => void act(() => api(`/api/invoices/${inv.id}/issue`, { method: 'POST' }))}>
               {inv.kind === 'credit_note' ? t.issueCredit : t.issue}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+      {(modal === 'delete' || modal === 'remove') && (
+        <ModalDialog onClose={() => setModal(null)} width="small">
+          <ModalHeader>
+            <ModalTitle appearance="danger">{modal === 'delete' ? t.deleteDraftTitle : t.removePaymentConfirm}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <p>{modal === 'delete' ? t.deleteDraftBody : t.removePaymentBody}</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setModal(null)}>
+              {labels.common.cancel}
+            </Button>
+            <Button
+              appearance="danger"
+              onClick={() =>
+                modal === 'delete'
+                  ? void api(`/api/invoices/${inv.id}`, { method: 'DELETE' }).then(async () => {
+                      await refresh();
+                      navigate('/app/invoices', { replace: true });
+                    })
+                  : void act(() => api(`/api/invoices/${inv.id}/payments/${removeId}`, { method: 'DELETE' }))
+              }
+            >
+              {modal === 'delete' ? t.deleteDraft : t.removePayment}
             </Button>
           </ModalFooter>
         </ModalDialog>

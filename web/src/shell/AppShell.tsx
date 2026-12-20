@@ -83,14 +83,15 @@ export function AppShell() {
     >
       <TopNav>
         <TopNavStart
-          sideNavToggleButton={<SideNavToggleButton collapseLabel="Collapse menu" expandLabel="Expand menu" />}
+          sideNavToggleButton={isMobile ? undefined : <SideNavToggleButton collapseLabel="Collapse menu" expandLabel="Expand menu" />}
         >
           <CustomLogo href="/app" label={`${labels.appName} home`} icon={BrandIcon} logo={BrandLogo} />
         </TopNavStart>
         <TopNavMiddle>
           <div className="top-middle">
             <GlobalSearch />
-            {!isMobile && <CreateMenu />}
+            <CreateMenu compact={isMobile} />
+            {isMobile && <NotificationsMenu />}
           </div>
         </TopNavMiddle>
         {/* On phones the profile, theme and log out live in the menu instead (ADS folds end items into an overflow popup). */}

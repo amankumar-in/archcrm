@@ -1,7 +1,9 @@
+import Button from '@atlaskit/button/new';
 import Heading from '@atlaskit/heading';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import Spinner from '@atlaskit/spinner';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../lib/api';
 import { labels } from '../labels';
@@ -89,4 +91,38 @@ export function Panel({ title, children, actions, className }: { title?: string;
       {children}
     </section>
   );
+}
+
+/**
+ * A design-system confirmation instead of the browser's confirm box.
+ * const [confirm, dialog] = useConfirm(); … if (await confirm({ title, body, action })) …; render {dialog}.
+ */
+export function useConfirm(): [(o: { title: string; body?: string; action: string; danger?: boolean }) => Promise<boolean>, ReactNode] {
+  const [state, setState] = useState<{ title: string; body?: string; action: string; danger?: boolean; resolve: (ok: boolean) => void } | null>(null);
+  const confirm = (o: { title: string; body?: string; action: string; danger?: boolean }) => new Promise<boolean>((resolve) => setState({ ...o, resolve }));
+  const close = (ok: boolean) => {
+    state?.resolve(ok);
+    setState(null);
+  };
+  const dialog = state ? (
+    <ModalDialog onClose={() => close(false)} width="small">
+      <ModalHeader>
+        <ModalTitle appearance={state.danger === false ? undefined : 'danger'}>{state.title}</ModalTitle>
+      </ModalHeader>
+      {state.body && (
+        <ModalBody>
+          <p>{state.body}</p>
+        </ModalBody>
+      )}
+      <ModalFooter>
+        <Button appearance="subtle" onClick={() => close(false)}>
+          {labels.common.cancel}
+        </Button>
+        <Button appearance={state.danger === false ? 'primary' : 'danger'} onClick={() => close(true)}>
+          {state.action}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  ) : null;
+  return [confirm, dialog];
 }

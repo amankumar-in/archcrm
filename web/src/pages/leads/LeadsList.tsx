@@ -249,7 +249,7 @@ export function LeadsList() {
               );
             })}
           {!isMobile && !moreFilters && (
-            <Button appearance="subtle" onClick={() => setMoreFilters(true)}>
+            <Button onClick={() => setMoreFilters(true)}>
               {t.moreFilters}
             </Button>
           )}
@@ -271,7 +271,7 @@ export function LeadsList() {
             </Button>
           )}
           <span className="spacer" />
-          {anyFilter && !activeView && <Button appearance="subtle" onClick={() => setSavingView(true)}>{t.saveView}</Button>}
+          {anyFilter && !activeView && <Button onClick={() => setSavingView(true)}>{t.saveView}</Button>}
           {activeView && 'mine' in activeView && (activeView as SavedView).mine && (
             <Button
               appearance="subtle"
@@ -288,7 +288,7 @@ export function LeadsList() {
               placement="bottom-end"
               shouldRenderToParent
               trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                <Button {...props} ref={triggerRef} appearance="subtle">
+                <Button {...props} ref={triggerRef}>
                   {t.columns}
                 </Button>
               )}

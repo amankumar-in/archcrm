@@ -212,7 +212,7 @@ export function LeadDetail() {
           <>
             {canEdit && <Button onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.common.edit}</Button>}
             {can('leads.delete') && (
-              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>
+              <Button onClick={() => setConfirmDelete(true)}>
                 {labels.common.delete}
               </Button>
             )}

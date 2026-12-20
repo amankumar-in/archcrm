@@ -29,6 +29,12 @@ a:hover {
   outline-offset: var(--ds-space-025);
 }
 
+/* Text boxes show focus on their own border (design system); a second ring inside looks broken. */
+input:not([type="file"], [type="checkbox"], [type="radio"]):focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
 .muted {
   color: var(--ds-text-subtle);
 }

@@ -45,9 +45,9 @@ export function VisitsList() {
     <>
       <PageHeader title={v.title} actions={can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>} />
       <div className="visit-filters">
-        <div className="stage-tabs" role="tablist" aria-label={v.title}>
+        <div className="seg" role="group" aria-label={v.title}>
           {tabs.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={range === t.key} className={range === t.key ? 'stage-tab is-active' : 'stage-tab'} onClick={() => set('range', t.key)}>
+            <button key={t.key} type="button" aria-pressed={range === t.key} className={range === t.key ? 'is-on' : undefined} onClick={() => set('range', t.key)}>
               {t.label}
             </button>
           ))}

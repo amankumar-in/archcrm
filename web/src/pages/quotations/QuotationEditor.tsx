@@ -7,7 +7,7 @@ import Select from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
@@ -72,6 +72,7 @@ export function QuotationEditor() {
 type Confirm = 'sent' | 'accepted' | 'rejected' | 'revise' | null;
 
 function Editor({ data }: { data: QuoteDetail }) {
+  const [askConfirm, confirmDialog] = useConfirm();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useSession();
@@ -261,8 +262,8 @@ function Editor({ data }: { data: QuoteDetail }) {
 
   return (
     <>
-      <Link to={q.dealId ? `/app/pipeline/${q.dealId}` : '/app/quotations'} className="back-link">
-        {q.dealId ? labels.deals.deal : t.title}
+      <Link to="/app/quotations" className="back-link">
+        {t.title}
       </Link>
       <PageHeader
         title={h.title || t.title}
@@ -513,7 +514,7 @@ function Editor({ data }: { data: QuoteDetail }) {
               <Button
                 appearance="subtle"
                 onClick={async () => {
-                  if (!window.confirm(`${t.deleteDraft}?`)) return;
+                  if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft }))) return;
                   await api(`/api/quotations/${q.id}`, { method: 'DELETE' });
                   await refresh();
                   navigate(q.dealId ? `/app/pipeline/${q.dealId}` : '/app/quotations', { replace: true });
@@ -555,6 +556,7 @@ function Editor({ data }: { data: QuoteDetail }) {
           }}
         />
       )}
+      {confirmDialog}
     </>
   );
 }

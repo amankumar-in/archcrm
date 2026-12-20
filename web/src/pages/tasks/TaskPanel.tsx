@@ -169,16 +169,19 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         <ErrorNotice error={error} />
         <div className="tpanel">
           <div className="tpanel-main">
-            <Textfield
-              aria-label={b.title}
-              className="tpanel-title"
-              value={title}
-              isReadOnly={!editable}
-              appearance="subtle"
-              onChange={(e) => setTitle(e.currentTarget.value)}
-              onBlur={() => title.trim() && title !== task.title && void patch({ title: title.trim() })}
-              onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-            />
+            <div className="tpanel-title">
+              <TextArea
+                aria-label={b.title}
+                value={title}
+                isReadOnly={!editable}
+                appearance="subtle"
+                minimumRows={1}
+                resize="smart"
+                onChange={(e) => setTitle(e.currentTarget.value.replace(/\n/g, ' '))}
+                onBlur={() => title.trim() && title !== task.title && void patch({ title: title.trim() })}
+                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), (e.currentTarget as HTMLTextAreaElement).blur())}
+              />
+            </div>
             <section className="tpanel-section">
               <h3>{b.description}</h3>
               <TextArea
@@ -316,7 +319,13 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
             </section>
             <section className="tpanel-section">
               <h3>{b.activity}</h3>
-              {data.activity.length === 0 && <p className="muted">{b.noActivity}</p>}
+              {data.activity.length === 0 && (
+                <ul className="tactivity">
+                  <li>
+                    <strong>{data.reporterName ?? ''}</strong> {b.createdThis} <span className="muted">{formatDateTime(task.createdAt)}</span>
+                  </li>
+                </ul>
+              )}
               <ul className="tactivity">
                 {data.activity.map((a) => (
                   <li key={a.id}>
@@ -383,7 +392,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                     <Button type="submit" spacing="compact">{labels.common.save}</Button>
                   </form>
                 ) : (
-                  <Button appearance="subtle" spacing="compact" onClick={() => setNewLabel({ name: '', color: 'blue' })}>
+                  <Button spacing="compact" onClick={() => setNewLabel({ name: '', color: 'blue' })}>
                     {b.newLabel}
                   </Button>
                 ))}
@@ -421,7 +430,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                   </span>
                 </div>
               ) : (
-                <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
+                <Button appearance="subtle" spacing="compact" onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
               ))}
           </aside>
         </div>

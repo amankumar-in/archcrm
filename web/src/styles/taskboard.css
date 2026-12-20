@@ -450,7 +450,7 @@
   margin-inline-start: calc(-1 * var(--ds-space-075));
 }
 
-.tpanel-title input {
+.tpanel-title textarea {
   font: var(--ds-font-heading-medium);
   text-align: start;
 }
@@ -472,10 +472,10 @@
   gap: var(--ds-space-150);
 }
 
-/* Subtle buttons in the side panel line up with the fields above them. */
+/* Buttons in the side panel keep their own width and start in line with the fields. */
 .tpanel-side > button,
 .tpanel-field > button {
-  margin-inline-start: calc(-1 * var(--ds-space-150));
+  align-self: flex-start;
 }
 
 /* Phones: status, assignee and due date first, as in Jira's mobile app. */
@@ -591,4 +591,9 @@
   .tcol {
     inline-size: 82vw;
   }
+}
+
+/* A tab row that sits on its own line above a list (Projects, Purchase). */
+.seg-block {
+  margin-block-end: var(--ds-space-150);
 }

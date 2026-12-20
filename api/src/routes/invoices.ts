@@ -311,7 +311,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.create');
     const body = z
-      .object({ kind: z.enum(['tax', 'proforma']).default('tax'), projectId: z.uuid().optional(), quotationId: z.uuid().optional(), milestoneId: z.uuid().optional(), contactId: z.uuid().optional() })
+      .object({ kind: z.enum(['tax', 'proforma']).default('tax'), projectId: z.uuid().optional(), quotationId: z.uuid().optional(), milestoneId: z.uuid().optional(), contactId: z.uuid().optional(), clientName: z.string().trim().max(160).optional() })
       .parse(request.body ?? {});
     const date = istToday();
     let values: Partial<typeof invoice.$inferInsert> = {};
@@ -338,7 +338,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const [row] = await db
       .insert(invoice)
       .values({
-        clientName: '',
+        clientName: body.clientName ?? '',
         placeOfSupply: ctx.workspace.state,
         ...values,
         workspaceId: ctx.workspace.id,

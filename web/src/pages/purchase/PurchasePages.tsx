@@ -8,7 +8,7 @@ import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
@@ -61,9 +61,9 @@ export function PurchaseList() {
   return (
     <>
       <PageHeader title={t.title} description={t.intro} actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
-      <div className="stage-tabs" role="tablist">
+      <div className="seg seg-block" role="group">
         {tabs.map((tab) => (
-          <button key={tab.key} type="button" role="tab" aria-selected={status === tab.key} className={`stage-tab${status === tab.key ? ' is-active' : ''}`} onClick={() => set('status', tab.key === 'open' ? '' : tab.key)}>
+          <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'open' ? '' : tab.key)}>
             {tab.label}
           </button>
         ))}
@@ -159,6 +159,7 @@ export function PurchaseDetail() {
 }
 
 function PurchaseEditor({ data }: { data: PoDetail }) {
+  const [askConfirm, confirmDialog] = useConfirm();
   const { can, workspace } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -342,6 +343,17 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
             </Panel>
             <Panel title={t.items}>
               <div className="stack">
+                <div className={data.seeCosts ? 'quote-table quote-table-po' : 'quote-table quote-table-po-site'} role="table" aria-label={t.items}>
+                <div className="quote-table-head" role="row" aria-hidden="true">
+                  <span>{labels.quotes.description}</span>
+                  <span>{labels.quotes.qty}</span>
+                  <span>{labels.quotes.unit}</span>
+                  {data.seeCosts && <span>{labels.quotes.rate}</span>}
+                  {data.seeCosts && <span>{labels.quotes.gst}</span>}
+                  <span>{labels.quotes.hsn}</span>
+                  <span className="num">{data.seeCosts ? labels.quotes.amount : t.received}</span>
+                  <span />
+                </div>
                 <ul className="quote-items">
                   {rows.map((r) => (
                     <li key={r.key} className="quote-item">
@@ -355,18 +367,21 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                       </div>
                       <div className="quote-item-foot">
                         <span className="quote-item-amount">
-                          {data.seeCosts && `${labels.quotes.amount}: ${inr2(lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: 0, gstRate: 0 }))}`}
-                          {o.status !== 'draft' && ` · ${t.received} ${r.receivedQty} / ${num(r.quantity)} ${units.find((u) => u.key === r.unit)?.label ?? r.unit}`}
+                          {data.seeCosts && inr2(lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: 0, gstRate: 0 }))}
+                          {o.status !== 'draft' && <span className="cell-sub">{`${t.received} ${r.receivedQty} / ${num(r.quantity)} ${units.find((u) => u.key === r.unit)?.label ?? r.unit}`}</span>}
                         </span>
-                        {editable && (
-                          <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
-                            {labels.quotes.removeItem}
-                          </Button>
-                        )}
+                        <span className="quote-item-actions">
+                          {editable && (
+                            <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                              {labels.quotes.removeItem}
+                            </Button>
+                          )}
+                        </span>
                       </div>
                     </li>
                   ))}
                 </ul>
+                </div>
                 {editable && (
                   <div>
                     <Button onClick={() => setRows((rs) => [...rs, { key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '', rate: '', gstRate: '18', receivedQty: 0 }])}>{t.addItem}</Button>
@@ -412,7 +427,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
               <Button
                 appearance="subtle"
                 onClick={async () => {
-                  if (!window.confirm(`${t.deleteDraft}?`)) return;
+                  if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft }))) return;
                   await api(`/api/purchase-orders/${o.id}`, { method: 'DELETE' });
                   await refresh();
                   navigate(data.project ? `/app/projects/${data.project.id}` : '/app/purchase', { replace: true });
@@ -470,6 +485,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         </ModalDialog>
       )}
       {receiving && <ReceiveModal data={data} onClose={() => setReceiving(false)} />}
+      {confirmDialog}
     </>
   );
 }

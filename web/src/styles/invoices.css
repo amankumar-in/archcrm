@@ -57,10 +57,6 @@
   block-size: 7rem;
 }
 
-.invoice-layout .form-grid {
-  align-items: start;
-}
-
 .invoice-preview {
   min-inline-size: 0;
   overflow-x: auto;

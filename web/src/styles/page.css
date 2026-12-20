@@ -38,10 +38,10 @@
   cursor: pointer;
 }
 
-/* Back links read as a breadcrumb above the title: "Projects /". */
-.back-link::after {
-  margin-inline-start: var(--ds-space-050);
-  content: '/';
+/* Back links read as the parent crumb above the title: "‹ Projects". */
+.back-link::before {
+  margin-inline-end: var(--ds-space-050);
+  content: '‹';
 }
 
 .back-link:hover {
@@ -397,5 +397,37 @@
 .panel > .form-grid + .field,
 .panel > .field + .form-grid,
 .form > .form-grid + .field {
+  margin-block-start: var(--ds-space-150);
+}
+
+/* Phones: a panel's buttons go under its heading instead of squeezing it onto two lines. */
+@media (width < 40rem) {
+  .panel-head {
+    flex-wrap: wrap;
+  }
+
+  .panel-head > :not(h2) {
+    flex: 1 1 100%;
+  }
+
+  .panel-head .quick-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* Users: the role and actions line up in one column from row to row, like a table. */
+@media (width >= 48rem) {
+  .row-list-members .row {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 28rem);
+  }
+
+  .row-list-members .row-meta {
+    justify-content: flex-start;
+  }
+}
+
+/* A panel's description line keeps a gap above the first field. */
+.panel > p + .form-grid,
+.panel > p + .field {
   margin-block-start: var(--ds-space-150);
 }

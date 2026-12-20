@@ -5,7 +5,7 @@ import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import PeopleGroupIcon from '@atlaskit/icon/core/people-group';
 import PersonAddIcon from '@atlaskit/icon/core/person-add';
 import TaskIcon from '@atlaskit/icon/core/task';
-import Button from '@atlaskit/button/new';
+import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
@@ -114,7 +114,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
             placeholder={t.searchPlaceholder}
             value={q}
             onChange={(e) => setQ(e.currentTarget.value)}
-            elemBeforeInput={<span className="search-dialog-icon"><SearchIcon label="" /></span>}
+            elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && hits[0]) {
                 navigate(hits[0].to);
@@ -152,7 +152,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** The blue Create button: one place to add anything. */
-export function CreateMenu() {
+export function CreateMenu({ compact = false }: { compact?: boolean }) {
   const { can } = useSession();
   const navigate = useNavigate();
   // Grouped like Atlassian's Create menu: an icon, a name and one line on what it is for.
@@ -182,9 +182,13 @@ export function CreateMenu() {
       placement="bottom-start"
       shouldRenderToParent
       trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-        <Button {...props} ref={triggerRef} appearance="primary" iconBefore={AddIcon}>
-          {t.create}
-        </Button>
+        compact ? (
+          <IconButton {...props} ref={triggerRef} appearance="primary" icon={AddIcon} label={t.create} />
+        ) : (
+          <Button {...props} ref={triggerRef} appearance="primary" iconBefore={AddIcon}>
+            {t.create}
+          </Button>
+        )
       )}
     >
       <div className="create-menu">

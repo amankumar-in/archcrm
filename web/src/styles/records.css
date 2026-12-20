@@ -205,6 +205,9 @@
 .form-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+
+  /* Fields start at the top: a neighbour's helper text must not stretch this field's box. */
+  align-items: start;
   gap: var(--ds-space-150) var(--ds-space-200);
   margin-block-end: var(--ds-space-150);
 }
@@ -916,6 +919,15 @@
     overflow-x: auto;
   }
 
+  /* Purchase orders have no discount column; site staff do not see rate and GST. */
+  .quote-table-po {
+    --quote-columns: minmax(12rem, 1fr) 4.5rem 6.5rem 6.5rem 5rem 5.5rem 7.5rem 7rem;
+  }
+
+  .quote-table-po-site {
+    --quote-columns: minmax(12rem, 1fr) 4.5rem 6.5rem 5.5rem 9rem 7rem;
+  }
+
   .quote-table-head {
     display: grid;
     grid-template-columns: var(--quote-columns);
@@ -989,6 +1001,8 @@
 }
 
 .field-legend {
+  /* Matches the design system's form label, so custom pickers line up with fields beside them. */
+  margin-block-end: var(--ds-space-050);
   padding: 0;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
@@ -1018,5 +1032,20 @@
 }
 
 .library-row:disabled {
+  cursor: default;
+}
+
+/* Locked documents (a sent quotation or PO): fields look read-only, not editable. */
+.fieldset:disabled [data-ds--text-field--container],
+.fieldset:disabled textarea,
+.fieldset:disabled .modal-select__control {
+  border-color: var(--ds-border-disabled, var(--ds-border));
+  background-color: var(--ds-background-disabled);
+  color: var(--ds-text-disabled);
+}
+
+.fieldset:disabled input,
+.fieldset:disabled textarea {
+  color: var(--ds-text-subtle);
   cursor: default;
 }

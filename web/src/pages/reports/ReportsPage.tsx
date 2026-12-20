@@ -126,7 +126,7 @@ export function ReportsPage() {
   const data = report.data?.key === key ? report.data : undefined;
 
   const rangeOptions = Object.entries(t.ranges).map(([value, label]) => ({ value, label }));
-  const ownerOptions = [{ value: '', label: t.everyone }, ...members.map((m) => ({ value: m.userId, label: m.name }))];
+  const ownerOptions = [{ value: '', label: t.everyone }, ...members.map((m) => ({ value: m.userId, label: members.filter((x) => x.name === m.name).length > 1 ? `${m.name} (${m.email})` : m.name }))];
   const pipelineOptions = [{ value: '', label: t.allPipelines }, ...pipelines.map((p) => ({ value: p.id, label: p.name }))];
 
   const exportCsv = () => {
