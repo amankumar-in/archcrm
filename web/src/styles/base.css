@@ -89,3 +89,8 @@ textarea:focus-visible {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Links keep their colour after a visit (Atlassian products do not show visited purple). */
+:where(a:visited) {
+  color: var(--ds-link);
+}

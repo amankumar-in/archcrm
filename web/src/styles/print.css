@@ -16,6 +16,7 @@
 
 .print-sheet {
   box-sizing: border-box;
+  color-scheme: light;
   max-inline-size: 52rem;
   margin: 0 auto;
   padding: var(--ds-space-400);

@@ -241,7 +241,7 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
   };
 
   if (isMobile) {
-    const current = openStages.find((s) => s.id === phoneStage) ?? openStages[0]!;
+    const current = openStages.find((s) => s.id === phoneStage) ?? openStages.find((s) => byStage(s.id).length > 0) ?? openStages[0]!;
     const list = byStage(current.id);
     return (
       <>
@@ -327,11 +327,15 @@ function DraggableDeal({ deal, disabled, hidden }: { deal: DealCard; disabled: b
   );
 }
 
+/** Deals untouched in one stage for two weeks are flagged, like Pipedrive's rotting deals. */
+const STALE_DAYS = 14;
+
 function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) {
   const options = useLeadOptions().data;
   const requirement = [labelOf(options?.configurations, deal.configuration ?? null), labelOf(options?.services, deal.service ?? null)].filter(Boolean).join(' ');
   const place = deal.locality || deal.city;
   const step = nextStep(deal);
+  const age = daysInStage(deal.stageChangedAt);
   const body = (
     <>
       <span className="dcard-name">{deal.name}</span>
@@ -339,10 +343,13 @@ function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) 
       <span className="dcard-row">
         <span className={deal.value != null ? 'dcard-value' : 'dcard-value is-empty'}>{deal.value != null ? inrShort(deal.value) : d.noValue}</span>
         <span className="spacer" />
-        <span className={step?.late ? 'dcard-next text-danger' : 'dcard-next'}>{step?.text ?? d.daysInStage(daysInStage(deal.stageChangedAt))}</span>
         {deal.ownerName && (
           <Initials name={deal.ownerName} small />
         )}
+      </span>
+      <span className="dcard-meta">
+        {step && <span className={step.late ? 'text-danger' : undefined}>{step.text}</span>}
+        <span className={age >= STALE_DAYS ? 'dcard-age is-stale' : 'dcard-age'}>{d.daysInStage(age)}</span>
       </span>
     </>
   );

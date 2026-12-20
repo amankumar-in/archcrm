@@ -11,6 +11,7 @@ import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, units } from '../../lib/quote-math';
 import { inr2, inrSigned } from '../../lib/quotations';
 import { labels } from '../../labels';
+import { PAPER, usePaperTheme } from '../../components/paper';
 import { useFirmTypes } from '../auth/fields';
 import { rupeesInWords } from '../quotations/QuotationPrint';
 
@@ -49,6 +50,7 @@ function UpiQr({ value }: { value: string }) {
 }
 
 export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { data: InvoiceDetail; logoUrl: string; toolbar?: ReactNode; showPay?: boolean; embedded?: boolean }) {
+  usePaperTheme();
   const states = useFirmTypes().data?.states ?? [];
   const { invoice: inv, items, firm } = data;
   const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
@@ -64,7 +66,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { da
   const credited = (data.credits ?? []).filter((c) => c.status !== 'draft' && c.status !== 'void').reduce((s, c) => s + Number(c.total), 0);
 
   const sheet = (
-      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'}>
+      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} {...PAPER}>
         <header className="print-head">
           <div className="print-firm">
             {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}

@@ -1,0 +1,124 @@
+/* Report charts (HubSpot report cards): brand bars on a light grid, labels in the body font. */
+.chart {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.chart-grid {
+  stroke: var(--ds-border);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  fill: var(--ds-text-subtlest);
+  font-size: 13px;
+}
+
+.chart-label {
+  fill: var(--ds-text);
+  font-size: 13px;
+}
+
+.chart-value {
+  fill: var(--ds-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chart-value-end {
+  fill: var(--ds-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chart-track {
+  fill: var(--ds-background-neutral);
+}
+
+.chart-bar {
+  fill: var(--ds-background-brand-bold);
+}
+
+.chart-bar:hover {
+  fill: var(--ds-background-brand-bold-hovered);
+}
+
+.dash-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-150);
+}
+
+@media (width >= 64rem) {
+  .dash-charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Horizontal bars for a breakdown: label, bar, value (HubSpot bar report). */
+.bar-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar-chart-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr) 8.5rem;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: 2rem;
+}
+
+.bar-chart-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-chart-value {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.bar-chart-meter {
+  display: block;
+  inline-size: 100%;
+  block-size: 1rem;
+  appearance: none;
+}
+
+.bar-chart-meter::-webkit-meter-bar {
+  box-sizing: border-box;
+  block-size: 1rem;
+  border: 0;
+  border-radius: var(--ds-radius-xsmall, 2px);
+  background: var(--ds-background-neutral);
+}
+
+.bar-chart-meter::-webkit-meter-optimum-value {
+  border-radius: var(--ds-radius-xsmall, 2px);
+  background: var(--ds-background-brand-bold);
+}
+
+.bar-chart-meter::-moz-meter-bar {
+  border-radius: var(--ds-radius-xsmall, 2px);
+  background: var(--ds-background-brand-bold);
+}
+
+@media (width < 40rem) {
+  .bar-chart-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-050) var(--ds-space-100);
+  }
+
+  .bar-chart-meter {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

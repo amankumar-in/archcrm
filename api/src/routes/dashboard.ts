@@ -1,4 +1,4 @@
-import { sqlNow, sqlStartOfTodayIst, sqlStartOfTomorrowIst } from '../lib/clock.js';
+import { nowMs, sqlNow, sqlStartOfTodayIst, sqlStartOfTomorrowIst } from '../lib/clock.js';
 import { and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
@@ -173,9 +173,39 @@ export async function dashboardRoutes(app: FastifyInstance) {
         }))
       : null;
 
+    // Report cards, HubSpot style: leads added per week for 8 weeks, and leads by source over 90 days.
+    let leadsByWeek: Array<{ week: string; count: number }> | null = null;
+    let leadsBySource: Array<{ source: string; count: number }> | null = null;
+    if (canLeads) {
+      const weekStart = sql`date_trunc('week', (${lead.createdAt} at time zone 'Asia/Kolkata'))::date`;
+      const weeks = await db
+        .select({ week: sql<string>`${weekStart}::text`, n: count() })
+        .from(lead)
+        .where(and(base, gte(lead.createdAt, sql`(date_trunc('week', (${sqlNow()} at time zone 'Asia/Kolkata')) - interval '7 weeks') at time zone 'Asia/Kolkata'`)))
+        .groupBy(weekStart);
+      const monday = new Date(nowMs() + 330 * 60_000);
+      monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+      leadsByWeek = Array.from({ length: 8 }, (_, i) => {
+        const d = new Date(monday);
+        d.setUTCDate(d.getUTCDate() - (7 - i) * 7);
+        const key = d.toISOString().slice(0, 10);
+        return { week: key, count: weeks.find((w) => w.week === key)?.n ?? 0 };
+      });
+      const sources = await db
+        .select({ source: lead.source, n: count() })
+        .from(lead)
+        .where(and(base, gte(lead.createdAt, sql`${sqlNow()} - interval '90 days'`)))
+        .groupBy(lead.source)
+        .orderBy(desc(count()))
+        .limit(6);
+      leadsBySource = sources.map((r) => ({ source: leadSources.find((x) => x.key === r.source)?.label ?? r.source ?? '', count: r.n }));
+    }
+
     return {
       kpis,
       pipelineStages,
+      leadsByWeek,
+      leadsBySource,
       todayItems,
       newLeads,
       tasks: myTasks,

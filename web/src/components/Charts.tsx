@@ -1,0 +1,77 @@
+/**
+ * Report charts drawn as SVG, styled from ADS tokens in charts.css (HubSpot report cards).
+ * Columns for a series over time, horizontal bars for a breakdown by category.
+ */
+
+/** A top value that splits into four whole, round steps (4, 8, 20, 40, 100…). */
+const nice = (max: number) => {
+  const raw = Math.max(1, max / 4);
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * p).find((x) => x >= raw) ?? p * 10;
+  return step * 4;
+};
+
+export function ColumnChart({ data, label }: { data: Array<{ label: string; value: number }>; label: string }) {
+  const W = 600;
+  const H = 220;
+  const left = 32;
+  const bottom = 28;
+  const top = 12;
+  const max = nice(Math.max(1, ...data.map((d) => d.value)));
+  const plotH = H - bottom - top;
+  const slot = (W - left) / Math.max(1, data.length);
+  const barW = Math.min(44, slot * 0.6);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(max * f));
+  return (
+    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      {ticks.map((t) => {
+        const y = top + plotH - (t / max) * plotH;
+        return (
+          <g key={t}>
+            <line className="chart-grid" x1={left} x2={W} y1={y} y2={y} />
+            <text className="chart-axis" x={left - 6} y={y + 4} textAnchor="end">
+              {t}
+            </text>
+          </g>
+        );
+      })}
+      {data.map((d, i) => {
+        const h = (d.value / max) * plotH;
+        const x = left + i * slot + (slot - barW) / 2;
+        return (
+          <g key={d.label}>
+            <rect className="chart-bar" x={x} y={top + plotH - h} width={barW} height={Math.max(h, d.value ? 2 : 0)} rx={2}>
+              <title>{`${d.label}: ${d.value}`}</title>
+            </rect>
+            {d.value > 0 && (
+              <text className="chart-value" x={x + barW / 2} y={top + plotH - h - 4} textAnchor="middle">
+                {d.value}
+              </text>
+            )}
+            <text className="chart-axis" x={x + barW / 2} y={H - 8} textAnchor="middle">
+              {d.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export function BarChart({ data, label, format = String }: { data: Array<{ label: string; value: number; note?: string }>; label: string; format?: (n: number) => string }) {
+  const max = Math.max(1, ...data.map((d) => d.value));
+  return (
+    <ul className="bar-chart" aria-label={label}>
+      {data.map((d) => (
+        <li key={d.label} className="bar-chart-row">
+          <span className="bar-chart-label">{d.label}</span>
+          <meter className="bar-chart-meter" min={0} max={max} value={d.value} aria-label={`${d.label}: ${format(d.value)}`} />
+          <span className="bar-chart-value">
+            <strong>{format(d.value)}</strong>
+            {d.note && <span className="muted">{` · ${d.note}`}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}

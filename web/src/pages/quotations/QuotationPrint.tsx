@@ -10,6 +10,7 @@ import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
 import { inr2, inrSigned, quoteNumber, type QuoteDetail } from '../../lib/quotations';
 import { labels } from '../../labels';
+import { PAPER, usePaperTheme } from '../../components/paper';
 import { useFirmTypes } from '../auth/fields';
 
 const t = labels.quotes;
@@ -84,6 +85,7 @@ export function SharedQuotation() {
 }
 
 export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data: QuoteDetail; logoUrl: string; toolbar?: ReactNode; notice?: string | null; embedded?: boolean }) {
+  usePaperTheme();
   const states = useFirmTypes().data?.states ?? [];
   const { quotation: q, items, firm } = data;
   const totals = quoteTotals(items, firm.state, q.placeOfSupply);
@@ -98,7 +100,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   for (const room of rooms) for (const i of items) if (i.section === room.section) numbered.set(i, ++counter);
 
   const sheet = (
-      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'}>
+      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} {...PAPER}>
         <header className="print-head">
           <div className="print-firm">
             {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}

@@ -408,3 +408,25 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.dcard-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.dcard-age.is-stale {
+  color: var(--ds-text-warning);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+/* Columns run to the bottom of the screen, as in Jira and Salesforce, so the board never looks a third full. */
+@media (width >= 48rem) {
+  .dcol {
+    align-self: stretch;
+    min-block-size: calc(100dvh - 15rem);
+  }
+}

@@ -32,7 +32,7 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <Heading size="medium" as="h1">
+        <Heading size="large" as="h1">
           {title}
         </Heading>
         {description && <p className="page-description">{description}</p>}

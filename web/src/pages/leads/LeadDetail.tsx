@@ -37,6 +37,7 @@ import { PathBar, RecordLayout, RecordTabs } from '../../components/Record';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
+import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import { useSession } from '../../session/SessionProvider';
 
 const l = labels.leads;
@@ -335,9 +336,23 @@ export function LeadDetail() {
                 <Detail label={l.owner}>{lead.ownerName ?? l.unassigned}</Detail>
                 <Detail label={l.priority}>
                   {canEdit && options ? (
-                    <span className="inline-select">
-                      <SelectField id="quick-priority" label={l.priority} options={options.priorities} value={lead.priority} onChange={(v) => v && v !== lead.priority && void update({ priority: v })} />
-                    </span>
+                    <DropdownMenu<HTMLButtonElement>
+                      shouldRenderToParent
+                      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                        <button type="button" {...props} ref={triggerRef} className="tag-button" aria-label={`${l.priority}: ${labelOf(options.priorities, lead.priority)}`}>
+                          <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options.priorities, lead.priority)}</Lozenge>
+                          <ChevronDownIcon label="" size="small" color="currentColor" />
+                        </button>
+                      )}
+                    >
+                      <DropdownItemGroup>
+                        {options.priorities.map((pr) => (
+                          <DropdownItem key={pr.key} onClick={() => pr.key !== lead.priority && void update({ priority: pr.key })}>
+                            {pr.label}
+                          </DropdownItem>
+                        ))}
+                      </DropdownItemGroup>
+                    </DropdownMenu>
                   ) : (
                     <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
                   )}

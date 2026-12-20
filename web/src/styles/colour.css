@@ -88,7 +88,6 @@
   background-color: var(--ds-background-neutral);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
-  font-size: 0.6875rem;
   font-weight: var(--ds-font-weight-bold);
   letter-spacing: 0.02em;
   text-overflow: ellipsis;
@@ -141,24 +140,39 @@
   display: flex;
   flex: 1 1 0;
   min-inline-size: 0;
+  margin: 0;
 }
 
+/* Salesforce path: chevron steps; done green with a tick, current blue, still to come grey. */
 .path-step > button,
 .path-step > span {
   display: block;
+  box-sizing: border-box;
   inline-size: 100%;
   block-size: 2rem;
-  padding: 0 var(--ds-space-100);
+  margin: 0;
+  padding: 0 var(--ds-space-200);
   overflow: hidden;
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  background-color: var(--ds-surface);
+  border: 0;
+  background-color: var(--ds-background-neutral);
+  clip-path: polygon(0 0, calc(100% - 0.625rem) 0, 100% 50%, calc(100% - 0.625rem) 100%, 0 100%, 0.625rem 50%);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-semibold);
-  line-height: 1.875rem;
+  line-height: 2rem;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.path-step:first-child > * {
+  border-radius: var(--ds-radius-small, 3px) 0 0 var(--ds-radius-small, 3px);
+  clip-path: polygon(0 0, calc(100% - 0.625rem) 0, 100% 50%, calc(100% - 0.625rem) 100%, 0 100%);
+}
+
+.path-step:last-child > * {
+  border-radius: 0 var(--ds-radius-small, 3px) var(--ds-radius-small, 3px) 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0.625rem 50%);
 }
 
 .path-step > button {
@@ -166,25 +180,26 @@
 }
 
 .path-step > button:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
-}
-
-.path-step:first-child > * {
-  border-radius: var(--ds-radius-xsmall, 2px) 0 0 var(--ds-radius-xsmall, 2px);
-}
-
-.path-step:last-child > * {
-  border-radius: 0 var(--ds-radius-xsmall, 2px) var(--ds-radius-xsmall, 2px) 0;
+  background-color: var(--ds-background-neutral-hovered);
+  color: var(--ds-text);
 }
 
 .path-step.is-done > * {
-  border-color: var(--ds-background-success);
-  background-color: var(--ds-background-success);
-  color: var(--ds-text-success);
+  background-color: var(--ds-background-success-bold);
+  color: var(--ds-text-inverse);
+}
+
+.path-step.is-done > *::before {
+  margin-inline-end: var(--ds-space-050);
+  content: "✓";
+}
+
+.path-step.is-done > button:hover {
+  background-color: var(--ds-background-success-bold-hovered);
+  color: var(--ds-text-inverse);
 }
 
 .path-step.is-current > * {
-  border-color: var(--ds-background-brand-bold);
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);
 }
@@ -406,4 +421,52 @@
 .settings-main {
   min-inline-size: 0;
   max-inline-size: 64rem;
+}
+
+/* Person colours: one bold accent per person, white initials (Jira, HubSpot). No purple. */
+.avatar-initials.av-1 {
+  background-color: var(--ds-background-accent-blue-bolder);
+  color: var(--ds-text-inverse);
+}
+
+.avatar-initials.av-2 {
+  background-color: var(--ds-background-accent-teal-bolder);
+  color: var(--ds-text-inverse);
+}
+
+.avatar-initials.av-3 {
+  background-color: var(--ds-background-accent-green-bolder);
+  color: var(--ds-text-inverse);
+}
+
+.avatar-initials.av-4 {
+  background-color: var(--ds-background-accent-orange-bolder);
+  color: var(--ds-text-inverse);
+}
+
+.avatar-initials.av-5 {
+  background-color: var(--ds-background-accent-red-bolder);
+  color: var(--ds-text-inverse);
+}
+
+.avatar-initials.av-6 {
+  background-color: var(--ds-background-accent-gray-bolder);
+  color: var(--ds-text-inverse);
+}
+
+/* A status tag that opens a menu to change it (Jira status button). */
+.tag-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+  padding: var(--ds-space-025);
+  border: 0;
+  border-radius: var(--ds-radius-small, 3px);
+  background: none;
+  color: var(--ds-text-subtle);
+  cursor: pointer;
+}
+
+.tag-button:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
 }

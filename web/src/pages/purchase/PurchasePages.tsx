@@ -18,6 +18,7 @@ import { inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
 import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
+import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions, RecordLayout } from '../../components/Record';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
@@ -714,12 +715,13 @@ export function PurchasePrint() {
 
 /** The printable purchase order; embedded on the order page once it has been sent (Zoho Books). */
 function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
+  usePaperTheme();
   const states = useFirmTypes().data?.states ?? [];
   const { order: o, items, firm, project, interState } = data;
   const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
   const totals = quoteTotals(items.map((i) => ({ quantity: Number(i.quantity), rate: Number(i.rate ?? 0), discountPercent: 0, gstRate: Number(i.gstRate) })), firm.state, o.vendorState);
   return (
-      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'}>
+      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} {...PAPER}>
         <header className="print-head">
           <div className="print-firm">
             {firm.hasLogo && <img className="print-logo" src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" />}

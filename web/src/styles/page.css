@@ -159,7 +159,9 @@
 
 .details {
   display: grid;
-  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+
+  /* One label width everywhere so values line up from card to card (approved design kv: 150px). */
+  grid-template-columns: 9.5rem minmax(0, 1fr);
   gap: var(--ds-space-100) var(--ds-space-200);
   margin: 0;
   padding: 0;

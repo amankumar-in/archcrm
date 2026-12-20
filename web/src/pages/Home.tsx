@@ -4,6 +4,7 @@ import LocationIcon from '@atlaskit/icon/core/location';
 import PersonAddIcon from '@atlaskit/icon/core/person-add';
 import { LinkButton } from '@atlaskit/button/new';
 import { Initials } from '../components/Initials';
+import { BarChart, ColumnChart } from '../components/Charts';
 import Lozenge from '../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -22,10 +23,13 @@ interface Dashboard {
   todayItems: Array<{ kind: string; id: string; time: string | null; title: string; sub: string | null; to: string }>;
   newLeads: Array<{ id: string; name: string; phone: string; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; ownerName: string | null; createdAt: string }> | null;
   leads: { open: number; new: number; last7Days: number } | null;
+  leadsByWeek: Array<{ week: string; count: number }> | null;
+  leadsBySource: Array<{ source: string; count: number }> | null;
 }
 
 const kindAppearance: Record<string, 'success' | 'inprogress' | 'moved' | 'default'> = { visit: 'success', meeting: 'default', task: 'moved', follow_up: 'inprogress' };
 const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+const weekFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
 const dayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
 export function Home() {
@@ -34,8 +38,7 @@ export function Home() {
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { kpis, pipelineStages, todayItems, newLeads, leads } = query.data;
-  const maxValue = Math.max(1, ...(pipelineStages ?? []).map((s) => s.value || s.count));
+  const { kpis, pipelineStages, todayItems, newLeads, leads, leadsByWeek, leadsBySource } = query.data;
 
   type Card = { label: string; value: string; sub: string; to: string; tone: string; Icon: typeof PersonAddIcon; up?: boolean };
   const cards: Card[] = ([
@@ -63,6 +66,28 @@ export function Home() {
           ))}
         </div>
       )}
+      {(leadsByWeek || leadsBySource) && (
+        <div className="dash-charts">
+          {leadsByWeek && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2 className="panel-title">{h.chartWeeks}</h2>
+                <span className="muted">{h.chartWeeksSub}</span>
+              </div>
+              <ColumnChart label={h.chartWeeks} data={leadsByWeek.map((w) => ({ label: weekFmt.format(new Date(`${w.week}T00:00:00+05:30`)), value: w.count }))} />
+            </section>
+          )}
+          {leadsBySource && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2 className="panel-title">{h.chartSources}</h2>
+                <span className="muted">{h.chartSourcesSub}</span>
+              </div>
+              {leadsBySource.length ? <BarChart label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count }))} /> : <p className="muted">{h.chartEmpty}</p>}
+            </section>
+          )}
+        </div>
+      )}
       <div className="dash-main">
         {pipelineStages && (
           <section className="panel">
@@ -70,14 +95,7 @@ export function Home() {
               <h2 className="panel-title">{h.pipelineTitle}</h2>
               <Link to="/app/pipeline">{h.openPipeline}</Link>
             </div>
-            {pipelineStages.map((s) => (
-              <div key={s.id} className="meter-row">
-                <span>{s.name}</span>
-                <meter className="bar-meter" min={0} max={maxValue} value={s.value || s.count} aria-label={s.name} />
-                <span className="muted num">{s.count}</span>
-                <span className="num strong">{inrShort(s.value)}</span>
-              </div>
-            ))}
+            <BarChart label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count) }))} />
           </section>
         )}
         <section className="panel">

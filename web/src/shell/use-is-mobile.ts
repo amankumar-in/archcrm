@@ -12,3 +12,16 @@ const subscribe = (onChange: () => void) => {
 export function useIsMobile(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(QUERY).matches);
 }
+
+/** Tablet: 48rem up to 64rem, where the ADS side menu becomes a flyout. */
+const TABLET = '(min-width: 48rem) and (max-width: 63.99rem)';
+
+const subscribeTablet = (onChange: () => void) => {
+  const list = window.matchMedia(TABLET);
+  list.addEventListener('change', onChange);
+  return () => list.removeEventListener('change', onChange);
+};
+
+export function useIsTablet(): boolean {
+  return useSyncExternalStore(subscribeTablet, () => window.matchMedia(TABLET).matches);
+}

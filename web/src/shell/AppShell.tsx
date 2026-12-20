@@ -24,7 +24,8 @@ import { Reminders } from './Reminders';
 import { navSections, settingsItem, type NavItem } from './nav';
 import { ProfileMenu } from './ProfileMenu';
 import { CreateMenu, GlobalSearch, HelpMenu, NotificationsMenu } from './TopBar';
-import { useIsMobile } from './use-is-mobile';
+import { useIsMobile, useIsTablet } from './use-is-mobile';
+import { TabletRail } from './TabletRail';
 
 function BrandIcon() {
   return <LogoMark />;
@@ -69,6 +70,7 @@ export function AppShell() {
   const { pathname } = useLocation();
   const { can, signOut } = useSession();
   const isMobile = useIsMobile();
+  const isTablet = useIsTablet();
   const navigate = useNavigate();
 
   const sections = navSections
@@ -150,6 +152,7 @@ export function AppShell() {
       </SideNav>
 
       <Main id="main-content">
+        {isTablet && <TabletRail items={[...sections.flatMap((x) => x.items), settingsItem]} />}
         <div className="page">
           <Reminders />
           <Outlet />
