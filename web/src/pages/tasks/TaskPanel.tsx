@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
-import { SelectField, TextField } from '../../components/fields';
+import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDateTime, fromLocalInput, toLocalInput, useMembers } from '../../lib/leads';
@@ -60,17 +60,20 @@ export function TaskPanel({
   );
 }
 
-function NewTask({ board, defaults, onClose, onCreated }: { board: BoardData; defaults: { assignedTo: string | null; projectId: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
+export function NewTask({ board, defaults, onClose, onCreated }: { board: BoardData; defaults: { assignedTo: string | null; projectId: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
   const queryClient = useQueryClient();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const [v, setV] = useState({ title: '', statusId: board.statuses[0]?.id ?? '', assignedTo: defaults.assignedTo, dueAt: '', priority: 'normal' });
+  const { can } = useSession();
+  const [v, setV] = useState({ title: '', notes: '', statusId: board.statuses[0]?.id ?? '', assignedTo: defaults.assignedTo, dueAt: '', priority: 'normal', labels: [] as string[], location: '', projectId: defaults.projectId, flagged: false });
+  const projects = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects?status=active'), enabled: can('projects.view') });
+  const labelOptions = board.labels.map((x) => ({ key: x.id, label: x.name }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const save = async () => {
     try {
       const res = await api<{ task: { id: string } }>('/api/tasks', {
         method: 'POST',
-        json: { title: v.title, statusId: v.statusId, assignedTo: v.assignedTo, dueAt: fromLocalInput(v.dueAt), priority: v.priority, projectId: defaults.projectId },
+        json: { title: v.title, notes: v.notes, statusId: v.statusId, assignedTo: v.assignedTo, dueAt: fromLocalInput(v.dueAt), priority: v.priority, projectId: v.projectId, labels: v.labels, location: v.location || null, flagged: v.flagged },
       });
       await queryClient.invalidateQueries({ queryKey: ['task-board'] });
       onCreated(res.task.id);
@@ -101,7 +104,14 @@ function NewTask({ board, defaults, onClose, onCreated }: { board: BoardData; de
             <SelectField id="nt-assignee" label={b.assignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
             <TextField id="nt-due" label={b.due} type="datetime-local" value={v.dueAt} onChange={(dueAt) => setV({ ...v, dueAt })} />
             <SelectField id="nt-prio" label={b.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: priority ?? 'normal' })} />
+            <TextField id="nt-location" label={b.location} value={v.location} onChange={(location) => setV({ ...v, location })} hint={b.locationPlaceholder} />
+            {can('projects.view') && (
+              <SelectField id="nt-project" label={b.project} options={(projects.data?.projects ?? []).map((p) => ({ key: p.id, label: p.name }))} value={v.projectId} onChange={(projectId) => setV({ ...v, projectId })} clearable />
+            )}
           </div>
+          <MultiSelectField id="nt-labels" label={b.labels} options={labelOptions} value={v.labels} onChange={(list) => setV({ ...v, labels: list })} />
+          <TextAreaField id="nt-notes" label={b.description} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={4} hint={b.descriptionPlaceholder} />
+          <Checkbox label={b.flagNew} isChecked={v.flagged} onChange={() => setV({ ...v, flagged: !v.flagged })} />
         </form>
       </ModalBody>
       <ModalFooter>

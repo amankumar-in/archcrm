@@ -9,6 +9,8 @@ import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
+import { openCreate } from './GlobalCreate';
+import FileIcon from '@atlaskit/icon/core/file';
 import QuestionCircleIcon from '@atlaskit/icon/core/question-circle';
 import BookOpenIcon from '@atlaskit/icon/core/book-with-bookmark';
 import KeyboardIcon from '@atlaskit/icon/core/lightbulb';
@@ -212,10 +214,19 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
     {
       title: t.createGroupWork,
       items: [
-        { label: t.createTask, about: t.createTaskAbout, to: '/app/tasks?task=new', ok: can('tasks.create'), Icon: TaskIcon },
+        { label: t.createTask, about: t.createTaskAbout, to: 'create:task', ok: can('tasks.create'), Icon: TaskIcon },
         { label: t.createMeeting, about: t.createMeetingAbout, to: '/app/calendar?new=1', ok: can('calendar.create'), Icon: CalendarIcon },
         { label: t.createVisit, about: t.createVisitAbout, to: '/app/site-visits/new', ok: can('site_visits.create'), Icon: LocationIcon },
         { label: t.createProject, about: t.createProjectAbout, to: '/app/projects/new', ok: can('projects.create'), Icon: OfficeBuildingIcon },
+      ],
+    },
+    {
+      title: t.createGroupMoney,
+      items: [
+        { label: t.createQuote, about: t.createQuoteAbout, to: '/app/quotations?new=1', ok: can('quotations.create'), Icon: FileIcon },
+        { label: t.createInvoice, about: t.createInvoiceAbout, to: '/app/invoices?new=tax', ok: can('invoices.create'), Icon: FileIcon },
+        { label: t.createPo, about: t.createPoAbout, to: 'create:po', ok: can('purchase.create'), Icon: FileIcon },
+        { label: t.createDoc, about: t.createDocAbout, to: '/app/documents?upload=1', ok: can('documents.create'), Icon: FileIcon },
       ],
     },
   ];
@@ -239,7 +250,19 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
         {shown.map((g, i) => (
           <DropdownItemGroup key={g.title} title={g.title} hasSeparator={i > 0}>
             {g.items.map(({ label, about, to, Icon }) => (
-              <DropdownItem key={to} description={about} elemBefore={<Icon label="" color="currentColor" />} onClick={() => navigate(to)}>
+              <DropdownItem
+                key={to}
+                description={about}
+                elemBefore={<Icon label="" color="currentColor" />}
+                onClick={async () => {
+                  if (to === 'create:task') return openCreate('task');
+                  if (to === 'create:po') {
+                    const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: {} });
+                    return navigate(`/app/purchase/${res.order.id}`);
+                  }
+                  navigate(to);
+                }}
+              >
                 {label}
               </DropdownItem>
             ))}

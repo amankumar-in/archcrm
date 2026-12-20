@@ -26,6 +26,7 @@ import { ProfileMenu } from './ProfileMenu';
 import { CreateMenu, GlobalSearch, HelpMenu, NotificationsMenu } from './TopBar';
 import { useIsMobile, useIsTablet } from './use-is-mobile';
 import { TabletRail } from './TabletRail';
+import { GlobalCreate } from './GlobalCreate';
 import { Toaster } from '../components/Toast';
 
 function BrandIcon() {
@@ -160,6 +161,7 @@ export function AppShell() {
         </div>
         <MobileTabBar />
         <Toaster />
+      <GlobalCreate />
       </Main>
     </Root>
   );

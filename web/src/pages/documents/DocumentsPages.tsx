@@ -39,7 +39,7 @@ export function DocumentsPage() {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
   const [search, setSearch] = useState(params.get('q') ?? '');
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState(params.get('upload') === '1');
   const category = params.get('category') ?? '';
   const status = params.get('status') ?? '';
   const query = useQuery({

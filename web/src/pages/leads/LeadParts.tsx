@@ -366,14 +366,14 @@ export function SitePhotos({ photos, total }: { photos: LeadPhoto[]; total: numb
 const kb = (n: number | null | undefined) => (!n ? '' : n > 1_000_000 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Documents on the lead, newest first, with size, date and download (reference card). */
-export function LeadDocuments({ leadId }: { leadId: string }) {
+export function LeadDocuments({ leadId, onUpload }: { leadId: string; onUpload: () => void }) {
   const q = useQuery({
     queryKey: ['documents', `leadId=${leadId}`, 'card'],
     queryFn: () => api<{ documents: Array<{ id: string; title: string; currentRevision: number; fileName: string | null; mimeType: string | null; sizeBytes: number | null; updatedAt: string }> }>(`/api/documents?leadId=${leadId}`),
   });
   const docs = q.data?.documents ?? [];
   return (
-    <RecordCard title={r.documents(docs.length)} action={<Link className="rcard-link" to={`/app/documents/new?leadId=${leadId}`}>{r.upload}</Link>}>
+    <RecordCard title={r.documents(docs.length)} action={<Button appearance="subtle" spacing="compact" onClick={onUpload}>{r.upload}</Button>}>
       {docs.length === 0 ? (
         <p className="muted">{r.noDocuments}</p>
       ) : (

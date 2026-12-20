@@ -173,6 +173,7 @@
 
 .tcard-wrap {
   border-radius: var(--ds-radius-medium);
+  user-select: none;
   outline: none;
   cursor: grab;
   touch-action: manipulation;
@@ -269,6 +270,7 @@
 
 .tcard-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-100);
   color: var(--ds-text-subtle);
@@ -1459,4 +1461,80 @@
 .tcol:hover .tcol-head > :last-child,
 .tcol-head > :last-child:focus-within {
   opacity: 1;
+}
+
+/* With Insights open the columns narrow so the Blocked column stays in view. */
+.tb-body.has-insights .tcol {
+  min-inline-size: 12.5rem;
+}
+
+.tb-body.has-insights .tb-insights {
+  inline-size: 16rem;
+}
+
+.tcol-name,
+.tcol-wip {
+  white-space: nowrap;
+}
+
+.ttl-unscheduled {
+  display: flex;
+  padding-inline: var(--ds-space-150);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.ttl-empty {
+  padding: var(--ds-space-150);
+}
+
+.dd-label {
+  display: inline-flex;
+}
+
+/* Phone: secondary filters fold behind a Filters button so the board keeps the screen. */
+.tb-extras {
+  display: contents;
+}
+
+.tb-filters-toggle {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .tb-filters-toggle {
+    display: inline-flex;
+  }
+
+  .tb-extras {
+    display: none;
+  }
+
+  .tb-extras.is-open {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-100);
+    inline-size: 100%;
+  }
+
+  .tb-filters .toolbar-search {
+    flex: 1 1 10rem;
+  }
+
+  .tb-tab {
+    padding: var(--ds-space-075) var(--ds-space-100);
+  }
+
+  /* Icons only on a phone, with the open tab named. */
+  .tb-tab:not(.is-active) .tb-tab-text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tb-tabs {
+    gap: 0;
+  }
 }
