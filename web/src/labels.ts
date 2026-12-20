@@ -642,6 +642,12 @@ export const labels = {
     fromQuote: 'Make invoice',
   },
   visits: {
+    colRoom: 'Room',
+    colLength: 'Length',
+    colWidth: 'Width',
+    colHeight: 'Height',
+    colArea: 'Area',
+    colNotes: 'Notes',
     title: 'Site visits',
     schedule: 'Schedule site visit',
     newTitle: 'Schedule a site visit',
@@ -918,6 +924,7 @@ export const labels = {
     upcoming: 'Upcoming',
   },
   projects: {
+    details: 'Project details',
     colProject: 'Project',
     colClient: 'Client',
     colStage: 'Current stage',

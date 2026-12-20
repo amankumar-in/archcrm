@@ -30,6 +30,7 @@ import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
 import type { InvoiceRow } from '../../lib/invoices';
 import { RecordDocuments } from '../documents/DocumentsPages';
+import { MoreActions, PathBar, RecordLayout, RecordTabs } from '../../components/Record';
 
 const t = labels.projects;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -274,6 +275,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(null);
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tab, setTab] = useState<'reports' | 'stages' | 'payments' | 'purchase' | 'documents'>('reports');
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
   const [paying, setPaying] = useState<string | null | false>(false);
   const [moneyError, setMoneyError] = useState<Error | null>(null);
@@ -312,261 +314,309 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: t.title, to: '/app/projects' }]}
-        title={p.name}
-        description={
-          <span className="lead-head-meta">
-            <span>{projectNumber(p.number)}</span>
+        crumbs={[{ label: labels.sections.work }, { label: t.title, to: '/app/projects' }]}
+        title={
+          <span className="title-with-tag">
+            {p.name}
             <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
-            <span>{t.progress(data.progress)}</span>
           </span>
         }
-        actions={can('projects.edit') && <LinkButton href={`/app/projects/${p.id}/edit`}>{labels.common.edit}</LinkButton>}
+        description={[projectNumber(p.number), p.clientName, p.siteAddress?.split('\n')[0], t.progress(data.progress)].filter(Boolean).join(' · ')}
+        actions={
+          <span className="quick-actions">
+            {p.clientPhone && <LinkButton href={`tel:${p.clientPhone}`}>{`${labels.leads.call} ${formatPhone(p.clientPhone)}`}</LinkButton>}
+            {can('projects.edit') && <LinkButton href={`/app/projects/${p.id}/edit`}>{labels.common.edit}</LinkButton>}
+            {can('projects.edit') && (
+              <Button appearance="primary" onClick={() => setReportFor(todaysReport ?? 'new')}>
+                {todaysReport ? t.editReport : t.addReport}
+              </Button>
+            )}
+            <MoreActions label={labels.invoices.more} items={[can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) }]} />
+          </span>
+        }
       />
+      {data.stages.length > 0 && (
+        <PathBar
+          label={t.stages}
+          steps={data.stages.map((s) => ({ key: s.id, label: s.name }))}
+          current={(data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done') ?? data.stages[data.stages.length - 1]!).id}
+        />
+      )}
       <ErrorNotice error={error} />
       {(data.lateStages > 0 || data.overdue) && (
         <SectionMessage appearance="warning">
           <p>{[data.lateStages > 0 ? t.late(data.lateStages) : null, data.overdue ? t.overdue : null].filter(Boolean).join(' · ')}</p>
         </SectionMessage>
       )}
-      <div className="detail-layout">
-        <div className="stack">
-          <Panel
-            title={t.reports}
-            actions={
-              can('projects.edit') && (
-                <span className="quick-actions">
-                  <Button appearance="primary" onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>
-                  <Button onClick={() => setReportFor('other')}>{t.reportOtherDay}</Button>
-                </span>
-              )
-            }
-          >
-            {data.reports.length === 0 ? (
-              <p className="muted">{t.noReports}</p>
-            ) : (
-              <ol className="dpr-list">
-                {data.reports.map((r) => {
-                  const total = r.manpower.reduce((sum, m) => sum + m.count, 0);
-                  return (
-                    <li key={r.id} className="dpr">
-                      <div className="dpr-head">
-                        <span className="dpr-date">{formatFullDate(r.reportDate)}</span>
-                        <span className="muted">{[stageName(r.stageId), total ? t.workers(total) : null, r.byName].filter(Boolean).join(' · ')}</span>
-                      </div>
-                      <p className="prewrap-inline">{r.workDone}</p>
-                      {r.manpower.length > 0 && <p className="muted">{workersText(r)}</p>}
-                      {r.materials && <p><strong>{`${t.materials}: `}</strong>{r.materials}</p>}
-                      {data.deliveries
-                        .filter((dl) => dl.receivedOn === r.reportDate)
-                        .map((dl) => (
-                          <p key={dl.id}>
-                            <strong>{`${t.delivered} `}</strong>
-                            <Link to={`/app/purchase/${dl.orderId}`}>{`PO-${String(dl.orderNumber).padStart(4, '0')}`}</Link>
-                            {` ${dl.vendorName}${dl.challanNumber ? ` · ${labels.purchase.challan} ${dl.challanNumber}` : ''}: `}
-                            {dl.lines.map((l) => `${l.description} ${l.quantity} ${l.unit}${l.rejected ? ` (${labels.purchase.rejectedShort(l.rejected)})` : ''}`).join(', ')}
-                          </p>
-                        ))}
-                      {r.issues && <p className="text-danger"><strong>{`${t.issues}: `}</strong>{r.issues}</p>}
-                      {r.nextPlan && <p><strong>{`${t.nextPlan}: `}</strong>{r.nextPlan}</p>}
-                      {r.photos.length > 0 && (
-                        <div className="dpr-photos">
-                          {r.photos.map((ph) => (
-                            <a key={ph} href={photoUrl(p.id, ph)} target="_blank" rel="noopener noreferrer">
-                              <img src={photoUrl(p.id, ph)} alt="" loading="lazy" />
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                      <div className="quick-actions">
-                        <Button appearance="subtle" spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
-                        <Button appearance="subtle" spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
-                        {can('projects.edit') && <Button appearance="subtle" spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+      <RecordTabs
+        label={p.name}
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { key: 'reports', label: t.reports, count: data.reports.length },
+          { key: 'stages', label: t.stages, count: data.stages.length },
+          ...(data.canSeeMoney ? [{ key: 'payments' as const, label: t.payments }] : []),
+          ...(can('purchase.view') ? [{ key: 'purchase' as const, label: labels.purchase.title }] : []),
+          ...(can('documents.view') && (p.dealId || p.leadId) ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
+        ]}
+      />
+      <RecordLayout
+        main={
+          <>
+            {tab === 'reports' && (
+              <>
+                <Panel
+                  title={t.reports}
+                  actions={
+                    can('projects.edit') && (
+                        <Button onClick={() => setReportFor('other')}>{t.reportOtherDay}</Button>
+                    )
+                  }
+                >
+                  {data.reports.length === 0 ? (
+                    <p className="muted">{t.noReports}</p>
+                  ) : (
+                    <ol className="dpr-list">
+                      {data.reports.map((r) => {
+                        const total = r.manpower.reduce((sum, m) => sum + m.count, 0);
+                        return (
+                          <li key={r.id} className="dpr">
+                            <div className="dpr-head">
+                              <span className="dpr-date">{formatFullDate(r.reportDate)}</span>
+                              <span className="muted">{[stageName(r.stageId), total ? t.workers(total) : null, r.byName].filter(Boolean).join(' · ')}</span>
+                            </div>
+                            <p className="prewrap-inline">{r.workDone}</p>
+                            {r.manpower.length > 0 && <p className="muted">{workersText(r)}</p>}
+                            {r.materials && <p><strong>{`${t.materials}: `}</strong>{r.materials}</p>}
+                            {data.deliveries
+                              .filter((dl) => dl.receivedOn === r.reportDate)
+                              .map((dl) => (
+                                <p key={dl.id}>
+                                  <strong>{`${t.delivered} `}</strong>
+                                  <Link to={`/app/purchase/${dl.orderId}`}>{`PO-${String(dl.orderNumber).padStart(4, '0')}`}</Link>
+                                  {` ${dl.vendorName}${dl.challanNumber ? ` · ${labels.purchase.challan} ${dl.challanNumber}` : ''}: `}
+                                  {dl.lines.map((l) => `${l.description} ${l.quantity} ${l.unit}${l.rejected ? ` (${labels.purchase.rejectedShort(l.rejected)})` : ''}`).join(', ')}
+                                </p>
+                              ))}
+                            {r.issues && <p className="text-danger"><strong>{`${t.issues}: `}</strong>{r.issues}</p>}
+                            {r.nextPlan && <p><strong>{`${t.nextPlan}: `}</strong>{r.nextPlan}</p>}
+                            {r.photos.length > 0 && (
+                              <div className="dpr-photos">
+                                {r.photos.map((ph) => (
+                                  <a key={ph} href={photoUrl(p.id, ph)} target="_blank" rel="noopener noreferrer">
+                                    <img src={photoUrl(p.id, ph)} alt="" loading="lazy" />
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                            <div className="quick-actions">
+                              <Button appearance="subtle" spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
+                              <Button appearance="subtle" spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
+                              {can('projects.edit') && <Button appearance="subtle" spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </Panel>
+              </>
             )}
-          </Panel>
-        </div>
-        <div className="stack">
-          {data.canSeeMoney && (
-          <Panel title={t.payments} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}>
-            <div className="stack-sm">
-              {p.contractValue ? (
-                <dl className="details quote-totals">
-                  <dt>{t.contract}</dt>
-                  <dd>{inr(p.contractValue)}</dd>
-                  <dt>{t.receivedTotal}</dt>
-                  <dd>{inr(data.received ?? 0)}</dd>
-                  <dt className="quote-grand">{balance < 0 ? t.overpaid : t.outstanding}</dt>
-                  <dd className={balance < 0 ? 'quote-grand text-warning' : 'quote-grand'}>{inr(Math.abs(balance))}</dd>
-                </dl>
-              ) : (
-                <p className="muted">{t.noContract}</p>
-              )}
-              {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
-              <ul className="followups">
-                {data.milestones.map((m) => {
-                  const left = (m.due ?? 0) - m.received;
-                  const paid = m.due !== null && left <= 0;
-                  return (
-                    <li key={m.id} className="followup milestone">
-                      <div className="followup-main">
-                        <span className="followup-name">{`${m.label} · ${Number(m.percent)}%${m.due !== null ? ` · ${inr(m.due)}` : ''}`}</span>
-                        <span className={`followup-when${m.isDue && !paid ? ' text-danger' : ''}`}>
-                          {paid ? t.paid : m.isDue ? `${t.dueNow}${m.received ? ` · ${t.receivedTotal} ${inr(m.received)}` : ''}` : m.stageName ? t.notYetDue(m.stageName) : t.dueAtStart}
-                        </span>
-                      </div>
-                      {can('projects.edit') && m.isDue && !paid && (
-                        <span className="quick-actions">
-                          {can('invoices.create') && (
-                            <Button spacing="compact" onClick={() => void createInvoice({ milestoneId: m.id }).catch((e: Error) => setMoneyError(e))}>
-                              {labels.invoices.raise}
+            {tab === 'stages' && (
+              <>
+                <Panel title={t.stages} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}>
+                  <ol className="stage-list-steps">
+                    {data.stages.map((s) => {
+                      const late = isLate(s, data.today);
+                      return (
+                        <li key={s.id} className={`step step-${s.status}${late ? ' is-late' : ''}`}>
+                          <button type="button" className="step-main library-row" onClick={() => can('projects.edit') && setStageFor(s)}>
+                            <span className="step-name">{s.name}</span>
+                            <span className="followup-when">
+                              {[t.stageStatus[s.status], late ? t.lateBadge : null, s.plannedStart && s.plannedEnd ? `${t.planned} ${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : null].filter(Boolean).join(' · ')}
+                            </span>
+                            {(s.actualStart || s.actualEnd) && <span className="followup-when">{`${t.actual} ${s.actualStart ? formatDate(s.actualStart) : '…'} – ${s.actualEnd ? formatDate(s.actualEnd) : '…'}`}</span>}
+                          </button>
+                          {can('projects.edit') && s.status !== 'done' && (
+                            <Button spacing="compact" appearance={s.status === 'in_progress' ? 'primary' : 'default'} onClick={() => (s.status === 'in_progress' ? setConfirmDone(s) : void setStageStatus(s, 'in_progress'))}>
+                              {s.status === 'in_progress' ? t.markDone : t.markStarted}
                             </Button>
                           )}
-                          <Button spacing="compact" onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>
-                          <Button
-                            spacing="compact"
-                            appearance="subtle"
-                            onClick={() => {
-                              const text = t.paymentText(p.clientName, p.name, m.label, inr(left > 0 ? left : (m.due ?? 0)), workspace?.upiId ?? '');
-                              window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-                            }}
-                          >
-                            {t.remindPayment}
-                          </Button>
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              <ErrorNotice error={moneyError} />
-              {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
-              {data.payments.length > 0 && (
-                <details className="payment-history">
-                  <summary>{`${t.paymentHistory} (${data.payments.length})`}</summary>
-                  <ul className="followups">
-                    {data.payments.map((pay) => (
-                      <li key={pay.id} className="followup milestone">
-                        <div className="followup-main">
-                          <span className="followup-name">{`${inr(pay.amount)} · ${t.modes[pay.mode] ?? pay.mode}${pay.reference ? ` · ${pay.reference}` : ''}`}</span>
-                          <span className="followup-when">{[formatFullDate(pay.receivedOn), data.milestones.find((m) => m.id === pay.milestoneId)?.label, pay.note, pay.byName].filter(Boolean).join(' · ')}</span>
-                        </div>
-                        {can('projects.edit') && <Button spacing="compact" appearance="subtle" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</Button>}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              {can('projects.edit') && (
-                <div>
-                  <Button appearance="subtle" spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>
-                </div>
-              )}
-            </div>
-          </Panel>
-          )}
-          <Panel title={t.stages} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}>
-            <ol className="stage-list-steps">
-              {data.stages.map((s) => {
-                const late = isLate(s, data.today);
-                return (
-                  <li key={s.id} className={`step step-${s.status}${late ? ' is-late' : ''}`}>
-                    <button type="button" className="step-main library-row" onClick={() => can('projects.edit') && setStageFor(s)}>
-                      <span className="step-name">{s.name}</span>
-                      <span className="followup-when">
-                        {[t.stageStatus[s.status], late ? t.lateBadge : null, s.plannedStart && s.plannedEnd ? `${t.planned} ${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : null].filter(Boolean).join(' · ')}
-                      </span>
-                      {(s.actualStart || s.actualEnd) && <span className="followup-when">{`${t.actual} ${s.actualStart ? formatDate(s.actualStart) : '…'} – ${s.actualEnd ? formatDate(s.actualEnd) : '…'}`}</span>}
-                    </button>
-                    {can('projects.edit') && s.status !== 'done' && (
-                      <Button spacing="compact" appearance={s.status === 'in_progress' ? 'primary' : 'default'} onClick={() => (s.status === 'in_progress' ? setConfirmDone(s) : void setStageStatus(s, 'in_progress'))}>
-                        {s.status === 'in_progress' ? t.markDone : t.markStarted}
-                      </Button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </Panel>
+              </>
+            )}
+            {tab === 'payments' && (
+              <>
+                {data.canSeeMoney && (
+                <Panel title={t.payments} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}>
+                  <div className="stack-sm">
+                    {p.contractValue ? (
+                      <dl className="details quote-totals">
+                        <dt>{t.contract}</dt>
+                        <dd>{inr(p.contractValue)}</dd>
+                        <dt>{t.receivedTotal}</dt>
+                        <dd>{inr(data.received ?? 0)}</dd>
+                        <dt className="quote-grand">{balance < 0 ? t.overpaid : t.outstanding}</dt>
+                        <dd className={balance < 0 ? 'quote-grand text-warning' : 'quote-grand'}>{inr(Math.abs(balance))}</dd>
+                      </dl>
+                    ) : (
+                      <p className="muted">{t.noContract}</p>
                     )}
-                  </li>
-                );
-              })}
-            </ol>
-          </Panel>
-          {can('tasks.view') && (
-            <Panel title={labels.nav.tasks} actions={<LinkButton href={`/app/tasks?scope=project&project=${p.id}`}>{labels.tasks.board.openBoard}</LinkButton>}>
-              <p className="muted">{labels.tasks.board.projectBoard}</p>
-            </Panel>
-          )}
-          {can('purchase.view') && (
-            <Panel title={labels.purchase.title}>
-              <ProjectPurchase projectId={p.id} />
-            </Panel>
-          )}
-          <Panel title={t.team}>
-            <dl className="details">
-              <dt>{t.client}</dt>
-              <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
-              {p.siteAddress && (
-                <>
-                  <dt>{t.siteAddress}</dt>
-                  <dd className="prewrap-inline">{p.siteAddress}</dd>
-                </>
-              )}
-              <dt>{t.manager}</dt>
-              <dd>{p.managerName ?? '—'}</dd>
-              <dt>{t.supervisor}</dt>
-              <dd>{p.supervisorName ?? '—'}</dd>
-              {p.startDate && (
-                <>
-                  <dt>{t.startDate}</dt>
-                  <dd>{formatFullDate(p.startDate)}</dd>
-                </>
-              )}
-              {p.targetDate && (
-                <>
-                  <dt>{t.targetDate}</dt>
-                  <dd>{formatFullDate(p.targetDate)}</dd>
-                </>
-              )}
-              {p.contractValue ? (
-                <>
-                  <dt>{t.contractValue}</dt>
-                  <dd>{inr(p.contractValue)}</dd>
-                </>
-              ) : null}
-            </dl>
-            {p.dealId && <Link to={`/app/pipeline/${p.dealId}`}>{labels.deals.deal}</Link>}
-          </Panel>
-          {can('documents.view') && (p.dealId || p.leadId) && (
-            <Panel title={labels.documents.title}>
-              <RecordDocuments dealId={p.dealId ?? undefined} leadId={p.dealId ? undefined : (p.leadId ?? undefined)} clientName={p.clientName} />
-            </Panel>
-          )}
-          {can('projects.delete') && (
-            <div className="danger-row">
-              {!confirmDelete ? (
-                <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>
-              ) : (
-                <SectionMessage appearance="error" title={t.deleteConfirm}>
-                  <div className="quick-actions">
-                    <Button
-                      appearance="danger"
-                      onClick={async () => {
-                        await api(`/api/projects/${p.id}`, { method: 'DELETE' });
-                        await refresh();
-                        navigate('/app/projects', { replace: true });
-                      }}
-                    >
-                      {t.deleteYes}
-                    </Button>
-                    <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
+                    {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
+                    <ul className="followups">
+                      {data.milestones.map((m) => {
+                        const left = (m.due ?? 0) - m.received;
+                        const paid = m.due !== null && left <= 0;
+                        return (
+                          <li key={m.id} className="followup milestone">
+                            <div className="followup-main">
+                              <span className="followup-name">{`${m.label} · ${Number(m.percent)}%${m.due !== null ? ` · ${inr(m.due)}` : ''}`}</span>
+                              <span className={`followup-when${m.isDue && !paid ? ' text-danger' : ''}`}>
+                                {paid ? t.paid : m.isDue ? `${t.dueNow}${m.received ? ` · ${t.receivedTotal} ${inr(m.received)}` : ''}` : m.stageName ? t.notYetDue(m.stageName) : t.dueAtStart}
+                              </span>
+                            </div>
+                            {can('projects.edit') && m.isDue && !paid && (
+                              <span className="quick-actions">
+                                {can('invoices.create') && (
+                                  <Button spacing="compact" onClick={() => void createInvoice({ milestoneId: m.id }).catch((e: Error) => setMoneyError(e))}>
+                                    {labels.invoices.raise}
+                                  </Button>
+                                )}
+                                <Button spacing="compact" onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>
+                                <Button
+                                  spacing="compact"
+                                  appearance="subtle"
+                                  onClick={() => {
+                                    const text = t.paymentText(p.clientName, p.name, m.label, inr(left > 0 ? left : (m.due ?? 0)), workspace?.upiId ?? '');
+                                    window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+                                  }}
+                                >
+                                  {t.remindPayment}
+                                </Button>
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <ErrorNotice error={moneyError} />
+                    {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
+                    {data.payments.length > 0 && (
+                      <details className="payment-history">
+                        <summary>{`${t.paymentHistory} (${data.payments.length})`}</summary>
+                        <ul className="followups">
+                          {data.payments.map((pay) => (
+                            <li key={pay.id} className="followup milestone">
+                              <div className="followup-main">
+                                <span className="followup-name">{`${inr(pay.amount)} · ${t.modes[pay.mode] ?? pay.mode}${pay.reference ? ` · ${pay.reference}` : ''}`}</span>
+                                <span className="followup-when">{[formatFullDate(pay.receivedOn), data.milestones.find((m) => m.id === pay.milestoneId)?.label, pay.note, pay.byName].filter(Boolean).join(' · ')}</span>
+                              </div>
+                              {can('projects.edit') && <Button spacing="compact" appearance="subtle" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</Button>}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    {can('projects.edit') && (
+                      <div>
+                        <Button appearance="subtle" spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>
+                      </div>
+                    )}
                   </div>
-                </SectionMessage>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+                </Panel>
+                )}
+              </>
+            )}
+            {tab === 'purchase' && (
+              <>
+                {can('purchase.view') && (
+                  <Panel title={labels.purchase.title}>
+                    <ProjectPurchase projectId={p.id} />
+                  </Panel>
+                )}
+              </>
+            )}
+            {tab === 'documents' && (
+              <>
+                {can('documents.view') && (p.dealId || p.leadId) && (
+                  <Panel title={labels.documents.title}>
+                    <RecordDocuments dealId={p.dealId ?? undefined} leadId={p.dealId ? undefined : (p.leadId ?? undefined)} clientName={p.clientName} />
+                  </Panel>
+                )}
+              </>
+            )}
+          </>
+        }
+        side={
+          <>
+            <Panel title={t.details}>
+              <dl className="details">
+                <dt>{t.client}</dt>
+                <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
+                {p.siteAddress && (
+                  <>
+                    <dt>{t.siteAddress}</dt>
+                    <dd className="prewrap-inline">{p.siteAddress}</dd>
+                  </>
+                )}
+                <dt>{t.manager}</dt>
+                <dd>{p.managerName ?? '—'}</dd>
+                <dt>{t.supervisor}</dt>
+                <dd>{p.supervisorName ?? '—'}</dd>
+                {p.startDate && (
+                  <>
+                    <dt>{t.startDate}</dt>
+                    <dd>{formatFullDate(p.startDate)}</dd>
+                  </>
+                )}
+                {p.targetDate && (
+                  <>
+                    <dt>{t.targetDate}</dt>
+                    <dd>{formatFullDate(p.targetDate)}</dd>
+                  </>
+                )}
+                {p.contractValue ? (
+                  <>
+                    <dt>{t.contractValue}</dt>
+                    <dd>{inr(p.contractValue)}</dd>
+                  </>
+                ) : null}
+              </dl>
+              {p.dealId && <Link to={`/app/pipeline/${p.dealId}`}>{labels.deals.deal}</Link>}
+            </Panel>
+            {can('tasks.view') && (
+              <Panel title={labels.nav.tasks} actions={<LinkButton href={`/app/tasks?scope=project&project=${p.id}`}>{labels.tasks.board.openBoard}</LinkButton>}>
+                <p className="muted">{labels.tasks.board.projectBoard}</p>
+              </Panel>
+            )}
+            {can('projects.delete') && confirmDelete && (
+              <div className="danger-row">
+                {(
+                  <SectionMessage appearance="error" title={t.deleteConfirm}>
+                    <div className="quick-actions">
+                      <Button
+                        appearance="danger"
+                        onClick={async () => {
+                          await api(`/api/projects/${p.id}`, { method: 'DELETE' });
+                          await refresh();
+                          navigate('/app/projects', { replace: true });
+                        }}
+                      >
+                        {t.deleteYes}
+                      </Button>
+                      <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
+                    </div>
+                  </SectionMessage>
+                )}
+              </div>
+            )}
+          </>
+        }
+      />
       {reportFor && <ReportModal data={data} report={reportFor === 'new' || reportFor === 'other' ? null : reportFor} otherDay={reportFor === 'other'} onClose={() => setReportFor(null)} />}
       {confirmDone && (
         <ModalDialog onClose={() => setConfirmDone(null)} width="small">

@@ -145,9 +145,7 @@
 
 .path-step > button,
 .path-step > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   inline-size: 100%;
   block-size: 2rem;
   padding: 0 var(--ds-space-100);
@@ -157,6 +155,8 @@
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-semibold);
+  line-height: 1.875rem;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -337,4 +337,10 @@
 
 .dtable td .loz {
   vertical-align: middle;
+}
+
+/* A free-text cell that may wrap inside an otherwise single-line table. */
+.dtable td.cell-wrap {
+  min-inline-size: 10rem;
+  white-space: normal;
 }

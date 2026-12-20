@@ -12,6 +12,7 @@ import { dealNumber } from '../../lib/deals';
 import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, whatsappUrl } from '../../lib/leads';
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room, type Visit } from '../../lib/visits';
 import { labels } from '../../labels';
+import { MoreActions } from '../../components/Record';
 import { VisitMedia } from './VisitMedia';
 import { useSession } from '../../session/SessionProvider';
 
@@ -39,16 +40,6 @@ const fmt = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 1 
 const area = (r: Room) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : null);
 
 /** Each dimension that was recorded, in feet and inches. */
-function dimensions(r: Room) {
-  const parts = [
-    r.lengthFt != null ? `L ${formatFeetInches(r.lengthFt)}` : null,
-    r.widthFt != null ? `W ${formatFeetInches(r.widthFt)}` : null,
-    r.heightFt != null ? `H ${formatFeetInches(r.heightFt)}` : null,
-    area(r) ? `${fmt(area(r)!)} sq ft` : null,
-  ];
-  return parts.filter(Boolean).join(' · ');
-}
-
 function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onDone: () => void }) {
   const queryClient = useQueryClient();
   const [r, setR] = useState({
@@ -173,33 +164,102 @@ export function VisitDetail() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: v.title, to: '/app/site-visits' }]}
-        title={visit.contactName}
-        description={
-          <span className="lead-head-meta">
-            <span>{visitNumber(visit.number)}</span>
+        crumbs={[{ label: labels.sections.work }, { label: v.title, to: '/app/site-visits' }]}
+        title={
+          <span className="title-with-tag">
+            {visit.contactName}
             <Lozenge appearance={statusAppearance[visit.status] ?? 'default'}>{v.status[visit.status]}</Lozenge>
-            <span>{formatDateTime(visit.scheduledAt)}</span>
+          </span>
+        }
+        description={[visitNumber(visit.number), formatDateTime(visit.scheduledAt), visit.address?.split('\n')[0]].filter(Boolean).join(' · ')}
+        actions={
+          <span className="quick-actions">
+            {visit.contactPhone && <LinkButton href={`tel:${visit.contactPhone}`}>{`${labels.leads.call} ${formatPhone(visit.contactPhone)}`}</LinkButton>}
+            {visit.contactPhone && (
+              <LinkButton href={whatsappUrl(visit.contactPhone)} target="_blank">
+                {labels.leads.whatsapp}
+              </LinkButton>
+            )}
+            {dir && (
+              <LinkButton href={dir} target="_blank">
+                {v.directions}
+              </LinkButton>
+            )}
+            {canEdit && visit.status === 'scheduled' && (
+              <Button appearance="primary" onClick={checkIn} isLoading={busy}>
+                {v.checkIn}
+              </Button>
+            )}
+            {canEdit && open && canComplete && (
+              <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} onClick={() => setCompleting({ outcome: visit.outcome ?? '', nextStep: visit.nextStep ?? '' })}>
+                {v.complete}
+              </Button>
+            )}
+            <MoreActions label={labels.invoices.more} items={[can('site_visits.delete') && { label: v.deleteVisit, onClick: () => setConfirmDelete(true) }]} />
           </span>
         }
       />
-      <div className="quick-actions">
-        {canEdit && visit.status === 'scheduled' && (
-          <Button appearance="primary" onClick={checkIn} isLoading={busy}>{v.checkIn}</Button>
-        )}
-        {canEdit && open && canComplete && (
-          <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} onClick={() => setCompleting({ outcome: visit.outcome ?? '', nextStep: visit.nextStep ?? '' })}>
-            {v.complete}
-          </Button>
-        )}
-        {dir && <LinkButton href={dir} target="_blank">{v.directions}</LinkButton>}
-        {visit.contactPhone && <LinkButton href={`tel:${visit.contactPhone}`}>{`${labels.leads.call} ${formatPhone(visit.contactPhone)}`}</LinkButton>}
-        {visit.contactPhone && <LinkButton href={whatsappUrl(visit.contactPhone)} target="_blank">{labels.leads.whatsapp}</LinkButton>}
-      </div>
       <ErrorNotice error={error} />
 
-      <div className="detail-layout">
-        <div className="stack">
+      <div className="record-grid">
+        <div className="stack-sm record-main">
+        <Panel title={v.media}>
+          <VisitMedia visitId={visit.id} canEdit={canEdit && visit.status !== 'cancelled'} />
+        </Panel>
+        <Panel title={v.rooms} actions={canEdit && !adding && <Button onClick={() => setAdding(true)}>{v.addRoom}</Button>}>
+          <div className="stack">
+            {adding && <RoomForm visitId={visit.id} onDone={() => setAdding(false)} />}
+            {rooms.length === 0 && !adding && <p className="muted">{v.noRooms}</p>}
+            {rooms.length > 0 && (
+              <div className="table-wrap">
+                <table className="dtable">
+                  <thead>
+                    <tr>
+                      <th>{v.colRoom}</th>
+                      <th className="r">{v.colLength}</th>
+                      <th className="r">{v.colWidth}</th>
+                      <th className="r">{v.colHeight}</th>
+                      <th className="r">{v.colArea}</th>
+                      <th>{v.colNotes}</th>
+                      {canEdit && <th aria-label={labels.common.edit} />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rooms.map((r) =>
+                      editingRoom === r.id ? (
+                        <tr key={r.id}>
+                          <td colSpan={canEdit ? 7 : 6}>
+                            <RoomForm visitId={visit.id} room={r} onDone={() => setEditingRoom(null)} />
+                          </td>
+                        </tr>
+                      ) : (
+                        <tr key={r.id}>
+                          <td className="strong">{r.name}</td>
+                          <td className="num">{r.lengthFt != null ? formatFeetInches(r.lengthFt) : '—'}</td>
+                          <td className="num">{r.widthFt != null ? formatFeetInches(r.widthFt) : '—'}</td>
+                          <td className="num">{r.heightFt != null ? formatFeetInches(r.heightFt) : '—'}</td>
+                          <td className="num">{area(r) ? `${fmt(area(r)!)} sq ft` : '—'}</td>
+                          <td className="cell-wrap">{r.notes ?? ''}</td>
+                          {canEdit && (
+                            <td className="r nowrap">
+                              <Button spacing="compact" appearance="subtle" onClick={() => setEditingRoom(r.id)}>{labels.common.edit}</Button>
+                              <Button spacing="compact" appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}/rooms/${r.id}`, { method: 'DELETE' }))}>
+                                {labels.common.delete}
+                              </Button>
+                            </td>
+                          )}
+                        </tr>
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {total > 0 && <p className="muted">{v.totalArea(fmt(total))}</p>}
+          </div>
+        </Panel>
+        </div>
+        <aside className="stack-sm record-side">
           <Panel title={v.details}>
             <dl className="details">
               <dt>{v.purpose}</dt>
@@ -255,54 +315,7 @@ export function VisitDetail() {
               <Button appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { status: 'cancelled' } }))}>{v.cancelVisit}</Button>
             </div>
           )}
-          {can('site_visits.delete') && (
-            <div className="danger-row">
-              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{v.deleteVisit}</Button>
-            </div>
-          )}
-        </div>
-
-        <div className="stack">
-        <Panel title={v.media}>
-          <VisitMedia visitId={visit.id} canEdit={canEdit && visit.status !== 'cancelled'} />
-        </Panel>
-        <Panel title={v.rooms} actions={canEdit && !adding && <Button onClick={() => setAdding(true)}>{v.addRoom}</Button>}>
-          <div className="stack">
-            {adding && <RoomForm visitId={visit.id} onDone={() => setAdding(false)} />}
-            {rooms.length === 0 && !adding && <p className="muted">{v.noRooms}</p>}
-            <ul className="rooms">
-              {rooms.map((r) =>
-                editingRoom === r.id ? (
-                  <li key={r.id}>
-                    <RoomForm visitId={visit.id} room={r} onDone={() => setEditingRoom(null)} />
-                  </li>
-                ) : (
-                  <li key={r.id} className="room">
-                    <div className="room-main">
-                      <span className="room-name">{r.name}</span>
-                      <span className="room-dims-text">{dimensions(r) || '—'}</span>
-                      {r.notes && <span className="room-notes">{r.notes}</span>}
-                    </div>
-                    {canEdit && (
-                      <span className="room-actions">
-                        <Button spacing="compact" appearance="subtle" onClick={() => setEditingRoom(r.id)}>{labels.common.edit}</Button>
-                        <Button
-                          spacing="compact"
-                          appearance="subtle"
-                          onClick={() => run(() => api(`/api/site-visits/${visit.id}/rooms/${r.id}`, { method: 'DELETE' }))}
-                        >
-                          {labels.common.delete}
-                        </Button>
-                      </span>
-                    )}
-                  </li>
-                ),
-              )}
-            </ul>
-            {total > 0 && <p className="muted">{v.totalArea(fmt(total))}</p>}
-          </div>
-        </Panel>
-        </div>
+        </aside>
       </div>
 
       <ModalTransition>

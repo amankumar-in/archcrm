@@ -1,3 +1,7 @@
+import { IconButton } from '@atlaskit/button/new';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
 import type { ReactNode } from 'react';
 
 /** Stage path across the top of a record (approved design `.path`, Salesforce path). */
@@ -43,5 +47,26 @@ export function RecordLayout({ main, side }: { main: ReactNode; side: ReactNode 
       <div className="stack-sm record-main">{main}</div>
       <aside className="stack-sm record-side">{side}</aside>
     </div>
+  );
+}
+
+/** The "…" button at the end of a record's actions, for rarer actions such as Delete (Jira, HubSpot). */
+export function MoreActions({ items, label }: { items: Array<{ label: string; onClick: () => void } | false | null | undefined>; label: string }) {
+  const list = items.filter((x): x is { label: string; onClick: () => void } => Boolean(x));
+  if (list.length === 0) return null;
+  return (
+    <DropdownMenu<HTMLButtonElement>
+      placement="bottom-end"
+      shouldRenderToParent
+      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={label} />}
+    >
+      <DropdownItemGroup>
+        {list.map((x) => (
+          <DropdownItem key={x.label} onClick={x.onClick}>
+            {x.label}
+          </DropdownItem>
+        ))}
+      </DropdownItemGroup>
+    </DropdownMenu>
   );
 }

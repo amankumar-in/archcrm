@@ -21,6 +21,7 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { Initials } from '../../components/Initials';
+import { MoreActions } from '../../components/Record';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
 const c = labels.contacts;
@@ -285,19 +286,29 @@ export function ContactDetail() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: c.title, to: '/app/contacts' }]}
-        title={x.name}
-        description={<span className="lead-head-meta"><span>{contactNumber(x.number)}</span><Lozenge>{labelOf(types, x.type)}</Lozenge>{x.company && <span>{x.company}</span>}</span>}
-        actions={can('contacts.edit') && <Button onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}
+        crumbs={[{ label: labels.sections.sales }, { label: c.title, to: '/app/contacts' }]}
+        title={
+          <span className="title-with-tag">
+            {x.name}
+            <Lozenge>{labelOf(types, x.type)}</Lozenge>
+          </span>
+        }
+        description={[contactNumber(x.number), x.company, x.city].filter(Boolean).join(' · ')}
+        actions={
+          <span className="quick-actions">
+            {x.phone && <LinkButton href={`tel:${x.phone}`}>{`${labels.leads.call} ${formatPhone(x.phone)}`}</LinkButton>}
+            {x.phone && (
+              <LinkButton href={whatsappUrl(x.phone)} target="_blank">
+                {labels.leads.whatsapp}
+              </LinkButton>
+            )}
+            {can('contacts.edit') && <Button onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}
+            <MoreActions label={labels.invoices.more} items={[can('contacts.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) }]} />
+          </span>
+        }
       />
-      {x.phone && (
-        <div className="quick-actions">
-          <LinkButton href={`tel:${x.phone}`} appearance="primary">{`${labels.leads.call} ${formatPhone(x.phone)}`}</LinkButton>
-          <LinkButton href={whatsappUrl(x.phone)} target="_blank">{labels.leads.whatsapp}</LinkButton>
-        </div>
-      )}
-      <div className="detail-layout">
-        <div className="stack">
+      <div className="record-grid">
+        <div className="stack-sm">
           <Panel title={labels.leads.sectionContact}>
             <dl className="details">
               {[
@@ -321,19 +332,14 @@ export function ContactDetail() {
             </dl>
             {x.notes && <p className="prewrap">{x.notes}</p>}
           </Panel>
-          {can('contacts.delete') && (
-            <div className="danger-row">
-              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>
-            </div>
-          )}
         </div>
-        <div className="stack">
+        <aside className="stack-sm">
           <Panel title={c.deals}>{list(deals.map((dl) => ({ id: dl.id, label: dl.name, href: `/app/pipeline/${dl.id}`, meta: `${dealNumber(dl.number)} · ${inrShort(dl.value)}` })))}</Panel>
           <Panel title={c.leads}>{list(leads.map((l) => ({ id: l.id, label: l.name, href: `/app/leads/${l.id}`, meta: `${leadNumber(l.number)} · ${labelOf(leadOptions?.statuses, l.status)}` })))}</Panel>
           {(x.type === 'channel_partner' || x.type === 'referrer' || referred.length > 0) && (
             <Panel title={c.referred}>{list(referred.map((l) => ({ id: l.id, label: l.name, href: `/app/leads/${l.id}`, meta: `${leadNumber(l.number)} · ${labelOf(leadOptions?.statuses, l.status)}` })))}</Panel>
           )}
-        </div>
+        </aside>
       </div>
       <ModalTransition>
         {confirmDelete && (
