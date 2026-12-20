@@ -20,7 +20,7 @@
   gap: var(--ds-space-075);
   padding: var(--ds-space-200);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-large, 8px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   color: var(--ds-text);
   text-decoration: none;
@@ -142,7 +142,7 @@
   display: block;
   inline-size: 100%;
   aspect-ratio: 1;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   object-fit: cover;
 }
 
@@ -165,7 +165,7 @@
   gap: var(--ds-space-075);
   padding: var(--ds-space-050) var(--ds-space-100);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
 }
 
 .crew-trade {

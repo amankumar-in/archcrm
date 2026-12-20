@@ -23,7 +23,7 @@
   display: inline-flex;
   overflow: hidden;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -91,7 +91,7 @@
   inline-size: 17rem;
   max-block-size: calc(100dvh - 13rem);
   padding: var(--ds-space-100);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
 
   /* A light column tint, as on Jira boards, so cards stand out without heavy grey blocks. */
   background-color: var(--ds-background-neutral-subtle-hovered);
@@ -135,7 +135,7 @@
   block-size: 2rem;
   padding: 0 var(--ds-space-100);
   border: 0;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: none;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body);
@@ -148,7 +148,7 @@
 }
 
 .tcard-wrap {
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   outline: none;
   cursor: grab;
   touch-action: manipulation;
@@ -173,7 +173,7 @@
   gap: var(--ds-space-100);
   padding: var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -232,7 +232,7 @@
 
 .tcard-due.is-late {
   padding: 0 var(--ds-space-050);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-danger);
   color: var(--ds-text-danger);
 }
@@ -257,7 +257,7 @@
   align-items: center;
   block-size: 1.125rem;
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-semibold);
   white-space: nowrap;
@@ -321,7 +321,7 @@
   display: inline-block;
   inline-size: 0.75rem;
   block-size: 0.25rem;
-  border-radius: var(--ds-radius-full, 999px);
+  border-radius: var(--ds-radius-full);
   vertical-align: middle;
 }
 
@@ -412,7 +412,7 @@
   padding: 0 var(--ds-space-050);
   border: 0;
   border-inline-start: var(--ds-border-width-selected, 2px) solid var(--ds-border-brand);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-information);
   color: var(--ds-text);
   font: var(--ds-font-body-small);
@@ -618,7 +618,7 @@
 
 .tcard-due.is-done {
   padding: 0 var(--ds-space-050);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-success);
   color: var(--ds-text-success);
 }
@@ -628,7 +628,7 @@
   inline-size: calc(100% + var(--ds-space-300));
   aspect-ratio: 16 / 9;
   margin: calc(-1 * var(--ds-space-150)) calc(-1 * var(--ds-space-150)) var(--ds-space-050);
-  border-radius: var(--ds-radius-xsmall, 2px) var(--ds-radius-xsmall, 2px) 0 0;
+  border-radius: var(--ds-radius-medium) var(--ds-radius-medium) 0 0;
   object-fit: cover;
 }
 
@@ -668,7 +668,7 @@
   min-block-size: 12rem;
   padding: var(--ds-space-100) 0;
   border: 0;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-neutral-subtle-hovered);
   color: var(--ds-text-subtle);
   cursor: pointer;
@@ -699,7 +699,7 @@
   margin-block-end: var(--ds-space-100);
   padding: var(--ds-space-050) var(--ds-space-075);
   border: 0;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: none;
   color: var(--ds-text);
   cursor: pointer;

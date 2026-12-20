@@ -46,7 +46,7 @@
 .panel {
   padding: var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -255,7 +255,7 @@
   gap: var(--ds-space-050);
   padding: var(--ds-space-200);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   color: var(--ds-text);
   text-decoration: none;
@@ -376,17 +376,17 @@
   box-sizing: border-box;
   block-size: var(--ds-space-100);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: var(--ds-surface-sunken);
 }
 
 .bar-meter::-webkit-meter-optimum-value {
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: var(--ds-background-brand-bold);
 }
 
 .bar-meter::-moz-meter-bar {
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: var(--ds-background-brand-bold);
 }
 

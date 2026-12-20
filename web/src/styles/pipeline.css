@@ -33,7 +33,7 @@
   min-inline-size: 15rem;
   max-inline-size: 18rem;
   padding: var(--ds-space-100);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
 
   /* A light column tint, as on Jira boards, so cards stand out without heavy grey blocks. */
   background-color: var(--ds-background-neutral-subtle-hovered);
@@ -61,7 +61,7 @@
 .dcol-count {
   min-inline-size: 1.5rem;
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-full, 999px);
+  border-radius: var(--ds-radius-full);
   background-color: var(--ds-background-neutral);
   color: var(--ds-text-subtle);
   font-weight: var(--ds-font-weight-semibold);
@@ -89,7 +89,7 @@
 .dcol-bar::-webkit-meter-bar {
   block-size: 0.1875rem;
   border: 0;
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background: var(--ds-border);
 }
 
@@ -115,7 +115,7 @@
 /* While a card is dragged, its place shows as a dashed slot (Trello, Jira). */
 .dcard-slot.is-dragging {
   border: var(--ds-border-width-selected, 2px) dashed var(--ds-border-brand);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-selected);
 }
 
@@ -129,7 +129,7 @@
   gap: var(--ds-space-050);
   padding: var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   color: var(--ds-text);
   text-decoration: none;
@@ -175,7 +175,7 @@
   inline-size: 100%;
   aspect-ratio: 16 / 9;
   margin-block: var(--ds-space-050);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   object-fit: cover;
 }
 
@@ -191,7 +191,7 @@
   align-items: center;
   gap: var(--ds-space-050);
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-medium);
   white-space: nowrap;
@@ -220,7 +220,7 @@
 
 .dchip-age.is-stale {
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-warning);
   color: var(--ds-text-warning);
   font-weight: var(--ds-font-weight-semibold);
@@ -260,12 +260,12 @@
 .dcard-meter::-webkit-meter-bar {
   block-size: 0.25rem;
   border: 0;
-  border-radius: var(--ds-radius-full, 999px);
+  border-radius: var(--ds-radius-full);
   background: var(--ds-background-neutral);
 }
 
 .dcard-meter::-webkit-meter-optimum-value {
-  border-radius: var(--ds-radius-full, 999px);
+  border-radius: var(--ds-radius-full);
   background: var(--ds-background-brand-bold);
 }
 
@@ -297,7 +297,7 @@
 .dcol-add {
   padding: var(--ds-space-050);
   border: 0;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: none;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body);
@@ -320,7 +320,7 @@
   gap: var(--ds-space-150);
   padding: var(--ds-space-150) var(--ds-space-200);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-large, 8px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-overlay);
   box-shadow: var(--ds-shadow-overlay);
   transform: translateX(-50%);
@@ -340,7 +340,7 @@
   padding: 0 var(--ds-space-200);
   white-space: nowrap;
   border: var(--ds-border-width-selected, 2px) dashed;
-  border-radius: var(--ds-radius-medium, 6px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-overlay);
   box-shadow: var(--ds-shadow-overlay);
   font-weight: var(--ds-font-weight-semibold);
@@ -399,7 +399,7 @@
   margin-inline-start: -0.375rem;
   padding: 0;
   border: var(--ds-border-width-selected, 2px) solid var(--ds-surface);
-  border-radius: var(--ds-radius-full, 50%);
+  border-radius: var(--ds-radius-full);
   background: none;
   cursor: pointer;
   transition: transform 120ms ease;
@@ -515,7 +515,7 @@
   gap: var(--ds-space-150);
   padding: var(--ds-space-100);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -536,7 +536,7 @@
 .report-link {
   padding: var(--ds-space-075) var(--ds-space-100);
   border: 0;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: none;
   color: var(--ds-text);
   font: var(--ds-font-body);
@@ -590,7 +590,7 @@
 
 .chart-row .bar-meter::-webkit-meter-bar {
   border: 0;
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background: var(--ds-background-neutral);
 }
 
@@ -610,7 +610,7 @@
 .legend-swatch {
   inline-size: 0.75rem;
   block-size: 0.5rem;
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background-color: var(--ds-background-brand-bold);
 }
 

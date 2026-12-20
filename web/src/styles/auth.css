@@ -133,7 +133,7 @@
 @media (width >= 64rem) {
   .auth-card {
     padding: var(--ds-space-400);
-    border-radius: var(--ds-radius-large, 8px);
+    border-radius: var(--ds-radius-medium);
     background-color: var(--ds-surface);
     box-shadow: var(--ds-shadow-raised);
   }

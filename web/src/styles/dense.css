@@ -28,7 +28,7 @@
   gap: var(--ds-space-050);
   padding: var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   color: var(--ds-text);
   text-decoration: none;
@@ -147,7 +147,7 @@
 .surface {
   padding: var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -181,7 +181,7 @@
   block-size: 2rem;
   padding: 0 var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body);
   font-weight: var(--ds-font-weight-medium);
@@ -198,7 +198,7 @@
   align-items: center;
   gap: var(--ds-space-100);
   padding: var(--ds-space-075) var(--ds-space-150);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-selected);
 }
 

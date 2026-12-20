@@ -6,7 +6,7 @@
   margin: 0;
   padding: 0;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   list-style: none;
 }
@@ -36,7 +36,7 @@
   justify-content: center;
   inline-size: var(--ds-space-500);
   block-size: var(--ds-space-500);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-accent-blue-subtlest);
   color: var(--ds-text-accent-blue);
   font: var(--ds-font-body-small);
@@ -75,7 +75,7 @@
   min-block-size: var(--ds-space-400);
   padding: 0 var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   color: var(--ds-text);
   font: var(--ds-font-body);
   font-weight: var(--ds-font-weight-medium);

@@ -1,13 +1,39 @@
 {
-  "extends": ["stylelint-config-standard"],
+  "extends": [
+    "stylelint-config-standard"
+  ],
   "rules": {
     "color-no-hex": true,
     "color-named": "never",
-    "function-disallowed-list": ["rgb", "rgba", "hsl", "hsla"],
+    "function-disallowed-list": [
+      "rgb",
+      "rgba",
+      "hsl",
+      "hsla"
+    ],
     "declaration-property-value-disallowed-list": {
-      "font-family": ["/.*/"]
+      "font-family": [
+        "/.*/"
+      ]
     },
     "selector-class-pattern": null,
-    "no-descending-specificity": null
-  }
+    "no-descending-specificity": null,
+    "declaration-property-value-allowed-list": {
+      "/^border(-.+)?-radius$/": [
+        "/^0$/",
+        "/^(var\\(--ds-radius-(xsmall|medium|full)\\)( |$))+$/",
+        "/^(0|var\\(--ds-radius-(xsmall|medium)\\))( (0|var\\(--ds-radius-(xsmall|medium)\\)))+$/"
+      ]
+    }
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/styles/site.css"
+      ],
+      "rules": {
+        "declaration-property-value-allowed-list": null
+      }
+    }
+  ]
 }

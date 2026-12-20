@@ -59,7 +59,7 @@
 .gc-mini-day {
   block-size: 1.875rem;
   border: 0;
-  border-radius: var(--ds-radius-full, 50%);
+  border-radius: var(--ds-radius-full);
   background: none;
   color: var(--ds-text);
   font: var(--ds-font-body-small);
@@ -75,13 +75,13 @@
 }
 
 .gc-mini-day.is-range {
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-selected);
   color: var(--ds-text-selected);
 }
 
 .gc-mini-day.is-today {
-  border-radius: var(--ds-radius-full, 50%);
+  border-radius: var(--ds-radius-full);
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);
   font-weight: var(--ds-font-weight-bold);
@@ -161,7 +161,7 @@
 
   overflow: hidden;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -206,7 +206,7 @@
   min-inline-size: 2.25rem;
   block-size: 2.25rem;
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-full, 999px);
+  border-radius: var(--ds-radius-full);
   color: var(--ds-text);
   font: var(--ds-font-heading-medium);
 }
@@ -304,7 +304,7 @@
   padding: var(--ds-space-025) var(--ds-space-075);
   overflow: hidden;
   border-inline-start: 0.25rem solid var(--cal-accent-bold);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--cal-accent);
   color: var(--cal-accent-text);
   font: var(--ds-font-body-small);
@@ -397,7 +397,7 @@
   inset-inline-start: -0.375rem;
   inline-size: 0.75rem;
   block-size: 0.75rem;
-  border-radius: var(--ds-radius-full, 50%);
+  border-radius: var(--ds-radius-full);
   background-color: var(--ds-border-danger);
   content: "";
 }
@@ -407,7 +407,7 @@
   place-self: start end;
   margin-inline-end: var(--ds-space-050);
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-danger-bold);
   color: var(--ds-text-inverse);
   font: var(--ds-font-body-small);
@@ -434,7 +434,7 @@
   flex: none;
   inline-size: 0.875rem;
   block-size: 0.875rem;
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background-color: var(--cal-accent-bold);
 }
 
@@ -523,7 +523,7 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   overflow: hidden;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -563,7 +563,7 @@
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border: 0;
-  border-radius: var(--ds-radius-full, 50%);
+  border-radius: var(--ds-radius-full);
   background: none;
   color: var(--ds-text);
   font: var(--ds-font-body-small);
@@ -588,7 +588,7 @@
   overflow: hidden;
   border: 0;
   border-inline-start: 0.1875rem solid var(--cal-accent-bold);
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background-color: var(--cal-accent);
   color: var(--ds-text);
   font: var(--ds-font-body-small);
@@ -629,7 +629,7 @@
   flex-direction: column;
   overflow: hidden;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
 
@@ -657,7 +657,7 @@
   justify-content: center;
   min-inline-size: 2rem;
   block-size: 2rem;
-  border-radius: var(--ds-radius-full, 999px);
+  border-radius: var(--ds-radius-full);
   font: var(--ds-font-heading-small);
 }
 
@@ -688,7 +688,7 @@
   inline-size: 100%;
   padding: var(--ds-space-075) var(--ds-space-100);
   border: 0;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: none;
   color: var(--ds-text);
   text-align: start;
@@ -702,7 +702,7 @@
 .gc-dot {
   inline-size: 0.625rem;
   block-size: 0.625rem;
-  border-radius: var(--ds-radius-full, 50%);
+  border-radius: var(--ds-radius-full);
   background-color: var(--cal-accent-bold);
 }
 

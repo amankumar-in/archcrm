@@ -100,17 +100,17 @@
   box-sizing: border-box;
   block-size: 1rem;
   border: 0;
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background: var(--ds-background-neutral);
 }
 
 .bar-chart-meter::-webkit-meter-optimum-value {
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background: var(--ds-background-brand-bold);
 }
 
 .bar-chart-meter::-moz-meter-bar {
-  border-radius: var(--ds-radius-xsmall, 2px);
+  border-radius: var(--ds-radius-xsmall);
   background: var(--ds-background-brand-bold);
 }
 
@@ -263,7 +263,7 @@
 }
 
 .funnel-bar::-webkit-meter-optimum-value {
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background: var(--series);
 }
 

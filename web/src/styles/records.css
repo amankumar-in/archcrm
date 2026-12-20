@@ -74,7 +74,7 @@
   gap: var(--ds-space-050);
   padding: var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   color: var(--ds-text);
   text-decoration: none;
@@ -146,7 +146,7 @@
 .table-wrap {
   overflow-x: auto;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
 
   /* A soft shadow at an edge while more columns are hidden there, so a cut-off table shows it scrolls. */
   background:
@@ -362,7 +362,7 @@
   inset-inline-start: 0;
   inline-size: 0.5rem;
   block-size: 0.5rem;
-  border-radius: var(--ds-radius-full, 50%);
+  border-radius: var(--ds-radius-full);
   background-color: var(--ds-background-brand-bold);
   content: "";
 }
@@ -429,7 +429,7 @@
   gap: var(--ds-space-100);
   min-block-size: 20rem;
   padding: var(--ds-space-150);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-sunken);
 }
 
@@ -472,7 +472,7 @@
   flex-direction: column;
   gap: var(--ds-space-050);
   padding: var(--ds-space-150);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-raised);
   color: var(--ds-text);
@@ -613,7 +613,7 @@
   flex-direction: column;
   gap: var(--ds-space-100);
   padding: var(--ds-space-150);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-sunken);
 }
 
@@ -793,7 +793,7 @@
   overflow: hidden;
   padding: 0;
   border: 0;
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-neutral);
   cursor: pointer;
 }
@@ -810,7 +810,7 @@
   inset-block-end: var(--ds-space-050);
   inset-inline-start: var(--ds-space-050);
   padding: 0 var(--ds-space-050);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-neutral-bold);
   color: var(--ds-text-inverse);
   font: var(--ds-font-body-small);
@@ -844,7 +844,7 @@
   block-size: var(--ds-space-1000, 5rem);
   overflow: hidden;
   border: var(--ds-border-width, 1px) dashed var(--ds-border);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-sunken);
 }
 
@@ -899,7 +899,7 @@
   flex-direction: column;
   gap: var(--ds-space-100);
   padding: var(--ds-space-150);
-  border-radius: var(--ds-radius-medium, 4px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-sunken);
 }
 
