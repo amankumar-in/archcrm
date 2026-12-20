@@ -53,8 +53,8 @@ const SAVED = (): Array<[string, RegExp, string]> => [
   ['POST', /^\/api\/calendar\/events$/, labels.saved.meetingScheduled],
 ];
 
-export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const { json, headers, ...rest } = init;
+export async function api<T>(path: string, init: RequestInit & { json?: unknown; quiet?: boolean } = {}): Promise<T> {
+  const { json, headers, quiet, ...rest } = init;
   const workspaceId = activeWorkspace.get();
   const response = await fetch(`${API_URL}${path}`, {
     credentials: 'include',
@@ -84,6 +84,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   }
   const method = (rest.method ?? 'GET').toUpperCase();
   const saved = SAVED().find(([m, re]) => m === method && re.test(path.split('?')[0]!));
-  if (saved) toast(saved[2]);
+  // Autosave passes quiet: a toast on every keystroke pause would be noise.
+  if (saved && !quiet) toast(saved[2]);
   return body as T;
 }

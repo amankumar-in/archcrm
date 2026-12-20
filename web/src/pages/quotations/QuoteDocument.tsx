@@ -1,0 +1,885 @@
+// The quotation as a document you type into, as Zoho Books' "New Quote" and PandaDoc's pricing table:
+// customer, number, dates and validity at the top; one line table with search-as-you-type from the
+// catalogue, free-text rows, section headings and area × rate rows; GST per line, a live total, and
+// autosave as a draft. Templates, tiers and package rates are an optional "Start from template".
+import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
+import { Checkbox } from '@atlaskit/checkbox';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import ShowMoreIcon from '@atlaskit/icon/core/show-more-horizontal';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import SectionMessage from '@atlaskit/section-message';
+import TextArea from '@atlaskit/textarea';
+import Textfield from '@atlaskit/textfield';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import Lozenge from '../../components/Lozenge';
+import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { toast } from '../../components/Toast';
+import { api, ApiError } from '../../lib/api';
+import { useMembers } from '../../lib/leads';
+import { formatTime } from '../../lib/calendar';
+import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
+import { inr0, inr2, inrSigned, pickForTier, quoteNumber, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue, type LibraryItem, type QuoteDetail } from '../../lib/quotations';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import { useFirmTypes } from '../auth/fields';
+import { ChoiceCard } from './ChoiceCard';
+import { BrandPicker, CompareTiers, SaveTemplateDialog, TierPicker } from './QuoteParts';
+
+const t = labels.quotes;
+const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
+const nowMs = () => Date.now();
+const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
+
+interface Item {
+  kind: 'item';
+  key: string;
+  description: string;
+  material: string;
+  brand: string;
+  libraryItemId: string;
+  hsnSac: string;
+  unit: string;
+  quantity: string;
+  rate: string;
+  discountPercent: string;
+  gstRate: string;
+}
+interface Heading {
+  kind: 'heading';
+  key: string;
+  name: string;
+}
+type Line = Item | Heading;
+
+let seq = 0;
+const key = () => `l${++seq}`;
+const toNums = (r: Item) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) });
+const isFilled = (r: Item) => Boolean(r.description.trim() || r.quantity || r.rate);
+
+/** Lines with their section (the heading above them), as the API stores them. */
+function withSections(lines: Line[]) {
+  let section = '';
+  const out: Array<Item & { section: string }> = [];
+  for (const l of lines) {
+    if (l.kind === 'heading') section = l.name.trim();
+    else out.push({ ...l, section });
+  }
+  return out;
+}
+
+function fromData(data: QuoteDetail): Line[] {
+  const lines: Line[] = [];
+  let section = '';
+  for (const i of data.items) {
+    if (i.section !== section) {
+      section = i.section;
+      if (section) lines.push({ kind: 'heading', key: key(), name: section });
+    }
+    lines.push({
+      kind: 'item',
+      key: key(),
+      description: i.description,
+      material: i.material ?? '',
+      brand: i.brand ?? '',
+      libraryItemId: i.libraryItemId ?? '',
+      hsnSac: i.hsnSac ?? '',
+      unit: i.unit,
+      quantity: String(i.quantity),
+      rate: String(i.rate),
+      discountPercent: i.discountPercent ? String(i.discountPercent) : '',
+      gstRate: String(i.gstRate),
+    });
+  }
+  return lines;
+}
+
+export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload: () => Promise<void> }) {
+  const { can } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [askConfirm, confirmDialog] = useConfirm();
+  const catalogue = useQuoteCatalogue().data;
+  const options = useQuoteOptions().data;
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const states = useFirmTypes().data?.states ?? [];
+  const q = data.quotation;
+  const defaultRate = data.firm.gstRates.includes(18) ? '18' : String(data.firm.gstRates[0] ?? 0);
+  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', libraryItemId: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
+
+  const [h, setH] = useState({
+    title: q.title,
+    clientName: q.clientName === 'Client' ? '' : q.clientName,
+    clientPhone: q.clientPhone ?? '',
+    clientAddress: q.clientAddress ?? '',
+    clientGstin: q.clientGstin ?? '',
+    contactId: q.contactId ?? '',
+    placeOfSupply: q.placeOfSupply ?? '',
+    quoteDate: q.quoteDate,
+    validUntil: q.validUntil ?? '',
+    referenceNumber: q.referenceNumber ?? '',
+    salespersonId: q.salespersonId ?? '',
+    notes: q.notes ?? '',
+    terms: q.terms ?? '',
+    paymentTerms: q.paymentTerms ?? '',
+    workTypeId: q.workTypeId ?? '',
+    tierId: q.tierId ?? '',
+    area: q.area ? String(q.area) : '',
+  });
+  const [lines, setLines] = useState<Line[]>(() => {
+    const l = fromData(data);
+    return l.length ? l : [blankItem()];
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<Error | null>(null);
+  const [state, setState] = useState<{ kind: 'idle' | 'dirty' | 'saving' | 'saved' | 'failed'; at?: number }>({ kind: 'idle' });
+  const [billingOpen, setBillingOpen] = useState(Boolean(q.clientGstin || q.clientAddress));
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [saveTplOpen, setSaveTplOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const items = withSections(lines);
+  const totals = quoteTotals(items.map(toNums), data.firm.state, h.placeOfSupply || null);
+  const library = (catalogue?.items ?? []).filter((i) => i.active);
+  const touch = () => setState({ kind: 'dirty' });
+  const change = (patch: Partial<typeof h>) => {
+    setH((x) => ({ ...x, ...patch }));
+    touch();
+  };
+  const setLine = (k: string, patch: Partial<Item> | Partial<Heading>) => {
+    setLines((ls) => ls.map((l) => (l.key === k ? ({ ...l, ...patch } as Line) : l)));
+    touch();
+  };
+  const insertAfter = (k: string | null, line: Line) => {
+    setLines((ls) => {
+      const i = k ? ls.findIndex((l) => l.key === k) : ls.length - 1;
+      return [...ls.slice(0, i + 1), line, ...ls.slice(i + 1)];
+    });
+    setFocusKey(line.key);
+    touch();
+  };
+  const move = (k: string, dir: -1 | 1) => {
+    setLines((ls) => {
+      const i = ls.findIndex((l) => l.key === k);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= ls.length) return ls;
+      const next = [...ls];
+      [next[i], next[j]] = [next[j]!, next[i]!];
+      return next;
+    });
+    touch();
+  };
+  const remove = (k: string) => {
+    setLines((ls) => {
+      const next = ls.filter((l) => l.key !== k);
+      return next.length ? next : [blankItem()];
+    });
+    touch();
+  };
+  const fromCatalogue = (item: LibraryItem): Partial<Item> => ({
+    description: item.description,
+    material: item.material ?? '',
+    brand: item.brand ?? '',
+    libraryItemId: item.id,
+    hsnSac: item.hsnSac ?? '',
+    unit: item.unit,
+    rate: item.rate ? String(item.rate) : '',
+    gstRate: data.firm.gstRates.includes(Number(item.gstRate)) ? String(Number(item.gstRate)) : defaultRate,
+  });
+
+  const payload = (strict: boolean) => ({
+    title: h.title.trim() || t.printTitle,
+    clientName: h.clientName.trim() || 'Client',
+    clientPhone: h.clientPhone || null,
+    clientAddress: h.clientAddress || null,
+    clientGstin: h.clientGstin || null,
+    contactId: h.contactId || null,
+    placeOfSupply: h.placeOfSupply || null,
+    quoteDate: h.quoteDate,
+    validUntil: h.validUntil || null,
+    referenceNumber: h.referenceNumber || null,
+    salespersonId: h.salespersonId || null,
+    notes: h.notes || null,
+    terms: h.terms || null,
+    paymentTerms: h.paymentTerms || null,
+    workTypeId: h.workTypeId || null,
+    tierId: h.tierId || null,
+    area: num(h.area) || null,
+    // Autosave keeps half-typed rows on screen and saves only complete ones.
+    items: items
+      .filter((r) => (strict ? isFilled(r) : r.description.trim() && num(r.quantity) > 0))
+      .map((r) => ({ section: r.section, description: r.description, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, ...toNums(r) })),
+  });
+
+  const save = async (strict: boolean) => {
+    setState({ kind: 'saving' });
+    if (strict) {
+      setErrors({});
+      setError(null);
+    }
+    try {
+      await api(`/api/quotations/${q.id}`, { method: 'PUT', json: payload(strict), quiet: !strict });
+      setState({ kind: 'saved', at: nowMs() });
+      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      return true;
+    } catch (e) {
+      setState({ kind: 'failed' });
+      if (strict) {
+        if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((f) => [f.path, f.message])));
+        setError(e as Error);
+      }
+      return false;
+    }
+  };
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  // Autosave a second and a half after the last change, as Zoho and PandaDoc do for drafts.
+  useEffect(() => {
+    if (state.kind !== 'dirty') return;
+    const timer = setTimeout(() => void saveRef.current(false), 1500);
+    return () => clearTimeout(timer);
+  }, [state, h, lines]);
+
+  const markSent = async () => {
+    setSending(true);
+    if (!(await save(true))) {
+      setSending(false);
+      return;
+    }
+    try {
+      await api(`/api/quotations/${q.id}/status`, { method: 'POST', json: { status: 'sent' } });
+      await onReload();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setSending(false);
+    }
+  };
+  const clone = async () => {
+    await save(false);
+    try {
+      const res = await api<{ quotation: { id: string } }>(`/api/quotations/${q.id}/clone`, { method: 'POST' });
+      navigate(`/app/quotations/${res.quotation.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const pickContact = async (c: { id: string; name: string; company: string | null }) => {
+    try {
+      const res = await api<{ contact: { phone: string | null; address: string | null; city: string | null; gstin: string | null; state: string | null } }>(`/api/contacts/${c.id}`);
+      const x = res.contact;
+      change({
+        contactId: c.id,
+        clientName: c.company ? `${c.name}, ${c.company}` : c.name,
+        clientPhone: x.phone ?? h.clientPhone,
+        clientAddress: [x.address, x.city].filter(Boolean).join(', ') || h.clientAddress,
+        clientGstin: x.gstin ?? h.clientGstin,
+        placeOfSupply: x.state ?? h.placeOfSupply,
+      });
+      if (x.gstin || x.address) setBillingOpen(true);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const switchTier = (tierId: string) => {
+    let changed = 0;
+    const next = lines.map((l) => {
+      if (l.kind !== 'item' || !l.material) return l;
+      const pick = pickForTier(library, l.material, tierId || null);
+      if (!pick || pick.id === l.libraryItemId) return l;
+      changed += 1;
+      return { ...l, ...fromCatalogue(pick), quantity: l.quantity };
+    });
+    setLines(next);
+    change({ tierId });
+    toast(t.tierSwitched(catalogue?.tiers.find((x) => x.id === tierId)?.name ?? '', changed));
+  };
+
+  const rateList = [...new Set([...data.firm.gstRates, ...items.map((r) => num(r.gstRate))])].sort((a, b) => a - b);
+  const gstOptions = rateList.map((g) => ({ key: String(g), label: `${g}%` }));
+  const unitOptions = options?.units ?? [];
+  const filledItems = items.filter(isFilled);
+  const itemError = (r: Item, field: string) => errors[`items.${filledItems.findIndex((x) => x.key === r.key)}.${field}`];
+  const hasMaterials = items.some((r) => r.material);
+  const sectionTotal = (k: string) => {
+    const i = lines.findIndex((l) => l.key === k);
+    let sum = 0;
+    for (const l of lines.slice(i + 1)) {
+      if (l.kind === 'heading') break;
+      sum += lineAmount(toNums(l));
+    }
+    return sum;
+  };
+  const missing: string[] = [];
+  if (!data.firm.gstin) missing.push(t.missingGstin);
+  if (!(data.firm.bank.number || data.firm.bank.upi)) missing.push(t.missingBank);
+  const statusText = state.kind === 'saving' ? t.saving : state.kind === 'saved' && state.at ? t.savedAt(formatTime(new Date(state.at))) : state.kind === 'failed' ? t.notSaved : '';
+
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: labels.sections.money }, { label: t.title, to: '/app/quotations' }]}
+        title={
+          <span className="title-with-tag">
+            {quoteNumber(q.number, q.version)}
+            <Lozenge appearance="default">{t.status.draft}</Lozenge>
+          </span>
+        }
+        description={<span className={`autosave autosave-${state.kind}`} aria-live="polite">{statusText}</span>}
+        actions={
+          <span className="quick-actions">
+            {can('quotations.edit') && <Button onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>}
+            <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
+            <DropdownMenu<HTMLButtonElement>
+              placement="bottom-end"
+              shouldRenderToParent
+              trigger={({ triggerRef, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreIcon} label={t.moreActions} />}
+            >
+              <DropdownItemGroup>
+                {can('quotations.create') && <DropdownItem onClick={() => void clone()}>{t.clone}</DropdownItem>}
+                {can('quotations.create') && <DropdownItem onClick={() => setSaveTplOpen(true)}>{t.saveAsTemplate}</DropdownItem>}
+                {can('quotations.delete') && (
+                  <DropdownItem
+                    onClick={async () => {
+                      if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft, danger: true }))) return;
+                      await api(`/api/quotations/${q.id}`, { method: 'DELETE' });
+                      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+                      navigate(q.dealId ? `/app/pipeline/${q.dealId}` : '/app/quotations', { replace: true });
+                    }}
+                  >
+                    {t.deleteDraft}
+                  </DropdownItem>
+                )}
+              </DropdownItemGroup>
+            </DropdownMenu>
+          </span>
+        }
+      />
+      {missing.length > 0 && can('settings.workspace') && (
+        <SectionMessage appearance="warning">
+          <p>
+            {`${t.firmIncomplete(missing.join(' and '))} `}
+            <Link to="/app/settings/firm">{t.firmIncompleteLink}</Link>
+          </p>
+        </SectionMessage>
+      )}
+      <ErrorNotice error={error} />
+
+      <article className="qdoc" aria-label={quoteNumber(q.number, q.version)}>
+        {/* Customer and quotation details */}
+        <section className="qdoc-head">
+          <div className="qdoc-customer">
+            <ContactTypeahead id="qd-customer" value={h.clientName} onChange={(clientName) => change({ clientName, contactId: '' })} onPick={(c) => void pickContact(c)} error={errors.clientName} />
+            {h.contactId && <span className="muted qdoc-linked">{t.contactPicked(h.clientName)}</span>}
+            <button type="button" className="link-button qdoc-billing-toggle" aria-expanded={billingOpen} onClick={() => setBillingOpen(!billingOpen)}>
+              {t.billing}
+            </button>
+            {billingOpen && (
+              <div className="qdoc-billing">
+                <TextField id="qd-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(clientPhone) => change({ clientPhone })} error={errors.clientPhone} />
+                <TextField id="qd-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => change({ clientGstin })} error={errors.clientGstin} />
+                <TextAreaField id="qd-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
+              </div>
+            )}
+          </div>
+          <div className="qdoc-meta">
+            <div className="field">
+              <span className="field-label">{t.quoteNo}</span>
+              <span className="qdoc-number">{quoteNumber(q.number, q.version)}</span>
+            </div>
+            <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
+            <TextField id="qd-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
+            <TextField id="qd-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(validUntil) => change({ validUntil })} error={errors.validUntil} />
+            <SelectField id="qd-sales" label={t.salesperson} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
+            <SelectField id="qd-pos" label={t.placeOfSupply} options={states.map((s) => ({ key: s.key, label: s.label }))} value={h.placeOfSupply || null} onChange={(v) => change({ placeOfSupply: v ?? '' })} />
+          </div>
+          <div className="qdoc-subject">
+            <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
+          </div>
+        </section>
+
+        {/* Item table */}
+        <section className="qdoc-items" aria-labelledby="qd-items-title">
+          <header className="qdoc-items-head">
+            <h2 id="qd-items-title" className="qdoc-h2">{t.itemTable}</h2>
+            {catalogue && (hasMaterials || h.tierId) && catalogue.tiers.length > 0 && (
+              <div className="qdoc-tier">
+                <TierPicker tiers={catalogue.tiers.filter((x) => x.active || x.id === h.tierId)} value={h.tierId} onChange={switchTier} rates={catalogue.rates} workTypeId={h.workTypeId} />
+              </div>
+            )}
+          </header>
+          <div className="qt" role="table" aria-labelledby="qd-items-title">
+            <div className="qt-head" role="row">
+              <span role="columnheader">{t.itemDetails}</span>
+              <span role="columnheader" className="num">{t.qty}</span>
+              <span role="columnheader">{t.unit}</span>
+              <span role="columnheader" className="num">{t.rate}</span>
+              <span role="columnheader" className="num">{t.discount}</span>
+              <span role="columnheader">{t.gst}</span>
+              <span role="columnheader" className="num">{t.amount}</span>
+              <span role="columnheader" aria-label={t.rowActions} />
+            </div>
+            {lines.map((l, index) =>
+              l.kind === 'heading' ? (
+                <div key={l.key} className="qt-heading" role="row">
+                  <Textfield
+                    aria-label={t.headingPlaceholder}
+                    placeholder={t.headingPlaceholder}
+                    value={l.name}
+                    autoFocus={focusKey === l.key}
+                    onChange={(e) => setLine(l.key, { name: e.currentTarget.value })}
+                    isCompact
+                  />
+                  <span className="qt-heading-total">{`${t.sectionSubtotal}: ${inr2(sectionTotal(l.key))}`}</span>
+                  <RowMenu first={index === 0} last={index === lines.length - 1} onMove={(d) => move(l.key, d)} onDelete={() => remove(l.key)} />
+                </div>
+              ) : (
+                <div key={l.key} className="qt-row" role="row">
+                  <div className="qt-details" role="cell">
+                    <CatalogueTypeahead
+                      id={`qd-d-${l.key}`}
+                      value={l.description}
+                      items={library}
+                      tierId={h.tierId}
+                      tiers={catalogue?.tiers ?? []}
+                      autoFocus={focusKey === l.key}
+                      error={itemError(l, 'description')}
+                      onChange={(description) => setLine(l.key, { description, ...(l.libraryItemId && description !== l.description ? {} : {}) })}
+                      onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity || '1' })}
+                      onEnter={() => insertAfter(l.key, blankItem())}
+                    />
+                    {(l.material || l.hsnSac) && (
+                      <div className="qt-sub">
+                        {l.material && <span className="material-tag">{l.material}</span>}
+                        {l.material && catalogue && <BrandPicker id={`qd-b-${l.key}`} items={library} tiers={catalogue.tiers} material={l.material} tierId={h.tierId} value={l.libraryItemId} onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity })} />}
+                        {l.hsnSac && <span className="muted">{`${t.hsn} ${l.hsnSac}`}</span>}
+                      </div>
+                    )}
+                  </div>
+                  <Cell label={t.qty} className="num">
+                    <Textfield aria-label={t.qty} isCompact inputMode="decimal" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'quantity'))} />
+                  </Cell>
+                  <Cell label={t.unit}>
+                    <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, { unit: v ?? 'nos' })} />
+                  </Cell>
+                  <Cell label={t.rate} className="num">
+                    <Textfield aria-label={t.rate} isCompact inputMode="decimal" value={l.rate} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'rate'))} />
+                  </Cell>
+                  <Cell label={t.discount} className="num">
+                    <Textfield aria-label={t.discount} isCompact inputMode="decimal" value={l.discountPercent} placeholder="0" onChange={(e) => setLine(l.key, { discountPercent: e.currentTarget.value })} />
+                  </Cell>
+                  <Cell label={t.gst}>
+                    <SelectField id={`qd-g-${l.key}`} label={t.gst} options={gstOptions} value={l.gstRate} onChange={(v) => setLine(l.key, { gstRate: v ?? defaultRate })} />
+                  </Cell>
+                  <Cell label={t.amount} className="num qt-amount">
+                    <span>{inr2(lineAmount(toNums(l)))}</span>
+                  </Cell>
+                  <span className="qt-actions" role="cell">
+                    <RowMenu first={index === 0} last={index === lines.length - 1} onMove={(d) => move(l.key, d)} onDelete={() => remove(l.key)} onDuplicate={() => insertAfter(l.key, { ...l, key: key() })} />
+                  </span>
+                </div>
+              ),
+            )}
+          </div>
+          <div className="qt-add">
+            <Button onClick={() => insertAfter(null, blankItem())}>{t.addRow}</Button>
+            <Button onClick={() => insertAfter(null, { kind: 'heading', key: key(), name: '' })}>{t.addHeading}</Button>
+            <Button onClick={() => insertAfter(null, blankItem({ description: t.areaRowText, unit: 'sqft', quantity: h.area }))}>{t.addAreaRow}</Button>
+          </div>
+        </section>
+
+        {/* Notes and totals */}
+        <section className="qdoc-foot">
+          <div className="qdoc-notes">
+            <TextAreaField id="qd-notes" label={t.notes} value={h.notes} onChange={(notes) => change({ notes })} />
+            <TextAreaField id="qd-pay" label={t.paymentTerms} value={h.paymentTerms} onChange={(paymentTerms) => change({ paymentTerms })} />
+            <TextAreaField id="qd-terms" label={t.terms} value={h.terms} onChange={(terms) => change({ terms })} />
+          </div>
+          <dl className="qdoc-totals" aria-live="polite">
+            <dt>{t.subtotal}</dt>
+            <dd>{inr2(totals.subtotal)}</dd>
+            {totals.discountTotal > 0 && (
+              <>
+                <dt>{t.discountTotal}</dt>
+                <dd>{`− ${inr2(totals.discountTotal)}`}</dd>
+              </>
+            )}
+            <dt>{t.taxable}</dt>
+            <dd>{inr2(totals.taxable)}</dd>
+            {totals.taxBreakup
+              .filter((b) => b.rate > 0)
+              .map((b) =>
+                totals.interState ? (
+                  <Pair key={b.rate} label={`${t.igstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`} value={inr2(b.igst)} />
+                ) : (
+                  <Pair key={b.rate} label={`${t.cgstAt(b.rate)} + ${t.sgstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`} value={inr2(b.cgst + b.sgst)} />
+                ),
+              )}
+            <dt>{t.roundOff}</dt>
+            <dd>{inrSigned(totals.roundOff)}</dd>
+            <dt className="qdoc-grand">{`${t.total} (₹)`}</dt>
+            <dd className="qdoc-grand">{inr2(totals.total)}</dd>
+          </dl>
+        </section>
+      </article>
+
+      {catalogue && h.tierId && hasMaterials && (
+        <CompareTiers
+          catalogue={catalogue}
+          rows={items.filter(isFilled).map((r) => ({ ...toNums(r), material: r.material, libraryItemId: r.libraryItemId, description: r.description, section: r.section }))}
+          currentTier={h.tierId}
+          workTypeId={h.workTypeId}
+          firmState={data.firm.state}
+          placeOfSupply={h.placeOfSupply || null}
+          onUse={switchTier}
+        />
+      )}
+
+      <div className="form-actions form-actions-sticky">
+        <Button appearance="primary" isLoading={sending} onClick={() => void markSent()}>{t.saveAndSend}</Button>
+        <Button onClick={() => void save(true)}>{t.saveDraft}</Button>
+        <span className="muted">{statusText}</span>
+      </div>
+
+      {templateOpen && catalogue && (
+        <TemplatePicker
+          catalogue={catalogue}
+          quoteId={q.id}
+          initial={{ workTypeId: h.workTypeId, tierId: h.tierId, area: h.area }}
+          hasLines={filledItems.length > 0}
+          beforeApply={() => save(false)}
+          onClose={() => setTemplateOpen(false)}
+          onApplied={async () => {
+            setTemplateOpen(false);
+            await onReload();
+          }}
+        />
+      )}
+      {saveTplOpen && (
+        <SaveTemplateDialog
+          quoteId={q.id}
+          defaultName={h.title}
+          hasArea={Boolean(num(h.area))}
+          onClose={() => setSaveTplOpen(false)}
+          onSaved={async () => {
+            setSaveTplOpen(false);
+            await queryClient.invalidateQueries({ queryKey: ['quote-catalogue'] });
+            toast(t.templateSaved);
+          }}
+        />
+      )}
+      {confirmDialog}
+    </>
+  );
+}
+
+function Pair({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </>
+  );
+}
+
+/** A cell with its own label on phones, where the table becomes a card per row. */
+function Cell({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={`qt-cell${className ? ` ${className}` : ''}`} role="cell">
+      <span className="qt-cell-label" aria-hidden="true">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function RowMenu({ first, last, onMove, onDelete, onDuplicate }: { first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onDelete: () => void; onDuplicate?: () => void }) {
+  return (
+    <DropdownMenu<HTMLButtonElement>
+      placement="bottom-end"
+      shouldRenderToParent
+      trigger={({ triggerRef, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" spacing="compact" icon={ShowMoreIcon} label={t.rowActions} />}
+    >
+      <DropdownItemGroup>
+        {!first && <DropdownItem onClick={() => onMove(-1)}>{t.moveUp}</DropdownItem>}
+        {!last && <DropdownItem onClick={() => onMove(1)}>{t.moveDown}</DropdownItem>}
+        {onDuplicate && <DropdownItem onClick={onDuplicate}>{t.duplicateRow}</DropdownItem>}
+        <DropdownItem onClick={onDelete}>{t.deleteRow}</DropdownItem>
+      </DropdownItemGroup>
+    </DropdownMenu>
+  );
+}
+
+/** Item cell: type anything; matching catalogue items (with brand, tier and rate) appear below to pick from. */
+function CatalogueTypeahead({
+  id,
+  value,
+  items,
+  tiers,
+  tierId,
+  autoFocus,
+  error,
+  onChange,
+  onPick,
+  onEnter,
+}: {
+  id: string;
+  value: string;
+  items: LibraryItem[];
+  tiers: Catalogue['tiers'];
+  tierId: string;
+  autoFocus?: boolean;
+  error?: string;
+  onChange: (v: string) => void;
+  onPick: (item: LibraryItem) => void;
+  onEnter: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const listId = useId();
+  const words = value.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+  const matches = open && words.length
+    ? items
+        .filter((i) => {
+          const text = `${i.material ?? ''} ${i.brand ?? ''} ${i.description} ${i.category} ${i.sku ?? ''}`.toLowerCase();
+          return words.every((w) => text.includes(w));
+        })
+        .sort((a, b) => Number(b.tierId === tierId) - Number(a.tierId === tierId) || Number(b.preferred) - Number(a.preferred))
+        .slice(0, 8)
+    : [];
+  const tierName = (tid: string | null) => tiers.find((x) => x.id === tid)?.name;
+  const choose = (i: LibraryItem) => {
+    onPick(i);
+    setOpen(false);
+  };
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (matches.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      setActive((a) => (e.key === 'ArrowDown' ? (a + 1) % matches.length : (a - 1 + matches.length) % matches.length));
+    } else if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (matches.length && matches[active]) choose(matches[active]!);
+      else onEnter();
+    } else if (e.key === 'Escape') setOpen(false);
+  };
+  return (
+    <div className="typeahead">
+      <TextArea
+        id={id}
+        aria-label={t.itemDetails}
+        aria-autocomplete="list"
+        aria-controls={listId}
+        aria-expanded={matches.length > 0}
+        role="combobox"
+        placeholder={t.typeOrSearch}
+        value={value}
+        minimumRows={1}
+        resize="smart"
+        autoFocus={autoFocus}
+        isInvalid={Boolean(error)}
+        onChange={(e) => {
+          onChange(e.currentTarget.value);
+          setOpen(true);
+          setActive(0);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={onKey}
+      />
+      {matches.length > 0 && (
+        <ul id={listId} role="listbox" className="typeahead-list" aria-label={t.matches(matches.length)}>
+          {matches.map((i, n) => (
+            <li
+              key={i.id}
+              role="option"
+              aria-selected={n === active}
+              className={`typeahead-option${n === active ? ' is-active' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(i);
+              }}
+              onMouseEnter={() => setActive(n)}
+            >
+              <span className="typeahead-main">
+                <span className="strong">{i.material ?? i.description}</span>
+                {i.brand && <span className="material-tag">{i.brand}</span>}
+                {tierName(i.tierId) && <span className="tier-tag">{tierName(i.tierId)}</span>}
+              </span>
+              <span className="typeahead-rate">{i.rate ? `${inr2(i.rate)} / ${unitLabel(i.unit)}` : unitLabel(i.unit)}</span>
+            </li>
+          ))}
+          <li role="presentation" className="typeahead-foot muted">{t.keepTyped}</li>
+        </ul>
+      )}
+      {error && <span className="qt-error">{error}</span>}
+    </div>
+  );
+}
+
+/** Customer cell: free text, or pick a saved contact as you type. */
+function ContactTypeahead({ id, value, onChange, onPick, error }: { id: string; value: string; onChange: (v: string) => void; onPick: (c: { id: string; name: string; company: string | null }) => void; error?: string }) {
+  const [open, setOpen] = useState(false);
+  const [found, setFound] = useState<Array<{ id: string; name: string; company: string | null; phone: string | null; city: string | null }>>([]);
+  const [active, setActive] = useState(0);
+  const listId = useId();
+  useEffect(() => {
+    if (!open || value.trim().length < 2) return;
+    const timer = setTimeout(() => {
+      api<{ contacts: typeof found }>(`/api/contacts?pageSize=8&q=${encodeURIComponent(value.trim())}`)
+        .then((r) => setFound(r.contacts ?? []))
+        .catch(() => setFound([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [value, open]);
+  const shown = open && value.trim().length >= 2 ? found : [];
+  return (
+    <div className="field typeahead">
+      <label htmlFor={id} className="field-label">
+        {t.customer}
+        <span className="required" aria-hidden="true"> *</span>
+      </label>
+      <Textfield
+        id={id}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls={listId}
+        aria-expanded={shown.length > 0}
+        placeholder={t.customerHint}
+        value={value}
+        isInvalid={Boolean(error)}
+        onChange={(e) => {
+          onChange(e.currentTarget.value);
+          setOpen(true);
+          setActive(0);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (!shown.length) return;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActive((a) => (e.key === 'ArrowDown' ? (a + 1) % shown.length : (a - 1 + shown.length) % shown.length));
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const c = shown[active];
+            if (c) {
+              onPick(c);
+              setOpen(false);
+            }
+          } else if (e.key === 'Escape') setOpen(false);
+        }}
+      />
+      {shown.length > 0 && (
+        <ul id={listId} role="listbox" className="typeahead-list" aria-label={t.customer}>
+          {shown.map((c, n) => (
+            <li
+              key={c.id}
+              role="option"
+              aria-selected={n === active}
+              className={`typeahead-option${n === active ? ' is-active' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onPick(c);
+                setOpen(false);
+              }}
+            >
+              <span className="typeahead-main">
+                <span className="strong">{c.name}</span>
+                {c.company && <span className="muted">{c.company}</span>}
+              </span>
+              <span className="typeahead-rate">{[c.phone, c.city].filter(Boolean).join(' · ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <span className="qt-error">{error}</span>}
+    </div>
+  );
+}
+
+/** Optional starting point: a template at a tier, or a package rate per sq ft, added to (or replacing) the lines. */
+function TemplatePicker({
+  catalogue,
+  quoteId,
+  initial,
+  hasLines,
+  beforeApply,
+  onClose,
+  onApplied,
+}: {
+  catalogue: Catalogue;
+  quoteId: string;
+  initial: { workTypeId: string; tierId: string; area: string };
+  hasLines: boolean;
+  beforeApply: () => Promise<boolean>;
+  onClose: () => void;
+  onApplied: () => void;
+}) {
+  const workTypes = catalogue.workTypes.filter((w) => w.active);
+  const tiers = catalogue.tiers.filter((x) => x.active);
+  const [workTypeId, setWorkTypeId] = useState(initial.workTypeId || workTypes[0]?.id || '');
+  const [tierId, setTierId] = useState(initial.tierId || tiers[Math.min(1, tiers.length - 1)]?.id || '');
+  const [area, setArea] = useState(initial.area);
+  const [choice, setChoice] = useState<string>('');
+  const [replace, setReplace] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const templates = catalogue.templates.filter((tp) => tp.active && (!tp.workTypeId || tp.workTypeId === workTypeId));
+  const selected = choice || templates[0]?.id || 'package';
+  const pkg = rateFor(catalogue.rates, workTypeId, tierId);
+  const apply = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await beforeApply();
+      await api(`/api/quotations/${quoteId}/apply-template`, {
+        method: 'POST',
+        json: { pricing: selected === 'package' ? 'package' : 'itemised', templateId: selected === 'package' ? null : selected, workTypeId: workTypeId || null, tierId: tierId || null, area: num(area) || null, mode: replace ? 'replace' : 'append' },
+      });
+      onApplied();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ModalDialog onClose={onClose} width="large" shouldScrollInViewport>
+      <ModalHeader>
+        <ModalTitle>{t.tplTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="new-quote">
+          <p className="muted">{t.tplHint}</p>
+          <ErrorNotice error={error} />
+          <div className="form-grid">
+            <SelectField id="tp-work" label={t.workType} options={workTypes.map((w) => ({ key: w.id, label: w.name }))} value={workTypeId || null} onChange={(v) => { setWorkTypeId(v ?? ''); setChoice(''); }} />
+            <SelectField id="tp-tier" label={t.tier} options={tiers.map((x) => ({ key: x.id, label: `${x.name}${rateFor(catalogue.rates, workTypeId, x.id)?.ratePerSqft ? ` · ${t.perSqft(inr0(rateFor(catalogue.rates, workTypeId, x.id)!.ratePerSqft))}` : ''}` }))} value={tierId || null} onChange={(v) => setTierId(v ?? '')} />
+            <TextField id="tp-area" label={t.area} inputMode="decimal" value={area} onChange={setArea} />
+          </div>
+          <div className="choice-grid" role="radiogroup" aria-label={t.startFrom}>
+            {templates.map((tp) => (
+              <ChoiceCard key={tp.id} selected={selected === tp.id} onSelect={() => setChoice(tp.id)} title={tp.name} meta={t.templateLines(tp.lineCount, tp.sections.slice(0, 4).join(', '))}>
+                {tp.description}
+              </ChoiceCard>
+            ))}
+            <ChoiceCard selected={selected === 'package'} onSelect={() => setChoice('package')} title={t.pricingPackage} meta={pkg?.ratePerSqft ? t.perSqft(inr0(pkg.ratePerSqft)) : t.noRate}>
+              {pkg?.inclusions ?? t.pricingPackageHint}
+            </ChoiceCard>
+          </div>
+          {hasLines && <Checkbox label={t.tplReplace} isChecked={replace} onChange={(e) => setReplace(e.currentTarget.checked)} />}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isLoading={busy} onClick={() => void apply()}>{replace ? t.tplApplyReplace : t.tplApply}</Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+export { Loading };

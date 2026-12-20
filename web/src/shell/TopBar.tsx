@@ -223,7 +223,7 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
     {
       title: t.createGroupMoney,
       items: [
-        { label: t.createQuote, about: t.createQuoteAbout, to: '/app/quotations?new=1', ok: can('quotations.create'), Icon: FileIcon },
+        { label: t.createQuote, about: t.createQuoteAbout, to: '/app/quotations/new', ok: can('quotations.create'), Icon: FileIcon },
         { label: t.createInvoice, about: t.createInvoiceAbout, to: '/app/invoices?new=tax', ok: can('invoices.create'), Icon: FileIcon },
         { label: t.createPo, about: t.createPoAbout, to: 'create:po', ok: can('purchase.create'), Icon: FileIcon },
         { label: t.createDoc, about: t.createDocAbout, to: '/app/documents?upload=1', ok: can('documents.create'), Icon: FileIcon },

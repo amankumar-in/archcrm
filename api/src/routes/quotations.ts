@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
-import { contact, deal, dealActivity, lead, membership, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
+import { contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
 import { ensureCatalogue } from './quote-catalogue.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
@@ -77,10 +77,15 @@ const headerBody = z.object({
   area: z.number().min(0).max(10_000_000).nullish().transform((v) => v || null),
   referenceNumber: text(60),
   salespersonId: text(64),
+  contactId: z.uuid().nullable().optional(),
 });
 
 /** Work type, tier and salesperson must belong to the firm. */
-async function checkRefs(ctx: WorkspaceContext, refs: { workTypeId?: string | null; tierId?: string | null; salespersonId?: string | null }) {
+async function checkRefs(ctx: WorkspaceContext, refs: { workTypeId?: string | null; tierId?: string | null; salespersonId?: string | null; contactId?: string | null }) {
+  if (refs.contactId) {
+    const [r] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, refs.contactId), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!r) throw badRequest('That contact does not exist.');
+  }
   if (refs.workTypeId) {
     const [r] = await db.select({ id: quoteWorkType.id }).from(quoteWorkType).where(and(eq(quoteWorkType.id, refs.workTypeId), eq(quoteWorkType.workspaceId, ctx.workspace.id)));
     if (!r) throw badRequest('That work type does not exist.');
@@ -140,6 +145,34 @@ async function saveItems(quoteId: string, items: z.infer<typeof itemBody>[], fir
     await tx.update(quotation).set(stored).where(eq(quotation.id, quoteId));
   });
   return totals;
+}
+
+/** One line at the tier's package rate per sq ft for the work type, with what the package includes. */
+async function packageFor(ctx: WorkspaceContext, workTypeId: string | null, tierId: string | null, area: number | null) {
+  if (!workTypeId || !tierId) throw badRequest('Choose the kind of work and the tier for a package rate.');
+  if (!area) throw badRequest('Enter the area in sq ft for a package rate.');
+  const [wt] = await db.select().from(quoteWorkType).where(and(eq(quoteWorkType.id, workTypeId), eq(quoteWorkType.workspaceId, ctx.workspace.id)));
+  const [tier] = await db.select().from(quoteTier).where(and(eq(quoteTier.id, tierId), eq(quoteTier.workspaceId, ctx.workspace.id)));
+  if (!wt || !tier) throw badRequest('That work type or tier does not exist.');
+  const [rate] = await db.select().from(quoteTierRate).where(and(eq(quoteTierRate.workTypeId, workTypeId), eq(quoteTierRate.tierId, tierId)));
+  if (!rate?.ratePerSqft) throw badRequest(`Set a rate per sq ft for ${wt.name} at ${tier.name} in the catalogue first.`);
+  const basis = { built_up: 'built-up area', carpet: 'carpet area', plot: 'plot area' }[wt.areaBasis];
+  return {
+    inclusions: rate.inclusions,
+    line: {
+      section: '',
+      description: `${wt.name}, ${tier.name} package, on ${basis}`,
+      material: null,
+      brand: null,
+      libraryItemId: null,
+      hsnSac: wt.sac ?? null,
+      unit: 'sqft',
+      quantity: area,
+      rate: rate.ratePerSqft,
+      discountPercent: 0,
+      gstRate: Number(wt.gstRate),
+    },
+  };
 }
 
 export async function quotationRoutes(app: FastifyInstance) {
@@ -203,6 +236,8 @@ export async function quotationRoutes(app: FastifyInstance) {
       .object({
         dealId: z.uuid().optional(),
         contactId: z.uuid().optional(),
+        leadId: z.uuid().optional(),
+        projectId: z.uuid().optional(),
         title: z.string().trim().max(160).optional(),
         workTypeId: z.uuid().nullish(),
         tierId: z.uuid().nullish(),
@@ -225,27 +260,9 @@ export async function quotationRoutes(app: FastifyInstance) {
     let packageLine: Parameters<typeof saveItems>[1][number] | null = null;
     let packageInclusions: string | null = null;
     if (body.pricing === 'package') {
-      if (!workTypeId || !tierId) throw badRequest('Choose the kind of work and the tier for a package rate.');
-      if (!area) throw badRequest('Enter the area in sq ft for a package rate.');
-      const [wt] = await db.select().from(quoteWorkType).where(eq(quoteWorkType.id, workTypeId));
-      const [tier] = await db.select().from(quoteTier).where(eq(quoteTier.id, tierId));
-      const [rate] = await db.select().from(quoteTierRate).where(and(eq(quoteTierRate.workTypeId, workTypeId), eq(quoteTierRate.tierId, tierId)));
-      if (!rate?.ratePerSqft) throw badRequest(`Set a rate per sq ft for ${wt?.name} at ${tier?.name} in the catalogue first.`);
-      const basis = { built_up: 'built-up area', carpet: 'carpet area', plot: 'plot area' }[wt?.areaBasis ?? 'built_up'];
-      packageInclusions = rate.inclusions;
-      packageLine = {
-        section: '',
-        description: `${wt?.name}, ${tier?.name} package, on ${basis}`,
-        material: null,
-        brand: null,
-        libraryItemId: null,
-        hsnSac: wt?.sac ?? null,
-        unit: 'sqft',
-        quantity: area,
-        rate: rate.ratePerSqft,
-        discountPercent: 0,
-        gstRate: Number(wt?.gstRate ?? 18),
-      };
+      const pk = await packageFor(ctx, workTypeId, tierId, area);
+      packageLine = pk.line;
+      packageInclusions = pk.inclusions;
     }
     let clientName = '';
     let clientAddress: string | null = null;
@@ -254,8 +271,32 @@ export async function quotationRoutes(app: FastifyInstance) {
     let placeOfSupply: string | null = ctx.workspace.state;
     let contactId = body.contactId ?? null;
     let title = body.title ?? '';
-    if (body.dealId) {
-      const [d] = await db.select().from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
+    let dealId = body.dealId ?? null;
+    // From a project: its deal (or client) fills the quotation, as a quote for extra work.
+    if (body.projectId) {
+      const [pr] = await db.select().from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id)));
+      if (!pr) throw badRequest('That project does not exist.');
+      dealId = dealId ?? pr.dealId;
+      contactId = contactId ?? pr.contactId;
+      clientName = pr.clientName;
+      clientPhone = pr.clientPhone;
+      clientAddress = pr.siteAddress;
+      title = title || pr.name;
+    }
+    // From a lead: the enquiry's name, phone and locality.
+    if (body.leadId && !dealId) {
+      const [l] = await db.select().from(lead).where(and(eq(lead.id, body.leadId), eq(lead.workspaceId, ctx.workspace.id)));
+      if (!l) throw badRequest('That lead does not exist.');
+      const service = serviceTypes.find((x) => x.key === l.service && x.key !== 'other')?.label;
+      title = title || [service, l.locality].filter(Boolean).join(', ');
+      clientName = l.name;
+      clientPhone = l.phone;
+      clientAddress = [l.locality, l.city].filter(Boolean).join(', ') || null;
+      const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.leadId, l.id), eq(deal.workspaceId, ctx.workspace.id))).orderBy(desc(deal.createdAt)).limit(1);
+      dealId = d?.id ?? null;
+    }
+    if (dealId && !body.projectId && !body.leadId) {
+      const [d] = await db.select().from(deal).where(and(eq(deal.id, dealId), eq(deal.workspaceId, ctx.workspace.id)));
       if (!d) throw badRequest('That deal does not exist.');
       contactId = contactId ?? d.contactId;
       const [l] = d.leadId ? await db.select().from(lead).where(eq(lead.id, d.leadId)) : [];
@@ -294,9 +335,9 @@ export async function quotationRoutes(app: FastifyInstance) {
         .values({
           workspaceId: ctx.workspace.id,
           number: (max?.value ?? 0) + 1,
-          dealId: body.dealId ?? null,
+          dealId,
           contactId,
-          title: title || fromTemplate?.tpl.title || 'Interior work',
+          title: title || fromTemplate?.tpl.title || 'Quotation',
           workTypeId,
           tierId,
           area,
@@ -319,8 +360,8 @@ export async function quotationRoutes(app: FastifyInstance) {
     });
     const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : []);
     if (lines.length) await saveItems(created.id, lines, ctx.workspace.state, created.placeOfSupply);
-    if (body.dealId) {
-      await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: body.dealId, type: 'note', body: `Quotation ${quoteNumber(created.number, 1)} started`, createdBy: ctx.user.id });
+    if (dealId) {
+      await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId, type: 'note', body: `Quotation ${quoteNumber(created.number, 1)} started`, createdBy: ctx.user.id });
     }
     return reply.code(201).send({ quotation: created });
   });
@@ -429,6 +470,50 @@ export async function quotationRoutes(app: FastifyInstance) {
       return row!;
     });
     return reply.code(201).send({ quotation: created });
+  });
+
+  /** "Start from template" on an open draft: add (or replace with) a template's lines at a tier, or a package-rate line. */
+  app.post<{ Params: { id: string } }>('/api/quotations/:id/apply-template', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'quotations.edit');
+    const q = await loadQuote(ctx, request.params.id);
+    if (q.status !== 'draft') throw badRequest('Only a draft can be changed. Make a new version to revise it.');
+    const body = z
+      .object({
+        templateId: z.uuid().nullish(),
+        workTypeId: z.uuid().nullish(),
+        tierId: z.uuid().nullish(),
+        area: z.number().positive().max(10_000_000).nullish(),
+        pricing: z.enum(['itemised', 'package']).default('itemised'),
+        mode: z.enum(['replace', 'append']).default('append'),
+      })
+      .parse(request.body);
+    await checkRefs(ctx, body);
+    const area = body.area ?? q.area ?? null;
+    const tierId = body.tierId ?? q.tierId ?? null;
+    let workTypeId = body.workTypeId ?? q.workTypeId ?? null;
+    let lines: Parameters<typeof saveItems>[1] = [];
+    const header: Partial<typeof quotation.$inferInsert> = {};
+    if (body.pricing === 'package') {
+      const pk = await packageFor(ctx, workTypeId, tierId, area);
+      lines = [pk.line];
+      if (pk.inclusions && !q.notes) header.notes = `Package includes: ${pk.inclusions}`;
+    } else {
+      if (!body.templateId) throw badRequest('Choose a template.');
+      const t = await templateLines(ctx, body.templateId, tierId, area);
+      lines = t.items;
+      workTypeId = workTypeId ?? t.tpl.workTypeId;
+      header.templateId = t.tpl.id;
+      if (t.tpl.paymentTerms) header.paymentTerms = t.tpl.paymentTerms;
+      if (t.tpl.terms) header.terms = t.tpl.terms;
+      if (t.tpl.notes && !q.notes) header.notes = t.tpl.notes;
+      if (!q.title || q.title === 'Interior work' || q.title === 'Quotation') header.title = t.tpl.title ?? q.title;
+    }
+    const existing = body.mode === 'append' ? await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position)) : [];
+    const kept = existing.map(({ id: _i, quotationId: _q, position: _p, amount: _a, ...i }) => i);
+    await db.update(quotation).set({ ...header, workTypeId, tierId, area }).where(eq(quotation.id, q.id));
+    const totals = await saveItems(q.id, [...kept, ...lines], ctx.workspace.state, q.placeOfSupply);
+    return { totals };
   });
 
   /** Clone: a new quotation (new number) with the same client, lines and terms, as Zoho's Clone. */
