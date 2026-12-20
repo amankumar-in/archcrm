@@ -1,8 +1,9 @@
 import { modules, site } from './content';
-import { BrowserShot } from './media';
+import { ScreenCard, UiCard } from './home-media';
 import { usePageMeta } from './meta';
-import { CtaBand, PageHeader } from './sections';
+import { CallBand, PageHeader } from './sections';
 
+/** Product page: each module with its approved lines and a readable crop of the real screen. */
 export function FeaturesPage() {
   usePageMeta(site.nav.product, site.heroBody, '/features');
   return (
@@ -15,23 +16,21 @@ export function FeaturesPage() {
         </nav>
       </PageHeader>
       {modules.map((m, i) => (
-        <section key={m.key} id={m.key} className={i % 2 === 0 ? 'site-section site-section-alt' : 'site-section'}>
-          <div className={m.screen ? 'site-container site-feature' : 'site-container site-narrow'}>
-            <div className="site-feature-text">
-              <h2 className="site-h2">{m.name}</h2>
+        <section key={m.key} id={m.key} className={i % 2 === 0 ? 'home-chapter home-ground-surface' : 'home-chapter'}>
+          <div className="site-container home-split home-feature">
+            <div className="home-split-text">
+              <h2 className="home-h2">{m.name}</h2>
               {m.lines.map((l) => (
-                <p key={l} className="site-body-lg">{l}</p>
+                <p key={l} className="home-lede">{l}</p>
               ))}
             </div>
-            {m.screen && (
-              <div className="site-feature-media">
-                <BrowserShot name={m.screen} className="site-feature-browser" narrow={m.narrow} />
-              </div>
-            )}
+            <div className="home-split-media">
+              {m.shot.screen ? <ScreenCard name={m.shot.screen} /> : m.shot.crop && <UiCard name={m.shot.crop} />}
+            </div>
           </div>
         </section>
       ))}
-      <CtaBand />
+      <CallBand />
     </>
   );
 }

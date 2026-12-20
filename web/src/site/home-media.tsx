@@ -63,7 +63,7 @@ export function UiCard({ name, className, eager }: { name: keyof typeof homeCrop
 }
 
 /** A tour screen: the desktop crop, or on a phone the same module captured on a phone. */
-function HomeScreenShot({ name, eager }: { name: HomeScreen; eager?: boolean }) {
+export function HomeScreenShot({ name, eager }: { name: HomeScreen; eager?: boolean }) {
   return (
     <picture>
       <source media="(width < 48rem)" srcSet={`${base}/ui-${name}-phone.webp`} width={780} height={1120} />
@@ -196,5 +196,14 @@ export function ProductTour() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** A module screen on a card, for the product page. */
+export function ScreenCard({ name }: { name: HomeScreen }) {
+  return (
+    <figure className="home-ui">
+      <HomeScreenShot name={name} />
+    </figure>
   );
 }

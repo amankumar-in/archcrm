@@ -1207,16 +1207,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: var(--ds-space-700, 3.5rem);
-  block-size: var(--ds-space-700, 3.5rem);
+  inline-size: var(--ds-space-600, 3rem);
+  block-size: var(--ds-space-600, 3rem);
   border-radius: var(--ds-radius-full, 50%);
   background-color: var(--ds-background-success-bold);
   box-shadow: var(--ds-shadow-overlay);
 }
 
 .site-whatsapp svg {
-  inline-size: var(--ds-space-400);
-  block-size: var(--ds-space-400);
+  inline-size: var(--ds-space-300);
+  block-size: var(--ds-space-300);
   fill: var(--ds-text-inverse);
 }
 

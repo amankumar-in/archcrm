@@ -12,7 +12,6 @@ export function SiteLayout() {
   // The menu belongs to the page it was opened on, so it closes on navigation.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
-  // Only a confirmed session shows "Open ArchCRM"; while loading or signed out, visitors see Log in.
   const signedIn = status === 'ready' || status === 'no-workspace';
   const wa = whatsappLink();
 
@@ -27,11 +26,11 @@ export function SiteLayout() {
       <NavLink to="/contact" className="site-link">{site.nav.contact}</NavLink>
     </>
   );
-  const actions = signedIn ? (
-    <Link to="/app" className="site-btn site-btn-primary">{site.openApp}</Link>
-  ) : (
+  // Visitors always see Log in and Start free trial, as HubSpot and Atlassian show them. Someone already
+  // signed in who presses Log in goes straight into the app (the sign-in page sends them there).
+  const actions = (
     <>
-      <Link to="/login" className="site-link">{site.logIn}</Link>
+      <Link to={signedIn ? '/app' : '/login'} className="site-link">{site.logIn}</Link>
       <Link to="/signup" className="site-btn site-btn-primary">{site.startTrial}</Link>
     </>
   );

@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
-import { home, homeSections, leadSources, modules, pricing, site, whatsappNote } from './content';
+import { home, homeFaq, homeSections, leadSources, modules, pricing, site, whatsappNote } from './content';
 import { HomePhoto, ProductTour, Reveal, UiCard } from './home-media';
 import { usePageMeta } from './meta';
 import { PlanCards } from './plans';
+import { CallBand, Faq } from './sections';
 
 /**
  * The homepage follows one project: the room it ends in, the office (a tour of the real app), the site visit,
@@ -121,6 +122,15 @@ export function HomePage() {
           <PlanCards />
         </div>
       </section>
+
+      <section className="home-chapter" id="faq">
+        <div className="site-container home-faq">
+          <h2 className="home-h2">{home.faqTitle}</h2>
+          <Faq items={homeFaq} />
+        </div>
+      </section>
+
+      <CallBand />
     </>
   );
 }
