@@ -4,7 +4,9 @@ import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
+import AddIcon from '@atlaskit/icon/core/add';
 import CommentIcon from '@atlaskit/icon/core/comment';
+import { DataTable } from '../../components/DataTable';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -64,7 +66,114 @@ interface SavedView {
   mine: boolean;
 }
 
+/** Leads: HubSpot's index layout on desktop (shared table), cards on a phone. */
 export function LeadsList() {
+  const isMobile = useIsMobile();
+  return isMobile ? <LeadsMobile /> : <LeadsTable />;
+}
+
+function LeadsTable() {
+  const { can, user } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const options = useLeadOptions().data;
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const [importing, setImporting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  useEffect(() => {
+    const id = setTimeout(() => setQ(search.trim()), 300);
+    return () => clearTimeout(id);
+  }, [search]);
+  const leads = useQuery({
+    queryKey: ['leads', 'table', q],
+    queryFn: () => api<{ leads: LeadSummary[]; total: number }>(`/api/leads?status=all&pageSize=2000${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    placeholderData: keepPreviousData,
+  });
+  const rows = leads.data?.leads ?? [];
+  const opts = (list?: Array<{ key: string; label: string }>) => (list ?? []).map((o) => ({ value: o.label, label: o.label }));
+  const openStatuses = (options?.statuses ?? []).filter((x) => x.key !== 'converted' && x.key !== 'unqualified').map((x) => x.label);
+  const bulk = async (list: LeadSummary[], action: string, value: string | null) => {
+    await api('/api/leads/bulk', { method: 'POST', json: { ids: list.map((x) => x.id), action, value } });
+    await queryClient.invalidateQueries({ queryKey: ['leads'] });
+  };
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: t.crumbs }]}
+        title={l.title}
+        actions={
+          <span className="quick-actions">
+            {can('leads.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{t.importLeads}</Button>}
+            {can('leads.create') && (
+              <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/leads/new')}>
+                {l.add}
+              </Button>
+            )}
+          </span>
+        }
+      />
+      <div className="list-panel">
+        <ErrorNotice error={leads.error} />
+        {leads.isPending && !leads.data ? (
+          <Loading />
+        ) : (
+          <DataTable
+            id="leads"
+            noun={(n) => (n === 1 ? '1 lead' : `${n} leads`)}
+            rows={rows}
+            rowKey={(x) => x.id}
+            rowHref={(x) => `/app/leads/${x.id}`}
+            exportName="leads"
+            search={{ value: search, onChange: setSearch, placeholder: t.search }}
+            empty={<p className="muted">{q ? l.noMatch : l.empty}</p>}
+            views={[
+              { key: 'open', label: t.viewOpen, state: { filters: [{ col: 'status', op: 'in', value: openStatuses.join('|') }] } },
+              { key: 'mine', label: t.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },
+              { key: 'new', label: t.viewNew, state: { filters: [{ col: 'status', op: 'in', value: labelOf(options?.statuses, 'new') }] } },
+              { key: 'overdue', label: t.viewOverdue, state: { filters: [{ col: 'followUp', op: 'before', value: today }] } },
+              { key: 'hot', label: t.viewHot, state: { filters: [{ col: 'priority', op: 'in', value: labelOf(options?.priorities, 'hot') }] } },
+            ]}
+            quick={['owner', 'created', 'status', 'source', 'priority']}
+            columns={[
+              { key: 'name', label: t.col.name!, fixed: true, value: (x) => x.name, render: (x) => <LeadCell col="name" lead={x} options={options} /> },
+              { key: 'phone', label: t.col.phone!, value: (x) => x.phone, hidden: true, render: (x) => <LeadCell col="phone" lead={x} options={options} /> },
+              { key: 'source', label: t.col.source!, value: (x) => labelOf(options?.sources, x.source), filter: opts(options?.sources), render: (x) => <LeadCell col="source" lead={x} options={options} /> },
+              { key: 'requirement', label: t.col.requirement!, value: (x) => labelOf(options?.services, x.service), filter: opts(options?.services), render: (x) => <LeadCell col="requirement" lead={x} options={options} /> },
+              { key: 'city', label: t.col.city!, value: (x) => [x.locality, x.city].filter(Boolean).join(', '), render: (x) => <LeadCell col="city" lead={x} options={options} /> },
+              { key: 'budget', label: t.col.budget!, value: (x) => labelOf(options?.budgets, x.budget), filter: opts(options?.budgets), render: (x) => <LeadCell col="budget" lead={x} options={options} /> },
+              { key: 'status', label: t.col.status!, value: (x) => labelOf(options?.statuses, x.status), filter: opts(options?.statuses), render: (x) => <LeadCell col="status" lead={x} options={options} /> },
+              { key: 'priority', label: t.col.priority!, value: (x) => labelOf(options?.priorities, x.priority), filter: opts(options?.priorities), render: (x) => <LeadCell col="priority" lead={x} options={options} /> },
+              { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => <LeadCell col="owner" lead={x} options={options} /> },
+              { key: 'followUp', label: t.col.followUp!, value: (x) => x.nextFollowUpAt, filter: 'date', render: (x) => <LeadCell col="followUp" lead={x} options={options} /> },
+              { key: 'created', label: t.col.created!, value: (x) => x.createdAt, filter: 'date', render: (x) => <LeadCell col="created" lead={x} options={options} /> },
+            ]}
+            rowActions={(x) => (
+              <span className="quick-actions">
+                <LinkIconButton spacing="compact" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${l.call} ${x.name}`} appearance="subtle" />
+                <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${x.name}`} appearance="subtle" />
+              </span>
+            )}
+            bulk={[
+              ...(can('leads.edit')
+                ? [
+                    { label: t.bulkOwner, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: LeadSummary[], v?: string) => bulk(list, 'owner', v ?? null) },
+                    { label: t.bulkStatus, choices: (options?.statuses ?? []).filter((x) => x.key !== 'converted' && x.key !== 'unqualified').map((x) => ({ value: x.key, label: x.label })), run: (list: LeadSummary[], v?: string) => bulk(list, 'status', v ?? null) },
+                    { label: t.bulkPriority, choices: (options?.priorities ?? []).map((x) => ({ value: x.key, label: x.label })), run: (list: LeadSummary[], v?: string) => bulk(list, 'priority', v ?? null) },
+                  ]
+                : []),
+              ...(can('leads.delete') ? [{ label: labels.common.delete, confirm: t.bulkDeleteConfirm(2).replace(/these 2 leads/, 'these leads'), run: (list: LeadSummary[]) => bulk(list, 'delete', null) }] : []),
+            ]}
+          />
+        )}
+      </div>
+      {importing && <ImportModal options={options} onClose={() => setImporting(false)} />}
+    </>
+  );
+}
+
+function LeadsMobile() {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
   const navigate = useNavigate();
