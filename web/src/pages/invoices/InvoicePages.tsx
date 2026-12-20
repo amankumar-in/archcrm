@@ -12,7 +12,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { inrShort } from '../../lib/deals';
@@ -942,7 +942,7 @@ function PaymentModal({ data, onDone, onClose }: { data: InvoiceDetail; onDone: 
         <div className="form">
           <ErrorNotice error={error} />
           <div className="form-grid">
-            <TextField id="pay-amount" label={t.amount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+            <MoneyField id="pay-amount" label={t.amount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
             <TextField
               id="pay-tds"
               label={t.tds}

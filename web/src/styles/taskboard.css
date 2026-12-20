@@ -192,7 +192,7 @@
 .tcard-title {
   color: var(--ds-text);
   font-weight: var(--ds-font-weight-medium);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .tcard-link {

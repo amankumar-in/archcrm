@@ -1,8 +1,11 @@
+import AddIcon from '@atlaskit/icon/core/add';
+import DeleteIcon from '@atlaskit/icon/core/delete';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import DateTimePicker from '@atlaskit/datetime-picker/date-time-picker';
 import Select from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
@@ -203,9 +206,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                   <li key={i.id}>
                     <Checkbox isChecked={i.done} isDisabled={!editable} label={i.text} onChange={(e) => void call(`/checklist/${i.id}`, { method: 'PATCH', json: { done: e.currentTarget.checked } })} />
                     {editable && (
-                      <Button appearance="subtle" spacing="compact" onClick={() => void call(`/checklist/${i.id}`, { method: 'DELETE' })}>
-                        {labels.common.delete}
-                      </Button>
+                      <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={`${labels.common.delete} ${i.text}`} onClick={() => void call(`/checklist/${i.id}`, { method: 'DELETE' })} />
                     )}
                   </li>
                 ))}
@@ -233,9 +234,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                     </a>
                     <span className="muted">{formatSize(a.sizeBytes)}</span>
                     {editable && (
-                      <Button appearance="subtle" spacing="compact" onClick={() => void call(`/attachments/${a.id}`, { method: 'DELETE' })}>
-                        {labels.common.delete}
-                      </Button>
+                      <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={`${labels.common.delete} ${a.fileName}`} onClick={() => void call(`/attachments/${a.id}`, { method: 'DELETE' })} />
                     )}
                   </li>
                 ))}
@@ -281,9 +280,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                       {c.mentions.length > 0 && <span className="muted">{c.mentions.map((m) => `@${members.find((x) => x.userId === m)?.name ?? ''}`).join(' ')}</span>}
                     </div>
                     {c.createdBy === user?.id && (
-                      <Button appearance="subtle" spacing="compact" onClick={() => void call(`/comments/${c.id}`, { method: 'DELETE' })}>
-                        {labels.common.delete}
-                      </Button>
+                      <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={labels.common.delete} onClick={() => void call(`/comments/${c.id}`, { method: 'DELETE' })} />
                     )}
                   </li>
                 ))}
@@ -343,13 +340,17 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
               <Select aria-label={b.assignee} isDisabled={!editable} isClearable options={memberOptions} value={memberOptions.find((o) => o.value === task.assignedTo) ?? null} onChange={(o) => void patch({ assignedTo: o?.value ?? null })} {...sel} />
             </Field>
             <Field label={b.due}>
-              <Textfield
-                type="datetime-local"
-                aria-label={b.due}
-                isReadOnly={!editable}
-                defaultValue={toLocalInput(task.dueAt)}
-                onBlur={(e) => {
-                  const v = fromLocalInput(e.currentTarget.value);
+              <DateTimePicker
+                id="tp-due"
+                isDisabled={!editable}
+                value={toLocalInput(task.dueAt)}
+                locale="en-IN"
+                spacing="compact"
+                clearControlLabel={`Clear ${b.due}`}
+                datePickerProps={{ dateFormat: 'D MMM YYYY', placeholder: 'Date', shouldShowCalendarButton: true, label: b.due }}
+                timePickerProps={{ placeholder: 'Time', label: `${b.due} time`, timeIsEditable: true }}
+                onChange={(iso) => {
+                  const v = iso ? fromLocalInput(iso.slice(0, 16)) : null;
                   if (v !== (task.dueAt ? new Date(task.dueAt).toISOString() : null)) void patch({ dueAt: v });
                 }}
               />
@@ -392,9 +393,11 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                     <Button type="submit" spacing="compact">{labels.common.save}</Button>
                   </form>
                 ) : (
-                  <Button spacing="compact" onClick={() => setNewLabel({ name: '', color: 'blue' })}>
-                    {b.newLabel}
-                  </Button>
+                  <div className="tpanel-field">
+                    <Button spacing="compact" iconBefore={AddIcon} onClick={() => setNewLabel({ name: '', color: 'blue' })}>
+                      {b.newLabel}
+                    </Button>
+                  </div>
                 ))}
             </Field>
             {(data.projectName || data.dealName || data.leadName) && (
@@ -430,7 +433,9 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                   </span>
                 </div>
               ) : (
-                <Button appearance="subtle" spacing="compact" onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
+                <div className="tpanel-field">
+                  <Button appearance="subtle" spacing="compact" iconBefore={DeleteIcon} onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
+                </div>
               ))}
           </aside>
         </div>

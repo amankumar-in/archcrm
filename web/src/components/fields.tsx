@@ -1,4 +1,6 @@
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
+import DatePicker from '@atlaskit/datetime-picker/date-picker';
+import DateTimePicker from '@atlaskit/datetime-picker/date-time-picker';
 import Select from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
@@ -41,6 +43,45 @@ export function TextField({
   inputMode?: 'text' | 'tel' | 'email' | 'numeric' | 'decimal';
   autoComplete?: string;
 }) {
+  // Dates use the ADS pickers (calendar and time list, Indian date order) instead of the browser's dd/mm/yyyy box.
+  if (type === 'date') {
+    return (
+      <Wrap {...common}>
+        <DatePicker
+          id={common.id}
+          value={value}
+          onChange={(v) => onChange(v)}
+          locale="en-IN"
+          dateFormat="D MMM YYYY"
+          placeholder="Pick a date"
+          spacing="compact"
+          isInvalid={Boolean(common.error)}
+          isRequired={common.required}
+          shouldShowCalendarButton
+          clearControlLabel={`Clear ${common.label}`}
+          openCalendarLabel={`Open calendar for ${common.label}`}
+        />
+      </Wrap>
+    );
+  }
+  if (type === 'datetime-local') {
+    return (
+      <Wrap {...common}>
+        <DateTimePicker
+          id={common.id}
+          value={value}
+          onChange={(v) => onChange(v ? v.slice(0, 16) : '')}
+          locale="en-IN"
+          spacing="compact"
+          isInvalid={Boolean(common.error)}
+          isRequired={common.required}
+          clearControlLabel={`Clear ${common.label}`}
+          datePickerProps={{ dateFormat: 'D MMM YYYY', placeholder: 'Date', shouldShowCalendarButton: true, label: common.label }}
+          timePickerProps={{ placeholder: 'Time', label: `${common.label} time`, timeIsEditable: true }}
+        />
+      </Wrap>
+    );
+  }
   return (
     <Wrap {...common}>
       <Textfield
@@ -131,6 +172,36 @@ export function MultiSelectField({
         menuPortalTarget={document.body}
         classNamePrefix="modal-select"
         closeMenuOnScroll={(e) => !(e.target instanceof Element && e.target.closest('.modal-select__menu'))}
+      />
+    </Wrap>
+  );
+}
+
+/** Indian grouping for what has been typed so far: 212400 shows as 2,12,400. */
+function groupIn(raw: string) {
+  if (!raw) return '';
+  const [int = '', dec] = raw.split('.');
+  const grouped = int ? Number(int).toLocaleString('en-IN') : '0';
+  return dec !== undefined ? `${grouped}.${dec}` : grouped;
+}
+
+/** A rupee amount: ₹ in front, Indian commas while typing; the value handed back has digits and a dot only. */
+export function MoneyField({ value, onChange, ...common }: Common & { value: string; onChange: (v: string) => void }) {
+  return (
+    <Wrap {...common}>
+      <Textfield
+        id={common.id}
+        value={groupIn(value)}
+        inputMode="decimal"
+        isCompact
+        isInvalid={Boolean(common.error)}
+        isRequired={common.required}
+        elemBeforeInput={<span className="input-prefix">₹</span>}
+        onChange={(e) => {
+          const clean = e.currentTarget.value.replace(/[^\d.]/g, '');
+          const [int = '', ...rest] = clean.split('.');
+          onChange(rest.length ? `${int}.${rest.join('').slice(0, 2)}` : int);
+        }}
       />
     </Wrap>
   );

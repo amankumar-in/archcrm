@@ -296,7 +296,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }, data.project ? { label: data.project.name, to: `/app/projects/${data.project.id}` } : { label: t.title, to: '/app/purchase' }]}
+        crumbs={[{ label: labels.sections.money }, { label: t.title, to: '/app/purchase' }, ...(data.project ? [{ label: data.project.name, to: `/app/projects/${data.project.id}` }] : [])]}
         title={
           <span className="title-with-tag">
             {`${poNumber(o.number)} · ${h.vendorName || t.title}`}
@@ -531,6 +531,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     <li key={i.id} className="followup">
                       <div className="followup-main">
                         <span className="followup-name">{i.description}</span>
+                        <meter className="bar-meter" min={0} max={Number(i.quantity) || 1} value={Number(i.receivedQty)} aria-label={`${i.description} ${t.received}`} />
                         <span className="followup-when">{`${t.received} ${num(String(i.receivedQty))} / ${num(String(i.quantity))} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}`}</span>
                       </div>
                     </li>

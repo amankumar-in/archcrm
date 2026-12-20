@@ -382,6 +382,7 @@ export async function taskRoutes(app: FastifyInstance) {
     const { text } = z.object({ text: z.string().trim().min(1, 'Write the item.').max(300) }).parse(request.body);
     const [max] = await db.select({ n: sql<number>`coalesce(max(${taskCheckItem.position}), -1)::int` }).from(taskCheckItem).where(eq(taskCheckItem.taskId, t.id));
     const [row] = await db.insert(taskCheckItem).values({ taskId: t.id, text, position: (max?.n ?? -1) + 1 }).returning();
+    await logTask(t.id, `added checklist item "${text}"`, ctx.user.id);
     return reply.code(201).send({ item: row });
   });
 
@@ -392,6 +393,9 @@ export async function taskRoutes(app: FastifyInstance) {
     const body = z.object({ text: z.string().trim().min(1).max(300).optional(), done: z.boolean().optional() }).parse(request.body);
     const [row] = await db.update(taskCheckItem).set(body).where(and(eq(taskCheckItem.id, request.params.itemId), eq(taskCheckItem.taskId, t.id))).returning();
     if (!row) throw notFound('Item');
+    // Every change shows in History, as in Jira.
+    if (body.done !== undefined) await logTask(t.id, `${body.done ? 'checked' : 'unchecked'} "${row.text}"`, ctx.user.id);
+    else if (body.text !== undefined) await logTask(t.id, `renamed a checklist item to "${row.text}"`, ctx.user.id);
     return { item: row };
   });
 
@@ -399,7 +403,8 @@ export async function taskRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'tasks.edit');
     const t = await loadTask(ctx, request.params.id);
-    await db.delete(taskCheckItem).where(and(eq(taskCheckItem.id, request.params.itemId), eq(taskCheckItem.taskId, t.id)));
+    const [gone] = await db.delete(taskCheckItem).where(and(eq(taskCheckItem.id, request.params.itemId), eq(taskCheckItem.taskId, t.id))).returning();
+    if (gone) await logTask(t.id, `removed checklist item "${gone.text}"`, ctx.user.id);
     return reply.code(204).send();
   });
 
@@ -415,6 +420,7 @@ export async function taskRoutes(app: FastifyInstance) {
     // Mentioned people follow the task, so they can see it and its updates.
     const watchers = [...new Set([...t.watchers, ...mentions, ctx.user.id])];
     if (watchers.length !== t.watchers.length) await db.update(task).set({ watchers }).where(eq(task.id, t.id));
+    await logTask(t.id, 'added a comment', ctx.user.id);
     return reply.code(201).send({ comment: row });
   });
 
@@ -425,6 +431,7 @@ export async function taskRoutes(app: FastifyInstance) {
     if (!c) throw notFound('Comment');
     if (c.createdBy !== ctx.user.id && ctx.role.recordAccess !== 'all') throw badRequest('You can delete only your own comments.');
     await db.delete(taskComment).where(eq(taskComment.id, c.id));
+    await logTask(t.id, 'deleted a comment', ctx.user.id);
     return reply.code(204).send();
   });
 
@@ -473,7 +480,10 @@ export async function taskRoutes(app: FastifyInstance) {
     assertCan(ctx, 'tasks.edit');
     const t = await loadTask(ctx, request.params.id);
     const [a] = await db.delete(taskAttachment).where(and(eq(taskAttachment.id, request.params.attachmentId), eq(taskAttachment.taskId, t.id))).returning();
-    if (a) await rm(filePath(a.storageKey), { force: true });
+    if (a) {
+      await rm(filePath(a.storageKey), { force: true });
+      await logTask(t.id, `removed attachment ${a.fileName}`, ctx.user.id);
+    }
     return reply.code(204).send();
   });
 

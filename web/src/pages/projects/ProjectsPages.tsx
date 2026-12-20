@@ -8,7 +8,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone, useMembers } from '../../lib/leads';
 import {
@@ -964,7 +964,7 @@ function PaymentModal({ data, milestoneId, payment, onClose }: { data: ProjectDe
           <ErrorNotice error={error} />
           <SelectField id="pay-ms" label={t.forMilestone} options={data.milestones.map((x) => ({ key: x.id, label: x.label }))} value={v.milestoneId} onChange={(milestoneId) => setV({ ...v, milestoneId })} clearable />
           <div className="form-grid form-grid-pair">
-            <TextField id="pay-amt" label={t.amount} required inputMode="numeric" value={v.amount} onChange={(amount) => setV({ ...v, amount })} error={errors.amount} />
+            <MoneyField id="pay-amt" label={t.amount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} error={errors.amount} />
             <TextField id="pay-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
           </div>
           <div className="form-grid form-grid-pair">
