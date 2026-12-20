@@ -18,12 +18,16 @@ import { useSession } from '../../session/SessionProvider';
 
 const v = labels.visits;
 
+/** Booked for a past day and still not done. */
+const isLate = (x: { scheduledAt: string; status: string }) => (x.status === 'scheduled' || x.status === 'checked_in') && new Date(x.scheduledAt).getTime() < new Date().setHours(0, 0, 0, 0);
+
 export function VisitsList() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { can } = useSession();
   const purposes = useVisitOptions().data?.purposes ?? [];
-  const range = params.get('range') ?? 'upcoming';
+  // Opens on today's visits, as the team at site needs (overdue ones are flagged).
+  const range = params.get('range') ?? 'today';
   const assigned = params.get('assigned') ?? 'all';
   const visits = useQuery({
     queryKey: ['visits', range, assigned],
@@ -80,7 +84,7 @@ export function VisitsList() {
                     <span className="lead-card-name">{x.contactName}</span>
                     <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge>
                   </span>
-                  <span className="lead-card-sub">{`${formatDateTime(x.scheduledAt)} · ${purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose}`}</span>
+                  <span className={isLate(x) ? 'lead-card-sub text-danger' : 'lead-card-sub'}>{`${isLate(x) ? `${v.overdue} · ` : ''}${formatDateTime(x.scheduledAt)} · ${purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose}`}</span>
                   {x.address && <span className="lead-card-sub">{x.address}</span>}
                   <span className="lead-card-meta">
                     <span>{visitNumber(x.number)}</span>
@@ -119,7 +123,7 @@ export function VisitsList() {
         </div>
             </>}
             columns={[
-              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => formatDateTime(x.scheduledAt) },
+              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => (isLate(x) ? <span className="cell-person"><span className="text-danger">{formatDateTime(x.scheduledAt)}</span><Lozenge appearance="removed">{v.overdue}</Lozenge></span> : formatDateTime(x.scheduledAt)) },
               { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => <Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link> },
               { key: 'purpose', label: v.purpose, value: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose },
               { key: 'address', label: v.address, value: (x) => x.address, render: (x) => <span className="cell-clip">{x.address ?? '—'}</span> },

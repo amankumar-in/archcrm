@@ -391,7 +391,25 @@ export function LeadDetail() {
       {tab === 'quotes' && (
         <RecordCard title={labels.leadRecord.quotations}>
           {quotations.length === 0 ? (
-            <p className="muted">{deal ? labels.leadRecord.noQuotes : labels.leadRecord.quotesNeedDeal}</p>
+            <div className="stack-sm">
+              <p className="muted">{deal ? labels.leadRecord.noQuotes : labels.leadRecord.quotesNeedDeal}</p>
+              {deal ? (
+                can('quotations.create') && (
+                  <div>
+                    <LinkButton appearance="primary" href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>
+                  </div>
+                )
+              ) : (
+                can('deals.create') &&
+                canEdit && (
+                  <div>
+                    <Button appearance="primary" iconBefore={ArrowRightIcon} onClick={() => setConverting(true)}>
+                      {labels.deals.convert}
+                    </Button>
+                  </div>
+                )
+              )}
+            </div>
           ) : (
             <table className="dtable">
               <thead>

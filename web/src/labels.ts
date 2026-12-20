@@ -897,6 +897,7 @@ export const labels = {
     fromQuote: 'Make invoice',
   },
   visits: {
+    overdue: 'Overdue',
     count: (n: number) => `${n} ${n === 1 ? 'site visit' : 'site visits'}`,
     colWhen: 'When',
     colClient: 'Client',
