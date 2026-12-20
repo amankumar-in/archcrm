@@ -175,6 +175,68 @@ async function packageFor(ctx: WorkspaceContext, workTypeId: string | null, tier
   };
 }
 
+/** Service on the lead → starter kind of work. */
+const serviceWork: Record<string, string[]> = {
+  full_home: ['Interiors (turnkey)', 'Interiors'],
+  modular_kitchen: ['Interiors (turnkey)', 'Interiors'],
+  wardrobes: ['Interiors (turnkey)', 'Interiors'],
+  commercial: ['Interiors (turnkey)', 'Interiors'],
+  turnkey: ['Construction'],
+  renovation: ['Renovation'],
+  architecture: ['Architecture design'],
+};
+
+/** What a new quotation can start from: the lead's area and kind of work, and the measured rooms of the latest (or given) visit. */
+async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null; leadId: string | null; visitId: string | null }) {
+  let leadId = from.leadId;
+  if (!leadId && from.dealId) {
+    const [d] = await db.select({ leadId: deal.leadId }).from(deal).where(eq(deal.id, from.dealId));
+    leadId = d?.leadId ?? null;
+  }
+  const [l] = leadId ? await db.select().from(lead).where(eq(lead.id, leadId)) : [];
+  let workTypeId: string | null = null;
+  const names = l?.service ? serviceWork[l.service] : undefined;
+  if (names) {
+    await ensureCatalogue(ctx.workspace, ctx.user.id);
+    const types = await db.select().from(quoteWorkType).where(eq(quoteWorkType.workspaceId, ctx.workspace.id));
+    workTypeId = types.find((w) => names.includes(w.name))?.id ?? null;
+  }
+  let visitId = from.visitId;
+  if (!visitId && (from.dealId || leadId)) {
+    const [v] = await db
+      .select({ id: siteVisit.id })
+      .from(siteVisit)
+      .innerJoin(siteRoom, eq(siteRoom.visitId, siteVisit.id))
+      .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), or(from.dealId ? eq(siteVisit.dealId, from.dealId) : undefined, leadId ? eq(siteVisit.leadId, leadId) : undefined)))
+      .orderBy(desc(siteVisit.scheduledAt))
+      .limit(1);
+    visitId = v?.id ?? null;
+  }
+  const rooms = visitId ? await db.select().from(siteRoom).where(eq(siteRoom.visitId, visitId)).orderBy(asc(siteRoom.position)) : [];
+  const rate18 = firmGstRates(ctx.workspace).includes(18) ? 18 : firmGstRates(ctx.workspace)[0] ?? 0;
+  return {
+    area: l?.carpetArea ?? null,
+    workTypeId,
+    rooms: rooms.map((r) => {
+      const area = r.lengthFt && r.widthFt ? Math.round(r.lengthFt * r.widthFt * 100) / 100 : null;
+      const size = r.lengthFt && r.widthFt ? `${r.lengthFt} × ${r.widthFt} ft` : null;
+      return {
+        section: r.name,
+        description: [`${r.name}${size ? `, measured ${size}` : ''}`, r.notes].filter(Boolean).join('. '),
+        material: null,
+        brand: null,
+        libraryItemId: null,
+        hsnSac: null,
+        unit: area ? 'sqft' : 'lumpsum',
+        quantity: area ?? 1,
+        rate: 0,
+        discountPercent: 0,
+        gstRate: rate18,
+      };
+    }),
+  };
+}
+
 export async function quotationRoutes(app: FastifyInstance) {
   app.get('/api/quotations/options', async (request) => {
     const ctx = await requireMember(request);
@@ -238,6 +300,8 @@ export async function quotationRoutes(app: FastifyInstance) {
         contactId: z.uuid().optional(),
         leadId: z.uuid().optional(),
         projectId: z.uuid().optional(),
+        /** From a site visit: its client, and its measured rooms as sections with their area. */
+        visitId: z.uuid().optional(),
         title: z.string().trim().max(160).optional(),
         workTypeId: z.uuid().nullish(),
         tierId: z.uuid().nullish(),
@@ -272,6 +336,17 @@ export async function quotationRoutes(app: FastifyInstance) {
     let contactId = body.contactId ?? null;
     let title = body.title ?? '';
     let dealId = body.dealId ?? null;
+    let leadId = body.leadId ?? null;
+    let visitRow: typeof siteVisit.$inferSelect | undefined;
+    if (body.visitId) {
+      [visitRow] = await db.select().from(siteVisit).where(and(eq(siteVisit.id, body.visitId), eq(siteVisit.workspaceId, ctx.workspace.id)));
+      if (!visitRow) throw badRequest('That site visit does not exist.');
+      dealId = dealId ?? visitRow.dealId;
+      leadId = leadId ?? visitRow.leadId;
+      clientName = visitRow.contactName;
+      clientPhone = visitRow.contactPhone;
+      clientAddress = visitRow.address;
+    }
     // From a project: its deal (or client) fills the quotation, as a quote for extra work.
     if (body.projectId) {
       const [pr] = await db.select().from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id)));
@@ -284,8 +359,8 @@ export async function quotationRoutes(app: FastifyInstance) {
       title = title || pr.name;
     }
     // From a lead: the enquiry's name, phone and locality.
-    if (body.leadId && !dealId) {
-      const [l] = await db.select().from(lead).where(and(eq(lead.id, body.leadId), eq(lead.workspaceId, ctx.workspace.id)));
+    if (leadId && !dealId) {
+      const [l] = await db.select().from(lead).where(and(eq(lead.id, leadId), eq(lead.workspaceId, ctx.workspace.id)));
       if (!l) throw badRequest('That lead does not exist.');
       const service = serviceTypes.find((x) => x.key === l.service && x.key !== 'other')?.label;
       title = title || [service, l.locality].filter(Boolean).join(', ');
@@ -295,7 +370,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.leadId, l.id), eq(deal.workspaceId, ctx.workspace.id))).orderBy(desc(deal.createdAt)).limit(1);
       dealId = d?.id ?? null;
     }
-    if (dealId && !body.projectId && !body.leadId) {
+    if (dealId && !body.projectId && !body.leadId && !body.visitId) {
       const [d] = await db.select().from(deal).where(and(eq(deal.id, dealId), eq(deal.workspaceId, ctx.workspace.id)));
       if (!d) throw badRequest('That deal does not exist.');
       contactId = contactId ?? d.contactId;
@@ -358,7 +433,14 @@ export async function quotationRoutes(app: FastifyInstance) {
         .returning();
       return row!;
     });
-    const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : []);
+    // Without a template, start from what the team already knows: rooms measured at the site visit,
+    // each as a section with its floor area, and the lead's carpet area and kind of work.
+    const ctxInfo = await quoteContext(ctx, { dealId, leadId: leadId ?? null, visitId: body.visitId ?? null });
+    if (!fromTemplate && !packageLine && (ctxInfo.area || ctxInfo.workTypeId)) {
+      await db.update(quotation).set({ area: created.area ?? ctxInfo.area, workTypeId: created.workTypeId ?? ctxInfo.workTypeId }).where(eq(quotation.id, created.id));
+    }
+    const roomLines = !fromTemplate && !packageLine ? ctxInfo.rooms : [];
+    const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : roomLines);
     if (lines.length) await saveItems(created.id, lines, ctx.workspace.state, created.placeOfSupply);
     if (dealId) {
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId, type: 'note', body: `Quotation ${quoteNumber(created.number, 1)} started`, createdBy: ctx.user.id });
@@ -400,8 +482,14 @@ export async function quotationRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/quotations/:id/share', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.view');
-    const q = await loadQuote(ctx, request.params.id);
-    if (q.status === 'draft') throw badRequest('Mark the quotation as sent before sharing it with the client.');
+    let q = await loadQuote(ctx, request.params.id);
+    // Sharing a draft sends it, as Zoho's Share link does: there is no separate "mark as sent" step.
+    if (q.status === 'draft') {
+      if (!ctx.permissions.has('quotations.edit')) throw badRequest('Ask someone who can edit quotations to send it.');
+      const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
+      if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sharing the quotation.');
+      q = await applyStatus(ctx.workspace, ctx.user.id, q, 'sent', false);
+    }
     let token = q.shareToken;
     if (!token) {
       token = randomBytes(18).toString('base64url');

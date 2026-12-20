@@ -111,9 +111,9 @@ describe('quotations', () => {
     expect((await call(app, owner, 'PUT', `/api/quotations/${q.id}`, body(12))).statusCode).toBe(200);
     expect((await call(app, owner, 'PUT', `/api/quotations/${q.id}`, body(18))).statusCode).toBe(200);
 
-    expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).statusCode).toBe(400);
-    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' });
+    // Sharing a draft sends it.
     const share = (await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).json();
+    expect((await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json().quotation.status).toBe('sent');
     expect(share.phone).toBe('+919876511111');
     const again = (await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).json();
     expect(again.token).toBe(share.token);

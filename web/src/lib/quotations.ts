@@ -38,6 +38,7 @@ export interface Quotation {
   paymentTerms: string | null;
   workTypeId: string | null;
   tierId: string | null;
+  projectId?: string | null;
   area: number | null;
   templateId: string | null;
   referenceNumber: string | null;
@@ -226,7 +227,7 @@ export const statusAppearance: Record<string, 'default' | 'inprogress' | 'succes
 export function useNewQuote() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  return async (from: { dealId?: string; leadId?: string; projectId?: string } = {}) => {
+  return async (from: { dealId?: string; leadId?: string; projectId?: string; visitId?: string } = {}) => {
     const res = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: from });
     await queryClient.invalidateQueries({ queryKey: ['quotations'] });
     navigate(`/app/quotations/${res.quotation.id}`);
