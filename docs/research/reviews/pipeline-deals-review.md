@@ -146,3 +146,66 @@ Older UI shown as current (the item is still marked Supported above, but flagged
 10. Add the missing screens, ranked above: products on a deal (with tax), HubSpot forecast tool and categories, HubSpot won/lost reasons and time-in-stage properties, the stage tracker card, and Pipedrive AI score and participants.
 11. Remove the "character counter" interpretation of "88/60,000" and the Spanish "Probabilidad" label. Fix the column-filter icon (funnel, not triangle) and the score-pill citation (-33-/-40-, not -32-).
 12. Move the §7 "must" statements into a separate build-decisions block.
+
+---
+
+## Re-check (20 December 2026, revised file: 248 items, 95 screenshots)
+
+I re-read the revised file and its §9 change list. I opened all 20 new screenshots (-76- to -95-) and checked them against the items that cite them. I also spot-checked the edited walkthrough text.
+
+### New verdict: **ready to build from**
+
+Every blocking fix from the first review is done. What is left is small wording and labelling, plus one open question the file now states honestly: whether won and lost deals stay on the Pipedrive board when the August 2026 toggle is on. Check that signed in before building the closed-deals behaviour. The rest of the module can be built now.
+
+### Status of each fix from the first review
+
+| # | Fix | Status | Notes |
+|---|---|---|---|
+| 1 | Won/lost after the Aug 2026 toggle | **Fixed** | PIP-077/078 are marked "as of help-centre text". The toggle is described from the product-updates entry (-76-, -77-) and listed as open question 1 / PIP-U18. |
+| 2 | PIP-080 celebration claim | **Fixed** | The claim is removed. -18- is now described as a popover pointing at the "..." button, with the green blocks left unexplained. |
+| 3 | PIP-030 empty stage | **Partly** | The wrong citation is gone. The new evidence is a cropped marketing illustration (-76-, "Contact Made €0", cut off at the bottom). That is acceptable because it is labelled, but there is still no product screenshot of an empty board stage. The forecast empty column (-95-, April) is real. |
+| 4 | Stage-header sentence (-13-) | **Fixed** | It now says every stage except "Negotiations Started $400" shows the scale icon, which matches the image. |
+| 5 | -73- Tickets / -75- contact | **Fixed** | Both are relabelled, and PIP-220 is reworded. There is still no HubSpot Deals phone screenshot (open question 8). |
+| 6 | PIP-U16 rotting reset | **Fixed** | It now says scheduling an activity does not reset rotting. |
+| 7 | Required-fields model | **Fixed** | Per field, pipeline/stage exceptions unticked, global admins, Premium+. Correct in both §2.5 and §5. |
+| 8 | Older-layout labels | **Partly** | -07-, -27-, -37- to -39- and -48- to -51- are labelled. **Two new images are older but unlabelled:** -86- (Summary with a gear icon and "Set deal probability" / "Set expected close date" prompts, the same older layout as -39-) and -93- (HubSpot phone forecast submission dated September 2022). |
+| 9 | HubSpot BETA and quick actions | **Fixed** | Lane summaries and card contents are flagged BETA. PIP-213 now names only task and note. |
+| 10 | Missing screens | **Fixed** | Added: products on a deal with tax (-81- to -86-), Scores (-87-, -88-), the AI scoring toggle, Nova, suggested participants, the HubSpot forecast tool and categories (-89- to -93-), the stage tracker card (-94-), and HubSpot won/lost reasons and time-in-stage properties (text). |
+| 11 | Small corrections | **Partly** | Fixed: the counter is no longer called a character counter in §2.4, "Probabilidad" is noted, the column filter is now a funnel, and the score citation is corrected. **Not fixed:** checklist item **PIP-114 still says "usage counter ("88/60,000")"**. That states a meaning the walkthrough now marks unverified. |
+| 12 | Move §7 "must" statements | **Fixed** | §7.1 now holds observations and §7.2 holds proposed decisions D1 to D9, clearly marked as not leader behaviour. |
+
+### New screenshots -76- to -95- against their items
+
+| Item | Mark | Note |
+|---|---|---|
+| PIP-030 | Partly | -76- is a marketing illustration, cropped (see fix 3). |
+| PIP-039/041/042/049 | Supported | -80- shows red, green, yellow, grey in that order within "Qualified". The meanings come from the ordering article. |
+| PIP-080 | **Partly** | -76-/-77- show the green tint, the "WON" pill and the filter chips "Status is Lost or Won" and "Deal closed on is after last year". **No toggle control is visible.** The illustration shows quick-filter chips, so the "persistent toggle" comes from the release-note text only. Say so in the item. |
+| PIP-181 | Supported | -95- shows the drag from April to June, and April is left empty. The expected-close-date change is from text (and matches the vendor). |
+| PIP-221 | Supported | -81- "Attach to deal..." with -82- showing the window with Deal title / Contact / Organization fields. |
+| PIP-222 | Partly | -86- shows "+ Products". That it opens the window is from text. The image is an older layout (fix 8). |
+| PIP-223 to 227, 229 to 231, 233 | Supported | The figures check out: 17,000 + 22% = 20,740.00 (-83-), and 17,000 / 1.22 = 13,934.43 (-84-). |
+| PIP-228 | Partly | The "Add discount" link is shown. That it adds a deal-level discount is from text. |
+| PIP-232 | Partly | 10000 × 6 = 60000 is shown in -82-. The discount part of the formula is not shown, because every discount in the images is empty or 0. |
+| PIP-234/235 | Supported | -87-/-88-. Note: the criteria names in -87- are "Highly engaged", "Strong ICP match" and so on. The "+25/+10/−10" group names in §2.6 come from text. |
+| PIP-236/237 | Supported | These come from the release-note text in -77-. Acceptable, since they are labelled as product updates. |
+| PIP-238/239 | Supported (illustration) | -78-, -79- are marketing illustrations and are labelled as such. |
+| PIP-240 to 248 | Supported | -89- to -94- match the items. -93- is a 2022 phone UI (fix 8). |
+
+Totals for the new items and the reworked ones: of the 28 new items (PIP-221 to 248), 25 are Supported and 3 Partly (PIP-222, 228, 232). Among the reworked items, PIP-030 and PIP-080 are now Partly, and PIP-181 is now Supported. None are Wrong.
+
+### New problems found
+
+1. -86- and -93- are older UIs without the "older layout" label (see fix 8).
+2. PIP-080 says "persistent toggle", but the evidence shows filter chips, not a toggle.
+3. -85- (No tax) **hides the TAX % column**. PIP-224 lists TAX % as a fixed column. Add "(hidden when Amounts are 'No tax')".
+4. PIP-114 still calls the footer number a "usage counter".
+
+### Remaining fixes (all small)
+
+1. Add "older layout" labels to -86- and -93-, in the captions and the PIP-222 / PIP-246 evidence lines.
+2. Reword PIP-080: the release note describes a toggle, the illustration shows filter chips, and the toggle control itself has not been seen.
+3. Reword PIP-114 to "a counter ("88/60,000"; meaning unverified)".
+4. Add the hidden TAX % column for "No tax" to PIP-224 / §2.4b.
+5. Before building closed-deal display: do a signed-in check of the Aug 2026 won/lost toggle (open question 1).
+6. Nice to have: a product screenshot of an empty board stage, and a HubSpot Deals phone index and deal record.
