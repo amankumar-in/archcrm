@@ -12,6 +12,7 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { api } from '../../lib/api';
 import { units } from '../../lib/quote-math';
 import { labels } from '../../labels';
+import { SelectField, TextField } from '../../components/fields';
 
 const t = labels.purchase;
 const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
@@ -32,6 +33,9 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ['boq', projectId], queryFn: () => api<{ lines: BoqLine[] }>(`/api/projects/${projectId}/boq`) });
   const [pick, setPick] = useState<Record<string, string>>({});
+  const vendors = useQuery({ queryKey: ['contacts', 'vendors'], queryFn: () => api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null }> }>('/api/contacts?type=vendor&pageSize=200') }).data?.contacts ?? [];
+  const [vendorId, setVendorId] = useState<string>('');
+  const [newVendor, setNewVendor] = useState<{ name: string; phone: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const lines = q.data?.lines ?? [];
@@ -42,7 +46,10 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { projectId, fromQuote: chosen.map(([quotationItemId, v]) => ({ quotationItemId, quantity: Number(v) })) } });
+      const res = await api<{ order: { id: string } }>('/api/purchase-orders', {
+        method: 'POST',
+        json: { projectId, ...(newVendor ? { newVendor: { name: newVendor.name, phone: newVendor.phone || null } } : { vendorId }), fromQuote: chosen.map(([quotationItemId, v]) => ({ quotationItemId, quantity: Number(v) })) },
+      });
       navigate(`/app/purchase/${res.order.id}`);
     } catch (e) {
       setError(e as Error);
@@ -58,6 +65,28 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
       <ModalBody>
         <div className="stack">
           <p className="muted">{t.fromBoqHint}</p>
+          <div className="form-grid form-grid-pair">
+            <SelectField
+              id="boq-vendor"
+              label={t.vendor}
+              required
+              options={[...vendors.map((v) => ({ key: v.id, label: [v.company ?? v.name, v.phone].filter(Boolean).join(' · ') })), { key: '__new', label: t.addVendor }]}
+              value={newVendor ? '__new' : vendorId || null}
+              onChange={(v) => {
+                if (v === '__new') setNewVendor({ name: '', phone: '' });
+                else {
+                  setNewVendor(null);
+                  setVendorId(v ?? '');
+                }
+              }}
+            />
+            {newVendor && (
+              <>
+                <TextField id="boq-vname" label={t.vendorName} required value={newVendor.name} onChange={(name) => setNewVendor({ ...newVendor, name })} />
+                <TextField id="boq-vphone" label={t.vendorPhone} type="tel" inputMode="tel" value={newVendor.phone} onChange={(phone) => setNewVendor({ ...newVendor, phone })} />
+              </>
+            )}
+          </div>
           <ErrorNotice error={error ?? q.error} />
           {q.isPending ? (
             <Loading />
@@ -106,7 +135,7 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isLoading={busy} isDisabled={!chosen.length} onClick={() => void create()}>
+        <Button appearance="primary" isLoading={busy} isDisabled={!chosen.length || (newVendor ? !newVendor.name.trim() : !vendorId)} onClick={() => void create()}>
           {t.fromBoqCreate(chosen.length)}
         </Button>
       </ModalFooter>

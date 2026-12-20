@@ -1362,6 +1362,10 @@ export const labels = {
     clientThanksRejected: 'You declined this quotation. The firm has been told.',
     // Quote document (Zoho Books / PandaDoc editor)
     fromVisit: 'Create quotation',
+    qtyFromFloor: (l: string, b: string) => `Floor ${l} × ${b} ft`,
+    qtyFromWalls: (l: string, b: string, h: string) => `Walls 2 × (${l} + ${b}) × ${h} ft`,
+    qtyRftHint: (perimeter: string) => `Enter the running feet (the room's perimeter is ${perimeter} rft).`,
+    qtyFrontHint: (floor: string) => `Enter the front area. The room's floor (${floor} sq ft) does not apply to this item.`,
     cq: {
       quotationFor: (client: string) => `Quotation for ${client}`,
       inclGst: 'incl. GST',
@@ -1510,6 +1514,7 @@ export const labels = {
   },
   hub: {
     associated: 'Linked records',
+    moreTabs: 'More tabs',
     dealValue: (amount: string, inclGst: boolean) => `Deal value ${amount} ${inclGst ? 'incl. GST' : 'before GST'}`,
     myTasks: 'My tasks on this project',
     noMyTasks: 'Nothing assigned to you here.',
@@ -2030,6 +2035,7 @@ export const labels = {
     uploading: (n: number, total: number) => `Uploading photo ${n} of ${total}…`,
   },
   purchase: {
+    addVendor: '+ Add vendor',
     acknowledge: 'Acknowledge order',
     acknowledgeBody: 'Confirm that you can supply this order at these rates, and the date you will deliver to site.',
     deliveryDate: 'Delivery date',

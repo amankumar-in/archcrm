@@ -55,6 +55,21 @@ export function BookingDialog({ q, accept, onClose }: { q: Quotation; accept: bo
         if (!(dealId && v.book) && advance > 0) {
           await api(`/api/projects/${projectId}/payments`, { method: 'POST', json: { amount: advance, receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, note: `Booking advance, ${q.title}` } });
         }
+        // The advance gets its GST paper the same day: a tax invoice for the booking instalment, settled by the advance
+        // (a receipt for the client, and it shows in Invoices). Best effort; it can be raised from the project too.
+        if (advance > 0) {
+          try {
+            const pd = await api<{ milestones: Array<{ id: string }> }>(`/api/projects/${projectId}`);
+            const first = pd.milestones[0];
+            if (first) {
+              const inv = await api<{ invoice: { id: string } }>('/api/invoices', { method: 'POST', json: { kind: 'tax', projectId, milestoneId: first.id } });
+              await api(`/api/invoices/${inv.invoice.id}/issue`, { method: 'POST' });
+              await api(`/api/invoices/${inv.invoice.id}/apply-payments`, { method: 'POST' });
+            }
+          } catch {
+            // Left for the team to raise from the project's Money tab.
+          }
+        }
       }
       await queryClient.invalidateQueries();
       onClose();

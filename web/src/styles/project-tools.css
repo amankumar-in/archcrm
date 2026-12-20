@@ -632,3 +632,14 @@
   flex-direction: column;
   min-inline-size: 0;
 }
+
+.rtabs-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-050);
+}
+
+.rtabs-wrap .rtabs {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
