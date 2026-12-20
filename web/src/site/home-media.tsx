@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { homePhones, homePhotos, homeScreens, tour, type HomeScreen } from './content';
+import { homeCrops, homePhotos, homeScreens, tour, type HomeScreen } from './content';
 
 const base = '/site/home';
 
@@ -41,25 +41,20 @@ export function HomePhoto({
   );
 }
 
-const phoneFile = {
-  pipeline: 'pipeline',
-  project: 'project',
-  visit: 'visit',
-  clientQuote: 'client-quote',
-  clientDrawing: 'client-drawing',
-} as const;
-
-/** A phone screenshot of the real app in a phone frame. `short` is the client's view, cropped to its top. */
-export function HomePhone({ name, className, eager, short }: { name: keyof typeof homePhones; className?: string; eager?: boolean; short?: boolean }) {
-  const f = phoneFile[name];
-  const cls = ['home-phone', short && 'is-short', className].filter(Boolean).join(' ');
+/**
+ * A cropped piece of the real app, shown at the size it was captured so its text stays readable, on a
+ * card with a hairline and a soft shadow, the way HubSpot and Atlassian show product UI. No device frame.
+ */
+export function UiCard({ name, className, eager }: { name: keyof typeof homeCrops; className?: string; eager?: boolean }) {
+  const c = homeCrops[name];
   return (
-    <figure className={cls}>
+    <figure className={className ? `home-ui ${className}` : 'home-ui'}>
       <img
-        src={`${base}/phone-${f}-780.webp`}
-        srcSet={`${base}/phone-${f}-390.webp 390w, ${base}/phone-${f}-780.webp 780w`}
-        sizes="(width >= 64rem) 20rem, 16rem"
-        alt={homePhones[name]}
+        src={`${base}/ui-${c.file}-1x.webp`}
+        srcSet={`${base}/ui-${c.file}-1x.webp 1x, ${base}/ui-${c.file}-2x.webp 2x`}
+        width={c.w}
+        height={c.h}
+        alt={c.alt}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
       />
@@ -67,23 +62,27 @@ export function HomePhone({ name, className, eager, short }: { name: keyof typeo
   );
 }
 
-/** A desktop screenshot of the real app. */
+/** A tour screen: the desktop crop, or on a phone the same module captured on a phone. */
 function HomeScreenShot({ name, eager }: { name: HomeScreen; eager?: boolean }) {
   return (
-    <img
-      src={`${base}/screen-${name}-1440.webp`}
-      srcSet={`${base}/screen-${name}-1440.webp 1440w, ${base}/screen-${name}-2880.webp 2880w`}
-      sizes="(width >= 76rem) 54rem, (width >= 64rem) 70vw, 100vw"
-      alt={homeScreens[name]}
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
-    />
+    <picture>
+      <source media="(width < 48rem)" srcSet={`${base}/ui-${name}-phone.webp`} width={780} height={1120} />
+      <img
+        src={`${base}/ui-${name}-1x.webp`}
+        srcSet={`${base}/ui-${name}-1x.webp 1x, ${base}/ui-${name}-2x.webp 2x`}
+        width={972}
+        height={600}
+        alt={homeScreens[name]}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+      />
+    </picture>
   );
 }
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Fades a block up once, the first time it scrolls into view. Static when the visitor prefers less motion. */
+/** Lifts a block into place the first time it scrolls into view. Static when the visitor prefers less motion. */
 export function Reveal({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
@@ -100,7 +99,7 @@ export function Reveal({ children, className }: { children: ReactNode; className
           io.disconnect();
         }
       },
-      { rootMargin: '0px 0px -10% 0px' },
+      { rootMargin: '0px 0px -5% 0px' },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -115,8 +114,8 @@ export function Reveal({ children, className }: { children: ReactNode; className
 const SLIDE_MS = 7000;
 
 /**
- * The office, in the real app: a launcher of modules beside the screen that is open, walking itself
- * through each one while it is on screen. Hovering, focusing or choosing a module stops the walk.
+ * The office, in the real app: the modules down the left with what the open one does, and its screen on the
+ * right, walking itself through each one while it is on screen. Hovering or choosing a module stops the walk.
  * Links of the form #tour-<module> open that slide.
  */
 export function ProductTour() {
@@ -162,32 +161,25 @@ export function ProductTour() {
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
     >
-      <div className="home-tour-tabs" role="tablist" aria-label="Modules">
-        {tour.map((t, i) => (
-          <button
-            key={t.key}
-            id={`tour-${t.key}`}
-            type="button"
-            role="tab"
-            aria-selected={i === index}
-            aria-controls="home-tour-panel"
-            className="home-tour-tab"
-            onClick={() => {
-              setIndex(i);
-              setHeld(true);
-            }}
-          >
-            <span>{t.label}</span>
-            {i === index && <span key={`${index}-${running}`} className="home-tour-progress" aria-hidden="true" />}
-          </button>
-        ))}
-      </div>
-      <div id="home-tour-panel" role="tabpanel" aria-labelledby={`tour-${slide.key}`} className="home-tour-panel">
-        <div className="home-tour-screen">
+      <div className="home-tour-side">
+        <div className="home-tour-tabs" role="tablist" aria-label="Modules">
           {tour.map((t, i) => (
-            <div key={t.key} className={i === index ? 'home-tour-slide is-on' : 'home-tour-slide'} aria-hidden={i !== index}>
-              <HomeScreenShot name={t.screen} eager={i === 0} />
-            </div>
+            <button
+              key={t.key}
+              id={`tour-${t.key}`}
+              type="button"
+              role="tab"
+              aria-selected={i === index}
+              aria-controls="home-tour-panel"
+              className="home-tour-tab"
+              onClick={() => {
+                setIndex(i);
+                setHeld(true);
+              }}
+            >
+              <span>{t.label}</span>
+              {i === index && <span key={`${index}-${running}`} className="home-tour-progress" aria-hidden="true" />}
+            </button>
           ))}
         </div>
         <div className="home-tour-caption" aria-live="polite">
@@ -195,6 +187,13 @@ export function ProductTour() {
             <p key={l}>{l}</p>
           ))}
         </div>
+      </div>
+      <div id="home-tour-panel" role="tabpanel" aria-labelledby={`tour-${slide.key}`} className="home-tour-screen">
+        {tour.map((t, i) => (
+          <div key={t.key} className={i === index ? 'home-tour-slide is-on' : 'home-tour-slide'} aria-hidden={i !== index}>
+            <HomeScreenShot name={t.screen} eager={i === 0} />
+          </div>
+        ))}
       </div>
     </div>
   );

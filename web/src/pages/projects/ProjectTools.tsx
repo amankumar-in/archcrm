@@ -15,7 +15,7 @@ import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { formatDate, formatDateTime, useMembers } from '../../lib/leads';
 import type { ProjectDetail, Stage } from '../../lib/projects';
-import { inr0, useQuoteCatalogue } from '../../lib/quotations';
+import { inr0, useNewQuote, useQuoteCatalogue } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -382,6 +382,7 @@ const coAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'remov
 
 export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tools }) {
   const { can } = useSession();
+  const newQuote = useNewQuote();
   const refresh = useRefresh(data.project.id);
   const [editing, setEditing] = useState<ChangeOrder | 'new' | null>(null);
   const [error, setError] = useState<Error | null>(null);
@@ -433,6 +434,11 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
                 {can('projects.edit') && money && (
                   <span className="tool-actions">
                     {co.status === 'draft' && <Button spacing="compact" onClick={() => void setStatus(co, 'sent')}>{t.send}</Button>}
+                    {can('quotations.create') && co.amount !== null && co.amount > 0 && (
+                      <Button spacing="compact" appearance="subtle" onClick={() => void newQuote({ projectId: data.project.id, changeOrderId: co.id }).catch((e: Error) => setError(e))}>
+                        {t.asQuotation}
+                      </Button>
+                    )}
                     {co.status === 'sent' && (
                       <>
                         <Button spacing="compact" appearance="primary" onClick={() => void setStatus(co, 'approved')}>{t.approve}</Button>

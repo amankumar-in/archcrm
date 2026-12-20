@@ -1060,7 +1060,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-250, 1.25rem);
-  margin: 0;
+  margin: var(--ds-space-400) 0 0;
+  padding: 0;
 }
 
 .site-contact-list dt {

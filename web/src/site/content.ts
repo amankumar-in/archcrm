@@ -62,7 +62,7 @@ export const homeSections: { key: string; title: string; body?: string; screen?:
 /** Product page: the same approved lines, grouped by module. */
 export const modules: { key: string; name: string; lines: string[]; screen?: ScreenKey; narrow?: boolean }[] = [
   { key: 'leads', name: 'Leads', lines: [homeSections[0]!.title], screen: 'leads' },
-  { key: 'pipeline', name: 'Pipeline', lines: [homeSections[1]!.body!, homeSections[1]!.title], screen: 'pipeline' },
+  { key: 'pipeline', name: 'Deals', lines: [homeSections[1]!.body!, homeSections[1]!.title], screen: 'pipeline' },
   { key: 'visits', name: 'Site visits', lines: [homeSections[2]!.title, homeSections[2]!.body!], screen: 'visit' },
   { key: 'quotations', name: 'Quotations', lines: [homeSections[3]!.title], screen: 'quotePdf', narrow: true },
   { key: 'documents', name: 'Documents', lines: [homeSections[4]!.title, homeSections[4]!.body!], screen: 'document' },
@@ -98,11 +98,14 @@ export const pricingFaq = [
 export const pricing = {
   title: 'Plans and pricing',
   intro: 'Compare plans and features and find the best fit for your firm.',
-  monthly: 'Monthly',
-  yearly: 'Yearly',
-  priceUnit: 'Price/User/Month Billed Annually',
-  priceUnitMonthly: 'Price/User/Month Billed Monthly',
-  tax: '*Prices are exclusive of GST.',
+  // HubSpot pricing billing period: "Pay Monthly" / "Pay Annually"
+  monthly: 'Pay monthly',
+  yearly: 'Pay yearly',
+  recommended: 'Recommended',
+  // HubSpot pricing: "₹585/mo/seat" and "*Price shown in INR and subject to applicable tax."
+  priceUnit: '/mo per user, billed yearly',
+  priceUnitMonthly: '/mo per user, billed monthly',
+  tax: '*Prices shown in INR and exclusive of GST.',
   planButton: 'Start my free trial',
   trial: 'Start with a 14-day free trial.',
 };
@@ -119,13 +122,33 @@ export const company: {
   whatsapp: string | null;
   email: string | null;
 } = {
-  legalName: null,
+  // From Aman, 20 Dec 2026. No address given, so none is shown.
+  legalName: 'ArchCRM',
   city: null,
   address: null,
-  phone: null,
-  whatsapp: null,
-  email: null,
+  phone: '+91 93190 57885',
+  whatsapp: '+91 93190 57885',
+  email: 'hello@archcrm.com',
 };
+
+/** Organization structured data for search engines, built from the company details above. */
+export const organizationJsonLd = () =>
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: company.legalName ?? site.name,
+    url: 'https://archcrm.valy.in/',
+    logo: 'https://archcrm.valy.in/icon-192.png',
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        contactType: 'sales',
+        areaServed: 'IN',
+        ...(company.phone ? { telephone: company.phone.replace(/\s/g, '') } : {}),
+        ...(company.email ? { email: company.email } : {}),
+      },
+    ],
+  });
 
 export const whatsappLink = (text = 'Hi, I would like to know more about ArchCRM.') =>
   company.whatsapp ? `https://wa.me/${company.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(text)}` : null;
@@ -173,13 +196,47 @@ export interface Plan {
   monthly: number;
   yearly: number;
   line: string;
+  /** "Standard, plus:" above the list, as HubSpot does. */
+  plus?: string;
+  features: string[];
+  recommended?: boolean;
 }
 
+/**
+ * Three per-seat plans. Lines follow HubSpot's Sales Hub cards with nouns swapped. Which features sit in which
+ * plan is a placeholder until Aman decides; every feature listed works in the app today.
+ */
 export const plans: Plan[] = [
-  { key: 'standard', name: 'Standard', monthly: 999, yearly: 799, line: 'Efficiently organize your leads, deals, tasks, and calendar' },
-  { key: 'professional', name: 'Professional', monthly: 1799, yearly: 1499, line: 'Confidently take on projects, send quotations, and handle purchases' },
-  // Zoho Books Premium line, unchanged. True today through editable pipelines and stages, saved views and lead assignment rules.
-  { key: 'premium', name: 'Premium', monthly: 2499, yearly: 1999, line: 'Enhanced customization and automation to streamline business processes' },
+  {
+    key: 'standard',
+    name: 'Standard',
+    monthly: 999,
+    yearly: 799,
+    // HubSpot Starter: "Essential marketing, sales, service, content, and data management software"
+    line: 'Essential lead, deal, site visit and calendar software',
+    features: ['Leads with lead scoring', 'Deals board and forecast', 'Contacts', 'Site visits with photos and measurements', 'My work: tasks and boards', 'Calendar with reminders', 'Leads from ad forms, IndiaMART, your website and portal emails'],
+  },
+  {
+    key: 'professional',
+    name: 'Professional',
+    monthly: 1799,
+    yearly: 1499,
+    // HubSpot Professional: "Comprehensive sales software to automate and scale your sales processes"
+    line: 'Comprehensive software to quote, run and bill your projects',
+    plus: 'Standard, plus:',
+    features: ['GST quotations with an item catalogue', 'Drawings and documents with client approval', 'Projects with stages and daily site reports', 'Purchase orders and deliveries', 'Invoices and payments'],
+    recommended: true,
+  },
+  {
+    key: 'premium',
+    name: 'Premium',
+    monthly: 2499,
+    yearly: 1999,
+    // HubSpot Enterprise: "Our most powerful sales software for advanced control and flexibility"
+    line: 'Our most powerful software for advanced control and flexibility',
+    plus: 'Professional, plus:',
+    features: ['More than one deal pipeline', 'Your own roles and permissions', 'Lead assignment rules', 'Reports', 'Change orders, selections and snag lists'],
+  },
 ];
 
 /** Largest yearly saving across the plans, for the billing toggle. */
@@ -187,71 +244,70 @@ export const yearlySaving = Math.max(...plans.map((p) => Math.round((1 - p.yearl
 
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-
 /**
- * Homepage. One project's life from top to bottom: the enquiry, the office, the site, the client, the
- * work on site, where leads come from, plans. Every sentence is a leader's sentence with only the nouns
- * swapped (model and source beside each line). Nothing here may be reworded without a new model.
+ * Homepage. One project's life from top to bottom: the office (a tour of the real app), the site visit, the
+ * client's yes, the work on site, where leads come from, plans. Every marketing sentence is a leader's sentence
+ * with only the nouns swapped (model beside each line). Nothing here may be reworded without a new model.
  */
 export const home = {
-  // Salesforce India homepage: "Every deal starts with a conversation, and so does your CRM. Keep leads, deals and follow-ups in one place, ..."
-  plate: 'Every project starts with a conversation, and so does your CRM. Keep leads, deals and follow-ups in one place.',
-  /** The modules along the band under the hero. Product names only, each opens its tour slide. */
-  band: [
-    { key: 'leads', label: 'Leads', icon: 'lead' },
-    { key: 'visits', label: 'Site visits', icon: 'visit' },
-    { key: 'pipeline', label: 'Pipeline', icon: 'pipeline' },
-    { key: 'quotations', label: 'Quotations', icon: 'quotation' },
-    { key: 'approvals', label: 'Documents', icon: 'approval' },
-    { key: 'projects', label: 'Projects', icon: 'project' },
-    { key: 'purchase', label: 'Purchase', icon: 'purchase' },
-    { key: 'calendar', label: 'Calendar', icon: 'calendar' },
-  ],
-  // HubSpot homepage: "Growing a business is hard. HubSpot makes it easier." / "Disconnected tools and data slow you down.
-  // HubSpot connects everything — and everyone — in one place to make growing a business easier than you think."
-  hardTitle: 'Growing a design firm is hard. ArchCRM makes it easier.',
-  hardBody: 'Disconnected tools and data slow you down. ArchCRM connects everything, and everyone, in one place to make growing a design firm easier than you think.',
-  // Salesforce India homepage: "See what’s possible when every part of your business works together"
-  tourTitle: 'See what’s possible when every part of your firm works together',
-  // Zoho CRM homepage (Teamspaces): "Let teams work with the data they need and nothing else."
-  rolesData: 'Let teams work with the data they need and nothing else.',
-  // HubSpot homepage: "Works with the tools you already use."
-  sourcesTitle: 'Works with the tools you already use.',
-  /** Lead sources ArchCRM receives today (api/src/modules/capture-kinds.ts). */
-  // The app's own names for them (api/src/modules/capture-kinds.ts).
-  sources: ['Facebook and Instagram lead ads', 'Google Ads lead forms', 'Website form', 'IndiaMART', 'JustDial', 'Sulekha', '99acres', 'MagicBricks', 'Housing.com', 'NoBroker', 'Houzz', 'Lead API'],
+  // HubSpot Smart CRM card: "All your customer data in one place."
+  tourTitle: 'All your client data in one place.',
+  // HubSpot mobile app: "Update deal stages, assign tasks, and log notes the moment a conversation ends."
+  visitBody: 'Log measurements, take photos, and write notes the moment a site visit ends.',
+  // HubSpot quote software: "Close deals faster with single-page quotes buyers can sign instantly."
+  approvalTitle: 'Close deals faster with single-page quotations clients can accept online.',
+  // Zoho Sign: "Track every step of the document signing process." (approved, copy/08 line 13)
+  approvalBody: 'Track every step of the drawing approval process.',
+  // HubSpot lead management: "Stop wasting time tracking leads through disconnected tools and databases."
+  sourcesTitle: 'Stop wasting time tracking leads through disconnected tools and databases.',
 };
 
-/** Slides of the product tour, each a real screen with the approved lines that describe it. */
+/**
+ * Where leads come from and how each connects, in the app's own words (api/src/modules/capture-kinds.ts).
+ * Facebook and Instagram lead ads are left out until the Meta app passes review and any firm can connect.
+ */
+export const leadSources: { group: string; how: string; names: string[] }[] = [
+  { group: 'Ad forms', how: 'Official Google Ads lead form webhook. Works for Search, YouTube, Discovery and Performance Max lead forms.', names: ['Google Ads lead forms'] },
+  { group: 'IndiaMART', how: 'Official IndiaMART Lead Manager Push API, with the Pull API as a backup. Needs a paid IndiaMART seller account.', names: ['IndiaMART'] },
+  { group: 'Your website', how: 'A form hosted by ArchCRM: share its link, or embed it on your website or landing page. Or send leads from any tool that can make a web request.', names: ['Website form', 'Lead API'] },
+  { group: 'Listing portals', how: 'These portals have no public lead API. Forward their lead emails to your ArchCRM address and the name, phone and email are read from the message.', names: ['Sulekha', '99acres', 'MagicBricks', 'Housing.com', 'NoBroker', 'Houzz', 'Other enquiry emails'] },
+  { group: 'JustDial', how: 'JustDial sends leads to a CRM link for paid listings, set up by your JustDial account manager.', names: ['JustDial'] },
+];
+export const whatsappNote = 'WhatsApp: Call, WhatsApp and Share on WhatsApp buttons on leads, deals, quotations, drawings and daily reports open WhatsApp on your phone.';
+
+/** Slides of the product tour: a real screen, cropped to the part that matters, with the lines that describe it. */
 export const tour: { key: string; label: string; screen: HomeScreen; lines: string[] }[] = [
   { key: 'leads', label: 'Leads', screen: 'lead', lines: [homeSections[0]!.title] },
-  { key: 'pipeline', label: 'Pipeline', screen: 'pipeline', lines: [homeSections[1]!.title, homeSections[1]!.body!] },
-  { key: 'quotations', label: 'Quotations', screen: 'quotation', lines: ['Raise GST-compliant, professional quotations.'] },
+  // HubSpot mobile app: "Update deal stages, assign tasks, and log notes the moment a conversation ends."
+  { key: 'deals', label: 'Deals', screen: 'deals', lines: [homeSections[1]!.title, 'Update deal stages, assign tasks, and log notes the moment a conversation ends.'] },
+  // HubSpot quote software: "Build quote templates your sales reps can use and your customers will love."
+  { key: 'quotations', label: 'Quotations', screen: 'quotation', lines: [homeSections[3]!.title, 'Build quotation templates your team can use and your clients will love.'] },
   { key: 'projects', label: 'Projects', screen: 'project', lines: [modules[5]!.lines[0]!] },
   { key: 'purchase', label: 'Purchase orders', screen: 'purchase', lines: modules[6]!.lines },
   { key: 'calendar', label: 'Calendar', screen: 'calendar', lines: modules[7]!.lines },
+  // Zoho CRM homepage (Teamspaces): "Let teams work with the data they need and nothing else."
   { key: 'roles', label: 'Roles', screen: 'roles', lines: [homeSections[5]!.title, 'Let teams work with the data they need and nothing else.'] },
 ];
 
-/** Screens captured from the demo firm for the homepage (web/public/site/home). */
+/** Cropped screens from the demo firm (web/public/site/home/ui-*). Each has 1x, 2x and a phone crop. */
 export const homeScreens = {
   lead: 'Lead page for Aditi Kulkarni with Call, WhatsApp, Schedule site visit, New quotation and Convert to deal',
-  pipeline: 'Pipeline board with deals from Site visit to Booked, with values in lakh and crore',
-  quotation: 'Quotation Q-0001 for kitchen and wardrobes with summary by room, HSN codes and GST',
-  project: 'Project page with stages, a late stage warning and daily progress reports with site photos',
+  deals: 'Deals board with deals in Site visit, Design brief, Concept and 3D and Quotation sent, with values in lakh and crore',
+  quotation: 'Quotation Q-0001 for kitchen and wardrobes, viewed by the client, with summary by room and GST',
+  project: 'Project page with stages, progress, balance to collect and the schedule',
   purchase: 'Purchase order to a plywood vendor with two deliveries recorded, one with rejected sheets',
-  calendar: 'Calendar week with meetings, site visits, tasks and follow-ups',
+  calendar: 'Calendar week with meetings, site visits, tasks and deliveries',
   roles: 'Roles and permissions: Owner, Admin, Sales, Designer, Site supervisor and Accounts',
-  dashboard: 'Dashboard with open leads, site visits this week, quotations out and leads by source',
 } as const;
 export type HomeScreen = keyof typeof homeScreens;
 
-export const homePhones = {
-  pipeline: 'The pipeline on a phone: deals by stage with value, size of home and next step',
-  project: 'A project on a phone: stages, a late stage warning and today’s daily report',
-  visit: 'A completed site visit on a phone with site photos and room measurements',
-  clientQuote: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF',
-  clientDrawing: 'The client’s view of a drawing with Approve and Ask for changes',
+/** Other cropped screens on the homepage. */
+export const homeCrops = {
+  heroDeals: { file: 'hero-deals', w: 820, h: 442, alt: 'Deals board: Site visit, Design brief and Concept and 3D, with each deal’s home, value and next step' },
+  visitRooms: { file: 'visit-rooms', w: 770, h: 326, alt: 'Rooms and measurements from a site visit: length, width, height and area of each room, 747 sq ft in all' },
+  clientQuote: { file: 'client-quote', w: 590, h: 440, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
+  clientDrawing: { file: 'client-drawing', w: 600, h: 655, alt: 'The client’s view of a kitchen and bedroom layout with Approve and Ask for changes' },
+  report: { file: 'report', w: 560, h: 440, alt: 'A daily progress report: work done, workers on site, materials received, an issue, tomorrow’s plan and site photos' },
 } as const;
 
 /** Photos for the homepage (Pexels licence: free for commercial use). Source kept for our records. */
@@ -259,7 +315,7 @@ export const homePhotos = {
   room: { alt: 'Living room in Bengaluru with a blue panelled TV wall and a yellow armchair', credit: 'Houzlook.com', source: 'https://www.pexels.com/photo/3797991/' },
   measure: { alt: 'Measuring a wall with a tape during a site visit', credit: 'Thirdman', source: 'https://www.pexels.com/photo/8470781/' },
   siteTeam: { alt: 'Site team walking through a building under construction', credit: 'Purvesh Photography', source: 'https://www.pexels.com/photo/32826199/' },
-  sanding: { alt: 'Carpenter sanding a wooden panel on site', credit: 'Pexels contributor', source: 'https://www.pexels.com/photo/33005110/' },
-  carpenter: { alt: 'Carpenter shaping a wooden frame with a chisel', credit: 'Pexels contributor', source: 'https://www.pexels.com/photo/19127913/' },
+  sanding: { alt: 'Carpenter sanding a wooden panel on site', credit: 'Pexels', source: 'https://www.pexels.com/photo/33005110/' },
+  carpenter: { alt: 'Carpenter shaping a wooden frame with a chisel', credit: 'Pexels', source: 'https://www.pexels.com/photo/19127913/' },
   drawings: { alt: 'Client and architect going over drawings at a construction site', credit: 'Nishant Aneja', source: 'https://www.pexels.com/photo/24525165/' },
 } as const;

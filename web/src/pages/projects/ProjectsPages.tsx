@@ -537,6 +537,23 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             )}
             {tab === 'money' && (
               <>
+                {/* "Milestone due, raise invoice?" (Buildertrend's payment reminder): a stage is done and its instalment is still open. */}
+                {data.canSeeMoney && can('invoices.create') && data.milestones.filter((m) => m.isDue && m.due && m.received < m.due).length > 0 && (
+                  <SectionMessage appearance="information" title={labels.hub.milestoneDueTitle}>
+                    <ul className="tool-list">
+                      {data.milestones
+                        .filter((m) => m.isDue && m.due && m.received < m.due)
+                        .map((m) => (
+                          <li key={m.id} className="tool-row">
+                            <span className="tool-main">{labels.hub.milestoneDue(m.label, inr(m.due! - m.received))}</span>
+                            <Button spacing="compact" appearance="primary" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>
+                              {labels.hub.raiseInvoice}
+                            </Button>
+                          </li>
+                        ))}
+                    </ul>
+                  </SectionMessage>
+                )}
                 {tools && <Budget data={data} tools={tools} />}
                 {data.canSeeMoney && (
                 <Panel title={t.payments} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}>

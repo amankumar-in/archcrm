@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Logo } from '../components/Logo';
 import { useSession } from '../session/SessionProvider';
-import { company, modules, site, whatsappLink } from './content';
+import { company, modules, organizationJsonLd, site, whatsappLink } from './content';
 
 export function SiteLayout() {
   const { status } = useSession();
@@ -38,6 +38,7 @@ export function SiteLayout() {
 
   return (
     <div className="site">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organizationJsonLd() }} />
       <a className="site-skip" href="#main">Skip to content</a>
       <header className="site-header">
         <div className="site-container site-header-row">
@@ -72,7 +73,6 @@ export function SiteLayout() {
           <div className="site-footer-about">
             <Logo />
             <address className="site-footer-contact">
-              {company.legalName && <span>{company.legalName}</span>}
               {company.address ? <span>{company.address}</span> : company.city && <span>{company.city}, India</span>}
               {company.phone && <a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a>}
               {wa && <a href={wa} target="_blank" rel="noreferrer">WhatsApp {company.whatsapp}</a>}

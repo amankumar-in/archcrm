@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
-import { contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
+import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
 import { ensureCatalogue } from './quote-catalogue.js';
 import { convertLead } from './deals.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
@@ -323,6 +323,8 @@ export async function quotationRoutes(app: FastifyInstance) {
         projectId: z.uuid().optional(),
         /** From a site visit: its client, and its measured rooms as sections with their area. */
         visitId: z.uuid().optional(),
+        /** A change order raised as its own quotation for the extra work (needs projectId). */
+        changeOrderId: z.uuid().optional(),
         title: z.string().trim().max(160).optional(),
         workTypeId: z.uuid().nullish(),
         tierId: z.uuid().nullish(),
@@ -466,7 +468,14 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (!fromTemplate && !packageLine && (ctxInfo.area || ctxInfo.workTypeId)) {
       await db.update(quotation).set({ area: created.area ?? ctxInfo.area, workTypeId: created.workTypeId ?? ctxInfo.workTypeId }).where(eq(quotation.id, created.id));
     }
-    const roomLines = !fromTemplate && !packageLine ? ctxInfo.rooms : [];
+    let coLines: typeof ctxInfo.rooms = [];
+    if (body.changeOrderId) {
+      const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, body.changeOrderId), eq(changeOrder.workspaceId, ctx.workspace.id)));
+      if (!co || (body.projectId && co.projectId !== body.projectId)) throw badRequest('That change order does not exist.');
+      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), material: null, brand: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
+      await db.update(quotation).set({ title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160) }).where(eq(quotation.id, created.id));
+    }
+    const roomLines = coLines.length ? coLines : !fromTemplate && !packageLine ? ctxInfo.rooms : [];
     const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : roomLines);
     if (lines.length) await saveItems(created.id, lines, ctx.workspace.state, created.placeOfSupply);
     if (dealId) {

@@ -48,6 +48,9 @@ export function BookingDialog({ q, accept, onClose }: { q: Quotation; accept: bo
           json: dealId ? { dealId, startDate: v.startDate } : { name: q.title, clientName: q.clientName, clientPhone: q.clientPhone ?? undefined, siteAddress: q.clientAddress ?? undefined, contractValue: Math.round(q.total), startDate: v.startDate, jobType: 'custom' },
         });
         projectId = res.project.id;
+        // The accepted quotation becomes the job's budget and its tasks per trade (best effort; both can be redone on the project).
+        await api(`/api/projects/${projectId}/budget/from-quote`, { method: 'POST' }).catch(() => undefined);
+        await api(`/api/projects/${projectId}/tasks/from-quote`, { method: 'POST' }).catch(() => undefined);
         // Without a deal the advance has nowhere else to go: record it on the project.
         if (!(dealId && v.book) && advance > 0) {
           await api(`/api/projects/${projectId}/payments`, { method: 'POST', json: { amount: advance, receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, note: `Booking advance, ${q.title}` } });
