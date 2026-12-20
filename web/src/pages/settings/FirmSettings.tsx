@@ -12,6 +12,7 @@ import type { Workspace } from '../../lib/types';
 import { allGstRates, defaultGstRates } from '../../lib/quote-math';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { PurchaseApprovalSetting } from '../purchase/ApprovalSetting';
 import { useFirmTypes } from '../auth/fields';
 import { BackToSettings } from './SettingsHome';
 
@@ -270,6 +271,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
           </div>
         )}
       </form>
+      <PurchaseApprovalSetting />
       <ModalTransition>
         {blocker.state === 'blocked' && (
           <ModalDialog onClose={() => blocker.reset()} width="small">

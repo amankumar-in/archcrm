@@ -9,9 +9,12 @@ export interface PoRow {
   expectedDate: string | null;
   total: number | null;
   taxable: number | null;
+  referenceNumber?: string | null;
+  billedStatus?: 'unbilled' | 'partly' | 'billed';
+  vendorDeliveryDate?: string | null;
 }
 
-export type PoStatus = 'draft' | 'sent' | 'partly_received' | 'received' | 'cancelled';
+export type PoStatus = 'draft' | 'pending_approval' | 'sent' | 'partly_received' | 'received' | 'cancelled';
 
 export interface PoItem {
   id?: string;
@@ -24,6 +27,10 @@ export interface PoItem {
   gstRate: number;
   amount?: number | null;
   receivedQty?: number;
+  billedQty?: number;
+  cancelledQty?: number;
+  rateEstimated?: boolean;
+  quotationItemId?: string | null;
 }
 
 export interface PoDetail {
@@ -53,19 +60,26 @@ export interface PoDetail {
     acknowledgedAt?: string | null;
     acknowledgedBy?: string | null;
     vendorDeliveryDate?: string | null;
+    referenceNumber?: string | null;
+    approvedAt?: string | null;
   };
   items: Array<PoItem & { id: string; receivedQty: number }>;
-  receipts: Array<{ id: string; receivedOn: string; challanNumber: string | null; lines: Array<{ itemId: string; quantity: number; rejected?: number }>; notes: string | null; byName: string | null; photos: string[] }>;
+  receipts: Array<{ id: string; receivedOn: string; challanNumber: string | null; vehicleNumber?: string | null; ewayBillNumber?: string | null; lines: Array<{ itemId: string; quantity: number; rejected?: number }>; notes: string | null; byName: string | null; photos: string[] }>;
   project: { id: string; name: string; number: number } | null;
   firm: import('./quotations').QuoteDetail['firm'];
   interState: boolean;
   seeCosts: boolean;
+  history: import('../pages/purchase/pickers').HistoryItem[];
+  bills: Array<{ id: string; number: number; vendorBillNumber: string | null; billDate: string; status: string; total: number; paid: number; tdsAmount: number }>;
+  advances: Array<{ id: string; number: number; date: string; amount: number; mode: string | null; reference: string | null; used: number }>;
+  approval: { limit: number | null; approvedByName: string | null; canApprove: boolean };
 }
 
 export const poNumber = (n: number) => `PO-${String(n).padStart(4, '0')}`;
 
 export const statusAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'removed' | 'moved'> = {
   draft: 'default',
+  pending_approval: 'moved',
   sent: 'inprogress',
   partly_received: 'moved',
   received: 'success',

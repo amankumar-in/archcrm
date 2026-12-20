@@ -26,6 +26,7 @@ import './styles/gcal.css';
 import './styles/capture.css';
 import './styles/quotes.css';
 import './styles/project-tools.css';
+import './styles/purchase.css';
 import './styles/client-quote.css';
 import './styles/media.css';
 

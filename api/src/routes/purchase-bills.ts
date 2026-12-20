@@ -542,9 +542,14 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     let [o] = await db.select().from(purchaseOrder).where(and(eq(purchaseOrder.id, parsed.data), eq(purchaseOrder.workspaceId, ctx.workspace.id)));
     if (!o) throw notFound('Purchase order');
     if (o.status === 'cancelled') throw badRequest('This order is cancelled.');
+    if (o.status === 'pending_approval') throw badRequest('This order is waiting for an owner to approve it.');
     if (o.status === 'draft') {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
       if (!count?.n || o.total <= 0) throw badRequest('Add items with rates before sending the order.');
+      const [guess] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrderItem).where(and(eq(purchaseOrderItem.orderId, o.id), eq(purchaseOrderItem.rateEstimated, true)));
+      if (guess?.n) throw badRequest('Some rates are only estimates. Confirm the vendor\'s rate on each marked line before sending.');
+      const limit = ctx.workspace.poApprovalLimit;
+      if (limit !== null && o.total > limit && !o.approvedAt && ctx.role.key !== 'owner') throw badRequest('This order is above the approval limit. Submit it for approval first.');
       [o] = await db.update(purchaseOrder).set({ status: 'sent', sentAt: now() }).where(eq(purchaseOrder.id, o.id)).returning();
     }
     let token = o!.shareToken;

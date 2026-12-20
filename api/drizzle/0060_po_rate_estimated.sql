@@ -1,0 +1,1 @@
+ALTER TABLE "purchase_order_item" ADD COLUMN "rate_estimated" boolean DEFAULT false NOT NULL;

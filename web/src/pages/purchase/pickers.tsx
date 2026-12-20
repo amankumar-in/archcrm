@@ -1,0 +1,196 @@
+// Pickers and small dialogs shared by the purchase screens: vendor and project search, "paid through" accounts,
+// a date-with-note dialog (expected delivery or payment), and the Comments & History panel.
+import Button from '@atlaskit/button/new';
+import { Label } from '@atlaskit/form';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import { AsyncSelect, CreatableSelect } from '@atlaskit/select';
+import { useState } from 'react';
+import { ErrorNotice, Panel } from '../../components/common';
+import { TextAreaField, TextField } from '../../components/fields';
+import { api } from '../../lib/api';
+import { formatDate } from '../../lib/leads';
+import { labels } from '../../labels';
+
+const t = labels.pay;
+const menu = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
+
+export interface VendorOption {
+  id: string;
+  label: string;
+  name: string;
+  company: string | null;
+  phone: string | null;
+  gstin: string | null;
+  state: string | null;
+}
+
+export function VendorSelect({ id, label, value, onChange, hint, isDisabled }: { id: string; label: string; value: { id: string; label: string } | null; onChange: (v: VendorOption | null) => void; hint?: string; isDisabled?: boolean }) {
+  return (
+    <div className="field">
+      <Label htmlFor={id}>{label}</Label>
+      <AsyncSelect
+        inputId={id}
+        cacheOptions
+        defaultOptions
+        isClearable
+        isDisabled={isDisabled}
+        loadOptions={async (q: string) => {
+          const res = await api<{ contacts: Array<Omit<VendorOption, 'label'>> }>(`/api/contacts?pageSize=20&type=vendor&q=${encodeURIComponent(q)}`);
+          return res.contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name, c }));
+        }}
+        value={(value ? { value: value.id, label: value.label } : null) as never}
+        onChange={(opt) => {
+          const sel = opt as { value: string; label: string; c: Omit<VendorOption, 'label'> } | null;
+          onChange(sel ? { ...sel.c, id: sel.value, label: sel.label } : null);
+        }}
+        {...menu}
+      />
+      {hint && <span className="muted">{hint}</span>}
+    </div>
+  );
+}
+
+export function ProjectSelect({ id, label, value, onChange }: { id: string; label: string; value: { id: string; label: string } | null; onChange: (v: { id: string; label: string } | null) => void }) {
+  return (
+    <div className="field">
+      <Label htmlFor={id}>{label}</Label>
+      <AsyncSelect
+        inputId={id}
+        cacheOptions
+        defaultOptions
+        isClearable
+        placeholder={t.projectPick}
+        loadOptions={async (q: string) => {
+          const res = await api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${encodeURIComponent(q)}`);
+          return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}` }));
+        }}
+        value={(value ? { value: value.id, label: value.label } : null) as never}
+        onChange={(opt) => {
+          const sel = opt as { value: string; label: string } | null;
+          onChange(sel ? { id: sel.value, label: sel.label } : null);
+        }}
+        {...menu}
+      />
+    </div>
+  );
+}
+
+/** Bank account, cash, petty cash, or a new account typed in. */
+export function PaidThroughField({ id, value, onChange, options }: { id: string; value: string; onChange: (v: string) => void; options: string[] }) {
+  const opts = options.map((o) => ({ value: o, label: o }));
+  return (
+    <div className="field">
+      <Label htmlFor={id}>{t.paidThrough}</Label>
+      <CreatableSelect
+        inputId={id}
+        options={opts}
+        value={value ? { value, label: value } : null}
+        onChange={(o) => onChange((o as { value: string } | null)?.value ?? '')}
+        onCreateOption={(v) => onChange(v.trim().slice(0, 60))}
+        formatCreateLabel={(v) => `+ ${v}`}
+        {...menu}
+      />
+      <span className="muted">{t.paidThroughHint}</span>
+    </div>
+  );
+}
+
+/** Pick a date and say why (expected delivery, expected payment). */
+export function DateNoteModal({ title, initial, onClose, onSave }: { title: string; initial: string; onClose: () => void; onSave: (date: string, note: string) => Promise<unknown> }) {
+  const [date, setDate] = useState(initial);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{title}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <TextField id="dn-date" label={title} type="date" value={date} onChange={setDate} required />
+          <TextAreaField id="dn-note" label={t.dateNote} value={note} onChange={setNote} required />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await onSave(date, note);
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {labels.common.save}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+export interface HistoryItem {
+  id: string;
+  kind: 'event' | 'comment';
+  text: string;
+  at: string;
+  byName: string | null;
+}
+
+/** Comments & History: newest first, with a box to add a comment. */
+export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'order' | 'bill' | 'credit' | 'expense'; entityId: string; items: HistoryItem[]; onChange: () => Promise<unknown> }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <Panel title={t.history}>
+      <div className="stack-sm">
+        <ErrorNotice error={error} />
+        <TextAreaField id={`c-${entityId}`} label={t.addComment} value={text} onChange={setText} rows={2} />
+        <span>
+          <Button
+            isDisabled={!text.trim()}
+            isLoading={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                await api('/api/purchase-comments', { method: 'POST', json: { entity, entityId, text } });
+                setText('');
+                await onChange();
+              } catch (e) {
+                setError(e as Error);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t.post}
+          </Button>
+        </span>
+        <ol className="history-list">
+          {[...items].reverse().map((h) => (
+            <li key={h.id} className={`history-item${h.kind === 'comment' ? ' is-comment' : ''}`}>
+              <span className="history-text">{h.text}</span>
+              <span className="muted">{[formatDate(h.at.slice(0, 10)), new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), h.byName].filter(Boolean).join(' · ')}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </Panel>
+  );
+}
+
+export const tdsKey = (section: string | null, rate: number | null) => (section && rate !== null ? `${section}:${Number(rate)}` : '');
+export const nowIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+export const num = (s: string) => Number(String(s).replace(/,/g, '')) || 0;

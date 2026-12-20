@@ -83,6 +83,8 @@ export const purchaseOrderItem = pgTable(
     billedQty: numeric('billed_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
     /** Quantity the firm no longer wants from this vendor (Zoho's Cancel Items). */
     cancelledQty: numeric('cancelled_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
+    /** The rate is a guess (quoted rate less the usual margin); it must be confirmed before the order goes out. */
+    rateEstimated: boolean('rate_estimated').notNull().default(false),
     /** The accepted quotation line this was ordered for (Create PO from BOQ). */
     quotationItemId: uuid('quotation_item_id'),
   },

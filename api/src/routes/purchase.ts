@@ -73,6 +73,7 @@ const itemBody = z.object({
   discountPercent: z.number().min(0).max(100).default(0),
   gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.'),
   quotationItemId: z.uuid().nullish().transform((v) => v || null),
+  rateEstimated: z.boolean().default(false),
 });
 const orderBody = z.object({
   projectId: z.uuid().nullish(),
@@ -223,7 +224,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           // (the same estimate the budget uses), flagged in the PO's notes so the buyer confirms it with the vendor.
           const rate = l.purchaseRate !== null ? Number(l.purchaseRate) : Math.round(Number(l.i.rate) * 0.75);
           if (l.purchaseRate === null) estimated.push(l.i.description);
-          const item = { description: l.i.brand && !l.i.description.includes(l.i.brand) ? `${l.i.description}, ${l.i.brand}` : l.i.description, hsnSac: l.i.hsnSac, unit: l.i.unit, quantity: x.quantity, rate, discountPercent: 0, gstRate: Number(l.i.gstRate), quotationItemId: l.i.id };
+          const item = { description: l.i.brand && !l.i.description.includes(l.i.brand) ? `${l.i.description}, ${l.i.brand}` : l.i.description, hsnSac: l.i.hsnSac, unit: l.i.unit, quantity: x.quantity, rate, discountPercent: 0, gstRate: Number(l.i.gstRate), quotationItemId: l.i.id, rateEstimated: l.purchaseRate === null };
           return { ...item, orderId: row!.id, position, amount: lineAmount(item) };
         });
         await tx.insert(purchaseOrderItem).values(items);
@@ -323,6 +324,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (o.status !== 'draft' && o.status !== 'pending_approval') throw badRequest('This order has already been sent.');
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
       if (!count?.n || o.total <= 0) throw badRequest('Add items with rates before sending the order.');
+      const [guess] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrderItem).where(and(eq(purchaseOrderItem.orderId, o.id), eq(purchaseOrderItem.rateEstimated, true)));
+      if (guess?.n) throw badRequest(`${guess.n === 1 ? 'One rate is' : `${guess.n} rates are`} only an estimate. Confirm the vendor's rate on each marked line before sending.`);
       const limit = ctx.workspace.poApprovalLimit;
       if (limit !== null && o.total > limit && !o.approvedAt && !isOwner) {
         if (o.status === 'pending_approval') throw badRequest('This order is waiting for an owner to approve it.');
