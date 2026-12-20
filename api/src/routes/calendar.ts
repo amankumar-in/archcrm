@@ -319,7 +319,7 @@ async function calendarItems(
           isNotNull(lead.nextFollowUpAt),
           gte(lead.nextFollowUpAt, from),
           lt(lead.nextFollowUpAt, to),
-          notInArray(lead.status, ['converted', 'unqualified']),
+          notInArray(lead.status, ['converted', 'unqualified', 'not_now']),
           seeAll ? undefined : or(eq(lead.ownerId, ctx.user.id), eq(lead.createdBy, ctx.user.id)),
           person ? eq(lead.ownerId, person) : undefined,
           filter.leadId ? eq(lead.id, filter.leadId) : undefined,

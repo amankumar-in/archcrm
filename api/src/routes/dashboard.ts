@@ -13,7 +13,7 @@ import { requireMember } from '../lib/context.js';
 import { recordScope } from '../lib/record-access.js';
 
 // "Today" is India time, where the firms work.
-const openStatus = sql`${lead.status} not in ('unqualified','converted')`;
+const openStatus = sql`${lead.status} not in ('unqualified','converted','not_now')`;
 
 /** The day a deal was booked: the booking date, or the day it was marked won when the booking flow set no date. */
 const bookedDay = sql`coalesce(${deal.bookedOn}, (${deal.closedAt} at time zone 'Asia/Kolkata')::date)`;

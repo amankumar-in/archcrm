@@ -121,7 +121,7 @@ function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
       ),
     );
   }
-  if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted')`);
+  if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted','not_now')`);
   else if (q.status && q.status !== 'all') filters.push(eq(lead.status, q.status as (typeof k.status)[number]));
   if (q.priority) filters.push(eq(lead.priority, q.priority));
   if (q.source) filters.push(eq(lead.source, q.source));
