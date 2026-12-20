@@ -114,7 +114,8 @@
 /* Lightbox */
 .lightbox {
   position: fixed;
-  z-index: 700;
+  /* Under ADS layers (menus, flags) so the viewer's dropdowns open above it; above the app's own chrome. */
+  z-index: 300;
   inset: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

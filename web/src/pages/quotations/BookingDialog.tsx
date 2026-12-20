@@ -17,7 +17,7 @@ const t = labels.quotes;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
-export function BookingDialog({ q, accept, onClose }: { q: Quotation; accept: boolean; onClose: () => void }) {
+export function BookingDialog({ q, accept, includesGst, onClose }: { q: Quotation; accept: boolean; includesGst: boolean; onClose: () => void }) {
   const { can } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -39,16 +39,18 @@ export function BookingDialog({ q, accept, onClose }: { q: Quotation; accept: bo
       if (dealId && v.book) {
         const d = await api<{ deal: { value: number | null }; pipeline: { stages: Array<{ id: string; kind: string }> } }>(`/api/deals/${dealId}`);
         const won = d.pipeline.stages.find((s) => s.kind === 'won');
-        if (won) await api(`/api/deals/${dealId}`, { method: 'PATCH', json: { stageId: won.id, advanceAmount: advance, bookedOn: v.receivedOn, ...(d.deal.value ? {} : { value: Math.round(q.total) }) } });
+        if (won) await api(`/api/deals/${dealId}`, { method: 'PATCH', json: { stageId: won.id, advanceAmount: advance, bookedOn: v.receivedOn, ...(d.deal.value ? {} : { value: Math.round(includesGst ? q.total : q.taxable) }) } });
       }
       let projectId: string | null = null;
       if (v.project) {
         const res = await api<{ project: { id: string } }>('/api/projects', {
           method: 'POST',
-          json: dealId ? { dealId, startDate: v.startDate } : { name: /^(quotation|interior work)$/i.test(q.title.trim()) ? [q.clientName, q.siteAddress?.split(',')[0]].filter(Boolean).join(' – ') : q.title, clientName: q.clientName, clientPhone: q.clientPhone ?? undefined, siteAddress: q.clientAddress ?? undefined, contractValue: Math.round(q.total), startDate: v.startDate, jobType: 'custom' },
+          json: dealId ? { dealId, startDate: v.startDate } : { name: /^(quotation|interior work)$/i.test(q.title.trim()) ? [q.clientName, q.siteAddress?.split(',')[0]].filter(Boolean).join(' – ') : q.title, clientName: q.clientName, clientPhone: q.clientPhone ?? undefined, siteAddress: q.clientAddress ?? undefined, contractValue: Math.round(q.total), startDate: v.startDate },
         });
         projectId = res.project.id;
-        // The accepted quotation becomes the job's budget and its tasks per trade (best effort; both can be redone on the project).
+        // Every way into a project runs the same set-up: the job's stages, the payment plan from the quotation's terms, then
+        // the accepted quotation becomes the budget and the tasks per trade (best effort; each can be redone on the project).
+        await api(`/api/projects/${projectId}/setup-from-quote`, { method: 'POST', json: { quotationId: q.id } });
         await api(`/api/projects/${projectId}/budget/from-quote`, { method: 'POST' }).catch(() => undefined);
         await api(`/api/projects/${projectId}/tasks/from-quote`, { method: 'POST' }).catch(() => undefined);
         // Without a deal the advance has nowhere else to go: record it on the project.

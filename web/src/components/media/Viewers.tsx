@@ -26,6 +26,8 @@ export function ModelViewer({ src, alt, className }: { src: string; alt: string;
     src,
     alt,
     class: `model-frame ${className ?? ''}`,
+    // The API is on its own domain: send the sign-in cookie with the model request.
+    'with-credentials': '',
     'camera-controls': '',
     'touch-action': 'pan-y',
     'auto-rotate': '',
@@ -44,6 +46,7 @@ export function PanoViewer({ src, alt, className }: { src: string; alt: string; 
     'skybox-image': src,
     alt,
     class: `model-frame pano-frame ${className ?? ''}`,
+    'with-credentials': '',
     'camera-controls': '',
     'touch-action': 'none',
     'field-of-view': '75deg',

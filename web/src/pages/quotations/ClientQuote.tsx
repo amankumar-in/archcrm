@@ -13,7 +13,7 @@ import { PAPER, usePaperTheme } from '../../components/paper';
 import { API_URL } from '../../config';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr0, inr2, inrSigned, quoteNumber, type QuoteDetail } from '../../lib/quotations';
+import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { rupeesInWords, SignaturePad } from './QuotationPrint';
 
@@ -57,7 +57,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             {firm.hasLogo && <img className="cq-logo" src={logoUrl} alt="" />}
             <div>
               <span className="cq-firm-name">{firmName}</span>
-              <span className="cq-firm-meta">{[[firm.addressLine, firm.city].filter(Boolean).join(', '), firm.gstin ? `GSTIN ${firm.gstin}` : null].filter(Boolean).join(' · ')}</span>
+              <span className="cq-firm-meta">{[oneLineAddress([firm.addressLine, firm.city].filter(Boolean).join('\n')), firm.gstin ? `GSTIN ${firm.gstin}` : null].filter(Boolean).join(' · ')}</span>
             </div>
           </div>
           <div className="cq-brand-actions">
@@ -83,7 +83,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             <span className="cq-eyebrow">{`${quoteNumber(q.number, q.version)} · ${formatFullDate(q.quoteDate)}`}</span>
             <h1 id="cq-title" className="cq-title">{q.title}</h1>
             <p className="cq-for">{c.quotationFor(q.clientName)}</p>
-            {(q.siteAddress || q.clientAddress) && <p className="cq-muted">{q.siteAddress || q.clientAddress}</p>}
+            {(q.siteAddress || q.clientAddress) && <p className="cq-muted">{oneLineAddress(q.siteAddress || q.clientAddress)}</p>}
             <div className="cq-chips">
               <Lozenge appearance={statusAppearance[status]}>{c[status]}</Lozenge>
               {q.validUntil && (q.status === 'sent' || q.status === 'draft') && <span className="cq-muted">{expired ? c.expiredOn(formatFullDate(q.validUntil)) : c.validFor(daysBetween(today, q.validUntil))}</span>}

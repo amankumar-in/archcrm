@@ -179,7 +179,7 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
       {completing && closeout && <CompleteDialog projectId={p.id} closeout={closeout} onClose={() => setCompleting(false)} />}
       <div className="kpi-strip">
         <Kpi label={t.progress} value={`${data.progress}%`} to={`${base}/schedule`} />
-        <Kpi label={t.currentStage} value={current?.name ?? t.allDone} to={`${base}/schedule`} />
+        <Kpi label={t.currentStage} value={current?.name ?? (data.stages.length ? t.allDone : t.noStages)} to={`${base}/schedule`} />
         {data.canSeeMoney && contract !== null && <Kpi label={t.contract} value={inr0(contract)} to={`${base}/money`} />}
         {data.canSeeMoney && balance !== null && <Kpi label={t.balance} value={inr0(balance)} tone={balance > 0 ? 'warning' : 'success'} to={`${base}/money`} />}
         <Kpi label={t.openSnags} value={String(openSnags)} tone={openSnags ? 'warning' : undefined} to={`${base}/punch`} />

@@ -1,7 +1,7 @@
 // Project tools (Procore, Buildertrend): change orders, selections with allowances, punch list, RFIs,
 // budget vs actual, Gantt links, and the client's project page where they approve and choose.
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -23,6 +23,7 @@ import {
   purchaseOrder,
   purchaseOrderItem,
   quotation,
+  quoteWorkType,
   quotationItem,
   quoteLibraryItem,
   rfi,
@@ -39,7 +40,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { allGstRates } from '../modules/quote-math.js';
-import { loadProject, projectNumber, tagPastClient } from './projects.js';
+import { jobTemplates, loadProject, projectNumber, scheduleFromTerms, stageTriggers, tagPastClient } from './projects.js';
 import { boardStatuses } from './tasks.js';
 
 const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -195,6 +196,154 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
     budget: money ? budgetRows.sort((a, b) => a.position - b.position) : [],
     clientLink: Boolean(p.clientToken),
   };
+}
+
+/** The project's budget from its accepted quotation (replaces any budget it had). */
+export async function budgetFromQuote(p: typeof project.$inferSelect, userId: string | null) {
+  const lines = await acceptedLines(p);
+  if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
+  const heads = new Map<string, number>();
+  const estimated = new Set<string>();
+  for (const l of lines) {
+    const head = costHeadFor(l.category, l.i.section, l.i.description);
+    // At cost: the catalogue purchase rate when known; otherwise the selling price less the firm's usual 25% margin,
+    // marked as an estimate in the description so it gets corrected.
+    const cost = l.purchaseRate ? Number(l.purchaseRate) * Number(l.i.quantity) : Number(l.i.amount) * 0.75;
+    if (!l.purchaseRate) estimated.add(costHeadFor(l.category, l.i.section, l.i.description));
+    heads.set(head, r2((heads.get(head) ?? 0) + cost));
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id));
+    await tx.insert(projectBudgetLine).values([...heads.entries()].map(([costCode, budget], position) => ({ workspaceId: p.workspaceId, projectId: p.id, costCode, budget: Math.round(budget), description: estimated.has(costCode) ? 'Estimated at 25% margin: set purchase rates in the catalogue' : null, position, createdBy: userId })));
+  });
+  return { heads: heads.size };
+}
+
+/** Tasks per trade from the accepted quotation: one task for each cost head, listing its lines and rooms, linked to
+ *  the matching stage and due when that stage ends. Tasks already there (same title) are skipped. */
+export async function tasksFromQuote(p: typeof project.$inferSelect, userId: string | null) {
+  const lines = await acceptedLines(p);
+  if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
+  const groups = new Map<string, typeof lines>();
+  for (const l of lines) {
+    const head = costHeadFor(l.category, l.i.section, l.i.description);
+    if (head === 'Design fees') continue;
+    groups.set(head, [...(groups.get(head) ?? []), l]);
+  }
+  const [stages, existing, statuses] = await Promise.all([
+    db.select().from(projectStage).where(eq(projectStage.projectId, p.id)),
+    db.select({ title: task.title }).from(task).where(eq(task.projectId, p.id)),
+    boardStatuses(p.workspaceId),
+  ]);
+  const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
+  const words: Record<string, RegExp> = {
+    Civil: /civil|structure|foundation/i,
+    'Masonry and plaster': /masonry|plaster|civil/i,
+    Electrical: /electric/i,
+    Plumbing: /plumb/i,
+    'Flooring and tiling': /floor|tile/i,
+    Carpentry: /carpentry|modular|furniture/i,
+    'False ceiling': /ceiling/i,
+    Painting: /paint|polish/i,
+    'Glass and aluminium': /window|glass|install/i,
+    'Hardware and fittings': /install|carpentry/i,
+    Labour: /civil|site/i,
+  };
+  const titles = new Set(existing.map((e) => e.title));
+  let created = 0;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tasks:${p.workspaceId}`}))`);
+    const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, p.workspaceId));
+    const [pos] = await tx.select({ m: sql<number>`coalesce(max(${task.position}), 0)` }).from(task).where(and(eq(task.workspaceId, p.workspaceId), eq(task.statusId, column.id)));
+    let n = max?.n ?? 0;
+    let position = Number(pos?.m ?? 0);
+    for (const [head, ls] of groups) {
+      const title = `${head}: ${p.name}`;
+      if (titles.has(title)) continue;
+      const stage = stages.find((st) => words[head]?.test(st.name));
+      const rooms = [...new Set(ls.map((l) => l.i.section).filter(Boolean))];
+      const [made] = await tx.insert(task).values({
+        workspaceId: p.workspaceId,
+        number: ++n,
+        title,
+        notes: ls.map((l) => `• ${l.i.section ? `${l.i.section}: ` : ''}${l.i.description} (${Number(l.i.quantity).toLocaleString('en-IN')} ${l.i.unit})`).join('\n'),
+        location: rooms.join(', ') || null,
+        statusId: column.id,
+        status: 'open',
+        position: ++position,
+        projectId: p.id,
+        dealId: p.dealId,
+        leadId: p.leadId,
+        stageId: stage?.id ?? null,
+        // Due on the stage's last day, with no made-up time of day (midnight IST, shown as a date).
+        dueAt: stage?.plannedEnd ? new Date(`${stage.plannedEnd}T00:00:00+05:30`) : null,
+        assignedTo: p.supervisorId ?? p.managerId ?? null,
+        createdBy: userId,
+      }).returning({ id: task.id });
+      // The checklist is the quoted lines this trade has to deliver.
+      await tx.insert(taskCheckItem).values(ls.slice(0, 50).map((l, position) => ({ taskId: made!.id, position, text: `${l.i.section ? `${l.i.section}: ` : ''}${l.i.description} (${Number(l.i.quantity).toLocaleString('en-IN')} ${l.i.unit})`.slice(0, 300) })));
+      created += 1;
+    }
+  });
+  return { created };
+}
+
+/** Set a project up from its accepted quotation, whichever way it was started: link the quotation, add the job's
+ *  stages if it has none, take the payment plan from the quotation's terms, fill the budget and make trade tasks.
+ *  Each part is skipped when it is already there, so it is safe to run again (and it repairs older projects). */
+export async function setupFromQuote(p: typeof project.$inferSelect, userId: string | null, quotationId?: string) {
+  const done: string[] = [];
+  if (quotationId) {
+    const r = await db.update(quotation).set({ projectId: p.id }).where(and(eq(quotation.id, quotationId), eq(quotation.workspaceId, p.workspaceId), isNull(quotation.projectId))).returning({ id: quotation.id, total: quotation.total });
+    if (r[0] && !p.contractValue) await db.update(project).set({ contractValue: Math.round(r[0].total) }).where(eq(project.id, p.id));
+  }
+  const [q] = await db
+    .select()
+    .from(quotation)
+    .where(and(eq(quotation.workspaceId, p.workspaceId), eq(quotation.status, 'accepted'), or(eq(quotation.projectId, p.id), p.dealId ? eq(quotation.dealId, p.dealId) : undefined)))
+    .orderBy(desc(quotation.version))
+    .limit(1);
+  let stages = await db.select().from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position));
+  // A job started without a known type ('custom') takes the template its quotation's work type points to.
+  let jobType = p.jobType;
+  if (!jobTemplates[jobType]) {
+    const [wt] = q?.workTypeId ? await db.select({ name: quoteWorkType.name }).from(quoteWorkType).where(eq(quoteWorkType.id, q.workTypeId)) : [];
+    const name = `${wt?.name ?? ''} ${q?.title ?? ''}`;
+    jobType = /kitchen|wardrobe|modular/i.test(name) ? 'modular' : /renovat/i.test(name) ? 'renovation' : /architect/i.test(name) ? 'architecture' : 'full_home';
+    await db.update(project).set({ jobType }).where(eq(project.id, p.id));
+  }
+  if (!stages.length) {
+    const tpl = jobTemplates[jobType]!;
+    let start = p.startDate ?? new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const day = 86_400_000;
+    const rows = tpl.stages.map((st, position) => {
+      const plannedStart = start;
+      const plannedEnd = new Date(Date.parse(`${start}T00:00:00Z`) + (st.days - 1) * day).toISOString().slice(0, 10);
+      start = new Date(Date.parse(`${plannedEnd}T00:00:00Z`) + day).toISOString().slice(0, 10);
+      return { projectId: p.id, name: st.name, position, plannedStart, plannedEnd };
+    });
+    stages = await db.insert(projectStage).values(rows).returning();
+    if (!p.targetDate) await db.update(project).set({ targetDate: rows[rows.length - 1]!.plannedEnd }).where(eq(project.id, p.id));
+    done.push('stages');
+  }
+  const [hasMilestone] = await db.select({ id: projectMilestone.id }).from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).limit(1);
+  if (!hasMilestone) {
+    const tpl = jobTemplates[jobType]!;
+    const plan = stageTriggers(scheduleFromTerms(q?.paymentTerms ?? null), stages.map((st) => st.name)) ?? tpl.milestones;
+    await db.insert(projectMilestone).values(plan.map((m, position) => ({ projectId: p.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (stages[m.stage]?.id ?? null), position })));
+    done.push('payment schedule');
+  }
+  const lines = await acceptedLines(p);
+  if (lines.length) {
+    const [hasBudget] = await db.select({ id: projectBudgetLine.id }).from(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id)).limit(1);
+    if (!hasBudget) {
+      await budgetFromQuote(p, userId);
+      done.push('budget');
+    }
+    const { created } = await tasksFromQuote(p, userId);
+    if (created) done.push('tasks');
+  }
+  return { done, quotationId: q?.id ?? null };
 }
 
 export async function projectToolRoutes(app: FastifyInstance) {
@@ -491,23 +640,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     assertCan(ctx, 'projects.edit');
     assertCan(ctx, 'costs.view');
     const p = await loadProject(ctx, request.params.id);
-    const lines = await acceptedLines(p);
-    if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
-    const heads = new Map<string, number>();
-    const estimated = new Set<string>();
-    for (const l of lines) {
-      const head = costHeadFor(l.category, l.i.section, l.i.description);
-      // At cost: the catalogue purchase rate when known; otherwise the selling price less the firm's usual 25% margin,
-      // marked as an estimate in the description so it gets corrected.
-      const cost = l.purchaseRate ? Number(l.purchaseRate) * Number(l.i.quantity) : Number(l.i.amount) * 0.75;
-      if (!l.purchaseRate) estimated.add(costHeadFor(l.category, l.i.section, l.i.description));
-      heads.set(head, r2((heads.get(head) ?? 0) + cost));
-    }
-    await db.transaction(async (tx) => {
-      await tx.delete(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id));
-      await tx.insert(projectBudgetLine).values([...heads.entries()].map(([costCode, budget], position) => ({ workspaceId: ctx.workspace.id, projectId: p.id, costCode, budget: Math.round(budget), description: estimated.has(costCode) ? 'Estimated at 25% margin: set purchase rates in the catalogue' : null, position, createdBy: ctx.user.id })));
-    });
-    return { heads: heads.size };
+    return budgetFromQuote(p, ctx.user.id);
   });
 
   /** The accepted quotation's lines with what has been ordered on POs so far, for "Create PO from BOQ". */
@@ -540,77 +673,22 @@ export async function projectToolRoutes(app: FastifyInstance) {
     };
   });
 
-  /** Tasks per trade from the accepted quotation (Buildertrend's schedule from estimate): one task for each cost head,
-   *  listing its lines and rooms, linked to the matching stage and due when that stage ends. Safe to run again. */
+  /** Tasks per trade from the accepted quotation (Buildertrend's schedule from estimate). Safe to run again. */
   app.post<{ Params: { id: string } }>('/api/projects/:id/tasks/from-quote', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
     assertCan(ctx, 'tasks.create');
     const p = await loadProject(ctx, request.params.id);
-    const lines = await acceptedLines(p);
-    if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
-    const groups = new Map<string, typeof lines>();
-    for (const l of lines) {
-      const head = costHeadFor(l.category, l.i.section, l.i.description);
-      if (head === 'Design fees') continue;
-      groups.set(head, [...(groups.get(head) ?? []), l]);
-    }
-    const [stages, existing, statuses] = await Promise.all([
-      db.select().from(projectStage).where(eq(projectStage.projectId, p.id)),
-      db.select({ title: task.title }).from(task).where(eq(task.projectId, p.id)),
-      boardStatuses(ctx.workspace.id),
-    ]);
-    const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
-    const words: Record<string, RegExp> = {
-      Civil: /civil|structure|foundation/i,
-      'Masonry and plaster': /masonry|plaster|civil/i,
-      Electrical: /electric/i,
-      Plumbing: /plumb/i,
-      'Flooring and tiling': /floor|tile/i,
-      Carpentry: /carpentry|modular|furniture/i,
-      'False ceiling': /ceiling/i,
-      Painting: /paint|polish/i,
-      'Glass and aluminium': /window|glass|install/i,
-      'Hardware and fittings': /install|carpentry/i,
-      Labour: /civil|site/i,
-    };
-    const titles = new Set(existing.map((e) => e.title));
-    let created = 0;
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tasks:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, ctx.workspace.id));
-      const [pos] = await tx.select({ m: sql<number>`coalesce(max(${task.position}), 0)` }).from(task).where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.statusId, column.id)));
-      let n = max?.n ?? 0;
-      let position = Number(pos?.m ?? 0);
-      for (const [head, ls] of groups) {
-        const title = `${head}: ${p.name}`;
-        if (titles.has(title)) continue;
-        const stage = stages.find((st) => words[head]?.test(st.name));
-        const rooms = [...new Set(ls.map((l) => l.i.section).filter(Boolean))];
-        const [made] = await tx.insert(task).values({
-          workspaceId: ctx.workspace.id,
-          number: ++n,
-          title,
-          notes: ls.map((l) => `• ${l.i.section ? `${l.i.section}: ` : ''}${l.i.description} (${Number(l.i.quantity).toLocaleString('en-IN')} ${l.i.unit})`).join('\n'),
-          location: rooms.join(', ') || null,
-          statusId: column.id,
-          status: 'open',
-          position: ++position,
-          projectId: p.id,
-          dealId: p.dealId,
-          leadId: p.leadId,
-          stageId: stage?.id ?? null,
-          // Due on the stage's last day, with no made-up time of day (midnight IST, shown as a date).
-          dueAt: stage?.plannedEnd ? new Date(`${stage.plannedEnd}T00:00:00+05:30`) : null,
-          assignedTo: p.supervisorId ?? p.managerId ?? null,
-          createdBy: ctx.user.id,
-        }).returning({ id: task.id });
-        // The checklist is the quoted lines this trade has to deliver.
-        await tx.insert(taskCheckItem).values(ls.slice(0, 50).map((l, position) => ({ taskId: made!.id, position, text: `${l.i.section ? `${l.i.section}: ` : ''}${l.i.description} (${Number(l.i.quantity).toLocaleString('en-IN')} ${l.i.unit})`.slice(0, 300) })));
-        created += 1;
-      }
-    });
-    return { created };
+    return tasksFromQuote(p, ctx.user.id);
+  });
+
+  // ---------- One booking logic for every way into a project ----------
+  app.post<{ Params: { id: string } }>('/api/projects/:id/setup-from-quote', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = z.object({ quotationId: z.uuid().optional() }).parse(request.body ?? {});
+    return setupFromQuote(p, ctx.user.id, body.quotationId);
   });
 
   // ---------- Gantt ----------

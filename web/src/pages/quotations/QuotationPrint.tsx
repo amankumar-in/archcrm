@@ -8,7 +8,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr2, inrSigned, quoteNumber, type QuoteDetail } from '../../lib/quotations';
+import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { ClientQuote } from './ClientQuote';
@@ -191,10 +191,10 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
         <section className="print-to">
           <h3>{t.to}</h3>
           <p className="print-strong">{q.clientName}</p>
-          {q.clientAddress && <p>{q.clientAddress}</p>}
+          {q.clientAddress && <p>{oneLineAddress(q.clientAddress)}</p>}
           {q.clientPhone && <p>{formatPhone(q.clientPhone)}</p>}
           {q.clientEmail && <p>{q.clientEmail}</p>}
-          {q.siteAddress && <p>{`${t.siteAddress}: ${q.siteAddress}`}</p>}
+          {q.siteAddress && <p>{`${t.siteAddress}: ${oneLineAddress(q.siteAddress)}`}</p>}
           {q.clientGstin && <p>{`GSTIN ${q.clientGstin}`}</p>}
           {q.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(q.placeOfSupply)}`}</p>}
           <p className="print-title">
