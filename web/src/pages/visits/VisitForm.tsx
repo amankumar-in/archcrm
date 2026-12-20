@@ -48,7 +48,6 @@ export function VisitForm() {
   const fromName = linkedLead.data?.lead.name ?? linkedDeal.data?.deal.name ?? null;
   const area = linkedLead.data?.lead ?? linkedDeal.data?.lead ?? null;
   const suggestedAddress = area ? [area.locality, area.city].filter(Boolean).join(', ') : '';
-  const [addressTouched, setAddressTouched] = useState(false);
   const [f, setF] = useState({
     contactName: '',
     contactPhone: '',
@@ -94,7 +93,7 @@ export function VisitForm() {
                 purpose: f.purpose,
                 scheduledAt: fromLocalInput(f.scheduledAt),
                 durationMinutes: Number(f.durationMinutes) || 60,
-                address: (addressTouched ? f.address : f.address || suggestedAddress) || undefined,
+                address: f.address.trim() || suggestedAddress || undefined,
                 mapsUrl: f.mapsUrl || undefined,
                 assignedTo: f.assignedTo || null,
                 instructions: f.instructions || undefined,
@@ -123,11 +122,10 @@ export function VisitForm() {
           <TextAreaField
             id="v-address"
             label={v.address}
-            value={addressTouched ? f.address : f.address || suggestedAddress}
-            onChange={(value) => {
-              setAddressTouched(true);
-              set('address')(value);
-            }}
+            // The lead's area is offered as a hint, not typed into the box, so a full address is never glued onto it.
+            value={f.address}
+            onChange={set('address')}
+            hint={suggestedAddress && !f.address.trim() ? v.addressFromLead(suggestedAddress) : undefined}
             error={errors.address}
           />
           <TextField id="v-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
