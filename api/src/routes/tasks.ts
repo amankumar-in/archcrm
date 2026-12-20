@@ -266,7 +266,7 @@ export async function taskRoutes(app: FastifyInstance) {
     assertCan(ctx, 'tasks.view');
     const q = z
       .object({
-        scope: z.enum(['mine', 'all', 'project']).default('mine'),
+        scope: z.enum(['mine', 'created', 'watching', 'all', 'project']).default('mine'),
         projectId: z.uuid().optional(),
         assignee: z.string().optional(),
         /** One label id, or several separated by commas (cards with any of them). */
@@ -280,7 +280,10 @@ export async function taskRoutes(app: FastifyInstance) {
     const statuses = await boardStatuses(ctx.workspace.id);
     const labels = await db.select().from(taskLabel).where(eq(taskLabel.workspaceId, ctx.workspace.id)).orderBy(asc(taskLabel.name));
     const filters: (SQL | undefined)[] = [eq(task.workspaceId, ctx.workspace.id), scope(ctx)];
+    // My work tabs (Jira's For you): assigned to me, created by me, watching.
     if (q.scope === 'mine') filters.push(eq(task.assignedTo, ctx.user.id));
+    if (q.scope === 'created') filters.push(eq(task.createdBy, ctx.user.id));
+    if (q.scope === 'watching') filters.push(sql`${ctx.user.id} = any(${task.watchers})`);
     if (q.scope === 'project') {
       if (!q.projectId) throw badRequest('Choose a project.');
       filters.push(eq(task.projectId, q.projectId));
@@ -314,6 +317,7 @@ export async function taskRoutes(app: FastifyInstance) {
         assignedName: user.name,
         projectId: task.projectId,
         projectName: project.name,
+        projectStatus: project.status,
         leadId: task.leadId,
         leadName: lead.name,
         dealId: task.dealId,

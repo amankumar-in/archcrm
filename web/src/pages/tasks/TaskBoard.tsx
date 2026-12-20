@@ -6,6 +6,7 @@ import FlagIcon from '@atlaskit/icon/core/flag';
 import LocationIcon from '@atlaskit/icon/core/location';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
 import Toggle from '@atlaskit/toggle';
+import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
@@ -50,7 +51,7 @@ import {
 } from '@dnd-kit/core';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatDate, useMembers } from '../../lib/leads';
@@ -79,14 +80,36 @@ export function sortTasks(list: BoardTask[], sort: Sort) {
   return [...list].sort(by);
 }
 
-export function TaskBoardPage() {
+/** The old project board address opens the board inside its project. */
+export function TaskBoardRoute() {
+  const [params] = useSearchParams();
+  if (params.get('scope') === 'project' && params.get('project')) {
+    const rest = new URLSearchParams(params);
+    rest.delete('scope');
+    rest.delete('project');
+    return <Navigate to={`/app/projects/${params.get('project')}/board${rest.toString() ? `?${rest}` : ''}`} replace />;
+  }
+  return <TaskBoardPage />;
+}
+
+/** A project's board, at /app/projects/:id/board. */
+export function ProjectBoardRoute() {
+  const { id = '' } = useParams();
+  return <TaskBoardPage projectId={id} />;
+}
+
+/**
+ * Without a project this is "My work" (Jira's For you): tasks from every lead, deal and project, grouped by project,
+ * with Assigned to me, Created by me, Watching and All tabs. With a project it is that project's board.
+ */
+export function TaskBoardPage({ projectId: fixedProject }: { projectId?: string } = {}) {
   const [params, setParams] = useSearchParams();
   const { can, user } = useSession();
   const queryClient = useQueryClient();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const scope = params.get('scope') ?? 'mine';
-  const projectId = params.get('project') ?? '';
-  const view = (params.get('view') ?? 'board') as (typeof VIEWS)[number];
+  const scope = fixedProject ? 'project' : (params.get('scope') ?? 'mine');
+  const projectId = fixedProject ?? params.get('project') ?? '';
+  const view = (params.get('view') ?? (scope === 'project' ? 'board' : 'list')) as (typeof VIEWS)[number];
   const sort = (params.get('sort') ?? 'updated') as Sort;
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [editingColumns, setEditingColumns] = useState(false);
@@ -94,6 +117,7 @@ export function TaskBoardPage() {
   const [showFilters, setShowFilters] = useState(false);
   const isMobile = useIsMobile();
   const [starred, setStarred] = useState<string[]>(() => JSON.parse(localStorage.getItem('archcrm.tasks.starred') ?? '[]') as string[]);
+  const navigate = useNavigate();
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
@@ -115,11 +139,11 @@ export function TaskBoardPage() {
   const openId = params.get('task');
   const project = projects.data?.projects.find((p) => p.id === projectId);
   // Trade swimlanes by default once cards carry trade labels, as on the reference board.
-  const group = params.get('group') ?? (data?.tasks.some((x) => x.labels.length) ? 'label' : '');
+  const group = params.get('group') ?? (scope !== 'project' ? 'project' : data?.tasks.some((x) => x.labels.length) ? 'label' : '');
   const boardKey = scope === 'project' ? `p:${projectId}` : scope;
   const isStarred = starred.includes(boardKey);
   const anyFilter = filters.some((f) => params.get(f)) || params.get('q');
-  const title = scope === 'project' ? (project?.name ?? b.projectBoard) : scope === 'mine' ? b.myWork : b.allTasks;
+  const title = scope === 'project' ? (project?.name ?? b.projectBoard) : b.myWork;
   const overdue = (data?.tasks ?? []).filter(isOverdueTask).length;
   const pickedLabels = (params.get('label') ?? '').split(',').filter(Boolean);
 
@@ -147,7 +171,7 @@ export function TaskBoardPage() {
   return (
     <div className="taskboard-page">
       <PageHeader
-        crumbs={scope === 'project' ? [{ label: labels.nav.projects, to: '/app/projects' }, { label: project?.name ?? b.projectBoard, to: `/app/projects/${projectId}` }] : [{ label: labels.nav.tasks, to: '/app/tasks' }]}
+        crumbs={scope === 'project' ? [{ label: labels.nav.projects, to: '/app/projects' }, { label: project?.name ?? b.projectBoard, to: `/app/projects/${projectId}` }] : [{ label: b.myWork, to: '/app/tasks' }]}
         title={
           <span className="tb-title">
             <DropdownMenu<HTMLButtonElement>
@@ -160,13 +184,12 @@ export function TaskBoardPage() {
               )}
             >
               <DropdownItemGroup title={b.boards}>
-                <DropdownItem onClick={() => set({ scope: null, project: null })}>{b.myWork}</DropdownItem>
-                <DropdownItem onClick={() => set({ scope: 'all', project: null })}>{b.allTasks}</DropdownItem>
+                <DropdownItem onClick={() => navigate('/app/tasks')}>{b.myWork}</DropdownItem>
               </DropdownItemGroup>
               {(projects.data?.projects.length ?? 0) > 0 && (
                 <DropdownItemGroup title={b.projectBoards} hasSeparator>
                   {projects.data!.projects.map((p) => (
-                    <DropdownItem key={p.id} description={p.clientName} onClick={() => set({ scope: 'project', project: p.id })}>
+                    <DropdownItem key={p.id} description={p.clientName} onClick={() => navigate(`/app/projects/${p.id}/board`)}>
                       {p.name}
                     </DropdownItem>
                   ))}
@@ -239,6 +262,15 @@ export function TaskBoardPage() {
           );
         })}
       </div>
+      {scope !== 'project' && (
+        <div className="tb-scopes" role="tablist" aria-label={b.whose}>
+          {(['mine', 'created', 'watching', 'all'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={scope === k} className={scope === k ? 'lpill is-on' : 'lpill'} onClick={() => set({ scope: k === 'mine' ? null : k })}>
+              {b.scopes[k]}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="toolbar tb-filters">
         <form
           className="toolbar-search"
@@ -294,9 +326,9 @@ export function TaskBoardPage() {
             )}
           </span>
         )}
-        {user && (
+        {user && scope === 'project' && (
           <label className="gc-toggle">
-            <Toggle isChecked={scope === 'mine' || params.get('assignee') === user.id} isDisabled={scope === 'mine'} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
+            <Toggle isChecked={params.get('assignee') === user.id} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
             <span>{b.onlyMine}</span>
           </label>
         )}
@@ -413,6 +445,8 @@ export function TaskBoardPage() {
         <div className="tb-main">
           {!data ? (
             <Loading />
+          ) : view === 'list' && scope !== 'project' ? (
+            <MyWorkList data={data} projects={projects.data?.projects ?? []} onOpen={(id) => set({ task: id })} />
           ) : view === 'list' ? (
             <TaskList data={data} onOpen={(id) => set({ task: id })} />
           ) : view === 'calendar' ? (
@@ -437,6 +471,88 @@ export function TaskBoardPage() {
         />
       )}
       {editingColumns && data && <ColumnsModal statuses={data.statuses} onClose={() => setEditingColumns(false)} />}
+    </div>
+  );
+}
+
+/** My work as a list grouped by project (Jira's For you): each group links to its project's board. */
+function MyWorkList({ data, projects, onOpen }: { data: BoardData; projects: Array<{ id: string; name: string; clientName: string }>; onOpen: (id: string) => void }) {
+  const queryClient = useQueryClient();
+  const groups = new Map<string, { name: string; to: string | null; kind: 'project' | 'deal' | 'lead' | 'none'; tasks: BoardTask[] }>();
+  // Open work first by due date, finished work after it.
+  for (const x of [...sortTasks(data.tasks.filter((y) => y.status !== 'done'), 'due'), ...data.tasks.filter((y) => y.status === 'done')]) {
+    const g = x.projectId
+      ? { key: `p${x.projectId}`, name: x.projectName ?? b.noProject, to: `/app/projects/${x.projectId}/board`, kind: 'project' as const }
+      : x.dealId
+        ? { key: `d${x.dealId}`, name: x.dealName ?? '', to: `/app/pipeline/${x.dealId}`, kind: 'deal' as const }
+        : x.leadId
+          ? { key: `l${x.leadId}`, name: x.leadName ?? '', to: `/app/leads/${x.leadId}`, kind: 'lead' as const }
+          : { key: 'none', name: b.noProject, to: null, kind: 'none' as const };
+    const cur = groups.get(g.key) ?? { name: g.name, to: g.to, kind: g.kind, tasks: [] };
+    cur.tasks.push(x);
+    groups.set(g.key, cur);
+  }
+  const order = [...groups.entries()].sort((a, z) => ({ project: 0, deal: 1, lead: 2, none: 3 })[a[1].kind] - ({ project: 0, deal: 1, lead: 2, none: 3 })[z[1].kind] || a[1].name.localeCompare(z[1].name));
+  const toggleDone = async (x: BoardTask) => {
+    await api(`/api/tasks/${x.id}`, { method: 'PATCH', json: { status: x.status === 'done' ? 'open' : 'done' } });
+    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+  };
+  if (!data.tasks.length) {
+    return (
+      <div className="mw-empty rcard">
+        <h2 className="rcard-title">{b.mwEmptyTitle}</h2>
+        <p className="muted">{b.mwEmptyBody}</p>
+        {projects.length > 0 && (
+          <ul className="mw-projects">
+            {projects.map((p) => (
+              <li key={p.id}>
+                <span>
+                  <strong>{p.name}</strong>
+                  <span className="muted">{` · ${p.clientName}`}</span>
+                </span>
+                <Link to={`/app/projects/${p.id}/board`}>{b.openBoardShort}</Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="tbl">
+      {order.map(([k, g]) => (
+        <section key={k} className="tbl-sec">
+          <div className="mw-head">
+            <span className={`mw-kind k-${g.kind}`}>{b.groupKinds[g.kind]}</span>
+            {g.to ? <Link to={g.to} className="tlane-name">{g.name}</Link> : <span className="tlane-name">{g.name}</span>}
+            <span className="tlane-count">{b.taskCount(g.tasks.length)}</span>
+            {g.kind === 'project' && g.to && <Link to={g.to} className="mw-board">{b.openBoardShort}</Link>}
+          </div>
+          <ul className="tbl-list">
+            {g.tasks.map((x) => (
+              <li key={x.id} className="mw-row">
+                <Checkbox aria-label={x.status === 'done' ? b.markOpen : b.markDone} isChecked={x.status === 'done'} onChange={() => void toggleDone(x)} />
+                <button type="button" className="tbl-row" onClick={() => onOpen(x.id)}>
+                  <span className="tcard-key">{taskKey(x.number)}</span>
+                  <span className={x.status === 'done' ? 'tbl-title is-done' : 'tbl-title'}>{x.title}</span>
+                  <span className="tbl-labels">
+                    {x.labels.map((id) => {
+                      const l = data.labels.find((y) => y.id === id);
+                      return l ? <span key={id} className={`tlabel tlabel-${l.color}`}>{l.name}</span> : null;
+                    })}
+                  </span>
+                  <span className="tbl-loc">{data.statuses.find((st) => st.id === x.statusId)?.name ?? ''}</span>
+                  <span className="tprio-icon" title={t.priorities[x.priority]}>
+                    <PriorityIcon priority={x.priority} label={t.priorities[x.priority] ?? x.priority} />
+                  </span>
+                  {x.dueAt ? <span className={`tcard-due${isOverdueTask(x) ? ' is-late' : x.status === 'done' ? ' is-done' : ''}`}>{formatDate(x.dueAt)}</span> : <span />}
+                  {x.assignedName ? <Initials name={x.assignedName} image={x.assignedImage} small /> : <span />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

@@ -13,7 +13,8 @@ const ReportsPage = lazy(() => import('./pages/reports/ReportsPage').then((m) =>
 const PurchaseList = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseList })));
 const PurchaseDetail = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseDetail })));
 const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
-const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardPage })));
+const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardRoute })));
+const ProjectBoard = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.ProjectBoardRoute })));
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 import { NotFound } from './pages/NotFound';
 import { useSession } from './session/SessionProvider';
@@ -179,6 +180,7 @@ const router = createBrowserRouter([
           { path: '/app/projects', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectsList />)}</RequirePermission> },
           { path: '/app/projects/new', element: <RequirePermission permission="projects.create">{withSuspense(<ProjectForm />)}</RequirePermission> },
           { path: '/app/projects/:id', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectDetailPage />)}</RequirePermission> },
+          { path: '/app/projects/:id/board', element: <RequirePermission permission="tasks.view">{withSuspense(<ProjectBoard />)}</RequirePermission> },
           { path: '/app/projects/:id/edit', element: <RequirePermission permission="projects.edit">{withSuspense(<ProjectForm />)}</RequirePermission> },
           { path: '/app/purchase', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseList />)}</RequirePermission> },
           { path: '/app/invoices', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceList />)}</RequirePermission> },
