@@ -122,13 +122,33 @@ export const company: {
   whatsapp: string | null;
   email: string | null;
 } = {
-  legalName: null,
+  // From Aman, 20 Dec 2026. No address given, so none is shown.
+  legalName: 'ArchCRM',
   city: null,
   address: null,
-  phone: null,
-  whatsapp: null,
-  email: null,
+  phone: '+91 93190 57885',
+  whatsapp: '+91 93190 57885',
+  email: 'hello@archcrm.com',
 };
+
+/** Organization structured data for search engines, built from the company details above. */
+export const organizationJsonLd = () =>
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: company.legalName ?? site.name,
+    url: 'https://archcrm.valy.in/',
+    logo: 'https://archcrm.valy.in/icon-192.png',
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        contactType: 'sales',
+        areaServed: 'IN',
+        ...(company.phone ? { telephone: company.phone.replace(/\s/g, '') } : {}),
+        ...(company.email ? { email: company.email } : {}),
+      },
+    ],
+  });
 
 export const whatsappLink = (text = 'Hi, I would like to know more about ArchCRM.') =>
   company.whatsapp ? `https://wa.me/${company.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(text)}` : null;
