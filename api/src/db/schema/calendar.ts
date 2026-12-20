@@ -33,7 +33,7 @@ export const calendarEvent = pgTable(
     /** Minutes before the start to remind the organiser and attendees; null for no reminder. */
     reminderMinutes: integer('reminder_minutes'),
     /** Repeats: daily, weekly or monthly, until the given date (inclusive). Edits apply to the whole series. */
-    recurrence: text('recurrence').$type<'daily' | 'weekly' | 'monthly'>(),
+    recurrence: text('recurrence').$type<'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'>(),
     recurrenceUntil: date('recurrence_until'),
     /** Days (in India) skipped in a repeating series: one meeting deleted or moved on its own. */
     exceptions: date('exceptions').array().notNull().default([]),

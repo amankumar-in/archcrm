@@ -59,6 +59,7 @@ import MenuIcon from '@atlaskit/icon/core/menu';
 import TaskIcon from '@atlaskit/icon/core/task';
 import SearchIcon from '@atlaskit/icon/core/search';
 import { EventModal } from './EventModal';
+import { repeatWords } from '../../lib/calendar';
 
 const t = labels.calendar;
 const VIEWS = ['day', '3day', '4day', 'week', 'month', 'year', 'agenda', 'team'] as const;
@@ -415,6 +416,7 @@ export function CalendarPage() {
             <span>
               {formatDay(new Date(item.start))}
               <span className="gc-pop-sub">{when(item)}</span>
+              {item.recurrence && <span className="gc-pop-sub">{t.repeatsRule(repeatWords(item.recurrence, new Date(item.start)).replace(/^./, (c) => c.toLowerCase()))}</span>}
             </span>
           </li>
           <li>

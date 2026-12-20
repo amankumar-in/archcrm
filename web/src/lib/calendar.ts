@@ -6,6 +6,7 @@ export interface CalendarItem {
   kind: CalendarKind;
   id: string;
   repeats?: boolean;
+  recurrence?: string | null;
   title: string;
   start: string;
   end: string;
@@ -35,7 +36,7 @@ export interface CalendarEvent {
   ownerId: string | null;
   attendees: string[];
   reminderMinutes: number | null;
-  recurrence: 'daily' | 'weekly' | 'monthly' | null;
+  recurrence: 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly' | null;
   recurrenceUntil: string | null;
 }
 
@@ -239,4 +240,24 @@ export function nowRow(at: Date) {
   const minutes = (at.getHours() - GRID_START_HOUR) * 60 + at.getMinutes();
   if (minutes < 0 || minutes >= GRID_ROWS * 15) return null;
   return Math.floor(minutes / 15) + 1;
+}
+
+/** Google Calendar's repeat wording, built from the event's date: "Weekly on Wednesday", "Annually on 20 December". */
+export function repeatWords(rule: string | null | undefined, day: Date): string {
+  const weekday = new Intl.DateTimeFormat('en-IN', { weekday: 'long' }).format(day);
+  const dayMonth = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long' }).format(day);
+  switch (rule) {
+    case 'daily':
+      return 'Daily';
+    case 'weekdays':
+      return 'Every weekday (Monday to Friday)';
+    case 'weekly':
+      return `Weekly on ${weekday}`;
+    case 'monthly':
+      return `Monthly on day ${day.getDate()}`;
+    case 'yearly':
+      return `Annually on ${dayMonth}`;
+    default:
+      return 'Does not repeat';
+  }
 }

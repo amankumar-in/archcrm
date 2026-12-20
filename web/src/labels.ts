@@ -1816,6 +1816,7 @@ export const labels = {
     nowAt: (time: string) => `Now, ${time}`,
     nothingToday: 'Nothing planned',
     viewsTitle: 'Views',
+    repeatsRule: (words: string) => `Repeats ${words}`,
     hideRail: 'Hide side panel',
     showRail: 'Show side panel',
     jumpTo: 'Go to a date',
