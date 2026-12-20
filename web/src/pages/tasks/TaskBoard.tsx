@@ -456,7 +456,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
           ) : view === 'timeline' ? (
             <Timeline data={data} group={group === 'none' ? '' : group} onOpen={(id) => set({ task: id })} />
           ) : (
-            <Lanes data={data} group={group === 'none' ? '' : group} render={(lane) => <Board data={lane} sort={sort} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} onManual={() => set({ sort: 'manual' })} />} />
+            <Lanes data={data} group={group === 'none' ? '' : group} render={(lane, inLane) => <Board data={lane} inLane={inLane} sort={sort} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} onManual={() => set({ sort: 'manual' })} />} />
           )}
         </div>
         {insights && data && <Insights data={data} onClose={() => setInsights(false)} />}
@@ -770,9 +770,11 @@ function Timeline({ data, group, onOpen }: { data: BoardData; group: string; onO
 }
 
 /** Swimlanes (Jira "Group by"): one row of the board per assignee, priority, label or project, each collapsible. */
-function Lanes({ data, group, render }: { data: BoardData; group: string; render: (lane: BoardData) => React.ReactNode }) {
+function Lanes({ data, group, render }: { data: BoardData; group: string; render: (lane: BoardData, inLane: boolean) => React.ReactNode }) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  if (!group) return <>{render(data)}</>;
+  if (!group) return <>{render(data, false)}</>;
+  const collapsedCols = new Set(JSON.parse(localStorage.getItem('archcrm.tasks.collapsed') ?? 'null') ?? data.statuses.filter((st) => st.name.toLowerCase() === 'blocked').map((st) => st.id)) as Set<string>;
+  const firstDoing = data.statuses.find((st) => st.category === 'doing')?.id;
   const keyOf = (x: BoardTask): Array<[string, string]> => {
     if (group === 'assignee') return [[x.assignedTo ?? '', x.assignedName ?? b.unassigned]];
     if (group === 'priority') return [[x.priority, t.priorities[x.priority] ?? x.priority]];
@@ -789,6 +791,24 @@ function Lanes({ data, group, render }: { data: BoardData; group: string; render
   const order = [...lanes.entries()].sort((a, z) => (group === 'priority' ? (prioRank[a[0]] ?? 9) - (prioRank[z[0]] ?? 9) : a[0] === '' ? 1 : z[0] === '' ? -1 : a[1].name.localeCompare(z[1].name)));
   return (
     <div className="tlanes">
+      {/* One header row for every lane, kept in view while scrolling (Jira's swimlanes). */}
+      <div className="tboard tboard-head" aria-hidden="true">
+        {data.statuses.map((st) => {
+          const n = data.tasks.filter((x) => x.statusId === st.id).length;
+          return collapsedCols.has(st.id) ? (
+            <span key={st.id} className="tcol-collapsed tcol-collapsed-head" />
+          ) : (
+            <span key={st.id} className={`tcol tcol-headcell tone-${st.category === 'done' ? 'green' : st.id === firstDoing ? 'blue' : 'gray'}${st.wipLimit && n > st.wipLimit ? ' is-over-limit' : ''}`}>
+              <span className="tcol-head">
+                <span className="tcol-name">{st.name}</span>
+                <span className="tcol-count">{n}</span>
+                {st.wipLimit ? <span className={n > st.wipLimit ? 'tcol-wip is-over' : 'tcol-wip'}>{`• ${b.wipShort(st.wipLimit)}`}</span> : null}
+                <span className="spacer" />
+              </span>
+            </span>
+          );
+        })}
+      </div>
       {order.map(([k, lane]) => (
         <section key={k || 'none'} className="tlane">
           <button
@@ -806,7 +826,7 @@ function Lanes({ data, group, render }: { data: BoardData; group: string; render
             <span className="tlane-name">{lane.name}</span>
             <span className="tlane-count">{b.taskCount(lane.tasks.length)}</span>
           </button>
-          {!closed.has(k) && render({ ...data, tasks: lane.tasks })}
+          {!closed.has(k) && render({ ...data, tasks: lane.tasks }, true)}
         </section>
       ))}
     </div>
@@ -815,6 +835,7 @@ function Lanes({ data, group, render }: { data: BoardData; group: string; render
 
 function Board({
   data,
+  inLane = false,
   sort,
   onManual,
   queryKey,
@@ -824,6 +845,7 @@ function Board({
   onQuickAdd,
 }: {
   data: BoardData;
+  inLane?: boolean;
   sort: Sort;
   queryKey: string[];
   canEdit: boolean;
@@ -917,7 +939,7 @@ function Board({
         }}
         sensors={sensors}
         onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => (setActiveId(null), setOver(null))}>
-        <div className="tboard">
+        <div className={inLane ? 'tboard is-lane' : 'tboard'}>
           {columns.map(({ status, tasks }) =>
             collapsed.has(status.id) ? (
               <button key={status.id} type="button" className="tcol-collapsed" onClick={() => toggleCollapse(status.id)} aria-label={b.expandColumn(status.name)}>
@@ -927,18 +949,18 @@ function Board({
               </button>
             ) : (
               <Column key={status.id} statusId={status.id} tone={status.category === 'done' ? 'green' : status.id === firstDoing ? 'blue' : 'gray'} isOver={over?.statusId === status.id && !over.beforeTaskId && Boolean(activeId)} overLimit={Boolean(status.wipLimit && tasks.length > status.wipLimit)}>
-                <div className="tcol-head">
+                {!inLane && <div className="tcol-head">
                   <span className="tcol-name">{status.name}</span>
                   <span className="tcol-count">{tasks.length}</span>
                   {status.wipLimit ? <span className={tasks.length > status.wipLimit ? 'tcol-wip is-over' : 'tcol-wip'}>{`• ${b.wipShort(status.wipLimit)}`}</span> : null}
                   <span className="spacer" />
                   <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={b.collapseColumn(status.name)} onClick={() => toggleCollapse(status.id)} />
-                </div>
+                </div>}
                 <div className="tcol-cards">
                   {tasks.map((x) => (
                     <Card key={x.id} task={x} data={data} disabled={!canEdit} dropBefore={over?.beforeTaskId === x.id && activeId !== x.id} dragging={activeId === x.id} onOpen={onOpen} />
                   ))}
-                  {tasks.length === 0 && <p className="tcol-empty">{b.noCards}</p>}
+                  {tasks.length === 0 && !inLane && <p className="tcol-empty">{b.noCards}</p>}
                 </div>
                 {canCreate && <QuickAdd onAdd={(text) => onQuickAdd(status.id, text)} />}
               </Column>
