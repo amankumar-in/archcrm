@@ -1,5 +1,6 @@
 // Create PO from BOQ (Procore's commitment from budget, Buildertrend's PO from estimate): pick lines of the
-// accepted quotation and the quantity still to order; the PO opens with them, at catalogue purchase rates.
+// accepted quotation and the quantity still to order; the PO opens with them, at catalogue purchase rates
+// (or the quoted rate less 25%, flagged in the PO's notes).
 import Button from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
@@ -58,7 +59,7 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
     }
   };
   return (
-    <ModalDialog onClose={onClose} width="x-large" shouldScrollInViewport>
+    <ModalDialog onClose={onClose} width="x-large" shouldScrollInViewport shouldCloseOnEscapePress={false} shouldCloseOnOverlayClick={false}>
       <ModalHeader>
         <ModalTitle>{t.fromBoq}</ModalTitle>
       </ModalHeader>

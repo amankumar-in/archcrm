@@ -249,3 +249,6 @@ export function useNewQuote() {
     navigate(`/app/quotations/${res.quotation.id}`);
   };
 }
+
+/** One-line address: line breaks become commas ("Flat 4, Pune 411038\nKothrud" → "Flat 4, Pune 411038, Kothrud"). */
+export const oneLineAddress = (a: string | null | undefined) => (a ?? '').split(/\s*[\r\n]+\s*/).map((x) => x.trim().replace(/,$/, '')).filter(Boolean).join(', ');

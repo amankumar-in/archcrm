@@ -205,17 +205,22 @@ export async function purchaseRoutes(app: FastifyInstance) {
           .leftJoin(quoteLibraryItem, eq(quoteLibraryItem.id, quotationItem.libraryItemId))
           .where(and(eq(quotation.workspaceId, ctx.workspace.id), inArray(quotationItem.id, ids)));
         if (lines.length !== new Set(ids).size) throw badRequest('Some quotation lines were not found.');
+        const estimated: string[] = [];
         const items = body.fromQuote.map((x, position) => {
           const l = lines.find((r) => r.i.id === x.quotationItemId)!;
-          // What the firm pays: the catalogue purchase rate when known, else left for the buyer to fill in.
-          const item = { description: l.i.brand && !l.i.description.includes(l.i.brand) ? `${l.i.description}, ${l.i.brand}` : l.i.description, hsnSac: l.i.hsnSac, unit: l.i.unit, quantity: x.quantity, rate: Number(l.purchaseRate ?? 0), discountPercent: 0, gstRate: Number(l.i.gstRate), quotationItemId: l.i.id };
+          // What the firm pays: the catalogue purchase rate when known, else the quoted rate less the usual 25% margin
+          // (the same estimate the budget uses), flagged in the PO's notes so the buyer confirms it with the vendor.
+          const rate = l.purchaseRate !== null ? Number(l.purchaseRate) : Math.round(Number(l.i.rate) * 0.75);
+          if (l.purchaseRate === null) estimated.push(l.i.description);
+          const item = { description: l.i.brand && !l.i.description.includes(l.i.brand) ? `${l.i.description}, ${l.i.brand}` : l.i.description, hsnSac: l.i.hsnSac, unit: l.i.unit, quantity: x.quantity, rate, discountPercent: 0, gstRate: Number(l.i.gstRate), quotationItemId: l.i.id };
           return { ...item, orderId: row!.id, position, amount: lineAmount(item) };
         });
         await tx.insert(purchaseOrderItem).values(items);
         const totals = quoteTotals(items, ctx.workspace.state, row!.vendorState);
         const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
         const first = lines.find((r) => r.i.id === body.fromQuote![0]!.quotationItemId)!;
-        await tx.update(purchaseOrder).set({ ...stored, costCode: costHeadFor(first.category, first.i.section, first.i.description) }).where(eq(purchaseOrder.id, row!.id));
+        const notes = estimated.length ? [row!.notes, `Estimated at the quoted rate less 25% (no purchase rate in the catalogue): ${estimated.join('; ')}. Confirm with the vendor.`].filter(Boolean).join('\n') : row!.notes;
+        await tx.update(purchaseOrder).set({ ...stored, notes, costCode: costHeadFor(first.category, first.i.section, first.i.description) }).where(eq(purchaseOrder.id, row!.id));
       }
       return row!;
     });

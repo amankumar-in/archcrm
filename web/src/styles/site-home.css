@@ -3,9 +3,9 @@
 
 .site {
   --home-hero-size: clamp(2.625rem, 1.55rem + 4.4vw, 5.25rem);
-  --home-h2-size: clamp(2rem, 1.45rem + 2.3vw, 3.25rem);
+  --home-h2-size: clamp(1.875rem, 1.4rem + 1.9vw, 2.75rem);
   --home-lede-size: clamp(1.0625rem, 1rem + 0.35vw, 1.3125rem);
-  --home-space: clamp(4.5rem, 2.75rem + 6.5vw, 8.5rem);
+  --home-space: clamp(4rem, 2.5rem + 5vw, 6.5rem);
   --home-radius: var(--ds-radius-large, 8px);
 }
 
@@ -146,7 +146,7 @@
 }
 
 .home-hero-title {
-  max-inline-size: 13ch;
+  max-inline-size: 15ch;
   margin: 0;
   font-size: var(--home-hero-size);
   font-weight: var(--ds-font-weight-bold);
@@ -192,7 +192,7 @@
   }
 
   .home-hero-inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
     align-items: center;
     min-block-size: max(34rem, calc(100svh - 4rem));
     padding-block: var(--ds-space-800, 4rem);
@@ -512,7 +512,8 @@
   .home-bento-ui {
     inset-inline: auto var(--ds-space-300);
     inset-block-end: var(--ds-space-300);
-    inline-size: min(86%, 30rem);
+    inline-size: min(92%, 36.25rem);
+    max-inline-size: none;
   }
 }
 
@@ -527,8 +528,10 @@
 }
 
 .home-source {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: grid;
+  grid-template-rows: 2.25rem minmax(1.25rem, auto) auto;
+  align-content: start;
   gap: var(--ds-space-100);
   margin: 0;
   padding: var(--ds-space-250, 1.25rem);
@@ -540,10 +543,14 @@
 .home-source-mark {
   display: flex;
   align-items: center;
-  block-size: 2.25rem;
-  margin-block-end: var(--ds-space-050);
   color: var(--ds-icon-brand);
 }
+
+/* A wordmark takes the mark and title rows together, so every description starts on the same line. */
+.home-source-mark.is-wordmark {
+  grid-row: 1 / span 2;
+}
+
 
 .home-source-mark svg {
   inline-size: 2rem;
@@ -563,6 +570,7 @@
 }
 
 .home-source-how {
+  grid-row: 3;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
 }
@@ -823,10 +831,8 @@
 }
 
 @media (width >= 64rem) {
-  .home-call-inner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+  .home-call-title {
+    max-inline-size: none;
   }
 }
 

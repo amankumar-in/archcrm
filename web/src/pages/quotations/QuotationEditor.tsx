@@ -770,7 +770,7 @@ function Editor({ data }: { data: QuoteDetail }) {
           }}
         />
       )}
-      {booking && <BookingDialog q={q} accept={booking === 'accept'} onClose={() => setBooking(null)} />}
+      {booking && <BookingDialog q={q} accept={booking === 'accept'} includesGst={data.firm.dealValueIncludesGst} onClose={() => setBooking(null)} />}
       {confirmDialog}
     </>
   );

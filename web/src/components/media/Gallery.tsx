@@ -244,7 +244,7 @@ function Lightbox({
         </span>
       </div>
       <div className="lightbox-stage" onPointerDown={swipeStart} onPointerUp={swipeEnd}>
-        <IconButton appearance="subtle" icon={ChevronLeft} label={t.previous} onClick={() => go(-1)} />
+        <IconButton icon={ChevronLeft} label={t.previous} onClick={() => go(-1)} />
         <div className="lightbox-media">
           {item.kind === 'model' ? (
             <ModelViewer src={mediaSrc(item.url)} alt={item.caption ?? item.fileName} />
@@ -256,7 +256,7 @@ function Lightbox({
             <img className="lightbox-img" src={mediaSrc(item.url)} alt={item.caption ?? ''} />
           )}
         </div>
-        <IconButton appearance="subtle" icon={ChevronRight} label={t.next} onClick={() => go(1)} />
+        <IconButton icon={ChevronRight} label={t.next} onClick={() => go(1)} />
       </div>
       <div className="lightbox-foot">
         <span className="muted">{[formatDate(item.takenAt), t.sources[item.source], item.room, item.stage, item.byName].filter(Boolean).join(' · ')}</span>
