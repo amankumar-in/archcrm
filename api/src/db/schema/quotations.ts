@@ -32,6 +32,20 @@ export const quotation = pgTable(
     clientAddress: text('client_address'),
     clientGstin: text('client_gstin'),
     clientPhone: text('client_phone'),
+    clientEmail: text('client_email'),
+    /** Where the work is, when it differs from the billing address. */
+    siteAddress: text('site_address'),
+    /** Scope of work, printed before the line table (PandaDoc's intro block). */
+    scope: text('scope'),
+    /** Quote-level discount before GST (Zoho's entity discount): a percentage or a rupee amount. */
+    discountType: text('discount_type').$type<'percent' | 'amount'>().notNull().default('percent'),
+    discountValue: numeric('discount_value', { precision: 14, scale: 2, mode: 'number' }).notNull().default(0),
+    /** Adjustment after GST, plus or minus (Zoho's Adjustment line). */
+    adjustment: money('adjustment').notNull().default(0),
+    /** The client's typed name and drawn signature when accepting on the link. */
+    signedName: text('signed_name'),
+    signature: text('signature'),
+    signedAt: timestamp('signed_at', { withTimezone: true }),
     /** Secret for the client's view-only link (shared on WhatsApp). Null until shared. */
     shareToken: text('share_token').unique(),
     /** Kind of work (construction, interiors, design…) and quality tier (economy, standard, premium…). */
@@ -84,6 +98,14 @@ export const quotationItem = pgTable(
     /** Catalogue material (Cement OPC 53) and brand (UltraTech); lines with a material change brand when the tier changes. */
     material: text('material'),
     brand: text('brand'),
+    /** Second line under the item name (Zoho's item description). */
+    details: text('details'),
+    /** Length × breadth in feet; when both are set, quantity is their product. */
+    lengthFt: numeric('length_ft', { precision: 10, scale: 2, mode: 'number' }),
+    widthFt: numeric('width_ft', { precision: 10, scale: 2, mode: 'number' }),
+    /** Optional line (PandaDoc): shown with its price, left out of the total unless the client picks it. */
+    optional: boolean('optional').notNull().default(false),
+    selected: boolean('selected').notNull().default(true),
     libraryItemId: uuid('library_item_id').references(() => quoteLibraryItem.id, { onDelete: 'set null' }),
     hsnSac: text('hsn_sac'),
     unit: text('unit').notNull().default('nos'),

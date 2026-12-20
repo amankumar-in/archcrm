@@ -7,6 +7,7 @@ import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import ShowMoreIcon from '@atlaskit/icon/core/show-more-horizontal';
+import DragIcon from '@atlaskit/icon/core/drag-handle-vertical';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import TextArea from '@atlaskit/textarea';
@@ -41,6 +42,12 @@ interface Item {
   material: string;
   brand: string;
   libraryItemId: string;
+  details: string;
+  showDetails: boolean;
+  showSize: boolean;
+  lengthFt: string;
+  widthFt: string;
+  optional: boolean;
   hsnSac: string;
   unit: string;
   quantity: string;
@@ -57,7 +64,14 @@ type Line = Item | Heading;
 
 let seq = 0;
 const key = () => `l${++seq}`;
-const toNums = (r: Item) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) });
+const toNums = (r: Item) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate), optional: r.optional, selected: !r.optional });
+/** "12x14", "12 × 14" or "12*14" in a quantity box means length × breadth. */
+const dims = (s: string) => {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*$/i.exec(s);
+  return m ? { l: m[1]!, b: m[2]! } : null;
+};
+const product = (l: string, b: string) => String(Math.round(num(l) * num(b) * 100) / 100);
+const selectAll = (e: { currentTarget: HTMLInputElement }) => e.currentTarget.select();
 const isFilled = (r: Item) => Boolean(r.description.trim() || r.quantity || r.rate);
 
 /** Lines with their section (the heading above them), as the API stores them. */
@@ -86,6 +100,12 @@ function fromData(data: QuoteDetail): Line[] {
       material: i.material ?? '',
       brand: i.brand ?? '',
       libraryItemId: i.libraryItemId ?? '',
+      details: i.details ?? '',
+      showDetails: Boolean(i.details),
+      showSize: Boolean(i.lengthFt || i.widthFt),
+      lengthFt: i.lengthFt ? String(i.lengthFt) : '',
+      widthFt: i.widthFt ? String(i.widthFt) : '',
+      optional: Boolean(i.optional),
       hsnSac: i.hsnSac ?? '',
       unit: i.unit,
       quantity: String(i.quantity),
@@ -108,7 +128,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const states = useFirmTypes().data?.states ?? [];
   const q = data.quotation;
   const defaultRate = data.firm.gstRates.includes(18) ? '18' : String(data.firm.gstRates[0] ?? 0);
-  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', libraryItemId: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
+  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
 
   const [h, setH] = useState({
     title: q.title,
@@ -116,6 +136,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     clientPhone: q.clientPhone ?? '',
     clientAddress: q.clientAddress ?? '',
     clientGstin: q.clientGstin ?? '',
+    clientEmail: q.clientEmail ?? '',
+    siteAddress: q.siteAddress ?? '',
+    scope: q.scope ?? '',
+    discountType: (q.discountType ?? 'percent') as 'percent' | 'amount',
+    discountValue: q.discountValue ? String(q.discountValue) : '',
+    adjustment: q.adjustment ? String(q.adjustment) : '',
     contactId: q.contactId ?? '',
     placeOfSupply: q.placeOfSupply ?? '',
     quoteDate: q.quoteDate,
@@ -142,7 +168,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [sending, setSending] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const items = withSections(lines);
-  const totals = quoteTotals(items.map(toNums), data.firm.state, h.placeOfSupply || null);
+  const opts = { discountType: h.discountType, discountValue: num(h.discountValue), adjustment: num(h.adjustment) };
+  const totals = quoteTotals(items.map(toNums), data.firm.state, h.placeOfSupply || null, opts);
   const library = (catalogue?.items ?? []).filter((i) => i.active);
   const touch = () => setState({ kind: 'dirty' });
   const change = (patch: Partial<typeof h>) => {
@@ -160,6 +187,44 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     });
     setFocusKey(line.key);
     touch();
+  };
+  /** The first heading goes above lines that have none, so no row is left outside a section; later ones start a new section at the end. */
+  const addHeading = () => {
+    const heading: Heading = { kind: 'heading', key: key(), name: '' };
+    if (!lines.some((l) => l.kind === 'heading') && lines.some((l) => l.kind === 'item' && isFilled(l))) {
+      setLines((ls) => [heading, ...ls]);
+      setFocusKey(heading.key);
+      touch();
+      return;
+    }
+    const item = blankItem();
+    setLines((ls) => [...ls.filter((l) => !(l.kind === 'item' && !isFilled(l) && ls.length > 1)), heading, item]);
+    setFocusKey(heading.key);
+    touch();
+  };
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const dropOn = (target: string) => {
+    if (!dragKey || dragKey === target) return;
+    setLines((ls) => {
+      const from = ls.findIndex((l) => l.key === dragKey);
+      const to = ls.findIndex((l) => l.key === target);
+      if (from < 0 || to < 0) return ls;
+      const next = [...ls];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved!);
+      return next;
+    });
+    setDragKey(null);
+    touch();
+  };
+  const saveToCatalogue = async (r: Item) => {
+    try {
+      await api('/api/quote-items', { method: 'POST', json: { category: '', description: r.description, hsnSac: r.hsnSac || null, unit: r.unit, rate: num(r.rate), gstRate: num(r.gstRate) } });
+      await queryClient.invalidateQueries({ queryKey: ['quote-catalogue'] });
+      toast(t.savedToLibrary);
+    } catch (e) {
+      setError(e as Error);
+    }
   };
   const move = (k: string, dir: -1 | 1) => {
     setLines((ls) => {
@@ -196,6 +261,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     clientPhone: h.clientPhone || null,
     clientAddress: h.clientAddress || null,
     clientGstin: h.clientGstin || null,
+    clientEmail: h.clientEmail || null,
+    siteAddress: h.siteAddress || null,
+    scope: h.scope || null,
+    discountType: h.discountType,
+    discountValue: num(h.discountValue),
+    adjustment: num(h.adjustment),
     contactId: h.contactId || null,
     placeOfSupply: h.placeOfSupply || null,
     quoteDate: h.quoteDate,
@@ -211,7 +282,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     // Autosave keeps half-typed rows on screen and saves only complete ones.
     items: items
       .filter((r) => (strict ? isFilled(r) : r.description.trim() && num(r.quantity) > 0))
-      .map((r) => ({ section: r.section, description: r.description, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, ...toNums(r) })),
+      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || null, widthFt: num(r.widthFt) || null, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, ...toNums(r) })),
   });
 
   const save = async (strict: boolean) => {
@@ -262,6 +333,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   };
   /** WhatsApp or copy link: saves, sends (the API marks a shared draft as sent) and opens the share. */
   const share = async (how: 'whatsapp' | 'copy') => {
+    // Sharing sends the quotation and locks it (a change then needs a new version), so ask first.
+    if (!(await askConfirm({ title: t.shareSendTitle, body: t.shareSendBody, action: how === 'whatsapp' ? t.shareSendWhatsApp : t.shareSendCopy }))) return;
     const win = how === 'whatsapp' ? window.open('', '_blank') : null;
     try {
       if (!(await save(true))) {
@@ -342,7 +415,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const missing: string[] = [];
   if (!data.firm.gstin) missing.push(t.missingGstin);
   if (!(data.firm.bank.number || data.firm.bank.upi)) missing.push(t.missingBank);
-  const statusText = state.kind === 'saving' ? t.saving : state.kind === 'saved' && state.at ? t.savedAt(formatTime(new Date(state.at))) : state.kind === 'failed' ? t.notSaved : '';
+  // Never empty, so the line keeps its height and nothing below it moves.
+  const statusText = state.kind === 'saving' ? t.saving : state.kind === 'saved' && state.at ? t.savedAt(formatTime(new Date(state.at))) : state.kind === 'failed' ? t.notSaved : q.updatedAt ? t.savedAt(formatTime(new Date(q.updatedAt))) : '\u00a0';
 
   return (
     <>
@@ -402,14 +476,23 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           <div className="qdoc-customer">
             <ContactTypeahead id="qd-customer" value={h.clientName} onChange={(clientName) => change({ clientName, contactId: '' })} onPick={(c) => void pickContact(c)} error={errors.clientName} />
             {h.contactId && <span className="muted qdoc-linked">{t.contactPicked(h.clientName)}</span>}
+            <span className="qdoc-links">
+              {q.dealId && <Link to={`/app/pipeline/${q.dealId}`}>{t.linkDeal}</Link>}
+              {q.projectId && <Link to={`/app/projects/${q.projectId}`}>{t.linkProject}</Link>}
+              {h.contactId && <Link to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
+            </span>
             <button type="button" className="link-button qdoc-billing-toggle" aria-expanded={billingOpen} onClick={() => setBillingOpen(!billingOpen)}>
               {t.billing}
             </button>
             {billingOpen && (
               <div className="qdoc-billing">
-                <TextField id="qd-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(clientPhone) => change({ clientPhone })} error={errors.clientPhone} />
+                <div className="form-grid form-grid-pair">
+                  <TextField id="qd-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(clientPhone) => change({ clientPhone })} error={errors.clientPhone} />
+                  <TextField id="qd-email" label={t.clientEmail} type="email" inputMode="email" value={h.clientEmail} onChange={(clientEmail) => change({ clientEmail })} error={errors.clientEmail} />
+                </div>
                 <TextField id="qd-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => change({ clientGstin })} error={errors.clientGstin} />
-                <TextAreaField id="qd-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
+                <TextAreaField id="qd-addr" label={t.billingAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
+                <TextAreaField id="qd-site" label={t.siteAddress} value={h.siteAddress} onChange={(siteAddress) => change({ siteAddress })} hint={t.siteAddressHint} />
               </div>
             )}
           </div>
@@ -426,6 +509,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           </div>
           <div className="qdoc-subject">
             <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
+            <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} hint={t.scopeHint} />
           </div>
         </section>
 
@@ -452,61 +536,110 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             </div>
             {lines.map((l, index) =>
               l.kind === 'heading' ? (
-                <div key={l.key} className="qt-heading" role="row">
-                  <Textfield
-                    aria-label={t.headingPlaceholder}
-                    placeholder={t.headingPlaceholder}
-                    value={l.name}
-                    autoFocus={focusKey === l.key}
-                    onChange={(e) => setLine(l.key, { name: e.currentTarget.value })}
-                    isCompact
-                  />
+                <div
+                  key={l.key}
+                  className={`qt-heading${dragKey === l.key ? ' is-dragging' : ''}`}
+                  role="row"
+                  onDragOver={(e) => dragKey && e.preventDefault()}
+                  onDrop={() => dropOn(l.key)}
+                >
+                  <DragHandle onStart={() => setDragKey(l.key)} onEnd={() => setDragKey(null)} />
+                  <Textfield aria-label={t.headingPlaceholder} placeholder={t.headingPlaceholder} value={l.name} autoFocus={focusKey === l.key} onChange={(e) => setLine(l.key, { name: e.currentTarget.value })} />
                   <span className="qt-heading-total">{`${t.sectionSubtotal}: ${inr2(sectionTotal(l.key))}`}</span>
                   <RowMenu first={index === 0} last={index === lines.length - 1} onMove={(d) => move(l.key, d)} onDelete={() => remove(l.key)} />
                 </div>
               ) : (
-                <div key={l.key} className="qt-row" role="row">
+                <div
+                  key={l.key}
+                  className={`qt-row${l.optional ? ' is-optional' : ''}${dragKey === l.key ? ' is-dragging' : ''}`}
+                  role="row"
+                  onDragOver={(e) => dragKey && e.preventDefault()}
+                  onDrop={() => dropOn(l.key)}
+                >
                   <div className="qt-details" role="cell">
-                    <CatalogueTypeahead
-                      id={`qd-d-${l.key}`}
-                      value={l.description}
-                      items={library}
-                      tierId={h.tierId}
-                      tiers={catalogue?.tiers ?? []}
-                      autoFocus={focusKey === l.key}
-                      error={itemError(l, 'description')}
-                      onChange={(description) => setLine(l.key, { description, ...(l.libraryItemId && description !== l.description ? {} : {}) })}
-                      onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity || '1' })}
-                      onEnter={() => insertAfter(l.key, blankItem())}
-                    />
-                    {(l.material || l.hsnSac) && (
-                      <div className="qt-sub">
-                        {l.material && <span className="material-tag">{l.material}</span>}
-                        {l.material && catalogue && <BrandPicker id={`qd-b-${l.key}`} items={library} tiers={catalogue.tiers} material={l.material} tierId={h.tierId} value={l.libraryItemId} onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity })} />}
-                        {l.hsnSac && <span className="muted">{`${t.hsn} ${l.hsnSac}`}</span>}
-                      </div>
+                    <div className="qt-details-top">
+                      <DragHandle onStart={() => setDragKey(l.key)} onEnd={() => setDragKey(null)} />
+                      <CatalogueTypeahead
+                        id={`qd-d-${l.key}`}
+                        value={l.description}
+                        items={library}
+                        tierId={h.tierId}
+                        tiers={catalogue?.tiers ?? []}
+                        autoFocus={focusKey === l.key}
+                        error={itemError(l, 'description')}
+                        placeholder={l.showSize ? t.areaPlaceholder : t.typeOrSearch}
+                        onChange={(description) => setLine(l.key, { description })}
+                        onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity || '1' })}
+                        onEnter={() => insertAfter(l.key, blankItem())}
+                      />
+                    </div>
+                    {l.showDetails && (
+                      <TextArea aria-label={t.itemDescription} placeholder={t.itemDescription} value={l.details} minimumRows={1} resize="smart" onChange={(e) => setLine(l.key, { details: e.currentTarget.value })} />
                     )}
+                    <div className="qt-sub">
+                      {l.optional && <span className="tier-tag tier-tag-2">{t.optional}</span>}
+                      {l.material && <span className="material-tag">{l.material}</span>}
+                      {l.material && catalogue && <BrandPicker id={`qd-b-${l.key}`} items={library} tiers={catalogue.tiers} material={l.material} tierId={h.tierId} value={l.libraryItemId} onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity })} />}
+                      {l.hsnSac && <span className="muted">{`${t.hsn} ${l.hsnSac}`}</span>}
+                      {!l.showDetails && (
+                        <button type="button" className="link-button" onClick={() => setLine(l.key, { showDetails: true })}>
+                          {t.addDescription}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <Cell label={t.qty} className="num">
-                    <Textfield aria-label={t.qty} isCompact inputMode="decimal" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'quantity'))} />
+                    {(l.showSize || l.lengthFt || l.widthFt) && (
+                      <span className="qt-size">
+                        <Textfield aria-label={t.lengthFt} placeholder={t.lShort} inputMode="decimal" value={l.lengthFt} onFocus={selectAll} onChange={(e) => { const lengthFt = e.currentTarget.value; setLine(l.key, { lengthFt, ...(lengthFt && l.widthFt ? { quantity: product(lengthFt, l.widthFt) } : {}) }); }} />
+                        <span aria-hidden="true">×</span>
+                        <Textfield aria-label={t.widthFt} placeholder={t.bShort} inputMode="decimal" value={l.widthFt} onFocus={selectAll} onChange={(e) => { const widthFt = e.currentTarget.value; setLine(l.key, { widthFt, ...(l.lengthFt && widthFt ? { quantity: product(l.lengthFt, widthFt) } : {}) }); }} />
+                      </span>
+                    )}
+                    <Textfield
+                      aria-label={t.qty}
+                      inputMode="decimal"
+                      value={l.quantity}
+                      onFocus={selectAll}
+                      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))}
+                      onChange={(e) => {
+                        const v = e.currentTarget.value;
+                        const d = dims(v);
+                        setLine(l.key, d ? { quantity: product(d.l, d.b), lengthFt: d.l, widthFt: d.b, showSize: true } : { quantity: v });
+                      }}
+                      isInvalid={Boolean(itemError(l, 'quantity')) || (l.quantity !== '' && !Number.isFinite(Number(l.quantity.replace(/,/g, ''))))}
+                    />
                   </Cell>
                   <Cell label={t.unit}>
                     <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, { unit: v ?? 'nos' })} />
                   </Cell>
                   <Cell label={t.rate} className="num">
-                    <Textfield aria-label={t.rate} isCompact inputMode="decimal" value={l.rate} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'rate'))} />
+                    <Textfield aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'rate'))} />
                   </Cell>
                   <Cell label={t.discount} className="num">
-                    <Textfield aria-label={t.discount} isCompact inputMode="decimal" value={l.discountPercent} placeholder="0" onChange={(e) => setLine(l.key, { discountPercent: e.currentTarget.value })} />
+                    <Textfield aria-label={t.discount} inputMode="decimal" value={l.discountPercent} placeholder="0" onFocus={selectAll} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { discountPercent: e.currentTarget.value })} />
                   </Cell>
                   <Cell label={t.gst}>
                     <SelectField id={`qd-g-${l.key}`} label={t.gst} options={gstOptions} value={l.gstRate} onChange={(v) => setLine(l.key, { gstRate: v ?? defaultRate })} />
                   </Cell>
                   <Cell label={t.amount} className="num qt-amount">
-                    <span>{inr2(lineAmount(toNums(l)))}</span>
+                    <span className={l.optional ? 'qt-optional-amount' : undefined}>{inr2(lineAmount(toNums(l)))}</span>
+                    {(num(l.quantity) > 50_000 || lineAmount(toNums(l)) > 50_000_000) && <span className="qt-warn">{t.checkNumber}</span>}
                   </Cell>
                   <span className="qt-actions" role="cell">
-                    <RowMenu first={index === 0} last={index === lines.length - 1} onMove={(d) => move(l.key, d)} onDelete={() => remove(l.key)} onDuplicate={() => insertAfter(l.key, { ...l, key: key() })} />
+                    <RowMenu
+                      first={index === 0}
+                      last={index === lines.length - 1}
+                      onMove={(d) => move(l.key, d)}
+                      onDelete={() => remove(l.key)}
+                      onDuplicate={() => insertAfter(l.key, { ...l, key: key() })}
+                      extra={[
+                        { label: l.showDetails ? t.hideDescription : t.addDescription, onClick: () => setLine(l.key, { showDetails: !l.showDetails }) },
+                        { label: l.showSize || l.lengthFt ? t.hideSize : t.addSize, onClick: () => setLine(l.key, l.showSize || l.lengthFt ? { showSize: false, lengthFt: '', widthFt: '' } : { showSize: true }) },
+                        { label: l.optional ? t.makeRequired : t.makeOptional, onClick: () => setLine(l.key, { optional: !l.optional }) },
+                        ...(can('quotations.create') && l.description.trim() && !l.libraryItemId ? [{ label: t.saveToLibrary, onClick: () => void saveToCatalogue(l) }] : []),
+                      ]}
+                    />
                   </span>
                 </div>
               ),
@@ -514,8 +647,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           </div>
           <div className="qt-add">
             <Button onClick={() => insertAfter(null, blankItem())}>{t.addRow}</Button>
-            <Button onClick={() => insertAfter(null, { kind: 'heading', key: key(), name: '' })}>{t.addHeading}</Button>
-            <Button onClick={() => insertAfter(null, blankItem({ description: t.areaRowText, unit: 'sqft', quantity: h.area }))}>{t.addAreaRow}</Button>
+            <Button onClick={addHeading}>{t.addHeading}</Button>
+            <Button onClick={() => insertAfter(null, blankItem({ unit: 'sqft', quantity: '', showSize: true }))}>{t.addAreaRow}</Button>
           </div>
         </section>
 
@@ -529,12 +662,28 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           <dl className="qdoc-totals" aria-live="polite">
             <dt>{t.subtotal}</dt>
             <dd>{inr2(totals.subtotal)}</dd>
-            {totals.discountTotal > 0 && (
+            {totals.discountTotal - totals.docDiscount > 0 && (
               <>
-                <dt>{t.discountTotal}</dt>
-                <dd>{`− ${inr2(totals.discountTotal)}`}</dd>
+                <dt>{t.lineDiscounts}</dt>
+                <dd>{`− ${inr2(totals.discountTotal - totals.docDiscount)}`}</dd>
               </>
             )}
+            <dt>
+              <span className="qdoc-discount">
+                {t.quoteDiscount}
+                <span className="qdoc-discount-input">
+                  <Textfield aria-label={t.quoteDiscount} inputMode="decimal" value={h.discountValue} placeholder="0" onFocus={selectAll} onChange={(e) => change({ discountValue: e.currentTarget.value })} />
+                  <span className="seg" role="radiogroup" aria-label={t.quoteDiscount}>
+                    {(['percent', 'amount'] as const).map((k) => (
+                      <button key={k} type="button" role="radio" aria-checked={h.discountType === k} className={`seg-option${h.discountType === k ? ' is-selected' : ''}`} onClick={() => change({ discountType: k })}>
+                        {k === 'percent' ? '%' : '₹'}
+                      </button>
+                    ))}
+                  </span>
+                </span>
+              </span>
+            </dt>
+            <dd>{totals.docDiscount ? `− ${inr2(totals.docDiscount)}` : inr2(0)}</dd>
             <dt>{t.taxable}</dt>
             <dd>{inr2(totals.taxable)}</dd>
             {totals.taxBreakup
@@ -546,6 +695,15 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   <Pair key={b.rate} label={`${t.cgstAt(b.rate)} + ${t.sgstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`} value={inr2(b.cgst + b.sgst)} />
                 ),
               )}
+            <dt>
+              <span className="qdoc-discount">
+                {t.adjustment}
+                <span className="qdoc-discount-input">
+                  <Textfield aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onChange={(e) => change({ adjustment: e.currentTarget.value })} />
+                </span>
+              </span>
+            </dt>
+            <dd>{inrSigned(totals.adjustment)}</dd>
             <dt>{t.roundOff}</dt>
             <dd>{inrSigned(totals.roundOff)}</dd>
             <dt className="qdoc-grand">{`${t.total} (₹)`}</dt>
@@ -623,7 +781,27 @@ function Cell({ label, className, children }: { label: string; className?: strin
   );
 }
 
-function RowMenu({ first, last, onMove, onDelete, onDuplicate }: { first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onDelete: () => void; onDuplicate?: () => void }) {
+function DragHandle({ onStart, onEnd }: { onStart: () => void; onEnd: () => void }) {
+  return (
+    <span
+      className="qt-drag"
+      draggable
+      role="button"
+      tabIndex={-1}
+      aria-label={t.dragRow}
+      title={t.dragRow}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        onStart();
+      }}
+      onDragEnd={onEnd}
+    >
+      <DragIcon label="" color="currentColor" />
+    </span>
+  );
+}
+
+function RowMenu({ first, last, onMove, onDelete, onDuplicate, extra = [] }: { first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onDelete: () => void; onDuplicate?: () => void; extra?: Array<{ label: string; onClick: () => void }> }) {
   return (
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-end"
@@ -634,6 +812,9 @@ function RowMenu({ first, last, onMove, onDelete, onDuplicate }: { first: boolea
         {!first && <DropdownItem onClick={() => onMove(-1)}>{t.moveUp}</DropdownItem>}
         {!last && <DropdownItem onClick={() => onMove(1)}>{t.moveDown}</DropdownItem>}
         {onDuplicate && <DropdownItem onClick={onDuplicate}>{t.duplicateRow}</DropdownItem>}
+        {extra.map((x) => (
+          <DropdownItem key={x.label} onClick={x.onClick}>{x.label}</DropdownItem>
+        ))}
         <DropdownItem onClick={onDelete}>{t.deleteRow}</DropdownItem>
       </DropdownItemGroup>
     </DropdownMenu>
@@ -652,8 +833,10 @@ function CatalogueTypeahead({
   onChange,
   onPick,
   onEnter,
+  placeholder,
 }: {
   id: string;
+  placeholder?: string;
   value: string;
   items: LibraryItem[];
   tiers: Catalogue['tiers'];
@@ -701,7 +884,7 @@ function CatalogueTypeahead({
         aria-controls={listId}
         aria-expanded={matches.length > 0}
         role="combobox"
-        placeholder={t.typeOrSearch}
+        placeholder={placeholder ?? t.typeOrSearch}
         value={value}
         minimumRows={1}
         resize="smart"

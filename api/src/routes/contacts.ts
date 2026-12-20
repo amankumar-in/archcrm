@@ -106,9 +106,16 @@ export async function contactRoutes(app: FastifyInstance) {
     const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), recordScope(ctx, contact), isNull(contact.archivedAt)];
     if (q.type) filters.push(eq(contact.type, q.type));
     if (q.q) {
-      const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
       const digits = q.q.replace(/\D/g, '');
-      filters.push(or(ilike(contact.name, term), ilike(contact.company, term), ilike(contact.city, term), digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined));
+      // Every word must match somewhere ("TEST Anj" finds "TEST DATA - Anjali Rao").
+      const words = q.q.split(/\s+/).filter(Boolean).slice(0, 6);
+      const like = (w: string) => `%${w.replace(/[%_\\]/g, '\\$&')}%`;
+      filters.push(
+        or(
+          and(...words.map((w) => or(ilike(contact.name, like(w)), ilike(contact.company, like(w)), ilike(contact.city, like(w))))),
+          digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined,
+        ),
+      );
     }
     const contacts = await db
       .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt,
