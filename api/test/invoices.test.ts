@@ -93,6 +93,43 @@ describe('invoices', () => {
     expect(after.payments[0].invoiceId).toBe(draft.id);
   });
 
+  it('takes TDS with a payment, and reduces an invoice with a credit note', async () => {
+    const inv = (await call(app, owner, 'POST', '/api/invoices', {})).json().invoice;
+    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { clientName: 'Acme Builders', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Design fee', quantity: 1, rate: 100000, gstRate: 18 }] });
+    await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
+    // ₹1,18,000: the client pays ₹1,06,000 and deducts ₹10,000 TDS, leaving ₹2,000.
+    expect((await call(app, owner, 'POST', `/api/invoices/${inv.id}/payments`, { amount: 106000, tds: 10000, receivedOn: today, mode: 'neft' })).statusCode).toBe(201);
+    let d = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
+    expect(d).toMatchObject({ paid: 116000, balance: 2000 });
+    // A credit note for the ₹2,000 (₹1,694.92 + 18%) closes it.
+    const cn = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/credit-note`, {})).json().invoice;
+    expect(cn.kind).toBe('credit_note');
+    const big = await call(app, owner, 'PUT', `/api/invoices/${cn.id}`, { clientName: 'Acme Builders', invoiceDate: today, items: [{ description: 'Discount agreed', quantity: 1, rate: 5000, gstRate: 18 }] });
+    expect(big.statusCode).toBe(200);
+    expect((await call(app, owner, 'POST', `/api/invoices/${cn.id}/issue`, {})).json().message).toMatch(/more than the ₹2,000 still open/);
+    await call(app, owner, 'PUT', `/api/invoices/${cn.id}`, { clientName: 'Acme Builders', invoiceDate: today, items: [{ description: 'Discount agreed', quantity: 1, rate: 1694.92, gstRate: 18 }] });
+    const issued = (await call(app, owner, 'POST', `/api/invoices/${cn.id}/issue`, {})).json().invoice;
+    expect(issued.number).toBe(`CN/${financialYear(today)}/0001`);
+    d = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
+    expect(d.invoice.status).toBe('paid');
+    expect(d.credits).toHaveLength(1);
+  });
+
+  it('refuses a project invoice payment beyond the contract', async () => {
+    const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Small job', clientName: 'Mr. Rao', contractValue: 10000 })).json().project;
+    await call(app, owner, 'POST', `/api/projects/${p.id}/payments`, { amount: 10000, receivedOn: today, mode: 'cash' });
+    const inv = (await call(app, owner, 'POST', '/api/invoices', { projectId: p.id })).json().invoice;
+    expect(inv.clientName).toBe('Mr. Rao');
+    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { projectId: p.id, clientName: 'Mr. Rao', invoiceDate: today, items: [{ description: 'Balance', quantity: 1, rate: 1000, gstRate: 0 }] });
+    await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
+    // The project is already paid in full, so the invoice's payment is refused, as on the project page.
+    const res = await call(app, owner, 'POST', `/api/invoices/${inv.id}/payments`, { amount: 1000, receivedOn: today, mode: 'cash' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/already paid in full/);
+    const d = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
+    expect(d.projectBilling).toMatchObject({ contract: 10000, received: 10000 });
+  });
+
   it('keeps invoices away from roles without access and shares a public link', async () => {
     expect((await call(app, designer, 'GET', '/api/invoices')).statusCode).toBe(403);
     const share = (await call(app, owner, 'POST', `/api/invoices/${invId}/share`, {})).json();

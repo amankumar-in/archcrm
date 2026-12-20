@@ -188,6 +188,88 @@
   border-block-start: var(--ds-border-width, 1px) solid var(--ds-border-bold);
 }
 
+/* Phones: the client opens the link from WhatsApp, so the sheet reflows instead of being cut off. */
+@media screen and (width < 40rem) {
+  .print-page {
+    padding: var(--ds-space-100);
+  }
+
+  .print-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .print-sheet {
+    padding: var(--ds-space-200);
+  }
+
+  .print-head {
+    flex-direction: column;
+  }
+
+  .print-meta {
+    text-align: start;
+  }
+
+  .print-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-200);
+  }
+
+  .print-tax {
+    overflow-x: auto;
+  }
+
+  .print-items thead {
+    display: none;
+  }
+
+  .print-items,
+  .print-items tbody,
+  .print-items tr {
+    display: block;
+  }
+
+  .print-items tr {
+    padding: var(--ds-space-100) 0;
+    border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  }
+
+  .print-items td {
+    display: inline;
+    padding: 0;
+    border: 0;
+  }
+
+  .print-items td.print-cell-desc {
+    display: block;
+    font-weight: var(--ds-font-weight-semibold);
+  }
+
+  .print-items td.print-cell-amount {
+    display: block;
+    text-align: end;
+    font-weight: var(--ds-font-weight-semibold);
+  }
+
+  .print-items td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--ds-text-subtle);
+  }
+
+  .print-items td.print-cell-meta::after {
+    content: " · ";
+    color: var(--ds-text-subtlest);
+  }
+
+  .print-items td.print-cell-sno {
+    display: none;
+  }
+
+  .print-signs {
+    flex-direction: column;
+  }
+}
+
 @media print {
   @page {
     size: a4;

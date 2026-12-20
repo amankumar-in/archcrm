@@ -60,3 +60,20 @@
 .invoice-layout .form-grid {
   align-items: start;
 }
+
+.invoice-preview {
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.print-sheet-embedded {
+  max-inline-size: none;
+  box-shadow: none;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+@media (width < 40rem) {
+  .kpi-grid-3 .kpi-value {
+    font: var(--ds-font-heading-medium);
+  }
+}

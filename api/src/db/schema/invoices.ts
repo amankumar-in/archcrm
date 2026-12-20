@@ -18,8 +18,8 @@ export const invoice = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
-    /** tax: GST tax invoice. proforma: a request for payment, not a tax document. */
-    kind: text('kind').$type<'tax' | 'proforma'>().notNull().default('tax'),
+    /** tax: GST tax invoice. proforma: a request for payment, not a tax document. credit_note: reduces a tax invoice after issue. */
+    kind: text('kind').$type<'tax' | 'proforma' | 'credit_note'>().notNull().default('tax'),
     /** Financial year of the number, for example 2026-27. Set when issued. */
     fy: text('fy'),
     /** Running number inside the financial year and kind. Set when issued; drafts have none. */
@@ -35,6 +35,8 @@ export const invoice = pgTable(
     milestoneId: uuid('milestone_id').references(() => projectMilestone.id, { onDelete: 'set null' }),
     /** The proforma this tax invoice was made from. */
     proformaId: uuid('proforma_id'),
+    /** For a credit note: the tax invoice it reduces. */
+    creditForId: uuid('credit_for_id'),
     clientName: text('client_name').notNull(),
     clientAddress: text('client_address'),
     clientGstin: text('client_gstin'),
@@ -102,6 +104,8 @@ export const invoicePayment = pgTable(
       .notNull()
       .references(() => invoice.id, { onDelete: 'cascade' }),
     amount: money('amount').notNull(),
+    /** Tax deducted at source by the client; settles the invoice like cash. */
+    tds: money('tds').notNull().default(0),
     receivedOn: date('received_on').notNull(),
     mode: text('mode').notNull(),
     reference: text('reference'),

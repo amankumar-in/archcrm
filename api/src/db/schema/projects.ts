@@ -148,6 +148,8 @@ export const projectPayment = pgTable(
     /** The invoice this payment settles, when one was raised. */
     invoiceId: uuid('invoice_id'),
     amount: bigint('amount', { mode: 'number' }).notNull(),
+    /** Tax deducted at source by the client (business clients). Counts towards what the client has settled. */
+    tds: bigint('tds', { mode: 'number' }).notNull().default(0),
     receivedOn: date('received_on').notNull(),
     /** upi, neft, rtgs, imps, cheque, cash, card */
     mode: text('mode').notNull(),

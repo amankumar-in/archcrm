@@ -30,7 +30,8 @@ export function financialYear(isoDate: string) {
   const start = m >= 4 ? y : y - 1;
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 }
-export const invoiceNumber = (kind: 'tax' | 'proforma', fy: string, seq: number) => `${kind === 'tax' ? 'INV' : 'PI'}/${fy}/${String(seq).padStart(4, '0')}`;
+type Kind = 'tax' | 'proforma' | 'credit_note';
+export const invoiceNumber = (kind: Kind, fy: string, seq: number) => `${kind === 'tax' ? 'INV' : kind === 'proforma' ? 'PI' : 'CN'}/${fy}/${String(seq).padStart(4, '0')}`;
 
 export const defaultInvoiceTerms = ['Payment is due by the date shown above.', 'Please quote the invoice number when you pay.'].join('\n');
 
@@ -67,9 +68,11 @@ async function paidByInvoice(ids: string[]) {
   const rows = (
     await db.execute(sql`
       select invoice_id, sum(amount)::float as paid from (
-        select invoice_id, amount from project_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        select invoice_id, amount + tds as amount from project_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
         union all
-        select invoice_id, amount from invoice_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        select invoice_id, amount + tds from invoice_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        union all
+        select credit_for_id, total from invoice where kind = 'credit_note' and status not in ('draft', 'void') and credit_for_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
       ) p group by invoice_id`)
   ).rows as Array<{ invoice_id: string; paid: number }>;
   return new Map(rows.map((r) => [r.invoice_id, Number(r.paid)]));
@@ -143,15 +146,58 @@ async function milestoneItems(p: typeof project.$inferSelect, m: typeof projectM
   return [{ description: label, hsnSac: '998391', unit: 'lumpsum', quantity: 1, rate: Math.round((due / 1.18) * 100) / 100, discountPercent: 0, gstRate: 18 }];
 }
 
+/** Client details for an invoice on a project: from the project, its contact, and the accepted quotation's place of supply. */
+async function projectClient(ctx: WorkspaceContext, p: typeof project.$inferSelect) {
+  const [c] = p.contactId ? await db.select().from(contact).where(eq(contact.id, p.contactId)) : [];
+  let values: Partial<typeof invoice.$inferInsert> = {
+    projectId: p.id,
+    dealId: p.dealId,
+    contactId: p.contactId,
+    clientName: p.clientName,
+    clientPhone: p.clientPhone ?? c?.phone ?? null,
+    clientEmail: c?.email ?? null,
+    clientGstin: c?.gstin ?? null,
+    clientAddress: p.siteAddress,
+    placeOfSupply: c?.state ?? ctx.workspace.state,
+  };
+  if (p.dealId) {
+    const [q] = await db.select({ pos: quotation.placeOfSupply, gstin: quotation.clientGstin, addr: quotation.clientAddress }).from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
+    if (q) values = { ...values, placeOfSupply: q.pos ?? values.placeOfSupply, clientGstin: values.clientGstin ?? q.gstin, clientAddress: values.clientAddress ?? q.addr };
+  }
+  return values;
+}
+
 async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
   const [items, projectPays, ownPays, proj] = await Promise.all([
     db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position)),
-    db.select({ id: projectPayment.id, amount: projectPayment.amount, receivedOn: projectPayment.receivedOn, mode: projectPayment.mode, reference: projectPayment.reference, byName: user.name }).from(projectPayment).leftJoin(user, eq(user.id, projectPayment.createdBy)).where(eq(projectPayment.invoiceId, inv.id)),
-    db.select({ id: invoicePayment.id, amount: invoicePayment.amount, receivedOn: invoicePayment.receivedOn, mode: invoicePayment.mode, reference: invoicePayment.reference, byName: user.name }).from(invoicePayment).leftJoin(user, eq(user.id, invoicePayment.createdBy)).where(eq(invoicePayment.invoiceId, inv.id)),
+    db.select({ id: projectPayment.id, amount: projectPayment.amount, tds: projectPayment.tds, receivedOn: projectPayment.receivedOn, mode: projectPayment.mode, reference: projectPayment.reference, byName: user.name }).from(projectPayment).leftJoin(user, eq(user.id, projectPayment.createdBy)).where(eq(projectPayment.invoiceId, inv.id)),
+    db.select({ id: invoicePayment.id, amount: invoicePayment.amount, tds: invoicePayment.tds, receivedOn: invoicePayment.receivedOn, mode: invoicePayment.mode, reference: invoicePayment.reference, byName: user.name }).from(invoicePayment).leftJoin(user, eq(user.id, invoicePayment.createdBy)).where(eq(invoicePayment.invoiceId, inv.id)),
     inv.projectId ? db.select({ id: project.id, name: project.name, number: project.number }).from(project).where(eq(project.id, inv.projectId)) : Promise.resolve([]),
   ]);
-  const payments = [...projectPays.map((x) => ({ ...x, amount: Number(x.amount) })), ...ownPays.map((x) => ({ ...x, amount: Number(x.amount) }))].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
-  const paid = payments.reduce((s, x) => s + x.amount, 0);
+  const payments = [...projectPays, ...ownPays].map((x) => ({ ...x, amount: Number(x.amount), tds: Number(x.tds) })).sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
+  const [credits, related] = await Promise.all([
+    db.select({ id: invoice.id, number: invoice.number, total: invoice.total, status: invoice.status, invoiceDate: invoice.invoiceDate }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.kind, 'credit_note'))),
+    // A proforma's tax invoice, a tax invoice's proforma, or a credit note's invoice.
+    db
+      .select({ id: invoice.id, number: invoice.number, kind: invoice.kind, status: invoice.status })
+      .from(invoice)
+      .where(or(and(eq(invoice.proformaId, inv.id), sql`${invoice.status} <> 'void'`), inv.proformaId ? eq(invoice.id, inv.proformaId) : undefined, inv.creditForId ? eq(invoice.id, inv.creditForId) : undefined)),
+  ]);
+  const credited = credits.filter((c) => c.status !== 'draft' && c.status !== 'void').reduce((s, c) => s + Number(c.total), 0);
+  const paid = payments.reduce((s, x) => s + x.amount + x.tds, 0) + credited;
+  // How much of the project's contract is already billed, so a new invoice can warn before going past it.
+  let projectBilling: { contract: number | null; invoicedOther: number; received: number } | null = null;
+  if (inv.projectId) {
+    const [pb] = (
+      await db.execute(sql`
+        select p.contract_value::float as contract,
+          coalesce((select sum(i.total) from invoice i where i.project_id = p.id and i.kind = 'tax' and i.status <> 'void' and i.id <> ${inv.id}), 0)::float
+            - coalesce((select sum(c.total) from invoice c join invoice t on t.id = c.credit_for_id where t.project_id = p.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0)::float as invoiced_other,
+          coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id), 0)::float as received
+        from project p where p.id = ${inv.projectId}`)
+    ).rows as Array<{ contract: number | null; invoiced_other: number; received: number }>;
+    if (pb) projectBilling = { contract: pb.contract == null ? null : Number(pb.contract), invoicedOther: Number(pb.invoiced_other), received: Number(pb.received) };
+  }
   const { shareToken: _t, ...rest } = inv;
   const totals = quoteTotals(
     items.map((i) => ({ quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })),
@@ -162,6 +208,9 @@ async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
     invoice: { ...rest, shared: Boolean(inv.shareToken) },
     items,
     payments,
+    credits,
+    related,
+    projectBilling,
     paid,
     balance: Math.max(0, Math.round((Number(inv.total) - paid) * 100) / 100),
     overdue: Boolean(inv.dueDate && inv.dueDate < istToday() && (inv.status === 'issued' || inv.status === 'partly_paid')),
@@ -178,8 +227,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.view');
     const q = z
       .object({
-        tab: z.enum(['all', 'draft', 'unpaid', 'overdue', 'paid', 'void']).default('all'),
-        kind: z.enum(['tax', 'proforma']).optional(),
+        tab: z.enum(['all', 'draft', 'unpaid', 'overdue', 'paid', 'credit', 'void']).default('all'),
+        kind: z.enum(['tax', 'proforma', 'credit_note']).optional(),
         q: z.string().trim().max(100).optional(),
         projectId: z.uuid().optional(),
       })
@@ -194,6 +243,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (q.tab === 'overdue') filters.push(eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']), sql`${invoice.dueDate} < ${today}`);
     if (q.tab === 'paid') filters.push(eq(invoice.status, 'paid'));
     if (q.tab === 'void') filters.push(eq(invoice.status, 'void'));
+    if (q.tab === 'credit') filters.push(eq(invoice.kind, 'credit_note'));
     if (q.q) {
       const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
       filters.push(or(ilike(invoice.clientName, term), ilike(invoice.number, term), ilike(project.name, term)));
@@ -230,7 +280,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
       await db.execute(sql`
         with i as (
           select inv.id, inv.total::float as total, inv.due_date,
-            coalesce((select sum(amount) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount) from invoice_payment ip where ip.invoice_id = inv.id), 0) as paid
+            coalesce((select sum(amount + tds) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount + tds) from invoice_payment ip where ip.invoice_id = inv.id), 0)
+              + coalesce((select sum(c.total) from invoice c where c.credit_for_id = inv.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0) as paid
           from invoice inv where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
         )
         select coalesce(sum(total - paid), 0)::float as outstanding,
@@ -264,25 +315,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
       const projectId = body.projectId ?? m?.projectId;
       const [p] = projectId ? await db.select().from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, ctx.workspace.id))) : [];
       if (!p || (m && m.projectId !== p.id)) throw badRequest('That project does not exist.');
-      const [c] = p.contactId ? await db.select().from(contact).where(eq(contact.id, p.contactId)) : [];
-      values = {
-        projectId: p.id,
-        dealId: p.dealId,
-        contactId: p.contactId,
-        milestoneId: m?.id ?? null,
-        clientName: p.clientName,
-        clientPhone: p.clientPhone ?? c?.phone ?? null,
-        clientEmail: c?.email ?? null,
-        clientGstin: c?.gstin ?? null,
-        clientAddress: p.siteAddress,
-        placeOfSupply: c?.state ?? ctx.workspace.state,
-      };
+      values = { ...(await projectClient(ctx, p)), milestoneId: m?.id ?? null };
       if (m) items = await milestoneItems(p, m);
-      // The accepted quotation's place of supply is the site's state.
-      if (p.dealId) {
-        const [q] = await db.select({ pos: quotation.placeOfSupply, gstin: quotation.clientGstin, addr: quotation.clientAddress }).from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
-        if (q) values = { ...values, placeOfSupply: q.pos ?? values.placeOfSupply, clientGstin: values.clientGstin ?? q.gstin, clientAddress: values.clientAddress ?? q.addr };
-      }
     } else if (body.quotationId) {
       const [q] = await db.select().from(quotation).where(and(eq(quotation.id, body.quotationId), eq(quotation.workspaceId, ctx.workspace.id)));
       if (!q) throw badRequest('That quotation does not exist.');
@@ -298,7 +332,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const [row] = await db
       .insert(invoice)
       .values({
-        clientName: 'Client',
+        clientName: '',
         placeOfSupply: ctx.workspace.state,
         ...values,
         workspaceId: ctx.workspace.id,
@@ -311,6 +345,24 @@ export async function invoiceRoutes(app: FastifyInstance) {
       .returning();
     if (items.length) await saveItems(row!, items, ctx.workspace.state);
     return reply.code(201).send({ invoice: row });
+  });
+
+  /** Client details to fill in when a project or contact is picked on a draft. */
+  app.get('/api/invoices/client-details', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const q = z.object({ projectId: z.uuid().optional(), contactId: z.uuid().optional() }).parse(request.query);
+    if (q.projectId) {
+      const [p] = await db.select().from(project).where(and(eq(project.id, q.projectId), eq(project.workspaceId, ctx.workspace.id)));
+      if (!p) throw notFound('Project');
+      return { client: await projectClient(ctx, p) };
+    }
+    if (q.contactId) {
+      const [c] = await db.select().from(contact).where(and(eq(contact.id, q.contactId), eq(contact.workspaceId, ctx.workspace.id)));
+      if (!c) throw notFound('Contact');
+      return { client: { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, clientAddress: c.address, placeOfSupply: c.state ?? ctx.workspace.state } };
+    }
+    throw badRequest('Choose a project or a contact.');
   });
 
   app.get<{ Params: { id: string } }>('/api/invoices/:id', async (request) => {
@@ -345,7 +397,14 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status !== 'draft') throw badRequest('This invoice has already been issued.');
     const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (!count?.n || Number(inv.total) <= 0) throw badRequest('Add items with amounts before issuing the invoice.');
-    if (inv.kind === 'tax' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your firm’s GSTIN in Settings before issuing a tax invoice with GST.');
+    if (inv.kind === 'credit_note') {
+      const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
+      if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this credit note reduces is no longer active.');
+      const settled = (await paidByInvoice([orig.id])).get(orig.id) ?? 0;
+      const room = Math.round((Number(orig.total) - settled) * 100) / 100;
+      if (Number(inv.total) > room + 0.005) throw badRequest(`This credit note is more than the ₹${room.toLocaleString('en-IN')} still open on ${orig.number}. Remove a payment first, or refund the extra outside ArchCRM.`);
+    }
+    if (inv.kind !== 'proforma' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your firm’s GSTIN in Settings before issuing a tax invoice with GST.');
     if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
     const fy = financialYear(inv.invoiceDate);
     const row = await db.transaction(async (tx) => {
@@ -358,6 +417,10 @@ export async function invoiceRoutes(app: FastifyInstance) {
       const [r] = await tx.update(invoice).set({ status: 'issued', fy, seq, number: invoiceNumber(inv.kind, fy, seq), issuedAt: now() }).where(eq(invoice.id, inv.id)).returning();
       return r!;
     });
+    if (inv.kind === 'credit_note' && inv.creditForId) {
+      const [orig] = await db.select().from(invoice).where(eq(invoice.id, inv.creditForId));
+      if (orig) await settle(orig);
+    }
     return { invoice: row };
   });
 
@@ -369,8 +432,12 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const { reason } = z.object({ reason: z.string().trim().min(3, 'Say why the invoice is being voided.').max(300) }).parse(request.body);
     if (inv.status === 'draft') throw badRequest('Delete a draft instead of voiding it.');
     if (inv.status === 'void') throw badRequest('This invoice is already void.');
-    if ((await paidByInvoice([inv.id])).get(inv.id)) throw badRequest('Remove the payments recorded against this invoice before voiding it.');
+    if (inv.kind === 'tax' && (await paidByInvoice([inv.id])).get(inv.id)) throw badRequest('Remove the payments and credit notes recorded against this invoice before voiding it.');
     const [row] = await db.update(invoice).set({ status: 'void', voidedAt: now(), voidReason: reason }).where(eq(invoice.id, inv.id)).returning();
+    if (inv.kind === 'credit_note' && inv.creditForId) {
+      const [orig] = await db.select().from(invoice).where(eq(invoice.id, inv.creditForId));
+      if (orig) await settle(orig);
+    }
     return { invoice: row };
   });
 
@@ -399,8 +466,29 @@ export async function invoiceRoutes(app: FastifyInstance) {
     return reply.code(201).send({ invoice: row });
   });
 
+  /** A credit note against an issued tax invoice (a reduction after issue, as GST requires). Starts as a copy to edit down. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/credit-note', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.create');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind !== 'tax' || inv.status === 'draft' || inv.status === 'void') throw badRequest('Raise a credit note against an issued tax invoice.');
+    const [draft] = await db.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.status, 'draft')));
+    if (draft) return reply.code(200).send({ invoice: draft, existing: true });
+    const { id: _i, seq: _s, fy: _f, number: _n, status: _st, shareToken: _t, issuedAt: _ia, voidedAt: _va, voidReason: _vr, createdAt: _c, updatedAt: _u, proformaId: _p, ...rest } = inv;
+    const date = istToday();
+    const [row] = await db
+      .insert(invoice)
+      .values({ ...rest, kind: 'credit_note', creditForId: inv.id, milestoneId: null, invoiceDate: date, dueDate: null, notes: `Against ${inv.number} dated ${inv.invoiceDate}.`, terms: null, createdBy: ctx.user.id })
+      .returning();
+    const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
+    if (items.length) await db.insert(invoiceItem).values(items.map(({ id: _x, invoiceId: _y, ...i }) => ({ ...i, invoiceId: row!.id })));
+    await saveItems(row!, items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })), ctx.workspace.state);
+    return reply.code(201).send({ invoice: row });
+  });
+
   const paymentBody = z.object({
     amount: z.number().positive('Enter the amount received.').max(100_000_000_000),
+    tds: z.number().min(0).max(100_000_000_000).default(0),
     receivedOn: z.iso.date(),
     mode: z.enum(paymentModes),
     reference: text(80),
@@ -417,10 +505,23 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
     const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
     const left = Math.round((Number(inv.total) - paid) * 100) / 100;
-    if (body.amount > left + 0.005) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this invoice.` : 'This invoice is already paid in full.');
+    if (body.amount + body.tds > left + 0.005) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this invoice.` : 'This invoice is already paid in full.');
     if (inv.projectId) {
-      if (!Number.isInteger(body.amount)) throw badRequest('Enter the amount in whole rupees.');
-      await db.insert(projectPayment).values({ projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv.id, amount: body.amount, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note: body.note ?? `Against ${inv.number}`, createdBy: ctx.user.id });
+      if (!Number.isInteger(body.amount) || !Number.isInteger(body.tds)) throw badRequest('Enter the amount in whole rupees.');
+      // The project can't take more than its contract, unless more than that has been invoiced (extra work).
+      const [pb] = (
+        await db.execute(sql`
+          select p.contract_value::float as contract,
+            coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id), 0)::float as received,
+            coalesce((select sum(i.total) from invoice i where i.project_id = p.id and i.kind = 'tax' and i.status not in ('draft', 'void')), 0)::float as invoiced
+          from project p where p.id = ${inv.projectId}`)
+      ).rows as Array<{ contract: number | null; received: number; invoiced: number }>;
+      const cap = Math.max(Number(pb?.contract ?? 0), Number(pb?.invoiced ?? 0));
+      if (pb?.contract != null && Number(pb.received) + body.amount + body.tds > cap + 0.5) {
+        const room = Math.max(0, cap - Number(pb.received));
+        throw badRequest(room > 0 ? `The project can only take ${inr(room)} more: its contract is ${inr(Number(pb.contract))} and ${inr(Number(pb.received))} is already received.` : `This project is already paid in full (${inr(Number(pb.received))} received on a ${inr(Number(pb.contract))} contract). Raise a credit note or record a refund instead.`);
+      }
+      await db.insert(projectPayment).values({ projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv.id, amount: body.amount, tds: body.tds, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note: body.note ?? `Against ${inv.number}`, createdBy: ctx.user.id });
     } else {
       await db.insert(invoicePayment).values({ ...body, invoiceId: inv.id, createdBy: ctx.user.id });
     }
@@ -488,7 +589,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const rows = await db
       .select()
       .from(invoice)
-      .where(and(eq(invoice.workspaceId, ctx.workspace.id), eq(invoice.kind, 'tax'), sql`${invoice.status} <> 'draft'`, sql`${invoice.invoiceDate} between ${from}::date and ${to}::date`))
+      .where(and(eq(invoice.workspaceId, ctx.workspace.id), inArray(invoice.kind, ['tax', 'credit_note']), sql`${invoice.status} <> 'draft'`, sql`${invoice.invoiceDate} between ${from}::date and ${to}::date`))
       .orderBy(asc(invoice.fy), asc(invoice.seq));
     const cell = (v: unknown) => {
       const s = String(v ?? '');
@@ -497,7 +598,13 @@ export async function invoiceRoutes(app: FastifyInstance) {
     };
     const head = ['Invoice number', 'Invoice date', 'Status', 'Client', 'Client GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Type'];
     const lines = rows.map((r) =>
-      [r.number, r.invoiceDate, r.status === 'void' ? 'Cancelled' : 'Active', r.clientName, r.clientGstin, r.placeOfSupply, r.taxable, r.cgst, r.sgst, r.igst, r.roundOff, r.total, r.clientGstin ? 'B2B' : 'B2C'].map(cell).join(','),
+      {
+        const sign = r.kind === 'credit_note' ? -1 : 1;
+        const money = (v: number) => (sign * Number(v)).toFixed(2);
+        return [r.number, r.invoiceDate, r.status === 'void' ? 'Cancelled' : 'Active', r.clientName, r.clientGstin, r.placeOfSupply, money(r.taxable), money(r.cgst), money(r.sgst), money(r.igst), money(r.roundOff), money(r.total), r.kind === 'credit_note' ? (r.clientGstin ? 'Credit note B2B' : 'Credit note B2C') : r.clientGstin ? 'B2B' : 'B2C']
+          .map(cell)
+          .join(',');
+      },
     );
     reply.header('Content-Type', 'text/csv; charset=utf-8');
     reply.header('Content-Disposition', `attachment; filename="sales-register-${from}-to-${to}.csv"`);

@@ -52,9 +52,10 @@ export function quoteTotals(items: ItemInput[], firmState: string | null, placeO
   const taxBreakup = [...byRate.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([rate, base]) => {
-      const tax = r2((base * rate) / 100);
-      const half = r2(tax / 2);
-      return { rate, taxable: r2(base), cgst: interState ? 0 : half, sgst: interState ? 0 : r2(tax - half), igst: interState ? tax : 0, tax };
+      // CGST and SGST are each worked out at half the rate and rounded, so the two always match.
+      const half = r2((base * rate) / 200);
+      const tax = interState ? r2((base * rate) / 100) : r2(half * 2);
+      return { rate, taxable: r2(base), cgst: interState ? 0 : half, sgst: interState ? 0 : half, igst: interState ? tax : 0, tax };
     });
   const sum = (key: 'cgst' | 'sgst' | 'igst' | 'tax') => r2(taxBreakup.reduce((s, b) => s + b[key], 0));
   const cgst = sum('cgst');

@@ -455,10 +455,10 @@ export async function projectRoutes(app: FastifyInstance) {
           // Due now: the booking advance, or a milestone whose stage is done.
           isDue: !m.stageId || stages.find((s) => s.id === m.stageId)?.status === 'done',
         })),
-        payments.map((x) => x.pay),
+        payments.map((x) => ({ ...x.pay, amount: x.pay.amount + x.pay.tds })),
       ),
       milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
-      received: money ? payments.reduce((sum, x) => sum + x.pay.amount, 0) : null,
+      received: money ? payments.reduce((sum, x) => sum + x.pay.amount + x.pay.tds, 0) : null,
       ...summarise(stages, p, today),
     };
   });
@@ -567,6 +567,7 @@ export async function projectRoutes(app: FastifyInstance) {
   const paymentBody = z.object({
     milestoneId: z.uuid().nullish(),
     amount: z.number().int().positive('Enter the amount received.').max(100_000_000_000),
+    tds: z.number().int().min(0).max(100_000_000_000).default(0),
     receivedOn: z.iso.date(),
     mode: z.enum(paymentModes),
     reference: text(80),
@@ -583,12 +584,12 @@ export async function projectRoutes(app: FastifyInstance) {
       if (!m) throw badRequest('That payment is not part of this project.');
       if (p.contractValue) {
         const due = Math.round((p.contractValue * Number(m.percent)) / 100);
-        const left = due - others.filter((x) => x.milestoneId === m.id).reduce((sum, x) => sum + x.amount, 0);
-        if (body.amount > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${m.label}".` : `"${m.label}" is already paid in full.`);
+        const left = due - others.filter((x) => x.milestoneId === m.id).reduce((sum, x) => sum + x.amount + x.tds, 0);
+        if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${m.label}".` : `"${m.label}" is already paid in full.`);
       }
     } else if (p.contractValue) {
-      const left = p.contractValue - others.reduce((sum, x) => sum + x.amount, 0);
-      if (body.amount > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this project.` : 'This project is already paid in full.');
+      const left = p.contractValue - others.reduce((sum, x) => sum + x.amount + x.tds, 0);
+      if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this project.` : 'This project is already paid in full.');
     }
   }
 

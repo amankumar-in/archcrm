@@ -21,11 +21,12 @@ describe('quote math', () => {
     ];
     const intra = quoteTotals(items, 'MH', 'MH');
     expect(intra.taxable).toBe(192252.5);
-    expect(intra.cgst + intra.sgst).toBe(34605.45);
-    expect(Math.abs(intra.cgst - intra.sgst)).toBeLessThanOrEqual(0.01);
+    // Each half at 9%, rounded: the two are always the same figure.
+    expect(intra.cgst).toBe(17302.72);
+    expect(intra.sgst).toBe(17302.72);
     expect(intra.igst).toBe(0);
     expect(intra.total).toBe(226858);
-    expect(intra.roundOff).toBe(0.05);
+    expect(intra.roundOff).toBe(0.06);
     const inter = quoteTotals(items, 'MH', 'KA');
     expect(inter.igst).toBe(34605.45);
     expect(inter.cgst).toBe(0);

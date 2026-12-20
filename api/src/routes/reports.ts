@@ -344,7 +344,7 @@ async function collections(q: Q, p: Q): Promise<Report> {
     where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and pr.contract_value is not null ${ownerIs(sql`pr.manager_id`, q)}
     order by pr.id, m.position`);
   const pays = await rows<{ project_id: string; milestone_id: string | null; amount: number }>(sql`
-    select pay.project_id, pay.milestone_id, pay.amount from project_payment pay join project pr on pr.id = pay.project_id
+    select pay.project_id, pay.milestone_id, (pay.amount + pay.tds) as amount from project_payment pay join project pr on pr.id = pay.project_id
     where pr.workspace_id = ${q.ws} order by pay.received_on, pay.created_at`);
   const due = [...new Set(ms.map((m) => m.project_id))].flatMap((pid) =>
     allocate(
@@ -373,10 +373,10 @@ async function collections(q: Q, p: Q): Promise<Report> {
   }
   // Clients who paid more than the contract: the firm owes them a credit or refund.
   const credits = await rows<{ id: string; number: number; name: string; client_name: string; credit: number }>(sql`
-    select pr.id, pr.number, pr.name, pr.client_name, (sum(pay.amount) - pr.contract_value)::bigint as credit
+    select pr.id, pr.number, pr.name, pr.client_name, (sum(pay.amount + pay.tds) - pr.contract_value)::bigint as credit
     from project pr join project_payment pay on pay.project_id = pr.id
     where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and pr.contract_value is not null ${ownerIs(sql`pr.manager_id`, q)}
-    group by pr.id having sum(pay.amount) > pr.contract_value`);
+    group by pr.id having sum(pay.amount + pay.tds) > pr.contract_value`);
   const outstanding = open.reduce((s, r) => s + r.balance, 0);
   const over60 = open.filter((r) => r.days > 60).reduce((s, r) => s + r.balance, 0);
   return {
@@ -415,7 +415,7 @@ async function margin(q: Q): Promise<Report> {
   const list = await rows<{ id: string; number: number; name: string; contract: number | null; taxable_share: number | null; received: number; purchases: number; po_count: number }>(sql`
     select pr.id, pr.number, pr.name, pr.contract_value as contract,
       (select qt.taxable / nullif(qt.total, 0) from quotation qt where qt.deal_id = pr.deal_id and qt.status = 'accepted' order by qt.version desc limit 1)::float as taxable_share,
-      coalesce((select sum(pay.amount) from project_payment pay where pay.project_id = pr.id), 0)::bigint as received,
+      coalesce((select sum(pay.amount + pay.tds) from project_payment pay where pay.project_id = pr.id), 0)::bigint as received,
       coalesce((select sum(po.taxable) from purchase_order po where po.project_id = pr.id and po.status not in ('draft', 'cancelled')), 0)::float as purchases,
       (select count(*) from purchase_order po where po.project_id = pr.id and po.status not in ('draft', 'cancelled'))::int as po_count
     from project pr

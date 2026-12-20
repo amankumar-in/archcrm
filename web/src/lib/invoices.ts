@@ -1,6 +1,6 @@
 // Types and helpers for invoices (GST tax invoices and proformas).
 export type InvoiceStatus = 'draft' | 'issued' | 'partly_paid' | 'paid' | 'void';
-export type InvoiceKind = 'tax' | 'proforma';
+export type InvoiceKind = 'tax' | 'proforma' | 'credit_note';
 
 export interface InvoiceRow {
   id: string;
@@ -40,6 +40,7 @@ export interface InvoiceDetail {
     contactId?: string | null;
     milestoneId?: string | null;
     proformaId?: string | null;
+    creditForId?: string | null;
     clientName: string;
     clientAddress: string | null;
     clientGstin: string | null;
@@ -62,7 +63,10 @@ export interface InvoiceDetail {
     shared: boolean;
   };
   items: InvoiceItem[];
-  payments: Array<{ id: string; amount: number; receivedOn: string; mode: string; reference: string | null; byName?: string | null }>;
+  payments: Array<{ id: string; amount: number; tds?: number; receivedOn: string; mode: string; reference: string | null; byName?: string | null }>;
+  credits?: Array<{ id: string; number: string | null; total: number; status: InvoiceStatus; invoiceDate: string }>;
+  related?: Array<{ id: string; number: string | null; kind: InvoiceKind; status: InvoiceStatus }>;
+  projectBilling?: { contract: number | null; invoicedOther: number; received: number } | null;
   paid: number;
   balance: number;
   overdue: boolean;
