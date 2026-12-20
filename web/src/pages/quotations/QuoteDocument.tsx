@@ -71,7 +71,11 @@ const dims = (s: string) => {
   return m ? { l: m[1]!, b: m[2]! } : null;
 };
 const product = (l: string, b: string) => String(Math.round(num(l) * num(b) * 100) / 100);
-const selectAll = (e: { currentTarget: HTMLInputElement }) => e.currentTarget.select();
+/** Select the whole number on focus (after the browser places the caret), so typing replaces it. */
+const selectAll = (e: { currentTarget: HTMLInputElement }) => {
+  const el = e.currentTarget;
+  requestAnimationFrame(() => el.select());
+};
 const isFilled = (r: Item) => Boolean(r.description.trim() || r.quantity || r.rate);
 
 /** Lines with their section (the heading above them), as the API stores them. */
@@ -109,7 +113,7 @@ function fromData(data: QuoteDetail): Line[] {
       hsnSac: i.hsnSac ?? '',
       unit: i.unit,
       quantity: String(i.quantity),
-      rate: String(i.rate),
+      rate: i.rate ? String(i.rate) : '',
       discountPercent: i.discountPercent ? String(i.discountPercent) : '',
       gstRate: String(i.gstRate),
     });
@@ -244,6 +248,15 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     });
     touch();
   };
+  /** An area quantity (sq ft) makes no sense in running feet or numbers: clear it and say so. */
+  const unitChange = (l: Item, unit: string): Partial<Item> => {
+    const area = ['sqft', 'sqm'];
+    if (unit !== l.unit && area.includes(l.unit) && !area.includes(unit) && num(l.quantity) > 1) {
+      toast(t.unitChanged(l.quantity, unitLabel(l.unit), unitLabel(unit)));
+      return { unit, quantity: '', lengthFt: '', widthFt: '', showSize: false };
+    }
+    return { unit };
+  };
   const fromCatalogue = (item: LibraryItem): Partial<Item> => ({
     description: item.description,
     material: item.material ?? '',
@@ -347,6 +360,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         const text = t.shareText(data.firm.legalName || data.firm.name, quoteNumber(q.number, q.version), inr2(totals.total), url);
         const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
         if (win) win.location.href = target;
+        else window.open(target, '_blank', 'noopener');
       } else {
         await navigator.clipboard.writeText(url);
         toast(t.linkCopied);
@@ -408,7 +422,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     let sum = 0;
     for (const l of lines.slice(i + 1)) {
       if (l.kind === 'heading') break;
-      sum += lineAmount(toNums(l));
+      if (!l.optional) sum += lineAmount(toNums(l));
     }
     return sum;
   };
@@ -569,7 +583,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         error={itemError(l, 'description')}
                         placeholder={l.showSize ? t.areaPlaceholder : t.typeOrSearch}
                         onChange={(description) => setLine(l.key, { description })}
-                        onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity || '1' })}
+                        onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity || '1', ...unitChange(l, item.unit) })}
                         onEnter={() => insertAfter(l.key, blankItem())}
                       />
                     </div>
@@ -611,7 +625,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     />
                   </Cell>
                   <Cell label={t.unit}>
-                    <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, { unit: v ?? 'nos' })} />
+                    <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, unitChange(l, v ?? 'nos'))} />
                   </Cell>
                   <Cell label={t.rate} className="num">
                     <Textfield aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'rate'))} />

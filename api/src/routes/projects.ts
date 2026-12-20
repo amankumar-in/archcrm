@@ -117,6 +117,18 @@ const photoTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': '
 
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+/** "50% booking advance" lines from a quotation's payment terms, when they add up to 100%. */
+export function scheduleFromTerms(terms: string | null | undefined) {
+  if (!terms) return null;
+  const rows = terms
+    .split('\n')
+    .map((line) => /^\s*(\d+(?:\.\d+)?)\s*%\s*(.*)$/.exec(line))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => ({ label: (m[2] ?? '').replace(/^[-–:,\s]+/, '').trim() || `${m[1]}%`, percent: Number(m[1]), stage: null as number | null }));
+  const sum = rows.reduce((t, r) => t + r.percent, 0);
+  return rows.length && Math.abs(sum - 100) < 0.01 ? rows.map((r) => ({ ...r, label: r.label.charAt(0).toUpperCase() + r.label.slice(1) })) : null;
+}
+
 export const projectNumber = (n: number) => `P-${String(n).padStart(4, '0')}`;
 
 type Project = typeof project.$inferSelect;
@@ -302,7 +314,7 @@ export async function projectRoutes(app: FastifyInstance) {
       contactId = d.contactId;
       // What the client pays: the accepted quotation's total (with GST), else the deal value.
       const [accepted] = await db
-        .select({ total: quotation.total })
+        .select({ total: quotation.total, paymentTerms: quotation.paymentTerms })
         .from(quotation)
         .where(and(eq(quotation.dealId, d.id), eq(quotation.status, 'accepted')))
         .orderBy(desc(quotation.version))
@@ -320,6 +332,7 @@ export async function projectRoutes(app: FastifyInstance) {
         jobType: fromDeal.jobType ?? templateFor(l?.service),
         advance: d.advanceAmount,
         bookedOn: d.bookedOn,
+        quoteTerms: accepted?.paymentTerms ?? null,
       };
     }
     const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? 'full_home', startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
@@ -356,7 +369,11 @@ export async function projectRoutes(app: FastifyInstance) {
         const saved = await tx.insert(projectStage).values(stages.map((s) => ({ ...s, projectId: row!.id }))).returning();
         const milestones = await tx
           .insert(projectMilestone)
-          .values(template!.milestones.map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })))
+          .values(
+            // The payment plan the client agreed on the quotation ("50% booking advance, 40% when…, 10% on handover")
+            // becomes the schedule when it adds up to 100%; otherwise the job type's usual plan.
+            (scheduleFromTerms(defaults.quoteTerms as string | null) ?? template!.milestones).map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })),
+          )
           .returning();
         // The booking advance already taken on the deal counts as received.
         const advance = Number(defaults.advance ?? 0);

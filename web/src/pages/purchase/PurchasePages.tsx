@@ -22,6 +22,7 @@ import { labels } from '../../labels';
 import { toast } from '../../components/Toast';
 import { BoqOrderDialog } from './BoqOrderDialog';
 import { PurchaseTabs } from './BillPages';
+import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions, RecordLayout } from '../../components/Record';
 import { DataTable } from '../../components/DataTable';
@@ -122,7 +123,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
         { key: 'date', label: t.colDate, value: (o) => o.orderDate, filter: 'date', render: (o) => formatDate(o.orderDate) },
         { key: 'number', label: t.colNumber, fixed: true, value: (o) => poNumber(o.number), render: (o) => <Link to={`/app/purchase/${o.id}`} onClick={(e) => e.stopPropagation()}>{poNumber(o.number)}</Link> },
         { key: 'vendor', label: t.colVendor, value: (o) => o.vendorName, render: (o) => <span className="strong">{o.vendorName}</span> },
-        { key: 'project', label: t.colProject, value: (o) => o.projectName, render: (o) => o.projectName ?? '—' },
+        { key: 'project', label: labels.linked.col, value: (o) => linkedName(o), filter: [...new Set(orders.map((o) => o.projectName).filter((n): n is string => Boolean(n)))].map((n) => ({ value: n, label: n })), render: (o) => <LinkedTo record={o} /> },
         { key: 'expected', label: t.expectedDate, value: (o) => o.expectedDate, filter: 'date', render: (o) => (o.expectedDate ? formatDate(o.expectedDate) : '—') },
         { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge> },
         { key: 'amount', label: t.colAmount, align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr2(o.total) : '—') },
@@ -305,6 +306,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         const text = t.vendorLinkText(workspace?.legalName || workspace?.name || '', poNumber(o.number), url);
         const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
         if (win) win.location.href = target;
+        else window.open(target, '_blank', 'noopener');
       } else {
         await navigator.clipboard.writeText(url);
         toast(t.linkCopied);

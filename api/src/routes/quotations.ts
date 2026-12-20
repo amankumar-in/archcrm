@@ -1,11 +1,12 @@
 import { notify } from '../lib/notify.js';
-import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
 import { contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
 import { ensureCatalogue } from './quote-catalogue.js';
+import { convertLead } from './deals.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -293,6 +294,11 @@ export async function quotationRoutes(app: FastifyInstance) {
         tier: quoteTier.name,
         salesperson: user.name,
         updatedAt: quotation.updatedAt,
+        projectId: quotation.projectId,
+        projectName: sql<string | null>`(select name from project where id = ${quotation.projectId})`,
+        dealName: deal.name,
+        leadId: quotation.leadId,
+        leadName: sql<string | null>`(select name from lead where id = ${quotation.leadId})`,
       })
       .from(quotation)
       .leftJoin(deal, eq(deal.id, quotation.dealId))
@@ -416,6 +422,10 @@ export async function quotationRoutes(app: FastifyInstance) {
       clientGstin = c.gstin;
       placeOfSupply = c.state ?? placeOfSupply;
     }
+    if (dealId && !leadId) {
+      const [d] = await db.select({ leadId: deal.leadId }).from(deal).where(eq(deal.id, dealId));
+      leadId = d?.leadId ?? null;
+    }
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`quotes:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${quotation.number}), 0)::int` }).from(quotation).where(eq(quotation.workspaceId, ctx.workspace.id));
@@ -426,6 +436,7 @@ export async function quotationRoutes(app: FastifyInstance) {
           workspaceId: ctx.workspace.id,
           number: (max?.value ?? 0) + 1,
           dealId,
+          leadId,
           projectId: body.projectId ?? null,
           contactId,
           title: title || fromTemplate?.tpl.title || 'Quotation',
@@ -618,6 +629,21 @@ export async function quotationRoutes(app: FastifyInstance) {
     await db.update(quotation).set({ ...header, workTypeId, tierId, area }).where(eq(quotation.id, q.id));
     const totals = await saveItems(q.id, [...kept, ...lines], ctx.workspace.state, q.placeOfSupply, q);
     return { totals };
+  });
+
+  /** Booking a lead's quotation: convert the lead to a deal (or use its deal) and link the quotation to it. */
+  app.post<{ Params: { id: string } }>('/api/quotations/:id/link-deal', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'quotations.edit');
+    assertCan(ctx, 'deals.create');
+    const q = await loadQuote(ctx, request.params.id);
+    if (q.dealId) return { dealId: q.dealId };
+    if (!q.leadId) throw badRequest('This quotation is not linked to a lead or deal.');
+    const [l] = await db.select().from(lead).where(and(eq(lead.id, q.leadId), eq(lead.workspaceId, ctx.workspace.id)));
+    if (!l) throw badRequest('The lead for this quotation no longer exists.');
+    const { deal: d } = await convertLead(ctx, l, { name: q.title || l.name, value: Math.round(ctx.workspace.dealValueIncludesGst ? q.total : q.taxable) });
+    await db.update(quotation).set({ dealId: d.id }).where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.leadId, l.id), isNull(quotation.dealId)));
+    return { dealId: d.id };
   });
 
   /** Clone: a new quotation (new number) with the same client, lines and terms, as Zoho's Clone. */

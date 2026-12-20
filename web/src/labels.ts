@@ -1242,6 +1242,7 @@ export const labels = {
     clientThanksRejected: 'You declined this quotation. The firm has been told.',
     // Quote document (Zoho Books / PandaDoc editor)
     fromVisit: 'Create quotation',
+    unitChanged: (qty: string, from: string, to: string) => `Quantity cleared: ${qty} ${from} does not carry over to ${to}. Enter the ${to}.`,
     optionalNotIncluded: 'Optional, not included',
     signedBy: (who: string) => `Signed by ${who}`,
     pickOptional: 'Add these optional items',

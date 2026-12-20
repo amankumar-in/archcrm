@@ -85,7 +85,7 @@ export function SharedQuotation() {
       data={query.data}
       logoUrl={`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/logo`}
       notice={q.status === 'superseded' ? t.newerVersion : null}
-      toolbar={q.status === 'sent' && !expired ? <ClientDecision token={token} total={inr2(q.total)} optional={query.data.items.filter((i) => i.optional)} onDone={() => void query.refetch()} /> : q.status === 'accepted' ? <span className="print-decided">{t.clientThanksAccepted}</span> : q.status === 'rejected' ? <span className="print-decided">{t.clientThanksRejected}</span> : undefined}
+      toolbar={q.status === 'sent' && !expired ? <ClientDecision token={token} data={query.data} onDone={() => void query.refetch()} /> : q.status === 'accepted' ? <span className="print-decided">{t.clientThanksAccepted}</span> : q.status === 'rejected' ? <span className="print-decided">{t.clientThanksRejected}</span> : undefined}
     />
   );
 }
@@ -152,10 +152,21 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void
 }
 
 /** Accept or decline from the client's link (Zoho's customer portal). */
-function ClientDecision({ token, total, optional, onDone }: { token: string; total: string; optional: QuoteDetail['items']; onDone: () => void }) {
+function ClientDecision({ token, data, onDone }: { token: string; data: QuoteDetail; onDone: () => void }) {
+  const optional = data.items.filter((i) => i.optional);
   const [open, setOpen] = useState<'accepted' | 'rejected' | null>(null);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(optional.filter((o) => o.selected !== false && o.id).map((o) => o.id!)));
   const [signature, setSignature] = useState<string | null>(null);
+  // The total the client agrees to includes the optional items they tick, worked out as the server will.
+  const q = data.quotation;
+  const total = inr2(
+    quoteTotals(
+      data.items.map((i) => (i.optional ? { ...i, selected: picked.has(i.id!) } : i)),
+      data.firm.state,
+      q.placeOfSupply,
+      { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment },
+    ).total,
+  );
   const [name, setName] = useState('');
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
