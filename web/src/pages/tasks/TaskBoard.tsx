@@ -1,4 +1,12 @@
-import Button from '@atlaskit/button/new';
+import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
+import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import FlagIcon from '@atlaskit/icon/core/flag';
+import LocationIcon from '@atlaskit/icon/core/location';
+import CalendarIcon from '@atlaskit/icon/core/calendar';
+import Toggle from '@atlaskit/toggle';
+import { API_URL } from '../../config';
+import Button, { IconButton } from '@atlaskit/button/new';
 import { PriorityIcon } from '../../components/PriorityIcon';
 import { Initials } from '../../components/Initials';
 import AttachmentIcon from '@atlaskit/icon/core/attachment';
@@ -24,7 +32,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
-import { api } from '../../lib/api';
+import { activeWorkspace, api } from '../../lib/api';
 import { formatDate, useMembers } from '../../lib/leads';
 import { isOverdueTask, taskKey, type BoardData, type BoardTask } from '../../lib/taskboard';
 import { labels } from '../../labels';
@@ -77,6 +85,7 @@ export function TaskBoardPage() {
   const priorityOptions = [{ value: '', label: b.anyPriority }, ...Object.entries(t.priorities).map(([value, label]) => ({ value, label }))];
   const dueOptions = [{ value: '', label: b.anyDue }, ...Object.entries(b.dues).map(([value, label]) => ({ value, label }))];
   const anyFilter = filters.some((f) => params.get(f)) || params.get('q');
+  const groupOptions = [{ value: '', label: b.groupNone }, ...Object.entries(b.groups).map(([value, label]) => ({ value, label }))];
   const title = scope === 'project' ? (projects.data?.projects.find((p) => p.id === projectId)?.name ?? b.projectBoard) : scope === 'mine' ? b.myWork : b.allTasks;
 
   const quickAdd = async (statusId: string, text: string) => {
@@ -147,6 +156,27 @@ export function TaskBoardPage() {
             <Select aria-label={label} options={opts} value={opts.find((o) => o.value === (params.get(f) ?? '')) ?? opts[0]} onChange={(o) => set({ [f]: o?.value || null })} {...sel} isSearchable={opts.length > 8} />
           </div>
         ))}
+        {members.length > 1 && (
+          <span className="avatar-filter" role="group" aria-label={b.assignee}>
+            {members.slice(0, 6).map((m) => (
+              <button key={m.userId} type="button" className={params.get('assignee') === m.userId ? 'avatar-filter-item is-on' : 'avatar-filter-item'} aria-pressed={params.get('assignee') === m.userId} title={m.name} onClick={() => set({ assignee: params.get('assignee') === m.userId ? null : m.userId })}>
+                <Initials name={m.name} small title={false} />
+              </button>
+            ))}
+            {members.length > 6 && <span className="avatar-filter-more">{`+${members.length - 6}`}</span>}
+          </span>
+        )}
+        {scope !== 'mine' && user && (
+          <label className="gc-toggle">
+            <Toggle isChecked={params.get('assignee') === user.id} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
+            <span>{b.onlyMine}</span>
+          </label>
+        )}
+        {view === 'board' && (
+          <div className="toolbar-select toolbar-group">
+            <Select aria-label={b.groupBy} options={groupOptions} value={groupOptions.find((o) => o.value === (params.get('group') ?? '')) ?? groupOptions[0]} onChange={(o) => set({ group: o?.value || null })} {...sel} />
+          </div>
+        )}
         {anyFilter && (
           <Button
             appearance="subtle"
@@ -167,7 +197,7 @@ export function TaskBoardPage() {
       ) : view === 'calendar' ? (
         <TaskCalendar data={data} onOpen={(id) => set({ task: id })} />
       ) : (
-        <Board data={data} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} />
+        <Lanes data={data} group={params.get('group') ?? ''} render={(lane) => <Board data={lane} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} />} />
       )}
       {openId && data && (
         <TaskPanel
@@ -179,6 +209,50 @@ export function TaskBoardPage() {
         />
       )}
       {editingColumns && data && <ColumnsModal statuses={data.statuses} onClose={() => setEditingColumns(false)} />}
+    </div>
+  );
+}
+
+/** Swimlanes (Jira "Group by"): one row of the board per assignee, priority, label or project, each collapsible. */
+function Lanes({ data, group, render }: { data: BoardData; group: string; render: (lane: BoardData) => React.ReactNode }) {
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  if (!group) return <>{render(data)}</>;
+  const keyOf = (x: BoardTask): Array<[string, string]> => {
+    if (group === 'assignee') return [[x.assignedTo ?? '', x.assignedName ?? b.unassigned]];
+    if (group === 'priority') return [[x.priority, t.priorities[x.priority] ?? x.priority]];
+    if (group === 'project') return [[x.projectId ?? x.dealId ?? x.leadId ?? '', x.projectName ?? x.dealName ?? x.leadName ?? b.noProject]];
+    const ls = x.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean) as BoardData['labels'];
+    return ls.length ? ls.map((l) => [l.id, l.name] as [string, string]) : [['', b.noLabel]];
+  };
+  const lanes = new Map<string, { name: string; tasks: BoardTask[] }>();
+  for (const x of data.tasks) for (const [k, name] of keyOf(x)) {
+    const lane = lanes.get(k) ?? { name, tasks: [] };
+    lane.tasks.push(x);
+    lanes.set(k, lane);
+  }
+  const order = [...lanes.entries()].sort((a, z) => (group === 'priority' ? (prioRank[a[0]] ?? 9) - (prioRank[z[0]] ?? 9) : a[0] === '' ? 1 : z[0] === '' ? -1 : a[1].name.localeCompare(z[1].name)));
+  return (
+    <div className="tlanes">
+      {order.map(([k, lane]) => (
+        <section key={k || 'none'} className="tlane">
+          <button
+            type="button"
+            className="tlane-head"
+            aria-expanded={!closed.has(k)}
+            onClick={() => {
+              const next = new Set(closed);
+              if (next.has(k)) next.delete(k);
+              else next.add(k);
+              setClosed(next);
+            }}
+          >
+            {closed.has(k) ? <ChevronRightIcon label="" size="small" color="currentColor" /> : <ChevronDownIcon label="" size="small" color="currentColor" />}
+            <span className="tlane-name">{lane.name}</span>
+            <span className="tlane-count">{b.taskCount(lane.tasks.length)}</span>
+          </button>
+          {!closed.has(k) && render({ ...data, tasks: lane.tasks })}
+        </section>
+      ))}
     </div>
   );
 }
@@ -213,6 +287,15 @@ function Board({
     [data],
   );
   const active = data.tasks.find((x) => x.id === activeId) ?? null;
+  // Collapsed columns are remembered on this device, like Jira's.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('archcrm.tasks.collapsed') ?? '[]') as string[]));
+  const toggleCollapse = (id: string) => {
+    const next = new Set(collapsed);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setCollapsed(next);
+    localStorage.setItem('archcrm.tasks.collapsed', JSON.stringify([...next]));
+  };
 
   const onDragStart = (e: DragStartEvent) => setActiveId(String(e.active.id));
   const onDragOver = (e: DragOverEvent) => {
@@ -256,21 +339,32 @@ function Board({
       <ErrorNotice error={error} />
       <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => (setActiveId(null), setOver(null))}>
         <div className="tboard">
-          {columns.map(({ status, tasks }) => (
-            <Column key={status.id} statusId={status.id} tone={status.category === 'done' ? 'green' : status.category === 'doing' ? 'blue' : 'gray'} isOver={over?.statusId === status.id && !over.beforeTaskId && Boolean(activeId)}>
-              <div className="tcol-head">
-                <span className="tcol-name">{status.name}</span>
+          {columns.map(({ status, tasks }) =>
+            collapsed.has(status.id) ? (
+              <button key={status.id} type="button" className="tcol-collapsed" onClick={() => toggleCollapse(status.id)} aria-label={b.expandColumn(status.name)}>
+                <ChevronRightIcon label="" size="small" color="currentColor" />
+                <span className="tcol-collapsed-name">{status.name}</span>
                 <span className="tcol-count">{tasks.length}</span>
-              </div>
-              <div className="tcol-cards">
-                {tasks.map((x) => (
-                  <Card key={x.id} task={x} data={data} disabled={!canEdit} dropBefore={over?.beforeTaskId === x.id && activeId !== x.id} dragging={activeId === x.id} onOpen={onOpen} />
-                ))}
-                {tasks.length === 0 && <p className="tcol-empty">{b.noCards}</p>}
-              </div>
-              {canCreate && <QuickAdd onAdd={(text) => onQuickAdd(status.id, text)} />}
-            </Column>
-          ))}
+              </button>
+            ) : (
+              <Column key={status.id} statusId={status.id} tone={status.category === 'done' ? 'green' : status.category === 'doing' ? 'blue' : 'gray'} isOver={over?.statusId === status.id && !over.beforeTaskId && Boolean(activeId)} overLimit={Boolean(status.wipLimit && tasks.length > status.wipLimit)}>
+                <div className="tcol-head">
+                  <span className="tcol-name">{status.name}</span>
+                  <span className="tcol-count">{tasks.length}</span>
+                  {status.wipLimit ? <span className={tasks.length > status.wipLimit ? 'tcol-wip is-over' : 'tcol-wip'}>{b.wipShort(status.wipLimit)}</span> : null}
+                  <span className="spacer" />
+                  <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={b.collapseColumn(status.name)} onClick={() => toggleCollapse(status.id)} />
+                </div>
+                <div className="tcol-cards">
+                  {tasks.map((x) => (
+                    <Card key={x.id} task={x} data={data} disabled={!canEdit} dropBefore={over?.beforeTaskId === x.id && activeId !== x.id} dragging={activeId === x.id} onOpen={onOpen} />
+                  ))}
+                  {tasks.length === 0 && <p className="tcol-empty">{b.noCards}</p>}
+                </div>
+                {canCreate && <QuickAdd onAdd={(text) => onQuickAdd(status.id, text)} />}
+              </Column>
+            ),
+          )}
         </div>
         <DragOverlay dropAnimation={null}>{active ? <CardBody task={active} data={data} overlay /> : null}</DragOverlay>
       </DndContext>
@@ -278,10 +372,10 @@ function Board({
   );
 }
 
-function Column({ statusId, tone, isOver, children }: { statusId: string; tone: string; isOver: boolean; children: React.ReactNode }) {
+function Column({ statusId, tone, isOver, overLimit, children }: { statusId: string; tone: string; isOver: boolean; overLimit: boolean; children: React.ReactNode }) {
   const { setNodeRef } = useDroppable({ id: `col:${statusId}` });
   return (
-    <section ref={setNodeRef} className={`tcol tone-${tone}${isOver ? ' is-over' : ''}`}>
+    <section ref={setNodeRef} className={`tcol tone-${tone}${isOver ? ' is-over' : ''}${overLimit ? ' is-over-limit' : ''}`}>
       {children}
     </section>
   );
@@ -314,7 +408,8 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
   const late = isOverdueTask(task);
   const cardLabels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean) as BoardData['labels'];
   return (
-    <article className={`tcard${task.status === 'done' ? ' is-done' : ''}${overlay ? ' is-overlay' : ''}`}>
+    <article className={`tcard${task.status === 'done' ? ' is-done' : ''}${overlay ? ' is-overlay' : ''}${task.flagged ? ' is-flagged' : ''}`}>
+      {task.coverId && <img className="tcard-cover" src={`${API_URL}/api/tasks/${task.id}/attachments/${task.coverId}?ws=${activeWorkspace.get() ?? ''}`} alt="" loading="lazy" />}
       {cardLabels.length > 0 && (
         <div className="tcard-labels">
           {cardLabels.map((l) => (
@@ -324,14 +419,22 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
           ))}
         </div>
       )}
-      <div className="tcard-title">{task.title}</div>
-      {(task.projectName || task.leadName || task.dealName) && <div className="tcard-link">{task.projectName ?? task.dealName ?? task.leadName}</div>}
+      <div className="tcard-title">
+        {task.title}
+        {task.flagged && <FlagIcon label={b.flagged} size="small" color="currentColor" />}
+      </div>
+      {(task.projectName || task.leadName || task.dealName) && (
+        <div className="tcard-link">
+          <LocationIcon label="" size="small" color="currentColor" />
+          {task.projectName ?? task.dealName ?? task.leadName}
+        </div>
+      )}
       <div className="tcard-foot">
         <span className="tcard-key">{taskKey(task.number)}</span>
         <span className="tprio-icon" title={t.priorities[task.priority]}>
           <PriorityIcon priority={task.priority} label={t.priorities[task.priority] ?? task.priority} />
         </span>
-        {task.dueAt && <span className={`tcard-due${late ? ' is-late' : ''}`}>{formatDate(task.dueAt)}</span>}
+        {task.dueAt && <span className={`tcard-due${late ? ' is-late' : task.status === 'done' ? ' is-done' : ''}`}><CalendarIcon label="" size="small" color="currentColor" />{formatDate(task.dueAt)}</span>}
         {task.checkTotal > 0 && (
           <span className={`tcard-meta${task.checkDone === task.checkTotal ? ' is-complete' : ''}`}>
             <CheckboxCheckedIcon label="" size="small" />

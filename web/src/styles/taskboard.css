@@ -192,14 +192,20 @@
 }
 
 .tcard-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-050);
   color: var(--ds-text);
   font-weight: var(--ds-font-weight-medium);
   overflow-wrap: break-word;
 }
 
 .tcard-link {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
   overflow: hidden;
-  color: var(--ds-text-subtlest);
+  color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -601,4 +607,121 @@
 /* Buttons in the side column start on the same edge as the fields above them. */
 .tpanel-field > button {
   align-self: flex-start;
+}
+
+/* Due date chip with a calendar icon: red when late, green once done (Jira). */
+.tcard-due {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+}
+
+.tcard-due.is-done {
+  padding: 0 var(--ds-space-050);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.tcard-cover {
+  display: block;
+  inline-size: calc(100% + var(--ds-space-300));
+  aspect-ratio: 16 / 9;
+  margin: calc(-1 * var(--ds-space-150)) calc(-1 * var(--ds-space-150)) var(--ds-space-050);
+  border-radius: var(--ds-radius-xsmall, 2px) var(--ds-radius-xsmall, 2px) 0 0;
+  object-fit: cover;
+}
+
+.tcard.is-flagged {
+  border-color: var(--ds-border-danger);
+  background-color: var(--ds-background-danger);
+}
+
+.tcard.is-flagged .tcard-title > span:last-child {
+  color: var(--ds-icon-danger);
+}
+
+/* WIP limit: shown in the header; the column turns red when it holds more (Jira). */
+.tcol-wip {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-transform: none;
+}
+
+.tcol-wip.is-over {
+  color: var(--ds-text-danger);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.tcol.is-over-limit {
+  background-color: var(--ds-background-danger);
+}
+
+/* A collapsed column: a narrow bar with its name running down (Jira, Trello). */
+.tcol-collapsed {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-100);
+  inline-size: 2.75rem;
+  min-block-size: 12rem;
+  padding: var(--ds-space-100) 0;
+  border: 0;
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text-subtle);
+  cursor: pointer;
+}
+
+.tcol-collapsed:hover {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+.tcol-collapsed-name {
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+}
+
+/* Swimlanes */
+.tlanes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+.tlane-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin-block-end: var(--ds-space-100);
+  padding: var(--ds-space-050) var(--ds-space-075);
+  border: 0;
+  border-radius: var(--ds-radius-small, 3px);
+  background: none;
+  color: var(--ds-text);
+  cursor: pointer;
+}
+
+.tlane-head:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.tlane-name {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.tlane-count {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.tlane .tcol {
+  max-block-size: none;
+}
+
+.taskboard-page .toolbar-select.toolbar-group {
+  inline-size: 12rem;
 }

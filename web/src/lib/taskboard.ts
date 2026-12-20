@@ -3,6 +3,7 @@ export interface BoardStatus {
   name: string;
   category: 'todo' | 'doing' | 'done';
   position: number;
+  wipLimit?: number | null;
 }
 
 export interface BoardLabel {
@@ -34,6 +35,8 @@ export interface BoardTask {
   checkDone: number;
   comments: number;
   attachments: number;
+  flagged?: boolean;
+  coverId?: string | null;
 }
 
 export interface BoardData {

@@ -26,6 +26,8 @@ export const task = pgTable(
     position: doublePrecision('position').notNull().default(0),
     /** Label ids. */
     labels: uuid('labels').array().notNull().default([]),
+    /** Flagged as needing attention (Jira flag). */
+    flagged: boolean('flagged').notNull().default(false),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),
     watchers: text('watchers').array().notNull().default([]),
     dueAt: timestamp('due_at', { withTimezone: true }),
@@ -67,6 +69,8 @@ export const taskStatus = pgTable(
     name: text('name').notNull(),
     category: text('category').$type<'todo' | 'doing' | 'done'>().notNull(),
     position: integer('position').notNull(),
+    /** Most cards the column should hold (Jira WIP limit); the header turns red above it. */
+    wipLimit: integer('wip_limit'),
   },
   (t) => [index('task_status_workspace_idx').on(t.workspaceId, t.position)],
 );

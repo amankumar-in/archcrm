@@ -456,7 +456,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 /** Edit board columns: names, what each counts as, order. */
 export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [rows, setRows] = useState(() => statuses.map((s) => ({ key: s.id, id: s.id as string | undefined, name: s.name, category: s.category as string })));
+  const [rows, setRows] = useState(() => statuses.map((s) => ({ key: s.id, id: s.id as string | undefined, name: s.name, category: s.category as string, wip: s.wipLimit ? String(s.wipLimit) : '' })));
   const [error, setError] = useState<Error | null>(null);
   const kindOptions = Object.entries(b.kinds).map(([key, label]) => ({ key, label }));
   const move = (i: number, d: number) =>
@@ -481,6 +481,7 @@ export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; o
                 <div className="form-grid">
                   <TextField id={`col-n-${r.key}`} label={b.columnName} value={r.name} onChange={(name) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, name } : x)))} />
                   <SelectField id={`col-k-${r.key}`} label={b.columnKind} options={kindOptions} value={r.category} onChange={(category) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, category: category ?? 'doing' } : x)))} />
+                  <TextField id={`col-w-${r.key}`} label={b.wipLimit} inputMode="numeric" hint={b.wipHint} value={r.wip} onChange={(wip) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, wip: wip.replace(/\D/g, '') } : x)))} />
                 </div>
                 <span className="quick-actions">
                   <Button spacing="compact" isDisabled={i === 0} onClick={() => move(i, -1)}>↑</Button>
@@ -491,7 +492,7 @@ export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; o
             ))}
           </ul>
           <div>
-            <Button onClick={() => setRows((rs) => [...rs, { key: `n${rs.length}-${Date.now()}`, id: undefined, name: '', category: 'doing' }])}>{b.addColumn}</Button>
+            <Button onClick={() => setRows((rs) => [...rs, { key: `n${rs.length}-${Date.now()}`, id: undefined, name: '', category: 'doing', wip: '' }])}>{b.addColumn}</Button>
           </div>
         </div>
       </ModalBody>
@@ -501,7 +502,7 @@ export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; o
           appearance="primary"
           onClick={async () => {
             try {
-              await api('/api/task-statuses', { method: 'PUT', json: { statuses: rows.map((r) => ({ id: r.id, name: r.name, category: r.category })) } });
+              await api('/api/task-statuses', { method: 'PUT', json: { statuses: rows.map((r) => ({ id: r.id, name: r.name, category: r.category, wipLimit: r.wip ? Number(r.wip) : null })) } });
               await queryClient.invalidateQueries({ queryKey: ['task-board'] });
               onClose();
             } catch (e) {

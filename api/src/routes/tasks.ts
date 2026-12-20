@@ -60,6 +60,7 @@ const fields = {
   projectId: z.uuid().nullish(),
   statusId: z.uuid().nullish(),
   labels: z.array(z.uuid()).max(20).optional(),
+  flagged: z.boolean().optional(),
 };
 
 const ATTACH_MAX = 25 * 1024 * 1024;
@@ -300,6 +301,9 @@ export async function taskRoutes(app: FastifyInstance) {
         checkDone: sql<number>`(select count(*)::int from ${taskCheckItem} where ${taskCheckItem.taskId} = ${task.id} and ${taskCheckItem.done})`,
         comments: sql<number>`(select count(*)::int from ${taskComment} where ${taskComment.taskId} = ${task.id})`,
         attachments: sql<number>`(select count(*)::int from ${taskAttachment} where ${taskAttachment.taskId} = ${task.id})`,
+        flagged: task.flagged,
+        // The first image attached is the card cover, as on Trello.
+        coverId: sql<string | null>`(select a.id from ${taskAttachment} a where a.task_id = ${task.id} and a.mime_type like 'image/%' order by a.created_at asc limit 1)`,
       })
       .from(task)
       .leftJoin(user, eq(user.id, task.assignedTo))
@@ -500,7 +504,7 @@ export async function taskRoutes(app: FastifyInstance) {
     const body = z
       .object({
         statuses: z
-          .array(z.object({ id: z.uuid().optional(), name: z.string().trim().min(1, 'Name the column.').max(40), category: z.enum(['todo', 'doing', 'done']) }))
+          .array(z.object({ id: z.uuid().optional(), name: z.string().trim().min(1, 'Name the column.').max(40), category: z.enum(['todo', 'doing', 'done']), wipLimit: z.number().int().min(1).max(999).nullish() }))
           .min(2, 'Keep at least two columns.')
           .max(12),
       })
@@ -513,10 +517,10 @@ export async function taskRoutes(app: FastifyInstance) {
       const saved: Array<{ id: string; category: string }> = [];
       for (const [position, st] of body.statuses.entries()) {
         if (st.id && existing.some((e) => e.id === st.id)) {
-          await tx.update(taskStatus).set({ name: st.name, category: st.category, position }).where(eq(taskStatus.id, st.id));
+          await tx.update(taskStatus).set({ name: st.name, category: st.category, position, wipLimit: st.wipLimit ?? null }).where(eq(taskStatus.id, st.id));
           saved.push({ id: st.id, category: st.category });
         } else {
-          const [row] = await tx.insert(taskStatus).values({ workspaceId: ctx.workspace.id, name: st.name, category: st.category, position }).returning();
+          const [row] = await tx.insert(taskStatus).values({ workspaceId: ctx.workspace.id, name: st.name, category: st.category, position, wipLimit: st.wipLimit ?? null }).returning();
           saved.push({ id: row!.id, category: st.category });
         }
       }
