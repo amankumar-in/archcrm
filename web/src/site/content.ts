@@ -97,7 +97,7 @@ export const modules: { key: string; name: string; lines: string[]; shot: { scre
 export const pricingFaq = [
   {
     q: 'Does ArchCRM support GST quotations in India?',
-    a: 'ArchCRM is a CRM for design firms in India, helping businesses manage GSTINs, apply HSN codes, and automatically calculate CGST, SGST, and IGST based on the place of supply.',
+    a: 'Yes. Quotations and invoices carry your GSTIN and HSN or SAC codes, and ArchCRM works out CGST and SGST, or IGST, from the place of supply. The GST 2.0 rates of 0, 5, 18 and 40% are on by default, and older rates can be switched on in Firm settings.',
   },
 ];
 
@@ -270,10 +270,9 @@ export const home = {
   callTitle: 'Have questions? Give us a call and we’ll walk you through it.',
   // HubSpot and Zoho: "Frequently Asked Questions"
   faqTitle: 'Frequently asked questions',
-  // Zoho CRM homepage: "Everything your business needs, with a neat 360° view."
-  productTitle: 'Everything your firm needs, with a neat 360° view.',
-  // HubSpot homepage ("What is HubSpot?"): "HubSpot connects your teams, tools, and data on the same platform, so every customer interaction drives growth."
-  productLead: 'ArchCRM connects your teams, tools, and data on the same platform, so every client interaction drives growth.',
+  // HubSpot: "All Products and Features"
+  productTitle: 'All features',
+  productLead: 'Leads, deals, site visits, quotations, drawings, projects, purchase orders and the calendar, in one app for the office and the site.',
 };
 
 /**
@@ -281,7 +280,7 @@ export const home = {
  * or what Aman has decided (14-day trial, prices before GST, monthly or yearly billing).
  */
 export const homeFaq = [
-  { q: pricingFaq[0]!.q, a: `Yes. ${pricingFaq[0]!.a}` },
+  pricingFaq[0]!,
   // Zoho: "Does Zoho CRM have a free plan?"
   { q: 'Does ArchCRM have a free plan?', a: 'No. Every plan starts with a 14-day free trial, and you can pay monthly or yearly after that. Prices are exclusive of GST.' },
   // Zoho: "How do I migrate to Zoho CRM?"
