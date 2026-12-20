@@ -145,7 +145,8 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
       setSaving(false);
       if (e instanceof ApiError && e.code === 'duplicate') {
         setDuplicates((e.body as { duplicates: Duplicate[] }).duplicates);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Shown next to the phone field and scrolled into view, so Save never looks dead (HubSpot).
+        setTimeout(() => document.getElementById('dup-warning')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
         return;
       }
       if (e instanceof ApiError && e.fields.length) {
@@ -167,11 +168,38 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          void save(duplicates.length > 0);
         }}
       >
         <ErrorNotice error={error} />
+
+        <Panel title={l.sectionContact}>
+          <div className="form-grid">
+            <TextField id="name" label={l.name} required value={draft.name} onChange={set('name')} error={errors.name} autoComplete="off" />
+            <TextField
+              id="phone"
+              label={l.phone}
+              required
+              type="tel"
+              inputMode="tel"
+              value={draft.phone}
+              onChange={set('phone')}
+              onBlur={async () => {
+                if (lead || draft.phone.replace(/\D/g, '').length < 10) return;
+                const res = await api<{ duplicates: Duplicate[] }>(`/api/leads/check-phone?phone=${encodeURIComponent(draft.phone)}`).catch(() => null);
+                setDuplicates(res?.duplicates ?? []);
+              }}
+              error={errors.phone}
+              hint="10-digit mobile, or with country code."
+            />
+            <SelectField id="source" label={l.source} required options={options.sources} value={draft.source || null} onChange={(v) => set('source')(v ?? '')} error={errors.source} />
+            <TextField id="altPhone" label={l.altPhone} type="tel" inputMode="tel" value={draft.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
+            <TextField id="email" label={l.email} type="email" inputMode="email" value={draft.email} onChange={set('email')} error={errors.email} />
+            <TextField id="city" label={l.city} value={draft.city} onChange={set('city')} error={errors.city} />
+            <TextField id="locality" label={l.locality} value={draft.locality} onChange={set('locality')} error={errors.locality} />
+          </div>
         {duplicates.length > 0 && (
+          <div id="dup-warning" className="dup-inline">
           <SectionMessage
             appearance="warning"
             title={l.duplicateTitle}
@@ -206,18 +234,8 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
               ))}
             </ul>
           </SectionMessage>
-        )}
-
-        <Panel title={l.sectionContact}>
-          <div className="form-grid">
-            <TextField id="name" label={l.name} required value={draft.name} onChange={set('name')} error={errors.name} autoComplete="off" />
-            <TextField id="phone" label={l.phone} required type="tel" inputMode="tel" value={draft.phone} onChange={set('phone')} error={errors.phone} hint="10-digit mobile, or with country code." />
-            <SelectField id="source" label={l.source} required options={options.sources} value={draft.source || null} onChange={(v) => set('source')(v ?? '')} error={errors.source} />
-            <TextField id="altPhone" label={l.altPhone} type="tel" inputMode="tel" value={draft.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
-            <TextField id="email" label={l.email} type="email" inputMode="email" value={draft.email} onChange={set('email')} error={errors.email} />
-            <TextField id="city" label={l.city} value={draft.city} onChange={set('city')} error={errors.city} />
-            <TextField id="locality" label={l.locality} value={draft.locality} onChange={set('locality')} error={errors.locality} />
           </div>
+        )}
         </Panel>
 
         <Panel title={l.sectionProperty}>

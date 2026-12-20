@@ -35,6 +35,7 @@ export function TextField({
   type = 'text',
   inputMode,
   autoComplete,
+  onBlur,
   ...common
 }: Common & {
   value: string;
@@ -42,6 +43,7 @@ export function TextField({
   type?: string;
   inputMode?: 'text' | 'tel' | 'email' | 'numeric' | 'decimal';
   autoComplete?: string;
+  onBlur?: () => void;
 }) {
   // Dates use the ADS pickers (calendar and time list, Indian date order) instead of the browser's dd/mm/yyyy box.
   if (type === 'date') {
@@ -91,6 +93,7 @@ export function TextField({
         type={type}
         inputMode={inputMode}
         autoComplete={autoComplete}
+        onBlur={onBlur}
         isInvalid={Boolean(common.error)}
         isRequired={common.required}
         isCompact
