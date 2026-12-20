@@ -15,6 +15,8 @@ import EditIcon from '@atlaskit/icon/core/edit';
 import LocationIcon from '@atlaskit/icon/core/location';
 import PeopleGroupIcon from '@atlaskit/icon/core/people-group';
 import PersonIcon from '@atlaskit/icon/core/person';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import PageIcon from '@atlaskit/icon/core/page';
 import Popup from '@atlaskit/popup';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
@@ -48,7 +50,7 @@ import {
   timeKey,
   type CalendarItem,
 } from '../../lib/calendar';
-import { useMembers } from '../../lib/leads';
+import { formatPhone, useMembers } from '../../lib/leads';
 import { useVisitOptions } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -358,7 +360,7 @@ export function CalendarPage() {
                 ? { text: t.openOrder, run: () => navigate(`/app/purchase/${item.id}`) }
                 : { text: t.openTask, run: () => openRecord(item) };
     return (
-      <div className="gc-pop" role="dialog" aria-label={item.title}>
+      <div className="gc-pop" role="dialog" aria-label={item.title} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
         <div className="gc-pop-head">
           <span className={`gc-pop-swatch ${kindClass(item)}`} aria-hidden="true" />
           <h3 className="gc-pop-title">{item.title}</h3>
@@ -387,12 +389,24 @@ export function CalendarPage() {
               <span>{lead || deal ? <a href={deal ?? lead!} onClick={(e) => { e.preventDefault(); navigate(deal ?? lead!); }}>{item.client}</a> : item.client}</span>
             </li>
           )}
+          {item.phone && (
+            <li>
+              <PhoneIcon label={t.callClient} color="currentColor" />
+              <a href={`tel:${item.phone}`}>{formatPhone(item.phone)}</a>
+            </li>
+          )}
           {item.location && (
             <li>
               <LocationIcon label={t.where} color="currentColor" />
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location)}`} target="_blank" rel="noreferrer">
                 {item.location}
               </a>
+            </li>
+          )}
+          {item.notes && (
+            <li>
+              <PageIcon label={t.notes} color="currentColor" />
+              <span className="gc-pop-notes">{item.notes}</span>
             </li>
           )}
           {ppl.length > 0 && (
@@ -413,6 +427,7 @@ export function CalendarPage() {
           <Button appearance="primary" onClick={primary.run}>
             {primary.text}
           </Button>
+          {item.kind === 'visit' && item.status === 'scheduled' && <Button onClick={() => navigate(`/app/site-visits/${item.id}`)}>{t.openVisit}</Button>}
           {(lead || deal) && <Button onClick={() => navigate(deal ?? lead!)}>{deal ? t.openDeal : t.openLead}</Button>}
         </div>
       </div>
@@ -492,6 +507,8 @@ export function CalendarPage() {
           content={() => (
             <form
               className="gc-pop gc-quick"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-label={t.newEvent}
               onSubmit={(e) => {
@@ -569,7 +586,7 @@ export function CalendarPage() {
         <div className="gc-body" onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)}>
           <div className="gc-gutter" aria-hidden="true">
             {hourLabels.map((h) => (
-              <span key={h} className="gc-hour">
+              <span key={h} className={`gc-hour gc-at-${h * 4 + 1} gc-span-4`}>
                 {h === 0 ? '' : formatTime(new Date(2000, 0, 1, h))}
               </span>
             ))}
@@ -636,7 +653,7 @@ export function CalendarPage() {
                 onClose={() => setMorePopup(null)}
                 placement="bottom-start"
                 content={() => (
-                  <div className="gc-pop gc-more">
+                  <div className="gc-pop gc-more" onPointerDown={(e) => e.stopPropagation()}>
                     <div className="gc-pop-head">
                       <h3 className="gc-pop-title">{formatDay(d)}</h3>
                       <span className="gc-pop-tools">

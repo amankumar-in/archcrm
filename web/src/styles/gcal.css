@@ -156,7 +156,7 @@
 
 /* ---------- Time grid ---------- */
 .gc-grid {
-  --gc-row: 0.75rem;
+  --gc-row: 0.875rem;
   --gc-gutter: 4.25rem;
 
   overflow: hidden;
@@ -267,7 +267,6 @@
 }
 
 .gc-hour {
-  grid-row-end: span 4;
   padding-inline-end: var(--ds-space-100);
   color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
@@ -476,6 +475,11 @@
   display: block;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
+}
+
+.gc-pop-notes {
+  color: var(--ds-text-subtle);
+  white-space: pre-wrap;
 }
 
 .gc-pop-people {

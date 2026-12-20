@@ -2,7 +2,9 @@ import { nowMs, sqlNow, sqlStartOfTodayIst, sqlStartOfTomorrowIst } from '../lib
 import { and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
-import { calendarEvent, deal, lead, pipeline, pipelineStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
+import { calendarEvent, deal, dealActivity, lead, leadActivity, pipeline, pipelineStage, project, projectStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
+import { summarise } from './projects.js';
+import { z } from 'zod';
 import { budgetBands, leadSources, serviceTypes } from '../modules/lead-options.js';
 import { ensurePipelines } from './deals.js';
 import { occurrences } from './calendar.js';
@@ -14,6 +16,164 @@ import { recordScope } from '../lib/record-access.js';
 const openStatus = sql`${lead.status} not in ('unqualified','converted')`;
 
 export async function dashboardRoutes(app: FastifyInstance) {
+  /**
+   * The report cards on the dashboard (HubSpot sales dashboard): KPIs against the previous period with weekly
+   * sparklines, collections due, leads by source and by week (this year and last), the pipeline funnel, team
+   * performance, overdue follow-ups, project progress and recent activity.
+   */
+  app.get('/api/dashboard/overview', async (request) => {
+    const ctx = await requireMember(request);
+    const { range } = z.object({ range: z.enum(['week', 'month', 'quarter']).default('month') }).parse(request.query);
+    const ws = ctx.workspace.id;
+    const can = (p: Parameters<typeof ctx.permissions.has>[0]) => ctx.permissions.has(p);
+    const leadScope = and(eq(lead.workspaceId, ws), recordScope(ctx, lead));
+    const unit = sql.raw(`'${range}'`);
+    const ist = sql`(${sqlNow()} at time zone 'Asia/Kolkata')`;
+    const startCur = sql`(date_trunc(${unit}, ${ist}) at time zone 'Asia/Kolkata')`;
+    const startPrev = sql`((date_trunc(${unit}, ${ist}) - ${sql.raw(`interval '1 ${range}'`)}) at time zone 'Asia/Kolkata')`;
+    const prevSameAt = sql`(${sqlNow()} - ${sql.raw(`interval '1 ${range}'`)})`;
+    const out: Record<string, unknown> = { range };
+
+    // Weekly sparkline: counts for the last 8 weeks (IST), oldest first.
+    const weeks = (rows: Array<{ w: string; n: number }>) => {
+      const monday = new Date(nowMs() + 330 * 60_000);
+      monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+      return Array.from({ length: 8 }, (_, i) => {
+        const d = new Date(monday);
+        d.setUTCDate(d.getUTCDate() - (7 - i) * 7);
+        const k = d.toISOString().slice(0, 10);
+        return Number(rows.find((r) => r.w === k)?.n ?? 0);
+      });
+    };
+    const wk = (col: unknown) => sql<string>`(date_trunc('week', (${col} at time zone 'Asia/Kolkata'))::date)::text`;
+    const since8 = sql`((date_trunc('week', ${ist}) - interval '7 weeks') at time zone 'Asia/Kolkata')`;
+
+    if (can('leads.view')) {
+      const [cur] = await db.select({ n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, startCur)));
+      const [prev] = await db.select({ n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, startPrev), lt(lead.createdAt, prevSameAt)));
+      const [openNow] = await db.select({ n: count() }).from(lead).where(and(leadScope, openStatus));
+      const spark = await db.select({ w: wk(lead.createdAt), n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, since8))).groupBy(wk(lead.createdAt));
+      out.leads = { open: openNow?.n ?? 0, added: cur?.n ?? 0, addedPrev: prev?.n ?? 0, spark: weeks(spark) };
+      // Leads by week, this year and the same weeks last year.
+      const lastYear = await db
+        .select({ w: sql<string>`(date_trunc('week', ((${lead.createdAt} + interval '1 year') at time zone 'Asia/Kolkata'))::date)::text`, n: count() })
+        .from(lead)
+        .where(and(leadScope, gte(lead.createdAt, sql`${since8} - interval '1 year'`), lt(lead.createdAt, sql`${sqlNow()} - interval '1 year' + interval '7 days'`)))
+        .groupBy(sql`1`);
+      out.leadWeeks = { thisYear: weeks(spark), lastYear: weeks(lastYear) };
+      const sources = await db.select({ source: lead.source, n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, startCur))).groupBy(lead.source).orderBy(desc(count()));
+      out.sources = sources.map((r) => ({ source: leadSources.find((x) => x.key === r.source)?.label ?? r.source ?? '', count: r.n }));
+      const overdue = await db
+        .select({ id: lead.id, number: lead.number, name: lead.name, due: lead.nextFollowUpAt, ownerName: user.name })
+        .from(lead)
+        .leftJoin(user, eq(user.id, lead.ownerId))
+        .where(and(leadScope, openStatus, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow())))
+        .orderBy(asc(lead.nextFollowUpAt))
+        .limit(6);
+      out.overdue = overdue;
+    }
+    if (can('site_visits.view')) {
+      const mine = ctx.role.recordAccess === 'all' ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`;
+      const base = and(eq(siteVisit.workspaceId, ws), mine, sql`${siteVisit.status} <> 'cancelled'`);
+      const [cur] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startCur), lt(siteVisit.scheduledAt, sql`${startCur} + ${sql.raw(`interval '1 ${range}'`)}`)));
+      const [prev] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startPrev), lt(siteVisit.scheduledAt, startCur)));
+      const spark = await db.select({ w: wk(siteVisit.scheduledAt), n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, since8))).groupBy(wk(siteVisit.scheduledAt));
+      out.visits = { count: cur?.n ?? 0, prev: prev?.n ?? 0, spark: weeks(spark) };
+    }
+    if (can('quotations.view')) {
+      const mine = ctx.role.recordAccess === 'all' ? undefined : eq(quotation.createdBy, ctx.user.id);
+      const [cur] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float`, n: count() }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, eq(quotation.status, 'sent')));
+      const [prev] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float` }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.createdAt, startPrev), lt(quotation.createdAt, startCur)));
+      const spark = await db.select({ w: wk(quotation.createdAt), n: sql<number>`coalesce(sum(${quotation.total}),0)::float` }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.createdAt, since8))).groupBy(wk(quotation.createdAt));
+      out.quotes = { value: Number(cur?.v ?? 0), count: cur?.n ?? 0, prevValue: Number(prev?.v ?? 0), spark: weeks(spark) };
+    }
+    if (can('deals.view')) {
+      const scope = and(eq(deal.workspaceId, ws), recordScope(ctx, deal));
+      const booked = (from: unknown, to?: unknown) =>
+        db.select({ v: sql<number>`coalesce(sum(${deal.value}),0)::float`, n: count() }).from(deal).where(and(scope, isNotNull(deal.bookedOn), sql`${deal.bookedOn} >= (${from})::date`, to ? sql`${deal.bookedOn} < (${to})::date` : undefined));
+      const [cur] = await booked(sql`date_trunc(${unit}, ${ist})`);
+      const [prev] = await booked(sql`date_trunc(${unit}, ${ist}) - ${sql.raw(`interval '1 ${range}'`)}`, sql`date_trunc(${unit}, ${ist})`);
+      const spark = await db
+        .select({ w: sql<string>`(date_trunc('week', ${deal.bookedOn}::timestamp)::date)::text`, n: sql<number>`coalesce(sum(${deal.value}),0)::float` })
+        .from(deal)
+        .where(and(scope, isNotNull(deal.bookedOn), sql`${deal.bookedOn} >= (date_trunc('week', ${ist}) - interval '7 weeks')::date`))
+        .groupBy(sql`1`);
+      out.booked = { value: Number(cur?.v ?? 0), count: cur?.n ?? 0, prevValue: Number(prev?.v ?? 0), spark: weeks(spark) };
+      // Funnel: deals that reached each stage or a later one, in the first pipeline.
+      await ensurePipelines(ws);
+      const [first] = await db.select().from(pipeline).where(eq(pipeline.workspaceId, ws)).orderBy(asc(pipeline.position)).limit(1);
+      if (first) {
+        const stages = (await db.select().from(pipelineStage).where(eq(pipelineStage.pipelineId, first.id)).orderBy(asc(pipelineStage.position))).filter((st) => st.kind !== 'lost');
+        const rows = await db.select({ stageId: deal.stageId, n: count(), v: sql<number>`coalesce(sum(${deal.value}),0)::float` }).from(deal).where(and(scope, eq(deal.pipelineId, first.id))).groupBy(deal.stageId);
+        const at = (i: number) => stages.slice(i).reduce((a, st) => ({ n: a.n + (rows.find((r) => r.stageId === st.id)?.n ?? 0), v: a.v + Number(rows.find((r) => r.stageId === st.id)?.v ?? 0) }), { n: 0, v: 0 });
+        out.funnel = stages.map((st, i) => ({ id: st.id, name: st.name, kind: st.kind, reached: at(i).n, value: Number(rows.find((r) => r.stageId === st.id)?.v ?? 0) }));
+      }
+      // Team: booked value and deals per owner this period, plus open pipeline.
+      const team = await db
+        .select({
+          userId: deal.ownerId,
+          name: user.name,
+          booked: sql<number>`coalesce(sum(${deal.value}) filter (where ${deal.bookedOn} >= (date_trunc(${unit}, ${ist}))::date), 0)::float`,
+          won: sql<number>`count(*) filter (where ${deal.bookedOn} >= (date_trunc(${unit}, ${ist}))::date)::int`,
+          open: sql<number>`coalesce(sum(${deal.value}) filter (where ${deal.closedAt} is null), 0)::float`,
+        })
+        .from(deal)
+        .leftJoin(user, eq(user.id, deal.ownerId))
+        .where(and(scope, isNotNull(deal.ownerId)))
+        .groupBy(deal.ownerId, user.name)
+        .orderBy(desc(sql`3`))
+        .limit(6);
+      out.team = team.map((r) => ({ ...r, booked: Number(r.booked), open: Number(r.open) }));
+    }
+    if (can('invoices.view')) {
+      const today = new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10);
+      const [sum] = (
+        await db.execute(sql`
+          with i as (
+            select inv.total::float as total, inv.due_date,
+              coalesce((select sum(amount + tds) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount + tds) from invoice_payment ip where ip.invoice_id = inv.id), 0)
+                + coalesce((select sum(c.total) from invoice c where c.credit_for_id = inv.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0) as paid
+            from invoice inv where inv.workspace_id = ${ws} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
+          )
+          select coalesce(sum(total - paid), 0)::float as due, count(*) filter (where due_date < ${today})::int as overdue from i`)
+      ).rows as Array<{ due: number; overdue: number }>;
+      out.collections = { due: Number(sum?.due ?? 0), overdue: Number(sum?.overdue ?? 0) };
+    }
+    if (can('projects.view')) {
+      const today = new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10);
+      const list = await db.select().from(project).where(and(eq(project.workspaceId, ws), sql`${project.status} in ('planning','in_progress','on_hold')`)).orderBy(desc(project.updatedAt)).limit(5);
+      const stages = list.length ? await db.select().from(projectStage).where(sql`${projectStage.projectId} in (${sql.join(list.map((p) => sql`${p.id}`), sql`, `)})`).orderBy(asc(projectStage.position)) : [];
+      const [active] = await db.select({ n: count() }).from(project).where(and(eq(project.workspaceId, ws), sql`${project.status} in ('planning','in_progress','on_hold')`));
+      out.projects = {
+        active: active?.n ?? 0,
+        list: list.map((p) => ({ id: p.id, number: p.number, name: p.name, ...summarise(stages.filter((st) => st.projectId === p.id), p, today) })),
+      };
+    }
+    // Recent activity across leads and deals, newest first.
+    if (can('leads.view')) {
+      const la = await db
+        .select({ id: leadActivity.id, at: leadActivity.createdAt, type: leadActivity.type, body: leadActivity.body, who: user.name, recordId: lead.id, record: lead.name, kind: sql<string>`'lead'` })
+        .from(leadActivity)
+        .innerJoin(lead, eq(lead.id, leadActivity.leadId))
+        .leftJoin(user, eq(user.id, leadActivity.createdBy))
+        .where(leadScope)
+        .orderBy(desc(leadActivity.createdAt))
+        .limit(8);
+      const da = can('deals.view')
+        ? await db
+            .select({ id: dealActivity.id, at: dealActivity.createdAt, type: dealActivity.type, body: dealActivity.body, who: user.name, recordId: deal.id, record: deal.name, kind: sql<string>`'deal'` })
+            .from(dealActivity)
+            .innerJoin(deal, eq(deal.id, dealActivity.dealId))
+            .leftJoin(user, eq(user.id, dealActivity.createdBy))
+            .where(and(eq(deal.workspaceId, ws), recordScope(ctx, deal)))
+            .orderBy(desc(dealActivity.createdAt))
+            .limit(8)
+        : [];
+      out.activity = [...la, ...da].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 8);
+    }
+    return out;
+  });
+
   app.get('/api/dashboard', async (request) => {
     const ctx = await requireMember(request);
     const canLeads = ctx.permissions.has('leads.view');

@@ -133,3 +133,155 @@
 .bar-chart-meter[class*="s-"]::-moz-meter-bar {
   background: var(--series);
 }
+
+/* ---------- Sparkline ---------- */
+.spark {
+  display: block;
+  inline-size: 6rem;
+  block-size: 2rem;
+}
+
+.spark-line {
+  fill: none;
+  stroke: var(--ds-chart-success-bold, var(--ds-background-success-bold));
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.spark-fill {
+  fill: var(--ds-background-success);
+  stroke: none;
+}
+
+.spark-down .spark-line {
+  stroke: var(--ds-background-danger-bold);
+}
+
+.spark-down .spark-fill {
+  fill: var(--ds-background-danger);
+}
+
+.spark-flat .spark-line {
+  stroke: var(--ds-background-brand-bold);
+}
+
+.spark-flat .spark-fill {
+  fill: var(--ds-background-selected);
+}
+
+/* ---------- Donut ---------- */
+.donut {
+  display: grid;
+  grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  align-items: center;
+}
+
+.donut-svg {
+  inline-size: 100%;
+}
+
+.donut-track {
+  fill: none;
+  stroke: var(--ds-background-neutral);
+  stroke-width: 28;
+}
+
+.donut-seg {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 28;
+}
+
+.donut-total {
+  fill: var(--ds-text);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.donut-caption {
+  fill: var(--ds-text-subtle);
+  font-size: 12px;
+}
+
+.donut-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font: var(--ds-font-body-small);
+}
+
+.donut-table td {
+  padding: var(--ds-space-050) var(--ds-space-075);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+/* ---------- Grouped columns ---------- */
+.gcols-legend {
+  display: flex;
+  gap: var(--ds-space-200);
+  justify-content: center;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.chart-bar[class*="s-"] {
+  fill: var(--series);
+}
+
+/* ---------- Funnel ---------- */
+.funnel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.funnel-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(7rem, 9rem) 5rem 3rem;
+  gap: var(--ds-space-150);
+  align-items: center;
+  font: var(--ds-font-body-small);
+}
+
+.funnel-bar-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.funnel-bar {
+  display: block;
+  inline-size: 100%;
+  block-size: 1.5rem;
+  appearance: none;
+}
+
+.funnel-bar::-webkit-meter-bar {
+  block-size: 1.5rem;
+  border: 0;
+  background: none;
+}
+
+.funnel-bar::-webkit-meter-optimum-value {
+  border-radius: var(--ds-radius-small, 3px);
+  background: var(--series);
+}
+
+.funnel-bar::-moz-meter-bar {
+  background: var(--series);
+}
+
+.funnel-count {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--ds-space-100);
+  color: var(--ds-text-inverse);
+  font-weight: 700;
+  transform: translateY(-50%);
+}
+
+.funnel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}

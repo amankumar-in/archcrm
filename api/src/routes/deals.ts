@@ -213,6 +213,8 @@ export async function dealRoutes(app: FastifyInstance) {
         source: lead.source,
         service: lead.service,
         configuration: lead.configuration,
+        propertyType: lead.propertyType,
+        carpetArea: lead.carpetArea,
         // The next thing planned: the earliest open task or upcoming site visit.
         nextTaskAt: sql<string | null>`(select min(t.due_at) from task t where t.status = 'open' and (t.deal_id = ${deal.id} or (${deal.leadId} is not null and t.lead_id = ${deal.leadId})))`,
         nextVisitAt: sql<string | null>`(select min(v.scheduled_at) from site_visit v where v.status = 'scheduled' and v.scheduled_at > ${sqlNow()} and (v.deal_id = ${deal.id} or (${deal.leadId} is not null and v.lead_id = ${deal.leadId})))`,

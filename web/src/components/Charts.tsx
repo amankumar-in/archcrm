@@ -84,3 +84,135 @@ export function BarChart({ data, label, format = String, colours = false }: { da
     </ul>
   );
 }
+
+/** A small trend line for a KPI card (HubSpot, Salesforce dashboards). */
+export function Sparkline({ values, label, tone = 'up' }: { values: number[]; label: string; tone?: 'up' | 'down' | 'flat' }) {
+  const W = 96;
+  const H = 32;
+  const max = Math.max(1, ...values);
+  const step = values.length > 1 ? W / (values.length - 1) : W;
+  const pts = values.map((v, i) => `${(i * step).toFixed(1)},${(H - 2 - (v / max) * (H - 6)).toFixed(1)}`).join(' ');
+  return (
+    <svg className={`spark spark-${tone}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      <polyline points={`0,${H} ${pts} ${W},${H}`} className="spark-fill" />
+      <polyline points={pts} className="spark-line" />
+    </svg>
+  );
+}
+
+/** Share of a whole by category, with the total in the middle and a table of counts and shares beside it. */
+export function Donut({ data, label, centre, centreLabel }: { data: Array<{ label: string; value: number }>; label: string; centre: string; centreLabel: string }) {
+  const total = data.reduce((a, d) => a + d.value, 0) || 1;
+  const R = 60;
+  const C = 2 * Math.PI * R;
+  let offset = 0;
+  return (
+    <div className="donut">
+      <svg className="donut-svg" viewBox="0 0 160 160" role="img" aria-label={label}>
+        <circle cx="80" cy="80" r={R} className="donut-track" />
+        {data.map((d, i) => {
+          const len = (d.value / total) * C;
+          const el = <circle key={d.label} cx="80" cy="80" r={R} className={`donut-seg ${seriesClass(i)}`} strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset} transform="rotate(-90 80 80)"><title>{`${d.label}: ${d.value}`}</title></circle>;
+          offset += len;
+          return el;
+        })}
+        <text x="80" y="78" textAnchor="middle" className="donut-total">
+          {centre}
+        </text>
+        <text x="80" y="98" textAnchor="middle" className="donut-caption">
+          {centreLabel}
+        </text>
+      </svg>
+      <table className="donut-table">
+        <tbody>
+          {data.map((d, i) => (
+            <tr key={d.label}>
+              <td>
+                <span className={`series-dot ${seriesClass(i)}`} aria-hidden="true" /> {d.label}
+              </td>
+              <td className="num">{d.value}</td>
+              <td className="num muted">{`${Math.round((d.value / total) * 100)}%`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Two series side by side per period (this year against last year). */
+export function GroupedColumns({ labels: names, series, label }: { labels: string[]; series: Array<{ name: string; values: number[] }>; label: string }) {
+  const W = 600;
+  const H = 230;
+  const left = 32;
+  const bottom = 30;
+  const top = 12;
+  const max = nice(Math.max(1, ...series.flatMap((s) => s.values)));
+  const plotH = H - bottom - top;
+  const slot = (W - left) / Math.max(1, names.length);
+  const barW = Math.min(18, (slot * 0.7) / series.length);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(max * f));
+  return (
+    <div className="gcols">
+      <div className="gcols-legend">
+        {series.map((s, i) => (
+          <span key={s.name}>
+            <span className={`series-dot ${seriesClass(i === 0 ? 0 : 3)}`} aria-hidden="true" /> {s.name}
+          </span>
+        ))}
+      </div>
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+        {ticks.map((tk) => {
+          const y = top + plotH - (tk / max) * plotH;
+          return (
+            <g key={tk}>
+              <line className="chart-grid" x1={left} x2={W} y1={y} y2={y} />
+              <text className="chart-axis" x={left - 6} y={y + 4} textAnchor="end">
+                {tk}
+              </text>
+            </g>
+          );
+        })}
+        {names.map((n, i) => (
+          <g key={n}>
+            {series.map((s, j) => {
+              const v = s.values[i] ?? 0;
+              const h = (v / max) * plotH;
+              const x = left + i * slot + (slot - barW * series.length) / 2 + j * barW;
+              return (
+                <rect key={s.name} className={`chart-bar ${seriesClass(j === 0 ? 0 : 3)}`} x={x} y={top + plotH - h} width={barW - 2} height={Math.max(h, v ? 2 : 0)} rx={2}>
+                  <title>{`${n} · ${s.name}: ${v}`}</title>
+                </rect>
+              );
+            })}
+            <text className="chart-axis" x={left + i * slot + slot / 2} y={H - 10} textAnchor="middle">
+              {n}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+/** Funnel by stage: bars narrowing from the first stage, with the count reached and conversion from the first. */
+export function Funnel({ data, label, format }: { data: Array<{ label: string; reached: number; value: number; won?: boolean }>; label: string; format: (n: number) => string }) {
+  const first = Math.max(1, data[0]?.reached ?? 1);
+  return (
+    <div className="funnel" role="img" aria-label={label}>
+      {data.map((d, i) => (
+        <div key={d.label} className="funnel-row">
+          <div className="funnel-bar-wrap">
+            <meter className={`funnel-bar ${d.won ? 's-won' : seriesClass(i)}`} min={0} max={first} value={Math.max(d.reached, first * 0.08)} aria-label={`${d.label}: ${d.reached}`} />
+            <span className="funnel-count">{d.reached}</span>
+          </div>
+          <span className="funnel-label">
+            <span className={`series-dot ${d.won ? 's-won' : seriesClass(i)}`} aria-hidden="true" /> {d.label}
+          </span>
+          <span className="num">{format(d.value)}</span>
+          <span className="num muted">{i === 0 ? '—' : `${Math.round((d.reached / first) * 100)}%`}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

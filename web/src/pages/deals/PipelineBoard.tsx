@@ -10,6 +10,11 @@ import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
 import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
+import AddIcon from '@atlaskit/icon/core/add';
+import BoardIcon from '@atlaskit/icon/core/board';
+import ChartBarIcon from '@atlaskit/icon/core/chart-bar';
+import EditIcon from '@atlaskit/icon/core/edit';
+import ListBulletedIcon from '@atlaskit/icon/core/list-bulleted';
 import CheckboxCheckedIcon from '@atlaskit/icon/core/checkbox-checked';
 import HomeIcon from '@atlaskit/icon/core/home';
 import PhoneIcon from '@atlaskit/icon/core/phone';
@@ -140,15 +145,24 @@ export function PipelineBoard() {
           <span className="quick-actions">
             {!isMobile && (
               <span className="seg" role="group" aria-label={t.views}>
-                {(['board', 'list', 'forecast'] as const).map((v) => (
-                  <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} onClick={() => set({ view: v === 'board' ? null : v })}>
-                    {t[v]}
-                  </button>
-                ))}
+                {(['board', 'list', 'forecast'] as const).map((v) => {
+                  const Icon = v === 'board' ? BoardIcon : v === 'list' ? ListBulletedIcon : ChartBarIcon;
+                  return (
+                    <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} onClick={() => set({ view: v === 'board' ? null : v })}>
+                      <Icon label="" size="small" color="currentColor" />
+                      {t[v]}
+                    </button>
+                  );
+                })}
               </span>
             )}
+            {can('settings.workspace') && (
+              <Button iconBefore={EditIcon} onClick={() => setEditing(true)}>
+                {t.editStages}
+              </Button>
+            )}
             {can('deals.create') && (
-              <Button appearance="primary" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}`)}>
+              <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}`)}>
                 {t.addDeal}
               </Button>
             )}
@@ -194,11 +208,6 @@ export function PipelineBoard() {
         <span className="toolbar-note">
           <strong>{open.length}</strong> {t.openDeals} · <strong>{inrShort(openSum)}</strong> · {t.weightedLabel} <strong>{inrShort(weighted)}</strong>
         </span>
-        {can('settings.workspace') && (
-          <Button appearance="subtle" onClick={() => setEditing(true)}>
-            {t.editStages}
-          </Button>
-        )}
       </div>
       <ErrorNotice error={board.error} />
       {view === 'forecast' ? (
@@ -235,12 +244,14 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
   const [error, setError] = useState<Error | null>(null);
   const [phoneStage, setPhoneStage] = useState<string | null>(null);
   const [moving, setMoving] = useState<DealCard | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }));
   const openStages = pipeline.stages.filter((s) => s.kind === 'open');
   const won = pipeline.stages.find((s) => s.kind === 'won');
+  // Booked deals stay on the board in their own column (Pipedrive, HubSpot), after the open stages.
+  const boardStages = won ? [...openStages, won] : openStages;
   const lost = pipeline.stages.find((s) => s.kind === 'lost');
   const byStage = (id: string) => deals.filter((x) => x.stageId === id);
-  const maxSum = Math.max(1, ...openStages.map((s) => byStage(s.id).reduce((a, x) => a + (x.value ?? 0), 0)));
+  const maxSum = Math.max(1, ...pipeline.stages.filter((st) => st.kind !== 'lost').map((s) => byStage(s.id).reduce((a, x) => a + (x.value ?? 0), 0)));
   const active = deals.find((x) => x.id === activeId);
   const canDrag = can('deals.edit') && !isMobile;
 
@@ -299,13 +310,13 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
     <DndContext sensors={sensors} onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => setActiveId(null)}>
       <ErrorNotice error={error} />
       <div className="dboard">
-        {openStages.map((stage, index) => {
+        {boardStages.map((stage, index) => {
           const list = byStage(stage.id);
           const sum = list.reduce((a, x) => a + (x.value ?? 0), 0);
           return (
             <StageColumn key={stage.id} stage={stage} tone={STAGE_TONES[index % STAGE_TONES.length]!}>
               <header className="dcol-head">
-                <span className={`series-dot ${seriesClass(index)}`} aria-hidden="true" />
+                <span className={`series-dot ${stage.kind === 'won' ? 's-won' : seriesClass(index)}`} aria-hidden="true" />
                 <span className="dcol-name">{stage.name}</span>
                 <span className="spacer" />
                 <span className="dcol-count">{list.length}</span>
@@ -314,10 +325,11 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
                 <span className="dcol-sum">{inrShort(sum)}</span>
                 <span className="dcol-weighted">{`${t.weightedLabel} ${inrShort(Math.round((sum * stage.probability) / 100))}`}</span>
               </div>
-              <meter className={`dcol-bar ${seriesClass(index)}`} min={0} max={maxSum} value={sum} aria-label={`${stage.name} ${inrShort(sum)}`} />
-              {can('deals.create') && (
+              <meter className={`dcol-bar ${stage.kind === 'won' ? 's-won' : seriesClass(index)}`} min={0} max={maxSum} value={sum} aria-label={`${stage.name} ${inrShort(sum)}`} />
+              {can('deals.create') && stage.kind === 'open' && (
                 <button type="button" className="dcol-add is-top" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${stage.id}`)}>
-                  + {t.addDeal}
+                  <AddIcon label="" size="small" color="currentColor" />
+                  {t.addDeal}
                 </button>
               )}
               <div className="dcol-cards">
@@ -434,6 +446,8 @@ const STALE_DAYS = 14;
 function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) {
   const options = useLeadOptions().data;
   const config = labelOf(options?.configurations, deal.configuration ?? null);
+  const ptype = labelOf(options?.propertyTypes, deal.propertyType ?? null);
+  const area = deal.carpetArea ? `${deal.carpetArea.toLocaleString('en-IN')} sq ft` : null;
   const service = labelOf(options?.services, deal.service ?? null);
   const place = deal.locality || deal.city;
   const step = nextStep(deal);
@@ -446,7 +460,7 @@ function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) 
       <span className="dcard-name">{deal.name}</span>
       <span className="dcard-sub">
         <HomeIcon label="" size="small" color="currentColor" />
-        <span>{[config && service ? `${config} ${service}` : config || service || (deal.clientName !== deal.name ? deal.clientName : null), place].filter(Boolean).join(' · ') || dealNumber(deal.number)}</span>
+        <span>{[[config, ptype].filter(Boolean).join(' ') || service || (deal.clientName !== deal.name ? deal.clientName : null), area, place].filter(Boolean).join(' · ') || dealNumber(deal.number)}</span>
       </span>
       {deal.coverId && <img className="dcard-cover" src={`${API_URL}/api/media/${deal.coverId}?ws=${activeWorkspace.get() ?? ''}`} alt="" loading="lazy" />}
       <span className="dcard-row">

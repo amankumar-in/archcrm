@@ -167,6 +167,9 @@ export type CalendarItem = {
   dealId: string | null;
   /** The client's name, for meetings linked to a lead or deal. */
   client?: string | null;
+  /** The client's phone and the notes or instructions, shown in the event popover. */
+  phone?: string | null;
+  notes?: string | null;
 };
 
 /** Everything on the calendar for a time range, from every source the role may see. */
@@ -182,7 +185,7 @@ async function calendarItems(
 
   if (filter.kinds.has('event')) {
     const rows = await db
-      .select({ e: calendarEvent, leadName: lead.name, dealName: deal.name })
+      .select({ e: calendarEvent, leadName: lead.name, dealName: deal.name, leadPhone: lead.phone })
       .from(calendarEvent)
       .leftJoin(lead, eq(lead.id, calendarEvent.leadId))
       .leftJoin(deal, eq(deal.id, calendarEvent.dealId))
@@ -199,7 +202,7 @@ async function calendarItems(
         ),
       )
       .orderBy(asc(calendarEvent.startAt));
-    for (const { e, leadName, dealName } of rows)
+    for (const { e, leadName, dealName, leadPhone } of rows)
       for (const o of occurrences(e, from, to))
       items.push({
         kind: 'event',
@@ -216,6 +219,8 @@ async function calendarItems(
         leadId: e.leadId,
         dealId: e.dealId,
         client: leadName ?? dealName,
+        phone: leadPhone,
+        notes: e.notes,
       });
   }
 
@@ -251,6 +256,9 @@ async function calendarItems(
         location: v.address,
         leadId: v.leadId,
         dealId: v.dealId,
+        client: v.contactName,
+        phone: v.contactPhone,
+        notes: v.instructions,
       });
     }
   }

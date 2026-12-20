@@ -199,7 +199,7 @@ const reportBody = z.object({
 });
 
 /** Progress: share of stages done, and whether any stage or the handover is late. */
-function summarise(stages: Array<typeof projectStage.$inferSelect>, p: Pick<Project, 'targetDate' | 'status'>, today: string) {
+export function summarise(stages: Array<typeof projectStage.$inferSelect>, p: Pick<Project, 'targetDate' | 'status'>, today: string) {
   // Weighted by planned days: a 25-day factory stage counts for more than a 2-day handover.
   const days = (s: (typeof stages)[number]) =>
     s.plannedStart && s.plannedEnd ? Math.max(1, (new Date(s.plannedEnd).getTime() - new Date(s.plannedStart).getTime()) / 86_400_000 + 1) : 1;

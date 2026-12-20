@@ -23,7 +23,7 @@ export class ApiError extends Error {
 }
 
 /** Confirmations for saved changes, by method and path. Paths not listed (drags, checklists) stay quiet. */
-const SAVED: Array<[string, RegExp, string]> = [
+const SAVED = (): Array<[string, RegExp, string]> => [
   ['POST', /^\/api\/leads$/, labels.saved.leadAdded],
   ['PATCH', /^\/api\/leads\/[^/]+$/, labels.saved.leadUpdated],
   ['PUT', /^\/api\/leads\/[^/]+$/, labels.saved.leadSaved],
@@ -68,7 +68,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   });
 
   if (response.status === 204) {
-    const gone = SAVED.find(([m, re]) => m === (rest.method ?? '').toUpperCase() && re.test(path.split('?')[0]!));
+    const gone = SAVED().find(([m, re]) => m === (rest.method ?? '').toUpperCase() && re.test(path.split('?')[0]!));
     if (gone) toast(gone[2]);
     return undefined as T;
   }
@@ -83,7 +83,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     );
   }
   const method = (rest.method ?? 'GET').toUpperCase();
-  const saved = SAVED.find(([m, re]) => m === method && re.test(path.split('?')[0]!));
+  const saved = SAVED().find(([m, re]) => m === method && re.test(path.split('?')[0]!));
   if (saved) toast(saved[2]);
   return body as T;
 }

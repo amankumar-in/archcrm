@@ -36,6 +36,8 @@ export interface DealCard {
   source?: string | null;
   service?: string | null;
   configuration?: string | null;
+  propertyType?: string | null;
+  carpetArea?: number | null;
   nextTaskAt?: string | null;
   nextVisitAt?: string | null;
   tasksTotal?: number;
