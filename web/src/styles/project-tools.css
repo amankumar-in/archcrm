@@ -1,0 +1,596 @@
+/* Project tools: timeline (Gantt), change orders, selections, snag list, RFIs, budget, client page. */
+
+/* ---------- Segmented control ---------- */
+.seg {
+  display: inline-flex;
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  overflow: hidden;
+}
+
+.seg-option {
+  min-block-size: var(--ds-space-400);
+  padding: 0 var(--ds-space-150);
+  border: 0;
+  background: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+.seg-option + .seg-option {
+  border-inline-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.seg-option.is-selected {
+  background: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+/* ---------- Gantt ---------- */
+.gantt-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.gantt-hint {
+  margin-block-end: var(--ds-space-100);
+}
+
+.gantt {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  overflow: hidden;
+}
+
+.gantt-names {
+  margin: 0;
+  padding: 0;
+  padding-block-start: var(--ds-space-600);
+  border-inline-end: var(--ds-border-width) solid var(--ds-border);
+  list-style: none;
+}
+
+.gantt-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  block-size: var(--ds-space-600);
+  padding-inline: var(--ds-space-100);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  overflow: hidden;
+}
+
+.gantt-name-btn {
+  overflow: hidden;
+  font-weight: var(--ds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-name-meta {
+  overflow: hidden;
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-name.is-late .gantt-name-meta {
+  color: var(--ds-text-danger);
+}
+
+.gantt-scroll {
+  overflow-x: auto;
+}
+
+.gantt-svg {
+  display: block;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.gantt-month {
+  fill: var(--ds-text);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.gantt-day {
+  fill: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.gantt-grid {
+  stroke: var(--ds-border);
+  stroke-width: 0.5;
+}
+
+.gantt-grid-week {
+  stroke: var(--ds-border-bold);
+  stroke-width: 0.6;
+}
+
+.gantt-weekend {
+  fill: var(--ds-background-neutral);
+}
+
+.gantt-row-line {
+  stroke: var(--ds-border);
+  stroke-width: 1;
+}
+
+.gantt-bar-bg {
+  fill: var(--ds-background-accent-blue-subtler);
+  stroke: var(--ds-border-accent-blue);
+  stroke-width: 1;
+  cursor: grab;
+}
+
+.gantt-bar-fill {
+  fill: var(--ds-background-accent-blue-bolder);
+}
+
+.gantt-done .gantt-bar-bg {
+  fill: var(--ds-background-accent-green-subtler);
+  stroke: var(--ds-border-accent-green);
+  cursor: default;
+}
+
+.gantt-done .gantt-bar-fill {
+  fill: var(--ds-background-accent-green-bolder);
+}
+
+.gantt-bar.is-late .gantt-bar-bg {
+  fill: var(--ds-background-accent-red-subtler);
+  stroke: var(--ds-border-accent-red);
+}
+
+.gantt-bar.is-late .gantt-bar-fill {
+  fill: var(--ds-background-accent-red-bolder);
+}
+
+.gantt-bar.is-dragging .gantt-bar-bg {
+  cursor: grabbing;
+  filter: drop-shadow(0 2px 4px var(--ds-shadow-overlay-color, var(--ds-border)));
+}
+
+.gantt-bar-text {
+  fill: var(--ds-text);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  dominant-baseline: middle;
+}
+
+.gantt-handle {
+  fill: transparent;
+  cursor: ew-resize;
+}
+
+.gantt-bar:hover .gantt-handle {
+  fill: var(--ds-border-accent-blue);
+}
+
+.gantt-baseline {
+  fill: var(--ds-border-bold);
+}
+
+.gantt-link {
+  fill: none;
+  stroke: var(--ds-icon-subtle);
+  stroke-width: 1.25;
+}
+
+.gantt-arrow-head {
+  fill: var(--ds-icon-subtle);
+}
+
+.gantt-today line {
+  stroke: var(--ds-border-danger);
+  stroke-width: 1.5;
+}
+
+.gantt-today text {
+  fill: var(--ds-text-danger);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+/* ---------- Lists of tool records ---------- */
+.tool-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+  padding: var(--ds-space-150) var(--ds-space-050);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.tool-row:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+}
+
+.tool-row.is-closed .tool-main {
+  color: var(--ds-text-subtlest);
+  text-decoration: line-through;
+}
+
+.tool-key {
+  min-inline-size: 3.5rem;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-code);
+}
+
+.tool-main {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
+}
+
+.tool-note {
+  padding-inline-start: var(--ds-space-100);
+  border-inline-start: var(--ds-border-width-selected) solid var(--ds-border);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.tool-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.priority-tag {
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-xsmall);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.priority-low {
+  background: var(--ds-background-accent-gray-subtlest);
+  color: var(--ds-text-accent-gray);
+}
+
+.priority-medium {
+  background: var(--ds-background-accent-yellow-subtlest);
+  color: var(--ds-text-accent-yellow);
+}
+
+.priority-high {
+  background: var(--ds-background-accent-red-subtlest);
+  color: var(--ds-text-accent-red);
+}
+
+/* KPI strip above change orders */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--ds-space-100);
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface);
+}
+
+.kpi-label {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.kpi-value {
+  font: var(--ds-font-heading-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-strong {
+  border-color: var(--ds-border-selected);
+  background: var(--ds-background-selected);
+}
+
+.kpi-success .kpi-value {
+  color: var(--ds-text-success);
+}
+
+.kpi-warning .kpi-value {
+  color: var(--ds-text-warning);
+}
+
+/* ---------- Selections ---------- */
+.selection-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+.selection-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface);
+}
+
+.selection-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+}
+
+.selection-title {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+}
+
+.selection-allowance {
+  font-weight: var(--ds-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+}
+
+.option-card.is-chosen {
+  border-color: var(--ds-border-success);
+  background: var(--ds-background-success);
+}
+
+.option-name {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.option-price {
+  font: var(--ds-font-heading-xsmall);
+  font-variant-numeric: tabular-nums;
+}
+
+.option-over {
+  color: var(--ds-text-warning);
+  font: var(--ds-font-body-small);
+}
+
+.option-under {
+  color: var(--ds-text-success);
+  font: var(--ds-font-body-small);
+}
+
+.selection-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.selection-catalogue-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--ds-space-100);
+}
+
+.option-edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option-edit {
+  display: grid;
+  align-items: end;
+  gap: var(--ds-space-100);
+}
+
+@media (width >= 48rem) {
+  .option-edit {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .budget-edit {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  }
+}
+
+/* ---------- Budget ---------- */
+.budget-table {
+  inline-size: 100%;
+  min-inline-size: 40rem;
+  border-collapse: collapse;
+}
+
+.budget-table th,
+.budget-table td {
+  padding: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-table .num {
+  text-align: end;
+}
+
+.budget-table thead th {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.budget-table tfoot th,
+.budget-table tfoot td {
+  border-block-end: 0;
+  border-block-start: var(--ds-border-width-selected) solid var(--ds-border-bold);
+}
+
+.budget-bar-col {
+  inline-size: 8rem;
+}
+
+.budget-bar {
+  display: block;
+  inline-size: 100%;
+  block-size: var(--ds-space-100);
+}
+
+.budget-bar-bg {
+  fill: var(--ds-background-neutral);
+}
+
+.budget-bar-fill {
+  fill: var(--ds-background-accent-blue-bolder);
+}
+
+.budget-bar-fill.is-over {
+  fill: var(--ds-background-danger-bold);
+}
+
+.budget-over {
+  color: var(--ds-text-danger);
+}
+
+/* ---------- Client project page ---------- */
+.portal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  inline-size: min(100%, 56rem);
+  margin-inline: auto;
+  padding: var(--ds-space-300) var(--ds-space-200);
+}
+
+.portal-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.portal-firm {
+  color: var(--ds-text-brand);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.portal-title {
+  margin: 0;
+  font: var(--ds-font-heading-large);
+}
+
+.portal-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface);
+}
+
+.portal-h2 {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.portal-progress {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.portal-progress-value {
+  font: var(--ds-font-heading-medium);
+}
+
+.portal-progress-bar {
+  inline-size: 100%;
+  block-size: var(--ds-space-100);
+}
+
+.portal-stages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-stage {
+  display: grid;
+  grid-template-columns: var(--ds-space-150) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.portal-stage-dot {
+  inline-size: var(--ds-space-100);
+  block-size: var(--ds-space-100);
+  border: var(--ds-border-width-selected) solid var(--ds-border-bold);
+  border-radius: var(--ds-radius-full);
+}
+
+.portal-stage-done .portal-stage-dot {
+  border-color: var(--ds-border-success);
+  background: var(--ds-icon-success);
+}
+
+.portal-stage-in_progress .portal-stage-dot {
+  border-color: var(--ds-border-brand);
+  background: var(--ds-icon-brand);
+}
+
+.portal-stage-in_progress .portal-stage-name {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.portal-foot {
+  text-align: center;
+}

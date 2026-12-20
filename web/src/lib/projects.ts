@@ -31,6 +31,10 @@ export interface Stage {
   plannedEnd: string | null;
   actualStart: string | null;
   actualEnd: string | null;
+  dependsOnId: string | null;
+  progress: number;
+  baselineStart: string | null;
+  baselineEnd: string | null;
 }
 
 export interface Report {

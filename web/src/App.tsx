@@ -46,6 +46,7 @@ const QuoteCatalogue = lazy(() => import('./pages/quotations/Catalogue').then((m
 const QuoteTemplateEditor = lazy(() => import('./pages/quotations/TemplateEditor').then((m) => ({ default: m.TemplateEditor })));
 const QuotationEditor = lazy(() => import('./pages/quotations/QuotationEditor').then((m) => ({ default: m.QuotationEditor })));
 const QuotationPrint = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.QuotationPrint })));
+const ClientProject = lazy(() => import('./pages/projects/ClientProject').then((m) => ({ default: m.ClientProject })));
 const SharedQuotation = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.SharedQuotation })));
 const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.QuotationsList })));
 const ContactDetail = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactDetail })));
@@ -148,6 +149,7 @@ const router = createBrowserRouter([
   { element: <RequireNoWorkspace />, children: [{ path: '/setup', element: <CreateWorkspace /> }] },
   { path: '/invite/:token', element: <AcceptInvite /> },
   { path: '/q/:token', element: <SharedQuotation /> },
+  { path: '/p/:token', element: <ClientProject /> },
   { path: '/inv/:token', element: withSuspense(<SharedInvoice />) },
   { path: '/d/:token', element: <SharedDocument /> },
   { path: '/f/:token', element: withSuspense(<HostedForm />) },

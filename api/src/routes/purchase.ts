@@ -74,6 +74,7 @@ const orderBody = z.object({
   orderDate: z.iso.date(),
   expectedDate: z.iso.date().nullish(),
   deliveryAddress: text(500),
+  costCode: text(80),
   notes: text(2000),
   terms: text(2000),
   items: z.array(itemBody).max(300),

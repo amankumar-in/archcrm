@@ -126,7 +126,7 @@ const canSee = (ctx: WorkspaceContext, p: Project) =>
 const scope = (ctx: WorkspaceContext): SQL | undefined =>
   ctx.role.recordAccess === 'all' ? undefined : or(eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id), eq(project.createdBy, ctx.user.id));
 
-async function loadProject(ctx: WorkspaceContext, id: string) {
+export async function loadProject(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Project');
   const [row] = await db.select().from(project).where(and(eq(project.id, parsed.data), eq(project.workspaceId, ctx.workspace.id)));
