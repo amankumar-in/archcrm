@@ -3,6 +3,8 @@ import EmptyState from '@atlaskit/empty-state';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import SearchIcon from '@atlaskit/icon/core/search';
+import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
+import ShortcutIcon from '@atlaskit/icon/core/link-external';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';
@@ -16,7 +18,7 @@ import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { contactNumber, useContactTypes, type Contact, type ContactSummary } from '../../lib/contacts';
 import { dealNumber, inrShort } from '../../lib/deals';
-import { formatDate, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -29,7 +31,7 @@ const c = labels.contacts;
 
 export function ContactsList() {
   const navigate = useNavigate();
-  const { can } = useSession();
+  const { can, user } = useSession();
   const [params, setParams] = useSearchParams();
   const types = useContactTypes().data?.types ?? [];
   const type = params.get('type') ?? '';
@@ -135,11 +137,40 @@ export function ContactsList() {
                 ),
               },
               { key: 'type', label: c.type, value: (x) => labelOf(types, x.type), filter: types.map((ty) => ({ value: ty.label, label: ty.label })), render: (x) => <Lozenge>{labelOf(types, x.type)}</Lozenge> },
-              { key: 'company', label: c.colCompany, value: (x) => x.company, render: (x) => x.company ?? '—' },
+              {
+                key: 'company',
+                label: c.colCompany,
+                value: (x) => x.company,
+                render: (x) =>
+                  x.company ? (
+                    <span className="cell-company">
+                      <span className="company-tile" aria-hidden="true">
+                        <OfficeBuildingIcon label="" size="small" color="currentColor" />
+                      </span>
+                      {x.company}
+                    </span>
+                  ) : (
+                    '—'
+                  ),
+              },
               { key: 'phone', label: c.colPhone, value: (x) => x.phone, render: (x) => (x.phone ? formatPhone(x.phone) : '—') },
-              { key: 'email', label: c.colEmail, value: (x) => x.email, render: (x) => x.email ?? '—' },
+              {
+                key: 'email',
+                label: c.colEmail,
+                value: (x) => x.email,
+                render: (x) =>
+                  x.email ? (
+                    <a className="cell-email" href={`mailto:${x.email}`} onClick={(e) => e.stopPropagation()}>
+                      <span className="cell-clip">{x.email}</span>
+                      <ShortcutIcon label="" size="small" color="currentColor" />
+                    </a>
+                  ) : (
+                    '—'
+                  ),
+              },
               { key: 'city', label: c.colCity, value: (x) => x.city, render: (x) => x.city ?? '—' },
               { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
+              { key: 'activity', label: c.colActivity, value: (x) => x.lastActivityAt ?? null, filter: 'date', render: (x) => (x.lastActivityAt ? formatDateTime(x.lastActivityAt) : '—') },
               { key: 'created', label: c.colCreated, value: (x) => x.createdAt, filter: 'date', render: (x) => formatDate(x.createdAt) },
             ]}
             rowActions={(x) =>
@@ -159,27 +190,14 @@ export function ContactsList() {
                 : []),
               ...(can('contacts.delete') ? [{ label: labels.common.delete, confirm: c.bulkDeleteTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
             ]}
-            toolbar={
-              <>
-                <div className="toolbar-search">
-                  <Textfield aria-label={labels.top.search} placeholder={c.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
-                </div>
-                <div className="toolbar-select">
-                  <Select
-                    aria-label={c.type}
-                    spacing="compact"
-                    options={typeOptions}
-                    value={typeOptions.find((o) => o.value === type)}
-                    onChange={(o) => {
-                      const next = new URLSearchParams(params);
-                      if (o?.value) next.set('type', o.value);
-                      else next.delete('type');
-                      setParams(next, { replace: true });
-                    }}
-                  />
-                </div>
-              </>
-            }
+            search={{ value: search, onChange: setSearch, placeholder: c.search }}
+            views={[
+              { key: 'mine', label: c.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },
+              { key: 'unassigned', label: c.viewUnassigned, state: { filters: [{ col: 'owner', op: 'empty', value: '' }] } },
+              { key: 'clients', label: c.viewClients, state: { filters: [{ col: 'type', op: 'in', value: labelOf(types, 'client') }] } },
+            ]}
+            quick={['owner', 'created', 'activity', 'type']}
+            expand={(x) => <ContactLinks contact={x} />}
           />
         )
       )}
@@ -407,5 +425,46 @@ export function ContactDetail() {
         )}
       </ModalTransition>
     </>
+  );
+}
+
+/** The expand arrow on a contact row: the leads, deals and projects it is linked to (HubSpot's associations). */
+function ContactLinks({ contact }: { contact: ContactSummary }) {
+  const q = useQuery({
+    queryKey: ['contact', contact.id],
+    queryFn: () => api<{ leads: Array<{ id: string; number: number; name: string; status: string }>; deals: Array<{ id: string; number: number; name: string; value: number | null }> }>(`/api/contacts/${contact.id}`),
+  });
+  if (q.isPending) return <span className="muted">{labels.common.loading}</span>;
+  const leads = q.data?.leads ?? [];
+  const deals = q.data?.deals ?? [];
+  if (!leads.length && !deals.length) return <span className="muted">{c.noLinks}</span>;
+  return (
+    <div className="assoc">
+      {leads.length > 0 && (
+        <section>
+          <h4>{c.linkedLeads(leads.length)}</h4>
+          <ul>
+            {leads.map((l) => (
+              <li key={l.id}>
+                <Link to={`/app/leads/${l.id}`}>{`${leadNumber(l.number)} ${l.name}`}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {deals.length > 0 && (
+        <section>
+          <h4>{c.linkedDeals(deals.length)}</h4>
+          <ul>
+            {deals.map((d) => (
+              <li key={d.id}>
+                <Link to={`/app/pipeline/${d.id}`}>{`${dealNumber(d.number)} ${d.name}`}</Link>
+                {d.value ? <span className="muted">{` · ${inrShort(d.value)}`}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 }

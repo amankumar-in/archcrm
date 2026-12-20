@@ -163,18 +163,17 @@
   font: var(--ds-font-body);
 }
 
-/* Approved design: uppercase 12px headers on the sunken grey with a 2px rule, 32px rows with one line below. */
+/* Headers as HubSpot's index: sentence case, medium weight, one rule below; rows of 40px. */
 .data-table th,
 .dtable th {
-  block-size: 2rem;
+  block-size: 2.5rem;
   padding: 0 var(--ds-space-100);
-  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border);
-  background-color: var(--ds-surface-sunken);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
   color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
   text-align: start;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

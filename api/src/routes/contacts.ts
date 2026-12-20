@@ -109,7 +109,12 @@ export async function contactRoutes(app: FastifyInstance) {
       filters.push(or(ilike(contact.name, term), ilike(contact.company, term), ilike(contact.city, term), digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined));
     }
     const contacts = await db
-      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt })
+      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt,
+        // HubSpot's Last activity date and the expand arrow's linked records.
+        lastActivityAt: sql<string | null>`greatest((select max(la.created_at) from lead_activity la join lead l on l.id = la.lead_id where l.contact_id = ${contact.id}), (select max(da.created_at) from deal_activity da join deal d on d.id = da.deal_id where d.contact_id = ${contact.id}))`,
+        leadCount: sql<number>`(select count(*)::int from lead l where l.contact_id = ${contact.id})`,
+        dealCount: sql<number>`(select count(*)::int from deal d where d.contact_id = ${contact.id})`,
+        projectCount: sql<number>`(select count(*)::int from project p where p.contact_id = ${contact.id})` })
       .from(contact)
       .leftJoin(user, eq(user.id, contact.ownerId))
       .where(and(...filters))

@@ -13,6 +13,10 @@ export interface ContactSummary {
   ownerId?: string | null;
   ownerName: string | null;
   createdAt: string;
+  lastActivityAt?: string | null;
+  leadCount?: number;
+  dealCount?: number;
+  projectCount?: number;
 }
 
 export interface Contact extends ContactSummary {
