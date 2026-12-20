@@ -1,0 +1,1 @@
+ALTER TABLE "lead" ADD COLUMN "watchers" text[] DEFAULT '{}' NOT NULL;
