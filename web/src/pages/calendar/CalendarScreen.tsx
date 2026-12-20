@@ -58,10 +58,11 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 import { FeedModal, NotifyBanner } from './CalendarPage';
 import { BottomSheet, Fab } from '../../components/Phone';
 import MenuIcon from '@atlaskit/icon/core/menu';
+import TaskIcon from '@atlaskit/icon/core/task';
 import { EventModal } from './EventModal';
 
 const t = labels.calendar;
-const VIEWS = ['day', '4day', 'week', 'month', 'agenda', 'team'] as const;
+const VIEWS = ['day', '3day', '4day', 'week', 'month', 'agenda', 'team'] as const;
 const SLOT_MIN = 15;
 const MONTH_CHIPS = 3;
 const itemKey = (i: CalendarItem) => `${i.kind}|${i.id}|${i.start}`;
@@ -107,11 +108,12 @@ export function CalendarPage() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const purposes = useVisitOptions().data?.purposes ?? [];
   const seeAll = role?.recordAccess === 'all';
-  const allowed = VIEWS.filter((v) => v !== 'team' || seeAll);
+  const allowed = VIEWS.filter((v) => (v !== 'team' || seeAll) && (v !== '3day' || isMobile) && (v !== '4day' || !isMobile));
   const fallback = isMobile ? 'agenda' : 'week';
   const view = (allowed as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as (typeof VIEWS)[number]) : fallback;
   const anchor = params.get('date') ? parseDay(params.get('date') as string) : new Date();
-  const hidden = new Set((params.get('hide') ?? '').split(',').filter(Boolean));
+  // On a phone, project stages repeat on every day they cover and crowd the day out, so they start hidden.
+  const hidden = new Set((params.get('hide') ?? (isMobile ? 'stage' : '')).split(',').filter((k) => k && k !== 'none'));
   const team = seeAll && params.get('team') === '1';
   const people = new Set((params.get('people') ?? '').split(',').filter(Boolean));
   const [error, setError] = useState<Error | null>(null);
@@ -126,6 +128,7 @@ export function CalendarPage() {
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [stripOpen, setStripOpen] = useState(false);
   const [railSheet, setRailSheet] = useState(false);
+  const [createSheet, setCreateSheet] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const update = (patch: Record<string, string | null>) => {
@@ -212,6 +215,7 @@ export function CalendarPage() {
     else navigate(`/app/tasks?task=${item.id}`);
   };
   const label = (item: CalendarItem) => (item.kind === 'visit' ? (purposes.find((p) => p.key === item.type)?.label ?? t.kindOne.visit) : item.kind === 'event' ? (t.types[item.type] ?? t.kindOne.event) : t.kindOne[item.kind]);
+  const subOf = (item: CalendarItem) => [label(item), item.client !== item.title ? item.client : null, item.location].filter(Boolean).join(' · ');
   const when = (item: CalendarItem) => (item.allDay ? t.allDay : item.start === item.end ? formatTime(item.start) : formatRange(item.start, item.end));
   const kindClass = (item: CalendarItem) => [`cal-kind-${item.kind}`, item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
 
@@ -475,7 +479,7 @@ export function CalendarPage() {
           >
             <span className="gc-event-time">{when(item)}</span>
             <span className="gc-event-title">{item.title}</span>
-            {item.client && <span className="gc-event-sub">{item.client}</span>}
+            {(item.client && item.client !== item.title ? item.client : item.kind === 'visit' ? label(item) : null) && <span className="gc-event-sub">{item.client && item.client !== item.title ? item.client : label(item)}</span>}
             {team && item.people.length > 0 && (
               <span className="gc-event-people">
                 {members
@@ -698,11 +702,19 @@ export function CalendarPage() {
 
   // ---------- Schedule ----------
   const scheduleDays = days;
+  /** Multi-day all-day items (project stages, leave) appear once, on the first day shown, with their span. */
+  const firstShown = (item: CalendarItem) => {
+    const s0 = new Date(item.start);
+    return s0 < scheduleDays[0]! ? scheduleDays[0]! : s0;
+  };
+  const multiDay = (item: CalendarItem) => item.allDay && new Date(item.end).getTime() - new Date(item.start).getTime() > 86_400_000;
+  const scheduleOn = (d: Date) => itemsOn(d).filter((i) => !multiDay(i) || sameDay(firstShown(i), d));
+  const spanOf = (item: CalendarItem) => `${formatShortDay(new Date(item.start))} – ${formatShortDay(new Date(new Date(item.end).getTime() - 86_400_000))}`;
   const schedule = (
     <div className="gc-schedule">
-      {scheduleDays.filter((d) => itemsOn(d).length).length === 0 && !query.isPending && <p className="muted gc-schedule-empty">{t.nothingRange}</p>}
+      {scheduleDays.filter((d) => scheduleOn(d).length).length === 0 && !query.isPending && <p className="muted gc-schedule-empty">{t.nothingRange}</p>}
       {scheduleDays
-        .filter((d) => itemsOn(d).length)
+        .filter((d) => scheduleOn(d).length)
         .map((d) => (
           <section key={dayKey(d)} className={`gc-schedule-day${sameDay(d, today) ? ' is-today' : ''}`}>
             <div className="gc-schedule-date">
@@ -710,14 +722,14 @@ export function CalendarPage() {
               <span className="gc-schedule-meta">{`${formatWeekday(d)}, ${formatShortDay(d)}`}</span>
             </div>
             <ul className="gc-schedule-items">
-              {itemsOn(d).map((item) => (
+              {scheduleOn(d).map((item) => (
                 <li key={itemKey(item)}>
                   <button type="button" className="gc-schedule-item" onClick={() => openRecord(item)}>
                     <span className={`gc-dot ${kindClass(item)}`} aria-hidden="true" />
-                    <span className="gc-schedule-time">{when(item)}</span>
+                    <span className="gc-schedule-time">{multiDay(item) ? spanOf(item) : when(item)}</span>
                     <span className="gc-schedule-title">
                       {item.title}
-                      <span className="gc-pop-sub">{[label(item), item.client, item.location].filter(Boolean).join(' · ')}</span>
+                      <span className="gc-pop-sub">{subOf(item)}</span>
                     </span>
                   </button>
                 </li>
@@ -726,6 +738,67 @@ export function CalendarPage() {
           </section>
         ))}
     </div>
+  );
+
+  // ---------- Calendars and people to show (rail on desktop, sheet on phone) ----------
+  const calSections = (
+    <>
+      {(projectsList.data?.projects.length ?? 0) > 0 && (
+        <section className="gc-rail-section">
+          <h2 className="gc-rail-title">{t.project}</h2>
+          <select className="gc-project" aria-label={t.project} value={projectFilter} onChange={(e) => update({ project: e.currentTarget.value || null })}>
+            <option value="">{t.allProjects}</option>
+            {projectsList.data!.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </section>
+      )}
+      <section className="gc-rail-section">
+        <h2 className="gc-rail-title">{t.myCalendars}</h2>
+        {kinds.map((k) => (
+          <label key={k} className={`gc-cal cal-kind-${k}`}>
+            <Checkbox
+              isChecked={!hidden.has(k)}
+              onChange={() => {
+                const next = new Set(hidden);
+                if (next.has(k)) next.delete(k);
+                else next.add(k);
+                update({ hide: [...next].join(',') || (isMobile ? 'none' : null) });
+              }}
+              label={t.kinds[k]}
+            />
+          </label>
+        ))}
+      </section>
+      {seeAll && members.length > 1 && (
+        <section className="gc-rail-section">
+          <h2 className="gc-rail-title">{t.teamMembers}</h2>
+          {members.map((m) => (
+            <div key={m.userId} className="gc-person">
+              <Checkbox
+                isChecked={people.size === 0 ? m.userId === user?.id || team : people.has(m.userId)}
+                onChange={() => {
+                  const next = new Set(people.size ? people : team ? [] : [user?.id ?? '']);
+                  if (next.has(m.userId)) next.delete(m.userId);
+                  else next.add(m.userId);
+                  next.delete('');
+                  update({ people: [...next].join(',') || null, team: next.size && !(next.size === 1 && next.has(user?.id ?? '')) ? '1' : null });
+                }}
+                label={
+                  <span className="gc-person-label">
+                    <Initials name={m.name} small title={false} />
+                    {m.name}
+                  </span>
+                }
+              />
+            </div>
+          ))}
+        </section>
+      )}
+    </>
   );
 
   // ---------- Left rail ----------
@@ -776,61 +849,7 @@ export function CalendarPage() {
           ))}
         </div>
       </section>
-      {(projectsList.data?.projects.length ?? 0) > 0 && (
-        <section className="gc-rail-section">
-          <h2 className="gc-rail-title">{t.project}</h2>
-          <select className="gc-project" aria-label={t.project} value={projectFilter} onChange={(e) => update({ project: e.currentTarget.value || null })}>
-            <option value="">{t.allProjects}</option>
-            {projectsList.data!.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </section>
-      )}
-      <section className="gc-rail-section">
-        <h2 className="gc-rail-title">{t.myCalendars}</h2>
-        {kinds.map((k) => (
-          <label key={k} className={`gc-cal cal-kind-${k}`}>
-            <Checkbox
-              isChecked={!hidden.has(k)}
-              onChange={() => {
-                const next = new Set(hidden);
-                if (next.has(k)) next.delete(k);
-                else next.add(k);
-                update({ hide: [...next].join(',') || null });
-              }}
-              label={t.kinds[k]}
-            />
-          </label>
-        ))}
-      </section>
-      {seeAll && members.length > 1 && (
-        <section className="gc-rail-section">
-          <h2 className="gc-rail-title">{t.teamMembers}</h2>
-          {members.map((m) => (
-            <div key={m.userId} className="gc-person">
-              <Checkbox
-                isChecked={people.size === 0 ? m.userId === user?.id || team : people.has(m.userId)}
-                onChange={() => {
-                  const next = new Set(people.size ? people : team ? [] : [user?.id ?? '']);
-                  if (next.has(m.userId)) next.delete(m.userId);
-                  else next.add(m.userId);
-                  next.delete('');
-                  update({ people: [...next].join(',') || null, team: next.size && !(next.size === 1 && next.has(user?.id ?? '')) ? '1' : null });
-                }}
-                label={
-                  <span className="gc-person-label">
-                    <Initials name={m.name} small title={false} />
-                    {m.name}
-                  </span>
-                }
-              />
-            </div>
-          ))}
-        </section>
-      )}
+      {calSections}
       <NotifyBanner />
       <Button appearance="subtle" onClick={() => setFeedOpen(true)}>
         {t.subscribe}
@@ -841,12 +860,12 @@ export function CalendarPage() {
   const title = view === 'month' ? formatMonth(anchor) : view === 'day' || view === 'team' ? formatDay(days[0]!) : `${formatShortDay(days[0]!)} – ${formatShortDay(days[days.length - 1]!)} ${days[days.length - 1]!.getFullYear()}`;
   const subtitle = view === 'week' ? t.weekOf(`${formatShortDay(startOfWeek(anchor))} – ${formatShortDay(addDays(startOfWeek(anchor), 6))}`) : title;
   const viewOptions = allowed.map((v) => ({ value: v, label: t.views[v]! }));
-  const isGrid = view === 'day' || view === '4day' || view === 'week' || view === 'team';
+  const isGrid = view === 'day' || view === '3day' || view === '4day' || view === 'week' || view === 'team';
 
   // ---------- Phone: Google Calendar app layout ----------
   if (isMobile) {
-    const phoneViews = (['agenda', 'day', 'month'] as const).filter((v) => (allowed as readonly string[]).includes(v));
-    const phoneTitle = view === 'day' ? formatDay(days[0]!) : formatMonth(anchor);
+    const phoneViews = (['agenda', 'day', '3day', 'week', 'month'] as const).filter((v) => (allowed as readonly string[]).includes(v));
+    const phoneTitle = view === 'day' ? formatDay(days[0]!) : formatMonth(days[0]!);
     const monthGrid = monthGridOf(miniMonth);
     const selected = itemsOn(anchor);
     const modals = (
@@ -941,7 +960,7 @@ export function CalendarPage() {
           </div>
         )}
         <ErrorNotice error={error ?? query.error} />
-        {view === 'day' && timeGrid}
+        {(view === 'day' || view === '3day' || view === 'week') && timeGrid}
         {view === 'agenda' && schedule}
         {view === 'month' && (
           <>
@@ -978,7 +997,7 @@ export function CalendarPage() {
                         <span className="ph-agenda-time">{item.allDay ? t.allDay : formatTime(item.start)}</span>
                         <span className="ph-agenda-main">
                           <span className="ph-agenda-title">{item.title}</span>
-                          <span className="ph-agenda-sub">{[label(item), item.client, item.location].filter(Boolean).join(' · ')}</span>
+                          <span className="ph-agenda-sub">{subOf(item)}</span>
                         </span>
                       </button>
                     </li>
@@ -988,10 +1007,30 @@ export function CalendarPage() {
             </section>
           </>
         )}
-        <BottomSheet open={railSheet} title={t.calendars} onClose={() => setRailSheet(false)}>
-          {rail}
+        <BottomSheet open={railSheet} title={t.calendars} footer="done" onClose={() => setRailSheet(false)}>
+          <div className="gc-phone-cals">{calSections}</div>
         </BottomSheet>
-        {canCreate && !params.get('new') && !params.get('event') && <Fab label={t.create} onClick={() => update({ new: '1', newDay: dayKey(anchor) })} />}
+        <BottomSheet open={createSheet} title={t.createWhat} footer="none" onClose={() => setCreateSheet(false)}>
+          <div className="ph-actions">
+            <button type="button" className="ph-action" onClick={() => { setCreateSheet(false); update({ new: '1', newDay: dayKey(anchor) }); }}>
+              <CalendarIcon label="" color="currentColor" />
+              {t.kindOne.event}
+            </button>
+            {can('site_visits.create') && (
+              <button type="button" className="ph-action" onClick={() => navigate('/app/site-visits/new')}>
+                <LocationIcon label="" color="currentColor" />
+                {t.kindOne.visit}
+              </button>
+            )}
+            {can('tasks.create') && (
+              <button type="button" className="ph-action" onClick={() => navigate('/app/tasks?task=new')}>
+                <TaskIcon label="" color="currentColor" />
+                {labels.tasks.add}
+              </button>
+            )}
+          </div>
+        </BottomSheet>
+        {canCreate && !params.get('new') && !params.get('event') && <Fab label={t.create} onClick={() => setCreateSheet(true)} />}
         {modals}
       </div>
     );

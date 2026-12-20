@@ -595,3 +595,37 @@ body.ph-sheet-open {
   padding-block-end: var(--ds-space-100);
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
 }
+
+/* A sheet of things to create, one big row each (Google Calendar app's + menu). */
+.ph-actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.ph-action {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-200);
+  min-block-size: 3.25rem;
+  padding-inline: var(--ds-space-100);
+  border: none;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body-large);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ph-action:last-child {
+  border-block-end: none;
+}
+
+.gc-phone-cals .gc-rail-section {
+  padding-block: var(--ds-space-100);
+}
+
+/* Narrow time gutter on a phone: the red line and dot say "now", the time pill would be cut off. */
+.gc-phone .gc-now-pill {
+  display: none;
+}

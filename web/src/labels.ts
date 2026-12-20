@@ -3,6 +3,7 @@
 
 export const labels = {
   phone: {
+    doneShort: 'Done',
     filters: 'Filters',
     filtersN: (n: number) => `Filters, ${n} on`,
     remove: (what: string) => `Remove ${what}`,
@@ -1814,7 +1815,7 @@ export const labels = {
     today: 'Today',
     previous: 'Previous',
     next: 'Next',
-    views: { day: 'Day', '4day': '4 days', week: 'Week', month: 'Month', agenda: 'Schedule', team: 'Team' } as Record<string, string>,
+    views: { day: 'Day', '3day': '3 days', '4day': '4 days', week: 'Week', month: 'Month', agenda: 'Schedule', team: 'Team' } as Record<string, string>,
     weekOf: (range: string) => `Week of ${range}`,
     create: 'Create',
     createWhat: 'What to create',
