@@ -16,7 +16,7 @@ export function LeadSourceGrid() {
           const brand = s.icon ? brandIcons[s.icon] : null;
           return (
             <li key={s.name} className="home-source">
-              <span className="home-source-mark" aria-hidden="true">
+              <span className={s.logo?.wordmark ? 'home-source-mark is-wordmark' : 'home-source-mark'} aria-hidden="true">
                 {brand ? (
                   <svg viewBox="0 0 24 24" focusable="false">
                     <path d={brand.path} fill={brand.hex} />
