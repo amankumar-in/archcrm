@@ -1,9 +1,7 @@
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
-import { RadioGroup } from '@atlaskit/radio';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
-import TextArea from '@atlaskit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -13,15 +11,12 @@ import { api } from '../../lib/api';
 import {
   formatDate,
   formatDateTime,
-  formatPhone,
-  fromLocalInput,
-  isOverdue,
   labelOf,
   leadNumber,
   priorityAppearance,
   statusAppearance,
-  toLocalInput,
   useLeadOptions,
+  useMembers,
   whatsappUrl,
   type Duplicate,
   type Lead,
@@ -33,7 +28,18 @@ import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { labels } from '../../labels';
-import { PathBar, RecordLayout, RecordTabs } from '../../components/Record';
+import { PathBar, RecordTabs } from '../../components/Record';
+import { Initials } from '../../components/Initials';
+import { toast } from '../../components/Toast';
+import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
+import CalendarIcon from '@atlaskit/icon/core/calendar';
+import CommentIcon from '@atlaskit/icon/core/comment';
+import EditIcon from '@atlaskit/icon/core/edit';
+import EmailIcon from '@atlaskit/icon/core/email';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import StarIcon from '@atlaskit/icon/core/star-unstarred';
+import StarFilledIcon from '@atlaskit/icon/core/star-starred';
+import { ActivityTimeline, Associated, ContactCard, LeadDocuments, LeadKpis, LogActivity, RecordCard, SitePhotos, leadScore, type LeadPhoto, type LeadQuote, type LeadVisit } from './LeadParts';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
@@ -48,70 +54,6 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
       <dt>{label}</dt>
       <dd>{children || <span className="muted">{l.notSet}</span>}</dd>
     </>
-  );
-}
-
-function ActivityForm({ leadId, followUp, outcomes }: { leadId: string; followUp: string | null; outcomes: { key: string; label: string }[] }) {
-  const queryClient = useQueryClient();
-  const [type, setType] = useState<'note' | 'call'>('call');
-  const [body, setBody] = useState('');
-  const [outcome, setOutcome] = useState<string | null>(null);
-  const initialFollowUp = toLocalInput(followUp);
-  const [next, setNext] = useState(initialFollowUp);
-  const [error, setError] = useState<Error | null>(null);
-  const [saving, setSaving] = useState(false);
-  const ready = type === 'call' ? Boolean(outcome) : Boolean(body.trim());
-  return (
-    <form
-      className="form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!ready) return;
-        setSaving(true);
-        setError(null);
-        try {
-          await api(`/api/leads/${leadId}/activities`, {
-            method: 'POST',
-            json: {
-              type,
-              body,
-              ...(type === 'call' ? { outcome } : {}),
-              ...(next !== initialFollowUp ? { nextFollowUpAt: fromLocalInput(next) } : {}),
-            },
-          });
-          setBody('');
-          setOutcome(null);
-          await queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
-          await queryClient.invalidateQueries({ queryKey: ['leads'] });
-          await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-        } catch (err) {
-          setError(err as Error);
-        } finally {
-          setSaving(false);
-        }
-      }}
-    >
-      <ErrorNotice error={error} />
-      <RadioGroup
-        name="activity-type"
-        value={type}
-        onChange={(e) => setType(e.currentTarget.value as 'note' | 'call')}
-        options={[
-          { name: 'activity-type', value: 'call', label: l.logCall },
-          { name: 'activity-type', value: 'note', label: l.addNote },
-        ]}
-      />
-      {type === 'call' && (
-        <SelectField id="call-outcome" label={l.callOutcome} required options={outcomes} value={outcome} onChange={setOutcome} />
-      )}
-      <TextArea aria-label={l.notePlaceholder} placeholder={l.notePlaceholder} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
-      <TextField id="activity-next" label={l.nextFollowUp} type="datetime-local" value={next} onChange={setNext} />
-      <div>
-        <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!ready}>
-          {labels.common.save}
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -146,21 +88,6 @@ function SourceDetails({ lead }: { lead: Lead }) {
   );
 }
 
-function Timeline({ items }: { items: LeadActivity[] }) {
-  return (
-    <ol className="timeline">
-      {items.map((a) => (
-        <li key={a.id} className={`timeline-item timeline-${a.type}`}>
-          <span className="timeline-meta">
-            {[a.type === 'call' ? 'Call' : a.type === 'note' ? 'Note' : a.type === 'enquiry' ? l.repeatEnquiry : null, a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}
-          </span>
-          <span className="timeline-body">{a.body}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 export function LeadDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -171,19 +98,38 @@ export function LeadDetail() {
   const [statusError, setStatusError] = useState<Error | null>(null);
   const [reasonFor, setReasonFor] = useState(false);
   const [converting, setConverting] = useState(false);
-  const [tab, setTab] = useState<'overview' | 'tasks' | 'activity' | 'documents'>('overview');
+  const [tab, setTab] = useState<'overview' | 'site' | 'quotes' | 'tasks' | 'activity' | 'documents'>('overview');
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
 
   const query = useQuery({
     queryKey: ['lead', id],
     queryFn: () =>
-      api<{ lead: Lead & { ownerName: string | null }; activities: LeadActivity[]; duplicates: Duplicate[]; deal: { id: string; number: number } | null; referredBy: { id: string; name: string } | null; client: { id: string; name: string; number: number } | null }>(
+      api<{
+        lead: Lead & { ownerName: string | null; ownerImage: string | null };
+        following: boolean;
+        activities: LeadActivity[];
+        duplicates: Duplicate[];
+        deal: { id: string; number: number; value?: number | null; stageName?: string | null } | null;
+        referredBy: { id: string; name: string } | null;
+        client: { id: string; name: string; number: number } | null;
+        visits: LeadVisit[];
+        photos: LeadPhoto[];
+        photoCount: number;
+        quotations: LeadQuote[];
+        counts: { tasks: number; documents: number };
+      }>(
         `/api/leads/${id}`,
       ),
   });
 
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { lead, activities, duplicates, deal, referredBy, client } = query.data;
+  const { lead, activities, duplicates, deal, referredBy, client, following, visits, photos, photoCount, quotations, counts } = query.data;
+  const score = leadScore(lead, activities, visits);
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['lead', id] });
+    await queryClient.invalidateQueries({ queryKey: ['leads'] });
+  };
   const canEdit = can('leads.edit');
 
   const update = async (body: Record<string, unknown>) => {
@@ -198,35 +144,82 @@ export function LeadDetail() {
   };
 
   const place = [lead.locality, lead.city].filter(Boolean).join(', ');
+  const hot = lead.priority === 'hot';
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: labels.leadsList.crumbs }, { label: l.title, to: '/app/leads' }]}
         title={
-          <span className="title-with-tag">
-            {lead.name}
-            <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
-            {lead.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
+          <span className="lhead">
+            <span className="lhead-avatar">
+              <Initials name={lead.name} title={false} />
+            </span>
+            <span className="lhead-text">
+              <span className="title-with-tag">
+                {lead.name}
+                <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
+                <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{`${hot ? '🔥 ' : ''}${labelOf(options?.priorities, lead.priority)}`}</Lozenge>
+                {lead.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
+              </span>
+              <span className="lhead-meta">{[leadNumber(lead.number), [labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' '), place, labelOf(options?.sources, lead.source)].filter(Boolean).join(' · ')}</span>
+            </span>
+            <Button
+              spacing="compact"
+              iconBefore={following ? StarFilledIcon : StarIcon}
+              isSelected={following}
+              onClick={async () => {
+                await api(`/api/leads/${lead.id}/follow`, { method: 'POST', json: { follow: !following } });
+                toast(following ? labels.leadRecord.unfollowed : labels.leadRecord.followed);
+                await refresh();
+              }}
+            >
+              {following ? labels.leadRecord.following : labels.leadRecord.follow}
+            </Button>
+            <span className="lhead-owner">
+              <span className="lhead-owner-label">{l.owner}</span>
+              {canEdit ? (
+                <DropdownMenu<HTMLButtonElement>
+                  shouldRenderToParent
+                  trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                    <button {...props} ref={triggerRef} type="button" className="lhead-owner-btn">
+                      <Initials name={lead.ownerName ?? l.unassigned} image={lead.ownerImage} small title={false} />
+                      {lead.ownerName ?? l.unassigned}
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </button>
+                  )}
+                >
+                  <DropdownItemGroup title={l.owner}>
+                    {members.map((m) => (
+                      <DropdownItem key={m.userId} elemBefore={<Initials name={m.name} image={m.image} small title={false} />} onClick={() => m.userId !== lead.ownerId && void update({ ownerId: m.userId })}>
+                        {m.name}
+                      </DropdownItem>
+                    ))}
+                  </DropdownItemGroup>
+                </DropdownMenu>
+              ) : (
+                <span className="lhead-owner-btn">{lead.ownerName ?? l.unassigned}</span>
+              )}
+            </span>
           </span>
         }
-        description={[leadNumber(lead.number), labelOf(options?.services, lead.service), place, labelOf(options?.sources, lead.source)].filter(Boolean).join(' · ')}
         actions={
           <span className="quick-actions">
-            <LinkButton href={`tel:${lead.phone}`}>{`${l.call} ${formatPhone(lead.phone)}`}</LinkButton>
-            <LinkButton href={whatsappUrl(lead.phone)} target="_blank">
+            <LinkButton href={`tel:${lead.phone}`} iconBefore={PhoneIcon}>{l.call}</LinkButton>
+            <LinkButton href={whatsappUrl(lead.phone)} target="_blank" iconBefore={CommentIcon}>
               {l.whatsapp}
             </LinkButton>
-            {can('site_visits.create') && <LinkButton href={`/app/site-visits/new?leadId=${lead.id}`}>{labels.visits.schedule}</LinkButton>}
+            {lead.email && <LinkButton href={`mailto:${lead.email}`} iconBefore={EmailIcon}>{labels.leadRecord.email}</LinkButton>}
+            {can('site_visits.create') && <LinkButton href={`/app/site-visits/new?leadId=${lead.id}`} iconBefore={CalendarIcon}>{labels.visits.schedule}</LinkButton>}
             {deal ? (
-              <LinkButton appearance="primary" href={`/app/pipeline/${deal.id}`}>
+              <LinkButton appearance="primary" href={`/app/pipeline/${deal.id}`} iconBefore={ArrowRightIcon}>
                 {labels.deals.openDeal(dealNumber(deal.number))}
               </LinkButton>
             ) : (
               can('deals.create') &&
               canEdit &&
               lead.status !== 'unqualified' && (
-                <Button appearance="primary" onClick={() => setConverting(true)}>
+                <Button appearance="primary" iconBefore={ArrowRightIcon} onClick={() => setConverting(true)}>
                   {labels.deals.convert}
                 </Button>
               )
@@ -248,6 +241,8 @@ export function LeadDetail() {
         }
       />
 
+      <LeadKpis lead={lead} options={options} score={score} />
+
       {options && lead.status !== 'unqualified' && (
         <PathBar
           label={l.status}
@@ -263,77 +258,39 @@ export function LeadDetail() {
         onChange={setTab}
         tabs={[
           { key: 'overview', label: l.tabOverview },
-          ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title }] : []),
-          { key: 'activity', label: l.activity, count: activities.length },
-          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
+          { key: 'site', label: labels.leadRecord.siteDetails },
+          ...(can('quotations.view') ? [{ key: 'quotes' as const, label: labels.leadRecord.quotations, count: quotations.length }] : []),
+          ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title, count: counts.tasks }] : []),
+          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.leadRecord.files, count: counts.documents }] : []),
+          { key: 'activity', label: l.activity },
         ]}
       />
-      <RecordLayout
-        main={
-          <>
-            {duplicates.length > 0 && (
-              <SectionMessage appearance="warning">
-                <p>
-                  {`${l.possibleDuplicate} `}
-                  {duplicates.map((d, i) => (
-                    <span key={d.id}>
-                      {i > 0 && ', '}
-                      {d.canOpen ? <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link> : `${leadNumber(d.number)} (${l.duplicateHidden(d.ownerName)})`}
-                    </span>
-                  ))}
-                </p>
-              </SectionMessage>
-            )}
-            {tab === 'overview' && (
-              <>
-                <Panel title={l.sectionProperty}>
-                  <dl className="details">
-                    <Detail label={l.service}>{labelOf(options?.services, lead.service)}</Detail>
-                    <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
-                    <Detail label={l.configuration}>{labelOf(options?.configurations, lead.configuration)}</Detail>
-                    <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
-                    <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
-                    <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>
-                    <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
-                  </dl>
-                  {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
-                </Panel>
-                <Panel title={l.sectionContact}>
-                  <dl className="details">
-                    <Detail label={l.phone}>{formatPhone(lead.phone)}</Detail>
-                    <Detail label={l.altPhone}>{lead.altPhone && <a href={`tel:${lead.altPhone}`}>{formatPhone(lead.altPhone)}</a>}</Detail>
-                    <Detail label={l.email}>{lead.email && <a href={`mailto:${lead.email}`}>{lead.email}</a>}</Detail>
-                    <Detail label={l.locality}>{place}</Detail>
-                  </dl>
-                </Panel>
-                <SourceDetails lead={lead} />
-              </>
-            )}
-            {tab === 'tasks' && (
-              <Panel title={labels.tasks.title}>
-                <RecordTasks leadId={lead.id} />
-              </Panel>
-            )}
-            {tab === 'activity' && (
-              <Panel title={l.activity}>
-                <div className="stack">
-                  <ActivityForm key={`${lead.id}-${lead.nextFollowUpAt}`} leadId={lead.id} followUp={lead.nextFollowUpAt} outcomes={options?.callOutcomes ?? []} />
-                  <Timeline items={activities} />
-                </div>
-              </Panel>
-            )}
-            {tab === 'documents' && (
-              <Panel title={labels.documents.title}>
-                <RecordDocuments leadId={lead.id} clientName={lead.name} />
-              </Panel>
-            )}
-          </>
-        }
-        side={
-          <>
-            <Panel title={l.sectionLead}>
-              <dl className="details">
-                <Detail label={l.owner}>{lead.ownerName ?? l.unassigned}</Detail>
+      {duplicates.length > 0 && (
+        <SectionMessage appearance="warning">
+          <p>
+            {`${l.possibleDuplicate} `}
+            {duplicates.map((d, i) => (
+              <span key={d.id}>
+                {i > 0 && ', '}
+                {d.canOpen ? <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link> : `${leadNumber(d.number)} (${l.duplicateHidden(d.ownerName)})`}
+              </span>
+            ))}
+          </p>
+        </SectionMessage>
+      )}
+      {tab === 'overview' && (
+        <div className="lgrid">
+          <div className="lcol">
+            <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}`} lead={lead} options={options} onSaved={refresh} />
+            <ActivityTimeline lead={lead} activities={activities} visits={visits} photos={photos} quotes={quotations} options={options} />
+          </div>
+          <div className="lcol">
+            <RecordCard title={labels.leadRecord.about} action={canEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/leads/${lead.id}/edit`)} />}>
+              <dl className="details ldetails">
+                <Detail label={labels.leadRecord.requirement}>{[labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ')}</Detail>
+                <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
+                <Detail label={labels.leadRecord.location}>{place}</Detail>
+                <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>
                 <Detail label={l.priority}>
                   {canEdit && options ? (
                     <DropdownMenu<HTMLButtonElement>
@@ -357,35 +314,125 @@ export function LeadDetail() {
                     <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
                   )}
                 </Detail>
-                <Detail label={l.nextFollowUp}>
-                  {lead.nextFollowUpAt && <span className={isOverdue(lead.nextFollowUpAt) ? 'text-danger' : undefined}>{formatDateTime(lead.nextFollowUpAt)}</span>}
+                <Detail label={l.status}>
+                  <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
                 </Detail>
-                <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>
+                <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>
+                <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
+                <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
+                <Detail label={labels.leadRecord.score}>{String(score)}</Detail>
                 {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
-                <Detail label={l.createdOn}>{formatDate(lead.createdAt)}</Detail>
                 {referredBy && (
                   <Detail label={labels.contacts.referredBy}>
                     <Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link>
                   </Detail>
                 )}
-                {client && (
-                  <Detail label={labels.contacts.client}>
-                    <Link to={`/app/contacts/${client.id}`}>{client.name}</Link>
-                  </Detail>
-                )}
+                <Detail label={l.createdOn}>{formatDate(lead.createdAt)}</Detail>
               </dl>
-            </Panel>
-            {can('calendar.view') && (
-              <Panel title={labels.calendar.upcoming}>
-                <RecordSchedule leadId={lead.id} title={lead.name} />
-              </Panel>
+              {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
+            </RecordCard>
+            <SitePhotos photos={photos} total={photoCount} />
+            {can('documents.view') && <LeadDocuments leadId={lead.id} />}
+            <SourceDetails lead={lead} />
+          </div>
+          <div className="lcol">
+            <ContactCard lead={lead} onEdit={canEdit ? () => navigate(`/app/leads/${lead.id}/edit`) : undefined} />
+            <Associated deal={deal} client={client} />
+            {can('tasks.view') && (
+              <RecordCard title={labels.leadRecord.tasksN(counts.tasks)}>
+                <RecordTasks leadId={lead.id} />
+              </RecordCard>
             )}
-            <Panel title={l.recentActivity}>
-              <Timeline items={activities.slice(0, 5)} />
-            </Panel>
-          </>
-        }
-      />
+            {can('calendar.view') && (
+              <RecordCard title={labels.calendar.upcoming}>
+                <RecordSchedule leadId={lead.id} title={lead.name} />
+              </RecordCard>
+            )}
+          </div>
+        </div>
+      )}
+      {tab === 'site' && (
+        <div className="lgrid lgrid-2">
+          <RecordCard title={l.sectionProperty}>
+            <dl className="details">
+              <Detail label={l.service}>{labelOf(options?.services, lead.service)}</Detail>
+              <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
+              <Detail label={l.configuration}>{labelOf(options?.configurations, lead.configuration)}</Detail>
+              <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
+              <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
+              <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
+              <Detail label={l.locality}>{place}</Detail>
+            </dl>
+          </RecordCard>
+          <RecordCard title={labels.leadRecord.visits(visits.length)} action={can('site_visits.create') && <Link className="rcard-link" to={`/app/site-visits/new?leadId=${lead.id}`}>{labels.visits.schedule}</Link>}>
+            {visits.length === 0 ? (
+              <p className="muted">{labels.leadRecord.noVisits}</p>
+            ) : (
+              <ul className="lvisits">
+                {visits.map((v) => (
+                  <li key={v.id}>
+                    <Link to={`/app/site-visits/${v.id}`}>{`SV-${String(v.number).padStart(4, '0')}`}</Link>
+                    <span>{formatDateTime(v.scheduledAt)}</span>
+                    <Lozenge appearance={v.status === 'completed' ? 'success' : v.status === 'cancelled' || v.status === 'no_show' ? 'removed' : 'inprogress'}>{labels.leadRecord.visitStatus[v.status] ?? v.status}</Lozenge>
+                    <span className="muted">{labels.leadRecord.photoCount(v.photoCount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </RecordCard>
+          <SitePhotos photos={photos} total={photoCount} />
+        </div>
+      )}
+      {tab === 'quotes' && (
+        <RecordCard title={labels.leadRecord.quotations}>
+          {quotations.length === 0 ? (
+            <p className="muted">{deal ? labels.leadRecord.noQuotes : labels.leadRecord.quotesNeedDeal}</p>
+          ) : (
+            <table className="dtable">
+              <thead>
+                <tr>
+                  <th>{labels.leadRecord.quote}</th>
+                  <th>{labels.leadRecord.title}</th>
+                  <th>{l.status}</th>
+                  <th className="r">{labels.leadRecord.total}</th>
+                  <th>{labels.leadRecord.sent}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {quotations.map((q) => (
+                  <tr key={q.id} className="is-clickable" onClick={() => navigate(`/app/quotations/${q.id}`)}>
+                    <td>
+                      <Link to={`/app/quotations/${q.id}`}>{`Q-${String(q.number).padStart(4, '0')}${q.version > 1 ? ` v${q.version}` : ''}`}</Link>
+                    </td>
+                    <td>{q.title}</td>
+                    <td>
+                      <Lozenge appearance={q.status === 'accepted' ? 'success' : q.status === 'rejected' ? 'removed' : q.status === 'sent' ? 'inprogress' : 'default'}>{q.status}</Lozenge>
+                    </td>
+                    <td className="num">{`₹${q.total.toLocaleString('en-IN')}`}</td>
+                    <td>{q.sentAt ? formatDate(q.sentAt) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </RecordCard>
+      )}
+      {tab === 'tasks' && (
+        <RecordCard title={labels.tasks.title}>
+          <RecordTasks leadId={lead.id} />
+        </RecordCard>
+      )}
+      {tab === 'activity' && (
+        <div className="lgrid lgrid-1">
+          <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-a`} lead={lead} options={options} onSaved={refresh} />
+          <ActivityTimeline lead={lead} activities={activities} visits={visits} photos={photos} quotes={quotations} options={options} />
+        </div>
+      )}
+      {tab === 'documents' && (
+        <RecordCard title={labels.leadRecord.files}>
+          <RecordDocuments leadId={lead.id} clientName={lead.name} />
+        </RecordCard>
+      )}
 
       <ModalTransition>
         {confirmDelete && (

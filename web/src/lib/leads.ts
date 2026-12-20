@@ -72,8 +72,9 @@ export interface Lead extends LeadSummary {
 
 export interface LeadActivity {
   id: string;
-  type: 'note' | 'call' | 'created' | 'status' | 'owner' | 'enquiry';
+  type: 'note' | 'call' | 'email' | 'whatsapp' | 'meeting' | 'created' | 'status' | 'owner' | 'enquiry';
   body: string;
+  outcome?: string | null;
   createdAt: string;
   authorName: string | null;
 }
