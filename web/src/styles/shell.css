@@ -731,3 +731,28 @@ form,
   align-items: center;
   gap: var(--ds-space-100);
 }
+
+.route-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-1000) var(--ds-space-300);
+  text-align: center;
+}
+
+.route-error h1 {
+  margin: 0;
+  font: var(--ds-font-heading-large);
+}
+
+.route-error-btn {
+  padding: var(--ds-space-100) var(--ds-space-200);
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}

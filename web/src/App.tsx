@@ -1,4 +1,6 @@
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
+import { useEffect, useState } from 'react';
+import { labels } from './labels';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useRouteError } from 'react-router';
 import { Loading } from './components/common';
 import { lazy, Suspense } from 'react';
 
@@ -50,7 +52,9 @@ const ClientProject = lazy(() => import('./pages/projects/ClientProject').then((
 const SharedQuotation = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.SharedQuotation })));
 const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.QuotationsList })));
 const NewQuotation = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.NewQuotation })));
-const ContactDetail = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactDetail })));
+const ContactDetail = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactRecord })));
+const ContactDuplicates = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactDuplicates })));
+const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
 const ContactFormPage = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactFormPage })));
 const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
 const VisitDetail = lazy(() => import('./pages/visits/VisitDetail').then((m) => ({ default: m.VisitDetail })));
@@ -121,6 +125,9 @@ function RequirePermission({ permission, children }: { permission?: string; chil
 }
 
 const router = createBrowserRouter([
+  {
+    errorElement: <RouteError />,
+    children: [
   {
     element: <SiteLayout />,
     children: [
@@ -197,6 +204,7 @@ const router = createBrowserRouter([
           { path: '/app/quotations/:id', element: <RequirePermission permission="quotations.view"><QuotationEditor /></RequirePermission> },
           { path: '/app/contacts', element: <RequirePermission permission="contacts.view"><ContactsList /></RequirePermission> },
           { path: '/app/contacts/new', element: <RequirePermission permission="contacts.create"><ContactFormPage /></RequirePermission> },
+          { path: '/app/contacts/duplicates', element: <RequirePermission permission="contacts.view"><ContactDuplicates /></RequirePermission> },
           { path: '/app/contacts/:id', element: <RequirePermission permission="contacts.view"><ContactDetail /></RequirePermission> },
           { path: '/app/contacts/:id/edit', element: <RequirePermission permission="contacts.edit"><ContactFormPage /></RequirePermission> },
           { path: '/app/tasks', element: <RequirePermission permission="tasks.view">{withSuspense(<TaskBoardPage />)}</RequirePermission> },
@@ -221,6 +229,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/roles/:id', element: <RoleEditor /> },
               { path: '/app/settings/profile', element: <ProfileSettings /> },
               { path: '/app/settings/notifications', element: <NotificationSettings /> },
+              { path: '/app/settings/contact-tags', element: <ContactTagsSettings /> },
               { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
               { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
               { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },
@@ -231,6 +240,8 @@ const router = createBrowserRouter([
       },
     ],
   },
+    ],
+  },
 ]);
 
 export function App() {
@@ -238,5 +249,27 @@ export function App() {
     <Suspense fallback={<Loading />}>
       <RouterProvider router={router} />
     </Suspense>
+  );
+}
+
+/** A page that fails to load: after a release, reload once into the new version; otherwise explain and offer Reload. */
+function RouteError() {
+  const error = useRouteError() as Error | undefined;
+  const chunk = /dynamically imported module|Importing a module script failed|error loading dynamically imported|Failed to fetch/i.test(String(error?.message ?? error));
+  const [retrying] = useState(() => chunk && !sessionStorage.getItem('archcrm.chunk-reload'));
+  useEffect(() => {
+    if (!retrying) return;
+    sessionStorage.setItem('archcrm.chunk-reload', '1');
+    window.location.reload();
+  }, [retrying]);
+  if (retrying) return null;
+  return (
+    <div className="route-error">
+      <h1>{labels.update.errorTitle}</h1>
+      <p>{chunk ? labels.update.body : labels.update.errorBody}</p>
+      <button type="button" className="route-error-btn" onClick={() => window.location.reload()}>
+        {labels.update.reload}
+      </button>
+    </div>
   );
 }
