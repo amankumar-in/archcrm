@@ -336,7 +336,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
             <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
           </span>
         }
-        description={[data.project?.name, formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null].filter(Boolean).join(' · ')}
+        description={[data.project?.name, formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}
         actions={
           <span className="quick-actions">
             {data.seeCosts && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
@@ -875,19 +875,79 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
   );
 }
 
-/** The vendor's view of a purchase order, opened from WhatsApp without signing in. */
+/** The vendor's view of a purchase order, opened from WhatsApp: acknowledge with a delivery date, or print it. */
 export function SharedPurchase() {
   const { token = '' } = useParams();
+  const [open, setOpen] = useState(false);
   const query = useQuery({
     queryKey: ['shared-po', token],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/api/public/purchase-orders/${encodeURIComponent(token)}`);
       if (!res.ok) throw new Error(res.status === 404 ? labels.quotes.linkNotFound : labels.common.errorGeneric);
-      return (await res.json()) as Omit<PoDetail, 'receipts' | 'project' | 'seeCosts'>;
+      return (await res.json()) as Omit<PoDetail, 'receipts' | 'project' | 'seeCosts'> & { order: PoDetail['order'] & { acknowledgedAt: string | null; acknowledgedBy: string | null; vendorDeliveryDate: string | null } };
     },
     retry: false,
   });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  return <PoSheet data={{ ...query.data, receipts: [], project: null, seeCosts: true }} />;
+  const o = query.data.order;
+  return (
+    <div className="print-page">
+      <div className="print-toolbar">
+        {o.acknowledgedAt ? (
+          <span className="print-decided">{t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '')}</span>
+        ) : (
+          <Button appearance="primary" onClick={() => setOpen(true)}>{t.acknowledge}</Button>
+        )}
+        <Button onClick={() => window.print()}>{t.print}</Button>
+      </div>
+      <PoSheet data={{ ...query.data, receipts: [], project: null, seeCosts: true }} />
+      {open && <AckModal token={token} onClose={() => setOpen(false)} onDone={() => void query.refetch()} />}
+    </div>
+  );
+}
+
+function AckModal({ token, onClose, onDone }: { token: string; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [date, setDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{t.acknowledge}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <p>{t.acknowledgeBody}</p>
+          <ErrorNotice error={error} />
+          <TextField id="ack-name" label={labels.quotes.clientName} required value={name} onChange={setName} autoComplete="name" />
+          <TextField id="ack-date" label={t.deliveryDate} type="date" required value={date} onChange={setDate} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          isDisabled={!name.trim() || !date}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const res = await fetch(`${API_URL}/api/public/purchase-orders/${encodeURIComponent(token)}/acknowledge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, deliveryDate: date }) });
+              if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
+              onClose();
+              onDone();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {t.acknowledge}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
 }

@@ -50,6 +50,9 @@ export interface PoDetail {
     igst: number | null;
     roundOff: number | null;
     total: number | null;
+    acknowledgedAt?: string | null;
+    acknowledgedBy?: string | null;
+    vendorDeliveryDate?: string | null;
   };
   items: Array<PoItem & { id: string; receivedQty: number }>;
   receipts: Array<{ id: string; receivedOn: string; challanNumber: string | null; lines: Array<{ itemId: string; quantity: number; rejected?: number }>; notes: string | null; byName: string | null; photos: string[] }>;

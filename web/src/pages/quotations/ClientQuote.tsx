@@ -40,6 +40,13 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
   const status = q.status === 'accepted' ? 'accepted' : q.status === 'rejected' ? 'declined' : q.status === 'superseded' ? 'older' : expired ? 'expired' : 'awaiting';
   const statusAppearance = { accepted: 'success', declined: 'removed', older: 'default', expired: 'moved', awaiting: 'inprogress' } as const;
   const firmName = firm.legalName || firm.name;
+  const [asking, setAsking] = useState(false);
+  // "50% booking advance" lines with what each comes to on this total.
+  const plan = (q.paymentTerms ?? '')
+    .split('\n')
+    .map((line) => /^\s*(\d+(?:\.\d+)?)\s*%\s*(.*)$/.exec(line))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => ({ percent: Number(m[1]), label: (m[2] ?? '').trim() || `${m[1]}%`, amount: Math.round((totals.total * Number(m[1])) / 100) }));
   const contactPhone = firm.phone ? formatPhone(firm.phone) : null;
 
   return (
@@ -50,11 +57,12 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             {firm.hasLogo && <img className="cq-logo" src={logoUrl} alt="" />}
             <div>
               <span className="cq-firm-name">{firmName}</span>
-              <span className="cq-firm-meta">{[firm.city, firm.gstin ? `GSTIN ${firm.gstin}` : null].filter(Boolean).join(' · ')}</span>
+              <span className="cq-firm-meta">{[[firm.addressLine, firm.city].filter(Boolean).join(', '), firm.gstin ? `GSTIN ${firm.gstin}` : null].filter(Boolean).join(' · ')}</span>
             </div>
           </div>
           <div className="cq-brand-actions">
             {firm.phone && <LinkButton href={`tel:${firm.phone}`} iconBefore={PhoneIcon} appearance="subtle">{contactPhone}</LinkButton>}
+            {firm.email && <LinkButton href={`mailto:${firm.email}`} appearance="subtle">{firm.email}</LinkButton>}
             <LinkButton href={`/q/${token}?print=1`} target="_blank">{c.download}</LinkButton>
           </div>
         </div>
@@ -78,7 +86,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             {(q.siteAddress || q.clientAddress) && <p className="cq-muted">{q.siteAddress || q.clientAddress}</p>}
             <div className="cq-chips">
               <Lozenge appearance={statusAppearance[status]}>{c[status]}</Lozenge>
-              {q.validUntil && <span className="cq-muted">{expired ? c.expiredOn(formatFullDate(q.validUntil)) : c.validFor(daysBetween(today, q.validUntil))}</span>}
+              {q.validUntil && (q.status === 'sent' || q.status === 'draft') && <span className="cq-muted">{expired ? c.expiredOn(formatFullDate(q.validUntil)) : c.validFor(daysBetween(today, q.validUntil))}</span>}
               {q.workTypeName && <span className="cq-muted">{[q.workTypeName, q.tierName].filter(Boolean).join(' · ')}</span>}
             </div>
           </div>
@@ -88,6 +96,19 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             <span className="cq-muted">{c.inclGst}</span>
           </div>
         </section>
+
+        {q.status === 'accepted' && (
+          <section className="cq-card cq-next" aria-labelledby="cq-next">
+            <h2 id="cq-next" className="cq-h2">{c.nextTitle}</h2>
+            <p>{plan[0] ? c.nextAdvance(plan[0].label, inr0(plan[0].amount)) : c.nextGeneric}</p>
+            {(firm.bank.number || firm.bank.upi) && (
+              <dl className="cq-bank">
+                <dt>{c.bank}</dt>
+                <dd>{[firm.bank.name, firm.bank.bank, firm.bank.number ? `A/c ${firm.bank.number}` : null, firm.bank.ifsc ? `IFSC ${firm.bank.ifsc}` : null, firm.bank.upi ? `UPI ${firm.bank.upi}` : null].filter(Boolean).join(' · ')}</dd>
+              </dl>
+            )}
+          </section>
+        )}
 
         {q.scope && (
           <section className="cq-card" aria-labelledby="cq-scope">
@@ -181,7 +202,18 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             {q.paymentTerms && (
               <section className="cq-card" aria-labelledby="cq-pay">
                 <h2 id="cq-pay" className="cq-h2">{c.payment}</h2>
-                <p className="cq-prose">{q.paymentTerms}</p>
+                {plan.length ? (
+                  <ol className="cq-plan">
+                    {plan.map((x) => (
+                      <li key={x.label} className="cq-plan-row">
+                        <span>{`${x.percent}% · ${x.label}`}</span>
+                        <span className="cq-plan-amount">{inr0(x.amount)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="cq-prose">{q.paymentTerms}</p>
+                )}
                 {(firm.bank.number || firm.bank.upi) && (
                   <dl className="cq-bank">
                     <dt>{c.bank}</dt>
@@ -221,6 +253,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
               <span className="cq-bar-amount">{inr0(totals.total)}</span>
             </div>
             <div className="cq-bar-actions">
+              <Button appearance="subtle" onClick={() => setAsking(true)}>{c.ask}</Button>
               <Button appearance="subtle" onClick={() => setOpen('rejected')}>{t.clientDecline}</Button>
               <Button appearance="primary" onClick={() => setOpen('accepted')}>{t.clientAccept}</Button>
             </div>
@@ -228,6 +261,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
         </div>
       )}
 
+      {asking && <QuestionModal token={token} onClose={() => setAsking(false)} />}
       {open && <DecisionModal token={token} kind={open} total={inr2(totals.total)} picked={[...picked]} onClose={() => setOpen(null)} onDone={onChanged} />}
     </div>
   );
@@ -239,6 +273,56 @@ function Pair({ label, value }: { label: string; value: string }) {
       <dt>{label}</dt>
       <dd>{value}</dd>
     </>
+  );
+}
+
+function QuestionModal({ token, onClose }: { token: string; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{c.ask}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        {sent ? (
+          <p>{c.askSent}</p>
+        ) : (
+          <div className="form">
+            <ErrorNotice error={error} />
+            <TextField id="cq-q-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" />
+            <TextAreaField id="cq-q-msg" label={c.question} required value={message} onChange={setMessage} />
+          </div>
+        )}
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{sent ? labels.common.close : labels.common.cancel}</Button>
+        {!sent && (
+          <Button
+            appearance="primary"
+            isLoading={busy}
+            isDisabled={!name.trim() || !message.trim()}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/question`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, message }) });
+                if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
+                setSent(true);
+              } catch (e) {
+                setError(e as Error);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {c.send}
+          </Button>
+        )}
+      </ModalFooter>
+    </ModalDialog>
   );
 }
 

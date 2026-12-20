@@ -45,7 +45,7 @@ export function BookingDialog({ q, accept, onClose }: { q: Quotation; accept: bo
       if (v.project) {
         const res = await api<{ project: { id: string } }>('/api/projects', {
           method: 'POST',
-          json: dealId ? { dealId, startDate: v.startDate } : { name: q.title, clientName: q.clientName, clientPhone: q.clientPhone ?? undefined, siteAddress: q.clientAddress ?? undefined, contractValue: Math.round(q.total), startDate: v.startDate, jobType: 'custom' },
+          json: dealId ? { dealId, startDate: v.startDate } : { name: /^(quotation|interior work)$/i.test(q.title.trim()) ? [q.clientName, q.siteAddress?.split(',')[0]].filter(Boolean).join(' – ') : q.title, clientName: q.clientName, clientPhone: q.clientPhone ?? undefined, siteAddress: q.clientAddress ?? undefined, contractValue: Math.round(q.total), startDate: v.startDate, jobType: 'custom' },
         });
         projectId = res.project.id;
         // The accepted quotation becomes the job's budget and its tasks per trade (best effort; both can be redone on the project).
