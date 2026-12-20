@@ -130,6 +130,7 @@ export async function taskRoutes(app: FastifyInstance) {
     const tasks = await db
       .select({
         id: task.id,
+        number: task.number,
         title: task.title,
         notes: task.notes,
         dueAt: task.dueAt,
