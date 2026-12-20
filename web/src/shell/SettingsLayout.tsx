@@ -20,7 +20,7 @@ export function SettingsLayout() {
         { to: '/app/settings/lead-assignment', label: labels.capture.assignment, show: can('settings.workspace') },
       ],
     },
-    { title: s.groupYou, items: [{ to: '/app/settings/profile', label: s.profile, show: true }] },
+    { title: s.groupYou, items: [{ to: '/app/settings/profile', label: s.profile, show: true }, { to: '/app/settings/notifications', label: labels.notifySettings.title, show: true }] },
   ];
   if (isMobile) return <Outlet />;
   return (

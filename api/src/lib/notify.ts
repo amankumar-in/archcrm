@@ -1,5 +1,19 @@
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { notification } from '../db/schema/index.js';
+import { membership, notification } from '../db/schema/index.js';
+
+/** Settings categories people can turn off, and the notice kinds in each. */
+export const notifyCategories = ['assignments', 'mentions', 'comments', 'moves', 'quotations', 'payments', 'enquiries', 'following'] as const;
+export function categoryOf(kind: string): (typeof notifyCategories)[number] {
+  if (kind === 'assigned') return 'assignments';
+  if (kind === 'mentioned') return 'mentions';
+  if (kind === 'comment' || kind === 'commented') return 'comments';
+  if (kind === 'accepted' || kind === 'rejected') return 'quotations';
+  if (kind === 'payment') return 'payments';
+  if (kind === 'new_lead') return 'enquiries';
+  if (kind === 'activity') return 'following';
+  return 'moves';
+}
 
 export interface Notice {
   workspaceId: string;
@@ -18,9 +32,14 @@ export interface Notice {
  * and each person is told once. Failures never block the action itself.
  */
 export async function notify(recipients: Array<string | null | undefined>, notice: Notice) {
-  const to = [...new Set(recipients.filter((r): r is string => Boolean(r) && r !== notice.actorId))];
+  let to = [...new Set(recipients.filter((r): r is string => Boolean(r) && r !== notice.actorId))];
   if (!to.length) return;
   try {
+    // Leave out people who turned this kind of notification off.
+    const category = categoryOf(notice.kind);
+    const prefs = await db.select({ userId: membership.userId, prefs: membership.notifyPrefs }).from(membership).where(and(eq(membership.workspaceId, notice.workspaceId), inArray(membership.userId, to)));
+    to = to.filter((u) => prefs.find((p) => p.userId === u)?.prefs?.[category] !== false);
+    if (!to.length) return;
     await db.insert(notification).values(
       to.map((userId) => ({
         workspaceId: notice.workspaceId,

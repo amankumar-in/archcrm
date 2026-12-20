@@ -1,0 +1,1 @@
+ALTER TABLE "membership" ADD COLUMN "notify_prefs" jsonb DEFAULT '{}'::jsonb NOT NULL;

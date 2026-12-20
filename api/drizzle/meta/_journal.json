@@ -316,6 +316,13 @@
       "when": 1797751555133,
       "tag": "0044_clients_to_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797751704962,
+      "tag": "0045_notify_prefs",
+      "breakpoints": true
     }
   ]
 }

@@ -509,3 +509,36 @@
 .lform-date {
   min-inline-size: 15rem;
 }
+
+.nset {
+  max-inline-size: 48rem;
+}
+
+.nset-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nset-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-150) 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.nset-list li:last-child {
+  border-block-end: 0;
+}
+
+.nset-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+}
+
+.nset-name {
+  font-weight: var(--ds-font-weight-semibold);
+}

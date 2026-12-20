@@ -135,7 +135,7 @@ export function NotificationsMenu() {
                 <DropdownItem
                   onClick={() => {
                     setOpen(false);
-                    navigate('/app/settings/profile');
+                    navigate('/app/settings/notifications');
                   }}
                 >
                   {t.settings}

@@ -2,6 +2,21 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  notifySettings: {
+    title: 'Notifications',
+    intro: 'Choose what shows in your notifications. Changes apply to you only, in this firm.',
+    saved: 'Notification settings saved',
+    kinds: {
+      assignments: { name: 'Assigned to you', about: 'A lead, deal, task or site visit is given to you.' },
+      mentions: { name: 'Mentions', about: 'Someone @mentions you in a comment.' },
+      comments: { name: 'Comments on your tasks', about: 'New comments on tasks you created, are assigned or follow.' },
+      moves: { name: 'Moves and stage changes', about: 'Your tasks move columns or your deals change stage.' },
+      quotations: { name: 'Quotation decisions', about: 'A client accepts or declines a quotation you made or own.' },
+      payments: { name: 'Payments', about: 'A payment is recorded on a project you manage.' },
+      enquiries: { name: 'New enquiries', about: 'A new lead from your website, ads or forms is assigned to you.' },
+      following: { name: 'Leads you follow', about: 'Calls, notes and messages logged on leads you follow.' },
+    } as Record<string, { name: string; about: string }>,
+  },
   leadRecord: {
     follow: 'Follow',
     following: 'Following',
