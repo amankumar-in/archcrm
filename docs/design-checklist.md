@@ -16,7 +16,7 @@ Status: ✅ matches · ✅ being fixed · ⬜ not checked yet
 | Canvas light grey, panels white with 1px border, 2px radius | Design `.panel` | ✅ |
 | Spacing: 16px page padding, 12px gaps, 12px panel padding | Design `--pad`, `--space` | ✅ |
 | Colour only for meaning (status tags, links, primary buttons, today) | Brief | ✅ |
-| Dark mode on every screen | Design `t-cd` | ⬜ |
+| Dark mode on every screen; documents stay white paper | Design `t-cd`, Zoho Books | ✅ |
 
 ## Shell
 | Element | Spec | Status |
@@ -44,7 +44,7 @@ Status: ✅ matches · ✅ being fixed · ⬜ not checked yet
 | Modals: header, scrolling body, footer buttons right | Jira modal | ⬜ |
 | Confirmation dialogs | Jira | ✅ |
 | Empty states: one line and an action | Jira, HubSpot | ✅ |
-| Loading states | Jira skeletons | ⬜ |
+| Loading states | Jira skeletons | ✅ |
 | Error messages | ADS section message | ⬜ |
 | Toast after actions | Jira flag | ⬜ |
 | Label/value lists 150px label column | Design `.kv` | ✅ |
@@ -56,26 +56,28 @@ Status: ✅ matches · ✅ being fixed · ⬜ not checked yet
 ## Screens
 | Screen | Reference | Phone | Laptop | Wide |
 |---|---|---|---|---|
-| Dashboard | Design dashboard, HubSpot dashboard | ✅ | ✅ | ⬜ |
-| Leads list | Design leads list, HubSpot index | ✅ | ✅ | ⬜ |
-| Lead record | Design record detail, HubSpot record | ✅ | ✅ | ⬜ |
-| New and edit lead form | Design form | ✅ | ✅ | ⬜ |
-| Pipeline board, list, forecast | Design pipeline, Salesforce Kanban | ✅ | ✅ | ⬜ |
-| Deal record | Design record detail, Salesforce opportunity | ✅ | ✅ | ⬜ |
-| Contacts list and record | HubSpot contacts | ✅ | ✅ | ⬜ |
-| Projects list and record | Design record detail, Jira summary | ✅ | ✅ | ⬜ |
-| Tasks board, list, calendar, task popup | Design task board, Jira | ✅ | ✅ | ⬜ |
-| Calendar month, week, day, team | Design calendar, Google Calendar | ✅ | ✅ | ⬜ |
-| Site visits list, record, phone visit | Design phone site visit | ✅ | ✅ | ⬜ |
-| Quotations list and editor, print | Zoho Books | ✅ | ✅ | ⬜ |
-| Purchase orders list, editor, delivery | Zoho Books | ✅ | ✅ | ⬜ |
-| Invoices list, editor, print, client link | Zoho Books | ✅ | ✅ | ⬜ |
+| Dashboard | Design dashboard, HubSpot dashboard | ✅ | ✅ | ✅ |
+| Leads list | Design leads list, HubSpot index | ✅ | ✅ | ✅ |
+| Lead record | Design record detail, HubSpot record | ✅ | ✅ | ✅ |
+| New and edit lead form | Design form | ✅ | ✅ | ✅ |
+| Pipeline board, list, forecast | Design pipeline, Salesforce Kanban | ✅ | ✅ | ✅ |
+| Deal record | Design record detail, Salesforce opportunity | ✅ | ✅ | ✅ |
+| Contacts list and record | HubSpot contacts | ✅ | ✅ | ✅ |
+| Projects list and record | Design record detail, Jira summary | ✅ | ✅ | ✅ |
+| Tasks board, list, calendar, task popup | Design task board, Jira | ✅ | ✅ | ✅ |
+| Calendar month, week, day, team | Design calendar, Google Calendar | ✅ | ✅ | ✅ |
+| Site visits list, record, phone visit | Design phone site visit | ✅ | ✅ | ✅ |
+| Quotations list and editor, print | Zoho Books | ✅ | ✅ | ✅ |
+| Purchase orders list, editor, delivery | Zoho Books | ✅ | ✅ | ✅ |
+| Invoices list, editor, print, client link | Zoho Books | ✅ | ✅ | ✅ |
 | Documents | PandaDoc, Jira attachments | ⬜ | ⬜ | ⬜ |
 | Reports | HubSpot reports | ⬜ | ⬜ | ⬜ |
-| Settings pages | Jira settings | ✅ | ✅ | ⬜ |
+| Settings pages | Jira settings | ✅ | ✅ | ✅ |
 | Search popup, notifications, help, profile menus | Jira | ⬜ | ⬜ | ⬜ |
 
 
 Side-by-side proof: https://claude.ai/artifact/Ck5ZBekCm5SiocNfrevBBB (source in docs/proof).
 
-Still open: dark mode check on every screen, 1920-wide and tablet passes, loading and error states, toasts, Documents and Reports screens, phone More drawer.
+Round 2 (outside review 5.5/10): 14px type and 24px titles, chevron path, colour avatars, dashboard charts, days in stage, tablet icon rail, ADS date pickers, search icons and arrow keys, skeleton loading, Documents table, white documents in dark mode. Checked at 390, 820, 1440 and 1920.
+
+Still open: toasts after actions, phone More drawer backdrop.
