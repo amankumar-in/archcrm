@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import { isPermission, type Permission } from '../access/permissions.js';
 import { auth } from '../auth/auth.js';
 import { db } from '../db/client.js';
-import { membership, role, workspace } from '../db/schema/index.js';
+import { membership, role, user, workspace } from '../db/schema/index.js';
 import { forbidden, HttpError, unauthenticated } from './errors.js';
 
 export type SessionUser = { id: string; name: string; email: string; image?: string | null };
@@ -63,6 +63,19 @@ export async function requireMember(request: FastifyRequest): Promise<WorkspaceC
     role: row.role,
     permissions: new Set(row.role.permissions.filter(isPermission)),
   };
+}
+
+/** A member's context without a request, for links that sign in by secret token (calendar feed). */
+export async function memberContext(userId: string, workspaceId: string): Promise<WorkspaceContext | null> {
+  const [row] = await db
+    .select({ membership, role, workspace, user: { id: user.id, name: user.name, email: user.email } })
+    .from(membership)
+    .innerJoin(role, eq(role.id, membership.roleId))
+    .innerJoin(workspace, eq(workspace.id, membership.workspaceId))
+    .innerJoin(user, eq(user.id, membership.userId))
+    .where(and(eq(membership.userId, userId), eq(membership.workspaceId, workspaceId), eq(membership.status, 'active')));
+  if (!row) return null;
+  return { user: row.user, workspace: row.workspace, membership: row.membership, role: row.role, permissions: new Set(row.role.permissions.filter(isPermission)) };
 }
 
 export function assertCan(ctx: WorkspaceContext, permission: Permission): void {

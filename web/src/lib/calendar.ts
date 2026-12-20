@@ -70,6 +70,10 @@ export function monthGrid(anchor: Date) {
 }
 
 export function rangeFor(view: string, anchor: Date): { from: Date; to: Date; days: Date[] } {
+  if (view === 'day' || view === 'team') {
+    const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+    return { from: start, to: addDays(start, 1), days: [start] };
+  }
   if (view === 'week') {
     const start = startOfWeek(anchor);
     const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
@@ -85,6 +89,7 @@ export function rangeFor(view: string, anchor: Date): { from: Date; to: Date; da
 }
 
 export function shift(view: string, anchor: Date, step: number) {
+  if (view === 'day' || view === 'team') return addDays(anchor, step);
   if (view === 'week') return addDays(anchor, 7 * step);
   if (view === 'agenda') return addDays(anchor, 30 * step);
   return new Date(anchor.getFullYear(), anchor.getMonth() + step, 1);

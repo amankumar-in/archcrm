@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Calendar events: meetings and other appointments that are not site visits or tasks.
 // Site visits, tasks and lead follow-ups keep their own tables and are merged into the calendar view.
-import { boolean, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { deal } from './deals.js';
@@ -49,4 +49,21 @@ export const calendarEvent = pgTable(
     index('calendar_event_lead_idx').on(t.leadId),
     index('calendar_event_deal_idx').on(t.dealId),
   ],
+);
+
+/** Secret link to a person's calendar as an .ics feed, so Google Calendar or Outlook can subscribe to it. */
+export const calendarFeed = pgTable(
+  'calendar_feed',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    token: text('token').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('calendar_feed_member_idx').on(t.workspaceId, t.userId)],
 );

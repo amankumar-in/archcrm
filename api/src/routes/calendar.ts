@@ -3,9 +3,12 @@ import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArra
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { calendarEvent, contact, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
+import { calendarEvent, calendarFeed, contact, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
+import { randomBytes } from 'node:crypto';
+import { env } from '../env.js';
+import { loadVisit } from './visits.js';
 import { nowMs } from '../lib/clock.js';
-import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { assertCan, memberContext, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 
 export const eventTypes = ['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'call', 'leave', 'other'] as const;
@@ -327,7 +330,118 @@ async function calendarItems(
   return items.sort((a, b) => a.start.localeCompare(b.start) || Number(b.allDay) - Number(a.allDay));
 }
 
+const icsEscape = (v: string) => v.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+const icsTime = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsDate = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10).replace(/-/g, '');
+/** Fold lines over 75 octets, as the iCalendar format requires. */
+const icsFold = (line: string) => line.match(/.{1,73}/g)?.join('\r\n ') ?? line;
+
 export async function calendarRoutes(app: FastifyInstance) {
+  /** Drag and drop: move a meeting, visit, task or follow-up to a new time. A repeating meeting moves just that day. */
+  app.post('/api/calendar/move', async (request) => {
+    const ctx = await requireMember(request);
+    const body = z
+      .object({
+        kind: z.enum(['event', 'visit', 'task', 'follow_up']),
+        id: z.uuid(),
+        start: z.iso.datetime({ offset: true }),
+        end: z.iso.datetime({ offset: true }).optional(),
+        occurrence: z.iso.datetime({ offset: true }).optional(),
+      })
+      .parse(request.body);
+    const start = new Date(body.start);
+    const end = body.end ? new Date(body.end) : null;
+    if (end && end <= start) throw badRequest('The end must be after the start.');
+    if (body.kind === 'event') {
+      assertCan(ctx, 'calendar.edit');
+      const current = await loadEvent(ctx, body.id);
+      if (!canChange(ctx, current)) throw forbidden();
+      const length = current.endAt.getTime() - current.startAt.getTime();
+      const startAt = start;
+      const endAt = end ?? new Date(start.getTime() + length);
+      if (current.recurrence && body.occurrence) {
+        // Moving one day of a repeating meeting: skip it in the series and save it on its own.
+        const day = istDay(new Date(body.occurrence));
+        const { id: _i, createdAt: _c, updatedAt: _u, exceptions: _e, recurrence: _r, recurrenceUntil: _ru, ...rest } = current;
+        await db.transaction(async (tx) => {
+          await tx.update(calendarEvent).set({ exceptions: [...new Set([...current.exceptions, day])] }).where(eq(calendarEvent.id, current.id));
+          await tx.insert(calendarEvent).values({ ...rest, startAt, endAt, recurrence: null, recurrenceUntil: null, exceptions: [], createdBy: ctx.user.id });
+        });
+      } else {
+        await db.update(calendarEvent).set({ startAt, endAt }).where(eq(calendarEvent.id, current.id));
+      }
+      return { ok: true };
+    }
+    if (body.kind === 'visit') {
+      assertCan(ctx, 'site_visits.edit');
+      const v = await loadVisit(ctx, body.id);
+      if (v.status !== 'scheduled') throw badRequest('Only a visit that has not started can be moved.');
+      const durationMinutes = end ? Math.round((end.getTime() - start.getTime()) / 60_000) : v.durationMinutes;
+      if (durationMinutes < 15 || durationMinutes > 12 * 60) throw badRequest('A visit lasts between 15 minutes and 12 hours.');
+      await db.update(siteVisit).set({ scheduledAt: start, durationMinutes }).where(eq(siteVisit.id, v.id));
+      return { ok: true };
+    }
+    if (body.kind === 'task') {
+      assertCan(ctx, 'tasks.edit');
+      const [t] = await db.select().from(task).where(and(eq(task.id, body.id), eq(task.workspaceId, ctx.workspace.id)));
+      if (!t || (ctx.role.recordAccess !== 'all' && t.assignedTo !== ctx.user.id && t.createdBy !== ctx.user.id)) throw notFound('Task');
+      await db.update(task).set({ dueAt: start }).where(eq(task.id, t.id));
+      return { ok: true };
+    }
+    assertCan(ctx, 'leads.edit');
+    const [l] = await db.select().from(lead).where(and(eq(lead.id, body.id), eq(lead.workspaceId, ctx.workspace.id)));
+    if (!l || (ctx.role.recordAccess !== 'all' && l.ownerId !== ctx.user.id && l.createdBy !== ctx.user.id)) throw notFound('Lead');
+    await db.update(lead).set({ nextFollowUpAt: start }).where(eq(lead.id, l.id));
+    return { ok: true };
+  });
+
+  /** The person's private feed link (created on first ask). rotate=1 makes a new one and stops the old. */
+  app.post('/api/calendar/feed', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.view');
+    const { rotate } = z.object({ rotate: z.boolean().default(false) }).parse(request.body ?? {});
+    const [existing] = await db.select().from(calendarFeed).where(and(eq(calendarFeed.workspaceId, ctx.workspace.id), eq(calendarFeed.userId, ctx.user.id)));
+    if (existing && !rotate) return { token: existing.token };
+    const token = randomBytes(24).toString('base64url');
+    if (existing) await db.update(calendarFeed).set({ token }).where(eq(calendarFeed.id, existing.id));
+    else await db.insert(calendarFeed).values({ workspaceId: ctx.workspace.id, userId: ctx.user.id, token });
+    return { token };
+  });
+
+  /** iCalendar feed: the person's meetings, visits, tasks and follow-ups, 30 days back and 180 ahead. */
+  app.get<{ Params: { token: string } }>('/api/public/calendar/:token', async (request, reply) => {
+    const token = request.params.token.replace(/\.ics$/, '');
+    if (!/^[A-Za-z0-9_-]{30,40}$/.test(token)) throw notFound('Calendar');
+    const [feed] = await db.select().from(calendarFeed).where(eq(calendarFeed.token, token));
+    if (!feed) throw notFound('Calendar');
+    const ctx = await memberContext(feed.userId, feed.workspaceId);
+    if (!ctx || !ctx.permissions.has('calendar.view')) throw notFound('Calendar');
+    const from = new Date(nowMs() - 30 * DAY);
+    const to = new Date(nowMs() + 180 * DAY);
+    const items = await calendarItems(ctx, { from, to }, { person: ctx.user.id, kinds: new Set(['event', 'visit', 'task', 'follow_up']) });
+    const web = env.WEB_ORIGINS[0]!.replace(/\/$/, '');
+    const link = (i: (typeof items)[number]) =>
+      i.kind === 'visit' ? `${web}/app/site-visits/${i.id}` : i.kind === 'follow_up' ? `${web}/app/leads/${i.id}` : i.kind === 'task' ? `${web}/app/tasks` : `${web}/app/calendar?event=${i.id}`;
+    const label: Record<string, string> = { event: '', visit: 'Site visit: ', task: 'Task: ', follow_up: 'Follow up: ' };
+    const stamp = icsTime(new Date(nowMs()));
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ArchCRM//Calendar//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsEscape(`ArchCRM · ${ctx.workspace.name}`)}`, 'X-WR-TIMEZONE:Asia/Kolkata'];
+    for (const i of items) {
+      const s0 = new Date(i.start);
+      let e0 = new Date(i.end);
+      if (e0 <= s0) e0 = new Date(s0.getTime() + 30 * 60_000);
+      lines.push('BEGIN:VEVENT', `UID:${i.kind}-${i.id}-${icsTime(s0)}@archcrm`, `DTSTAMP:${stamp}`);
+      if (i.allDay) lines.push(`DTSTART;VALUE=DATE:${icsDate(s0)}`, `DTEND;VALUE=DATE:${icsDate(new Date(Math.max(e0.getTime(), s0.getTime() + DAY)))}`);
+      else lines.push(`DTSTART:${icsTime(s0)}`, `DTEND:${icsTime(e0)}`);
+      lines.push(icsFold(`SUMMARY:${icsEscape(`${label[i.kind] ?? ''}${i.title}${i.client ? ` (${i.client})` : ''}`)}`));
+      if (i.location) lines.push(icsFold(`LOCATION:${icsEscape(i.location)}`));
+      lines.push(icsFold(`URL:${link(i)}`), 'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    reply.header('Content-Type', 'text/calendar; charset=utf-8');
+    reply.header('Cache-Control', 'private, max-age=300');
+    return lines.join('\r\n') + '\r\n';
+  });
+
   app.get('/api/calendar', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'calendar.view');

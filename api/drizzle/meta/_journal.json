@@ -232,6 +232,13 @@
       "when": 1797732128551,
       "tag": "0032_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797732958513,
+      "tag": "0033_calendar_feed",
+      "breakpoints": true
     }
   ]
 }

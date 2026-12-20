@@ -92,16 +92,12 @@
 }
 
 /* Month */
+
+/* The left panel holds the legend and upcoming list, so the picked day's list sits under the grid. */
 .cal-month-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ds-space-200);
-}
-
-@media (width >= 64rem) {
-  .cal-month-wrap {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    align-items: start;
-  }
 }
 
 .cal-month {
@@ -1215,4 +1211,172 @@
 
 .cal-span-72 {
   grid-row-end: span 72;
+}
+
+/* Approved layout: Show and Upcoming panel on the left, the calendar on the right. */
+.cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .cal-layout {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+}
+
+.cal-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.cal-side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.cal-side .cal-legend {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.cal-hint {
+  margin: 0;
+  font: var(--ds-font-body-small);
+}
+
+.cal-main {
+  min-inline-size: 0;
+}
+
+.cal-upcoming {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-upcoming-item {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: var(--ds-space-100);
+  inline-size: 100%;
+  padding: var(--ds-space-100) 0;
+  border: 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.cal-upcoming li:last-child .cal-upcoming-item {
+  border-block-end: 0;
+}
+
+.cal-upcoming-time {
+  color: var(--ds-text-subtle);
+}
+
+.cal-upcoming-main {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.cal-upcoming-title {
+  overflow: hidden;
+  font-weight: var(--ds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-upcoming-sub {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.cal-team-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-inline-size: 0;
+}
+
+.cal-team-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-drop {
+  outline: var(--ds-border-width-selected, 2px) dashed var(--ds-border-selected);
+  outline-offset: calc(-1 * var(--ds-border-width-selected, 2px));
+}
+
+.cal-tg-item.is-dragging,
+.cal-chip.is-dragging {
+  opacity: 0.4;
+}
+
+.cal-drag-ghost {
+  box-shadow: var(--ds-shadow-overlay);
+  cursor: grabbing;
+}
+
+@media (width >= 64rem) {
+  .cal-timegrid.cal-cols-1 {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+
+  .cal-timegrid.cal-cols-2 {
+    grid-template-columns: 4rem repeat(2, minmax(0, 1fr));
+  }
+
+  .cal-timegrid.cal-cols-3 {
+    grid-template-columns: 4rem repeat(3, minmax(0, 1fr));
+  }
+
+  .cal-timegrid.cal-cols-4 {
+    grid-template-columns: 4rem repeat(4, minmax(0, 1fr));
+  }
+
+  .cal-timegrid.cal-cols-5 {
+    grid-template-columns: 4rem repeat(5, minmax(0, 1fr));
+  }
+
+  .cal-timegrid.cal-cols-6 {
+    grid-template-columns: 4rem repeat(6, minmax(0, 1fr));
+  }
+
+  .cal-timegrid.cal-cols-8 {
+    grid-template-columns: 4rem repeat(8, minmax(7rem, 1fr));
+    overflow-x: auto;
+  }
+
+  .cal-timegrid.cal-cols-9 {
+    grid-template-columns: 4rem repeat(9, minmax(7rem, 1fr));
+    overflow-x: auto;
+  }
+
+  .cal-timegrid.cal-cols-10 {
+    grid-template-columns: 4rem repeat(10, minmax(7rem, 1fr));
+    overflow-x: auto;
+  }
+
+  .cal-timegrid.cal-cols-11 {
+    grid-template-columns: 4rem repeat(11, minmax(7rem, 1fr));
+    overflow-x: auto;
+  }
+
+  .cal-timegrid.cal-cols-12 {
+    grid-template-columns: 4rem repeat(12, minmax(7rem, 1fr));
+    overflow-x: auto;
+  }
 }
