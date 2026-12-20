@@ -1,0 +1,104 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../src/db/client.js';
+import { financialYear } from '../src/routes/invoices.js';
+import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await freshApp();
+});
+afterAll(async () => {
+  await app?.close();
+  await pool.end();
+});
+
+const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+
+describe('invoices', () => {
+  let owner: Client;
+  let designer: Client;
+  let invId: string;
+  let projectId: string;
+
+  it('works out the Indian financial year', () => {
+    expect(financialYear('2026-03-31')).toBe('2025-26');
+    expect(financialYear('2026-04-01')).toBe('2026-27');
+  });
+
+  it('drafts without a number, totals GST, and numbers it per financial year when issued', async () => {
+    ({ owner, member: designer } = await firmWithMember(app, 'designer'));
+    await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH', gstin: '27AAPFU0939F1ZV' });
+    const draft = (await call(app, owner, 'POST', '/api/invoices', { kind: 'tax' })).json().invoice;
+    expect(draft.number).toBeNull();
+    invId = draft.id;
+    const save = await call(app, owner, 'PUT', `/api/invoices/${invId}`, {
+      clientName: 'Rohan Mehta',
+      placeOfSupply: 'MH',
+      invoiceDate: today,
+      dueDate: today,
+      items: [
+        { description: 'Interior design fee', hsnSac: '998391', unit: 'lumpsum', quantity: 1, rate: 100000, gstRate: 18 },
+        { description: 'Hinges', unit: 'pair', quantity: 10, rate: 250, gstRate: 5 },
+      ],
+    });
+    expect(save.statusCode).toBe(200);
+    expect(save.json().totals).toMatchObject({ taxable: 102500, cgst: 9062.5, sgst: 9062.5, igst: 0, total: 120625 });
+    const issued = await call(app, owner, 'POST', `/api/invoices/${invId}/issue`, {});
+    expect(issued.json().invoice.number).toBe(`INV/${financialYear(today)}/0001`);
+    expect((await call(app, owner, 'PUT', `/api/invoices/${invId}`, { clientName: 'x', invoiceDate: today, items: [] })).statusCode).toBe(400);
+    // The next one gets 0002; proformas have their own series.
+    const second = (await call(app, owner, 'POST', '/api/invoices', {})).json().invoice;
+    await call(app, owner, 'PUT', `/api/invoices/${second.id}`, { clientName: 'B', invoiceDate: today, items: [{ description: 'Fee', quantity: 1, rate: 1000, gstRate: 18 }] });
+    expect((await call(app, owner, 'POST', `/api/invoices/${second.id}/issue`, {})).json().invoice.number).toBe(`INV/${financialYear(today)}/0002`);
+    const pi = (await call(app, owner, 'POST', '/api/invoices', { kind: 'proforma' })).json().invoice;
+    await call(app, owner, 'PUT', `/api/invoices/${pi.id}`, { clientName: 'C', invoiceDate: today, items: [{ description: 'Advance', quantity: 1, rate: 5000, gstRate: 18 }] });
+    expect((await call(app, owner, 'POST', `/api/invoices/${pi.id}/issue`, {})).json().invoice.number).toBe(`PI/${financialYear(today)}/0001`);
+    const tax = await call(app, owner, 'POST', `/api/invoices/${pi.id}/convert`, {});
+    expect(tax.statusCode).toBe(201);
+    expect(tax.json().invoice).toMatchObject({ kind: 'tax', number: null, proformaId: pi.id });
+  });
+
+  it('records part and full payments, refuses overpayment, and lists overdue money', async () => {
+    expect((await call(app, owner, 'POST', `/api/invoices/${invId}/payments`, { amount: 20625, receivedOn: today, mode: 'upi', reference: 'UTR1' })).statusCode).toBe(201);
+    let d = (await call(app, owner, 'GET', `/api/invoices/${invId}`)).json();
+    expect(d).toMatchObject({ paid: 20625, balance: 100000 });
+    expect(d.invoice.status).toBe('partly_paid');
+    const over = await call(app, owner, 'POST', `/api/invoices/${invId}/payments`, { amount: 100001, receivedOn: today, mode: 'neft' });
+    expect(over.json().message).toMatch(/Only ₹1,00,000 is still due/);
+    await call(app, owner, 'POST', `/api/invoices/${invId}/payments`, { amount: 100000, receivedOn: today, mode: 'neft' });
+    d = (await call(app, owner, 'GET', `/api/invoices/${invId}`)).json();
+    expect(d.invoice.status).toBe('paid');
+    expect((await call(app, owner, 'POST', `/api/invoices/${invId}/void`, { reason: 'Wrong client' })).statusCode).toBe(400);
+    const list = (await call(app, owner, 'GET', '/api/invoices?tab=unpaid')).json();
+    expect(list.invoices).toHaveLength(1);
+    expect(list.summary.outstanding).toBe(1180);
+    // Undo a payment: status goes back.
+    await call(app, owner, 'DELETE', `/api/invoices/${invId}/payments/${d.payments[0].id}`);
+    expect((await call(app, owner, 'GET', `/api/invoices/${invId}`)).json().invoice.status).toBe('partly_paid');
+  });
+
+  it('bills a project milestone and records the payment on the project', async () => {
+    projectId = (await call(app, owner, 'POST', '/api/projects', { name: 'Mehta 3BHK', clientName: 'Rohan Mehta', contractValue: 1180000 })).json().project.id;
+    const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
+    const advance = detail.milestones[0];
+    const draft = (await call(app, owner, 'POST', '/api/invoices', { milestoneId: advance.id })).json().invoice;
+    const d = (await call(app, owner, 'GET', `/api/invoices/${draft.id}`)).json();
+    expect(d.items).toHaveLength(1);
+    expect(Number(d.invoice.total)).toBeCloseTo(advance.due, -1);
+    await call(app, owner, 'POST', `/api/invoices/${draft.id}/issue`, {});
+    await call(app, owner, 'POST', `/api/invoices/${draft.id}/payments`, { amount: 50000, receivedOn: today, mode: 'upi' });
+    const after = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
+    expect(after.received).toBe(50000);
+    expect(after.payments[0].invoiceId).toBe(draft.id);
+  });
+
+  it('keeps invoices away from roles without access and shares a public link', async () => {
+    expect((await call(app, designer, 'GET', '/api/invoices')).statusCode).toBe(403);
+    const share = (await call(app, owner, 'POST', `/api/invoices/${invId}/share`, {})).json();
+    const pub = await app.inject({ method: 'GET', url: `/api/public/invoices/${share.token}` });
+    expect(pub.statusCode).toBe(200);
+    expect(pub.json().invoice.number).toMatch(/^INV\//);
+    expect(pub.json().invoice.createdBy).toBeUndefined();
+  });
+});

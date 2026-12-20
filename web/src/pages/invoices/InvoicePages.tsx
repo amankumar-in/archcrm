@@ -1,0 +1,718 @@
+import Button, { LinkButton } from '@atlaskit/button/new';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import EmptyState from '@atlaskit/empty-state';
+import Lozenge from '@atlaskit/lozenge';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import SectionMessage from '@atlaskit/section-message';
+import { AsyncSelect } from '@atlaskit/select';
+import Textfield from '@atlaskit/textfield';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { API_URL } from '../../config';
+import { activeWorkspace, api, ApiError } from '../../lib/api';
+import { inrShort } from '../../lib/deals';
+import { invoiceStatusAppearance, type InvoiceDetail, type InvoiceRow } from '../../lib/invoices';
+import { formatDate, formatFullDate } from '../../lib/leads';
+import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
+import { inr2, inrSigned } from '../../lib/quotations';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import { useFirmTypes } from '../auth/fields';
+
+const t = labels.invoices;
+const q = labels.quotes;
+const unitOptions = units.map((u) => ({ key: u.key, label: u.label }));
+const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
+const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+let seq = 0;
+
+/** Start a new invoice draft and open it. */
+export function useCreateInvoice() {
+  const navigate = useNavigate();
+  return async (body: Record<string, string>) => {
+    const res = await api<{ invoice: { id: string } }>('/api/invoices', { method: 'POST', json: body });
+    navigate(`/app/invoices/${res.invoice.id}`);
+  };
+}
+
+export function InvoiceList() {
+  const { can } = useSession();
+  const [params, setParams] = useSearchParams();
+  const create = useCreateInvoice();
+  const navigate = useNavigate();
+  const tab = params.get('tab') ?? 'all';
+  const [search, setSearch] = useState(params.get('q') ?? '');
+  const [error, setError] = useState<Error | null>(null);
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const next = new URLSearchParams(params);
+      if (search.trim()) next.set('q', search.trim());
+      else next.delete('q');
+      if (next.toString() !== params.toString()) setParams(next, { replace: true });
+    }, 300);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+  const apiQ = new URLSearchParams({ tab });
+  if (params.get('q')) apiQ.set('q', params.get('q')!);
+  const list = useQuery({
+    queryKey: ['invoices', apiQ.toString()],
+    queryFn: () => api<{ invoices: InvoiceRow[]; summary: { outstanding: number; overdue: number; overdueCount: number; receivedThisMonth: number } }>(`/api/invoices?${apiQ}`),
+    placeholderData: keepPreviousData,
+  });
+  const rows = list.data?.invoices ?? [];
+  const s = list.data?.summary;
+  const start = async (kind: 'tax' | 'proforma') => {
+    try {
+      await create({ kind });
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: t.crumbs }]}
+        title={t.title}
+        description={t.intro}
+        actions={
+          <span className="quick-actions">
+            {can('data.export') && <Button onClick={() => setExporting(true)}>{t.exportRegister}</Button>}
+            {can('invoices.create') && (
+              <DropdownMenu<HTMLButtonElement>
+                placement="bottom-end"
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                  <Button {...props} ref={triggerRef} appearance="primary">
+                    {t.new}
+                  </Button>
+                )}
+              >
+                <DropdownItemGroup>
+                  <DropdownItem onClick={() => void start('tax')}>{t.newTax}</DropdownItem>
+                  <DropdownItem onClick={() => void start('proforma')}>{t.newProforma}</DropdownItem>
+                </DropdownItemGroup>
+              </DropdownMenu>
+            )}
+          </span>
+        }
+      />
+      {s && (
+        <div className="kpi-grid kpi-grid-3">
+          <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'unpaid' }), { replace: true })}>
+            <span className="kpi-label">{t.kpiOutstanding}</span>
+            <span className="kpi-value">{inrShort(s.outstanding)}</span>
+          </button>
+          <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'overdue' }), { replace: true })}>
+            <span className="kpi-label">{t.kpiOverdue}</span>
+            <span className={s.overdue ? 'kpi-value text-danger' : 'kpi-value'}>{inrShort(s.overdue)}</span>
+            <span className="kpi-sub is-flat">{t.kpiOverdueCount(s.overdueCount)}</span>
+          </button>
+          <div className="kpi">
+            <span className="kpi-label">{t.kpiReceived}</span>
+            <span className="kpi-value">{inrShort(s.receivedThisMonth)}</span>
+          </div>
+        </div>
+      )}
+      <div className="surface stack-sm">
+        <div className="toolbar">
+          <span className="seg" role="group" aria-label={t.title}>
+            {Object.entries(t.tabs).map(([k, label]) => (
+              <button key={k} type="button" className={tab === k ? 'is-on' : undefined} aria-pressed={tab === k} onClick={() => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })}>
+                {label}
+              </button>
+            ))}
+          </span>
+          <div className="toolbar-search">
+            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+          </div>
+        </div>
+        <ErrorNotice error={error ?? list.error} />
+        {list.isPending ? (
+          <Loading />
+        ) : rows.length === 0 ? (
+          <EmptyState header={t.empty} description={t.emptyBody} />
+        ) : (
+          <div className="table-wrap">
+            <table className="dtable">
+              <thead>
+                <tr>
+                  <th>{t.col.number}</th>
+                  <th>{t.col.date}</th>
+                  <th>{t.col.client}</th>
+                  <th>{t.col.project}</th>
+                  <th>{t.col.due}</th>
+                  <th className="r">{t.col.amount}</th>
+                  <th className="r">{t.col.balance}</th>
+                  <th>{t.col.status}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="is-clickable" onClick={() => navigate(`/app/invoices/${r.id}`)}>
+                    <td>
+                      <Link to={`/app/invoices/${r.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>
+                        {r.number ?? t.draftNumber}
+                      </Link>
+                      <span className="cell-sub">{r.kind === 'tax' ? t.tax : t.proforma}</span>
+                    </td>
+                    <td>{formatDate(r.invoiceDate)}</td>
+                    <td>{r.clientName}</td>
+                    <td>{r.projectName ?? '—'}</td>
+                    <td className={r.overdue ? 'text-danger' : undefined}>{r.dueDate ? formatDate(r.dueDate) : '—'}</td>
+                    <td className="r num">{inr2(r.total)}</td>
+                    <td className="r num">{r.balance ? inr2(r.balance) : '—'}</td>
+                    <td>
+                      <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdue : t.status[r.status]}</Lozenge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {exporting && <ExportModal onClose={() => setExporting(false)} />}
+    </>
+  );
+}
+
+function ExportModal({ onClose }: { onClose: () => void }) {
+  const today = todayIst();
+  const fyStart = (() => {
+    const [y, m] = today.split('-').map(Number) as [number, number];
+    return `${m >= 4 ? y : y - 1}-04-01`;
+  })();
+  const [from, setFrom] = useState(fyStart);
+  const [to, setTo] = useState(today);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{t.exportTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <p>{t.exportBody}</p>
+          <div className="form-grid">
+            <TextField id="ex-from" label={t.from} type="date" value={from} onChange={setFrom} />
+            <TextField id="ex-to" label={t.to} type="date" value={to} onChange={setTo} />
+          </div>
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        <a className="btn-link btn-link-primary" href={`${API_URL}/api/invoices/export?from=${from}&to=${to}&ws=${activeWorkspace.get() ?? ''}`} onClick={() => setTimeout(onClose, 300)}>
+          {t.download}
+        </a>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+export function InvoicePage() {
+  const { id = '' } = useParams();
+  const query = useQuery({ queryKey: ['invoices', 'detail', id], queryFn: () => api<InvoiceDetail>(`/api/invoices/${id}`) });
+  if (query.isPending) return <Loading />;
+  if (!query.data) return <ErrorNotice error={query.error} />;
+  return <InvoiceEditor key={`${id}-${query.data.invoice.status}-${query.data.payments.length}`} data={query.data} />;
+}
+
+interface Row {
+  key: string;
+  description: string;
+  hsnSac: string;
+  unit: string;
+  quantity: string;
+  rate: string;
+  discountPercent: string;
+  gstRate: string;
+}
+
+function InvoiceEditor({ data }: { data: InvoiceDetail }) {
+  const { can, workspace } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
+  const inv = data.invoice;
+  const editable = inv.status === 'draft' && can('invoices.edit');
+  const gstOptions = (data.firm.gstRates ?? [0, 5, 18, 40]).map((g) => ({ key: String(g), label: `${g}%` }));
+  const [h, setH] = useState({
+    projectId: inv.projectId ?? null,
+    projectLabel: data.project?.name ?? '',
+    clientName: inv.clientName,
+    clientAddress: inv.clientAddress ?? '',
+    clientPhone: inv.clientPhone ?? '',
+    clientEmail: inv.clientEmail ?? '',
+    clientGstin: inv.clientGstin ?? '',
+    placeOfSupply: inv.placeOfSupply ?? '',
+    invoiceDate: inv.invoiceDate,
+    dueDate: inv.dueDate ?? '',
+    notes: inv.notes ?? '',
+    terms: inv.terms ?? '',
+  });
+  const [rows, setRows] = useState<Row[]>(() =>
+    data.items.map((i) => ({ key: `i${++seq}`, description: i.description, hsnSac: i.hsnSac ?? '', unit: i.unit, quantity: String(Number(i.quantity)), rate: String(Number(i.rate)), discountPercent: Number(i.discountPercent) ? String(Number(i.discountPercent)) : '', gstRate: String(Number(i.gstRate)) })),
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<Error | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) }));
+  const totals = quoteTotals(items, data.firm.state, h.placeOfSupply || null);
+  const setRow = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['invoices'] });
+  const title = inv.number ?? `${inv.kind === 'tax' ? t.tax : t.proforma} · ${t.draftNumber}`;
+  const termDays = h.dueDate ? Math.round((Date.parse(h.dueDate) - Date.parse(h.invoiceDate)) / 86_400_000) : null;
+  const termKey = termDays !== null && String(termDays) in t.termOptions ? String(termDays) : null;
+
+  const save = async () => {
+    setSaving(true);
+    setErrors({});
+    setError(null);
+    try {
+      await api(`/api/invoices/${inv.id}`, {
+        method: 'PUT',
+        json: {
+          projectId: h.projectId,
+          clientName: h.clientName,
+          clientAddress: h.clientAddress || null,
+          clientPhone: h.clientPhone || null,
+          clientEmail: h.clientEmail || null,
+          clientGstin: h.clientGstin || null,
+          placeOfSupply: h.placeOfSupply || null,
+          invoiceDate: h.invoiceDate,
+          dueDate: h.dueDate || null,
+          notes: h.notes || null,
+          terms: h.terms || null,
+          items: rows
+            .filter((r) => r.description.trim() || r.quantity || r.rate)
+            .map((r) => ({ description: r.description, hsnSac: r.hsnSac || null, unit: r.unit, quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) })),
+        },
+      });
+      await refresh();
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
+      setError(e as Error);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const act = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      await refresh();
+      setModal(null);
+    } catch (e) {
+      setError(e as Error);
+      setModal(null);
+    }
+  };
+  const clientLink = async () => {
+    const res = await api<{ token: string; phone: string | null }>(`/api/invoices/${inv.id}/share`, { method: 'POST' });
+    return { link: `${window.location.origin}/inv/${res.token}`, phone: res.phone };
+  };
+  const whatsapp = async (reminder: boolean) => {
+    try {
+      const { link, phone } = await clientLink();
+      const firm = workspace?.legalName || workspace?.name || '';
+      const textMsg = reminder ? t.reminderText(firm, inv.number ?? '', inr2(data.balance), link) : t.shareText(firm, inv.number ?? '', inr2(Number(inv.total)), inv.dueDate ? formatFullDate(inv.dueDate) : '', link);
+      window.open(`https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(textMsg)}`, '_blank', 'noopener');
+      await refresh();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const open = inv.kind === 'tax' && (inv.status === 'issued' || inv.status === 'partly_paid');
+
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: t.title, to: '/app/invoices' }, ...(data.project ? [{ label: data.project.name, to: `/app/projects/${data.project.id}` }] : [])]}
+        title={`${title} · ${h.clientName}`}
+        description={
+          <span className="lead-head-meta">
+            <Lozenge appearance={data.overdue ? 'removed' : (invoiceStatusAppearance[inv.status] ?? 'default')}>{data.overdue ? t.overdue : t.status[inv.status]}</Lozenge>
+            <span>{inr2(editable ? totals.total : Number(inv.total))}</span>
+            {inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && <span>{t.balanceLine(inr2(data.paid), inr2(data.balance))}</span>}
+          </span>
+        }
+        actions={
+          <span className="quick-actions">
+            {inv.status !== 'draft' && <LinkButton href={`/app/invoices/${inv.id}/print`}>{t.print}</LinkButton>}
+            {inv.status !== 'draft' && inv.status !== 'void' && <Button onClick={() => void whatsapp(false)}>{t.share}</Button>}
+            {open && data.overdue && <Button onClick={() => void whatsapp(true)}>{t.remind}</Button>}
+            {inv.status !== 'draft' && inv.status !== 'void' && (
+              <Button
+                appearance="subtle"
+                onClick={async () => {
+                  const { link } = await clientLink();
+                  await navigator.clipboard.writeText(link);
+                  setNotice(t.copied);
+                }}
+              >
+                {t.copyLink}
+              </Button>
+            )}
+            {open && can('invoices.edit') && (
+              <Button appearance="primary" onClick={() => setModal('pay')}>
+                {t.recordPayment}
+              </Button>
+            )}
+            {editable && (
+              <Button appearance="primary" onClick={() => void save().then((ok) => ok && setModal('issue'))}>
+                {t.issue}
+              </Button>
+            )}
+            {inv.kind === 'proforma' && (inv.status === 'issued' || inv.status === 'paid') && can('invoices.create') && (
+              <Button
+                appearance="primary"
+                onClick={() =>
+                  void act(async () => {
+                    const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/convert`, { method: 'POST' });
+                    navigate(`/app/invoices/${res.invoice.id}`);
+                  })
+                }
+              >
+                {t.convert}
+              </Button>
+            )}
+          </span>
+        }
+      />
+      {notice && (
+        <SectionMessage appearance="success">
+          <p>{notice}</p>
+        </SectionMessage>
+      )}
+      {inv.kind === 'proforma' && (
+        <SectionMessage appearance="information">
+          <p>{t.proformaNote}</p>
+        </SectionMessage>
+      )}
+      {inv.status === 'void' && inv.voidReason && (
+        <SectionMessage appearance="warning">
+          <p>{t.voided(inv.voidReason)}</p>
+        </SectionMessage>
+      )}
+      {editable && inv.kind === 'tax' && !data.firm.gstin && (
+        <SectionMessage appearance="warning">
+          <p>{t.noGstin}</p>
+        </SectionMessage>
+      )}
+      {inv.milestoneId && editable && (
+        <SectionMessage appearance="information">
+          <p>{t.fromMilestone}</p>
+        </SectionMessage>
+      )}
+      <ErrorNotice error={error} />
+      <div className="invoice-layout">
+        <form
+          className="stack"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <fieldset className="fieldset" disabled={!editable}>
+            <div className="stack">
+              <Panel title={t.client}>
+                <div className="form-grid">
+                  <TextField id="in-name" label={t.clientName} required value={h.clientName} onChange={(clientName) => setH({ ...h, clientName })} error={errors.clientName} />
+                  <div className="field">
+                    <label htmlFor="in-project" className="field-legend">
+                      {t.project}
+                    </label>
+                    <AsyncSelect
+                      inputId="in-project"
+                      cacheOptions
+                      defaultOptions
+                      isClearable
+                      isDisabled={!editable}
+                      placeholder={t.projectPick}
+                      loadOptions={async (s: string) => {
+                        const res = await api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${encodeURIComponent(s)}`);
+                        return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}` }));
+                      }}
+                      value={(h.projectId ? { value: h.projectId, label: h.projectLabel } : null) as never}
+                      onChange={(opt) => {
+                        const sel = opt as { value: string; label: string } | null;
+                        setH({ ...h, projectId: sel?.value ?? null, projectLabel: sel?.label ?? '' });
+                      }}
+                      menuPosition="fixed"
+                      menuPortalTarget={document.body}
+                      classNamePrefix="modal-select"
+                    />
+                  </div>
+                  <TextField id="in-phone" label={t.clientPhone} type="tel" value={h.clientPhone} onChange={(clientPhone) => setH({ ...h, clientPhone })} error={errors.clientPhone} />
+                  <TextField id="in-email" label={t.clientEmail} type="email" value={h.clientEmail} onChange={(clientEmail) => setH({ ...h, clientEmail })} error={errors.clientEmail} />
+                  <TextField id="in-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => setH({ ...h, clientGstin })} error={errors.clientGstin} />
+                  <SelectField
+                    id="in-pos"
+                    label={t.placeOfSupply}
+                    options={states}
+                    value={h.placeOfSupply || null}
+                    onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })}
+                    hint={h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? q.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : t.placeHint}
+                  />
+                </div>
+                <TextAreaField id="in-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => setH({ ...h, clientAddress })} rows={2} />
+                <div className="form-grid">
+                  <TextField id="in-date" label={t.invoiceDate} type="date" value={h.invoiceDate} onChange={(invoiceDate) => setH({ ...h, invoiceDate, dueDate: termKey ? addDays(invoiceDate, Number(termKey)) : h.dueDate })} />
+                  <SelectField
+                    id="in-terms"
+                    label={t.terms}
+                    options={Object.entries(t.termOptions).map(([key, label]) => ({ key, label }))}
+                    value={termKey}
+                    onChange={(v) => v !== null && setH({ ...h, dueDate: addDays(h.invoiceDate, Number(v)) })}
+                  />
+                  <TextField id="in-due" label={t.dueDate} type="date" value={h.dueDate} onChange={(dueDate) => setH({ ...h, dueDate })} />
+                </div>
+              </Panel>
+              <Panel title={t.items}>
+                <div className="stack">
+                  <ul className="quote-items">
+                    {rows.map((r) => (
+                      <li key={r.key} className="quote-item">
+                        <TextAreaField id={`id-${r.key}`} label={q.description} required value={r.description} onChange={(description) => setRow(r.key, { description })} rows={2} />
+                        <div className="quote-item-grid">
+                          <TextField id={`iq-${r.key}`} label={q.qty} inputMode="decimal" value={r.quantity} onChange={(quantity) => setRow(r.key, { quantity })} />
+                          <SelectField id={`iu-${r.key}`} label={q.unit} options={unitOptions} value={r.unit} onChange={(unit) => setRow(r.key, { unit: unit ?? 'nos' })} />
+                          <TextField id={`ir-${r.key}`} label={q.rate} inputMode="decimal" value={r.rate} onChange={(rate) => setRow(r.key, { rate })} />
+                          <TextField id={`ix-${r.key}`} label={q.discount} inputMode="decimal" value={r.discountPercent} onChange={(discountPercent) => setRow(r.key, { discountPercent })} />
+                          <SelectField id={`ig-${r.key}`} label={q.gst} options={gstOptions} value={r.gstRate} onChange={(gstRate) => setRow(r.key, { gstRate: gstRate ?? '18' })} />
+                          <TextField id={`ih-${r.key}`} label={q.hsn} value={r.hsnSac} onChange={(hsnSac) => setRow(r.key, { hsnSac })} />
+                        </div>
+                        <div className="quote-item-foot">
+                          <span className="quote-item-amount">{`${q.amount}: ${inr2(lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: 0 }))}`}</span>
+                          {editable && (
+                            <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                              {q.removeItem}
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {editable && (
+                    <div>
+                      <Button onClick={() => setRows((rs) => [...rs, { key: `i${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: '18' }])}>{t.addItem}</Button>
+                    </div>
+                  )}
+                </div>
+              </Panel>
+              <Panel>
+                <TextAreaField id="in-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
+                <TextAreaField id="in-tc" label={t.termsText} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
+              </Panel>
+            </div>
+          </fieldset>
+          {editable && (
+            <div className="form-actions form-actions-sticky">
+              <Button type="submit" appearance="primary" isLoading={saving}>
+                {t.saveDraft}
+              </Button>
+              {can('invoices.delete') && (
+                <Button
+                  appearance="subtle"
+                  onClick={async () => {
+                    if (!window.confirm(`${t.deleteDraft}?`)) return;
+                    await api(`/api/invoices/${inv.id}`, { method: 'DELETE' });
+                    await refresh();
+                    navigate('/app/invoices', { replace: true });
+                  }}
+                >
+                  {t.deleteDraft}
+                </Button>
+              )}
+            </div>
+          )}
+        </form>
+        <aside className="stack">
+          <Panel title={q.total}>
+            <dl className="details quote-totals">
+              <dt>{q.taxable}</dt>
+              <dd>{inr2(editable ? totals.taxable : Number(inv.taxable))}</dd>
+              {(editable ? totals.interState : data.interState) ? (
+                <>
+                  <dt>{q.igst}</dt>
+                  <dd>{inr2(editable ? totals.igst : Number(inv.igst))}</dd>
+                </>
+              ) : (
+                <>
+                  <dt>{q.cgst}</dt>
+                  <dd>{inr2(editable ? totals.cgst : Number(inv.cgst))}</dd>
+                  <dt>{q.sgst}</dt>
+                  <dd>{inr2(editable ? totals.sgst : Number(inv.sgst))}</dd>
+                </>
+              )}
+              <dt>{q.roundOff}</dt>
+              <dd>{inrSigned(editable ? totals.roundOff : Number(inv.roundOff))}</dd>
+              <dt className="quote-grand">{q.total}</dt>
+              <dd className="quote-grand">{inr2(editable ? totals.total : Number(inv.total))}</dd>
+              {inv.kind === 'tax' && inv.status !== 'draft' && (
+                <>
+                  <dt>{t.paid}</dt>
+                  <dd>{inr2(data.paid)}</dd>
+                  <dt className="quote-grand">{t.balance}</dt>
+                  <dd className={data.overdue ? 'quote-grand text-danger' : 'quote-grand'}>{inr2(data.balance)}</dd>
+                </>
+              )}
+            </dl>
+          </Panel>
+          {inv.kind === 'tax' && inv.status !== 'draft' && (
+            <Panel title={t.payments}>
+              {data.payments.length === 0 ? (
+                <p className="muted">{t.noPayments}</p>
+              ) : (
+                <ul className="followups">
+                  {data.payments.map((p) => (
+                    <li key={p.id} className="followup">
+                      <div className="followup-main">
+                        <span className="followup-name">{`${inr2(p.amount)} · ${t.modes[p.mode] ?? p.mode}`}</span>
+                        <span className="followup-when">{[formatFullDate(p.receivedOn), p.reference, p.byName].filter(Boolean).join(' · ')}</span>
+                      </div>
+                      {can('invoices.edit') && inv.status !== 'void' && (
+                        <Button
+                          appearance="subtle"
+                          spacing="compact"
+                          onClick={() => {
+                            if (window.confirm(t.removePaymentConfirm)) void act(() => api(`/api/invoices/${inv.id}/payments/${p.id}`, { method: 'DELETE' }));
+                          }}
+                        >
+                          {t.removePayment}
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
+          {inv.status !== 'draft' && inv.status !== 'void' && data.paid === 0 && can('invoices.edit') && (
+            <div>
+              <Button appearance="subtle" onClick={() => setModal('void')}>
+                {t.void}
+              </Button>
+            </div>
+          )}
+        </aside>
+      </div>
+      {modal === 'issue' && (
+        <ModalDialog onClose={() => setModal(null)} width="small">
+          <ModalHeader>
+            <ModalTitle>{t.issueTitle}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <p>{t.issueBody}</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setModal(null)}>
+              {labels.common.cancel}
+            </Button>
+            <Button appearance="primary" onClick={() => void act(() => api(`/api/invoices/${inv.id}/issue`, { method: 'POST' }))}>
+              {t.issue}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+      {modal === 'void' && <VoidModal id={inv.id} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
+      {modal === 'pay' && <PaymentModal data={data} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
+    </>
+  );
+}
+
+function VoidModal({ id, onDone, onClose }: { id: string; onDone: () => void; onClose: () => void }) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{t.voidTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <p>{t.voidBody}</p>
+          <TextField id="void-reason" label={t.voidReason} required value={reason} onChange={setReason} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        <Button
+          appearance="danger"
+          onClick={async () => {
+            try {
+              await api(`/api/invoices/${id}/void`, { method: 'POST', json: { reason } });
+              onDone();
+            } catch (e) {
+              setError(e as Error);
+            }
+          }}
+        >
+          {t.void}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+function PaymentModal({ data, onDone, onClose }: { data: InvoiceDetail; onDone: () => void; onClose: () => void }) {
+  const [v, setV] = useState({ amount: String(data.balance), receivedOn: todayIst(), mode: 'upi', reference: '' });
+  const [error, setError] = useState<Error | null>(null);
+  const [saving, setSaving] = useState(false);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{t.paymentTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <TextField id="pay-amount" label={t.amount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+          <div className="form-grid">
+            <TextField id="pay-date" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
+            <SelectField id="pay-mode" label={t.mode} options={Object.entries(t.modes).map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
+          </div>
+          <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        <Button
+          appearance="primary"
+          isLoading={saving}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await api(`/api/invoices/${data.invoice.id}/payments`, { method: 'POST', json: { amount: num(v.amount), receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null } });
+              onDone();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          {labels.common.save}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}

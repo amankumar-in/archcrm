@@ -1,0 +1,272 @@
+import Button, { LinkButton } from '@atlaskit/button/new';
+import { useQuery } from '@tanstack/react-query';
+import QRCode from 'qrcode';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useParams } from 'react-router';
+import { ErrorNotice, Loading } from '../../components/common';
+import { API_URL } from '../../config';
+import { activeWorkspace, api } from '../../lib/api';
+import { upiLink, type InvoiceDetail } from '../../lib/invoices';
+import { formatFullDate, formatPhone } from '../../lib/leads';
+import { lineAmount, units } from '../../lib/quote-math';
+import { inr2, inrSigned } from '../../lib/quotations';
+import { labels } from '../../labels';
+import { useFirmTypes } from '../auth/fields';
+import { rupeesInWords } from '../quotations/QuotationPrint';
+
+const t = labels.invoices;
+const q = labels.quotes;
+
+export function InvoicePrint() {
+  const { id = '' } = useParams();
+  const query = useQuery({ queryKey: ['invoices', 'detail', id], queryFn: () => api<InvoiceDetail>(`/api/invoices/${id}`) });
+  if (query.isPending) return <Loading />;
+  if (!query.data) return <ErrorNotice error={query.error} />;
+  return <InvoiceSheet data={query.data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} toolbar={<LinkButton href={`/app/invoices/${id}`}>{labels.common.back}</LinkButton>} />;
+}
+
+export function SharedInvoice() {
+  const { token = '' } = useParams();
+  const query = useQuery({ queryKey: ['public-invoice', token], queryFn: () => api<InvoiceDetail>(`/api/public/invoices/${token}`) });
+  useEffect(() => {
+    if (query.data) document.title = t.sharedTitle(query.data.firm.legalName || query.data.firm.name);
+  }, [query.data]);
+  if (query.isPending) return <Loading />;
+  if (!query.data) return <ErrorNotice error={query.error} />;
+  return <InvoiceSheet data={query.data} logoUrl={`${API_URL}/api/public/invoices/${token}/logo`} showPay />;
+}
+
+function UpiQr({ value }: { value: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void QRCode.toDataURL(value, { margin: 1, width: 240, errorCorrectionLevel: 'M' }).then((url) => live && setSrc(url));
+    return () => {
+      live = false;
+    };
+  }, [value]);
+  return src ? <img className="print-qr" src={src} alt={t.scanToPay} /> : null;
+}
+
+function InvoiceSheet({ data, logoUrl, toolbar, showPay }: { data: InvoiceDetail; logoUrl: string; toolbar?: ReactNode; showPay?: boolean }) {
+  const states = useFirmTypes().data?.states ?? [];
+  const { invoice: inv, items, firm } = data;
+  const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
+  const stateCode = (key: string | null) => states.find((s) => s.key === key)?.code;
+  const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
+  const taxed = data.taxBreakup.filter((b) => b.rate > 0);
+  const isTax = inv.kind === 'tax';
+  const due = isTax ? data.balance : Number(inv.total);
+  const upi = firm.bank.upi && due > 0 && inv.status !== 'void' ? upiLink(firm.bank.upi, firm.legalName || firm.name, due, inv.number ?? '') : null;
+
+  return (
+    <div className="print-page">
+      <div className="print-toolbar">
+        {toolbar}
+        {showPay && upi && (
+          <a className="btn-link btn-link-primary" href={upi}>
+            {`${t.payNow} ${inr2(due)}`}
+          </a>
+        )}
+        <Button appearance="primary" onClick={() => window.print()}>
+          {q.print}
+        </Button>
+      </div>
+      <article className="print-sheet">
+        <header className="print-head">
+          <div className="print-firm">
+            {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}
+            <div>
+              <h1 className="print-firm-name">{firm.legalName || firm.name}</h1>
+              <p>{[firm.addressLine, firm.city, stateName(firm.state), firm.pincode].filter(Boolean).join(', ')}</p>
+              <p>{[firm.phone ? formatPhone(firm.phone) : null, firm.email, firm.website].filter(Boolean).join(' · ')}</p>
+              {firm.gstin && <p>{`GSTIN ${firm.gstin}${firm.pan ? ` · PAN ${firm.pan}` : ''}`}</p>}
+            </div>
+          </div>
+          <div className="print-meta">
+            <h2>{isTax ? t.printTitleTax : t.printTitleProforma}</h2>
+            {isTax && <p className="muted">{t.original}</p>}
+            <p>{`${isTax ? t.invoiceNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
+            <p>{`${t.invoiceDate}: ${formatFullDate(inv.invoiceDate)}`}</p>
+            {inv.dueDate && <p>{`${t.payBy}: ${formatFullDate(inv.dueDate)}`}</p>}
+            {inv.status === 'void' && <p className="print-strong">{t.status.void}</p>}
+            {isTax && inv.status === 'paid' && <p className="print-strong">{t.paidStamp}</p>}
+          </div>
+        </header>
+        <section className="print-to">
+          <h3>{t.client}</h3>
+          <p className="print-strong">{inv.clientName}</p>
+          {inv.clientAddress && <p className="prewrap-inline">{inv.clientAddress}</p>}
+          {inv.clientPhone && <p>{formatPhone(inv.clientPhone)}</p>}
+          {inv.clientGstin && <p>{`GSTIN ${inv.clientGstin}`}</p>}
+          {inv.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(inv.placeOfSupply)}${stateCode(inv.placeOfSupply) ? ` (${stateCode(inv.placeOfSupply)})` : ''}`}</p>}
+          {isTax && <p>{t.reverseCharge}</p>}
+        </section>
+
+        <table className="print-table print-items">
+          <thead>
+            <tr>
+              <th>{q.sno}</th>
+              <th>{q.description}</th>
+              <th>{q.hsn}</th>
+              <th className="num">{q.qty}</th>
+              <th className="num">{q.rate}</th>
+              <th className="num">{q.discount}</th>
+              <th className="num">{q.gst}</th>
+              <th className="num">{q.amount}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i, idx) => (
+              <tr key={i.id ?? idx}>
+                <td>{idx + 1}</td>
+                <td className="prewrap-inline">{i.description}</td>
+                <td>{i.hsnSac ?? ''}</td>
+                <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
+                <td className="num">{inr2(Number(i.rate))}</td>
+                <td className="num">{Number(i.discountPercent) ? `${Number(i.discountPercent)}%` : ''}</td>
+                <td className="num">{`${Number(i.gstRate)}%`}</td>
+                <td className="num">{inr2(lineAmount({ quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: 0 }))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {taxed.length > 0 && (
+          <section className="print-tax">
+            <h3>{q.taxTable}</h3>
+            <table className="print-table">
+              <thead>
+                <tr>
+                  <th>{q.taxRate}</th>
+                  <th className="num">{q.taxableShort}</th>
+                  {data.interState ? (
+                    <th className="num">{q.igst}</th>
+                  ) : (
+                    <>
+                      <th className="num">{q.cgst}</th>
+                      <th className="num">{q.sgst}</th>
+                    </>
+                  )}
+                  <th className="num">{q.totalTax}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {taxed.map((b) => (
+                  <tr key={b.rate}>
+                    <td>{`${b.rate}%`}</td>
+                    <td className="num">{inr2(b.taxable)}</td>
+                    {data.interState ? (
+                      <td className="num">{`${inr2(b.igst)} (${b.rate}%)`}</td>
+                    ) : (
+                      <>
+                        <td className="num">{`${inr2(b.cgst)} (${b.rate / 2}%)`}</td>
+                        <td className="num">{`${inr2(b.sgst)} (${b.rate / 2}%)`}</td>
+                      </>
+                    )}
+                    <td className="num">{inr2(b.tax)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        <div className="print-bottom">
+          <div className="print-words">
+            <h3>{q.amountWords}</h3>
+            <p>{rupeesInWords(Number(inv.total))}</p>
+            {(firm.bank.number || firm.bank.upi) && (
+              <>
+                <h3>{q.bankDetails}</h3>
+                {firm.bank.name && <p>{firm.bank.name}</p>}
+                {firm.bank.number && <p>{`A/c ${firm.bank.number}${firm.bank.ifsc ? ` · IFSC ${firm.bank.ifsc}` : ''}`}</p>}
+                {(firm.bank.bank || firm.bank.branch) && <p>{[firm.bank.bank, firm.bank.branch].filter(Boolean).join(', ')}</p>}
+                {firm.bank.upi && <p>{`UPI ${firm.bank.upi}`}</p>}
+              </>
+            )}
+            {upi && (
+              <div className="print-pay">
+                <UpiQr value={upi} />
+                <p>{`${t.scanToPay} · ${inr2(due)}`}</p>
+              </div>
+            )}
+          </div>
+          <table className="print-totals">
+            <tbody>
+              <tr>
+                <td>{q.subtotal}</td>
+                <td className="num">{inr2(Number(inv.subtotal))}</td>
+              </tr>
+              {Number(inv.discountTotal) > 0 && (
+                <tr>
+                  <td>{q.discountTotal}</td>
+                  <td className="num">{`− ${inr2(Number(inv.discountTotal))}`}</td>
+                </tr>
+              )}
+              <tr>
+                <td>{q.taxable}</td>
+                <td className="num">{inr2(Number(inv.taxable))}</td>
+              </tr>
+              {data.interState ? (
+                <tr>
+                  <td>{q.igst}</td>
+                  <td className="num">{inr2(Number(inv.igst))}</td>
+                </tr>
+              ) : (
+                <>
+                  <tr>
+                    <td>{q.cgst}</td>
+                    <td className="num">{inr2(Number(inv.cgst))}</td>
+                  </tr>
+                  <tr>
+                    <td>{q.sgst}</td>
+                    <td className="num">{inr2(Number(inv.sgst))}</td>
+                  </tr>
+                </>
+              )}
+              <tr>
+                <td>{q.roundOff}</td>
+                <td className="num">{inrSigned(Number(inv.roundOff))}</td>
+              </tr>
+              <tr className="print-grand">
+                <td>{q.total}</td>
+                <td className="num">{inr2(Number(inv.total))}</td>
+              </tr>
+              {isTax && data.paid > 0 && (
+                <>
+                  <tr>
+                    <td>{t.paid}</td>
+                    <td className="num">{`− ${inr2(data.paid)}`}</td>
+                  </tr>
+                  <tr className="print-grand">
+                    <td>{t.balance}</td>
+                    <td className="num">{inr2(data.balance)}</td>
+                  </tr>
+                </>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {inv.terms && (
+          <section className="print-terms">
+            <h3>{t.termsText}</h3>
+            <p className="prewrap-inline">{inv.terms}</p>
+          </section>
+        )}
+        {inv.notes && (
+          <section className="print-terms">
+            <p className="prewrap-inline">{inv.notes}</p>
+          </section>
+        )}
+        <footer className="print-signs">
+          <div className="print-sign" />
+          <div className="print-sign">
+            <p>{`For ${firm.legalName || firm.name}`}</p>
+            <p className="print-sign-line">{q.signature}</p>
+          </div>
+        </footer>
+      </article>
+    </div>
+  );
+}

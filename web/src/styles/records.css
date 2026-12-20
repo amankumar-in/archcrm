@@ -931,11 +931,11 @@
     text-align: end;
   }
 
-  .quote-items {
+  .quote-table .quote-items {
     gap: 0;
   }
 
-  .quote-item {
+  .quote-table .quote-item {
     display: grid;
     grid-template-columns: var(--quote-columns);
     gap: var(--ds-space-075);
@@ -946,18 +946,18 @@
     background-color: transparent;
   }
 
-  .quote-item:hover,
-  .quote-item:focus-within {
+  .quote-table .quote-item:hover,
+  .quote-table .quote-item:focus-within {
     background-color: var(--ds-background-neutral-subtle-hovered);
   }
 
-  .quote-item-grid,
-  .quote-item-foot {
+  .quote-table .quote-item-grid,
+  .quote-table .quote-item-foot {
     display: contents;
   }
 
   /* The header row names the columns, so each cell's own label is for screen readers only. */
-  .quote-item .field > label {
+  .quote-table .quote-item .field > label {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -966,16 +966,16 @@
     white-space: nowrap;
   }
 
-  .quote-item-amount {
+  .quote-table .quote-item-amount {
     padding-block-start: var(--ds-space-100);
     text-align: end;
   }
 
-  .quote-item-amount-label {
+  .quote-table .quote-item-amount-label {
     display: none;
   }
 
-  .quote-item-actions {
+  .quote-table .quote-item-actions {
     flex-direction: column;
     align-items: flex-end;
   }

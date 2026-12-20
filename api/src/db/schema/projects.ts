@@ -145,6 +145,8 @@ export const projectPayment = pgTable(
       .notNull()
       .references(() => project.id, { onDelete: 'cascade' }),
     milestoneId: uuid('milestone_id').references(() => projectMilestone.id, { onDelete: 'set null' }),
+    /** The invoice this payment settles, when one was raised. */
+    invoiceId: uuid('invoice_id'),
     amount: bigint('amount', { mode: 'number' }).notNull(),
     receivedOn: date('received_on').notNull(),
     /** upi, neft, rtgs, imps, cheque, cash, card */

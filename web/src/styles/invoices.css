@@ -1,0 +1,62 @@
+/* Invoices: list summary, editor layout and the printed invoice's payment block. */
+
+.kpi-grid-3 {
+  margin-block-end: var(--ds-space-150);
+}
+
+@media (width >= 64rem) {
+  .kpi-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.kpi-button {
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.btn-link-primary {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.btn-link-primary:hover {
+  background-color: var(--ds-background-brand-bold-hovered);
+  color: var(--ds-text-inverse);
+  text-decoration: none;
+}
+
+.invoice-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .invoice-layout {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .invoice-layout > aside {
+    position: sticky;
+    inset-block-start: var(--ds-space-200);
+  }
+}
+
+.print-pay {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  margin-block-start: var(--ds-space-150);
+}
+
+.print-qr {
+  inline-size: 7rem;
+  block-size: 7rem;
+}
+
+.invoice-layout .form-grid {
+  align-items: start;
+}

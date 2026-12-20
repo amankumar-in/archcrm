@@ -5,6 +5,10 @@ import { lazy, Suspense } from 'react';
 const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectsList })));
 const ProjectForm = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectForm })));
 const ProjectDetailPage = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectDetailPage })));
+const InvoiceList = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoiceList })));
+const InvoicePage = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoicePage })));
+const InvoicePrint = lazy(() => import('./pages/invoices/InvoicePrint').then((m) => ({ default: m.InvoicePrint })));
+const SharedInvoice = lazy(() => import('./pages/invoices/InvoicePrint').then((m) => ({ default: m.SharedInvoice })));
 const ReportsPage = lazy(() => import('./pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const PurchaseList = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseList })));
 const PurchaseDetail = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseDetail })));
@@ -66,7 +70,7 @@ const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then
 const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
 
 /** Only for signed-in members of a firm. */
-const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents', 'projects', 'purchase', 'reports']);
+const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents', 'projects', 'purchase', 'reports', 'invoices']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
 function LegacyRedirect() {
@@ -142,11 +146,13 @@ const router = createBrowserRouter([
   { element: <RequireNoWorkspace />, children: [{ path: '/setup', element: <CreateWorkspace /> }] },
   { path: '/invite/:token', element: <AcceptInvite /> },
   { path: '/q/:token', element: <SharedQuotation /> },
+  { path: '/inv/:token', element: withSuspense(<SharedInvoice />) },
   { path: '/d/:token', element: <SharedDocument /> },
   { path: '/f/:token', element: withSuspense(<HostedForm />) },
   {
     element: <RequireMember />,
     children: [
+      { path: '/app/invoices/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePrint />)}</RequirePermission> },
       { path: '/app/purchase/:id/print', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchasePrint />)}</RequirePermission> },
       { path: '/app/quotations/:id/print', element: <RequirePermission permission="quotations.view"><QuotationPrint /></RequirePermission> },
       {
@@ -168,6 +174,8 @@ const router = createBrowserRouter([
           { path: '/app/projects/:id', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectDetailPage />)}</RequirePermission> },
           { path: '/app/projects/:id/edit', element: <RequirePermission permission="projects.edit">{withSuspense(<ProjectForm />)}</RequirePermission> },
           { path: '/app/purchase', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseList />)}</RequirePermission> },
+          { path: '/app/invoices', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceList />)}</RequirePermission> },
+          { path: '/app/invoices/:id', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePage />)}</RequirePermission> },
           { path: '/app/reports', element: <RequirePermission permission="reports.view">{withSuspense(<ReportsPage />)}</RequirePermission> },
           { path: '/app/purchase/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseDetail />)}</RequirePermission> },
           { path: '/app/documents', element: <RequirePermission permission="documents.view"><DocumentsPage /></RequirePermission> },

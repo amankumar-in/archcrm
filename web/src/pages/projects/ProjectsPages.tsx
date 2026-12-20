@@ -26,6 +26,8 @@ import {
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
+import { useCreateInvoice } from '../invoices/InvoicePages';
+import type { InvoiceRow } from '../../lib/invoices';
 import { RecordDocuments } from '../documents/DocumentsPages';
 
 const t = labels.projects;
@@ -224,6 +226,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
   const [paying, setPaying] = useState<string | null | false>(false);
+  const [moneyError, setMoneyError] = useState<Error | null>(null);
+  const createInvoice = useCreateInvoice();
   const [editingPayment, setEditingPayment] = useState<ProjectDetail['payments'][number] | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -367,6 +371,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       </div>
                       {can('projects.edit') && m.isDue && !paid && (
                         <span className="quick-actions">
+                          {can('invoices.create') && (
+                            <Button spacing="compact" onClick={() => void createInvoice({ milestoneId: m.id }).catch((e: Error) => setMoneyError(e))}>
+                              {labels.invoices.raise}
+                            </Button>
+                          )}
                           <Button spacing="compact" onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>
                           <Button
                             spacing="compact"
@@ -384,6 +393,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   );
                 })}
               </ul>
+              <ErrorNotice error={moneyError} />
+              {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
               {data.payments.length > 0 && (
                 <details className="payment-history">
                   <summary>{`${t.paymentHistory} (${data.payments.length})`}</summary>
@@ -534,6 +545,29 @@ function ProjectView({ data }: { data: ProjectDetail }) {
       {scheduling && <ScheduleModal data={data} onClose={() => setScheduling(false)} />}
       {stageFor && <StageModal projectId={p.id} stage={stageFor === 'new' ? null : stageFor} onClose={() => setStageFor(null)} />}
     </>
+  );
+}
+
+function ProjectInvoices({ projectId }: { projectId: string }) {
+  const list = useQuery({ queryKey: ['invoices', `projectId=${projectId}`], queryFn: () => api<{ invoices: InvoiceRow[] }>(`/api/invoices?projectId=${projectId}`) });
+  const rows = list.data?.invoices ?? [];
+  if (!rows.length) return null;
+  return (
+    <details className="payment-history" open>
+      <summary>{`${labels.invoices.projectInvoices} (${rows.length})`}</summary>
+      <ul className="followups">
+        {rows.map((r) => (
+          <li key={r.id} className="followup milestone">
+            <div className="followup-main">
+              <Link to={`/app/invoices/${r.id}`} className="followup-name">{`${r.number ?? labels.invoices.draftNumber} · ${inr(r.total)}`}</Link>
+              <span className={r.overdue ? 'followup-when text-danger' : 'followup-when'}>
+                {[formatFullDate(r.invoiceDate), r.overdue ? labels.invoices.overdue : labels.invoices.status[r.status], r.balance ? `${labels.invoices.balance} ${inr(r.balance)}` : null].filter(Boolean).join(' · ')}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

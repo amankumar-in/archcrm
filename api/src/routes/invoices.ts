@@ -1,0 +1,506 @@
+// Invoices: GST tax invoices and proforma invoices for clients. A draft gets its number only when it is
+// issued, so numbers run without gaps inside each financial year (GST rule 46). Payments on a project's
+// invoice are recorded in the project's payments, so the project page, reports and the invoice agree.
+import { randomBytes } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import path from 'node:path';
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { contact, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, quotationItem, user, workspace } from '../db/schema/index.js';
+import { now } from '../lib/clock.js';
+import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { isValidGstin, stateKeys } from '../modules/india.js';
+import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
+import { filePath } from './media.js';
+import { firmDetails } from './quotations.js';
+
+type Invoice = typeof invoice.$inferSelect;
+const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'] as const;
+const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
+const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/** Indian financial year (April to March) of a date, as 2026-27. */
+export function financialYear(isoDate: string) {
+  const [y, m] = isoDate.split('-').map(Number) as [number, number];
+  const start = m >= 4 ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+}
+export const invoiceNumber = (kind: 'tax' | 'proforma', fy: string, seq: number) => `${kind === 'tax' ? 'INV' : 'PI'}/${fy}/${String(seq).padStart(4, '0')}`;
+
+export const defaultInvoiceTerms = ['Payment is due by the date shown above.', 'Please quote the invoice number when you pay.'].join('\n');
+
+const itemBody = z.object({
+  description: z.string().trim().min(1, 'Describe each item.').max(1000),
+  hsnSac: text(10),
+  unit: z.enum(units.map((u) => u.key) as [string, ...string[]]).default('nos'),
+  quantity: z.number().positive('Quantity must be more than 0.').max(10_000_000),
+  rate: z.number().min(0).max(1_000_000_000),
+  discountPercent: z.number().min(0).max(100).default(0),
+  gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.'),
+});
+
+const headerBody = z.object({
+  contactId: z.uuid().nullish(),
+  projectId: z.uuid().nullish(),
+  clientName: z.string().trim().min(1, 'Enter the client’s name.').max(160),
+  clientAddress: text(500),
+  clientPhone: text(20),
+  clientEmail: z.email('Enter a valid email.').nullish().or(z.literal('')).transform((v) => v || null),
+  clientGstin: text(15)
+    .transform((v) => (v ? v.toUpperCase() : null))
+    .refine((v) => !v || isValidGstin(v), 'Enter a valid GSTIN for the client.'),
+  placeOfSupply: z.enum(stateKeys).nullish(),
+  invoiceDate: z.iso.date(),
+  dueDate: z.iso.date().nullish(),
+  notes: text(4000),
+  terms: text(4000),
+});
+
+/** Money received against an invoice, from both payment tables. */
+async function paidByInvoice(ids: string[]) {
+  if (!ids.length) return new Map<string, number>();
+  const rows = (
+    await db.execute(sql`
+      select invoice_id, sum(amount)::float as paid from (
+        select invoice_id, amount from project_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        union all
+        select invoice_id, amount from invoice_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+      ) p group by invoice_id`)
+  ).rows as Array<{ invoice_id: string; paid: number }>;
+  return new Map(rows.map((r) => [r.invoice_id, Number(r.paid)]));
+}
+
+/** Who may see an invoice: everyone with invoices.view and all records, else invoices they made or on their projects. */
+function scope(ctx: WorkspaceContext): SQL | undefined {
+  if (ctx.role.recordAccess === 'all') return undefined;
+  return or(eq(invoice.createdBy, ctx.user.id), sql`${invoice.projectId} in (select id from project where manager_id = ${ctx.user.id})`);
+}
+
+async function loadInvoice(ctx: WorkspaceContext, id: string) {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) throw notFound('Invoice');
+  const [row] = await db.select().from(invoice).where(and(eq(invoice.id, parsed.data), eq(invoice.workspaceId, ctx.workspace.id), scope(ctx)));
+  if (!row) throw notFound('Invoice');
+  return row;
+}
+
+async function saveItems(inv: Invoice, items: z.infer<typeof itemBody>[], firmState: string | null) {
+  const totals = quoteTotals(items, firmState, inv.placeOfSupply);
+  await db.transaction(async (tx) => {
+    await tx.delete(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
+    if (items.length) await tx.insert(invoiceItem).values(items.map((i, position) => ({ ...i, invoiceId: inv.id, position, amount: lineAmount(i) })));
+    const { interState: _i, taxBreakup: _b, ...stored } = totals;
+    await tx.update(invoice).set(stored).where(eq(invoice.id, inv.id));
+  });
+  return totals;
+}
+
+/** Status after payments: paid in full, part paid, or issued. */
+async function settle(inv: Invoice) {
+  if (inv.status === 'draft' || inv.status === 'void' || inv.kind !== 'tax') return;
+  const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+  const status = paid + 0.005 >= Number(inv.total) ? 'paid' : paid > 0 ? 'partly_paid' : 'issued';
+  if (status !== inv.status) await db.update(invoice).set({ status }).where(eq(invoice.id, inv.id));
+}
+
+/**
+ * Items for billing one payment-schedule step. With an accepted quotation, the step's share is split by
+ * GST rate so each line carries the right tax; otherwise one line at 18%.
+ */
+async function milestoneItems(p: typeof project.$inferSelect, m: typeof projectMilestone.$inferSelect) {
+  const pct = Number(m.percent);
+  const label = `${m.label} (${pct}% of the contract for ${p.name})`;
+  const [accepted] = p.dealId
+    ? await db.select().from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1)
+    : [];
+  if (accepted) {
+    const qi = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, accepted.id));
+    const byRate = new Map<number, { taxable: number; hsn: Set<string> }>();
+    for (const i of qi) {
+      const g = byRate.get(Number(i.gstRate)) ?? { taxable: 0, hsn: new Set<string>() };
+      g.taxable += Number(i.amount);
+      if (i.hsnSac) g.hsn.add(i.hsnSac);
+      byRate.set(Number(i.gstRate), g);
+    }
+    // Scale to the contract value in case it differs from the quotation.
+    const scale = p.contractValue && accepted.total ? p.contractValue / Number(accepted.total) : 1;
+    return [...byRate.entries()].map(([gstRate, g]) => ({
+      description: byRate.size > 1 ? `${label}: items at ${gstRate}% GST` : label,
+      hsnSac: g.hsn.size === 1 ? [...g.hsn][0]! : null,
+      unit: 'lumpsum',
+      quantity: 1,
+      rate: Math.round(((g.taxable * scale * pct) / 100) * 100) / 100,
+      discountPercent: 0,
+      gstRate,
+    }));
+  }
+  const due = p.contractValue ? (p.contractValue * pct) / 100 : 0;
+  return [{ description: label, hsnSac: '998391', unit: 'lumpsum', quantity: 1, rate: Math.round((due / 1.18) * 100) / 100, discountPercent: 0, gstRate: 18 }];
+}
+
+async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
+  const [items, projectPays, ownPays, proj] = await Promise.all([
+    db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position)),
+    db.select({ id: projectPayment.id, amount: projectPayment.amount, receivedOn: projectPayment.receivedOn, mode: projectPayment.mode, reference: projectPayment.reference, byName: user.name }).from(projectPayment).leftJoin(user, eq(user.id, projectPayment.createdBy)).where(eq(projectPayment.invoiceId, inv.id)),
+    db.select({ id: invoicePayment.id, amount: invoicePayment.amount, receivedOn: invoicePayment.receivedOn, mode: invoicePayment.mode, reference: invoicePayment.reference, byName: user.name }).from(invoicePayment).leftJoin(user, eq(user.id, invoicePayment.createdBy)).where(eq(invoicePayment.invoiceId, inv.id)),
+    inv.projectId ? db.select({ id: project.id, name: project.name, number: project.number }).from(project).where(eq(project.id, inv.projectId)) : Promise.resolve([]),
+  ]);
+  const payments = [...projectPays.map((x) => ({ ...x, amount: Number(x.amount) })), ...ownPays.map((x) => ({ ...x, amount: Number(x.amount) }))].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
+  const paid = payments.reduce((s, x) => s + x.amount, 0);
+  const { shareToken: _t, ...rest } = inv;
+  const totals = quoteTotals(
+    items.map((i) => ({ quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })),
+    firm.state,
+    inv.placeOfSupply,
+  );
+  return {
+    invoice: { ...rest, shared: Boolean(inv.shareToken) },
+    items,
+    payments,
+    paid,
+    balance: Math.max(0, Math.round((Number(inv.total) - paid) * 100) / 100),
+    overdue: Boolean(inv.dueDate && inv.dueDate < istToday() && (inv.status === 'issued' || inv.status === 'partly_paid')),
+    taxBreakup: totals.taxBreakup,
+    interState: totals.interState,
+    project: proj[0] ?? null,
+    firm: firmDetails(firm),
+  };
+}
+
+export async function invoiceRoutes(app: FastifyInstance) {
+  app.get('/api/invoices', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const q = z
+      .object({
+        tab: z.enum(['all', 'draft', 'unpaid', 'overdue', 'paid', 'void']).default('all'),
+        kind: z.enum(['tax', 'proforma']).optional(),
+        q: z.string().trim().max(100).optional(),
+        projectId: z.uuid().optional(),
+      })
+      .parse(request.query);
+    const today = istToday();
+    const filters: (SQL | undefined)[] = [eq(invoice.workspaceId, ctx.workspace.id), scope(ctx)];
+    if (q.kind) filters.push(eq(invoice.kind, q.kind));
+    if (q.projectId) filters.push(eq(invoice.projectId, q.projectId));
+    if (q.tab === 'draft') filters.push(eq(invoice.status, 'draft'));
+    // Money owed is only on tax invoices; a proforma is a request until it becomes one.
+    if (q.tab === 'unpaid') filters.push(eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']));
+    if (q.tab === 'overdue') filters.push(eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']), sql`${invoice.dueDate} < ${today}`);
+    if (q.tab === 'paid') filters.push(eq(invoice.status, 'paid'));
+    if (q.tab === 'void') filters.push(eq(invoice.status, 'void'));
+    if (q.q) {
+      const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
+      filters.push(or(ilike(invoice.clientName, term), ilike(invoice.number, term), ilike(project.name, term)));
+    }
+    const rows = await db
+      .select({ inv: invoice, projectName: project.name })
+      .from(invoice)
+      .leftJoin(project, eq(project.id, invoice.projectId))
+      .where(and(...filters))
+      .orderBy(desc(invoice.invoiceDate), desc(invoice.createdAt))
+      .limit(500);
+    const paid = await paidByInvoice(rows.map((r) => r.inv.id));
+    const invoices = rows.map(({ inv, projectName }) => {
+      const p = paid.get(inv.id) ?? 0;
+      const open = inv.kind === 'tax' && (inv.status === 'issued' || inv.status === 'partly_paid');
+      return {
+        id: inv.id,
+        kind: inv.kind,
+        number: inv.number,
+        status: inv.status,
+        clientName: inv.clientName,
+        projectId: inv.projectId,
+        projectName,
+        invoiceDate: inv.invoiceDate,
+        dueDate: inv.dueDate,
+        total: Number(inv.total),
+        paid: p,
+        balance: open ? Math.max(0, Math.round((Number(inv.total) - p) * 100) / 100) : 0,
+        overdue: open && Boolean(inv.dueDate && inv.dueDate < today),
+      };
+    });
+    // Firm-wide money at a glance (not limited by the tab).
+    const [sum] = (
+      await db.execute(sql`
+        with i as (
+          select inv.id, inv.total::float as total, inv.due_date,
+            coalesce((select sum(amount) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount) from invoice_payment ip where ip.invoice_id = inv.id), 0) as paid
+          from invoice inv where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
+        )
+        select coalesce(sum(total - paid), 0)::float as outstanding,
+          coalesce(sum(total - paid) filter (where due_date < ${today}), 0)::float as overdue,
+          count(*) filter (where due_date < ${today})::int as overdue_count
+        from i`)
+    ).rows as Array<{ outstanding: number; overdue: number; overdue_count: number }>;
+    const [month] = (
+      await db.execute(sql`
+        select coalesce(sum(amount), 0)::float as received from (
+          select pp.amount from project_payment pp join invoice inv on inv.id = pp.invoice_id where inv.workspace_id = ${ctx.workspace.id} and pp.received_on >= date_trunc('month', ${today}::date)
+          union all
+          select ip.amount from invoice_payment ip join invoice inv on inv.id = ip.invoice_id where inv.workspace_id = ${ctx.workspace.id} and ip.received_on >= date_trunc('month', ${today}::date)
+        ) x`)
+    ).rows as Array<{ received: number }>;
+    return { invoices, summary: { outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), receivedThisMonth: Number(month?.received ?? 0) } };
+  });
+
+  /** New draft: blank, from an accepted quotation, or billing one step of a project's payment schedule. */
+  app.post('/api/invoices', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.create');
+    const body = z
+      .object({ kind: z.enum(['tax', 'proforma']).default('tax'), projectId: z.uuid().optional(), quotationId: z.uuid().optional(), milestoneId: z.uuid().optional(), contactId: z.uuid().optional() })
+      .parse(request.body ?? {});
+    const date = istToday();
+    let values: Partial<typeof invoice.$inferInsert> = {};
+    let items: Array<z.infer<typeof itemBody>> = [];
+    if (body.projectId || body.milestoneId) {
+      const [m] = body.milestoneId ? await db.select().from(projectMilestone).where(eq(projectMilestone.id, body.milestoneId)) : [];
+      const projectId = body.projectId ?? m?.projectId;
+      const [p] = projectId ? await db.select().from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, ctx.workspace.id))) : [];
+      if (!p || (m && m.projectId !== p.id)) throw badRequest('That project does not exist.');
+      const [c] = p.contactId ? await db.select().from(contact).where(eq(contact.id, p.contactId)) : [];
+      values = {
+        projectId: p.id,
+        dealId: p.dealId,
+        contactId: p.contactId,
+        milestoneId: m?.id ?? null,
+        clientName: p.clientName,
+        clientPhone: p.clientPhone ?? c?.phone ?? null,
+        clientEmail: c?.email ?? null,
+        clientGstin: c?.gstin ?? null,
+        clientAddress: p.siteAddress,
+        placeOfSupply: c?.state ?? ctx.workspace.state,
+      };
+      if (m) items = await milestoneItems(p, m);
+      // The accepted quotation's place of supply is the site's state.
+      if (p.dealId) {
+        const [q] = await db.select({ pos: quotation.placeOfSupply, gstin: quotation.clientGstin, addr: quotation.clientAddress }).from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
+        if (q) values = { ...values, placeOfSupply: q.pos ?? values.placeOfSupply, clientGstin: values.clientGstin ?? q.gstin, clientAddress: values.clientAddress ?? q.addr };
+      }
+    } else if (body.quotationId) {
+      const [q] = await db.select().from(quotation).where(and(eq(quotation.id, body.quotationId), eq(quotation.workspaceId, ctx.workspace.id)));
+      if (!q) throw badRequest('That quotation does not exist.');
+      const [p] = q.dealId ? await db.select({ id: project.id }).from(project).where(eq(project.dealId, q.dealId)) : [];
+      values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: q.placeOfSupply };
+      const qi = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position));
+      items = qi.map((i) => ({ description: i.section ? `${i.section}: ${i.description}` : i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) }));
+    } else if (body.contactId) {
+      const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
+      if (!c) throw badRequest('That contact does not exist.');
+      values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: c.state ?? ctx.workspace.state };
+    }
+    const [row] = await db
+      .insert(invoice)
+      .values({
+        clientName: 'Client',
+        placeOfSupply: ctx.workspace.state,
+        ...values,
+        workspaceId: ctx.workspace.id,
+        kind: body.kind,
+        invoiceDate: date,
+        dueDate: addDays(date, body.kind === 'proforma' ? 7 : 15),
+        terms: defaultInvoiceTerms,
+        createdBy: ctx.user.id,
+      })
+      .returning();
+    if (items.length) await saveItems(row!, items, ctx.workspace.state);
+    return reply.code(201).send({ invoice: row });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/invoices/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const inv = await loadInvoice(ctx, request.params.id);
+    return invoiceView(ctx.workspace, inv);
+  });
+
+  app.put<{ Params: { id: string } }>('/api/invoices/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.status !== 'draft') throw badRequest('An issued invoice cannot be changed. Void it and raise a new one, or raise a credit note.');
+    const body = headerBody.extend({ items: z.array(itemBody).max(500) }).parse(request.body);
+    if (body.dueDate && body.dueDate < body.invoiceDate) throw badRequest('The due date is before the invoice date.');
+    if (body.projectId) {
+      const [p] = await db.select({ id: project.id }).from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id)));
+      if (!p) throw badRequest('That project does not exist.');
+    }
+    const { items, ...header } = body;
+    const [row] = await db.update(invoice).set({ ...header, placeOfSupply: header.placeOfSupply ?? null }).where(eq(invoice.id, inv.id)).returning();
+    const totals = await saveItems(row!, items, ctx.workspace.state);
+    return { invoice: row, totals };
+  });
+
+  /** Give the draft its number (next in this financial year) and lock it. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/issue', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.status !== 'draft') throw badRequest('This invoice has already been issued.');
+    const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
+    if (!count?.n || Number(inv.total) <= 0) throw badRequest('Add items with amounts before issuing the invoice.');
+    if (inv.kind === 'tax' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your firm’s GSTIN in Settings before issuing a tax invoice with GST.');
+    if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
+    const fy = financialYear(inv.invoiceDate);
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice:${ctx.workspace.id}:${inv.kind}:${fy}`}))`);
+      const [max] = await tx
+        .select({ v: sql<number>`coalesce(max(${invoice.seq}), 0)::int` })
+        .from(invoice)
+        .where(and(eq(invoice.workspaceId, ctx.workspace.id), eq(invoice.kind, inv.kind), eq(invoice.fy, fy)));
+      const seq = (max?.v ?? 0) + 1;
+      const [r] = await tx.update(invoice).set({ status: 'issued', fy, seq, number: invoiceNumber(inv.kind, fy, seq), issuedAt: now() }).where(eq(invoice.id, inv.id)).returning();
+      return r!;
+    });
+    return { invoice: row };
+  });
+
+  /** Void an issued invoice (its number stays used, as GST requires). Not once money is recorded against it. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/void', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    const { reason } = z.object({ reason: z.string().trim().min(3, 'Say why the invoice is being voided.').max(300) }).parse(request.body);
+    if (inv.status === 'draft') throw badRequest('Delete a draft instead of voiding it.');
+    if (inv.status === 'void') throw badRequest('This invoice is already void.');
+    if ((await paidByInvoice([inv.id])).get(inv.id)) throw badRequest('Remove the payments recorded against this invoice before voiding it.');
+    const [row] = await db.update(invoice).set({ status: 'void', voidedAt: now(), voidReason: reason }).where(eq(invoice.id, inv.id)).returning();
+    return { invoice: row };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/invoices/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.delete');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.status !== 'draft') throw badRequest('Only drafts can be deleted. Void an issued invoice instead.');
+    await db.delete(invoice).where(eq(invoice.id, inv.id));
+    return reply.code(204).send();
+  });
+
+  /** Turn an issued proforma into a tax invoice draft with the same client and items. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/convert', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.create');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind !== 'proforma' || inv.status === 'draft' || inv.status === 'void') throw badRequest('Only an issued proforma can be turned into a tax invoice.');
+    const [existing] = await db.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.proformaId, inv.id), sql`${invoice.status} <> 'void'`));
+    if (existing) return reply.code(200).send({ invoice: existing, existing: true });
+    const { id: _i, seq: _s, fy: _f, number: _n, status: _st, shareToken: _t, issuedAt: _ia, voidedAt: _va, voidReason: _vr, createdAt: _c, updatedAt: _u, ...rest } = inv;
+    const date = istToday();
+    const [row] = await db.insert(invoice).values({ ...rest, kind: 'tax', proformaId: inv.id, invoiceDate: date, dueDate: addDays(date, 15), createdBy: ctx.user.id }).returning();
+    const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
+    if (items.length) await db.insert(invoiceItem).values(items.map(({ id: _x, invoiceId: _y, ...i }) => ({ ...i, invoiceId: row!.id })));
+    return reply.code(201).send({ invoice: row });
+  });
+
+  const paymentBody = z.object({
+    amount: z.number().positive('Enter the amount received.').max(100_000_000_000),
+    receivedOn: z.iso.date(),
+    mode: z.enum(paymentModes),
+    reference: text(80),
+    note: text(500),
+  });
+
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/payments', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind !== 'tax') throw badRequest('Record payments on the tax invoice. Turn this proforma into a tax invoice first.');
+    if (inv.status === 'draft' || inv.status === 'void') throw badRequest('Issue the invoice before recording a payment.');
+    const body = paymentBody.parse(request.body);
+    if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
+    const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+    const left = Math.round((Number(inv.total) - paid) * 100) / 100;
+    if (body.amount > left + 0.005) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this invoice.` : 'This invoice is already paid in full.');
+    if (inv.projectId) {
+      if (!Number.isInteger(body.amount)) throw badRequest('Enter the amount in whole rupees.');
+      await db.insert(projectPayment).values({ projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv.id, amount: body.amount, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note: body.note ?? `Against ${inv.number}`, createdBy: ctx.user.id });
+    } else {
+      await db.insert(invoicePayment).values({ ...body, invoiceId: inv.id, createdBy: ctx.user.id });
+    }
+    await settle(inv);
+    return reply.code(201).send({ ok: true });
+  });
+
+  app.delete<{ Params: { id: string; paymentId: string } }>('/api/invoices/:id/payments/:paymentId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    const pid = z.uuid().parse(request.params.paymentId);
+    await db.delete(projectPayment).where(and(eq(projectPayment.id, pid), eq(projectPayment.invoiceId, inv.id)));
+    await db.delete(invoicePayment).where(and(eq(invoicePayment.id, pid), eq(invoicePayment.invoiceId, inv.id)));
+    await settle(inv);
+    return reply.code(204).send();
+  });
+
+  /** View-only link for the client (WhatsApp), with UPI and bank details for paying. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/share', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.status === 'draft') throw badRequest('Issue the invoice before sharing it with the client.');
+    let token = inv.shareToken;
+    if (!token) {
+      token = randomBytes(18).toString('base64url');
+      await db.update(invoice).set({ shareToken: token }).where(eq(invoice.id, inv.id));
+    }
+    return { token, phone: inv.clientPhone };
+  });
+
+  const shared = async (token: string) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Invoice');
+    const [row] = await db.select({ inv: invoice, w: workspace }).from(invoice).innerJoin(workspace, eq(workspace.id, invoice.workspaceId)).where(eq(invoice.shareToken, token));
+    if (!row || row.inv.status === 'draft' || row.inv.status === 'void') throw notFound('Invoice');
+    return row;
+  };
+
+  app.get<{ Params: { token: string } }>('/api/public/invoices/:token', async (request, reply) => {
+    const { inv, w } = await shared(request.params.token);
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Robots-Tag', 'noindex');
+    const view = await invoiceView(w, inv);
+    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, projectId: _p, quotationId: _q, milestoneId: _m, proformaId: _pf, ...rest } = view.invoice;
+    return { ...view, invoice: rest, payments: view.payments.map(({ byName: _b, ...p }) => p), project: null };
+  });
+
+  app.get<{ Params: { token: string } }>('/api/public/invoices/:token/logo', async (request, reply) => {
+    const { w } = await shared(request.params.token);
+    if (!w.logoKey) throw notFound('Logo');
+    const full = filePath(w.logoKey);
+    const ext = path.extname(full).slice(1);
+    reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    reply.header('Cache-Control', 'private, max-age=300');
+    return reply.send(createReadStream(full));
+  });
+
+  /** Sales register for the accountant: one row per issued tax invoice, with GST split (GSTR-1 style). */
+  app.get('/api/invoices/export', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    if (!ctx.permissions.has('data.export')) throw badRequest('Your role cannot export data. Ask the owner to allow "Export data".');
+    const { from, to } = z.object({ from: z.iso.date(), to: z.iso.date() }).parse(request.query);
+    const rows = await db
+      .select()
+      .from(invoice)
+      .where(and(eq(invoice.workspaceId, ctx.workspace.id), eq(invoice.kind, 'tax'), sql`${invoice.status} <> 'draft'`, sql`${invoice.invoiceDate} between ${from}::date and ${to}::date`))
+      .orderBy(asc(invoice.fy), asc(invoice.seq));
+    const cell = (v: unknown) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+      return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+    };
+    const head = ['Invoice number', 'Invoice date', 'Status', 'Client', 'Client GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Type'];
+    const lines = rows.map((r) =>
+      [r.number, r.invoiceDate, r.status === 'void' ? 'Cancelled' : 'Active', r.clientName, r.clientGstin, r.placeOfSupply, r.taxable, r.cgst, r.sgst, r.igst, r.roundOff, r.total, r.clientGstin ? 'B2B' : 'B2C'].map(cell).join(','),
+    );
+    reply.header('Content-Type', 'text/csv; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="sales-register-${from}-to-${to}.csv"`);
+    return `\uFEFF${[head.join(','), ...lines].join('\r\n')}`;
+  });
+}

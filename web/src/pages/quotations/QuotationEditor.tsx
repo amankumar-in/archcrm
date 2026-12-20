@@ -27,6 +27,7 @@ import {
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
+import { useCreateInvoice } from '../invoices/InvoicePages';
 
 const t = labels.quotes;
 
@@ -74,6 +75,7 @@ function Editor({ data }: { data: QuoteDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useSession();
+  const createInvoice = useCreateInvoice();
   const options = useQuoteOptions().data;
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
   const q = data.quotation;
@@ -282,6 +284,9 @@ function Editor({ data }: { data: QuoteDetail }) {
         )}
         {q.status === 'draft' && can('quotations.edit') && (
           <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.markSent}</Button>
+        )}
+        {q.status === 'accepted' && can('invoices.create') && (
+          <Button onClick={() => void createInvoice({ quotationId: q.id }).catch((e: Error) => setError(e))}>{labels.invoices.fromQuote}</Button>
         )}
         {q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && (
           <Button onClick={() => (q.status === 'accepted' ? setConfirm('revise') : void revise())}>{t.newVersion}</Button>

@@ -16,6 +16,7 @@ import './styles/projects.css';
 import './styles/dense.css';
 import './styles/taskboard.css';
 import './styles/pipeline.css';
+import './styles/invoices.css';
 import './styles/capture.css';
 
 import AppProvider from '@atlaskit/app-provider';

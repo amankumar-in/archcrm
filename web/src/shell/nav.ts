@@ -58,7 +58,7 @@ const item = {
     summary: 'Vendors, purchase orders and deliveries.' },
   documents: { key: 'documents', label: n.documents, path: '/app/documents', icon: FolderClosedIcon, permission: 'documents.view',
     summary: 'Drawings, contracts and files for every lead and project.' },
-  invoices: { key: 'invoices', planned: true, label: n.invoices, path: '/app/invoices', icon: PageIcon, permission: 'invoices.view',
+  invoices: { key: 'invoices', label: n.invoices, path: '/app/invoices', icon: PageIcon, permission: 'invoices.view',
     summary: 'Proforma and tax invoices, receipts and payment links.' },
   reports: { key: 'reports', label: n.reports, path: '/app/reports', icon: ChartBarIcon, permission: 'reports.view',
     summary: 'Lead sources, conversion, sales performance and collections.' },

@@ -14,3 +14,4 @@ export * from './projects.js';
 export * from './purchase.js';
 export * from './capture.js';
 export * from './views.js';
+export * from './invoices.js';
