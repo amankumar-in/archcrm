@@ -358,6 +358,20 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
             <Field label={b.priority}>
               <Select aria-label={b.priority} isDisabled={!editable} options={prioOptions} value={prioOptions.find((o) => o.value === task.priority) ?? null} onChange={(o) => o && void patch({ priority: o.value })} {...sel} />
             </Field>
+            <Field label={b.location}>
+              <Textfield
+                isCompact
+                key={task.location ?? ''}
+                aria-label={b.location}
+                placeholder={b.locationPlaceholder}
+                isDisabled={!editable}
+                defaultValue={task.location ?? ''}
+                onBlur={(e) => {
+                  const v = e.currentTarget.value.trim() || null;
+                  if (v !== (task.location ?? null)) void patch({ location: v });
+                }}
+              />
+            </Field>
             <Field label={b.labels}>
               <Select
                 isMulti

@@ -6,6 +6,25 @@ import FlagIcon from '@atlaskit/icon/core/flag';
 import LocationIcon from '@atlaskit/icon/core/location';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
 import Toggle from '@atlaskit/toggle';
+import { DropdownItem, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import AddIcon from '@atlaskit/icon/core/add';
+import BacklogIcon from '@atlaskit/icon/core/list-checklist';
+import BoardIcon from '@atlaskit/icon/core/board';
+import ChartIcon from '@atlaskit/icon/core/chart-bar';
+import CrossIcon from '@atlaskit/icon/core/cross';
+import FilterIcon from '@atlaskit/icon/core/filter';
+import LayersIcon from '@atlaskit/icon/core/field-radio-group';
+import ListIcon from '@atlaskit/icon/core/list-bulleted';
+import SearchIcon from '@atlaskit/icon/core/search';
+import ShareIcon from '@atlaskit/icon/core/share';
+import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
+import SortIcon from '@atlaskit/icon/core/sort-ascending';
+import StarIcon from '@atlaskit/icon/core/star-unstarred';
+import StarFilledIcon from '@atlaskit/icon/core/star-starred';
+import TagIcon from '@atlaskit/icon/core/tag';
+import TimelineIcon from '@atlaskit/icon/core/timeline';
+import { toast } from '../../components/Toast';
 import { API_URL } from '../../config';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { PriorityIcon } from '../../components/PriorityIcon';
@@ -13,7 +32,6 @@ import { Initials } from '../../components/Initials';
 import AttachmentIcon from '@atlaskit/icon/core/attachment';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import CheckboxCheckedIcon from '@atlaskit/icon/core/checkbox-checked';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import {
   DndContext,
@@ -43,7 +61,22 @@ import { ColumnsModal, TaskPanel } from './TaskPanel';
 
 const t = labels.tasks;
 const b = t.board;
-const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
+
+type Sort = 'manual' | 'updated' | 'due' | 'priority' | 'created';
+const VIEWS = ['backlog', 'board', 'list', 'calendar', 'timeline'] as const;
+const viewIcon = { backlog: BacklogIcon, board: BoardIcon, list: ListIcon, calendar: CalendarIcon, timeline: TimelineIcon };
+
+/** Order cards inside a column (Jira's board sort). Manual keeps the order people dragged them into. */
+export function sortTasks(list: BoardTask[], sort: Sort) {
+  const by = {
+    manual: (a: BoardTask, z: BoardTask) => a.position - z.position,
+    updated: (a: BoardTask, z: BoardTask) => (z.updatedAt ?? '').localeCompare(a.updatedAt ?? ''),
+    created: (a: BoardTask, z: BoardTask) => (z.createdAt ?? '').localeCompare(a.createdAt ?? ''),
+    due: (a: BoardTask, z: BoardTask) => (a.dueAt ?? '9999').localeCompare(z.dueAt ?? '9999'),
+    priority: (a: BoardTask, z: BoardTask) => (prioRank[a.priority] ?? 9) - (prioRank[z.priority] ?? 9),
+  }[sort];
+  return [...list].sort(by);
+}
 
 export function TaskBoardPage() {
   const [params, setParams] = useSearchParams();
@@ -52,9 +85,12 @@ export function TaskBoardPage() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const scope = params.get('scope') ?? 'mine';
   const projectId = params.get('project') ?? '';
-  const view = params.get('view') ?? 'board';
+  const view = (params.get('view') ?? 'board') as (typeof VIEWS)[number];
+  const sort = (params.get('sort') ?? 'updated') as Sort;
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [editingColumns, setEditingColumns] = useState(false);
+  const [insights, setInsights] = useState(false);
+  const [starred, setStarred] = useState<string[]>(() => JSON.parse(localStorage.getItem('archcrm.tasks.starred') ?? '[]') as string[]);
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
@@ -70,24 +106,18 @@ export function TaskBoardPage() {
   if (params.get('q')) qs.set('q', params.get('q') as string);
   const key = ['task-board', qs.toString()];
   const query = useQuery({ queryKey: key, queryFn: () => api<BoardData>(`/api/task-board?${qs.toString()}`), placeholderData: keepPreviousData });
-  const projects = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects?status=active'), enabled: can('projects.view') });
+  const projects = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string; status?: string }> }>('/api/projects?status=active'), enabled: can('projects.view') });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['task-board'] });
   const data = query.data;
   const openId = params.get('task');
-
-  const scopeOptions = [
-    { value: 'mine', label: b.myWork },
-    { value: 'all', label: b.allTasks },
-    ...(projects.data?.projects ?? []).map((p) => ({ value: `p:${p.id}`, label: `${b.projectBoard}: ${p.name}` })),
-  ];
-  const scopeValue = scope === 'project' ? `p:${projectId}` : scope;
-  const memberOptions = [{ value: '', label: b.anyone }, { value: 'none', label: b.unassigned }, ...members.map((m) => ({ value: m.userId, label: m.name }))];
-  const labelOptions = [{ value: '', label: b.anyLabel }, ...(data?.labels ?? []).map((l) => ({ value: l.id, label: l.name }))];
-  const priorityOptions = [{ value: '', label: b.anyPriority }, ...Object.entries(t.priorities).map(([value, label]) => ({ value, label }))];
-  const dueOptions = [{ value: '', label: b.anyDue }, ...Object.entries(b.dues).map(([value, label]) => ({ value, label }))];
+  const project = projects.data?.projects.find((p) => p.id === projectId);
+  // Trade swimlanes by default once cards carry trade labels, as on the reference board.
+  const group = params.get('group') ?? (data?.tasks.some((x) => x.labels.length) ? 'label' : '');
+  const boardKey = scope === 'project' ? `p:${projectId}` : scope;
+  const isStarred = starred.includes(boardKey);
   const anyFilter = filters.some((f) => params.get(f)) || params.get('q');
-  const groupOptions = [{ value: '', label: b.groupNone }, ...Object.entries(b.groups).map(([value, label]) => ({ value, label }))];
-  const title = scope === 'project' ? (projects.data?.projects.find((p) => p.id === projectId)?.name ?? b.projectBoard) : scope === 'mine' ? b.myWork : b.allTasks;
+  const title = scope === 'project' ? (project?.name ?? b.projectBoard) : scope === 'mine' ? b.myWork : b.allTasks;
+  const overdue = (data?.tasks ?? []).filter(isOverdueTask).length;
 
   const quickAdd = async (statusId: string, text: string) => {
     await api('/api/tasks', {
@@ -97,44 +127,104 @@ export function TaskBoardPage() {
     await refresh();
   };
 
+  const exportCsv = () => {
+    if (!data) return;
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const statusName = (id: string) => data.statuses.find((st) => st.id === id)?.name ?? '';
+    const rows = data.tasks.map((x) => [taskKey(x.number), x.title, statusName(x.statusId), x.assignedName, x.priority, x.dueAt ? formatDate(x.dueAt) : '', x.location, x.labels.map((id) => data.labels.find((l) => l.id === id)?.name).join('; ')].map(esc).join(','));
+    const url = URL.createObjectURL(new Blob([`\uFEFF${[b.csvHead, ...rows].join('\n')}`], { type: 'text/csv' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'tasks.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="taskboard-page">
       <PageHeader
-        crumbs={[{ label: labels.nav.tasks, to: '/app/tasks' }]}
-        title={title}
+        crumbs={scope === 'project' ? [{ label: labels.nav.projects, to: '/app/projects' }, { label: project?.name ?? b.projectBoard, to: `/app/projects/${projectId}` }] : [{ label: labels.nav.tasks, to: '/app/tasks' }]}
+        title={
+          <span className="tb-title">
+            <DropdownMenu<HTMLButtonElement>
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                <button {...props} ref={triggerRef} type="button" className="tb-switch" aria-label={b.switchBoard}>
+                  {scope === 'project' ? b.executionBoard : title}
+                  <ChevronDownIcon label="" color="currentColor" />
+                </button>
+              )}
+            >
+              <DropdownItemGroup title={b.boards}>
+                <DropdownItem onClick={() => set({ scope: null, project: null })}>{b.myWork}</DropdownItem>
+                <DropdownItem onClick={() => set({ scope: 'all', project: null })}>{b.allTasks}</DropdownItem>
+              </DropdownItemGroup>
+              {(projects.data?.projects.length ?? 0) > 0 && (
+                <DropdownItemGroup title={b.projectBoards} hasSeparator>
+                  {projects.data!.projects.map((p) => (
+                    <DropdownItem key={p.id} description={p.clientName} onClick={() => set({ scope: 'project', project: p.id })}>
+                      {p.name}
+                    </DropdownItem>
+                  ))}
+                </DropdownItemGroup>
+              )}
+            </DropdownMenu>
+            <span className={`tb-pill ${overdue ? 'is-late' : 'is-ok'}`}>{overdue ? b.overdueCount(overdue) : b.onTrack}</span>
+          </span>
+        }
         actions={
           <span className="quick-actions">
-            {can('settings.workspace') && <Button onClick={() => setEditingColumns(true)}>{b.editColumns}</Button>}
+            <Button
+              iconBefore={ShareIcon}
+              onClick={async () => {
+                await navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+                toast(b.linkCopied);
+              }}
+            >
+              {b.share}
+            </Button>
+            <IconButton
+              icon={isStarred ? StarFilledIcon : StarIcon}
+              label={isStarred ? b.unstar : b.star}
+              isSelected={isStarred}
+              onClick={() => {
+                const next = isStarred ? starred.filter((k) => k !== boardKey) : [...starred, boardKey];
+                setStarred(next);
+                localStorage.setItem('archcrm.tasks.starred', JSON.stringify(next));
+                toast(isStarred ? b.unstarred : b.starred);
+              }}
+            />
+            <DropdownMenu<HTMLButtonElement>
+              placement="bottom-end"
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={b.more} />}
+            >
+              <DropdownItemGroup>
+                {can('settings.workspace') && <DropdownItem onClick={() => setEditingColumns(true)}>{b.editColumns}</DropdownItem>}
+                <DropdownItem onClick={exportCsv}>{b.exportCsv}</DropdownItem>
+                <DropdownItem onClick={() => setInsights(true)}>{b.insights}</DropdownItem>
+              </DropdownItemGroup>
+            </DropdownMenu>
             {can('tasks.create') && data && (
-              <Button appearance="primary" onClick={() => set({ task: 'new' })}>
-                {t.add}
+              <Button appearance="primary" iconBefore={AddIcon} onClick={() => set({ task: 'new' })}>
+                {b.createTask}
               </Button>
             )}
           </span>
         }
       />
-      <div className="toolbar">
-        <div className="seg" role="group" aria-label={b.viewBoard}>
-          {(['board', 'list', 'calendar'] as const).map((v) => (
-            <button key={v} type="button" className={view === v ? 'is-on' : ''} onClick={() => set({ view: v === 'board' ? null : v })}>
-              {v === 'board' ? b.viewBoard : v === 'list' ? b.viewList : b.viewCalendar}
+      <div className="tb-tabs" role="tablist" aria-label={b.views}>
+        {VIEWS.map((v) => {
+          const Icon = viewIcon[v];
+          return (
+            <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'tb-tab is-active' : 'tb-tab'} onClick={() => set({ view: v === 'board' ? null : v })}>
+              <Icon label="" color="currentColor" />
+              {b.viewNames[v]}
             </button>
-          ))}
-        </div>
-        <div className="toolbar-select toolbar-scope">
-          <Select
-            aria-label={b.projectBoard}
-            options={scopeOptions}
-            value={scopeOptions.find((o) => o.value === scopeValue) ?? scopeOptions[0]}
-            onChange={(o) => {
-              const v = o?.value ?? 'mine';
-              if (v.startsWith('p:')) set({ scope: 'project', project: v.slice(2) });
-              else set({ scope: v === 'mine' ? null : v, project: null });
-            }}
-            {...sel}
-            isSearchable
-          />
-        </div>
+          );
+        })}
+      </div>
+      <div className="toolbar tb-filters">
         <form
           className="toolbar-search"
           role="search"
@@ -143,40 +233,128 @@ export function TaskBoardPage() {
             set({ q: search.trim() || null });
           }}
         >
-          <Textfield isCompact aria-label={b.search} placeholder={b.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set({ q: search.trim() || null })} />
+          <Textfield
+            isCompact
+            aria-label={b.search}
+            placeholder={b.searchDots}
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            onBlur={() => set({ q: search.trim() || null })}
+            elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>}
+          />
         </form>
-        {(
-          [
-            ['assignee', memberOptions, b.assignee],
-            ['label', labelOptions, b.label],
-            ['priority', priorityOptions, b.priority],
-            ['due', dueOptions, b.due],
-          ] as const
-        ).map(([f, opts, label]) => (
-          <div key={f} className={`toolbar-select${params.get(f) ? ' is-on' : ''}`}>
-            <Select aria-label={label} options={opts} value={opts.find((o) => o.value === (params.get(f) ?? '')) ?? opts[0]} onChange={(o) => set({ [f]: o?.value || null })} {...sel} isSearchable={opts.length > 8} />
-          </div>
-        ))}
-        {members.length > 1 && (
+        {members.length > 0 && (
           <span className="avatar-filter" role="group" aria-label={b.assignee}>
+            <button type="button" className={!params.get('assignee') ? 'avatar-filter-all is-on' : 'avatar-filter-all'} aria-pressed={!params.get('assignee')} onClick={() => set({ assignee: null })}>
+              {b.all}
+            </button>
             {members.slice(0, 6).map((m) => (
               <button key={m.userId} type="button" className={params.get('assignee') === m.userId ? 'avatar-filter-item is-on' : 'avatar-filter-item'} aria-pressed={params.get('assignee') === m.userId} title={m.name} onClick={() => set({ assignee: params.get('assignee') === m.userId ? null : m.userId })}>
-                <Initials name={m.name} small title={false} />
+                <Initials name={m.name} image={m.image} title={false} />
               </button>
             ))}
-            {members.length > 6 && <span className="avatar-filter-more">{`+${members.length - 6}`}</span>}
+            {members.length > 6 && (
+              <DropdownMenu<HTMLButtonElement>
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                  <button {...props} ref={triggerRef} type="button" className="avatar-filter-more">
+                    {`+${members.length - 6}`}
+                  </button>
+                )}
+              >
+                <DropdownItemGroup>
+                  {members.slice(6).map((m) => (
+                    <DropdownItem key={m.userId} elemBefore={<Initials name={m.name} image={m.image} small title={false} />} onClick={() => set({ assignee: m.userId })}>
+                      {m.name}
+                    </DropdownItem>
+                  ))}
+                </DropdownItemGroup>
+              </DropdownMenu>
+            )}
           </span>
         )}
-        {scope !== 'mine' && user && (
+        {user && (
           <label className="gc-toggle">
-            <Toggle isChecked={params.get('assignee') === user.id} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
+            <Toggle isChecked={scope === 'mine' || params.get('assignee') === user.id} isDisabled={scope === 'mine'} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
             <span>{b.onlyMine}</span>
           </label>
         )}
-        {view === 'board' && (
-          <div className="toolbar-select toolbar-group">
-            <Select aria-label={b.groupBy} options={groupOptions} value={groupOptions.find((o) => o.value === (params.get('group') ?? '')) ?? groupOptions[0]} onChange={(o) => set({ group: o?.value || null })} {...sel} />
-          </div>
+        <DropdownMenu<HTMLButtonElement>
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} iconBefore={SortIcon} iconAfter={ChevronDownIcon}>
+              {b.sorts[sort]}
+            </Button>
+          )}
+        >
+          <DropdownItemRadioGroup id="task-sort" title={b.sortBy}>
+            {(Object.keys(b.sorts) as Sort[]).map((k) => (
+              <DropdownItemRadio key={k} id={k} isSelected={sort === k} onClick={() => set({ sort: k === 'updated' ? null : k })}>
+                {b.sorts[k]}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+        </DropdownMenu>
+        <DropdownMenu<HTMLButtonElement>
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} iconBefore={TagIcon} iconAfter={ChevronDownIcon} isSelected={Boolean(params.get('label'))}>
+              {data?.labels.find((l) => l.id === params.get('label'))?.name ?? b.label}
+            </Button>
+          )}
+        >
+          <DropdownItemRadioGroup id="task-label" title={b.label}>
+            <DropdownItemRadio id="any" isSelected={!params.get('label')} onClick={() => set({ label: null })}>{b.anyLabel}</DropdownItemRadio>
+            {(data?.labels ?? []).map((l) => (
+              <DropdownItemRadio key={l.id} id={l.id} isSelected={params.get('label') === l.id} onClick={() => set({ label: l.id })}>
+                {l.name}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+        </DropdownMenu>
+        <DropdownMenu<HTMLButtonElement>
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} iconBefore={FilterIcon} iconAfter={ChevronDownIcon} isSelected={Boolean(params.get('priority') || params.get('due'))}>
+              {b.more}
+            </Button>
+          )}
+        >
+          <DropdownItemRadioGroup id="task-priority" title={b.priority}>
+            <DropdownItemRadio id="any" isSelected={!params.get('priority')} onClick={() => set({ priority: null })}>{b.anyPriority}</DropdownItemRadio>
+            {Object.entries(t.priorities).map(([k, name]) => (
+              <DropdownItemRadio key={k} id={k} isSelected={params.get('priority') === k} onClick={() => set({ priority: k })}>
+                {name}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+          <DropdownItemRadioGroup id="task-due" title={b.due} hasSeparator>
+            <DropdownItemRadio id="any" isSelected={!params.get('due')} onClick={() => set({ due: null })}>{b.anyDue}</DropdownItemRadio>
+            {Object.entries(b.dues).map(([k, name]) => (
+              <DropdownItemRadio key={k} id={k} isSelected={params.get('due') === k} onClick={() => set({ due: k })}>
+                {name}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+        </DropdownMenu>
+        {(view === 'board' || view === 'timeline') && (
+          <DropdownMenu<HTMLButtonElement>
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+              <Button {...props} ref={triggerRef} iconBefore={LayersIcon} iconAfter={ChevronDownIcon}>
+                {b.groups[group] ?? b.groupNone}
+              </Button>
+            )}
+          >
+            <DropdownItemRadioGroup id="task-group" title={b.groupBy}>
+              <DropdownItemRadio id="none" isSelected={!group} onClick={() => set({ group: 'none' })}>{b.groupNone}</DropdownItemRadio>
+              {Object.entries(b.groups).map(([k, name]) => (
+                <DropdownItemRadio key={k} id={k} isSelected={group === k} onClick={() => set({ group: k })}>
+                  {name}
+                </DropdownItemRadio>
+              ))}
+            </DropdownItemRadioGroup>
+          </DropdownMenu>
         )}
         {anyFilter && (
           <Button
@@ -189,17 +367,30 @@ export function TaskBoardPage() {
             {b.clear}
           </Button>
         )}
+        <span className="spacer" />
+        <Button iconBefore={ChartIcon} isSelected={insights} onClick={() => setInsights(!insights)}>
+          {b.insights}
+        </Button>
       </div>
       <ErrorNotice error={query.error} />
-      {!data ? (
-        <Loading />
-      ) : view === 'list' ? (
-        <TaskList data={data} onOpen={(id) => set({ task: id })} />
-      ) : view === 'calendar' ? (
-        <TaskCalendar data={data} onOpen={(id) => set({ task: id })} />
-      ) : (
-        <Lanes data={data} group={params.get('group') ?? ''} render={(lane) => <Board data={lane} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} />} />
-      )}
+      <div className={insights ? 'tb-body has-insights' : 'tb-body'}>
+        <div className="tb-main">
+          {!data ? (
+            <Loading />
+          ) : view === 'list' ? (
+            <TaskList data={data} onOpen={(id) => set({ task: id })} />
+          ) : view === 'calendar' ? (
+            <TaskCalendar data={data} onOpen={(id) => set({ task: id })} />
+          ) : view === 'backlog' ? (
+            <Backlog data={data} sort={sort} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} />
+          ) : view === 'timeline' ? (
+            <Timeline data={data} group={group === 'none' ? '' : group} onOpen={(id) => set({ task: id })} />
+          ) : (
+            <Lanes data={data} group={group === 'none' ? '' : group} render={(lane) => <Board data={lane} sort={sort} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} onManual={() => set({ sort: 'manual' })} />} />
+          )}
+        </div>
+        {insights && data && <Insights data={data} onClose={() => setInsights(false)} />}
+      </div>
       {openId && data && (
         <TaskPanel
           taskId={openId === 'new' ? null : openId}
@@ -210,6 +401,195 @@ export function TaskBoardPage() {
         />
       )}
       {editingColumns && data && <ColumnsModal statuses={data.statuses} onClose={() => setEditingColumns(false)} />}
+    </div>
+  );
+}
+
+/** Jira's Insights panel: how the board is doing at a glance, by column, person and due date. */
+function Insights({ data, onClose }: { data: BoardData; onClose: () => void }) {
+  const [weekEnd] = useState(() => Date.now() + 7 * 86_400_000);
+  const open = data.tasks.filter((x) => x.status !== 'done');
+  const late = open.filter(isOverdueTask);
+  const dueWeek = open.filter((x) => x.dueAt && !isOverdueTask(x) && new Date(x.dueAt).getTime() < weekEnd);
+  const people = new Map<string, number>();
+  for (const x of open) people.set(x.assignedName ?? b.unassigned, (people.get(x.assignedName ?? b.unassigned) ?? 0) + 1);
+  const max = Math.max(1, ...data.statuses.map((st) => data.tasks.filter((x) => x.statusId === st.id).length));
+  return (
+    <aside className="tb-insights" aria-label={b.insights}>
+      <div className="tb-insights-head">
+        <h2>{b.insights}</h2>
+        <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
+      </div>
+      <div className="tb-stats">
+        <div className="tb-stat">
+          <span className="tb-stat-num">{open.length}</span>
+          <span>{b.openTasks}</span>
+        </div>
+        <div className={late.length ? 'tb-stat is-late' : 'tb-stat'}>
+          <span className="tb-stat-num">{late.length}</span>
+          <span>{b.overdue}</span>
+        </div>
+        <div className="tb-stat">
+          <span className="tb-stat-num">{dueWeek.length}</span>
+          <span>{b.dueThisWeek}</span>
+        </div>
+      </div>
+      <h3>{b.byColumn}</h3>
+      <ul className="tb-bars">
+        {data.statuses.map((st) => {
+          const n = data.tasks.filter((x) => x.statusId === st.id).length;
+          return (
+            <li key={st.id}>
+              <span className="tb-bar-label">{st.name}</span>
+              <meter className={`tb-bar tone-${st.category}`} min={0} max={max} value={n} aria-label={st.name} />
+              <span className="tb-bar-num">{n}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <h3>{b.byPerson}</h3>
+      <ul className="tb-people">
+        {[...people.entries()]
+          .sort((a, z) => z[1] - a[1])
+          .map(([name, n]) => (
+            <li key={name}>
+              <Initials name={name} small title={false} />
+              <span className="tb-bar-label">{name}</span>
+              <span className="tb-bar-num">{n}</span>
+            </li>
+          ))}
+      </ul>
+    </aside>
+  );
+}
+
+/** Jira's backlog: every column as a list, top to bottom, with a quick create at the end of each. */
+function Backlog({ data, sort, canCreate, onOpen, onQuickAdd }: { data: BoardData; sort: Sort; canCreate: boolean; onOpen: (id: string) => void; onQuickAdd: (statusId: string, text: string) => Promise<void> }) {
+  const [closed, setClosed] = useState<Set<string>>(new Set(data.statuses.filter((st) => st.category === 'done').map((st) => st.id)));
+  return (
+    <div className="tbl">
+      {data.statuses.map((st) => {
+        const list = sortTasks(data.tasks.filter((x) => x.statusId === st.id), sort);
+        const isClosed = closed.has(st.id);
+        return (
+          <section key={st.id} className={`tbl-sec tone-${st.category}`}>
+            <button
+              type="button"
+              className="tlane-head"
+              aria-expanded={!isClosed}
+              onClick={() => {
+                const next = new Set(closed);
+                if (isClosed) next.delete(st.id);
+                else next.add(st.id);
+                setClosed(next);
+              }}
+            >
+              {isClosed ? <ChevronRightIcon label="" size="small" color="currentColor" /> : <ChevronDownIcon label="" size="small" color="currentColor" />}
+              <span className="tlane-name">{st.name}</span>
+              <span className="tlane-count">{b.taskCount(list.length)}</span>
+            </button>
+            {!isClosed && (
+              <ul className="tbl-list">
+                {list.map((x) => (
+                  <li key={x.id}>
+                    <button type="button" className="tbl-row" onClick={() => onOpen(x.id)}>
+                      <span className="tcard-key">{taskKey(x.number)}</span>
+                      <span className={x.status === 'done' ? 'tbl-title is-done' : 'tbl-title'}>{x.title}</span>
+                      <span className="tbl-labels">
+                        {x.labels.map((id) => {
+                          const l = data.labels.find((y) => y.id === id);
+                          return l ? <span key={id} className={`tlabel tlabel-${l.color}`}>{l.name}</span> : null;
+                        })}
+                      </span>
+                      <span className="tbl-loc">{x.location ?? ''}</span>
+                      <span className="tprio-icon" title={t.priorities[x.priority]}>
+                        <PriorityIcon priority={x.priority} label={t.priorities[x.priority] ?? x.priority} />
+                      </span>
+                      {x.dueAt ? <span className={`tcard-due${isOverdueTask(x) ? ' is-late' : x.status === 'done' ? ' is-done' : ''}`}>{formatDate(x.dueAt)}</span> : <span />}
+                      {x.assignedName ? <Initials name={x.assignedName} image={x.assignedImage} small /> : <span />}
+                    </button>
+                  </li>
+                ))}
+                {list.length === 0 && <li className="tcol-empty">{b.noCards}</li>}
+              </ul>
+            )}
+            {!isClosed && canCreate && <QuickAdd onAdd={(text) => onQuickAdd(st.id, text)} />}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Timeline (Jira's): one bar per task from when it was created to when it is due, over five weeks, with today marked. */
+function Timeline({ data, group, onOpen }: { data: BoardData; group: string; onOpen: (id: string) => void }) {
+  const [offset, setOffset] = useState(0);
+  const DAYS = 35;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 + offset * 7);
+  const dayOf = (iso: string) => Math.floor((new Date(iso).getTime() - start.getTime()) / 86_400_000);
+  const todayCol = dayOf(new Date().toISOString());
+  const days = Array.from({ length: DAYS }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  const dated = data.tasks.filter((x) => x.dueAt);
+  const groupName = (x: BoardTask) => {
+    if (group === 'assignee') return x.assignedName ?? b.unassigned;
+    if (group === 'priority') return t.priorities[x.priority] ?? x.priority;
+    if (group === 'project') return x.projectName ?? x.dealName ?? x.leadName ?? b.noProject;
+    if (group === 'label') return data.labels.find((l) => l.id === x.labels[0])?.name ?? b.noLabel;
+    return '';
+  };
+  const lanes = new Map<string, BoardTask[]>();
+  for (const x of [...dated].sort((a, z) => (a.dueAt ?? '').localeCompare(z.dueAt ?? ''))) lanes.set(groupName(x), [...(lanes.get(groupName(x)) ?? []), x]);
+  const fmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+  return (
+    <div className="ttl">
+      <div className="quick-actions">
+        <IconButton icon={ChevronLeftIcon} label={b.earlier} onClick={() => setOffset(offset - 1)} />
+        <Button onClick={() => setOffset(0)}>{labels.calendar.today}</Button>
+        <IconButton icon={ChevronRightIcon} label={b.later} onClick={() => setOffset(offset + 1)} />
+        <span className="muted">{`${fmt.format(days[0]!)} – ${fmt.format(days[DAYS - 1]!)}`}</span>
+      </div>
+      <div className="ttl-grid">
+        <div className="ttl-head">
+          <span className="ttl-name" />
+          <span className="ttl-days">
+            {days.map((d, i) => (
+              <span key={i} className={`ttl-day${i === todayCol ? ' is-today' : ''}${d.getDay() === 0 ? ' is-sun' : ''}`}>
+                {d.getDay() === 1 || i === 0 ? fmt.format(d) : ''}
+              </span>
+            ))}
+          </span>
+        </div>
+        {[...lanes.entries()].map(([lane, list]) => (
+          <section key={lane || 'all'}>
+            {lane && <h3 className="ttl-lane">{`${lane} · ${b.taskCount(list.length)}`}</h3>}
+            {list.map((x) => {
+              const from = Math.max(0, x.createdAt ? dayOf(x.createdAt) : dayOf(x.dueAt!) - 2);
+              const to = Math.min(DAYS - 1, dayOf(x.dueAt!));
+              const visible = to >= 0 && from <= DAYS - 1 && to >= from;
+              return (
+                <div key={x.id} className="ttl-row">
+                  <button type="button" className="ttl-name" onClick={() => onOpen(x.id)}>
+                    <span className="tcard-key">{taskKey(x.number)}</span>
+                    <span className="ttl-title">{x.title}</span>
+                  </button>
+                  <span className="ttl-days">
+                    {todayCol >= 0 && todayCol < DAYS && <span className={`ttl-today ttl-at-${todayCol + 1}`} aria-hidden="true" />}
+                    {visible && (
+                      <button type="button" className={`ttl-bar ttl-at-${from + 1} ttl-span-${to - from + 1}${x.status === 'done' ? ' is-done' : isOverdueTask(x) ? ' is-late' : ''}`} onClick={() => onOpen(x.id)} title={`${x.title} · ${formatDate(x.dueAt!)}`}>
+                        {x.assignedName && <Initials name={x.assignedName} image={x.assignedImage} small title={false} />}
+                        <span>{x.title}</span>
+                      </button>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </section>
+        ))}
+        {dated.length === 0 && <p className="muted">{b.noDated}</p>}
+      </div>
     </div>
   );
 }
@@ -260,6 +640,8 @@ function Lanes({ data, group, render }: { data: BoardData; group: string; render
 
 function Board({
   data,
+  sort,
+  onManual,
   queryKey,
   canEdit,
   canCreate,
@@ -267,11 +649,13 @@ function Board({
   onQuickAdd,
 }: {
   data: BoardData;
+  sort: Sort;
   queryKey: string[];
   canEdit: boolean;
   canCreate: boolean;
   onOpen: (id: string) => void;
   onQuickAdd: (statusId: string, text: string) => Promise<void>;
+  onManual: () => void;
 }) {
   const queryClient = useQueryClient();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -284,12 +668,18 @@ function Board({
     useSensor(KeyboardSensor),
   );
   const columns = useMemo(
-    () => data.statuses.map((st) => ({ status: st, tasks: data.tasks.filter((x) => x.statusId === st.id).sort((a, z) => a.position - z.position) })),
-    [data],
+    () => data.statuses.map((st) => ({ status: st, tasks: sortTasks(data.tasks.filter((x) => x.statusId === st.id), sort) })),
+    [data, sort],
   );
   const active = data.tasks.find((x) => x.id === activeId) ?? null;
+  // The working column is tinted blue (reference board); review and other columns stay grey.
+  const firstDoing = data.statuses.find((st) => st.category === 'doing')?.id;
   // Collapsed columns are remembered on this device, like Jira's.
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('archcrm.tasks.collapsed') ?? '[]') as string[]));
+  // A Blocked column starts collapsed on the right, as on the reference board.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    const saved = localStorage.getItem('archcrm.tasks.collapsed');
+    return new Set(saved ? (JSON.parse(saved) as string[]) : data.statuses.filter((st) => st.name.toLowerCase() === 'blocked').map((st) => st.id));
+  });
   const toggleCollapse = (id: string) => {
     const next = new Set(collapsed);
     if (next.has(id)) next.delete(id);
@@ -323,6 +713,7 @@ function Board({
     if (!moved || (moved.statusId === dest.statusId && (below?.id === id || (above?.id === undefined && below === null && list.length === 0)))) return;
     const position = above && below ? (above.position + below.position) / 2 : above ? above.position + 1 : below ? below.position - 1 : 1;
     const done = col.status.category === 'done';
+    if (sort !== 'manual') onManual();
     // Move the card on screen at once; the server confirms.
     queryClient.setQueryData<BoardData>(queryKey, (old) =>
       old ? { ...old, tasks: old.tasks.map((x) => (x.id === id ? { ...x, statusId: dest.statusId, position, status: done ? 'done' : 'open' } : x)) } : old,
@@ -360,11 +751,11 @@ function Board({
                 <span className="tcol-count">{tasks.length}</span>
               </button>
             ) : (
-              <Column key={status.id} statusId={status.id} tone={status.category === 'done' ? 'green' : status.category === 'doing' ? 'blue' : 'gray'} isOver={over?.statusId === status.id && !over.beforeTaskId && Boolean(activeId)} overLimit={Boolean(status.wipLimit && tasks.length > status.wipLimit)}>
+              <Column key={status.id} statusId={status.id} tone={status.category === 'done' ? 'green' : status.id === firstDoing ? 'blue' : 'gray'} isOver={over?.statusId === status.id && !over.beforeTaskId && Boolean(activeId)} overLimit={Boolean(status.wipLimit && tasks.length > status.wipLimit)}>
                 <div className="tcol-head">
                   <span className="tcol-name">{status.name}</span>
                   <span className="tcol-count">{tasks.length}</span>
-                  {status.wipLimit ? <span className={tasks.length > status.wipLimit ? 'tcol-wip is-over' : 'tcol-wip'}>{b.wipShort(status.wipLimit)}</span> : null}
+                  {status.wipLimit ? <span className={tasks.length > status.wipLimit ? 'tcol-wip is-over' : 'tcol-wip'}>{`• ${b.wipShort(status.wipLimit)}`}</span> : null}
                   <span className="spacer" />
                   <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={b.collapseColumn(status.name)} onClick={() => toggleCollapse(status.id)} />
                 </div>
@@ -420,56 +811,65 @@ function Card({ task, data, disabled, dropBefore, dragging, onOpen }: { task: Bo
 function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; overlay?: boolean }) {
   const late = isOverdueTask(task);
   const cardLabels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean) as BoardData['labels'];
+  const place = task.location ?? task.projectName ?? task.dealName ?? task.leadName;
   return (
     <article className={`tcard${task.status === 'done' ? ' is-done' : ''}${overlay ? ' is-overlay' : ''}${task.flagged ? ' is-flagged' : ''}`}>
       {task.coverId && <img className="tcard-cover" src={`${API_URL}/api/tasks/${task.id}/attachments/${task.coverId}?ws=${activeWorkspace.get() ?? ''}`} alt="" loading="lazy" />}
-      {cardLabels.length > 0 && (
+      <div className="tcard-title">
+        {task.title}
+        {task.flagged && (
+          <span className="tcard-flag">
+            <FlagIcon label={b.flagged} size="small" color="currentColor" />
+          </span>
+        )}
+      </div>
+      {(cardLabels.length > 0 || place) && (
         <div className="tcard-labels">
           {cardLabels.map((l) => (
             <span key={l.id} className={`tlabel tlabel-${l.color}`}>
               {l.name}
             </span>
           ))}
+          {place && (
+            <span className="tcard-link">
+              <LocationIcon label="" size="small" color="currentColor" />
+              {place}
+            </span>
+          )}
         </div>
       )}
-      <div className="tcard-title">
-        {task.title}
-        {task.flagged && <FlagIcon label={b.flagged} size="small" color="currentColor" />}
-      </div>
-      {(task.projectName || task.leadName || task.dealName) && (
-        <div className="tcard-link">
-          <LocationIcon label="" size="small" color="currentColor" />
-          {task.projectName ?? task.dealName ?? task.leadName}
+      <div className="tcard-body">
+        <div className="tcard-rows">
+          <div className="tcard-foot">
+            <span className="tcard-key">{taskKey(task.number)}</span>
+            <span className="tprio-icon" title={t.priorities[task.priority]}>
+              <PriorityIcon priority={task.priority} label={t.priorities[task.priority] ?? task.priority} />
+            </span>
+            {task.dueAt && (
+              <span className={`tcard-due${late ? ' is-late' : task.status === 'done' ? ' is-done' : ''}`}>
+                <CalendarIcon label="" size="small" color="currentColor" />
+                {formatDate(task.dueAt)}
+              </span>
+            )}
+            {task.checkTotal > 0 && (
+              <span className={`tcard-meta${task.checkDone === task.checkTotal ? ' is-complete' : ''}`}>
+                <CheckboxCheckedIcon label="" size="small" />
+                {`${task.checkDone}/${task.checkTotal}`}
+              </span>
+            )}
+          </div>
+          <div className="tcard-foot">
+            <span className="tcard-meta" title={b.comments}>
+              <CommentIcon label={b.comments} size="small" />
+              {task.comments}
+            </span>
+            <span className="tcard-meta" title={b.attachments}>
+              <AttachmentIcon label={b.attachments} size="small" />
+              {task.attachments}
+            </span>
+          </div>
         </div>
-      )}
-      <div className="tcard-foot">
-        <span className="tcard-key">{taskKey(task.number)}</span>
-        <span className="tprio-icon" title={t.priorities[task.priority]}>
-          <PriorityIcon priority={task.priority} label={t.priorities[task.priority] ?? task.priority} />
-        </span>
-        {task.dueAt && <span className={`tcard-due${late ? ' is-late' : task.status === 'done' ? ' is-done' : ''}`}><CalendarIcon label="" size="small" color="currentColor" />{formatDate(task.dueAt)}</span>}
-        {task.checkTotal > 0 && (
-          <span className={`tcard-meta${task.checkDone === task.checkTotal ? ' is-complete' : ''}`}>
-            <CheckboxCheckedIcon label="" size="small" />
-            {`${task.checkDone}/${task.checkTotal}`}
-          </span>
-        )}
-        {task.comments > 0 && (
-          <span className="tcard-meta">
-            <CommentIcon label="" size="small" />
-            {task.comments}
-          </span>
-        )}
-        {task.attachments > 0 && (
-          <span className="tcard-meta">
-            <AttachmentIcon label="" size="small" />
-            {task.attachments}
-          </span>
-        )}
-        <span className="spacer" />
-        {task.assignedName && (
-          <Initials name={task.assignedName} small />
-        )}
+        {task.assignedName && <Initials name={task.assignedName} image={task.assignedImage} />}
       </div>
     </article>
   );
@@ -482,7 +882,8 @@ function QuickAdd({ onAdd }: { onAdd: (text: string) => Promise<void> }) {
   if (!open)
     return (
       <button type="button" className="tcol-add" onClick={() => setOpen(true)}>
-        {b.quickAdd}
+        <AddIcon label="" size="small" color="currentColor" />
+        {b.create}
       </button>
     );
   return (

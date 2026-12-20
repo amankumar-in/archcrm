@@ -37,6 +37,10 @@ export interface BoardTask {
   attachments: number;
   flagged?: boolean;
   coverId?: string | null;
+  location?: string | null;
+  assignedImage?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface BoardData {
@@ -54,6 +58,7 @@ export interface TaskDetail {
     statusId: string | null;
     status: 'open' | 'done';
     priority: BoardTask['priority'];
+    location?: string | null;
     dueAt: string | null;
     labels: string[];
     assignedTo: string | null;

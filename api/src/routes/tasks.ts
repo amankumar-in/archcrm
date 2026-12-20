@@ -63,6 +63,7 @@ const fields = {
   statusId: z.uuid().nullish(),
   labels: z.array(z.uuid()).max(20).optional(),
   flagged: z.boolean().optional(),
+  location: z.string().trim().max(120).nullish().transform((v) => v || null),
 };
 
 const ATTACH_MAX = 25 * 1024 * 1024;
@@ -321,6 +322,10 @@ export async function taskRoutes(app: FastifyInstance) {
         comments: sql<number>`(select count(*)::int from ${taskComment} where ${taskComment.taskId} = ${task.id})`,
         attachments: sql<number>`(select count(*)::int from ${taskAttachment} where ${taskAttachment.taskId} = ${task.id})`,
         flagged: task.flagged,
+        location: task.location,
+        assignedImage: user.image,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
         // The first image attached is the card cover, as on Trello.
         coverId: sql<string | null>`(select a.id from ${taskAttachment} a where a.task_id = ${task.id} and a.mime_type like 'image/%' order by a.created_at asc limit 1)`,
       })

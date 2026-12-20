@@ -59,6 +59,7 @@ export const defaultTaskStatuses: Array<{ name: string; category: 'todo' | 'doin
   { name: 'In progress', category: 'doing' },
   { name: 'Client review', category: 'doing' },
   { name: 'Done', category: 'done' },
+  { name: 'Blocked', category: 'doing' },
 ];
 export const defaultTaskLabels = [
   { name: 'Design', color: 'blue' },
