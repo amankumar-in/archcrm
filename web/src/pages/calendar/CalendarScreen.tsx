@@ -56,6 +56,8 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { FeedModal, NotifyBanner } from './CalendarPage';
+import { BottomSheet, Fab } from '../../components/Phone';
+import MenuIcon from '@atlaskit/icon/core/menu';
 import { EventModal } from './EventModal';
 
 const t = labels.calendar;
@@ -87,6 +89,14 @@ interface Col {
  * create popover with "More options", drag to move, drag the bottom edge to resize, an event popover with actions,
  * a mini month, calendars and teammates to show or hide, the current-time line and keyboard shortcuts.
  */
+/** Six weeks starting on the Monday on or before the 1st. */
+function monthGridOf(month: Date) {
+  const start = new Date(month.getFullYear(), month.getMonth(), 1);
+  start.setDate(1 - ((start.getDay() + 6) % 7));
+  return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+}
+const nowMsRef = () => performance.now() + performance.timeOrigin;
+
 export function CalendarPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -113,6 +123,9 @@ export function CalendarPage() {
   const [feedOpen, setFeedOpen] = useState(false);
   const [miniMonth, setMiniMonth] = useState(() => new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   const colRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const [stripOpen, setStripOpen] = useState(false);
+  const [railSheet, setRailSheet] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const update = (patch: Record<string, string | null>) => {
@@ -829,6 +842,160 @@ export function CalendarPage() {
   const subtitle = view === 'week' ? t.weekOf(`${formatShortDay(startOfWeek(anchor))} – ${formatShortDay(addDays(startOfWeek(anchor), 6))}`) : title;
   const viewOptions = allowed.map((v) => ({ value: v, label: t.views[v]! }));
   const isGrid = view === 'day' || view === '4day' || view === 'week' || view === 'team';
+
+  // ---------- Phone: Google Calendar app layout ----------
+  if (isMobile) {
+    const phoneViews = (['agenda', 'day', 'month'] as const).filter((v) => (allowed as readonly string[]).includes(v));
+    const phoneTitle = view === 'day' ? formatDay(days[0]!) : formatMonth(anchor);
+    const monthGrid = monthGridOf(miniMonth);
+    const selected = itemsOn(anchor);
+    const modals = (
+      <>
+        {params.get('new') && (
+          <EventModal
+            copyOf={params.get('copy')}
+            defaults={{ day: params.get('newDay') ?? undefined, time: params.get('newTime') ?? undefined, endTime: params.get('newEnd') ?? undefined, title: params.get('newTitle') ?? undefined, type: params.get('newType') ?? undefined, leadId: params.get('leadId'), dealId: params.get('dealId'), leadLabel: params.get('client') ?? undefined }}
+            onClose={() => update({ new: null, newDay: null, newTime: null, newEnd: null, newTitle: null, newType: null, copy: null, leadId: null, dealId: null, client: null })}
+          />
+        )}
+        {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
+        {feedOpen && <FeedModal onClose={() => setFeedOpen(false)} />}
+        {confirmDialog}
+      </>
+    );
+    return (
+      <div
+        className="gc gc-phone"
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) swipeRef.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY, t: Date.now() };
+        }}
+        onTouchEnd={(e) => {
+          // Swipe left or right to move a day, week or month, as in the Google Calendar app.
+          const st = swipeRef.current;
+          swipeRef.current = null;
+          if (!st || (e.target as HTMLElement).closest('.gc-event, .gc-chip, .ph-month')) return;
+          const tch = e.changedTouches[0]!;
+          const dx = tch.clientX - st.x;
+          const dy = tch.clientY - st.y;
+          if (nowMsRef() - st.t < 600 && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) go(dx < 0 ? 1 : -1);
+        }}
+      >
+        <div className="gc-phone-bar">
+          <IconButton appearance="subtle" icon={MenuIcon} label={t.calendars} onClick={() => setRailSheet(true)} />
+          {view === 'month' ? (
+            <span className="ph-month-toggle">{phoneTitle}</span>
+          ) : (
+            <button type="button" className="ph-month-toggle" aria-expanded={stripOpen} onClick={() => setStripOpen(!stripOpen)}>
+              {phoneTitle}
+              <ChevronDownIcon label="" color="currentColor" />
+            </button>
+          )}
+          <span className="spacer" />
+          <button type="button" className="gc-phone-today" aria-label={t.today} onClick={() => update({ date: null })}>
+            {new Date().getDate()}
+          </button>
+          <DropdownMenu<HTMLButtonElement>
+            placement="bottom-end"
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+              <Button {...props} ref={triggerRef} appearance="subtle" iconAfter={ChevronDownIcon}>
+                {t.views[view]}
+              </Button>
+            )}
+          >
+            <DropdownItemGroup>
+              {phoneViews.map((v) => (
+                <DropdownItem key={v} isSelected={v === view} onClick={() => setView(v)}>
+                  {t.views[v]}
+                </DropdownItem>
+              ))}
+            </DropdownItemGroup>
+          </DropdownMenu>
+        </div>
+        {stripOpen && view !== 'month' && (
+          <div className="ph-month">
+            <div className="ph-month-head">
+              <IconButton appearance="subtle" icon={ChevronLeftIcon} label={t.previous} onClick={() => setMiniMonth(new Date(miniMonth.getFullYear(), miniMonth.getMonth() - 1, 1))} />
+              <span className="ph-month-name">{formatMonth(miniMonth)}</span>
+              <IconButton appearance="subtle" icon={ChevronRightIcon} label={t.next} onClick={() => setMiniMonth(new Date(miniMonth.getFullYear(), miniMonth.getMonth() + 1, 1))} />
+            </div>
+            <div className="ph-month-grid">
+              {monthGrid.slice(0, 7).map((d) => (
+                <span key={`w${dayKey(d)}`} className="ph-month-wd">{formatWeekday(d).slice(0, 1)}</span>
+              ))}
+              {monthGrid.map((d) => (
+                <button
+                  key={dayKey(d)}
+                  type="button"
+                  className={`ph-month-day${d.getMonth() !== miniMonth.getMonth() ? ' is-out' : ''}${sameDay(d, today) ? ' is-today' : ''}${sameDay(d, anchor) ? ' is-picked' : ''}`}
+                  aria-label={formatDay(d)}
+                  onClick={() => {
+                    update({ date: dayKey(d) });
+                    setStripOpen(false);
+                  }}
+                >
+                  <span>{d.getDate()}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <ErrorNotice error={error ?? query.error} />
+        {view === 'day' && timeGrid}
+        {view === 'agenda' && schedule}
+        {view === 'month' && (
+          <>
+            {/* Month on a phone: dots for busy days, tap a day to see its list underneath (Google Calendar app). */}
+            <div className="ph-month-grid gc-phone-month">
+              {days.slice(0, 7).map((d) => (
+                <span key={`h${dayKey(d)}`} className="ph-month-wd">{formatWeekday(d).slice(0, 1)}</span>
+              ))}
+              {days.map((d) => {
+                const n = itemsOn(d).length;
+                return (
+                  <button
+                    key={dayKey(d)}
+                    type="button"
+                    className={`ph-month-day${d.getMonth() !== anchor.getMonth() ? ' is-out' : ''}${sameDay(d, today) ? ' is-today' : ''}${sameDay(d, anchor) ? ' is-picked' : ''}`}
+                    aria-label={`${formatDay(d)}${n ? `, ${t.itemsCount(n)}` : ''}`}
+                    onClick={() => update({ date: dayKey(d) })}
+                  >
+                    <span>{d.getDate()}</span>
+                    {n > 0 && <i aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+            <section className="ph-agenda-day">
+              <h3 className={sameDay(anchor, today) ? 'ph-agenda-date is-today' : 'ph-agenda-date'}>{formatDay(anchor)}</h3>
+              {selected.length === 0 ? (
+                <p className="ph-empty">{t.nothingThisDay}</p>
+              ) : (
+                <ul>
+                  {selected.map((item) => (
+                    <li key={itemKey(item)}>
+                      <button type="button" className="ph-agenda-item" onClick={() => openRecord(item)}>
+                        <span className="ph-agenda-time">{item.allDay ? t.allDay : formatTime(item.start)}</span>
+                        <span className="ph-agenda-main">
+                          <span className="ph-agenda-title">{item.title}</span>
+                          <span className="ph-agenda-sub">{[label(item), item.client, item.location].filter(Boolean).join(' · ')}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+        <BottomSheet open={railSheet} title={t.calendars} onClose={() => setRailSheet(false)}>
+          {rail}
+        </BottomSheet>
+        {canCreate && !params.get('new') && !params.get('event') && <Fab label={t.create} onClick={() => update({ new: '1', newDay: dayKey(anchor) })} />}
+        {modals}
+      </div>
+    );
+  }
 
   return (
     <>

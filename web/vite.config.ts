@@ -42,6 +42,16 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        // A version tag in every built file name. Bump it if a CDN ever caches a missing file as "not found":
+        // new names are new cache entries. (20 Dec 2026: Cloudflare kept 404s for two chunks after a deploy.)
+        entryFileNames: 'assets/[name]-[hash]-b2.js',
+        chunkFileNames: 'assets/[name]-[hash]-b2.js',
+      },
+    },
+  },
   server: {
     port: 5173,
     // In development the API runs on :3000 and is reached through this proxy, so cookies stay same-origin.

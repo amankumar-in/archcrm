@@ -2,6 +2,15 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  phone: {
+    filters: 'Filters',
+    filtersN: (n: number) => `Filters, ${n} on`,
+    remove: (what: string) => `Remove ${what}`,
+    clearAll: 'Clear all',
+    done: 'Show results',
+    sort: 'Sort',
+    view: 'Show',
+  },
   emptyFlow: { goLeads: 'Go to leads', goDeals: 'Go to deals', goProjects: 'Go to projects', connectSource: 'Connect a lead source' },
   lost: {
     notNow: 'Not now',
@@ -1784,6 +1793,9 @@ export const labels = {
     starterNote: 'Rates are December 2026 market guides from dealer listings and builder packages. Set your own rates.',
   },
   calendar: {
+    calendars: 'Calendars and people',
+    itemsCount: (n: number) => (n === 1 ? '1 entry' : `${n} entries`),
+    nothingThisDay: 'Nothing on this day.',
     project: 'Project',
     allProjects: 'All projects',
     title: 'Calendar',
@@ -2382,6 +2394,9 @@ export const labels = {
       groupNone: 'Group by: none',
       groups: { label: 'Group by: Trade', assignee: 'Group by: Assignee', priority: 'Group by: Priority', project: 'Group by: Project' } as Record<string, string>,
       switchBoard: 'Switch board',
+      todayWord: 'Today',
+      tomorrowWord: 'Tomorrow',
+      noTasksAhead: 'No tasks due in the next 30 days.',
       whose: 'Whose tasks',
       scopes: { mine: 'Assigned to me', created: 'Created by me', watching: 'Watching', all: 'All tasks' } as Record<string, string>,
       groupKinds: { project: 'Project', deal: 'Deal', lead: 'Lead', none: 'Not linked' } as Record<string, string>,
