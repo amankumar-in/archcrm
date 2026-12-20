@@ -291,22 +291,22 @@ export const homeFaq = [
 
 /**
  * Where leads come from and how each one reaches ArchCRM, from the app's lead source settings
- * (api/src/modules/capture-kinds.ts). Marks come from Simple Icons where the brand is there; the
- * Indian portals have no public mark there, so their tiles show the name only.
+ * (api/src/modules/capture-kinds.ts). Marks come from Simple Icons where the brand is there; the Indian
+ * portals' logos are their own, from their websites (99acres from Wikimedia Commons), in web/public/site/home/logos.
  */
-export const leadSources: { name: string; how: string; icon?: 'facebook' | 'instagram' | 'googleads' | 'houzz' | 'whatsapp'; glyph?: 'web' | 'api' | 'email'; meta?: boolean }[] = [
+export const leadSources: { name: string; how: string; icon?: 'facebook' | 'instagram' | 'googleads' | 'houzz' | 'whatsapp'; glyph?: 'web' | 'api' | 'email'; logo?: string; meta?: boolean }[] = [
   { name: 'Facebook lead ads', how: 'Official Meta Lead Ads API', icon: 'facebook', meta: true },
   { name: 'Instagram lead ads', how: 'Official Meta Lead Ads API', icon: 'instagram', meta: true },
   { name: 'Google Ads lead forms', how: 'Official lead form webhook', icon: 'googleads' },
-  { name: 'IndiaMART', how: 'Official Push API, Pull API as backup' },
-  { name: 'JustDial', how: 'CRM link set up by your JustDial account manager' },
+  { name: 'IndiaMART', how: 'Official Push API, Pull API as backup', logo: 'indiamart.png' },
+  { name: 'JustDial', how: 'CRM link set up by your JustDial account manager', logo: 'justdial.svg' },
   { name: 'Website form', how: 'A hosted form: share the link or embed it', glyph: 'web' },
   { name: 'Lead API', how: 'Any tool that can make a web request', glyph: 'api' },
-  { name: '99acres', how: 'Forward lead emails' },
-  { name: 'MagicBricks', how: 'Forward lead emails' },
-  { name: 'Housing.com', how: 'Forward lead emails' },
-  { name: 'NoBroker', how: 'Forward lead emails' },
-  { name: 'Sulekha', how: 'Forward lead emails' },
+  { name: '99acres', how: 'Forward lead emails', logo: '99acres.png' },
+  { name: 'MagicBricks', how: 'Forward lead emails', logo: 'magicbricks.png' },
+  { name: 'Housing.com', how: 'Forward lead emails', logo: 'housing.png' },
+  { name: 'NoBroker', how: 'Forward lead emails', logo: 'nobroker.svg' },
+  { name: 'Sulekha', how: 'Forward lead emails', logo: 'sulekha.svg' },
   { name: 'Houzz', how: 'Forward lead and message emails', icon: 'houzz' },
   { name: 'Other enquiry emails', how: 'Name, phone and email read from the message', glyph: 'email' },
   { name: 'WhatsApp', how: 'Call, chat and share buttons on every record', icon: 'whatsapp' },
