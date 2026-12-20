@@ -290,7 +290,7 @@ These are facts about the leaders' data model that every screen below depends on
 
 **Logging an activity (S16).** Clicking an activity button opens a compose window (a docked pop-up over the record). Fields by type: date and time of the activity (for logs), rich-text body with formatting and insert options, associations (add or remove records the activity is linked to), call outcome (defaults: Busy, Connected, Left live message, Left voicemail, Meeting booked, No answer, Wrong number), call direction (Outbound/Inbound), call type, meeting outcome (Scheduled, Completed, Rescheduled, No show, Canceled), meeting type, attendees, contacts called, and a "Task follow up" option that creates a follow-up task due in a chosen number of days. Buttons "Log activity" or "Save note". The entry appears at the top of the timeline. Edited logged activities keep a History panel (S17).
 
-### 3.9 Universal record page (HubSpot's newer two-column record, beta)
+### 3.9 Universal record page (HubSpot's newer two-column record, beta; reference only, not the build target, see section 8)
 
 **Header (figures 31, 32, 33).** Breadcrumb ("All contacts /"); right side "View classic experience", pagination arrows with "4 of 25" to step through the records of the view you came from, "Actions ▾", and a show/hide side-panel icon. Below: avatar and name; buttons "+" (more activities), "Email" and a filled "Call" (two configurable activity buttons via "+ > Reorder activity buttons"). A subline of up to five properties separated by dots, starting with a record-type tag ("Contact"), then job title, e-mail link, and lifecycle stage as a tag ("Customer"). Hover and click the pencil to edit values in a pop-up (saves when clicking outside); click the gear to open "Edit Page Header Properties for Contact" (choose and reorder up to five properties, "Add properties (5/8) ▾", drag handles, "×", "Show labels", "Show empty properties", "Save changes").
 
@@ -863,7 +863,7 @@ These are the only places where the leaders' behaviour needs adapting for an Ind
 
 ## 8. Open questions and unverified items
 
-1. **Which HubSpot record layout to follow.** HubSpot currently ships the classic three-column record (figures 21–30) and a beta "universal record page" (figures 31–35). The classic layout is the one most accounts see; the builder needs an owner decision on which to match.
+1. **Which HubSpot record layout to follow: decided 20 Dec 2026.** Match HubSpot's classic three-column record (figures 21–30): left properties sidebar, middle activity timeline, right associations. It is the established layout and Salesforce's lead record follows the same three-column pattern. The beta universal record page (section 3.9, figures 31–35) is kept here for reference only and is not a build target.
 2. **Sales workspace version.** HubSpot moved accounts created after 27 August 2025 to an updated sales workspace (S1, S29). The Prospects-tab screenshots (figures 36–40) are from the older version. The updated version was not captured.
 3. **Empty, loading and error states.** No vendor figure shows an empty index, a no-results filter state, skeleton loading or an error banner for these screens; only an empty association card (figure 28) and the Salesforce "No more past activities to load." line (figure 80). A signed-in check is needed (U-01, U-02).
 4. **Motion.** Only the Salesforce Kanban drag ghost is evidenced (figure 86). Panel slide-in direction (right) is evident from layout; durations and Undo toasts are unverified (U-03, U-05).
