@@ -269,7 +269,8 @@ export async function taskRoutes(app: FastifyInstance) {
         scope: z.enum(['mine', 'all', 'project']).default('mine'),
         projectId: z.uuid().optional(),
         assignee: z.string().optional(),
-        label: z.uuid().optional(),
+        /** One label id, or several separated by commas (cards with any of them). */
+        label: z.string().regex(/^[0-9a-f-]{36}(,[0-9a-f-]{36})*$/i).optional(),
         priority: z.enum(['urgent', 'high', 'normal', 'low']).optional(),
         due: z.enum(['overdue', 'today', 'week', 'none']).optional(),
         q: z.string().trim().max(100).optional(),
@@ -286,7 +287,7 @@ export async function taskRoutes(app: FastifyInstance) {
     }
     if (q.assignee === 'none') filters.push(isNull(task.assignedTo));
     else if (q.assignee) filters.push(eq(task.assignedTo, q.assignee));
-    if (q.label) filters.push(arrayOverlaps(task.labels, [q.label]));
+    if (q.label) filters.push(arrayOverlaps(task.labels, q.label.split(',')));
     if (q.priority) filters.push(eq(task.priority, q.priority));
     if (q.due === 'overdue') filters.push(isNotNull(task.dueAt), lt(task.dueAt, sqlNow()), eq(task.status, 'open'));
     if (q.due === 'today') filters.push(gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));

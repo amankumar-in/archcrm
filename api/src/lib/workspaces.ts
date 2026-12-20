@@ -54,9 +54,9 @@ export async function createWorkspace(input: {
   });
 }
 
-export const defaultTaskStatuses: Array<{ name: string; category: 'todo' | 'doing' | 'done' }> = [
+export const defaultTaskStatuses: Array<{ name: string; category: 'todo' | 'doing' | 'done'; wipLimit?: number }> = [
   { name: 'To do', category: 'todo' },
-  { name: 'In progress', category: 'doing' },
+  { name: 'In progress', category: 'doing', wipLimit: 5 },
   { name: 'Client review', category: 'doing' },
   { name: 'Done', category: 'done' },
   { name: 'Blocked', category: 'doing' },
