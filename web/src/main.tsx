@@ -15,6 +15,7 @@ import './styles/documents.css';
 import './styles/projects.css';
 import './styles/dense.css';
 import './styles/taskboard.css';
+import './styles/leadrecord.css';
 import './styles/pipeline.css';
 import './styles/invoices.css';
 import './styles/colour.css';

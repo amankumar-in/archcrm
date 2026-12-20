@@ -37,6 +37,8 @@ export const lead = pgTable(
     requirements: text('requirements'),
     /** The client contact this lead became (set on conversion or matched by phone). */
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+    /** People following this lead (HubSpot's Follow): they get its changes in their Watching notifications. */
+    watchers: text('watchers').array().notNull().default([]),
     /** Who referred this lead: an existing client, partner or referrer. */
     referredById: uuid('referred_by_id').references(() => contact.id, { onDelete: 'set null' }),
     /** Captured leads: which connected lead source sent it (Settings > Lead sources). */
@@ -88,7 +90,7 @@ export const leadActivity = pgTable(
     leadId: uuid('lead_id')
       .notNull()
       .references(() => lead.id, { onDelete: 'cascade' }),
-    type: text('type').$type<'note' | 'call' | 'created' | 'status' | 'owner' | 'enquiry'>().notNull(),
+    type: text('type').$type<'note' | 'call' | 'email' | 'whatsapp' | 'meeting' | 'created' | 'status' | 'owner' | 'enquiry'>().notNull(),
     body: text('body').notNull().default(''),
     /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back. */
     outcome: text('outcome'),

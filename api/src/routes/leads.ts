@@ -480,6 +480,7 @@ export async function leadRoutes(app: FastifyInstance) {
           id: leadActivity.id,
           type: leadActivity.type,
           body: leadActivity.body,
+          outcome: leadActivity.outcome,
           createdAt: leadActivity.createdAt,
           authorName: user.name,
         })
@@ -493,7 +494,40 @@ export async function leadRoutes(app: FastifyInstance) {
     ]);
     const [referredBy] = row.referredById ? await db.select({ id: contact.id, name: contact.name }).from(contact).where(eq(contact.id, row.referredById)) : [];
     const [client] = row.contactId ? await db.select({ id: contact.id, name: contact.name, number: contact.number }).from(contact).where(eq(contact.id, row.contactId)) : [];
-    return { lead: { ...row, ownerName: owner[0]?.name ?? null }, activities, duplicates, deal: linkedDeal[0] ?? null, referredBy: referredBy ?? null, client: client ?? null };
+    // What the record page shows around the lead: its site visits and photos, the deal's quotations and counts for the tabs.
+    const dealId = linkedDeal[0]?.id ?? null;
+    const [visits, photos, photoCount, quotes, counts, dealInfo, ownerImage] = await Promise.all([
+      db.execute(sql`select id, number, purpose, status, scheduled_at as "scheduledAt", check_out_at as "completedAt", outcome, next_step as "nextStep",
+        (select count(*)::int from site_media m where m.visit_id = site_visit.id and m.kind = 'photo') as "photoCount"
+        from site_visit where lead_id = ${row.id} order by scheduled_at desc limit 20`),
+      db.execute(sql`select m.id, m.visit_id as "visitId", m.caption, m.created_at as "createdAt" from site_media m join site_visit v on v.id = m.visit_id
+        where v.lead_id = ${row.id} and m.kind = 'photo' order by m.created_at desc limit 24`),
+      db.execute(sql`select count(*)::int as n from site_media m join site_visit v on v.id = m.visit_id where v.lead_id = ${row.id} and m.kind = 'photo'`),
+      dealId
+        ? db.execute(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt", created_at as "createdAt" from quotation where deal_id = ${dealId} order by created_at desc`)
+        : Promise.resolve({ rows: [] }),
+      db.execute(sql`select (select count(*)::int from task where lead_id = ${row.id} and status = 'open') as tasks,
+        (select count(*)::int from document where lead_id = ${row.id}) as documents`),
+      dealId
+        ? db.execute(sql`select d.value::float as value, s.name as "stageName" from deal d left join pipeline_stage s on s.id = d.stage_id where d.id = ${dealId}`)
+        : Promise.resolve({ rows: [] }),
+      row.ownerId ? db.select({ image: user.image }).from(user).where(eq(user.id, row.ownerId)) : Promise.resolve([]),
+    ]);
+    const rowsOf = (r: unknown) => ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Array<Record<string, unknown>>;
+    return {
+      lead: { ...row, ownerName: owner[0]?.name ?? null, ownerImage: ownerImage[0]?.image ?? null },
+      following: row.watchers.includes(ctx.user.id),
+      activities,
+      duplicates,
+      deal: linkedDeal[0] ? { ...linkedDeal[0], ...(rowsOf(dealInfo)[0] ?? {}) } : null,
+      referredBy: referredBy ?? null,
+      client: client ?? null,
+      visits: rowsOf(visits),
+      photos: rowsOf(photos),
+      photoCount: Number(rowsOf(photoCount)[0]?.n ?? 0),
+      quotations: rowsOf(quotes),
+      counts: rowsOf(counts)[0] ?? { tasks: 0, documents: 0 },
+    };
   });
 
   app.patch<{ Params: { id: string } }>('/api/leads/:id', async (request) => {
@@ -556,9 +590,20 @@ export async function leadRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
+  /** Follow or unfollow a lead (HubSpot's Follow): followers get its changes under Watching. */
+  app.post<{ Params: { id: string } }>('/api/leads/:id/follow', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.view');
+    const current = await loadLead(ctx, request.params.id);
+    const { follow } = z.object({ follow: z.boolean() }).parse(request.body);
+    const watchers = follow ? [...new Set([...current.watchers, ctx.user.id])] : current.watchers.filter((w) => w !== ctx.user.id);
+    await db.update(lead).set({ watchers }).where(eq(lead.id, current.id));
+    return { following: follow };
+  });
+
   const activityBody = z
     .object({
-      type: z.enum(['note', 'call']),
+      type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting']),
       body: z.string().trim().max(4000).default(''),
       outcome: z.enum(k.callOutcome).optional(),
       /** Set or clear the next follow-up while logging. Leave out to keep it. */
@@ -615,6 +660,8 @@ export async function leadRoutes(app: FastifyInstance) {
         .where(eq(lead.id, current.id));
       return row;
     });
+    const verb = { call: 'logged a call on', note: 'added a note to', email: 'logged an email on', whatsapp: 'logged a WhatsApp message on', meeting: 'logged a meeting on' }[body.type];
+    await notify([...current.watchers, current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'activity', action: verb, recordType: 'lead', recordLabel: `L-${String(current.number).padStart(4, '0')} ${current.name}`, link: `/app/leads/${current.id}`, snippet: body.body || outcomeLabel || null });
     return reply.code(201).send({ activity: created, status: nextStatus ?? current.status });
   });
 }
