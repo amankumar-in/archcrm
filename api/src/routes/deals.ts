@@ -444,7 +444,20 @@ export async function dealRoutes(app: FastifyInstance) {
         .limit(200),
       loadPipelines(ctx.workspace.id),
     ]);
-    return { deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities, pipeline: pipelines.find((p) => p.id === row.pipelineId) };
+    // The deal's history continues the lead's (spec: activity merges the lead's history, marked as lead).
+    const leadHistory = row.leadId
+      ? (
+          await db
+            .select({ id: leadActivity.id, type: leadActivity.type, body: leadActivity.body, createdAt: leadActivity.createdAt, authorName: user.name })
+            .from(leadActivity)
+            .leftJoin(user, eq(user.id, leadActivity.createdBy))
+            .where(eq(leadActivity.leadId, row.leadId))
+            .orderBy(desc(leadActivity.createdAt))
+            .limit(200)
+        ).map((a) => ({ ...a, asLead: true }))
+      : [];
+    const merged = [...activities.map((a) => ({ ...a, asLead: false })), ...leadHistory].sort((a, z) => +new Date(z.createdAt) - +new Date(a.createdAt));
+    return { deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId) };
   });
 
   app.patch<{ Params: { id: string } }>('/api/deals/:id', async (request) => {

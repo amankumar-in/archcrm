@@ -570,6 +570,11 @@ export const labels = {
     choose: 'Choose',
   },
   deals: {
+    tabSite: 'Site',
+    tabDesign: 'Design',
+    asLead: 'As lead',
+    noVisits: 'No site visits yet, including from when this was a lead.',
+    noDesign: 'Briefs, concepts, 3D views and drawings shared with the client show here with their approval status.',
     count: (n: number) => `${n} ${n === 1 ? 'deal' : 'deals'}`,
     bulkOwner: 'Assign owner',
     bulkStage: 'Move to stage',
