@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { SelectField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api } from '../../lib/api';
 import {
   formatDate,
@@ -100,6 +100,7 @@ export function LeadDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusError, setStatusError] = useState<Error | null>(null);
   const [reasonFor, setReasonFor] = useState(false);
+  const [notNow, setNotNow] = useState(false);
   const [converting, setConverting] = useState(false);
   const [tab, setTab] = useState<'overview' | 'site' | 'quotes' | 'tasks' | 'activity' | 'documents'>('overview');
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
@@ -237,7 +238,9 @@ export function LeadDetail() {
               >
                 <DropdownItemGroup>
                   {canEdit && <DropdownItem onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.common.edit}</DropdownItem>}
+                  {canEdit && lead.status !== 'not_now' && lead.status !== 'converted' && <DropdownItem onClick={() => setNotNow(true)}>{labels.lost.notNow}</DropdownItem>}
                   {canEdit && lead.status !== 'unqualified' && lead.status !== 'converted' && <DropdownItem onClick={() => setReasonFor(true)}>{l.markUnqualified}</DropdownItem>}
+                  {canEdit && (lead.status === 'unqualified' || lead.status === 'not_now') && <DropdownItem onClick={() => void update({ status: 'contacted' })}>{labels.lost.reopen}</DropdownItem>}
                   {can('leads.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{labels.common.archive}</DropdownItem>}
                 </DropdownItemGroup>
               </DropdownMenu>
@@ -270,6 +273,19 @@ export function LeadDetail() {
           { key: 'activity', label: l.activity },
         ]}
       />
+      {lead.status === 'not_now' && lead.reengageOn && (
+        <SectionMessage appearance="information" title={labels.lost.notNowBanner(formatDate(lead.reengageOn))}>
+          {lead.closeNote && <p>{lead.closeNote}</p>}
+        </SectionMessage>
+      )}
+      {lead.returnedFromLeadId && (
+        <SectionMessage appearance="information">
+          <p>
+            {labels.lost.returned}{' '}
+            <Link to={`/app/leads/${lead.returnedFromLeadId}`}>{labels.lost.seeEarlier}</Link>
+          </p>
+        </SectionMessage>
+      )}
       {duplicates.length > 0 && (
         <SectionMessage appearance="warning">
           <p>
@@ -481,14 +497,23 @@ export function LeadDetail() {
             </ModalFooter>
           </ModalDialog>
         )}
+        {notNow && (
+          <NotNowModal
+            onClose={() => setNotNow(false)}
+            onSave={async (date, note) => {
+              setNotNow(false);
+              await update({ status: 'not_now', reengageOn: date, closeNote: note || null });
+            }}
+          />
+        )}
         {converting && options && <ConvertModal lead={lead} options={options} onClose={() => setConverting(false)} />}
         {reasonFor && options && (
           <ReasonModal
             options={options.unqualifiedReasons}
             onClose={() => setReasonFor(false)}
-            onSave={async (reason) => {
+            onSave={async (reason, note) => {
               setReasonFor(false);
-              await update({ status: 'unqualified', unqualifiedReason: reason });
+              await update({ status: 'unqualified', unqualifiedReason: reason, closeNote: note || null });
             }}
           />
         )}
@@ -559,19 +584,48 @@ function ConvertModal({ lead, options, onClose }: { lead: Lead; options: LeadOpt
   );
 }
 
-function ReasonModal({ options, onClose, onSave }: { options: { key: string; label: string }[]; onClose: () => void; onSave: (r: string) => void }) {
+function ReasonModal({ options, onClose, onSave }: { options: { key: string; label: string }[]; onClose: () => void; onSave: (r: string, note: string) => void }) {
   const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState('');
   return (
     <ModalDialog onClose={onClose} width="small">
       <ModalHeader>
-        <ModalTitle>Mark as unqualified</ModalTitle>
+        <ModalTitle>{labels.lost.unqualifiedTitle}</ModalTitle>
       </ModalHeader>
       <ModalBody>
-        <SelectField id="reason" label={l.unqualifiedReason} required options={options} value={reason} onChange={setReason} inModal />
+        <div className="form">
+          <SelectField id="reason" label={l.unqualifiedReason} required options={options} value={reason} onChange={setReason} inModal />
+          <TextAreaField id="reason-note" label={labels.lost.note} value={note} onChange={setNote} rows={2} />
+          <p className="muted">{labels.lost.stayInContacts}</p>
+        </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isDisabled={!reason} onClick={() => reason && onSave(reason)}>{labels.common.save}</Button>
+        <Button appearance="primary" isDisabled={!reason} onClick={() => reason && onSave(reason, note)}>{labels.common.save}</Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+/** Not now (spec step 7): the client is real but not ready; the lead reopens on the chosen day with a Call back task. */
+function NotNowModal({ onClose, onSave }: { onClose: () => void; onSave: (date: string, note: string) => void }) {
+  const [date, setDate] = useState('');
+  const [note, setNote] = useState('');
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{labels.lost.notNowTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <p className="muted">{labels.lost.notNowBody}</p>
+          <TextField id="reengage" label={labels.lost.reengageOn} type="date" required value={date} onChange={setDate} />
+          <TextAreaField id="notnow-note" label={labels.lost.note} value={note} onChange={setNote} rows={2} hint={labels.lost.noteHint} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isDisabled={!date} onClick={() => onSave(date, note)}>{labels.common.save}</Button>
       </ModalFooter>
     </ModalDialog>
   );

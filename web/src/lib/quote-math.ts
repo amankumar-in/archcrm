@@ -93,8 +93,9 @@ export function quoteTotals(all: Array<ItemInput & { optional?: boolean; selecte
 }
 
 /** Totals per room or area, in the order the rooms first appear. */
-export function sectionTotals(items: Array<ItemInput & { section: string }>) {
+export function sectionTotals(items: Array<ItemInput & { section: string; optional?: boolean; selected?: boolean }>) {
   const map = new Map<string, number>();
-  for (const i of items) map.set(i.section, r2((map.get(i.section) ?? 0) + lineAmount(i)));
+  // Optional lines the client has not picked show in their room but add nothing to its total.
+  for (const i of items) map.set(i.section, r2((map.get(i.section) ?? 0) + (i.optional && i.selected === false ? 0 : lineAmount(i))));
   return [...map.entries()].map(([section, amount]) => ({ section, amount }));
 }

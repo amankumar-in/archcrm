@@ -29,6 +29,8 @@ export interface DealCard {
   leadId: string | null;
   closedAt?: string | null;
   lostReason?: string | null;
+  lostTo?: string | null;
+  revisitOn?: string | null;
   createdAt?: string;
   clientName?: string | null;
   city?: string | null;
@@ -48,6 +50,8 @@ export interface DealCard {
 export interface Deal extends DealCard {
   pipelineId: string;
   lostReason: string | null;
+  lostTo?: string | null;
+  revisitOn?: string | null;
   closedAt: string | null;
   notes: string | null;
   createdAt: string;

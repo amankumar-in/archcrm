@@ -13,12 +13,34 @@ import { requireMember } from '../lib/context.js';
 import { recordScope } from '../lib/record-access.js';
 
 // "Today" is India time, where the firms work.
-const openStatus = sql`${lead.status} not in ('unqualified','converted')`;
+const openStatus = sql`${lead.status} not in ('unqualified','converted','not_now')`;
 
 /** The day a deal was booked: the booking date, or the day it was marked won when the booking flow set no date. */
 const bookedDay = sql`coalesce(${deal.bookedOn}, (${deal.closedAt} at time zone 'Asia/Kolkata')::date)`;
 
 export async function dashboardRoutes(app: FastifyInstance) {
+  /** The setup checklist a new firm sees on Home (spec step 5): each step ticks itself when done. */
+  app.get('/api/setup', async (request) => {
+    const ctx = await requireMember(request);
+    const w = ctx.workspace;
+    const r = (await db.execute(sql`select
+        (select count(*)::int from membership where workspace_id = ${w.id} and status = 'active') as members,
+        (select count(*)::int from invitation where workspace_id = ${w.id}) as invites,
+        (select count(*)::int from lead_source where workspace_id = ${w.id}) as sources,
+        (select count(*)::int from lead where workspace_id = ${w.id}) as leads,
+        (select count(*)::int from quote_library_item where workspace_id = ${w.id}) as items`)) as unknown as { rows: Array<Record<string, number>> };
+    const c = r.rows[0] ?? {};
+    return {
+      steps: {
+        firm: Boolean(w.gstin && w.addressLine),
+        team: (c.members ?? 0) > 1 || (c.invites ?? 0) > 0,
+        source: (c.sources ?? 0) > 0,
+        rates: (c.items ?? 0) > 0,
+        lead: (c.leads ?? 0) > 0,
+      },
+    };
+  });
+
   /**
    * The report cards on the dashboard (HubSpot sales dashboard): KPIs against the previous period with weekly
    * sparklines, collections due, leads by source and by week (this year and last), the pipeline funnel, team

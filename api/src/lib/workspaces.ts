@@ -1,4 +1,6 @@
-import { contactTag, taskLabel, taskStatus } from '../db/schema/index.js';
+import { closeReason, contactTag, taskLabel, taskStatus } from '../db/schema/index.js';
+import { unqualifiedReasons } from '../modules/lead-options.js';
+import { lostReasons } from '../modules/deal-options.js';
 import { defaultRoles, OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
 import { membership, role, workspace } from '../db/schema/index.js';
@@ -50,6 +52,11 @@ export async function createWorkspace(input: {
     // Task board columns and labels every firm starts with (editable in Settings).
     await tx.insert(taskStatus).values(defaultTaskStatuses.map((st, position) => ({ ...st, position, workspaceId: created.id })));
     await tx.insert(taskLabel).values(defaultTaskLabels.map((l) => ({ ...l, workspaceId: created.id })));
+    // Reasons for unqualified leads and lost deals (editable in Settings).
+    await tx.insert(closeReason).values([
+      ...unqualifiedReasons.map((r, position) => ({ kind: 'unqualified' as const, key: r.key, label: r.label, position, workspaceId: created.id })),
+      ...lostReasons.map((r, position) => ({ kind: 'lost' as const, key: r.key, label: r.label, position, workspaceId: created.id })),
+    ]);
     // Relationship tags for Contacts (editable in Settings).
     await tx.insert(contactTag).values(defaultContactTags.map(([name, color], position) => ({ name, color, position, workspaceId: created.id })));
     return created;

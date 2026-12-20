@@ -351,6 +351,27 @@
       "when": 1797754114426,
       "tag": "0049_po_boq_link",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797754533602,
+      "tag": "0050_purchase_bills",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797754994151,
+      "tag": "0051_quotation_lead",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797755454148,
+      "tag": "0052_lost_and_returning",
+      "breakpoints": true
     }
   ]
 }

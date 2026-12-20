@@ -319,7 +319,7 @@ function Editor({ data }: { data: QuoteDetail }) {
       const text = t.shareText(data.firm.legalName || data.firm.name, quoteNumber(q.number, q.version), inr2(q.total), url);
       const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
       if (win) win.location.href = target;
-      else window.location.href = target;
+      else window.open(target, '_blank', 'noopener');
     } catch (e) {
       win?.close();
       setError(e as Error);

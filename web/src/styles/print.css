@@ -262,8 +262,15 @@
     color: var(--ds-text-subtlest);
   }
 
-  .print-items td.print-cell-sno {
+  .print-items td.print-cell-sno,
+  .print-items td.print-cell-empty,
+  .print-items td.print-cell-meta:empty {
     display: none;
+  }
+
+  .print-items .print-subtotal td {
+    display: block;
+    text-align: end;
   }
 
   .print-signs {

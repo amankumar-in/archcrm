@@ -24,7 +24,8 @@ import { useSession } from '../../session/SessionProvider';
 import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
-import { RecordDocuments } from '../documents/DocumentsPages';
+import { RecordDocuments, UploadModal } from '../documents/DocumentsPages';
+import AddIcon from '@atlaskit/icon/core/add';
 import { DealProject } from '../projects/ProjectsPages';
 
 const d = labels.deals;
@@ -206,6 +207,8 @@ export function DealDetail() {
   const [askConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
   const [lostReason, setLostReason] = useState<string | null>(null);
+  const [lostTo, setLostTo] = useState('');
+  const [revisitOn, setRevisitOn] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
   const [booking, setBooking] = useState<{ value: string; advance: string; bookedOn: string } | null>(null);
@@ -392,6 +395,18 @@ export function DealDetail() {
                         <>
                           <dt>{d.lostReason}</dt>
                           <dd>{lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason}</dd>
+                          {deal.lostTo && (
+                            <>
+                              <dt>{d.lostTo}</dt>
+                              <dd>{deal.lostTo}</dd>
+                            </>
+                          )}
+                          {deal.revisitOn && (
+                            <>
+                              <dt>{d.revisitOn}</dt>
+                              <dd>{formatDate(deal.revisitOn)}</dd>
+                            </>
+                          )}
                         </>
                       )}
                       {lead && (
@@ -537,7 +552,11 @@ export function DealDetail() {
             </ModalHeader>
             <ModalBody>
               <ErrorNotice error={error} />
-              <SelectField id="lost-reason" label={d.lostReason} required options={lostReasons} value={lostReason} onChange={setLostReason} inModal />
+              <div className="form">
+                <SelectField id="lost-reason" label={d.lostReason} required options={lostReasons} value={lostReason} onChange={setLostReason} inModal />
+                <TextField id="lost-to" label={d.lostTo} value={lostTo} onChange={setLostTo} hint={d.lostToHint} />
+                <TextField id="revisit-on" label={d.revisitOn} type="date" value={revisitOn} onChange={setRevisitOn} hint={d.revisitHint} />
+              </div>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={closeLose}>{labels.common.cancel}</Button>
@@ -545,7 +564,7 @@ export function DealDetail() {
                 appearance="primary"
                 isDisabled={!lostReason}
                 onClick={async () => {
-                  const ok = await update({ stageId: lostStage.id, lostReason });
+                  const ok = await update({ stageId: lostStage.id, lostReason, lostTo: lostTo.trim() || null, revisitOn: revisitOn || null });
                   if (ok) closeLose();
                 }}
               >
@@ -644,31 +663,83 @@ function DealSite({ dealId, leadId }: { dealId: string; leadId: string | null })
   );
 }
 
-const DESIGN = ['drawing', '3d_view', 'approval'];
+const DESIGN_SECTIONS: Array<{ key: string; cats: string[] }> = [
+  { key: 'brief', cats: ['design_brief'] },
+  { key: 'concepts', cats: ['concept'] },
+  { key: 'drawings', cats: ['drawing', 'approval'] },
+  { key: 'renders', cats: ['3d_view', 'render'] },
+];
 
-/** The deal's Design tab: brief, concepts, 3D and drawings with their client approval status. */
+/**
+ * The deal's Design tab (spec step 2): the brief, concepts and moodboards, drawings, and 3D views and renders,
+ * each with its revision, whether the client has seen it and their approval, and an upload in every section.
+ */
 function DealDesign({ dealId }: { dealId: string }) {
+  const [uploading, setUploading] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ['documents', `dealId=${dealId}`, 'design'],
-    queryFn: () => api<{ documents: Array<{ id: string; title: string; category: string; status: string; currentRevision: number; updatedAt: string }> }>(`/api/documents?dealId=${dealId}`),
+    queryFn: () => api<{ documents: Array<{ id: string; title: string; category: string; status: string; currentRevision: number; sharedRevision: number | null; updatedAt: string }> }>(`/api/documents?dealId=${dealId}`),
   });
-  const docs = (q.data?.documents ?? []).filter((x) => DESIGN.includes(x.category));
+  const all = q.data?.documents ?? [];
+  const design = all.filter((x) => DESIGN_SECTIONS.some((s) => s.cats.includes(x.category)));
+  const approved = design.filter((x) => x.status === 'approved').length;
+  const waiting = design.filter((x) => x.status === 'for_approval').length;
+  const changes = design.filter((x) => x.status === 'changes_requested').length;
   return (
-    <Panel title={d.tabDesign}>
-      {docs.length === 0 ? (
-        <p className="muted">{d.noDesign}</p>
-      ) : (
-        <ul className="lvisits">
-          {docs.map((x) => (
-            <li key={x.id}>
-              <Link to={`/app/documents/${x.id}`}>{x.title}</Link>
-              <span className="muted">{`${labels.documents.categories[x.category] ?? x.category} · R${x.currentRevision}`}</span>
-              <Lozenge appearance={x.status === 'approved' ? 'success' : x.status === 'changes_requested' ? 'removed' : x.status === 'for_approval' ? 'inprogress' : 'default'}>{labels.documents.status[x.status] ?? x.status}</Lozenge>
-              <span className="muted">{formatDate(x.updatedAt)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
+    <div className="stack-sm">
+      <div className="lkpis">
+        {(
+          [
+            [d.design.files, String(design.length)],
+            [d.design.approved, String(approved)],
+            [d.design.waiting, String(waiting)],
+            [d.design.changes, String(changes)],
+          ] as Array<[string, string]>
+        ).map(([k, v]) => (
+          <div key={k} className="lkpi">
+            <span className="lkpi-text">
+              <span className="lkpi-label">{k}</span>
+              <span className="lkpi-value">{v}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      {DESIGN_SECTIONS.map((sec) => {
+        const docs = design.filter((x) => sec.cats.includes(x.category));
+        return (
+          <Panel key={sec.key} title={d.design.sections[sec.key]!} actions={<Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading(sec.cats[0]!)}>{d.design.upload}</Button>}>
+            {docs.length === 0 ? (
+              <p className="muted">{d.design.empty[sec.key]}</p>
+            ) : (
+              <table className="dtable">
+                <thead>
+                  <tr>
+                    <th>{d.design.colTitle}</th>
+                    <th>{d.design.colVersion}</th>
+                    <th>{d.design.colClient}</th>
+                    <th>{d.design.colUpdated}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {docs.map((x) => (
+                    <tr key={x.id}>
+                      <td>
+                        <Link to={`/app/documents/${x.id}`}>{x.title}</Link>
+                      </td>
+                      <td>{`R${x.currentRevision}${x.sharedRevision !== null && x.currentRevision > x.sharedRevision ? ` · ${d.design.notShared}` : ''}`}</td>
+                      <td>
+                        <Lozenge appearance={x.status === 'approved' ? 'success' : x.status === 'changes_requested' ? 'removed' : x.status === 'for_approval' ? 'inprogress' : 'default'}>{labels.documents.status[x.status] ?? x.status}</Lozenge>
+                      </td>
+                      <td>{formatDate(x.updatedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Panel>
+        );
+      })}
+      {uploading && <UploadModal dealId={dealId} category={uploading} onClose={() => { setUploading(null); void q.refetch(); }} />}
+    </div>
   );
 }

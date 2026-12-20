@@ -1,3 +1,4 @@
+import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
 import Button from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
@@ -138,7 +139,7 @@ function DocumentTable({ docs, empty, toolbar }: { docs: DocumentRow[]; empty: R
         },
         { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: cats, render: (d) => t.categories[d.category] },
         { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision)) },
-        { key: 'client', label: t.colClient, value: (d) => d.dealName ?? d.leadName, render: (d) => d.dealName ?? d.leadName ?? '—' },
+        { key: 'client', label: labels.linked.col, value: (d) => linkedName(d), filter: [...new Set(docs.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (d) => <LinkedTo record={d} /> },
         { key: 'size', label: t.colSize, align: 'end', value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
         { key: 'updated', label: t.colUpdated, value: (d) => d.updatedAt, filter: 'date', render: (d) => formatDate(d.updatedAt) },
         { key: 'status', label: labels.leads.status, value: (d) => t.status[d.status] ?? d.status, filter: stats, render: (d) => <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge> },
@@ -202,12 +203,12 @@ export function RecordDocuments({ leadId, dealId, projectId, clientName }: { lea
   );
 }
 
-export function UploadModal({ leadId, dealId, projectId, clientName, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; onClose: () => void }) {
+export function UploadModal({ leadId, dealId, projectId, clientName, category, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; category?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [v, setV] = useState({ title: '', category: 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
+  const [v, setV] = useState({ title: '', category: category ?? 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});

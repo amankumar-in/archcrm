@@ -20,7 +20,7 @@ import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { filePath } from './media.js';
 import { rateLimit } from './public.js';
 
-export const documentCategories = ['drawing', '3d_view', 'agreement', 'quotation', 'invoice', 'site_photo', 'approval', 'purchase_order', 'other'] as const;
+export const documentCategories = ['design_brief', 'concept', 'drawing', '3d_view', 'render', 'agreement', 'quotation', 'invoice', 'site_photo', 'approval', 'purchase_order', 'other'] as const;
 const FILE_MAX = 100 * 1024 * 1024; // 100 MB: large PDF sets and 3D renders
 const MAX_CHECKS = 5;
 const DAY_MS = 86_400_000;
@@ -158,6 +158,8 @@ export async function documentRoutes(app: FastifyInstance) {
         leadName: lead.name,
         dealId: document.dealId,
         dealName: deal.name,
+        projectId: document.projectId,
+        projectName: sql<string | null>`(select name from project where id = ${document.projectId})`,
         updatedAt: document.updatedAt,
         fileName: documentRevision.fileName,
         mimeType: documentRevision.mimeType,

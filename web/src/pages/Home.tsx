@@ -8,6 +8,7 @@ import { BarChart, ColumnChart } from '../components/Charts';
 import { useIsMobile } from '../shell/use-is-mobile';
 import Lozenge from '../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../components/common';
 import { api } from '../lib/api';
@@ -17,6 +18,15 @@ import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 
 const h = labels.home;
+
+interface Overview {
+  leads?: { open: number; added: number; addedPrev: number };
+  visits?: { count: number; prev: number };
+  quotes?: { value: number; count: number; prevValue: number };
+  booked?: { value: number; count: number; prevValue: number };
+  collections?: { due: number; overdue: number };
+  team?: Array<{ userId: string; name: string; booked: number; won: number; open: number }>;
+}
 
 interface Dashboard {
   kpis: { wonValue?: number; wonCount?: number; quotesOutValue?: number; quotesOutCount?: number; visitsWeek?: number; visitsToday?: number } | null;
@@ -37,11 +47,39 @@ export function Home() {
   const { can } = useSession();
   const options = useLeadOptions().data;
   const isMobile = useIsMobile();
+  const { role } = useSession();
+  const [range, setRange] = useState<'week' | 'month' | 'quarter'>('month');
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
+  const overview = useQuery({ queryKey: ['dashboard', 'overview', range], queryFn: () => api<Overview>(`/api/dashboard/overview?range=${range}`) });
+  const setup = useQuery({ queryKey: ['setup'], queryFn: () => api<{ steps: Record<string, boolean> }>('/api/setup'), enabled: can('settings.workspace') });
+  const attention = useQuery({ queryKey: ['notifications', 'due'], queryFn: () => api<{ tasks: { overdue: number; today: number }; followUps: { overdue: number; today: number }; visitsToday: number }>('/api/dashboard/attention') });
+  const [hideSetup, setHideSetup] = useState(() => localStorage.getItem('archcrm.setup.hidden') === '1');
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { kpis, pipelineStages, todayItems, newLeads, leads, leadsByWeek, leadsBySource } = query.data;
 
+  const o = overview.data;
+  const change = (cur: number, prev: number) => (prev === 0 ? (cur > 0 ? h.newThis : '') : `${cur >= prev ? '↑' : '↓'} ${Math.abs(Math.round(((cur - prev) / prev) * 100))}% ${h.vsPrev[range]}`);
+  const stats: Array<{ label: string; value: string; sub: string; up: boolean; to: string }> = o
+    ? ([
+        o.leads && { label: h.k.leads, value: String(o.leads.added), sub: change(o.leads.added, o.leads.addedPrev), up: o.leads.added >= o.leads.addedPrev, to: '/app/leads' },
+        o.visits && { label: h.k.visits, value: String(o.visits.count), sub: change(o.visits.count, o.visits.prev), up: o.visits.count >= o.visits.prev, to: '/app/site-visits' },
+        o.quotes && { label: h.k.quotes, value: inrShort(o.quotes.value), sub: [h.quotesCount(o.quotes.count), change(o.quotes.value, o.quotes.prevValue)].filter(Boolean).join(' · '), up: o.quotes.value >= o.quotes.prevValue, to: '/app/quotations' },
+        o.booked && { label: h.k.booked, value: inrShort(o.booked.value), sub: [h.dealsCount(o.booked.count), change(o.booked.value, o.booked.prevValue)].filter(Boolean).join(' · '), up: o.booked.value >= o.booked.prevValue, to: '/app/pipeline' },
+        o.collections && { label: h.k.due, value: inrShort(o.collections.due), sub: o.collections.overdue ? h.overdueAmt(inrShort(o.collections.overdue)) : h.nothingOverdue, up: !o.collections.overdue, to: '/app/invoices?tab=unpaid' },
+      ] as Array<{ label: string; value: string; sub: string; up: boolean; to: string } | undefined | null>).filter((k): k is NonNullable<typeof k> => Boolean(k))
+    : [];
+  const a = attention.data;
+  const focus: Array<[string, string, number]> = a
+    ? ([
+        [h.f.followUps, '/app/leads?followUp=overdue', a.followUps.overdue + a.followUps.today],
+        [h.f.visits, '/app/site-visits?range=today', a.visitsToday],
+        [h.f.overdueTasks, '/app/tasks?due=overdue', a.tasks.overdue],
+        [h.f.todayTasks, '/app/tasks?due=today', a.tasks.today],
+      ] as Array<[string, string, number]>)
+    : [];
+  const steps = setup.data?.steps;
+  const setupLeft = steps ? Object.values(steps).filter((v) => !v).length : 0;
   type Card = { label: string; value: string; sub: string; to: string; tone: string; Icon: typeof PersonAddIcon; up?: boolean };
   const cards: Card[] = ([
     leads && { label: h.kpiOpen, value: String(leads.open), sub: h.kpiOpenSub(leads.last7Days), to: '/app/leads', tone: 'teal', Icon: PersonAddIcon, up: leads.last7Days > 0 },
@@ -57,16 +95,92 @@ export function Home() {
         title={h.dashboard}
         actions={can('leads.create') && <LinkButton appearance="primary" href="/app/leads/new">{labels.leads.add}</LinkButton>}
       />
-      {cards.length > 0 && (
-        <div className="kpi-grid">
-          {cards.map((c) => (
+      {steps && setupLeft > 0 && !hideSetup && (
+        <section className="rcard setup">
+          <div className="rcard-head">
+            <h2 className="rcard-title">{h.setupProgress(5 - setupLeft, 5)}</h2>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                localStorage.setItem('archcrm.setup.hidden', '1');
+                setHideSetup(true);
+              }}
+            >
+              {h.hideSetup}
+            </button>
+          </div>
+          <meter className="setup-meter" min={0} max={5} value={5 - setupLeft} aria-label={h.setupProgress(5 - setupLeft, 5)} />
+          <ol className="setup-steps">
+            {(
+              [
+                ['firm', '/app/settings/firm'],
+                ['team', '/app/settings/users'],
+                ['source', '/app/settings/lead-sources'],
+                ['rates', '/app/quotations/catalogue'],
+                ['lead', '/app/leads/new'],
+              ] as const
+            ).map(([k, to]) => (
+              <li key={k} className={steps[k] ? 'is-done' : undefined}>
+                <span className="setup-check" aria-hidden="true">{steps[k] ? '✓' : ''}</span>
+                <span className="setup-text">
+                  <span className="setup-name">{h.setup[k]!.name}</span>
+                  <span className="muted">{h.setup[k]!.about}</span>
+                </span>
+                {!steps[k] && <Link to={to}>{h.setup[k]!.action}</Link>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <div className="dash-range seg" role="group" aria-label={h.rangeLabel}>
+        {(['week', 'month', 'quarter'] as const).map((r) => (
+          <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'is-on' : undefined} onClick={() => setRange(r)}>
+            {h.ranges[r]}
+          </button>
+        ))}
+      </div>
+      {stats.length > 0 ? (
+        <div className="kpi-grid kpi-grid-5">
+          {stats.map((c) => (
             <Link key={c.label} to={c.to} className="kpi">
               <span className="kpi-label">{c.label}</span>
               <span className="kpi-value">{c.value}</span>
-              <span className={c.up ? 'kpi-sub' : 'kpi-sub is-flat'}>{c.sub}</span>
+              <span className={c.up ? 'kpi-sub' : 'kpi-sub is-down'}>{c.sub}</span>
             </Link>
           ))}
         </div>
+      ) : (
+        cards.length > 0 && (
+          <div className="kpi-grid">
+            {cards.map((c) => (
+              <Link key={c.label} to={c.to} className="kpi">
+                <span className="kpi-label">{c.label}</span>
+                <span className="kpi-value">{c.value}</span>
+                <span className={c.up ? 'kpi-sub' : 'kpi-sub is-flat'}>{c.sub}</span>
+              </Link>
+            ))}
+          </div>
+        )
+      )}
+      {focus.some(([, , n]) => n > 0) && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">{h.focusTitle(role?.name ?? '')}</h2>
+          </div>
+          <ul className="focus-list">
+            {focus
+              .filter(([, , n]) => n > 0)
+              .map(([label, to, n]) => (
+                <li key={to}>
+                  <Link to={to} className="list-item">
+                    <span className="focus-num">{n}</span>
+                    <span className="grow">{label}</span>
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        </section>
       )}
       {(leadsByWeek || leadsBySource) && (
         <div className="dash-charts">
@@ -125,6 +239,39 @@ export function Home() {
           )}
         </section>
       </div>
+      {o?.team && o.team.length > 0 && (role?.key === 'owner' || role?.key === 'admin') && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">{h.teamTitle}</h2>
+            <span className="muted">{h.ranges[range]}</span>
+          </div>
+          <table className="dtable">
+            <thead>
+              <tr>
+                <th>{h.colOwner}</th>
+                <th className="r">{h.teamBooked}</th>
+                <th className="r">{h.teamWon}</th>
+                <th className="r">{h.teamOpen}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {o.team.map((m) => (
+                <tr key={m.userId}>
+                  <td>
+                    <span className="cell-person">
+                      <Initials name={m.name} small title={false} />
+                      {m.name}
+                    </span>
+                  </td>
+                  <td className="num">{inrShort(m.booked)}</td>
+                  <td className="num">{m.won}</td>
+                  <td className="num">{inrShort(m.open)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {newLeads && (
         <section className="panel">
           <div className="panel-head">

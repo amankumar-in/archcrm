@@ -1,3 +1,4 @@
+import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { carryLeadToDeal } from '../lib/spine.js';
 import { recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
@@ -76,10 +77,38 @@ const dealFields = {
   ownerId: z.string().nullish(),
   notes: z.string().trim().max(4000).nullish().transform((v) => v || null),
   stageId: z.uuid(),
-  lostReason: z.enum(lostReasonKeys).nullish(),
+  /** A key from the firm's own reason list (Settings). */
+  lostReason: z.string().trim().max(60).nullish(),
+  /** Who the client went with. */
+  lostTo: z.string().trim().max(120).nullish().transform((v) => v || null),
+  /** Lost deals worth another try: the day to revisit (Win back). */
+  revisitOn: z.iso.date().nullish(),
   advanceAmount: z.number().int().min(0).max(1_000_000_000_000).nullish(),
   bookedOn: z.iso.date().nullish(),
 };
+
+/** Converts a lead into a deal (or returns the deal it already has). Used by Convert and by booking a lead's quotation. */
+export async function convertLead(
+  ctx: WorkspaceContext,
+  source: typeof lead.$inferSelect,
+  body: { stageId?: string; value?: number | null; expectedCloseDate?: string | null; name?: string } = {},
+) {
+  const [existing] = await db.select().from(deal).where(eq(deal.leadId, source.id));
+  if (existing) return { deal: existing, existing: true as const };
+  const pipelines = await loadPipelines(ctx.workspace.id);
+  const stageId = body.stageId ?? pipelines[0]!.stages[0]!.id;
+  if (body.stageId) {
+    const s = await stageIn(ctx, body.stageId);
+    if (s.kind !== 'open') throw badRequest('Choose an open stage to start the deal.');
+  }
+  const created = await createDeal(
+    ctx,
+    { name: body.name ?? source.name, stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: source.ownerId ?? ctx.user.id, leadId: source.id },
+    `Converted from lead L-${String(source.number).padStart(4, '0')}`,
+  );
+  await markConverted(ctx, source.id, created.number, created.id);
+  return { deal: created, existing: false as const };
+}
 
 async function createDeal(
   ctx: WorkspaceContext,
@@ -185,7 +214,7 @@ export async function dealRoutes(app: FastifyInstance) {
   app.get('/api/pipelines', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.view');
-    return { pipelines: await loadPipelines(ctx.workspace.id), lostReasons };
+    return { pipelines: await loadPipelines(ctx.workspace.id), lostReasons: await reasonsFor(ctx.workspace.id, 'lost') };
   });
 
   /** All deals of one pipeline for the board and list, with what the cards show. */
@@ -207,6 +236,8 @@ export async function dealRoutes(app: FastifyInstance) {
         stageChangedAt: deal.stageChangedAt,
         closedAt: deal.closedAt,
         lostReason: deal.lostReason,
+        lostTo: deal.lostTo,
+        revisitOn: deal.revisitOn,
         createdAt: deal.createdAt,
         ownerId: deal.ownerId,
         ownerName: user.name,
@@ -385,25 +416,12 @@ export async function dealRoutes(app: FastifyInstance) {
     const [source] = await db.select().from(lead).where(and(eq(lead.id, leadId.data), eq(lead.workspaceId, ctx.workspace.id)));
     if (!source || !canSeeRecord(ctx, source)) throw notFound('Lead');
 
-    const [existing] = await db.select().from(deal).where(eq(deal.leadId, source.id));
-    if (existing) return { deal: existing, existing: true };
-
     const body = z
       .object({ stageId: z.uuid().optional(), value: dealFields.value, expectedCloseDate: dealFields.expectedCloseDate, name: dealFields.name.optional() })
       .parse(request.body ?? {});
-    const pipelines = await loadPipelines(ctx.workspace.id);
-    const stageId = body.stageId ?? pipelines[0]!.stages[0]!.id;
-    if (body.stageId) {
-      const s = await stageIn(ctx, body.stageId);
-      if (s.kind !== 'open') throw badRequest('Choose an open stage to start the deal.');
-    }
-
-    const created = await createDeal(
-      ctx,
-      { name: body.name ?? source.name, stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: source.ownerId ?? ctx.user.id, leadId: source.id },
-      `Converted from lead L-${String(source.number).padStart(4, '0')}`,
-    );
-    await markConverted(ctx, source.id, created.number, created.id);
+    const res = await convertLead(ctx, source, body);
+    if (res.existing) return res;
+    const created = res.deal;
     return reply.code(201).send({ deal: created, existing: false });
   });
 
@@ -500,8 +518,15 @@ export async function dealRoutes(app: FastifyInstance) {
       patch.pipelineId = to.pipelineId;
       patch.stageChangedAt = now();
       patch.closedAt = to.kind === 'open' ? null : now();
-      if (to.kind !== 'lost') patch.lostReason = null;
-      const reason = to.kind === 'lost' ? lostReasons.find((r) => r.key === (body.lostReason ?? current.lostReason))?.label : null;
+      if (to.kind !== 'lost') {
+        patch.lostReason = null;
+        patch.lostTo = null;
+        patch.revisitOn = null;
+      }
+      const reasonKey = body.lostReason ?? current.lostReason;
+      if (to.kind === 'lost' && !(await reasonsFor(ctx.workspace.id, 'lost')).some((r) => r.key === reasonKey)) throw badRequest('Choose one of your firm’s reasons.');
+      const lostTo = body.lostTo ?? current.lostTo;
+      const reason = to.kind === 'lost' ? `${await reasonLabel(ctx.workspace.id, 'lost', reasonKey)}${lostTo ? `, went with ${lostTo}` : ''}` : null;
       const booking = to.kind === 'won' ? `, advance ${inr(body.advanceAmount ?? current.advanceAmount ?? null)}` : '';
       changes.push({ ...base, type: 'stage', body: `Moved from ${from.name} to ${to.name}${reason ? ` (${reason})` : ''}${booking}` });
     }

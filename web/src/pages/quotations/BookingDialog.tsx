@@ -21,29 +21,35 @@ export function BookingDialog({ q, accept, onClose }: { q: Quotation; accept: bo
   const { can } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [v, setV] = useState({ advance: '', receivedOn: today(), mode: 'upi', reference: '', book: Boolean(q.dealId), project: can('projects.create'), startDate: today() });
+  // The advance the quotation's payment plan asks for first ("50% booking advance").
+  const first = /^\s*(\d+(?:\.\d+)?)\s*%/m.exec(q.paymentTerms ?? '');
+  const suggested = first ? String(Math.round((q.total * Number(first[1])) / 100)) : '';
+  const [v, setV] = useState({ advance: suggested, receivedOn: today(), mode: 'upi', reference: '', book: Boolean(q.dealId || q.leadId), project: can('projects.create'), startDate: today() });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const run = async () => {
     setBusy(true);
     setError(null);
     try {
+      // A quotation made on a lead: the lead becomes a deal first, so the booking shows on the board, the contact and the dashboard.
+      let dealId = q.dealId;
+      if (!dealId && q.leadId && v.book) dealId = (await api<{ dealId: string }>(`/api/quotations/${q.id}/link-deal`, { method: 'POST' })).dealId;
       if (accept) await api(`/api/quotations/${q.id}/status`, { method: 'POST', json: { status: 'accepted', updateDealValue: true } });
       const advance = Math.round(num(v.advance));
-      if (q.dealId && v.book) {
-        const d = await api<{ deal: { value: number | null }; pipeline: { stages: Array<{ id: string; kind: string }> } }>(`/api/deals/${q.dealId}`);
+      if (dealId && v.book) {
+        const d = await api<{ deal: { value: number | null }; pipeline: { stages: Array<{ id: string; kind: string }> } }>(`/api/deals/${dealId}`);
         const won = d.pipeline.stages.find((s) => s.kind === 'won');
-        if (won) await api(`/api/deals/${q.dealId}`, { method: 'PATCH', json: { stageId: won.id, advanceAmount: advance, bookedOn: v.receivedOn } });
+        if (won) await api(`/api/deals/${dealId}`, { method: 'PATCH', json: { stageId: won.id, advanceAmount: advance, bookedOn: v.receivedOn, ...(d.deal.value ? {} : { value: Math.round(q.total) }) } });
       }
       let projectId: string | null = null;
       if (v.project) {
         const res = await api<{ project: { id: string } }>('/api/projects', {
           method: 'POST',
-          json: q.dealId ? { dealId: q.dealId, startDate: v.startDate } : { name: q.title, clientName: q.clientName, clientPhone: q.clientPhone ?? undefined, siteAddress: q.clientAddress ?? undefined, contractValue: Math.round(q.total), startDate: v.startDate, jobType: 'custom' },
+          json: dealId ? { dealId, startDate: v.startDate } : { name: q.title, clientName: q.clientName, clientPhone: q.clientPhone ?? undefined, siteAddress: q.clientAddress ?? undefined, contractValue: Math.round(q.total), startDate: v.startDate, jobType: 'custom' },
         });
         projectId = res.project.id;
         // Without a deal the advance has nowhere else to go: record it on the project.
-        if (!(q.dealId && v.book) && advance > 0) {
+        if (!(dealId && v.book) && advance > 0) {
           await api(`/api/projects/${projectId}/payments`, { method: 'POST', json: { amount: advance, receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, note: `Booking advance, ${q.title}` } });
         }
       }
@@ -71,7 +77,7 @@ export function BookingDialog({ q, accept, onClose }: { q: Quotation; accept: bo
             <SelectField id="bk-mode" label={t.mode} options={Object.entries(t.modes).map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
             <TextField id="bk-ref" label={t.paymentRef} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
           </div>
-          {q.dealId && <Checkbox label={t.moveBooked} isChecked={v.book} onChange={(e) => setV({ ...v, book: e.currentTarget.checked })} />}
+          {(q.dealId || q.leadId) && <Checkbox label={t.moveBooked} isChecked={v.book} onChange={(e) => setV({ ...v, book: e.currentTarget.checked })} />}
           {can('projects.create') && <Checkbox label={t.startProject} isChecked={v.project} onChange={(e) => setV({ ...v, project: e.currentTarget.checked })} />}
           {v.project && <TextField id="bk-start" label={t.projectStart} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} />}
         </div>

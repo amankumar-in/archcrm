@@ -1,3 +1,4 @@
+import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import Button, { LinkIconButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import LocationIcon from '@atlaskit/icon/core/location';
@@ -125,6 +126,7 @@ export function VisitsList() {
             columns={[
               { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => (isLate(x) ? <span className="cell-person"><span className="text-danger">{formatDateTime(x.scheduledAt)}</span><Lozenge appearance="removed">{v.overdue}</Lozenge></span> : formatDateTime(x.scheduledAt)) },
               { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => <Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link> },
+              { key: 'linked', label: labels.linked.col, value: (x) => linkedName(x), filter: [...new Set(visits.data?.visits.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => <LinkedTo record={x} /> },
               { key: 'purpose', label: v.purpose, value: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose },
               { key: 'address', label: v.address, value: (x) => x.address, render: (x) => <span className="cell-clip">{x.address ?? '—'}</span> },
               { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },

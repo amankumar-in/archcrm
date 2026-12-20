@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Sales pipeline: pipelines with ordered stages, and deals that move through them.
-import { bigint, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { contact } from './contacts.js';
@@ -60,6 +60,10 @@ export const deal = pgTable(
     value: bigint('value', { mode: 'number' }),
     expectedCloseDate: date('expected_close_date'),
     lostReason: text('lost_reason'),
+    /** Who the client went with, when lost to a competitor. */
+    lostTo: text('lost_to'),
+    /** Lost deals worth another try: the day to revisit (Win back view). */
+    revisitOn: date('revisit_on'),
     /** Booking advance received when the deal was booked, in rupees. */
     advanceAmount: bigint('advance_amount', { mode: 'number' }),
     bookedOn: date('booked_on'),
@@ -100,4 +104,21 @@ export const dealActivity = pgTable(
       .$defaultFn(() => now()),
   },
   (t) => [index('deal_activity_deal_idx').on(t.dealId, t.createdAt)],
+);
+
+/** Reasons for closing leads (unqualified) and deals (lost), editable per firm in Settings. */
+export const closeReason = pgTable(
+  'close_reason',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'unqualified' | 'lost'>().notNull(),
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+    position: integer('position').notNull().default(0),
+    archived: boolean('archived').notNull().default(false),
+  },
+  (t) => [index('close_reason_workspace_idx').on(t.workspaceId, t.kind, t.position)],
 );

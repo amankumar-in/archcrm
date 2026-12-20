@@ -31,6 +31,12 @@ export const lead = pgTable(
     possessionDate: date('possession_date'),
     status: text('status').notNull().default('new'),
     unqualifiedReason: text('unqualified_reason'),
+    /** Not now: the day to get back in touch. The lead reopens on this day with a Call back task. */
+    reengageOn: date('reengage_on'),
+    /** Free note when closing a lead (unqualified or not now). */
+    closeNote: text('close_note'),
+    /** A returning enquiry points at the earlier lead from the same person. */
+    returnedFromLeadId: uuid('returned_from_lead_id'),
     priority: text('priority').notNull().default('warm'),
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
     nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),

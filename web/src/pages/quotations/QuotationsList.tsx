@@ -13,6 +13,7 @@ import { formatDate } from '../../lib/leads';
 import { displayStatus, inr2, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
+import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.quotes;
@@ -33,6 +34,12 @@ interface Row {
   workType: string | null;
   tier: string | null;
   salesperson: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  dealId: string | null;
+  dealName: string | null;
+  leadId: string | null;
+  leadName: string | null;
 }
 
 const statusLabel = (s: string) => t.status[s] ?? t.status2[s] ?? s;
@@ -173,6 +180,7 @@ export function QuotationsList() {
               { key: 'reference', label: t.colReference, value: (x) => x.referenceNumber, hidden: true, render: (x) => x.referenceNumber ?? '—' },
               { key: 'client', label: t.colClient, value: (x) => x.clientName, render: (x) => <span className="strong">{x.clientName}</span> },
               { key: 'title', label: t.colTitle, value: (x) => x.title, render: (x) => x.title },
+              { key: 'linked', label: labels.linked.col, value: (x) => linkedName(x), filter: [...new Set(rows.map((x) => linkedName(x)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => <LinkedTo record={x} /> },
               { key: 'work', label: t.colWork, value: (x) => x.workType, filter: 'text', render: (x) => x.workType ?? '—' },
               { key: 'tier', label: t.colTier, value: (x) => x.tier, filter: 'text', render: (x) => (x.tier ? <span className="tier-tag">{x.tier}</span> : '—') },
               { key: 'salesperson', label: t.colSalesperson, value: (x) => x.salesperson, hidden: true, render: (x) => x.salesperson ?? '—' },

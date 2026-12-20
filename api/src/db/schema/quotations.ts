@@ -6,6 +6,7 @@ import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
 import { deal } from './deals.js';
+import { lead } from './leads.js';
 
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: 'number' });
 
@@ -20,6 +21,8 @@ export const quotation = pgTable(
     number: integer('number').notNull(),
     version: integer('version').notNull().default(1),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    /** The enquiry this quotation answers, when there is no deal yet (spine rule). */
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     title: text('title').notNull(),

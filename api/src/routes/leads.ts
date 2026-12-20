@@ -1,3 +1,4 @@
+import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { linkLeadContact } from '../lib/spine.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { notify } from '../lib/notify.js';
@@ -65,7 +66,11 @@ const leadFields = {
   budget: z.enum(k.budget).nullish(),
   possessionDate: z.iso.date().nullish(),
   status: z.enum(k.status),
-  unqualifiedReason: z.enum(k.unqualifiedReason).nullish(),
+  /** A key from the firm's own reason list (Settings). */
+  unqualifiedReason: z.string().trim().max(60).nullish(),
+  /** Not now: the day to get back in touch. */
+  reengageOn: z.iso.date().nullish(),
+  closeNote: z.string().trim().max(2000).nullish().transform((v) => v || null),
   priority: z.enum(k.priority),
   ownerId: z.string().nullish(),
   nextFollowUpAt: z.iso.datetime({ offset: true }).nullish(),
@@ -121,7 +126,7 @@ function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
       ),
     );
   }
-  if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted')`);
+  if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted','not_now')`);
   else if (q.status && q.status !== 'all') filters.push(eq(lead.status, q.status as (typeof k.status)[number]));
   if (q.priority) filters.push(eq(lead.priority, q.priority));
   if (q.source) filters.push(eq(lead.source, q.source));
@@ -192,8 +197,8 @@ const leadLabel = (x: { number: number; name: string }) => `L-${String(x.number)
 
 export async function leadRoutes(app: FastifyInstance) {
   app.get('/api/leads/options', async (request) => {
-    await requireMember(request);
-    return leadOptions;
+    const ctx = await requireMember(request);
+    return { ...leadOptions, unqualifiedReasons: await reasonsFor(ctx.workspace.id, 'unqualified') };
   });
 
   app.get('/api/leads', async (request) => {
@@ -433,6 +438,7 @@ export async function leadRoutes(app: FastifyInstance) {
     if (ownerId) await assertActiveMember(ctx, ownerId);
     if (body.referredById) await assertContact(ctx, body.referredById);
     if (body.status !== 'unqualified') body.unqualifiedReason = null;
+    if (body.status !== 'not_now') body.reengageOn = null;
 
     if (!allowDuplicate) {
       const duplicates = await findDuplicates(ctx, [body.phone, body.altPhone].filter((p): p is string => Boolean(p)));
@@ -549,7 +555,15 @@ export async function leadRoutes(app: FastifyInstance) {
     if (status === 'unqualified' && !reason) {
       throw new HttpError(400, 'invalid_input', 'Choose why the lead is unqualified.');
     }
+    if (status === 'unqualified' && body.unqualifiedReason && !(await reasonsFor(ctx.workspace.id, 'unqualified')).some((r) => r.key === body.unqualifiedReason)) {
+      throw badRequest('Choose one of your firm’s reasons.');
+    }
     if (status !== 'unqualified') body.unqualifiedReason = null;
+    // Not now needs a day to get back in touch; the lead reopens then with a Call back task.
+    const reengage = body.reengageOn !== undefined ? body.reengageOn : current.reengageOn;
+    if (status === 'not_now' && !reengage) throw badRequest('Choose when to get back in touch.');
+    if (status !== 'not_now') body.reengageOn = null;
+    if (body.status === 'not_now') (body as { nextFollowUpAt?: string | null }).nextFollowUpAt = null;
     if (body.status === 'converted' && current.status !== 'converted') {
       throw badRequest('Use Convert to deal to convert a lead.');
     }
@@ -559,7 +573,12 @@ export async function leadRoutes(app: FastifyInstance) {
     const changes: Array<typeof leadActivity.$inferInsert> = [];
     const base = { workspaceId: ctx.workspace.id, leadId: current.id, createdBy: ctx.user.id };
     if (body.status && body.status !== current.status) {
-      const why = body.status === 'unqualified' && reason ? ` (${labelOf(leadOptions.unqualifiedReasons, reason)})` : '';
+      const why =
+        body.status === 'unqualified' && reason
+          ? ` (${await reasonLabel(ctx.workspace.id, 'unqualified', reason)})`
+          : body.status === 'not_now' && reengage
+            ? `, get back in touch on ${reengage}`
+            : '';
       changes.push({
         ...base,
         type: 'status',

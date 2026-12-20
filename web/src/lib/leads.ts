@@ -40,6 +40,9 @@ export interface LeadSummary {
 }
 
 export interface Lead extends LeadSummary {
+  reengageOn?: string | null;
+  closeNote?: string | null;
+  returnedFromLeadId?: string | null;
   altPhone: string | null;
   email: string | null;
   sourceDetail: string | null;

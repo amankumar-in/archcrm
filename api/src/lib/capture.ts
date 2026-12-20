@@ -3,7 +3,7 @@ import { notify } from './notify.js';
 // The one path every captured lead takes, whatever sent it: map the fields, ignore repeat
 // deliveries, check for an open lead with the same phone or email, assign an owner by the
 // firm's rules, save the lead with its source, campaign, ad and UTM details, and log the delivery.
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user } from '../db/schema/index.js';
 import { kindOf } from '../modules/capture-kinds.js';
@@ -389,6 +389,26 @@ export async function ingestLead(
       return finish({ outcome: 'merged', leadId: open.id, message: 'Added to an open lead with the same phone number or email.' });
     }
 
+    // A returning enquiry (spec step 7): a lead closed as Not now or Unqualified reopens with its history;
+    // after a converted lead, the new lead points back to the old one.
+    const [closed] = await tx
+      .select({ id: lead.id, status: lead.status })
+      .from(lead)
+      .where(and(eq(lead.workspaceId, source.workspaceId), or(...matchers), isNull(lead.archivedAt)))
+      .orderBy(sql`${lead.createdAt} desc`)
+      .limit(1);
+    if (closed && !opts.isTest && (closed.status === 'not_now' || closed.status === 'unqualified')) {
+      await tx.insert(leadActivity).values({
+        workspaceId: source.workspaceId,
+        leadId: closed.id,
+        type: 'enquiry',
+        body: [`Came back through ${via}; lead reopened`, requirements].filter(Boolean).join('\n'),
+      });
+      await tx.update(lead).set({ status: 'new', unqualifiedReason: null, reengageOn: null, nextFollowUpAt: now(), updatedAt: now() }).where(eq(lead.id, closed.id));
+      return finish({ outcome: 'merged', leadId: closed.id, message: 'A closed lead with the same phone number came back and was reopened.' });
+    }
+    const returnedFrom = closed?.status === 'converted' ? closed.id : null;
+
     const service = matchService(input.service) ?? matchService(input.message);
     const city = cap(input.city, 80);
     const owner = await pickOwner(tx, source.workspaceId, { source: leadSourceKey, city, service });
@@ -436,6 +456,7 @@ export async function ingestLead(
         landingPage: cap(input.landingPage, 1000),
         referrer: cap(input.referrer, 1000),
         clickId: cap(input.clickId, 300),
+        returnedFromLeadId: returnedFrom,
       })
       .returning({ id: lead.id, number: lead.number, name: lead.name });
     if (!opts.isTest) {

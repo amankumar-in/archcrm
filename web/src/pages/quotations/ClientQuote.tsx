@@ -1,0 +1,291 @@
+// The client's quotation page (PandaDoc's recipient view, Zoho's customer portal): branded header, a clear
+// summary with the total, readable room sections, optional items the client can include, the price summary,
+// payment plan and terms, and a sticky Accept / Decline bar. The PDF view (QuoteSheet) stays for printing.
+import Button, { LinkButton } from '@atlaskit/button/new';
+import { Checkbox } from '@atlaskit/checkbox';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import { useState } from 'react';
+import Lozenge from '../../components/Lozenge';
+import { ErrorNotice } from '../../components/common';
+import { TextAreaField, TextField } from '../../components/fields';
+import { PAPER, usePaperTheme } from '../../components/paper';
+import { API_URL } from '../../config';
+import { formatFullDate, formatPhone } from '../../lib/leads';
+import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
+import { inr0, inr2, inrSigned, quoteNumber, type QuoteDetail } from '../../lib/quotations';
+import { labels } from '../../labels';
+import { rupeesInWords, SignaturePad } from './QuotationPrint';
+
+const t = labels.quotes;
+const c = labels.quotes.cq;
+const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
+const todayIso = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDetail; token: string; logoUrl: string; onChanged: () => void }) {
+  usePaperTheme();
+  const { quotation: q, firm } = data;
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(data.items.filter((i) => i.optional && i.selected !== false && i.id).map((i) => i.id!)));
+  const [open, setOpen] = useState<'accepted' | 'rejected' | null>(null);
+  const deciding = q.status === 'sent';
+  const today = todayIso();
+  const expired = Boolean(q.validUntil && q.validUntil < today);
+  const canDecide = deciding && !expired;
+  // While deciding, ticked optional items count; afterwards the saved choice does.
+  const items = data.items.map((i) => (i.optional ? { ...i, selected: canDecide ? picked.has(i.id!) : i.selected !== false } : i));
+  const opts = { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment };
+  const totals = quoteTotals(items, firm.state, q.placeOfSupply, opts);
+  const rooms = sectionTotals(items);
+  const status = q.status === 'accepted' ? 'accepted' : q.status === 'rejected' ? 'declined' : q.status === 'superseded' ? 'older' : expired ? 'expired' : 'awaiting';
+  const statusAppearance = { accepted: 'success', declined: 'removed', older: 'default', expired: 'moved', awaiting: 'inprogress' } as const;
+  const firmName = firm.legalName || firm.name;
+  const contactPhone = firm.phone ? formatPhone(firm.phone) : null;
+
+  return (
+    <div className="cq" {...PAPER}>
+      <header className="cq-brand">
+        <div className="cq-brand-inner">
+          <div className="cq-firm">
+            {firm.hasLogo && <img className="cq-logo" src={logoUrl} alt="" />}
+            <div>
+              <span className="cq-firm-name">{firmName}</span>
+              <span className="cq-firm-meta">{[firm.city, firm.gstin ? `GSTIN ${firm.gstin}` : null].filter(Boolean).join(' · ')}</span>
+            </div>
+          </div>
+          <div className="cq-brand-actions">
+            {firm.phone && <LinkButton href={`tel:${firm.phone}`} iconBefore={PhoneIcon} appearance="subtle">{contactPhone}</LinkButton>}
+            <LinkButton href={`/q/${token}?print=1`} target="_blank">{c.download}</LinkButton>
+          </div>
+        </div>
+      </header>
+
+      <main className="cq-main">
+        {q.status === 'accepted' && q.signedName && (
+          <div className="cq-banner cq-banner-ok" role="status">
+            {q.signature && <img className="cq-signature" src={q.signature} alt="" />}
+            <span>{c.acceptedBanner(q.signedName, q.signedAt ? formatFullDate(q.signedAt.slice(0, 10)) : '')}</span>
+          </div>
+        )}
+        {q.status === 'rejected' && <div className="cq-banner" role="status">{c.declinedBanner}</div>}
+        {q.status === 'superseded' && <div className="cq-banner" role="status">{t.newerVersion}</div>}
+
+        <section className="cq-hero" aria-labelledby="cq-title">
+          <div className="cq-hero-main">
+            <span className="cq-eyebrow">{`${quoteNumber(q.number, q.version)} · ${formatFullDate(q.quoteDate)}`}</span>
+            <h1 id="cq-title" className="cq-title">{q.title}</h1>
+            <p className="cq-for">{c.quotationFor(q.clientName)}</p>
+            {(q.siteAddress || q.clientAddress) && <p className="cq-muted">{q.siteAddress || q.clientAddress}</p>}
+            <div className="cq-chips">
+              <Lozenge appearance={statusAppearance[status]}>{c[status]}</Lozenge>
+              {q.validUntil && <span className="cq-muted">{expired ? c.expiredOn(formatFullDate(q.validUntil)) : c.validFor(daysBetween(today, q.validUntil))}</span>}
+              {q.workTypeName && <span className="cq-muted">{[q.workTypeName, q.tierName].filter(Boolean).join(' · ')}</span>}
+            </div>
+          </div>
+          <div className="cq-hero-total">
+            <span className="cq-total-label">{t.total}</span>
+            <span className="cq-total">{inr0(totals.total)}</span>
+            <span className="cq-muted">{c.inclGst}</span>
+          </div>
+        </section>
+
+        {q.scope && (
+          <section className="cq-card" aria-labelledby="cq-scope">
+            <h2 id="cq-scope" className="cq-h2">{c.scope}</h2>
+            <p className="cq-prose">{q.scope}</p>
+          </section>
+        )}
+
+        <section className="cq-card" aria-labelledby="cq-items">
+          <h2 id="cq-items" className="cq-h2">{c.items}</h2>
+          {rooms.map((room) => {
+            const lines = items.filter((i) => i.section === room.section);
+            return (
+              <div key={room.section || '_'} className="cq-room">
+                <div className="cq-room-head">
+                  <h3 className="cq-h3">{room.section || t.unsectioned}</h3>
+                  <span className="cq-room-total">{inr2(room.amount)}</span>
+                </div>
+                <ul className="cq-lines">
+                  {lines.map((i, n) => {
+                    const off = i.optional && i.selected === false;
+                    return (
+                      <li key={i.id ?? n} className={`cq-line${i.optional ? ' is-optional' : ''}${off ? ' is-off' : ''}`}>
+                        <div className="cq-line-main">
+                          <span className="cq-line-name">
+                            {i.optional && <span className="cq-tag">{c.optionalItem}</span>}
+                            {i.description}
+                          </span>
+                          {i.details && <span className="cq-line-details">{i.details}</span>}
+                          <span className="cq-line-meta">
+                            {[
+                              `${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}${i.lengthFt && i.widthFt ? ` (${i.lengthFt} × ${i.widthFt} ft)` : ''}`,
+                              `× ${inr2(i.rate)}`,
+                              i.discountPercent ? `${i.discountPercent}% off` : null,
+                              `GST ${Number(i.gstRate)}%`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                          {i.optional && canDecide && (
+                            <Checkbox
+                              label={c.include}
+                              isChecked={picked.has(i.id!)}
+                              onChange={(e) => {
+                                const next = new Set(picked);
+                                if (e.currentTarget.checked) next.add(i.id!);
+                                else next.delete(i.id!);
+                                setPicked(next);
+                              }}
+                            />
+                          )}
+                        </div>
+                        <span className="cq-line-amount">{inr2(lineAmount(i))}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
+
+        <div className="cq-grid">
+          <section className="cq-card" aria-labelledby="cq-sum">
+            <h2 id="cq-sum" className="cq-h2">{c.summary}</h2>
+            <dl className="cq-totals">
+              <dt>{t.subtotal}</dt>
+              <dd>{inr2(totals.subtotal)}</dd>
+              {totals.discountTotal > 0 && (
+                <>
+                  <dt>{t.discountTotal}</dt>
+                  <dd>{`− ${inr2(totals.discountTotal)}`}</dd>
+                </>
+              )}
+              <dt>{t.taxable}</dt>
+              <dd>{inr2(totals.taxable)}</dd>
+              {totals.taxBreakup
+                .filter((b) => b.rate > 0)
+                .map((b) => (
+                  <Pair key={b.rate} label={totals.interState ? t.igstAt(b.rate) : `${t.cgstAt(b.rate)} + ${t.sgstAt(b.rate)}`} value={inr2(b.tax)} />
+                ))}
+              {totals.adjustment !== 0 && <Pair label={t.adjustment} value={inrSigned(totals.adjustment)} />}
+              {totals.roundOff !== 0 && <Pair label={t.roundOff} value={inrSigned(totals.roundOff)} />}
+              <dt className="cq-grand">{t.total}</dt>
+              <dd className="cq-grand">{inr2(totals.total)}</dd>
+            </dl>
+            <p className="cq-muted">{`${c.words}: ${rupeesInWords(totals.total)}`}</p>
+          </section>
+
+          <div className="cq-side">
+            {q.paymentTerms && (
+              <section className="cq-card" aria-labelledby="cq-pay">
+                <h2 id="cq-pay" className="cq-h2">{c.payment}</h2>
+                <p className="cq-prose">{q.paymentTerms}</p>
+                {(firm.bank.number || firm.bank.upi) && (
+                  <dl className="cq-bank">
+                    <dt>{c.bank}</dt>
+                    <dd>{[firm.bank.name, firm.bank.bank, firm.bank.number ? `A/c ${firm.bank.number}` : null, firm.bank.ifsc ? `IFSC ${firm.bank.ifsc}` : null, firm.bank.upi ? `UPI ${firm.bank.upi}` : null].filter(Boolean).join(' · ')}</dd>
+                  </dl>
+                )}
+              </section>
+            )}
+            {q.notes && (
+              <section className="cq-card" aria-labelledby="cq-notes">
+                <h2 id="cq-notes" className="cq-h2">{c.notes}</h2>
+                <p className="cq-prose">{q.notes}</p>
+              </section>
+            )}
+          </div>
+        </div>
+
+        {q.terms && (
+          <details className="cq-card cq-terms">
+            <summary className="cq-h2">{c.terms}</summary>
+            <p className="cq-prose">{q.terms}</p>
+          </details>
+        )}
+
+        <footer className="cq-foot">
+          <span>{firmName}</span>
+          {firm.phone && <a href={`tel:${firm.phone}`}>{`${c.questions} ${contactPhone}`}</a>}
+          {firm.email && <a href={`mailto:${firm.email}`}>{firm.email}</a>}
+        </footer>
+      </main>
+
+      {canDecide && (
+        <div className="cq-bar" role="region" aria-label={c.awaiting}>
+          <div className="cq-bar-inner">
+            <div className="cq-bar-total">
+              <span className="cq-muted">{t.total}</span>
+              <span className="cq-bar-amount">{inr0(totals.total)}</span>
+            </div>
+            <div className="cq-bar-actions">
+              <Button appearance="subtle" onClick={() => setOpen('rejected')}>{t.clientDecline}</Button>
+              <Button appearance="primary" onClick={() => setOpen('accepted')}>{t.clientAccept}</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {open && <DecisionModal token={token} kind={open} total={inr2(totals.total)} picked={[...picked]} onClose={() => setOpen(null)} onDone={onChanged} />}
+    </div>
+  );
+}
+
+function Pair({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </>
+  );
+}
+
+function DecisionModal({ token, kind, total, picked, onClose, onDone }: { token: string; kind: 'accepted' | 'rejected'; total: string; picked: string[]; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [comment, setComment] = useState('');
+  const [signature, setSignature] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/decision`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision: kind, name, comment: comment || undefined, ...(kind === 'accepted' ? { signature: signature ?? undefined, optionalIds: picked } : {}) }),
+      });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
+      onClose();
+      onDone();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{kind === 'accepted' ? t.clientAcceptTitle : t.clientDeclineTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <p>{kind === 'accepted' ? t.clientAcceptBody(total) : t.clientDeclineBody}</p>
+          <ErrorNotice error={error} />
+          <TextField id="cq-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" />
+          {kind === 'accepted' && <SignaturePad onChange={setSignature} />}
+          <TextAreaField id="cq-comment" label={t.clientComment} value={comment} onChange={setComment} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance={kind === 'accepted' ? 'primary' : 'danger'} isLoading={busy} isDisabled={!name.trim() || (kind === 'accepted' && !signature)} onClick={() => void submit()}>
+          {kind === 'accepted' ? t.clientAccept : t.clientDecline}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
