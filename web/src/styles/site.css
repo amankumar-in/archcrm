@@ -1201,10 +1201,10 @@
 /* Floating WhatsApp button, shown only when a number is configured. */
 .site-whatsapp {
   position: fixed;
+  display: none;
   inset-block-end: var(--ds-space-300);
   inset-inline-end: var(--ds-space-300);
   z-index: 15;
-  display: flex;
   align-items: center;
   justify-content: center;
   inline-size: var(--ds-space-600, 3rem);
@@ -1212,6 +1212,13 @@
   border-radius: var(--ds-radius-full, 50%);
   background-color: var(--ds-background-success-bold);
   box-shadow: var(--ds-shadow-overlay);
+}
+
+/* Laptop and up only: on a phone it would sit on top of text, and WhatsApp is in the menu, the closing band and the footer. */
+@media (width >= 64rem) {
+  .site-whatsapp {
+    display: flex;
+  }
 }
 
 .site-whatsapp svg {

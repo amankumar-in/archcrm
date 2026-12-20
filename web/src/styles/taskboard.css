@@ -1615,3 +1615,55 @@
   justify-content: space-between;
   gap: var(--ds-space-150);
 }
+
+/* Swimlanes (Jira): one sticky header row; lanes are slim, empty cells stay empty, Create shows on hover. */
+.tboard-head {
+  position: sticky;
+  z-index: 3;
+  inset-block-start: 0;
+  padding-block-end: 0;
+  background-color: var(--ds-surface);
+}
+
+.tboard-head .tcol {
+  max-block-size: none;
+  padding-block: var(--ds-space-075);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.tcol-collapsed-head {
+  min-block-size: 0;
+  cursor: default;
+}
+
+.tboard.is-lane .tcol {
+  min-block-size: 2.5rem;
+  padding-block: var(--ds-space-050);
+  border-radius: 0;
+}
+
+.tboard.is-lane .tcol-cards {
+  min-block-size: 0;
+}
+
+.tboard.is-lane .tcol-add {
+  display: none;
+}
+
+.tboard.is-lane .tcol:hover .tcol-add,
+.tboard.is-lane .tcol:focus-within .tcol-add {
+  display: inline-flex;
+}
+
+.tlanes:has(.tboard-head) {
+  gap: var(--ds-space-050);
+}
+
+.tboard.is-lane .tcol-collapsed {
+  min-block-size: 2.5rem;
+}
+
+.tlanes:has(.tboard-head) .tlane-head {
+  margin-block: var(--ds-space-050) 0;
+}

@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
-import { home, homeFaq, homeSections, leadSources, modules, pricing, site, whatsappNote } from './content';
+import { home, homeFaq, homeSections, modules, pricing, site } from './content';
 import { HomePhoto, ProductTour, Reveal, UiCard } from './home-media';
+import { LeadSourceGrid } from './lead-sources';
 import { usePageMeta } from './meta';
 import { PlanCards } from './plans';
 import { CallBand, Faq } from './sections';
@@ -96,20 +97,7 @@ export function HomePage() {
           <Reveal>
             <h2 className="home-h2 home-h2-wide">{home.sourcesTitle}</h2>
           </Reveal>
-          <ul className="home-sources">
-            {leadSources.map((g) => (
-              <li key={g.group} className="home-source">
-                <h3 className="home-source-group">{g.group}</h3>
-                <ul className="home-source-names">
-                  {g.names.map((n) => (
-                    <li key={n}>{n}</li>
-                  ))}
-                </ul>
-                <p className="home-source-how">{g.how}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="home-sources-note">{whatsappNote}</p>
+          <LeadSourceGrid />
         </div>
       </section>
 
