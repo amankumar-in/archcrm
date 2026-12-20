@@ -248,7 +248,7 @@ Reordering stages by dragging the "‖" handle is implied by the handle; the art
 
 ![No tax: a single Total. Source: Pipedrive help.](img/pipeline-deals-85-products-no-tax.png)
 
-!["+ Products" in the deal Summary opens the window. Source: Pipedrive help.](img/pipeline-deals-86-summary-plus-products.png)
+!["+ Products" in the deal Summary opens the window. Older Summary layout (gear icon). Source: Pipedrive help.](img/pipeline-deals-86-summary-plus-products.png)
 
 ### 2.5 Required fields dialog (stage gate)
 
@@ -421,7 +421,7 @@ HubSpot uses one "board view" for any object with a pipeline. Entry: CRM > Deals
 
 ![HubSpot "Edit forecast category table": columns and column order. Source: HubSpot KB.](img/pipeline-deals-92-hubspot-forecast-category-table.png)
 
-![HubSpot phone "Forecast submission". Source: HubSpot KB.](img/pipeline-deals-93-hubspot-forecast-submission-phone.png)
+![HubSpot phone "Forecast submission", older phone UI dated September 2022. Source: HubSpot KB.](img/pipeline-deals-93-hubspot-forecast-submission-phone.png)
 
 ---
 
@@ -596,7 +596,7 @@ Each item is one behaviour a tester can perform. Evidence names the screenshot t
 - [ ] **PIP-077** (As of help-centre text and recording; recheck against the Aug 2026 toggle.) After a drop on WON, LOST or DELETE, the card leaves the board. Evidence: img/pipeline-deals-18-after-close-toast.png, img/pipeline-deals-21-drag-to-delete.png
 - [ ] **PIP-078** (As of help-centre recording.) After closing a deal by drag, a popover anchored to the toolbar "..." button says "You can access won, lost and deleted deals through filters." Evidence: img/pipeline-deals-19-toast-closeup.png, img/pipeline-deals-18-after-close-toast.png
 - [ ] **PIP-079** The popover has an × to dismiss it. Evidence: img/pipeline-deals-19-toast-closeup.png
-- [ ] **PIP-080** (Aug 2026) A persistent toggle shows won and lost deals in the pipeline view; closed cards have a pale green tint and a "WON" pill before the value, and a timeframe filter ("Deal closed on is after last year") narrows them. Evidence: img/pipeline-deals-76-closed-deals-on-board-aug2026.png (marketing illustration), img/pipeline-deals-77-product-updates-aug2026-deals.png
+- [ ] **PIP-080** (Aug 2026) Won and lost deals can be shown in the pipeline view (the release note calls it a persistent toggle; the illustration shows only quick-filter chips, so the toggle control itself is text-only); closed cards have a pale green tint and a "WON" pill before the value, and a timeframe filter ("Deal closed on is after last year") narrows them. Evidence: img/pipeline-deals-76-closed-deals-on-board-aug2026.png (marketing illustration), img/pipeline-deals-77-product-updates-aug2026-deals.png
 - [ ] **PIP-081** Dropping on MOVE TO opens "Move/convert" with a card preview. Evidence: img/pipeline-deals-17-move-convert-dialog.png
 - [ ] **PIP-082** Move/convert has "Save to..." (Deals), "Pipeline" and a "Stage" chevron bar. Evidence: img/pipeline-deals-17-move-convert-dialog.png
 - [ ] **PIP-083** Hovering a stage segment in the bar shows the stage name in a tooltip. Evidence: img/pipeline-deals-17-move-convert-dialog.png
@@ -639,7 +639,7 @@ Each item is one behaviour a tester can perform. Evidence names the screenshot t
 - [ ] **PIP-111** A single-option custom field can render as a segmented button group. Evidence: img/pipeline-deals-29-add-deal-modal.png
 - [ ] **PIP-112** "Visible to" defaults to "Item owner's visibility group". Evidence: img/pipeline-deals-29-add-deal-modal.png
 - [ ] **PIP-113** The right column shows the linked person's fields (phone, email with type, "+ Add phone", "+ Add email"). Evidence: img/pipeline-deals-30-add-deal-modal-prefilled.png
-- [ ] **PIP-114** Footer shows a usage counter ("88/60,000") with info icon, "Cancel" and "Save". Evidence: img/pipeline-deals-30-add-deal-modal-prefilled.png
+- [ ] **PIP-114** Footer shows a counter ("88/60,000"; meaning unverified) with info icon, "Cancel" and "Save". Evidence: img/pipeline-deals-30-add-deal-modal-prefilled.png
 - [ ] **PIP-115** Footer has an "Import" link. Evidence: img/pipeline-deals-30-add-deal-modal-prefilled.png
 
 ### 6.11 Deal detail: header and progress
@@ -780,9 +780,9 @@ Each item is one behaviour a tester can perform. Evidence names the screenshot t
 ### 6.21 Products on a deal (Pipedrive)
 
 - [ ] **PIP-221** Selecting products in the products list and clicking "Attach to deal..." opens the add-products window. Evidence: img/pipeline-deals-81-products-attach-to-deal.png
-- [ ] **PIP-222** "+ Products" in the deal Summary opens "Add products to deal". Evidence: img/pipeline-deals-86-summary-plus-products.png
+- [ ] **PIP-222** "+ Products" in the deal Summary opens "Add products to deal". Evidence: img/pipeline-deals-86-summary-plus-products.png (older Summary layout)
 - [ ] **PIP-223** The window has "Deal currency" and "Amounts are" dropdowns with "Change the default in Settings". Evidence: img/pipeline-deals-83-products-tax-exclusive.png
-- [ ] **PIP-224** Product rows have columns PRODUCTS, PRICE, QUANTITY, discount type, DISCOUNT, TAX %, AMOUNT. Evidence: img/pipeline-deals-82-add-products-to-deal-dialog.png
+- [ ] **PIP-224** Product rows have columns PRODUCTS, PRICE, QUANTITY, discount type, DISCOUNT, TAX %, AMOUNT; the TAX % column is hidden when Amounts are "No tax" (figure 85). Evidence: img/pipeline-deals-85-products-no-tax.png, img/pipeline-deals-82-add-products-to-deal-dialog.png
 - [ ] **PIP-225** Each row has a drag handle, an on/off toggle, a note icon, an expand chevron and a trash icon. Evidence: img/pipeline-deals-82-add-products-to-deal-dialog.png
 - [ ] **PIP-226** Expanding a row shows Variation, Duration and a rich-text note with a 2000-character counter. Evidence: img/pipeline-deals-82-add-products-to-deal-dialog.png
 - [ ] **PIP-227** "Add product" adds a row; "Total products: N · Quantity: M" updates. Evidence: img/pipeline-deals-82-add-products-to-deal-dialog.png
@@ -810,7 +810,7 @@ Each item is one behaviour a tester can perform. Evidence names the screenshot t
 - [ ] **PIP-243** HubSpot: forecast categories are mapped to deal stages; "Automate forecast categories" updates the category on stage change. Evidence: img/pipeline-deals-90-hubspot-forecast-categories-map.png
 - [ ] **PIP-244** HubSpot: forecast category options are Not forecasted, Pipeline, Best case, Commit, Closed won, and custom options can be added. Evidence: img/pipeline-deals-91-hubspot-forecast-category-options.png
 - [ ] **PIP-245** HubSpot: the forecast category table's columns are chosen and reordered in "Edit forecast category table". Evidence: img/pipeline-deals-92-hubspot-forecast-category-table.png
-- [ ] **PIP-246** HubSpot: a forecast can be submitted from the phone with pipeline, period, amount, note and submission history. Evidence: img/pipeline-deals-93-hubspot-forecast-submission-phone.png
+- [ ] **PIP-246** HubSpot: a forecast can be submitted from the phone with pipeline, period, amount, note and submission history. Evidence: img/pipeline-deals-93-hubspot-forecast-submission-phone.png (older phone UI, Sep 2022)
 - [ ] **PIP-247** HubSpot: the Deal stage tracker card shows the current stage (changeable in place), time in current stage and a segmented progress bar. Evidence: img/pipeline-deals-94-hubspot-deal-stage-tracker.png
 - [ ] **PIP-248** HubSpot: the stage tracker card shows editable properties such as Close date and Amount. Evidence: img/pipeline-deals-94-hubspot-deal-stage-tracker.png
 
