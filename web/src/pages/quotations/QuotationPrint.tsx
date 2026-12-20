@@ -1,10 +1,7 @@
 import Button, { LinkButton } from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useRef, useState, type ReactNode } from 'react';
-import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import { TextAreaField, TextField } from '../../components/fields';
+import { Fragment, useRef, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { API_URL } from '../../config';
@@ -14,6 +11,7 @@ import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-m
 import { inr2, inrSigned, quoteNumber, type QuoteDetail } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
+import { ClientQuote } from './ClientQuote';
 import { useFirmTypes } from '../auth/fields';
 
 const t = labels.quotes;
@@ -59,6 +57,7 @@ export function QuotationPrint() {
 /** The client's view-only link, opened from WhatsApp without signing in. */
 export function SharedQuotation() {
   const { token = '' } = useParams();
+  const printView = new URLSearchParams(window.location.search).get('print') === '1';
   const query = useQuery({
     queryKey: ['shared-quote', token],
     queryFn: async () => {
@@ -78,20 +77,21 @@ export function SharedQuotation() {
       </div>
     );
   }
-  const q = query.data.quotation;
-  const expired = Boolean(q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10));
+  // The client sees the quotation page; ?print=1 opens the paper version for saving as PDF.
+  if (!printView) {
+    return <ClientQuote data={query.data} token={token} logoUrl={`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/logo`} onChanged={() => void query.refetch()} />;
+  }
   return (
     <QuoteSheet
       data={query.data}
       logoUrl={`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/logo`}
-      notice={q.status === 'superseded' ? t.newerVersion : null}
-      toolbar={q.status === 'sent' && !expired ? <ClientDecision token={token} data={query.data} onDone={() => void query.refetch()} /> : q.status === 'accepted' ? <span className="print-decided">{t.clientThanksAccepted}</span> : q.status === 'rejected' ? <span className="print-decided">{t.clientThanksRejected}</span> : undefined}
+      notice={query.data.quotation.status === 'superseded' ? t.newerVersion : null}
     />
   );
 }
 
 /** Draw a signature with finger or mouse (PandaDoc's e-signature); gives a PNG data URL. */
-function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
+export function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -148,92 +148,6 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void
         </Button>
       </span>
     </div>
-  );
-}
-
-/** Accept or decline from the client's link (Zoho's customer portal). */
-function ClientDecision({ token, data, onDone }: { token: string; data: QuoteDetail; onDone: () => void }) {
-  const optional = data.items.filter((i) => i.optional);
-  const [open, setOpen] = useState<'accepted' | 'rejected' | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(optional.filter((o) => o.selected !== false && o.id).map((o) => o.id!)));
-  const [signature, setSignature] = useState<string | null>(null);
-  // The total the client agrees to includes the optional items they tick, worked out as the server will.
-  const q = data.quotation;
-  const total = inr2(
-    quoteTotals(
-      data.items.map((i) => (i.optional ? { ...i, selected: picked.has(i.id!) } : i)),
-      data.firm.state,
-      q.placeOfSupply,
-      { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment },
-    ).total,
-  );
-  const [name, setName] = useState('');
-  const [comment, setComment] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/decision`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ decision: open, name, comment: comment || undefined, ...(open === 'accepted' ? { signature: signature ?? undefined, optionalIds: [...picked] } : {}) }),
-      });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
-      setOpen(null);
-      onDone();
-    } catch (e) {
-      setError(e as Error);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <Button appearance="primary" onClick={() => setOpen('accepted')}>{t.clientAccept}</Button>
-      <Button onClick={() => setOpen('rejected')}>{t.clientDecline}</Button>
-      {open && (
-        <ModalDialog onClose={() => setOpen(null)} width="small">
-          <ModalHeader>
-            <ModalTitle>{open === 'accepted' ? t.clientAcceptTitle : t.clientDeclineTitle}</ModalTitle>
-          </ModalHeader>
-          <ModalBody>
-            <div className="form">
-              <p>{open === 'accepted' ? t.clientAcceptBody(total) : t.clientDeclineBody}</p>
-              <ErrorNotice error={error} />
-              {open === 'accepted' && optional.length > 0 && (
-                <fieldset className="fieldset stack-sm">
-                  <legend className="field-label">{t.pickOptional}</legend>
-                  {optional.map((o) => (
-                    <Checkbox
-                      key={o.id}
-                      label={`${o.description} · ${inr2(lineAmount(o))}`}
-                      isChecked={picked.has(o.id!)}
-                      onChange={(e) => {
-                        const next = new Set(picked);
-                        if (e.currentTarget.checked) next.add(o.id!);
-                        else next.delete(o.id!);
-                        setPicked(next);
-                      }}
-                    />
-                  ))}
-                </fieldset>
-              )}
-              <TextField id="cd-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" />
-              {open === 'accepted' && <SignaturePad onChange={setSignature} />}
-              <TextAreaField id="cd-comment" label={t.clientComment} value={comment} onChange={setComment} />
-            </div>
-          </ModalBody>
-          <ModalFooter>
-            <Button appearance="subtle" onClick={() => setOpen(null)}>{labels.common.cancel}</Button>
-            <Button appearance={open === 'accepted' ? 'primary' : 'danger'} isLoading={busy} isDisabled={!name.trim() || (open === 'accepted' && !signature)} onClick={() => void submit()}>
-              {open === 'accepted' ? t.clientAccept : t.clientDecline}
-            </Button>
-          </ModalFooter>
-        </ModalDialog>
-      )}
-    </>
   );
 }
 
