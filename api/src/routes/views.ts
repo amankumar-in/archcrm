@@ -7,7 +7,7 @@ import { savedView } from '../db/schema/index.js';
 import { requireMember } from '../lib/context.js';
 import { forbidden, notFound } from '../lib/errors.js';
 
-const modules = ['leads', 'deals', 'contacts', 'projects', 'tasks'] as const;
+const modules = ['leads', 'deals', 'contacts', 'projects', 'tasks', 'quotations', 'invoices', 'purchase', 'documents', 'visits'] as const;
 
 export async function viewRoutes(app: FastifyInstance) {
   app.get('/api/views', async (request) => {
@@ -27,7 +27,7 @@ export async function viewRoutes(app: FastifyInstance) {
       .object({
         module: z.enum(modules),
         name: z.string().trim().min(1, 'Name the view.').max(60),
-        query: z.string().max(1000),
+        query: z.string().max(4000),
         columns: z.array(z.string().max(40)).max(30).nullish(),
         shared: z.boolean().default(false),
       })

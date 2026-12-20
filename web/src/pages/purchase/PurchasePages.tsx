@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
@@ -20,6 +21,7 @@ import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions, RecordLayout } from '../../components/Record';
+import { DataTable } from '../../components/DataTable';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -62,74 +64,67 @@ export function PurchaseList() {
     { key: 'received', label: t.status.received },
     { key: 'all', label: t.all },
   ];
+  const seg = (
+    <div className="seg" role="group">
+      {tabs.map((tab) => (
+        <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'open' ? '' : tab.key)}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+  const searchBox = (
+    <div className="toolbar-search">
+      <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} isCompact />
+    </div>
+  );
+  const empty = <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} />;
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.money }]} title={t.title} actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
       <div className="list-panel">
-      <form
-        className="toolbar"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          set('q', search.trim());
-        }}
-      >
-        <div className="seg" role="group">
-          {tabs.map((tab) => (
-            <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'open' ? '' : tab.key)}>
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        <div className="toolbar-search">
-          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} isCompact />
-        </div>
-      </form>
-      <ErrorNotice error={error ?? query.error} />
-      {query.isPending ? <Loading /> : orders.length === 0 ? <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} /> : isMobile ? <OrderList orders={orders} /> : <OrderTable orders={orders} />}
+        <ErrorNotice error={error ?? query.error} />
+        {query.isPending && !query.data ? (
+          <Loading />
+        ) : isMobile ? (
+          <>
+            <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); set('q', search.trim()); }}>
+              {seg}
+              {searchBox}
+            </form>
+            {orders.length === 0 ? empty : <OrderList orders={orders} />}
+          </>
+        ) : (
+          <OrderTable orders={orders} empty={empty} toolbar={<>{seg}{searchBox}</>} />
+        )}
       </div>
     </>
   );
 }
 
-function OrderTable({ orders }: { orders: PoRow[] }) {
-  const navigate = useNavigate();
+function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactNode; toolbar: ReactNode }) {
+  const statuses = Object.values(t.status).map((v) => ({ value: v, label: v }));
   return (
-    <div className="list-table">
-      <div className="table-wrap">
-        <table className="dtable">
-          <thead>
-            <tr>
-              <th>{t.colDate}</th>
-              <th>{t.colNumber}</th>
-              <th>{t.colVendor}</th>
-              <th>{t.colProject}</th>
-              <th>{t.expectedDate}</th>
-              <th>{labels.leads.status}</th>
-              <th className="r">{t.colAmount}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((o) => (
-              <tr key={o.id} className="is-clickable" onClick={() => navigate(`/app/purchase/${o.id}`)}>
-                <td className="nowrap">{formatDate(o.orderDate)}</td>
-                <td className="nowrap">
-                  <Link to={`/app/purchase/${o.id}`} onClick={(e) => e.stopPropagation()}>{poNumber(o.number)}</Link>
-                </td>
-                <td className="strong">{o.vendorName}</td>
-                <td>{o.projectName ?? '—'}</td>
-                <td className="nowrap">{o.expectedDate ? formatDate(o.expectedDate) : '—'}</td>
-                <td>
-                  <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
-                </td>
-                <td className="num">{o.total !== null ? inr2(o.total) : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="table-foot">{t.count(orders.length)}</div>
-    </div>
+    <DataTable
+      id="purchase"
+      noun={t.count}
+      rows={orders}
+      rowKey={(o) => o.id}
+      rowHref={(o) => `/app/purchase/${o.id}`}
+      exportName="purchase-orders"
+      empty={empty}
+      toolbar={toolbar}
+      columns={[
+        { key: 'date', label: t.colDate, value: (o) => o.orderDate, filter: 'date', render: (o) => formatDate(o.orderDate) },
+        { key: 'number', label: t.colNumber, fixed: true, value: (o) => poNumber(o.number), render: (o) => <Link to={`/app/purchase/${o.id}`} onClick={(e) => e.stopPropagation()}>{poNumber(o.number)}</Link> },
+        { key: 'vendor', label: t.colVendor, value: (o) => o.vendorName, render: (o) => <span className="strong">{o.vendorName}</span> },
+        { key: 'project', label: t.colProject, value: (o) => o.projectName, render: (o) => o.projectName ?? '—' },
+        { key: 'expected', label: t.expectedDate, value: (o) => o.expectedDate, filter: 'date', render: (o) => (o.expectedDate ? formatDate(o.expectedDate) : '—') },
+        { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge> },
+        { key: 'amount', label: t.colAmount, align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr2(o.total) : '—') },
+      ]}
+      rowActions={(o) => <LinkButton spacing="compact" appearance="subtle" href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
+    />
   );
 }
 

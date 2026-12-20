@@ -16,12 +16,13 @@ import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { contactNumber, useContactTypes, type Contact, type ContactSummary } from '../../lib/contacts';
 import { dealNumber, inrShort } from '../../lib/deals';
-import { formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { Initials } from '../../components/Initials';
 import { MoreActions } from '../../components/Record';
+import { DataTable } from '../../components/DataTable';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
 const c = labels.contacts;
@@ -41,15 +42,27 @@ export function ContactsList() {
   const query = new URLSearchParams();
   if (q) query.set('q', q);
   if (type) query.set('type', type);
+  query.set('pageSize', '1000');
   const list = useQuery({ queryKey: ['contacts', query.toString()], queryFn: () => api<{ contacts: ContactSummary[] }>(`/api/contacts?${query}`), placeholderData: keepPreviousData });
   const typeOptions = [{ label: c.allTypes, value: '' }, ...types.map((t) => ({ label: t.label, value: t.key }))];
   const rows = list.data?.contacts ?? [];
   const isMobile = useIsMobile();
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const queryClient = useQueryClient();
+  const bulkPatch = async (list: ContactSummary[], json: Record<string, unknown>) => {
+    for (const x of list) await api(`/api/contacts/${x.id}`, { method: 'PATCH', json });
+    await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+  };
+  const bulkDelete = async (list: ContactSummary[]) => {
+    for (const x of list) await api(`/api/contacts/${x.id}`, { method: 'DELETE' });
+    await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+  };
 
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={can('contacts.create') && <Button appearance="primary" onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>} />
       <div className="list-panel">
+      {isMobile && (
       <div className="toolbar">
         <div className="toolbar-search">
           <Textfield aria-label={labels.top.search} placeholder={c.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
@@ -69,10 +82,11 @@ export function ContactsList() {
           />
         </div>
       </div>
+      )}
       <ErrorNotice error={list.error} />
-      {list.isPending ? (
+      {list.isPending && !list.data ? (
         <Loading />
-      ) : rows.length === 0 ? (
+      ) : isMobile && rows.length === 0 ? (
         <EmptyState header={q || type ? c.noMatch : c.empty} description={q || type ? labels.leads.noMatchBody : c.emptyBody} />
       ) : (
         isMobile ? (
@@ -99,44 +113,74 @@ export function ContactsList() {
             ))}
           </ul>
         ) : (
-          <div className="list-table">
-            <div className="table-wrap">
-              <table className="dtable">
-                <thead>
-                  <tr>
-                    <th>{c.colName}</th>
-                    <th>{c.type}</th>
-                    <th>{c.colCompany}</th>
-                    <th>{c.colPhone}</th>
-                    <th>{c.colEmail}</th>
-                    <th>{c.colCity}</th>
-                    <th>{c.colOwner}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((x) => (
-                    <tr key={x.id}>
-                      <td>
-                        <span className="cell-person">
-                          <Initials name={x.name} small title={false} />
-                          <Link to={`/app/contacts/${x.id}`} className="strong">{x.name}</Link>
-                        </span>
-                      </td>
-                      <td>
-                        <Lozenge>{labelOf(types, x.type)}</Lozenge>
-                      </td>
-                      <td>{x.company ?? '—'}</td>
-                      <td>{x.phone ? <a href={`tel:${x.phone}`}>{formatPhone(x.phone)}</a> : '—'}</td>
-                      <td>{x.email ? <a href={`mailto:${x.email}`}>{x.email}</a> : '—'}</td>
-                      <td>{x.city ?? '—'}</td>
-                      <td>{x.ownerName ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="table-foot">{c.count(rows.length)}</div>
-          </div>
+          <DataTable
+            id="contacts"
+            noun={c.count}
+            empty={<EmptyState header={q || type ? c.noMatch : c.empty} description={q || type ? labels.leads.noMatchBody : c.emptyBody} />}
+            rows={rows}
+            rowKey={(x) => x.id}
+            rowHref={(x) => `/app/contacts/${x.id}`}
+            exportName="contacts"
+            columns={[
+              {
+                key: 'name',
+                label: c.colName,
+                fixed: true,
+                value: (x) => x.name,
+                render: (x) => (
+                  <span className="cell-person">
+                    <Initials name={x.name} small title={false} />
+                    <Link to={`/app/contacts/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.name}</Link>
+                  </span>
+                ),
+              },
+              { key: 'type', label: c.type, value: (x) => labelOf(types, x.type), filter: types.map((ty) => ({ value: ty.label, label: ty.label })), render: (x) => <Lozenge>{labelOf(types, x.type)}</Lozenge> },
+              { key: 'company', label: c.colCompany, value: (x) => x.company, render: (x) => x.company ?? '—' },
+              { key: 'phone', label: c.colPhone, value: (x) => x.phone, render: (x) => (x.phone ? formatPhone(x.phone) : '—') },
+              { key: 'email', label: c.colEmail, value: (x) => x.email, render: (x) => x.email ?? '—' },
+              { key: 'city', label: c.colCity, value: (x) => x.city, render: (x) => x.city ?? '—' },
+              { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
+              { key: 'created', label: c.colCreated, value: (x) => x.createdAt, filter: 'date', render: (x) => formatDate(x.createdAt) },
+            ]}
+            rowActions={(x) =>
+              x.phone ? (
+                <span className="quick-actions">
+                  <LinkIconButton spacing="compact" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.name}`} appearance="subtle" />
+                  <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
+                </span>
+              ) : null
+            }
+            bulk={[
+              ...(can('contacts.edit')
+                ? [
+                    { label: c.bulkOwner, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: ContactSummary[], v?: string) => bulkPatch(list, { ownerId: v }) },
+                    { label: c.bulkType, choices: types.map((ty) => ({ value: ty.key, label: ty.label })), run: (list: ContactSummary[], v?: string) => bulkPatch(list, { type: v }) },
+                  ]
+                : []),
+              ...(can('contacts.delete') ? [{ label: labels.common.delete, confirm: c.bulkDeleteTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
+            ]}
+            toolbar={
+              <>
+                <div className="toolbar-search">
+                  <Textfield aria-label={labels.top.search} placeholder={c.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
+                </div>
+                <div className="toolbar-select">
+                  <Select
+                    aria-label={c.type}
+                    spacing="compact"
+                    options={typeOptions}
+                    value={typeOptions.find((o) => o.value === type)}
+                    onChange={(o) => {
+                      const next = new URLSearchParams(params);
+                      if (o?.value) next.set('type', o.value);
+                      else next.delete('type');
+                      setParams(next, { replace: true });
+                    }}
+                  />
+                </div>
+              </>
+            }
+          />
         )
       )}
       </div>

@@ -652,3 +652,143 @@
     animation: none;
   }
 }
+
+/* ---------- Shared list table (HubSpot index, Zoho Books list) ---------- */
+.dt {
+  display: flex;
+  flex-direction: column;
+}
+
+.dt-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-100) var(--ds-space-150) 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.dt-view {
+  margin-block-end: -1px;
+  padding: var(--ds-space-075) var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid transparent;
+  border-radius: var(--ds-radius-small, 3px) var(--ds-radius-small, 3px) 0 0;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}
+
+.dt-view:hover {
+  color: var(--ds-text);
+}
+
+.dt-view.is-active {
+  border-color: var(--ds-border);
+  border-block-end-color: var(--ds-surface);
+  background-color: var(--ds-surface);
+  color: var(--ds-text-brand);
+}
+
+.dt-name {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  margin: 0;
+}
+
+.dt-toolbar {
+  margin: 0;
+  padding: var(--ds-space-150);
+}
+
+.dt-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0 var(--ds-space-150) var(--ds-space-150);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface-sunken);
+}
+
+.dt-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.dt-filter-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) minmax(8rem, 12rem) minmax(8rem, 16rem) auto;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.dt .bulkbar {
+  margin: 0 var(--ds-space-150) var(--ds-space-100);
+}
+
+.dt > .table-wrap {
+  border-inline: 0;
+  border-radius: 0;
+}
+
+.dt-empty {
+  padding: var(--ds-space-300) var(--ds-space-150);
+}
+
+.dt .table-foot {
+  padding: var(--ds-space-100) var(--ds-space-150);
+}
+
+.dt-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.dt-size {
+  inline-size: 9rem;
+}
+
+.dtable tr.is-selected td {
+  background-color: var(--ds-background-selected);
+}
+
+/* Row actions appear on hover or keyboard focus, as HubSpot's Preview button does. */
+.dt-row-actions {
+  inline-size: 1%;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.dt-row-actions > * {
+  opacity: 0;
+}
+
+.dtable tr:hover .dt-row-actions > *,
+.dtable tr:focus-within .dt-row-actions > * {
+  opacity: 1;
+}
+
+@media (width < 40rem) {
+  .dt-filter-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.dt-row-actions .quick-actions {
+  flex-wrap: nowrap;
+}
+
+.dtable td .cell-clip {
+  display: inline-block;
+  max-inline-size: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}

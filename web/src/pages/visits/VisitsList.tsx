@@ -11,6 +11,9 @@ import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/leads';
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type VisitSummary } from '../../lib/visits';
 import { labels } from '../../labels';
+import { DataTable } from '../../components/DataTable';
+import { Initials } from '../../components/Initials';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 
 const v = labels.visits;
@@ -36,6 +39,8 @@ export function VisitsList() {
     { key: 'upcoming', label: v.upcoming },
     { key: 'past', label: v.past },
   ];
+  const rows = visits.data?.visits ?? [];
+  const isMobile = useIsMobile();
   const assignedOptions = [
     { label: v.everyone, value: 'all' },
     { label: v.mine, value: 'me' },
@@ -44,7 +49,13 @@ export function VisitsList() {
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.work }]} title={v.title} actions={can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>} />
-      <div className="visit-filters">
+      <ErrorNotice error={visits.error} />
+      <div className="list-panel">
+        {visits.isPending && !visits.data ? (
+          <Loading />
+        ) : isMobile ? (
+          <>
+            <div className="visit-filters">
         <div className="seg" role="group" aria-label={v.title}>
           {tabs.map((t) => (
             <button key={t.key} type="button" aria-pressed={range === t.key} className={range === t.key ? 'is-on' : undefined} onClick={() => set('range', t.key)}>
@@ -55,15 +66,12 @@ export function VisitsList() {
         <div className="filter visit-assigned">
           <Select aria-label={v.assignedTo} spacing="compact" options={assignedOptions} value={assignedOptions.find((o) => o.value === assigned)} onChange={(o) => set('assigned', o?.value ?? 'all')} />
         </div>
-      </div>
-      <ErrorNotice error={visits.error} />
-      {visits.isPending ? (
-        <Loading />
-      ) : !visits.data?.visits.length ? (
-        <EmptyState header={v.empty} description={v.emptyBody} />
-      ) : (
-        <ul className="card-list">
-          {visits.data.visits.map((x) => {
+            </div>
+            {rows.length === 0 ? (
+              <EmptyState header={v.empty} description={v.emptyBody} />
+            ) : (
+              <ul className="card-list">
+          {rows.map((x) => {
             const dir = directionsUrl(x);
             return (
               <li key={x.id} className="lead-card-item">
@@ -87,7 +95,50 @@ export function VisitsList() {
             );
           })}
         </ul>
-      )}
+            )}
+          </>
+        ) : (
+          <DataTable
+            id="visits"
+            noun={v.count}
+            rows={rows}
+            rowKey={(x) => x.id}
+            rowHref={(x) => `/app/site-visits/${x.id}`}
+            exportName="site-visits"
+            empty={<EmptyState header={v.empty} description={v.emptyBody} />}
+            toolbar={<>
+        <div className="seg" role="group" aria-label={v.title}>
+          {tabs.map((t) => (
+            <button key={t.key} type="button" aria-pressed={range === t.key} className={range === t.key ? 'is-on' : undefined} onClick={() => set('range', t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="filter visit-assigned">
+          <Select aria-label={v.assignedTo} spacing="compact" options={assignedOptions} value={assignedOptions.find((o) => o.value === assigned)} onChange={(o) => set('assigned', o?.value ?? 'all')} />
+        </div>
+            </>}
+            columns={[
+              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => formatDateTime(x.scheduledAt) },
+              { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => <Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link> },
+              { key: 'purpose', label: v.purpose, value: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose },
+              { key: 'address', label: v.address, value: (x) => x.address, render: (x) => <span className="cell-clip">{x.address ?? '—'}</span> },
+              { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
+              { key: 'number', label: v.colNumber, hidden: true, value: (x) => visitNumber(x.number), render: (x) => visitNumber(x.number) },
+              { key: 'status', label: labels.leads.status, value: (x) => v.status[x.status], filter: Object.values(v.status).map((s) => ({ value: s, label: s })), render: (x) => <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge> },
+            ]}
+            rowActions={(x) => {
+              const dir = directionsUrl(x);
+              return (
+                <span className="quick-actions">
+                  {x.contactPhone && <LinkIconButton spacing="compact" href={`tel:${x.contactPhone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.contactName}`} appearance="subtle" />}
+                  {dir && <LinkIconButton spacing="compact" href={dir} target="_blank" icon={LocationIcon} label={`${v.directions}: ${x.contactName}`} appearance="subtle" />}
+                </span>
+              );
+            }}
+          />
+        )}
+      </div>
     </>
   );
 }

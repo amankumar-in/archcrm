@@ -10,7 +10,9 @@ export interface ContactSummary {
   phone: string | null;
   email: string | null;
   city: string | null;
+  ownerId?: string | null;
   ownerName: string | null;
+  createdAt: string;
 }
 
 export interface Contact extends ContactSummary {

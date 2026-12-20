@@ -30,6 +30,7 @@ import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
 import type { InvoiceRow } from '../../lib/invoices';
 import { RecordDocuments } from '../documents/DocumentsPages';
+import { DataTable } from '../../components/DataTable';
 import { MoreActions, PathBar, RecordLayout, RecordTabs } from '../../components/Record';
 
 const t = labels.projects;
@@ -59,104 +60,115 @@ export function ProjectsList() {
   ];
   const projects = query.data?.projects ?? [];
   const isMobile = useIsMobile();
-  const navigate = useNavigate();
+  const seg = (
+    <div className="seg" role="group">
+      {tabs.map((tab) => (
+        <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'active' ? '' : tab.key)}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+  const searchBox = (
+    <div className="toolbar-search">
+      <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} isCompact />
+    </div>
+  );
+  const empty = <EmptyState header={t.empty} description={t.emptyBody} />;
+  const statusFilter = Object.values(t.status).map((v) => ({ value: v, label: v }));
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.work }]} title={t.title} actions={can('projects.create') && <LinkButton appearance="primary" href="/app/projects/new">{t.add}</LinkButton>} />
-      <div className="list-panel">
-      <form
-        className="toolbar"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          set('q', search.trim());
-        }}
-      >
-        <div className="seg" role="group">
-          {tabs.map((tab) => (
-            <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'active' ? '' : tab.key)}>
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        <div className="toolbar-search">
-          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} isCompact />
-        </div>
-      </form>
       <ErrorNotice error={query.error} />
-      {query.isPending ? (
-        <Loading />
-      ) : projects.length === 0 ? (
-        <EmptyState header={t.empty} description={t.emptyBody} />
-      ) : isMobile ? (
-        <ul className="project-list">
-          {projects.map((p) => (
-            <li key={p.id}>
-              <Link to={`/app/projects/${p.id}`} className="project-card">
-                <span className="project-card-head">
-                  <span className="project-card-title">{p.name}</span>
-                  <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
-                </span>
-                <span className="muted">{[projectNumber(p.number), p.clientName, p.siteAddress].filter(Boolean).join(' · ')}</span>
-                <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
-                <span className="project-card-meta">
-                  <span>{t.progress(p.progress)}</span>
-                  {p.currentStage && p.status !== 'completed' && <span>{t.current(p.currentStage)}</span>}
-                  {p.lateStages > 0 && <span className="text-danger">{t.late(p.lateStages)}</span>}
-                  {p.overdue && <span className="text-danger">{t.overdue}</span>}
-                  {p.targetDate && <span>{`${t.targetDate}: ${formatDate(p.targetDate)}`}</span>}
-                  <span>{p.lastReport ? t.lastReport(formatDate(p.lastReport)) : t.noReport}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="list-table">
-          <div className="table-wrap">
-            <table className="dtable">
-              <thead>
-                <tr>
-                  <th>{t.colProject}</th>
-                  <th>{t.colClient}</th>
-                  <th>{labels.leads.status}</th>
-                  <th>{t.colStage}</th>
-                  <th className="col-progress">{t.colProgress}</th>
-                  <th>{t.targetDate}</th>
-                  <th>{t.colReport}</th>
-                </tr>
-              </thead>
-              <tbody>
+      <div className="list-panel">
+        {query.isPending && !query.data ? (
+          <Loading />
+        ) : isMobile ? (
+          <>
+            <div className="toolbar">
+              {seg}
+              {searchBox}
+            </div>
+            {projects.length === 0 ? (
+              empty
+            ) : (
+              <ul className="project-list">
                 {projects.map((p) => (
-                  <tr key={p.id} className="is-clickable" onClick={() => navigate(`/app/projects/${p.id}`)}>
-                    <td>
-                      <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
-                      <span className="cell-sub">{projectNumber(p.number)}</span>
-                    </td>
-                    <td>{p.clientName ?? '—'}</td>
-                    <td>
-                      <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
-                    </td>
-                    <td>
-                      {p.status !== 'completed' ? (p.currentStage ?? '—') : '—'}
-                      {p.lateStages > 0 && <span className="cell-sub text-danger">{t.late(p.lateStages)}</span>}
-                    </td>
-                    <td>
-                      <span className="cell-meter">
-                        <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
-                        <span className="num">{`${p.progress}%`}</span>
+                  <li key={p.id}>
+                    <Link to={`/app/projects/${p.id}`} className="project-card">
+                      <span className="project-card-head">
+                        <span className="project-card-title">{p.name}</span>
+                        <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
                       </span>
-                    </td>
-                    <td className={p.overdue ? 'nowrap text-danger' : 'nowrap'}>{p.targetDate ? formatDate(p.targetDate) : '—'}</td>
-                    <td className="nowrap">{p.lastReport ? formatDate(p.lastReport) : t.noReport}</td>
-                  </tr>
+                      <span className="muted">{[projectNumber(p.number), p.clientName, p.siteAddress].filter(Boolean).join(' · ')}</span>
+                      <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
+                      <span className="project-card-meta">
+                        <span>{t.progress(p.progress)}</span>
+                        {p.currentStage && p.status !== 'completed' && <span>{t.current(p.currentStage)}</span>}
+                        {p.lateStages > 0 && <span className="text-danger">{t.late(p.lateStages)}</span>}
+                        {p.overdue && <span className="text-danger">{t.overdue}</span>}
+                        {p.targetDate && <span>{`${t.targetDate}: ${formatDate(p.targetDate)}`}</span>}
+                        <span>{p.lastReport ? t.lastReport(formatDate(p.lastReport)) : t.noReport}</span>
+                      </span>
+                    </Link>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="table-foot">{t.count(projects.length)}</div>
-        </div>
-      )}
+              </ul>
+            )}
+          </>
+        ) : (
+          <DataTable
+            id="projects"
+            noun={t.count}
+            rows={projects}
+            rowKey={(p) => p.id}
+            rowHref={(p) => `/app/projects/${p.id}`}
+            exportName="projects"
+            empty={empty}
+            toolbar={<>{seg}{searchBox}</>}
+            columns={[
+              {
+                key: 'name',
+                label: t.colProject,
+                fixed: true,
+                value: (p) => p.name,
+                render: (p) => (
+                  <>
+                    <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
+                    <span className="cell-sub">{projectNumber(p.number)}</span>
+                  </>
+                ),
+              },
+              { key: 'client', label: t.colClient, value: (p) => p.clientName, render: (p) => p.clientName ?? '—' },
+              { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: statusFilter, render: (p) => <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge> },
+              {
+                key: 'stage',
+                label: t.colStage,
+                value: (p) => (p.status !== 'completed' ? p.currentStage : null),
+                render: (p) => (
+                  <>
+                    {p.status !== 'completed' ? (p.currentStage ?? '—') : '—'}
+                    {p.lateStages > 0 && <span className="cell-sub text-danger">{t.late(p.lateStages)}</span>}
+                  </>
+                ),
+              },
+              {
+                key: 'progress',
+                label: t.colProgress,
+                value: (p) => p.progress,
+                filter: 'number',
+                render: (p) => (
+                  <span className="cell-meter">
+                    <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
+                    <span className="num">{`${p.progress}%`}</span>
+                  </span>
+                ),
+              },
+              { key: 'target', label: t.targetDate, value: (p) => p.targetDate, filter: 'date', render: (p) => <span className={p.overdue ? 'text-danger' : undefined}>{p.targetDate ? formatDate(p.targetDate) : '—'}</span> },
+              { key: 'report', label: t.colReport, value: (p) => p.lastReport, filter: 'date', render: (p) => (p.lastReport ? formatDate(p.lastReport) : t.noReport) },
+            ]}
+          />
+        )}
       </div>
     </>
   );

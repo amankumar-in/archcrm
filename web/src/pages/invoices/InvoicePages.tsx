@@ -21,6 +21,7 @@ import { formatDate, formatFullDate } from '../../lib/leads';
 import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
 import { inr2, inrSigned } from '../../lib/quotations';
 import { labels } from '../../labels';
+import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useFirmTypes } from '../auth/fields';
@@ -48,7 +49,7 @@ export function InvoiceList() {
   const { can } = useSession();
   const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const tab = params.get('tab') ?? 'all';
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [error] = useState<Error | null>(null);
@@ -117,8 +118,13 @@ export function InvoiceList() {
           </div>
         </div>
       )}
-      <div className="surface stack-sm">
-        <div className="toolbar">
+      <ErrorNotice error={error ?? list.error} />
+      <div className="list-panel">
+        {list.isPending && !list.data ? (
+          <Loading />
+        ) : isMobile ? (
+          <>
+            <div className="toolbar">
           <span className="seg" role="group" aria-label={t.title}>
             {Object.entries(t.tabs).map(([k, label]) => (
               <button key={k} type="button" className={tab === k ? 'is-on' : undefined} aria-pressed={tab === k} onClick={() => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })}>
@@ -129,14 +135,11 @@ export function InvoiceList() {
           <div className="toolbar-search">
             <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           </div>
-        </div>
-        <ErrorNotice error={error ?? list.error} />
-        {list.isPending ? (
-          <Loading />
-        ) : rows.length === 0 ? (
-          <EmptyState header={t.empty} description={t.emptyBody} />
-        ) : isMobile ? (
-          <ul className="card-list">
+            </div>
+            {rows.length === 0 ? (
+              <EmptyState header={t.empty} description={t.emptyBody} />
+            ) : (
+              <ul className="card-list">
             {rows.map((r) => (
               <li key={r.id} className="lead-card-item">
                 <Link to={`/app/invoices/${r.id}`} className="lead-card">
@@ -154,44 +157,69 @@ export function InvoiceList() {
               </li>
             ))}
           </ul>
+            )}
+          </>
         ) : (
-          <div className="table-wrap">
-            <table className="dtable">
-              <thead>
-                <tr>
-                  <th>{t.col.number}</th>
-                  <th>{t.col.date}</th>
-                  <th>{t.col.client}</th>
-                  <th>{t.col.project}</th>
-                  <th>{t.col.due}</th>
-                  <th className="r">{t.col.amount}</th>
-                  <th className="r">{t.col.balance}</th>
-                  <th>{t.col.status}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className="is-clickable" onClick={() => navigate(`/app/invoices/${r.id}`)}>
-                    <td>
-                      <Link to={`/app/invoices/${r.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>
-                        {r.number ?? t.draftNumber}
-                      </Link>
-                      <span className="cell-sub">{kindLabel(r.kind)}</span>
-                    </td>
-                    <td>{formatDate(r.invoiceDate)}</td>
-                    <td>{r.clientName}</td>
-                    <td>{r.projectName ?? '—'}</td>
-                    <td className={r.overdue ? 'text-danger' : undefined}>{r.dueDate ? formatDate(r.dueDate) : '—'}</td>
-                    <td className="r num">{r.kind === 'credit_note' ? `− ${inr2(r.total)}` : inr2(r.total)}</td>
-                    <td className="r num">{r.balance ? inr2(r.balance) : '—'}</td>
-                    <td>
-                      <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdue : t.status[r.status]}</Lozenge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <DataTable
+            id="invoices"
+            noun={t.count}
+            rows={rows}
+            rowKey={(r) => r.id}
+            rowHref={(r) => `/app/invoices/${r.id}`}
+            exportName="invoices"
+            empty={<EmptyState header={t.empty} description={t.emptyBody} />}
+            toolbar={
+              <>
+          <span className="seg" role="group" aria-label={t.title}>
+            {Object.entries(t.tabs).map(([k, label]) => (
+              <button key={k} type="button" className={tab === k ? 'is-on' : undefined} aria-pressed={tab === k} onClick={() => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })}>
+                {label}
+              </button>
+            ))}
+          </span>
+          <div className="toolbar-search">
+            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           </div>
+              </>
+            }
+            columns={[
+              {
+                key: 'number',
+                label: t.col.number,
+                fixed: true,
+                value: (r) => r.number ?? t.draftNumber,
+                render: (r) => (
+                  <>
+                    <Link to={`/app/invoices/${r.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>{r.number ?? t.draftNumber}</Link>
+                    <span className="cell-sub">{kindLabel(r.kind)}</span>
+                  </>
+                ),
+              },
+              { key: 'kind', label: t.col.kind, hidden: true, value: (r) => kindLabel(r.kind), filter: [t.kinds.tax, t.kinds.proforma, t.kinds.credit_note].map((v) => ({ value: v, label: v })), render: (r) => kindLabel(r.kind) },
+              { key: 'date', label: t.col.date, value: (r) => r.invoiceDate, filter: 'date', render: (r) => formatDate(r.invoiceDate) },
+              { key: 'client', label: t.col.client, value: (r) => r.clientName, render: (r) => r.clientName },
+              { key: 'project', label: t.col.project, value: (r) => r.projectName, render: (r) => r.projectName ?? '—' },
+              { key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => <span className={r.overdue ? 'text-danger' : undefined}>{r.dueDate ? formatDate(r.dueDate) : '—'}</span> },
+              { key: 'amount', label: t.col.amount, align: 'end', value: (r) => (r.kind === 'credit_note' ? -r.total : r.total), filter: 'number', render: (r) => (r.kind === 'credit_note' ? `− ${inr2(r.total)}` : inr2(r.total)) },
+              { key: 'balance', label: t.col.balance, align: 'end', value: (r) => r.balance, filter: 'number', render: (r) => (r.balance ? inr2(r.balance) : '—') },
+              { key: 'status', label: t.col.status, value: (r) => (r.overdue ? t.overdue : t.status[r.status]), filter: [...Object.values(t.status), t.overdue].map((v) => ({ value: v, label: v })), render: (r) => <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdue : t.status[r.status]}</Lozenge> },
+            ]}
+            rowActions={(r) => (r.status !== 'draft' ? <LinkButton spacing="compact" appearance="subtle" href={`/app/invoices/${r.id}/print`}>{t.print}</LinkButton> : null)}
+            bulk={
+              can('invoices.delete')
+                ? [
+                    {
+                      label: t.deleteDrafts,
+                      confirm: t.deleteDraftsTitle,
+                      run: async (list: InvoiceRow[]) => {
+                        for (const r of list.filter((x) => x.status === 'draft')) await api(`/api/invoices/${r.id}`, { method: 'DELETE' });
+                        await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+                      },
+                    },
+                  ]
+                : []
+            }
+          />
         )}
       </div>
       {exporting && <ExportModal onClose={() => setExporting(false)} />}

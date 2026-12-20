@@ -99,7 +99,7 @@ export async function contactRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'contacts.view');
     const q = z
-      .object({ q: z.string().trim().max(100).optional(), type: z.enum(typeKeys).optional(), pageSize: z.coerce.number().int().min(1).max(100).default(50) })
+      .object({ q: z.string().trim().max(100).optional(), type: z.enum(typeKeys).optional(), pageSize: z.coerce.number().int().min(1).max(1000).default(50) })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), recordScope(ctx, contact)];
     if (q.type) filters.push(eq(contact.type, q.type));
@@ -109,7 +109,7 @@ export async function contactRoutes(app: FastifyInstance) {
       filters.push(or(ilike(contact.name, term), ilike(contact.company, term), ilike(contact.city, term), digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined));
     }
     const contacts = await db
-      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerName: user.name })
+      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt })
       .from(contact)
       .leftJoin(user, eq(user.id, contact.ownerId))
       .where(and(...filters))

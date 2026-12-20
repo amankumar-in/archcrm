@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Button from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
@@ -28,6 +29,7 @@ import {
 import { formatDate, formatDateTime, formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.documents;
@@ -60,6 +62,7 @@ export function DocumentsPage() {
     <>
       <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button>} />
       <div className="list-panel">
+        {isMobile && (
         <form
           className="toolbar"
           role="search"
@@ -78,15 +81,26 @@ export function DocumentsPage() {
             <Select spacing="compact" aria-label={t.allStatuses} options={statusOptions} value={statusOptions.find((o) => o.value === status)} onChange={(o) => set('status', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
           </div>
         </form>
+        )}
         <ErrorNotice error={query.error} />
-        {query.isPending ? (
+        {query.isPending && !query.data ? (
           <Loading />
-        ) : docs.length === 0 ? (
+        ) : isMobile && docs.length === 0 ? (
           <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('documents.create') ? <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button> : undefined} />
         ) : isMobile ? (
           <DocumentList docs={docs} showClient />
         ) : (
-          <DocumentTable docs={docs} />
+          <DocumentTable docs={docs} empty={<EmptyState header={t.empty} description={t.emptyBody} />} toolbar={<>
+          <div className="toolbar-search">
+            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
+          </div>
+          <div className="toolbar-select">
+            <Select spacing="compact" aria-label={t.category} options={typeOptions} value={typeOptions.find((o) => o.value === category)} onChange={(o) => set('category', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+          </div>
+          <div className="toolbar-select">
+            <Select spacing="compact" aria-label={t.allStatuses} options={statusOptions} value={statusOptions.find((o) => o.value === status)} onChange={(o) => set('status', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+          </div>
+          </>} />
         )}
       </div>
       {uploading && <UploadModal onClose={() => setUploading(false)} />}
@@ -94,47 +108,56 @@ export function DocumentsPage() {
   );
 }
 
-function DocumentTable({ docs }: { docs: DocumentRow[] }) {
-  const navigate = useNavigate();
+function DocumentTable({ docs, empty, toolbar }: { docs: DocumentRow[]; empty: ReactNode; toolbar: ReactNode }) {
+  const queryClient = useQueryClient();
+  const { can } = useSession();
+  const cats = Object.values(t.categories).map((v) => ({ value: v, label: v }));
+  const stats = Object.values(t.status).map((v) => ({ value: v, label: v }));
   return (
-    <div className="list-table">
-      <div className="table-wrap">
-        <table className="dtable">
-          <thead>
-            <tr>
-              <th>{t.colName}</th>
-              <th>{t.category}</th>
-              <th>{t.colVersion}</th>
-              <th>{t.colClient}</th>
-              <th className="r">{t.colSize}</th>
-              <th>{t.colUpdated}</th>
-              <th>{labels.leads.status}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {docs.map((d) => (
-              <tr key={d.id} className="is-clickable" onClick={() => navigate(`/app/documents/${d.id}`)}>
-                <td>
-                  <span className="cell-person">
-                    <span className="doc-badge doc-badge-sm" aria-hidden="true">{(d.fileName?.split('.').pop() ?? '').slice(0, 4).toUpperCase()}</span>
-                    <Link to={`/app/documents/${d.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{d.title}</Link>
-                  </span>
-                </td>
-                <td>{t.categories[d.category]}</td>
-                <td>{d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision)}</td>
-                <td>{d.dealName ?? d.leadName ?? '—'}</td>
-                <td className="num">{formatSize(d.sizeBytes)}</td>
-                <td className="nowrap">{formatDate(d.updatedAt)}</td>
-                <td>
-                  <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="table-foot">{t.count(docs.length)}</div>
-    </div>
+    <DataTable
+      id="documents"
+      noun={t.count}
+      rows={docs}
+      rowKey={(d) => d.id}
+      rowHref={(d) => `/app/documents/${d.id}`}
+      exportName="documents"
+      empty={empty}
+      toolbar={toolbar}
+      columns={[
+        {
+          key: 'name',
+          label: t.colName,
+          fixed: true,
+          value: (d) => d.title,
+          render: (d) => (
+            <span className="cell-person">
+              <span className="doc-badge doc-badge-sm" aria-hidden="true">{(d.fileName?.split('.').pop() ?? '').slice(0, 4).toUpperCase()}</span>
+              <Link to={`/app/documents/${d.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{d.title}</Link>
+            </span>
+          ),
+        },
+        { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: cats, render: (d) => t.categories[d.category] },
+        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision)) },
+        { key: 'client', label: t.colClient, value: (d) => d.dealName ?? d.leadName, render: (d) => d.dealName ?? d.leadName ?? '—' },
+        { key: 'size', label: t.colSize, align: 'end', value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
+        { key: 'updated', label: t.colUpdated, value: (d) => d.updatedAt, filter: 'date', render: (d) => formatDate(d.updatedAt) },
+        { key: 'status', label: labels.leads.status, value: (d) => t.status[d.status] ?? d.status, filter: stats, render: (d) => <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge> },
+      ]}
+      bulk={
+        can('documents.delete')
+          ? [
+              {
+                label: labels.common.delete,
+                confirm: t.bulkDeleteTitle,
+                run: async (list: DocumentRow[]) => {
+                  for (const d of list) await api(`/api/documents/${d.id}`, { method: 'DELETE' });
+                  await queryClient.invalidateQueries({ queryKey: ['documents'] });
+                },
+              },
+            ]
+          : []
+      }
+    />
   );
 }
 
