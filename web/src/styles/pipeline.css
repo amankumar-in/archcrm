@@ -441,3 +441,11 @@
     min-block-size: calc(100dvh - 15rem);
   }
 }
+
+.dcol-bar[class*="s-"]::-webkit-meter-optimum-value {
+  background: var(--series);
+}
+
+.dcol-bar[class*="s-"]::-moz-meter-bar {
+  background: var(--series);
+}

@@ -61,14 +61,20 @@ export function ColumnChart({ data, label, narrow = false }: { data: Array<{ lab
   );
 }
 
-export function BarChart({ data, label, format = String }: { data: Array<{ label: string; value: number; note?: string }>; label: string; format?: (n: number) => string }) {
+/** The categorical colour class for the nth series or stage, cycling through six. */
+export const seriesClass = (i: number) => `s-${(i % 6) + 1}`;
+
+export function BarChart({ data, label, format = String, colours = false }: { data: Array<{ label: string; value: number; note?: string }>; label: string; format?: (n: number) => string; colours?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <ul className="bar-chart" aria-label={label}>
-      {data.map((d) => (
+      {data.map((d, i) => (
         <li key={d.label} className="bar-chart-row">
-          <span className="bar-chart-label">{d.label}</span>
-          <meter className="bar-chart-meter" min={0} max={max} value={d.value} aria-label={`${d.label}: ${format(d.value)}`} />
+          <span className="bar-chart-label">
+            {colours && <span className={`series-dot ${seriesClass(i)}`} aria-hidden="true" />}
+            {d.label}
+          </span>
+          <meter className={colours ? `bar-chart-meter ${seriesClass(i)}` : 'bar-chart-meter'} min={0} max={max} value={d.value} aria-label={`${d.label}: ${format(d.value)}`} />
           <span className="bar-chart-value">
             <strong>{format(d.value)}</strong>
             {d.note && <span className="muted">{` · ${d.note}`}</span>}

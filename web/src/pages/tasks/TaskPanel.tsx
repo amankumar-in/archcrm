@@ -347,7 +347,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 locale="en-IN"
                 spacing="compact"
                 clearControlLabel={`Clear ${b.due}`}
-                datePickerProps={{ dateFormat: 'D MMM YYYY', placeholder: 'Date', shouldShowCalendarButton: true, label: b.due }}
+                datePickerProps={{ dateFormat: 'D MMM YYYY', weekStartDay: 1, placeholder: 'Date', shouldShowCalendarButton: true, label: b.due }}
                 timePickerProps={{ placeholder: 'Time', label: `${b.due} time`, timeIsEditable: true }}
                 onChange={(iso) => {
                   const v = iso ? fromLocalInput(iso.slice(0, 16)) : null;
@@ -434,7 +434,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 </div>
               ) : (
                 <div className="tpanel-field">
-                  <Button appearance="subtle" spacing="compact" iconBefore={DeleteIcon} onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
+                  <Button spacing="compact" iconBefore={DeleteIcon} onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
                 </div>
               ))}
           </aside>

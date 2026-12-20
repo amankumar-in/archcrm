@@ -85,7 +85,7 @@ export function Home() {
                 <h2 className="panel-title">{h.chartSources}</h2>
                 <span className="muted">{h.chartSourcesSub}</span>
               </div>
-              {leadsBySource.length ? <BarChart label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count }))} /> : <p className="muted">{h.chartEmpty}</p>}
+              {leadsBySource.length ? <BarChart colours label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count }))} /> : <p className="muted">{h.chartEmpty}</p>}
             </section>
           )}
         </div>
@@ -97,7 +97,7 @@ export function Home() {
               <h2 className="panel-title">{h.pipelineTitle}</h2>
               <Link to="/app/pipeline">{h.openPipeline}</Link>
             </div>
-            <BarChart label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count) }))} />
+            <BarChart colours label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count) }))} />
           </section>
         )}
         <section className="panel">

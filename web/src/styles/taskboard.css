@@ -595,3 +595,8 @@
 .seg-block {
   margin-block-end: var(--ds-space-150);
 }
+
+/* Buttons in the side column start on the same edge as the fields above them. */
+.tpanel-field > button {
+  align-self: flex-start;
+}

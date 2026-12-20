@@ -443,7 +443,7 @@
 }
 
 .avatar-initials.av-6 {
-  background-color: var(--ds-background-accent-gray-bolder);
+  background-color: var(--ds-background-accent-yellow-bolder);
   color: var(--ds-text-inverse);
 }
 
@@ -537,6 +537,117 @@
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton-line {
+    animation: none;
+  }
+}
+
+/*
+ * Categorical colours for chart series and pipeline stages (ADS chart.categorical 1, 2, 4, 5, 7 and 8;
+ * 3 and 6 are purple and left out). Stage colours show as a dot and in charts, never as card stripes.
+ */
+.s-1 { --series: var(--ds-chart-categorical-1); }
+.s-2 { --series: var(--ds-chart-categorical-2); }
+.s-3 { --series: var(--ds-chart-categorical-4); }
+.s-4 { --series: var(--ds-chart-categorical-7); }
+.s-5 { --series: var(--ds-chart-categorical-8); }
+.s-6 { --series: var(--ds-chart-categorical-5); }
+
+.series-dot {
+  display: inline-block;
+  flex: none;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: var(--ds-radius-full, 50%);
+  background-color: var(--series, var(--ds-chart-neutral));
+}
+
+.path-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  margin-block-end: var(--ds-space-150);
+}
+
+.path-wrap > .path {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.path-wrap > button {
+  flex: none;
+}
+
+/* The step picked to move to: a darker shade until the button is pressed (Salesforce path selection). */
+.path-step.is-picked > * {
+  background-color: var(--ds-background-brand-subtle-pressed, var(--ds-background-selected-pressed));
+  color: var(--ds-text-brand);
+}
+
+@media (width < 40rem) {
+  .path-wrap {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Notices at the top of a page (ADS section messages) keep a gap from what follows. */
+.page > section:not(.panel, [class*="list"]) {
+  margin-block-end: var(--ds-space-150);
+}
+
+/* Toasts: bottom left above the phone tab bar, dark surface like Jira flags. */
+.toaster {
+  position: fixed;
+  z-index: 600;
+  inset-block-end: calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
+  inset-inline-start: var(--ds-space-200);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  pointer-events: none;
+}
+
+@media (width >= 48rem) {
+  .toaster {
+    inset-block-end: var(--ds-space-300);
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-inline-size: 16rem;
+  max-inline-size: calc(100vw - 2rem);
+  padding: var(--ds-space-100) var(--ds-space-100) var(--ds-space-100) var(--ds-space-150);
+  border-radius: var(--ds-radius-medium, 4px);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+  color: var(--ds-text);
+  pointer-events: auto;
+  animation: toast-in 160ms ease-out;
+}
+
+.toast-icon {
+  display: inline-flex;
+  color: var(--ds-icon-success);
+}
+
+.toast-text {
+  flex: 1 1 auto;
+  font-weight: var(--ds-font-weight-medium);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
     animation: none;
   }
 }

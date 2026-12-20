@@ -1,29 +1,52 @@
+import Button from '@atlaskit/button/new';
+import { useState } from 'react';
+import { labels } from '../labels';
 import { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
 import type { ReactNode } from 'react';
 
-/** Stage path across the top of a record (approved design `.path`, Salesforce path). */
+/**
+ * Stage path across the top of a record (approved design `.path`, Salesforce path). As in Salesforce, clicking a step
+ * selects it and the button beside the path moves the record there; with nothing selected it completes the current step.
+ */
 export function PathBar({ steps, current, onSelect, label }: { steps: Array<{ key: string; label: string }>; current: string; onSelect?: (key: string) => void; label: string }) {
+  const [picked, setPicked] = useState<string | null>(null);
   const at = steps.findIndex((s) => s.key === current);
+  const target = picked && picked !== current ? picked : null;
+  const next = steps[at + 1];
   return (
-    <ol className="path" aria-label={label}>
-      {steps.map((s, i) => {
-        const state = i < at ? 'is-done' : i === at ? 'is-current' : '';
-        return (
-          <li key={s.key} className={`path-step ${state}`} aria-current={i === at ? 'step' : undefined}>
-            {onSelect && i !== at ? (
-              <button type="button" onClick={() => onSelect(s.key)}>
-                {s.label}
-              </button>
-            ) : (
-              <span>{s.label}</span>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+    <div className="path-wrap">
+      <ol className="path" aria-label={label}>
+        {steps.map((s, i) => {
+          const state = i < at ? 'is-done' : i === at ? 'is-current' : '';
+          return (
+            <li key={s.key} className={`path-step ${state}${s.key === target ? ' is-picked' : ''}`} aria-current={i === at ? 'step' : undefined}>
+              {onSelect ? (
+                <button type="button" aria-pressed={s.key === target} onClick={() => setPicked(s.key === picked ? null : s.key)}>
+                  {s.label}
+                </button>
+              ) : (
+                <span>{s.label}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {onSelect && (target || next) && (
+        <Button
+          appearance="primary"
+          onClick={() => {
+            const to = target ?? next!.key;
+            setPicked(null);
+            onSelect(to);
+          }}
+        >
+          {target ? labels.record.markCurrent : labels.record.markComplete}
+        </Button>
+      )}
+    </div>
   );
 }
 

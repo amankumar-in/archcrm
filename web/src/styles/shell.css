@@ -151,6 +151,15 @@ nav[data-layout-slot][aria-label='Main menu'] {
   nav[data-layout-slot][data-visible*='small'] {
     overflow-y: auto;
   }
+
+  /* A dim backdrop behind the open menu, as on Jira and HubSpot mobile; tapping it closes the menu. */
+  html:has(nav[data-layout-slot][data-visible*='small']) #main-content::before {
+    position: fixed;
+    z-index: 1;
+    inset: 0;
+    background-color: var(--ds-blanket);
+    content: "";
+  }
 }
 
 /* The pipeline board uses the full width so every stage column fits. */

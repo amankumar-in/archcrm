@@ -75,6 +75,9 @@
 }
 
 .bar-chart-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -121,4 +124,12 @@
     grid-column: 1 / -1;
     grid-row: 2;
   }
+}
+
+.bar-chart-meter[class*="s-"]::-webkit-meter-optimum-value {
+  background: var(--series);
+}
+
+.bar-chart-meter[class*="s-"]::-moz-meter-bar {
+  background: var(--series);
 }

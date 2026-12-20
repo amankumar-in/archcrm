@@ -53,6 +53,7 @@ export function TextField({
           onChange={(v) => onChange(v)}
           locale="en-IN"
           dateFormat="D MMM YYYY"
+          weekStartDay={1}
           placeholder="Pick a date"
           spacing="compact"
           isInvalid={Boolean(common.error)}
@@ -76,7 +77,7 @@ export function TextField({
           isInvalid={Boolean(common.error)}
           isRequired={common.required}
           clearControlLabel={`Clear ${common.label}`}
-          datePickerProps={{ dateFormat: 'D MMM YYYY', placeholder: 'Date', shouldShowCalendarButton: true, label: common.label }}
+          datePickerProps={{ dateFormat: 'D MMM YYYY', weekStartDay: 1, placeholder: 'Date', shouldShowCalendarButton: true, label: common.label }}
           timePickerProps={{ placeholder: 'Time', label: `${common.label} time`, timeIsEditable: true }}
         />
       </Wrap>

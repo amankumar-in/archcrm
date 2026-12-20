@@ -1,4 +1,5 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
+import { seriesClass } from '../../components/Charts';
 import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -246,8 +247,18 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
     return (
       <>
         <div className="stage-tabs" role="tablist" aria-label={d.stage}>
-          {openStages.map((s) => (
-            <button key={s.id} type="button" role="tab" aria-selected={s.id === current.id} className={s.id === current.id ? 'stage-tab is-active' : 'stage-tab'} onClick={() => setPhoneStage(s.id)}>
+          {openStages.map((s, i) => (
+            <button
+              key={s.id}
+              ref={(el) => {
+                // Keep the open stage in view in the sideways-scrolling tab row.
+                const row = el?.parentElement;
+                if (el && row && s.id === current.id) row.scrollLeft += el.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - el.clientWidth) / 2;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={s.id === current.id} className={s.id === current.id ? 'stage-tab is-active' : 'stage-tab'} onClick={() => setPhoneStage(s.id)}>
+              <span className={`series-dot ${seriesClass(i)}`} aria-hidden="true" />
               <span>{s.name}</span>
               <span className="stage-tab-count">{byStage(s.id).length}</span>
             </button>
@@ -268,12 +279,13 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
           return (
             <StageColumn key={stage.id} stage={stage} tone={STAGE_TONES[index % STAGE_TONES.length]!}>
               <header className="dcol-head">
+                <span className={`series-dot ${seriesClass(index)}`} aria-hidden="true" />
                 <span className="dcol-name">{stage.name}</span>
                 <span className="dcol-count">{list.length}</span>
                 <span className="spacer" />
                 <span className="dcol-sum">{inrShort(sum)}</span>
               </header>
-              <meter className="dcol-bar" min={0} max={maxSum} value={sum} aria-label={`${stage.name} ${inrShort(sum)}`} />
+              <meter className={`dcol-bar ${seriesClass(index)}`} min={0} max={maxSum} value={sum} aria-label={`${stage.name} ${inrShort(sum)}`} />
               <div className="dcol-cards">
                 {list.length === 0 && <p className="dcol-empty">{t.noDeals}</p>}
                 {list.map((x) => (

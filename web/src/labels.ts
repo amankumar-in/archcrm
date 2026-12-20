@@ -2,6 +2,33 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  saved: {
+    dismiss: 'Dismiss',
+    activityLogged: 'Activity logged',
+    contactAdded: 'Contact added',
+    contactDeleted: 'Contact deleted',
+    contactSaved: 'Contact saved',
+    dealCreated: 'Deal created',
+    dealDeleted: 'Deal deleted',
+    dealUpdated: 'Deal updated',
+    draftSaved: 'Draft saved',
+    invoiceIssued: 'Invoice issued',
+    leadAdded: 'Lead added',
+    leadDeleted: 'Lead deleted',
+    leadSaved: 'Lead saved',
+    leadUpdated: 'Lead updated',
+    meetingScheduled: 'Meeting scheduled',
+    orderSaved: 'Order saved',
+    paymentRecorded: 'Payment recorded',
+    projectCreated: 'Project created',
+    projectSaved: 'Project saved',
+    quotationUpdated: 'Quotation updated',
+    siteReportSaved: 'Site report saved',
+    siteVisitScheduled: 'Site visit scheduled',
+    taskCreated: 'Task created',
+    taskDeleted: 'Task deleted',
+  },
+  record: { markCurrent: 'Mark as current stage', markComplete: 'Mark stage as complete' },
   sections: { sales: 'Sales', work: 'Work', money: 'Money', files: 'Files', insights: 'Insights' },
   appName: 'ArchCRM',
   nav: {

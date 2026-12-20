@@ -1,3 +1,5 @@
+import { labels } from '../labels';
+import { toast } from '../components/Toast';
 import { API_URL } from '../config';
 
 const WORKSPACE_KEY = 'archcrm.workspaceId';
@@ -20,6 +22,37 @@ export class ApiError extends Error {
   }
 }
 
+/** Confirmations for saved changes, by method and path. Paths not listed (drags, checklists) stay quiet. */
+const SAVED: Array<[string, RegExp, string]> = [
+  ['POST', /^\/api\/leads$/, labels.saved.leadAdded],
+  ['PATCH', /^\/api\/leads\/[^/]+$/, labels.saved.leadUpdated],
+  ['PUT', /^\/api\/leads\/[^/]+$/, labels.saved.leadSaved],
+  ['DELETE', /^\/api\/leads\/[^/]+$/, labels.saved.leadDeleted],
+  ['POST', /^\/api\/leads\/[^/]+\/activities$/, labels.saved.activityLogged],
+  ['POST', /^\/api\/leads\/[^/]+\/convert$/, labels.saved.dealCreated],
+  ['POST', /^\/api\/deals$/, labels.saved.dealCreated],
+  ['PATCH', /^\/api\/deals\/[^/]+$/, labels.saved.dealUpdated],
+  ['DELETE', /^\/api\/deals\/[^/]+$/, labels.saved.dealDeleted],
+  ['POST', /^\/api\/contacts$/, labels.saved.contactAdded],
+  ['PUT', /^\/api\/contacts\/[^/]+$/, labels.saved.contactSaved],
+  ['PATCH', /^\/api\/contacts\/[^/]+$/, labels.saved.contactSaved],
+  ['DELETE', /^\/api\/contacts\/[^/]+$/, labels.saved.contactDeleted],
+  ['POST', /^\/api\/projects$/, labels.saved.projectCreated],
+  ['PUT', /^\/api\/projects\/[^/]+$/, labels.saved.projectSaved],
+  ['POST', /^\/api\/projects\/[^/]+\/reports$/, labels.saved.siteReportSaved],
+  ['POST', /^\/api\/projects\/[^/]+\/payments$/, labels.saved.paymentRecorded],
+  ['POST', /^\/api\/tasks$/, labels.saved.taskCreated],
+  ['DELETE', /^\/api\/tasks\/[^/]+$/, labels.saved.taskDeleted],
+  ['POST', /^\/api\/site-visits$/, labels.saved.siteVisitScheduled],
+  ['POST', /^\/api\/quotations\/[^/]+\/status$/, labels.saved.quotationUpdated],
+  ['PUT', /^\/api\/quotations\/[^/]+$/, labels.saved.draftSaved],
+  ['POST', /^\/api\/invoices\/[^/]+\/issue$/, labels.saved.invoiceIssued],
+  ['POST', /^\/api\/invoices\/[^/]+\/payments$/, labels.saved.paymentRecorded],
+  ['PUT', /^\/api\/invoices\/[^/]+$/, labels.saved.draftSaved],
+  ['PUT', /^\/api\/purchase-orders\/[^/]+$/, labels.saved.orderSaved],
+  ['POST', /^\/api\/calendar\/events$/, labels.saved.meetingScheduled],
+];
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, headers, ...rest } = init;
   const workspaceId = activeWorkspace.get();
@@ -34,7 +67,11 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
   });
 
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) {
+    const gone = SAVED.find(([m, re]) => m === (rest.method ?? '').toUpperCase() && re.test(path.split('?')[0]!));
+    if (gone) toast(gone[2]);
+    return undefined as T;
+  }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError(
@@ -45,5 +82,8 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
       body,
     );
   }
+  const method = (rest.method ?? 'GET').toUpperCase();
+  const saved = SAVED.find(([m, re]) => m === method && re.test(path.split('?')[0]!));
+  if (saved) toast(saved[2]);
   return body as T;
 }
