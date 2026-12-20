@@ -20,7 +20,7 @@ export function PricingPage() {
         </div>
       </PageHeader>
       <section className="site-section site-section-tight">
-        <div className="site-container site-price-grid site-price-grid-2">
+        <div className="site-container site-price-grid">
           {plans.map((p) => (
             <article key={p.key} id={p.key} className="site-price">
               <h2 className="site-h3">{p.name}</h2>

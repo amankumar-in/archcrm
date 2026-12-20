@@ -1,0 +1,1041 @@
+/* Homepage. One story in chapters, each on a ground chosen for it (paper, surface, ink, brand blue),
+   never alternated for its own sake. Headings carry themselves with no label above them. Mobile first. */
+
+.site {
+  --home-hero-size: clamp(2.625rem, 1.55rem + 4.4vw, 5.25rem);
+  --home-h2-size: clamp(2rem, 1.45rem + 2.3vw, 3.375rem);
+  --home-lede-size: clamp(1.0625rem, 1rem + 0.35vw, 1.3125rem);
+  --home-space: clamp(4.5rem, 2.75rem + 6.5vw, 9rem);
+  --home-ink: var(--ds-background-neutral-bold);
+  --home-on-ink-soft: color-mix(in srgb, var(--ds-text-inverse) 74%, transparent);
+  --home-photo-radius: var(--ds-radius-large, 8px);
+  --home-phone-radius: 2.25rem;
+}
+
+/* Type */
+.home-h2 {
+  max-inline-size: 22ch;
+  margin: 0;
+  color: inherit;
+  font-size: var(--home-h2-size);
+  font-weight: var(--ds-font-weight-bold);
+  letter-spacing: -0.022em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.home-lede {
+  max-inline-size: 38rem;
+  margin: var(--ds-space-300) 0 0;
+  color: var(--ds-text-subtle);
+  font-size: var(--home-lede-size);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* Chapters */
+.home-chapter {
+  padding-block: var(--home-space);
+  scroll-margin-block-start: var(--ds-space-800, 4rem);
+}
+
+.home-rule-accent {
+  border-block-start: 3px solid var(--ds-border-brand);
+}
+
+.home-rule-hairline {
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.home-ground-surface {
+  background-color: var(--ds-surface-sunken);
+}
+
+.home-ground-brand {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.home-ground-brand .home-lede {
+  color: var(--home-on-ink-soft);
+}
+
+.home-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-300);
+}
+
+@media (width >= 56rem) {
+  .home-head {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--ds-space-600);
+  }
+
+  .home-head .site-btn {
+    flex-shrink: 0;
+  }
+
+  .home-head-stack {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+
+/* Reveal on scroll */
+.home-reveal {
+  opacity: 0;
+  transform: translateY(1.5rem);
+  transition:
+    opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.home-reveal.is-shown {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Phone frame */
+.home-phone {
+  overflow: hidden;
+  margin: 0;
+  border: 0.5rem solid var(--home-ink);
+  border-radius: var(--home-phone-radius);
+  background-color: var(--ds-surface);
+  box-shadow: var(--ds-shadow-overlay);
+  aspect-ratio: 390 / 844;
+}
+
+.home-phone img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.home-phone.is-short {
+  aspect-ratio: 390 / 600;
+}
+
+/* Hero: the room the work ends in, with the headline on its pale wall and the project on a phone. */
+.home-hero-stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  overflow: hidden;
+  min-block-size: calc(100svh - 4rem - 8.5rem);
+}
+
+.home-hero-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: 18% center;
+}
+
+/* Washes the wall behind the type back to paper, full strength at the margin and gone before the furniture. */
+.home-hero-wash {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    to bottom,
+    var(--ds-surface) 0%,
+    color-mix(in srgb, var(--ds-surface) 88%, transparent) 48%,
+    color-mix(in srgb, var(--ds-surface) 0%, transparent) 78%
+  );
+}
+
+.home-hero-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-block: var(--ds-space-500) 0;
+}
+
+.home-hero-text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-300);
+}
+
+.home-hero-title {
+  max-inline-size: 13ch;
+  margin: 0;
+  font-size: var(--home-hero-size);
+  font-weight: var(--ds-font-weight-bold);
+  letter-spacing: -0.03em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.home-hero-lead {
+  max-inline-size: 34rem;
+  margin: 0;
+  color: var(--ds-text);
+  font-size: var(--home-lede-size);
+  line-height: 1.55;
+}
+
+.home-hero-text .site-cta-row {
+  margin-block-start: var(--ds-space-100);
+}
+
+.home-btn-on-photo {
+  background-color: var(--ds-surface);
+}
+
+/* The phone stands at the right of the room and is cut by the band below, as if set on the floor. */
+.home-hero-phone {
+  align-self: flex-end;
+  inline-size: min(52vw, 15rem);
+  margin-block: var(--ds-space-500) -9rem;
+  margin-inline-end: var(--ds-space-100);
+}
+
+@media (width >= 48rem) {
+  .home-hero-stage {
+    min-block-size: 38rem;
+  }
+
+  .home-hero-photo {
+    object-position: center;
+  }
+
+  .home-hero-wash {
+    background: linear-gradient(
+      to right,
+      var(--ds-surface) 0%,
+      color-mix(in srgb, var(--ds-surface) 86%, transparent) 38%,
+      color-mix(in srgb, var(--ds-surface) 0%, transparent) 66%
+    );
+  }
+
+  .home-hero-inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: var(--ds-space-800, 4rem);
+  }
+
+  .home-hero-text {
+    max-inline-size: calc(100% - 15rem);
+  }
+
+  .home-hero-title {
+    font-size: 3.25rem;
+  }
+
+  .home-hero-phone {
+    position: absolute;
+    inset-block-end: -7rem;
+    inset-inline-end: var(--ds-space-400);
+    inline-size: 13rem;
+    margin: 0;
+  }
+}
+
+@media (width >= 64rem) {
+  .home-hero-stage {
+    min-block-size: max(36rem, calc(100svh - 4rem - 9.25rem));
+  }
+
+  .home-hero-text {
+    max-inline-size: calc(100% - 20rem);
+  }
+
+  .home-hero-title {
+    font-size: var(--home-hero-size);
+  }
+
+  .home-hero-phone {
+    inset-block-end: -9rem;
+    inline-size: 18.5rem;
+  }
+}
+
+@media (width >= 90rem) {
+  .home-hero-phone {
+    inline-size: 20rem;
+    inset-inline-end: 4rem;
+  }
+}
+
+/* The band under the hero: every module the story passes through, each a link into it. */
+.home-band {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ds-border-width, 1px);
+  margin: 0;
+  padding: 0;
+  border-block: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-border);
+  list-style: none;
+}
+
+@media (width >= 64rem) {
+  .home-band {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+.home-band-link {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-100);
+  block-size: 100%;
+  min-block-size: 5.25rem;
+  padding: var(--ds-space-200) var(--ds-space-100);
+  background-color: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-medium);
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.home-band-link svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  color: var(--ds-icon-brand);
+}
+
+.home-band-link:hover {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+@media (width >= 64rem) {
+  .home-band-link {
+    min-block-size: 6.5rem;
+    font: var(--ds-font-body);
+    font-weight: var(--ds-font-weight-medium);
+  }
+
+  .home-band-link svg {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+}
+
+/* The plate caption under the band, naming what the page is about. */
+.home-plate {
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.home-plate p {
+  margin-block: 0;
+  padding-block: var(--ds-space-200);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+/* Ink: the only chapter that sells nothing. It names the problem; everything below answers it. */
+.home-ink {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--home-ink);
+  color: var(--ds-text-inverse);
+}
+
+.home-ink-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-300);
+  padding-block: var(--home-space);
+  text-align: center;
+}
+
+.home-ink-title {
+  max-inline-size: 18ch;
+}
+
+.home-ink-body {
+  max-inline-size: 40rem;
+  margin: 0;
+  color: var(--home-on-ink-soft);
+  font-size: var(--home-lede-size);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+/* The scattered tools, drifting behind the sentence: each placed, sized, tilted and dimmed on its own. */
+.home-drift {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.home-drift-mark {
+  position: absolute;
+  display: flex;
+  color: var(--ds-text-inverse);
+}
+
+.home-drift-mark svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.home-drift-0 {
+  inset-inline-start: 4%;
+  inset-block-end: 12%;
+  inline-size: 3rem;
+  block-size: 3rem;
+  opacity: 0.16;
+  rotate: -12deg;
+}
+
+.home-drift-1 {
+  inset-inline-start: 11%;
+  inset-block-start: 14%;
+  inline-size: 4rem;
+  block-size: 4rem;
+  opacity: 0.1;
+  rotate: 7deg;
+}
+
+.home-drift-2 {
+  inset-inline-start: 20%;
+  inset-block-end: -4%;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  opacity: 0.2;
+  rotate: 14deg;
+}
+
+.home-drift-3 {
+  inset-inline-start: 2%;
+  inset-block-start: 38%;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  opacity: 0.12;
+  rotate: -4deg;
+}
+
+.home-drift-4 {
+  inset-inline-start: 31%;
+  inset-block-start: 8%;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  opacity: 0.08;
+  rotate: 18deg;
+}
+
+.home-drift-5 {
+  inset-inline-start: 44%;
+  inset-block-end: -6%;
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  opacity: 0.12;
+  rotate: -9deg;
+}
+
+.home-drift-6 {
+  inset-inline-start: 61%;
+  inset-block-start: 10%;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  opacity: 0.1;
+  rotate: 5deg;
+}
+
+.home-drift-7 {
+  inset-inline-start: 70%;
+  inset-block-end: 8%;
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
+  opacity: 0.16;
+  rotate: -16deg;
+}
+
+.home-drift-8 {
+  inset-inline-start: 82%;
+  inset-block-start: 20%;
+  inline-size: 4.25rem;
+  block-size: 4.25rem;
+  opacity: 0.12;
+  rotate: 11deg;
+}
+
+.home-drift-9 {
+  inset-inline-start: 90%;
+  inset-block-end: 22%;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  opacity: 0.18;
+  rotate: -20deg;
+}
+
+.home-drift-10 {
+  inset-inline-start: 94%;
+  inset-block-start: 4%;
+  inline-size: 3rem;
+  block-size: 3rem;
+  opacity: 0.08;
+  rotate: 3deg;
+}
+
+.home-drift-11 {
+  inset-inline-start: 56%;
+  inset-block-end: 30%;
+  inline-size: 2rem;
+  block-size: 2rem;
+  opacity: 0.06;
+  rotate: 9deg;
+}
+
+@media (width < 48rem) {
+  .home-drift-1,
+  .home-drift-4,
+  .home-drift-6,
+  .home-drift-8,
+  .home-drift-11 {
+    display: none;
+  }
+}
+
+/* Product tour */
+.home-tour {
+  display: grid;
+  gap: var(--ds-space-300);
+  margin-block-start: var(--ds-space-600);
+}
+
+.home-tour-tabs {
+  display: flex;
+  gap: var(--ds-space-100);
+  overflow-x: auto;
+  margin-inline: calc(-1 * var(--ds-space-250, 1.25rem));
+  padding-inline: var(--ds-space-250, 1.25rem);
+  scrollbar-width: none;
+}
+
+.home-tour-tab {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  padding: var(--ds-space-150) var(--ds-space-250, 1.25rem);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-full, 999px);
+  background-color: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+  scroll-margin-block-start: 8rem;
+  transition:
+    background-color 150ms,
+    color 150ms,
+    border-color 150ms;
+}
+
+.home-tour-tab:hover {
+  color: var(--ds-text);
+  border-color: var(--ds-border-bold);
+}
+
+.home-tour-tab[aria-selected='true'] {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.home-tour-tab > span:first-child {
+  position: relative;
+}
+
+/* Time left on the open slide, drawn along the bottom of its tab while the tour walks itself. */
+.home-tour-progress {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  block-size: 3px;
+  inline-size: 100%;
+  background-color: var(--ds-border-brand);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.home-tour.is-running .home-tour-progress {
+  animation: home-progress 7s linear forwards;
+}
+
+@keyframes home-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.home-tour-panel {
+  display: grid;
+  gap: var(--ds-space-300);
+}
+
+.home-tour-screen {
+  position: relative;
+  overflow: hidden;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--home-photo-radius);
+  background-color: var(--ds-surface);
+  box-shadow: var(--ds-shadow-raised);
+  aspect-ratio: 1440 / 900;
+}
+
+.home-tour-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.015);
+  transition:
+    opacity 450ms ease,
+    transform 700ms ease;
+}
+
+.home-tour-slide.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.home-tour-slide img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: 24% top;
+}
+
+/* On a phone the whole desktop screen is too small to read, so the frame shows its working area larger. */
+@media (width < 48rem) {
+  .home-tour-screen {
+    aspect-ratio: 1 / 1;
+  }
+}
+
+@media (width >= 48rem) {
+  .home-tour-slide img {
+    object-position: top left;
+  }
+}
+
+.home-tour-caption {
+  max-inline-size: 46rem;
+}
+
+.home-tour-caption p {
+  margin: 0;
+  color: var(--ds-text);
+  font-size: var(--home-lede-size);
+  font-weight: var(--ds-font-weight-medium);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.home-tour-caption p + p {
+  margin-block-start: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-regular);
+}
+
+@media (width >= 48rem) {
+  .home-tour-tabs {
+    margin-inline: calc(-1 * var(--ds-space-400));
+    padding-inline: var(--ds-space-400);
+  }
+}
+
+/* Laptop and up: the launcher runs down the left of the screen, like the app's own side menu. */
+@media (width >= 64rem) {
+  .home-tour {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    gap: var(--ds-space-500);
+    align-items: start;
+  }
+
+  .home-tour-tabs {
+    flex-direction: column;
+    gap: 0;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+    border-inline-start: 2px solid var(--ds-border);
+  }
+
+  .home-tour-tab {
+    margin-inline-start: -2px;
+    padding: var(--ds-space-200) var(--ds-space-300);
+    border: 0;
+    border-inline-start: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    font-size: var(--home-lede-size);
+    text-align: start;
+  }
+
+  .home-tour-tab:hover {
+    border-color: var(--ds-border-bold);
+  }
+
+  .home-tour-tab[aria-selected='true'] {
+    border-color: var(--ds-border-brand);
+    background: none;
+    color: var(--ds-text);
+  }
+
+  .home-tour-progress {
+    inset-block: 0;
+    inline-size: 2px;
+    block-size: 100%;
+    transform: scaleY(0);
+    transform-origin: top;
+  }
+
+  @keyframes home-progress-v {
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  .home-tour.is-running .home-tour-progress {
+    animation-name: home-progress-v;
+  }
+}
+
+/* Site visit: the tape on the wall, and the same visit on the phone in hand. */
+.home-site {
+  display: grid;
+  gap: var(--ds-space-600);
+  align-items: center;
+}
+
+.home-site-media {
+  position: relative;
+  padding-inline-end: 22%;
+}
+
+.home-site-photo {
+  inline-size: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: center 40%;
+  border-radius: var(--home-photo-radius);
+}
+
+.home-site-phone {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: -2rem;
+  inline-size: 46%;
+}
+
+@media (width >= 56rem) {
+  .home-site {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: var(--ds-space-1000, 5rem);
+  }
+
+  .home-site-phone {
+    inline-size: 15rem;
+    inset-block-end: -3rem;
+  }
+}
+
+/* Client approval, on brand blue: the two things a client is asked to say yes to. */
+.home-approvals {
+  display: grid;
+  gap: var(--ds-space-600);
+  align-items: center;
+}
+
+.home-approvals-phones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-200);
+  max-inline-size: 36rem;
+}
+
+.home-client-phone {
+  border-color: var(--home-ink);
+}
+
+.home-approvals-phones .home-client-phone:last-child {
+  translate: 0 var(--ds-space-500);
+}
+
+@media (width >= 56rem) {
+  .home-approvals {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ds-space-1000, 5rem);
+  }
+
+  .home-approvals-phones {
+    gap: var(--ds-space-300);
+    justify-self: end;
+    inline-size: 100%;
+  }
+}
+
+/* Work on site: photography of the work, and the report it becomes. */
+.home-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-150);
+  margin: var(--ds-space-600) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-bento li {
+  position: relative;
+  overflow: hidden;
+  min-block-size: 11rem;
+  border-radius: var(--home-photo-radius);
+  background-color: var(--ds-background-neutral);
+}
+
+.home-bento > .home-bento-main {
+  grid-column: span 2;
+  min-block-size: 26rem;
+}
+
+.home-bento > .home-bento-wide {
+  grid-column: span 2;
+}
+
+.home-bento-photo {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.home-bento-photo-top {
+  object-position: center 30%;
+}
+
+.home-bento-phone {
+  position: absolute;
+  inset-inline-end: var(--ds-space-300);
+  inset-block-end: -8rem;
+  inline-size: 12rem;
+}
+
+@media (width >= 48rem) {
+  .home-bento {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(14rem, 1fr));
+    gap: var(--ds-space-200);
+  }
+
+  .home-bento > .home-bento-main {
+    grid-row: span 2;
+    min-block-size: 32rem;
+  }
+
+  .home-bento-phone {
+    inline-size: 14rem;
+    inset-block-end: -6rem;
+  }
+}
+
+/* Lead sources */
+.home-sources {
+  display: grid;
+  gap: var(--ds-space-500);
+}
+
+.home-sources-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-border-width, 1px);
+  margin: 0;
+  padding: 0;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--home-photo-radius);
+  overflow: hidden;
+  background-color: var(--ds-border);
+  list-style: none;
+}
+
+.home-sources-grid li {
+  display: flex;
+  align-items: center;
+  min-block-size: 4.5rem;
+  padding: var(--ds-space-200) var(--ds-space-250, 1.25rem);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+@media (width >= 48rem) {
+  .home-sources-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 64rem) {
+  .home-sources {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: var(--ds-space-800, 4rem);
+    align-items: start;
+  }
+
+  .home-sources-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-sources-grid li {
+    min-block-size: 5.5rem;
+    font-size: var(--home-lede-size);
+  }
+}
+
+/* Plans */
+.home-plans {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  margin: var(--ds-space-600) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (width >= 56rem) {
+  .home-plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ds-space-300);
+  }
+}
+
+.home-plan {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  box-sizing: border-box;
+  padding: var(--ds-space-400);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-block-start: 3px solid var(--ds-border-brand);
+  border-radius: var(--home-photo-radius);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  text-decoration: none;
+  transition:
+    box-shadow 150ms,
+    transform 150ms;
+}
+
+.home-plan:hover {
+  box-shadow: var(--ds-shadow-raised);
+  transform: translateY(-2px);
+}
+
+.home-plan-name {
+  font-size: var(--site-h3-size);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.home-plan-line {
+  flex: 1;
+  margin-block: var(--ds-space-100) var(--ds-space-400);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.home-plan-price {
+  font-size: clamp(2.25rem, 1.9rem + 1.4vw, 3rem);
+  font-weight: var(--ds-font-weight-bold);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.home-plan-unit {
+  margin-block-start: var(--ds-space-100);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.home-plans-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100) var(--ds-space-400);
+  margin: var(--ds-space-300) 0 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+/* Close */
+.home-close {
+  background-color: var(--home-ink);
+  color: var(--ds-text-inverse);
+}
+
+.home-close-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-400);
+  padding-block: var(--home-space);
+}
+
+.home-close-title {
+  font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem);
+}
+
+/* The ADS reset spaces list items apart; the homepage grids draw their own gaps. */
+.home-band > li,
+.home-drift > li,
+.home-bento > li,
+.home-sources-grid > li,
+.home-plans > li {
+  margin: 0;
+}
+
+.home-head-link {
+  font-size: var(--home-lede-size);
+}
+
+@media (width >= 56rem) {
+  .home-head-link {
+    max-inline-size: 24rem;
+    text-align: end;
+  }
+}
+
+.home-approvals .home-h2 {
+  font-size: clamp(2rem, 1.5rem + 1.9vw, 3rem);
+}
