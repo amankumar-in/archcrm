@@ -147,7 +147,14 @@
   overflow-x: auto;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
   border-radius: var(--ds-radius-medium, 4px);
-  background-color: var(--ds-surface);
+
+  /* A soft shadow at an edge while more columns are hidden there, so a cut-off table shows it scrolls. */
+  background:
+    linear-gradient(to right, var(--ds-surface) 30%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--ds-surface) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--ds-border-bold), transparent) left / 0.75rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--ds-border-bold), transparent) right / 0.75rem 100% no-repeat scroll,
+    var(--ds-surface);
 }
 
 .data-table {

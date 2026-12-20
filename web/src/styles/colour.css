@@ -496,3 +496,54 @@
   border-radius: var(--ds-radius-small, 3px);
   object-fit: cover;
 }
+
+/* Loading skeleton (Jira, HubSpot): soft grey blocks that pulse gently. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.skeleton-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface);
+}
+
+.skeleton-line {
+  display: block;
+  block-size: 0.875rem;
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-skeleton);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-title {
+  inline-size: 14rem;
+  block-size: 1.5rem;
+}
+
+.skeleton-short {
+  inline-size: 22rem;
+  max-inline-size: 80%;
+}
+
+.skeleton-panel .skeleton-line:nth-child(odd) {
+  inline-size: 92%;
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    background-color: var(--ds-skeleton-subtle);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line {
+    animation: none;
+  }
+}

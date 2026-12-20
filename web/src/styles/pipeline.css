@@ -363,8 +363,19 @@
   display: block;
 }
 
-.chart-row.is-funnel .bar-meter {
+.chart-row .bar-meter,
+.chart-row .bar-meter::-webkit-meter-bar {
   block-size: 1rem;
+}
+
+.chart-row .bar-meter::-webkit-meter-bar {
+  border: 0;
+  border-radius: var(--ds-radius-xsmall, 2px);
+  background: var(--ds-background-neutral);
+}
+
+.chart-row .num {
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .chart-legend {

@@ -27,6 +27,7 @@ import {
 } from '../../lib/documents';
 import { formatDate, formatDateTime, formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.documents;
@@ -52,39 +53,88 @@ export function DocumentsPage() {
   };
   const docs = query.data?.documents ?? [];
   const typeOptions = [{ label: t.allTypes, value: '' }, ...categoryOptions.map((c) => ({ label: c.label, value: c.key }))];
+  const isMobile = useIsMobile();
   const statusOptions = [{ label: t.allStatuses, value: '' }, ...Object.entries(t.status).map(([value, label]) => ({ label, value }))];
 
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button>} />
-      <form
-        className="filters"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          set('q', search.trim());
-        }}
-      >
-        <div className="filter-search">
-          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
-        </div>
-        <div className="filter-select">
-          <Select aria-label={t.category} options={typeOptions} value={typeOptions.find((o) => o.value === category)} onChange={(o) => set('category', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-        </div>
-        <div className="filter-select">
-          <Select aria-label={t.allStatuses} options={statusOptions} value={statusOptions.find((o) => o.value === status)} onChange={(o) => set('status', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-        </div>
-      </form>
-      <ErrorNotice error={query.error} />
-      {query.isPending ? (
-        <Loading />
-      ) : docs.length === 0 ? (
-        <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('documents.create') ? <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button> : undefined} />
-      ) : (
-        <DocumentList docs={docs} showClient />
-      )}
+      <div className="list-panel">
+        <form
+          className="toolbar"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            set('q', search.trim());
+          }}
+        >
+          <div className="toolbar-search">
+            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
+          </div>
+          <div className="toolbar-select">
+            <Select spacing="compact" aria-label={t.category} options={typeOptions} value={typeOptions.find((o) => o.value === category)} onChange={(o) => set('category', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+          </div>
+          <div className="toolbar-select">
+            <Select spacing="compact" aria-label={t.allStatuses} options={statusOptions} value={statusOptions.find((o) => o.value === status)} onChange={(o) => set('status', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+          </div>
+        </form>
+        <ErrorNotice error={query.error} />
+        {query.isPending ? (
+          <Loading />
+        ) : docs.length === 0 ? (
+          <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('documents.create') ? <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button> : undefined} />
+        ) : isMobile ? (
+          <DocumentList docs={docs} showClient />
+        ) : (
+          <DocumentTable docs={docs} />
+        )}
+      </div>
       {uploading && <UploadModal onClose={() => setUploading(false)} />}
     </>
+  );
+}
+
+function DocumentTable({ docs }: { docs: DocumentRow[] }) {
+  const navigate = useNavigate();
+  return (
+    <div className="list-table">
+      <div className="table-wrap">
+        <table className="dtable">
+          <thead>
+            <tr>
+              <th>{t.colName}</th>
+              <th>{t.category}</th>
+              <th>{t.colVersion}</th>
+              <th>{t.colClient}</th>
+              <th className="r">{t.colSize}</th>
+              <th>{t.colUpdated}</th>
+              <th>{labels.leads.status}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {docs.map((d) => (
+              <tr key={d.id} className="is-clickable" onClick={() => navigate(`/app/documents/${d.id}`)}>
+                <td>
+                  <span className="cell-person">
+                    <span className="doc-badge doc-badge-sm" aria-hidden="true">{(d.fileName?.split('.').pop() ?? '').slice(0, 4).toUpperCase()}</span>
+                    <Link to={`/app/documents/${d.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{d.title}</Link>
+                  </span>
+                </td>
+                <td>{t.categories[d.category]}</td>
+                <td>{d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision)}</td>
+                <td>{d.dealName ?? d.leadName ?? '—'}</td>
+                <td className="num">{formatSize(d.sizeBytes)}</td>
+                <td className="nowrap">{formatDate(d.updatedAt)}</td>
+                <td>
+                  <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-foot">{t.count(docs.length)}</div>
+    </div>
   );
 }
 

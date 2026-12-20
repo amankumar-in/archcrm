@@ -2,7 +2,6 @@ import Button from '@atlaskit/button/new';
 import Heading from '@atlaskit/heading';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
-import Spinner from '@atlaskit/spinner';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../lib/api';
@@ -42,10 +41,17 @@ export function PageHeader({
   );
 }
 
+/** Grey placeholder shapes where the page will be, as Jira and HubSpot show while loading, instead of a spinner. */
 export function Loading({ label = labels.common.loading }: { label?: string }) {
   return (
-    <div className="loading" role="status">
-      <Spinner size="large" label={label} />
+    <div className="skeleton" role="status" aria-label={label}>
+      <span className="skeleton-line skeleton-title" />
+      <span className="skeleton-line skeleton-short" />
+      <div className="skeleton-panel">
+        {Array.from({ length: 6 }, (_, i) => (
+          <span key={i} className="skeleton-line" />
+        ))}
+      </div>
     </div>
   );
 }

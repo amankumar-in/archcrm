@@ -1190,6 +1190,12 @@ export const labels = {
     fields: { name: 'Name', phone: 'Phone', email: 'Email', city: 'City', locality: 'Area', source: 'Source', service: 'Requirement', budget: 'Budget', requirements: 'Notes' } as Record<string, string>,
   },
   documents: {
+    colName: 'Name',
+    colVersion: 'Version',
+    colClient: 'Client',
+    colSize: 'Size',
+    colUpdated: 'Updated',
+    count: (n: number) => `${n} ${n === 1 ? 'document' : 'documents'}`,
     title: 'Documents',
     intro: 'Drawings, 3D views, agreements and other files for each client, with revisions and client approval.',
     upload: 'Upload document',
