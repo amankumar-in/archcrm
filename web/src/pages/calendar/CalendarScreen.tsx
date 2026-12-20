@@ -133,10 +133,12 @@ export function CalendarPage() {
   const { from, to, days } = rangeFor(view, anchor);
   const shown = kinds.filter((k) => !hidden.has(k));
   const who = view === 'team' || team ? 'all' : 'me';
-  const queryKey = ['calendar', from.toISOString(), to.toISOString(), who, shown.join(',')];
+  const projectFilter = params.get('project') ?? '';
+  const projectsList = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects?status=active'), enabled: can('projects.view') });
+  const queryKey = ['calendar', from.toISOString(), to.toISOString(), who, shown.join(','), projectFilter];
   const query = useQuery({
     queryKey,
-    queryFn: () => api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&who=${who}&kinds=${shown.join(',') || 'none'}`),
+    queryFn: () => api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&who=${who}&kinds=${shown.join(',') || 'none'}${projectFilter ? `&projectId=${projectFilter}` : ''}`),
     placeholderData: (prev) => prev,
   });
   const allItems = query.data?.items ?? [];
@@ -761,6 +763,19 @@ export function CalendarPage() {
           ))}
         </div>
       </section>
+      {(projectsList.data?.projects.length ?? 0) > 0 && (
+        <section className="gc-rail-section">
+          <h2 className="gc-rail-title">{t.project}</h2>
+          <select className="gc-project" aria-label={t.project} value={projectFilter} onChange={(e) => update({ project: e.currentTarget.value || null })}>
+            <option value="">{t.allProjects}</option>
+            {projectsList.data!.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </section>
+      )}
       <section className="gc-rail-section">
         <h2 className="gc-rail-title">{t.myCalendars}</h2>
         {kinds.map((k) => (

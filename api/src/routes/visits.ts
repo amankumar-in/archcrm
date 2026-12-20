@@ -165,6 +165,11 @@ export async function visitRoutes(app: FastifyInstance) {
         assignedName: user.name,
         leadId: siteVisit.leadId,
         dealId: siteVisit.dealId,
+        projectId: siteVisit.projectId,
+        // What the visit belongs to, for the list's Linked to column (spec step 4).
+        projectName: sql<string | null>`(select name from project where id = ${siteVisit.projectId})`,
+        dealName: sql<string | null>`(select name from deal where id = ${siteVisit.dealId})`,
+        leadName: sql<string | null>`(select name from lead where id = ${siteVisit.leadId})`,
       })
       .from(siteVisit)
       .leftJoin(user, eq(user.id, siteVisit.assignedTo))

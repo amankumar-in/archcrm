@@ -1,3 +1,4 @@
+import { LinkedTo } from '../../components/LinkedTo';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -198,7 +199,7 @@ export function InvoiceList() {
               { key: 'kind', label: t.col.kind, hidden: true, value: (r) => kindLabel(r.kind), filter: [t.kinds.tax, t.kinds.proforma, t.kinds.credit_note].map((v) => ({ value: v, label: v })), render: (r) => kindLabel(r.kind) },
               { key: 'date', label: t.col.date, value: (r) => r.invoiceDate, filter: 'date', render: (r) => formatDate(r.invoiceDate) },
               { key: 'client', label: t.col.client, value: (r) => r.clientName, render: (r) => r.clientName },
-              { key: 'project', label: t.col.project, value: (r) => r.projectName, render: (r) => r.projectName ?? '—' },
+              { key: 'project', label: t.col.project, value: (r) => r.projectName, filter: [...new Set(rows.map((r) => r.projectName).filter(Boolean))].map((n) => ({ value: n!, label: n! })), render: (r) => <LinkedTo record={r} /> },
               { key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => <span className={r.overdue ? 'text-danger' : undefined}>{r.dueDate ? formatDate(r.dueDate) : '—'}</span> },
               { key: 'amount', label: t.col.amount, align: 'end', value: (r) => (r.kind === 'credit_note' ? -r.total : r.total), filter: 'number', render: (r) => (r.kind === 'credit_note' ? `− ${inr2(r.total)}` : inr2(r.total)) },
               { key: 'balance', label: t.col.balance, align: 'end', value: (r) => r.balance, filter: 'number', render: (r) => (r.balance ? inr2(r.balance) : '—') },
