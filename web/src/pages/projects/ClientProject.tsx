@@ -1,0 +1,219 @@
+// The client's project page (Buildertrend's client portal): progress, schedule, payments, change
+// orders to approve and selections to make. Opened from WhatsApp without signing in.
+import Button from '@atlaskit/button/new';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useParams } from 'react-router';
+import Lozenge from '../../components/Lozenge';
+import { ErrorNotice, Loading } from '../../components/common';
+import { TextAreaField, TextField } from '../../components/fields';
+import { API_URL } from '../../config';
+import { formatDate } from '../../lib/leads';
+import { inr0 } from '../../lib/quotations';
+import { labels } from '../../labels';
+
+const t = labels.ptools;
+
+interface Portal {
+  firm: { name: string; phone: string | null; email: string | null };
+  project: { name: string; number: string; clientName: string; siteAddress: string | null; status: string; startDate: string | null; targetDate: string | null };
+  stages: Array<{ id: string; name: string; status: 'not_started' | 'in_progress' | 'done'; plannedStart: string | null; plannedEnd: string | null; progress: number }>;
+  payments: { contract: number | null; received: number; schedule: Array<{ label: string; percent: number; amount: number | null }> };
+  changeOrders: Array<{ id: string; number: number; title: string; description: string | null; amount: number; gstRate: number; scheduleDays: number; status: string; decidedBy: string | null }>;
+  selections: Array<{ id: string; title: string; room: string | null; allowance: number; dueDate: string | null; status: string; chosenOptionId: string | null; options: Array<{ id: string; name: string; brand: string | null; description: string | null; price: number }> }>;
+}
+
+type Pending = { kind: 'approve' | 'decline'; id: string; title: string } | { kind: 'choose'; id: string; optionId: string; title: string } | null;
+
+export function ClientProject() {
+  const { token = '' } = useParams();
+  const base = `${API_URL}/api/public/projects/${encodeURIComponent(token)}`;
+  const query = useQuery({
+    queryKey: ['client-project', token],
+    queryFn: async () => {
+      const res = await fetch(base);
+      if (!res.ok) throw new Error(res.status === 404 ? t.portalNotFound : labels.common.errorGeneric);
+      return (await res.json()) as Portal;
+    },
+    retry: false,
+  });
+  const [pending, setPending] = useState<Pending>(null);
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (query.isPending) return <Loading />;
+  if (!query.data) {
+    return (
+      <div className="portal">
+        <ErrorNotice error={query.error} />
+      </div>
+    );
+  }
+  const d = query.data;
+  const done = d.stages.filter((s) => s.status === 'done').length;
+  const progress = d.stages.length ? Math.round(d.stages.reduce((sum, s) => sum + (s.status === 'done' ? 100 : s.progress), 0) / d.stages.length) : 0;
+  const balance = d.payments.contract === null ? null : d.payments.contract - d.payments.received;
+  const submit = async () => {
+    if (!pending) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const url = pending.kind === 'choose' ? `${base}/selections/${pending.id}` : `${base}/change-orders/${pending.id}`;
+      const body = pending.kind === 'choose' ? { optionId: pending.optionId, name } : { decision: pending.kind === 'approve' ? 'approved' : 'declined', name, note: note || null };
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
+      setPending(null);
+      setNote('');
+      await query.refetch();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="portal">
+      <header className="portal-head">
+        <span className="portal-firm">{d.firm.name}</span>
+        <h1 className="portal-title">{d.project.name}</h1>
+        <p className="muted">{[d.project.number, d.project.siteAddress?.split('\n')[0]].filter(Boolean).join(' · ')}</p>
+      </header>
+
+      <section className="portal-card" aria-labelledby="pp-progress">
+        <h2 id="pp-progress" className="portal-h2">{t.portalProgress}</h2>
+        <div className="portal-progress">
+          <span className="portal-progress-value">{`${progress}%`}</span>
+          <svg className="portal-progress-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label={`${progress}%`}>
+            <rect className="budget-bar-bg" x={0} y={0} width={100} height={6} rx={3} />
+            <rect className="budget-bar-fill" x={0} y={0} width={progress} height={6} rx={3} />
+          </svg>
+          <span className="muted">{`${done} / ${d.stages.length}`}</span>
+        </div>
+        <ol className="portal-stages">
+          {d.stages.map((s) => (
+            <li key={s.id} className={`portal-stage portal-stage-${s.status}`}>
+              <span className="portal-stage-dot" aria-hidden="true" />
+              <span className="portal-stage-name">{s.name}</span>
+              <span className="muted">{s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : ''}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {d.changeOrders.length > 0 && (
+        <section className="portal-card" aria-labelledby="pp-changes">
+          <h2 id="pp-changes" className="portal-h2">{t.portalChanges}</h2>
+          <ul className="tool-list">
+            {d.changeOrders.map((co) => (
+              <li key={co.id} className="tool-row">
+                <span className="tool-key">{`CO-${co.number}`}</span>
+                <span className="tool-main">
+                  <span className="strong">{co.title}</span>
+                  {co.description && <span className="muted">{co.description}</span>}
+                </span>
+                <span className="tool-amount">
+                  <span className="strong">{inr0(co.amount)}</span>
+                  <span className="muted">{t.withGst(inr0(Math.round(co.amount * (1 + co.gstRate / 100))))}</span>
+                </span>
+                {co.status === 'sent' ? (
+                  <span className="tool-actions">
+                    <Button appearance="primary" onClick={() => setPending({ kind: 'approve', id: co.id, title: co.title })}>{t.portalApprove}</Button>
+                    <Button appearance="subtle" onClick={() => setPending({ kind: 'decline', id: co.id, title: co.title })}>{t.portalDecline}</Button>
+                  </span>
+                ) : (
+                  <Lozenge appearance={co.status === 'approved' ? 'success' : 'removed'}>{t.coStatus[co.status]}</Lozenge>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {d.selections.length > 0 && (
+        <section className="portal-card" aria-labelledby="pp-sel">
+          <h2 id="pp-sel" className="portal-h2">{t.portalSelections}</h2>
+          <div className="selection-list">
+            {d.selections.map((sel) => (
+              <section key={sel.id} className="selection-card" aria-label={sel.title}>
+                <header className="selection-head">
+                  <span className="selection-title">
+                    <span className="strong">{sel.title}</span>
+                    <span className="muted">{[sel.room, sel.dueDate ? `${t.due} ${formatDate(sel.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className="selection-allowance">{`${t.allowanceShort} ${inr0(sel.allowance)}`}</span>
+                </header>
+                <ul className="option-grid">
+                  {sel.options.map((o) => {
+                    const chosen = sel.chosenOptionId === o.id;
+                    const diff = o.price - sel.allowance;
+                    return (
+                      <li key={o.id} className={`option-card${chosen ? ' is-chosen' : ''}`}>
+                        <span className="option-name">{o.name}</span>
+                        {o.brand && <span className="material-tag">{o.brand}</span>}
+                        <span className="option-price">{inr0(o.price)}</span>
+                        {diff !== 0 && <span className={diff > 0 ? 'option-over' : 'option-under'}>{diff > 0 ? t.overage(inr0(diff)) : t.under(inr0(-diff))}</span>}
+                        {chosen ? (
+                          <Lozenge appearance="success">{t.chosen}</Lozenge>
+                        ) : (
+                          sel.status !== 'approved' && <Button spacing="compact" onClick={() => setPending({ kind: 'choose', id: sel.id, optionId: o.id, title: o.name })}>{t.portalChoose}</Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {d.payments.contract !== null && (
+        <section className="portal-card" aria-labelledby="pp-pay">
+          <h2 id="pp-pay" className="portal-h2">{t.portalPayments}</h2>
+          <dl className="details quote-totals">
+            <dt>{t.portalContract}</dt>
+            <dd>{inr0(d.payments.contract)}</dd>
+            <dt>{t.portalReceived}</dt>
+            <dd>{inr0(d.payments.received)}</dd>
+            <dt className="quote-grand">{t.portalBalance}</dt>
+            <dd className="quote-grand">{inr0(balance ?? 0)}</dd>
+          </dl>
+          <ul className="tool-list">
+            {d.payments.schedule.map((m) => (
+              <li key={m.label} className="tool-row">
+                <span className="tool-main">{m.label}</span>
+                <span className="muted">{`${m.percent}%`}</span>
+                <span className="tool-amount strong">{m.amount === null ? '—' : inr0(m.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <footer className="portal-foot muted">{[d.firm.name, d.firm.phone, d.firm.email].filter(Boolean).join(' · ')}</footer>
+
+      {pending && (
+        <ModalDialog onClose={() => setPending(null)} width="small">
+          <ModalHeader>
+            <ModalTitle>{pending.kind === 'choose' ? t.portalChooseTitle(pending.title) : pending.kind === 'approve' ? t.portalApproveTitle(pending.title) : t.portalDeclineTitle(pending.title)}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <div className="form">
+              <ErrorNotice error={error} />
+              <TextField id="pp-name" label={t.yourName} required value={name} onChange={setName} autoComplete="name" />
+              {pending.kind !== 'choose' && <TextAreaField id="pp-note" label={t.note} value={note} onChange={setNote} />}
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setPending(null)}>{labels.common.cancel}</Button>
+            <Button appearance={pending.kind === 'decline' ? 'danger' : 'primary'} isLoading={busy} isDisabled={!name.trim()} onClick={() => void submit()}>
+              {pending.kind === 'choose' ? t.portalChoose : pending.kind === 'approve' ? t.portalApprove : t.portalDecline}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+    </div>
+  );
+}

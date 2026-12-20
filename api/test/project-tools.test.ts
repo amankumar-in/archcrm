@@ -32,7 +32,7 @@ describe('project tools', () => {
     expect((await call(app, owner, 'POST', `/api/projects/${projectId}/change-orders/${id}/status`, { status: 'sent' })).statusCode).toBe(200);
     expect((await call(app, owner, 'POST', `/api/projects/${projectId}/change-orders/${id}/status`, { status: 'approved' })).statusCode).toBe(200);
     const tools = (await call(app, owner, 'GET', `/api/projects/${projectId}/tools`)).json();
-    expect(tools.changeSummary).toMatchObject({ approved: 85_000, revisedContract: 2_085_000, scheduleDays: 5 });
+    expect(tools.changeSummary).toMatchObject({ approved: 100_300, revisedContract: 2_100_300, scheduleDays: 5 });
     expect((await call(app, owner, 'DELETE', `/api/projects/${projectId}/change-orders/${id}`)).statusCode).toBe(400);
     const siteView = (await call(app, supervisor, 'GET', `/api/projects/${projectId}/tools`)).json();
     expect(siteView.changeOrders[0].amount).toBeNull();
@@ -54,7 +54,7 @@ describe('project tools', () => {
     const page = await app.inject({ method: 'GET', url: `/api/public/projects/${token}` });
     expect(page.statusCode).toBe(200);
     const pub = page.json();
-    expect(pub.payments.contract).toBe(2_085_000);
+    expect(pub.payments.contract).toBe(2_100_300);
     const selection = pub.selections[0];
     const kajaria = selection.options.find((o: { brand: string }) => o.brand === 'Kajaria');
     const choose = await app.inject({ method: 'POST', url: `/api/public/projects/${token}/selections/${selection.id}`, headers: { origin: ORIGIN }, payload: { optionId: kajaria.id, name: 'Mrs. Rao' } });
@@ -67,7 +67,7 @@ describe('project tools', () => {
     const decide = await app.inject({ method: 'POST', url: `/api/public/projects/${token}/change-orders/${overage.json().changeOrder.id}`, headers: { origin: ORIGIN }, payload: { decision: 'approved', name: 'Mrs. Rao' } });
     expect(decide.statusCode).toBe(200);
     const after = (await call(app, owner, 'GET', `/api/projects/${projectId}/tools`)).json();
-    expect(after.changeSummary.revisedContract).toBe(2_097_000);
+    expect(after.changeSummary.revisedContract).toBe(2_114_460);
   });
 
   it('runs a snag list and RFIs with sign-off', async () => {

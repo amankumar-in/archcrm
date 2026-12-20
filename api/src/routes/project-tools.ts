@@ -52,10 +52,10 @@ async function assertUser(ctx: WorkspaceContext, id: string | null | undefined) 
   if (!r) throw badRequest('Choose someone in your firm.');
 }
 
-/** Approved change orders, before GST, which add to the contract value. */
+/** Approved change orders with GST, which add to the contract value (contract values include GST). */
 export async function approvedChanges(projectId: string) {
   const [row] = await db
-    .select({ sum: sql<number>`coalesce(sum(${changeOrder.amount}), 0)::float` })
+    .select({ sum: sql<number>`coalesce(sum(round(${changeOrder.amount} * (1 + ${changeOrder.gstRate} / 100))), 0)::float` })
     .from(changeOrder)
     .where(and(eq(changeOrder.projectId, projectId), eq(changeOrder.status, 'approved')));
   return Number(row?.sum ?? 0);
@@ -100,12 +100,13 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
     const amount = line?.budget ?? 0;
     return { id: line?.id ?? null, costCode: code, description: line?.description ?? null, budget: amount, committed, spent, remaining: r2(amount - committed), position: line?.position ?? 999 };
   });
-  const approved = cos.filter((c) => c.status === 'approved').reduce((s, c) => s + c.amount, 0);
+  const withGst = (c: typeof changeOrder.$inferSelect) => Math.round(c.amount * (1 + c.gstRate / 100));
+  const approved = cos.filter((c) => c.status === 'approved').reduce((s, c) => s + withGst(c), 0);
   const hide = <T extends object>(rows: T[], keys: Array<keyof T>) => (money ? rows : rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, keys.includes(k as keyof T) ? null : v])) as T));
   return {
     costCodes,
     changeOrders: hide(cos, ['amount']),
-    changeSummary: money ? { approved: r2(approved), pending: r2(cos.filter((c) => c.status === 'sent').reduce((s, c) => s + c.amount, 0)), revisedContract: p.contractValue === null ? null : r2(p.contractValue + approved), scheduleDays: cos.filter((c) => c.status === 'approved').reduce((s, c) => s + c.scheduleDays, 0) } : null,
+    changeSummary: money ? { approved: r2(approved), pending: r2(cos.filter((c) => c.status === 'sent').reduce((s, c) => s + withGst(c), 0)), revisedContract: p.contractValue === null ? null : r2(p.contractValue + approved), scheduleDays: cos.filter((c) => c.status === 'approved').reduce((s, c) => s + c.scheduleDays, 0) } : null,
     selections: selections.map((sel) => {
       const opts = options.filter((o) => o.o.selectionId === sel.id).map((o) => o.o);
       const chosen = opts.find((o) => o.id === sel.chosenOptionId);

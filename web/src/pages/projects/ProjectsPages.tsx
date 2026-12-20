@@ -24,6 +24,8 @@ import {
   type Stage,
 } from '../../lib/projects';
 import { labels } from '../../labels';
+import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
+import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
@@ -287,7 +289,13 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(null);
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [tab, setTab] = useState<'reports' | 'stages' | 'payments' | 'purchase' | 'documents'>('reports');
+  type Tab = 'reports' | 'stages' | 'changes' | 'selections' | 'punch' | 'rfis' | 'budget' | 'payments' | 'purchase' | 'documents';
+  const [params, setParams] = useSearchParams();
+  const tabKeys: Tab[] = ['reports', 'stages', 'changes', 'selections', 'punch', 'rfis', 'budget', 'payments', 'purchase', 'documents'];
+  const tab: Tab = (tabKeys as string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'reports';
+  const setTab = (k: Tab) => setParams(k === 'reports' ? {} : { tab: k }, { replace: true });
+  const tools = useProjectTools(p.id).data;
+  const clientLink = useClientLink(p.id);
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
   const [paying, setPaying] = useState<string | null | false>(false);
   const [moneyError, setMoneyError] = useState<Error | null>(null);
@@ -343,7 +351,38 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 {todaysReport ? t.editReport : t.addReport}
               </Button>
             )}
-            <MoreActions label={labels.invoices.more} items={[can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) }]} />
+            <MoreActions
+              label={labels.invoices.more}
+              items={[
+                can('projects.edit') && {
+                  label: labels.ptools.shareClientPage,
+                  onClick: async () => {
+                    const win = window.open('', '_blank');
+                    try {
+                      const { url, phone } = await clientLink();
+                      const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.ptools.clientShareText(p.name, url))}`;
+                      if (win) win.location.href = target;
+                    } catch (e) {
+                      win?.close();
+                      setError(e as Error);
+                    }
+                  },
+                },
+                can('projects.edit') && {
+                  label: labels.ptools.copyClientLink,
+                  onClick: async () => {
+                    try {
+                      const { url } = await clientLink();
+                      await navigator.clipboard.writeText(url);
+                      toast(labels.ptools.linkCopied);
+                    } catch (e) {
+                      setError(e as Error);
+                    }
+                  },
+                },
+                can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) },
+              ]}
+            />
           </span>
         }
       />
@@ -366,7 +405,12 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         onChange={setTab}
         tabs={[
           { key: 'reports', label: t.reports, count: data.reports.length },
-          { key: 'stages', label: t.stages, count: data.stages.length },
+          { key: 'stages', label: labels.ptools.tabs.timeline, count: data.stages.length },
+          ...(data.canSeeMoney ? [{ key: 'changes' as const, label: labels.ptools.tabs.changes, count: tools?.changeOrders.length }] : []),
+          { key: 'selections', label: labels.ptools.tabs.selections, count: tools?.selections.length },
+          { key: 'punch', label: labels.ptools.tabs.punch, count: tools?.punch.filter((x) => x.status !== 'closed').length },
+          { key: 'rfis', label: labels.ptools.tabs.rfis, count: tools?.rfis.filter((x) => x.status === 'open').length },
+          ...(data.canSeeMoney ? [{ key: 'budget' as const, label: labels.ptools.tabs.budget }] : []),
           ...(data.canSeeMoney ? [{ key: 'payments' as const, label: t.payments }] : []),
           ...(can('purchase.view') ? [{ key: 'purchase' as const, label: labels.purchase.title }] : []),
           ...(can('documents.view') && (p.dealId || p.leadId) ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
@@ -434,8 +478,14 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 </Panel>
               </>
             )}
+            {tab === 'changes' && tools && <ChangeOrders data={data} tools={tools} />}
+            {tab === 'selections' && tools && <Selections data={data} tools={tools} />}
+            {tab === 'punch' && tools && <PunchList data={data} tools={tools} />}
+            {tab === 'rfis' && tools && <Rfis data={data} tools={tools} />}
+            {tab === 'budget' && tools && <Budget data={data} tools={tools} />}
             {tab === 'stages' && (
               <>
+                <Timeline data={data} />
                 <Panel title={t.stages} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}>
                   <ol className="stage-list-steps">
                     {data.stages.map((s) => {
