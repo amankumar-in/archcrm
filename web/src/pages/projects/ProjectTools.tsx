@@ -30,7 +30,7 @@ export interface Tools {
   selections: Selection[];
   punch: Punch[];
   rfis: Rfi[];
-  budget: Array<{ id: string | null; costCode: string; description: string | null; budget: number; committed: number; spent: number; remaining: number }>;
+  budget: Array<{ id: string | null; costCode: string; description: string | null; budget: number; committed: number; spent: number; remaining: number; quoted: number; margin: number | null }>;
   clientLink: boolean;
 }
 interface ChangeOrder {
@@ -1022,7 +1022,9 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
             <thead>
               <tr>
                 <th scope="col">{t.costCode}</th>
+                <th scope="col" className="num">{t.quotedCol}</th>
                 <th scope="col" className="num">{t.budgetCol}</th>
+                <th scope="col" className="num">{t.marginCol}</th>
                 <th scope="col" className="num">{t.committed}</th>
                 <th scope="col" className="num">{t.spent}</th>
                 <th scope="col" className="num">{t.remaining}</th>
@@ -1035,8 +1037,13 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
                 const over = r.committed > r.budget;
                 return (
                   <tr key={r.costCode} className={over ? 'is-over' : undefined}>
-                    <th scope="row">{r.costCode}</th>
+                    <th scope="row">
+                      {r.costCode}
+                      {r.description && <span className="cell-sub">{r.description}</span>}
+                    </th>
+                    <td className="num">{r.quoted ? inr0(r.quoted) : '—'}</td>
                     <td className="num">{inr0(r.budget)}</td>
+                    <td className="num">{r.margin === null ? '—' : `${inr0(r.margin)} (${r.quoted ? Math.round((r.margin / r.quoted) * 100) : 0}%)`}</td>
                     <td className="num">{inr0(r.committed)}</td>
                     <td className="num">{inr0(r.spent)}</td>
                     <td className="num strong">{over ? <span className="budget-over">{`${t.overBudget} ${inr0(-r.remaining)}`}</span> : inr0(r.remaining)}</td>
@@ -1053,7 +1060,9 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
             <tfoot>
               <tr>
                 <th scope="row">{t.budgetTotal}</th>
+                <td className="num strong">{inr0(rows.reduce((x, r) => x + r.quoted, 0))}</td>
                 <td className="num strong">{inr0(sum('budget'))}</td>
+                <td className="num strong">{inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0))}</td>
                 <td className="num strong">{inr0(sum('committed'))}</td>
                 <td className="num strong">{inr0(sum('spent'))}</td>
                 <td className="num strong">{inr0(sum('remaining'))}</td>

@@ -74,6 +74,7 @@ export async function settingsRoutes(app: FastifyInstance) {
         .transform((v) => (v ? v : null))
         .pipe(z.email('Enter a valid email address.').nullable()),
       website: optional(200, 'Website'),
+      googleReviewUrl: optional(300, 'Google review link').refine((v) => !v || /^https:\/\//.test(v), 'Paste the full review link, starting with https://'),
       bankAccountName: optional(120, 'Account name'),
       bankAccountNumber: optional(20, 'Account number')
         .transform((v) => (v ? v.replace(/\s/g, '') : null))

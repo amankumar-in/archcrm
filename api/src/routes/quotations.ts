@@ -488,7 +488,8 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, body.changeOrderId), eq(changeOrder.workspaceId, ctx.workspace.id)));
       if (!co || (body.projectId && co.projectId !== body.projectId)) throw badRequest('That change order does not exist.');
       coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
-      await db.update(quotation).set({ title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160) }).where(eq(quotation.id, created.id));
+      // A change is paid on its own terms, not the original booking plan.
+      await db.update(quotation).set({ title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160), paymentTerms: '100% on approval of this change', notes: co.scheduleDays ? `Adds ${co.scheduleDays} days to the schedule.` : null }).where(eq(quotation.id, created.id));
     }
     const roomLines = coLines.length ? coLines : !fromTemplate && !packageLine ? ctxInfo.rooms : [];
     const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : roomLines);

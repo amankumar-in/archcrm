@@ -300,7 +300,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
   type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'money' | 'documents' | 'team' | 'activity';
   const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'money', 'documents', 'team', 'activity'];
-  const legacy: Record<string, Tab> = { stages: 'schedule', payments: 'money', budget: 'money' };
+  // Older and natural names for tabs still open the right one (/quotations, /payments, /snags…).
+  const legacy: Record<string, Tab> = { stages: 'schedule', timeline: 'schedule', payments: 'money', budget: 'money', invoices: 'money', quotations: 'quotes', tasks: 'board', gallery: 'photos', media: 'photos', snags: 'punch', 'change-orders': 'changes', reports: 'reports' };
   const { tab: tabParam } = useParams();
   const [params] = useSearchParams();
   const wanted = tabParam ?? params.get('tab') ?? 'overview';
