@@ -9,7 +9,7 @@
 
 **Scope.** This file describes what these two products really do in the purchase-to-pay part of a business: who you buy from (vendors), what you order (purchase orders, subcontracts), what arrives on site (purchase receives), what the vendor charges (bills, subcontractor invoices), what you pay (payments made, advances), what you spend without a purchase order (expenses, direct costs), what the vendor gives back (vendor credits, refunds), who signs off (approvals), and how the spend compares with the plan (budgets, budget vs actuals). It walks through each screen, lists every control the sources show, and ends with a checklist in which every item cites a screenshot of the leader's real screen. It does not describe ArchCRM. India-specific adaptations are kept in section 7, apart from the description of the leaders.
 
-**Important caveat about screenshot age.** Zoho's help centre mixes three generations of screenshots: the 2017–2019 "red button" UI (most bill, PO, expense and vendor-credit figures), a 2022 UI (purchase receives), and the 2024–2026 "blue button" UI (approvals, payments made, TDS, the self-invoice bill page). The current product uses the blue UI. Where the old UI is the only evidence, the behaviour (fields, menus, dialogs) is still described in the current help text, but colours, button order and exact placement may have changed. Each caption says which generation it is.
+**Important caveat about screenshot age.** Update (20 December 2026, later the same day): images numbered 99–141 were captured from Zoho's public live demo of the current web app (S31) and replace the old help figures where the demo shows the same screen; the remaining old-UI figures are kept only where the demo does not show that screen or state. Zoho's help centre mixes three generations of screenshots: the 2017–2019 "red button" UI (most bill, PO, expense and vendor-credit figures), a 2022 UI (purchase receives), and the 2024–2026 "blue button" UI (approvals, payments made, TDS, the self-invoice bill page). The current product uses the blue UI. Where the old UI is the only evidence, the behaviour (fields, menus, dialogs) is still described in the current help text, but colours, button order and exact placement may have changed. Each caption says which generation it is.
 
 ---
 
@@ -48,6 +48,7 @@ All URLs below were opened on 20 December 2026 with a headless browser (no sign-
 | S27 | https://v2.support.procore.com/product-manuals/budget-project/tutorials/read-a-budget/, /lock-a-budget/, /add-a-budget-line-item/ | Procore Standard Budget columns and formulas, negative values in red, lock/unlock budget, Create > Budget Line Item |
 | S28 | https://v2.support.procore.com/product-manuals/direct-costs-project/tutorials/create-a-direct-cost/ | Direct cost types (Expense, Invoice, Payroll), fields, Add Group, Add Line, auto-calculate vs override amount, Save As Draft / Save & Start Workflow, statuses that hit the budget |
 | S29 | https://v2.support.procore.com/product-manuals/commitments-ios/tutorials (create PO, view POs and subcontracts, respond to workflow) | iOS: quick create (+), PO fields on phone, offline creation, Purchase Orders / Subcontracts tabs, General / Schedule of Values / Change Orders subtabs, workflow banner, Respond (Approved, Reject, Return) with attachments |
+| S31 | https://www.zoho.com/in/books/accounting-software-demo/ (hash routes #/bills, #/bills/new, #/purchaseorders, #/purchaseorders/new, #/vendors, #/vendors/new, #/paymentsmade, #/paymentsmade/new, #/expenses, #/expenses/new, #/vendorcredits, #/vendorcredits/new, #/recurringbills, #/recurringbills/new) | Public live demo of the current Zoho Books India web app with generated sample data, no sign-in. Confirmed current list pages, view menus, ⋯ menus (Sort by, Import, Export submenus), Customize Columns modal, bulk bar, bill details states (overdue, pending approval, void), Review Unmatched Items, Credits Available, Comments & History panel, Edit/New Bill forms, PO, vendor, payment, expense, vendor credit and recurring bill screens. Nothing was saved, sent or recorded. |
 | S30 | https://apps.apple.com/us/app/procore/id374930542 | App exists; its store screenshots show field tools, not commitments (not used as evidence) |
 
 Not reachable: support.procore.com (old site) returned HTTP 403 to the headless browser; the v2 site states the old one is obsolete. No YouTube walkthrough was used, so no motion (animation timing) is evidenced from video; motion notes are marked unverified.
@@ -70,9 +71,9 @@ Not reachable: support.procore.com (old site) returned HTTP 403 to the headless 
 
 **Layout.** Standard Zoho list page: view selector at top left ("All Vendors ▾"), "+ New" and a More (☰ / ⋯) menu at top right, table below with checkboxes, a Table icon to choose columns at the left of the header row. When a record is opened, the list collapses into a narrow left column and the record opens on the right (split view; see the PO split view in `img/purchase-bills-11-zb-po-detail-view.png`, which uses the same pattern).
 
-**View selector.** The dropdown lists DEFAULT FILTERS and "+ New Custom View". The only captured example is the shared contacts component on the customer side (`img/purchase-bills-02-zb-vendor-filter-views.png`, old UI) with: All Customers, Active Customers, CRM Customers, Duplicate Customers, Inactive Customers, Client Portal Enabled, Client Portal Disabled, Overdue Customers, Unpaid Customers. The vendor side uses the same control labelled "All Vendors" (help text S15); its exact list of vendor filters was not captured.
+**View selector.** "All Vendors ▾" opens a dropdown with a search box, a collapsible DEFAULT FILTERS group with a count badge (6), the views All vendors, Active Vendors, CRM Vendors, Duplicate Vendors, Inactive Vendors, Vendors - Reorder Items (each with a favourite star), a collapsible CREATED BY ME group with its own count, and "+ New View" at the bottom (live demo, `img/purchase-bills-123-zb-live-vendors-filter.png`).
 
-![Contact list view menu, old UI (customer side of the shared contacts component): DEFAULT FILTERS All/Active/CRM/Duplicate/Inactive Customers, Client Portal Enabled/Disabled, Overdue, Unpaid, and "+ New Custom View". Source S15.](img/purchase-bills-02-zb-vendor-filter-views.png)
+![Live demo, current UI (sample data is generated by the demo): "All Vendors" view menu with search, DEFAULT FILTERS (6) All vendors, Active Vendors, CRM Vendors, Duplicate Vendors, Inactive Vendors, Vendors - Reorder Items, each with a star; CREATED BY ME (1); "New View". Behind it the vendor list columns COMPANY NAME, EMAIL, WORK PHONE, PAYABLES, UNUSED CREDITS. Source S31.](img/purchase-bills-123-zb-live-vendors-filter.png)
 
 **More menu (list).** Import Vendors (choose "Vendors" or "Vendor's Contact Persons"), export, refresh (S15). Import supports CSV/TSV/XLS up to 25 MB, duplicate handling (Skip Duplicates or Overwrite Vendors), character encoding, delimiter, field mapping with saved selections, preview.
 
@@ -116,9 +117,9 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 **Additional addresses with their own GSTIN.** The Additional Address popover has Attention, Country / Region, Tax Information (searchable dropdown listing GSTINs with state, plus "Manage Tax Informations" which opens "Add New Tax Information": enter GSTIN/UIN and the Place of Supply fills automatically), street lines. Choosing that address on a transaction makes the transaction use that GSTIN (S15).
 
-**Statement tab.** Period dropdown ("This Month ▾"), icons for Print, PDF, Excel and Email at right, a statement preview titled "Statement of Accounts" with a "Customize" button (`img/purchase-bills-05-zb-vendor-statement-tab.png`, old UI, customer record).
+**Statement tab.** Period dropdown ("This Month"), "Filter By: All ▾", icons for Print, PDF and Excel, a primary "Send Email" button, a heading "Vendor Statement For <name>" with the date range, and the statement preview below (live demo, `img/purchase-bills-126-zb-live-vendor-statement.png`; the demo fills the preview with a sample bill).
 
-![Contact Statement tab, old UI (customer record): "This Month" period, print/PDF/Excel/email icons, "Statement of Accounts" preview with Customize. Source S15.](img/purchase-bills-05-zb-vendor-statement-tab.png)
+![Live demo vendor Statement tab: "This Month", "Filter By: All", print, PDF and Excel icons, "Send Email", "Vendor Statement For …" with date range (the demo shows raw ISO timestamps and a sample bill in the preview). Source S31.](img/purchase-bills-126-zb-live-vendor-statement.png)
 
 **TDS Certificates.** More > TDS Certificates > Add New opens "Create TDS Certificate" with Vendor\*, Certificate Number\*, Certificate Type\* (e.g., "Nil or Lower Deduction"), Start Date\*, End Date\*, Issue Date, Upload Certificate ("You can upload a file that is 1MB or lesser"), TDS Tax\* (TDS SECTION + TDS RATES pickers, e.g., "Section 393(1) Sl7" and "Dividend [10%]"), Notes, Save / Cancel (`img/purchase-bills-04-zb-vendor-tds-certificate.png`, current UI). The TDS Tax picker becomes available only after End Date and Certificate Type are set (S15). Certificates can be edited, marked inactive or deleted.
 
@@ -130,7 +131,7 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 **Path.** Purchases > Purchase Orders (shift+p). Must be enabled in Settings > General (S6).
 
-![All Purchase Orders view menu, old UI: DEFAULT FILTERS All, Draft, Pending Approval, Approved, Open, Billed, Partially Billed, Closed, Canceled; CREATED BY ME section with a starred custom view "Amount more than 1000"; "+ New Custom View". Source S6.](img/purchase-bills-16-zb-po-filter-dropdown.png)
+![Live demo "All Purchase Orders" view menu: search box, DEFAULT FILTERS (13): All, PendingApproval, Approved, Draft, Open, Billed, Partially Billed, Received, then (scrolling) Closed, Canceled, Dropshiped, Billed and Not Received, Received and Not Billed; "New View". Behind it the list shows a RECEIVED column, an attachment icon per row, "Total Count: View", "50 per page" and "1 - 12" pager. Source S31.](img/purchase-bills-116-zb-live-po-filter.png)
 
 **Columns and column chooser.** Clicking the Table icon at the left of the header row opens a checklist of columns with drag handles (⋮⋮) to reorder: DATE\*\*, PURCHASE ORDER#\*\*, REFERENCE#, VENDOR NAME\*\*, STATUS\*\*, BILLED STATUS, AMOUNT\*\*, EXPECTED DELIVERY DATE, COMPANY NAME (unchecked by default), then Save / Cancel (`img/purchase-bills-17-zb-po-rearrange-columns.png`). Columns marked \*\* are mandatory and their checkbox cannot be cleared (S3, S6).
 
@@ -174,9 +175,9 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 **Tabs under the header.** WHAT'S NEXT (a hint card with the next step and a ⋮ menu to dismiss), COMMENTS & HISTORY (timeline + "+ Add Comment"; comments are internal), BILLS (bills created from this PO), RECEIVES (when inventory is on; `img/purchase-bills-19-zi-receive-button.png`).
 
-**More menu.** Convert to Bill, Expected Delivery Date, Mark as Cancelled, Clone | Delete (`img/purchase-bills-15-zb-po-mark-cancelled.png`, old UI). S6 adds Cancel Items and Reopen Cancelled Items.
+**More menu.** Current UI (live demo, Open PO): Expected Delivery Date, Cancel Items, Clone | Delete | Mark as Received (`img/purchase-bills-118-zb-live-po-detail-more.png`). The 2019 help figure showed Convert to Bill, Expected Delivery Date, Mark as Cancelled, Clone, Delete; S6 adds Reopen Cancelled Items.
 
-![PO More menu, old UI: Convert to Bill, Expected Delivery Date, Mark as Cancelled (highlighted), Clone, Delete. Source S6.](img/purchase-bills-15-zb-po-mark-cancelled.png)
+![Live demo Open PO: toolbar Edit, Send Email, PDF/Print ▾, Convert to Bill, ⋯ (open: Expected Delivery Date, Cancel Items, Clone, Delete, Mark as Received); "Submitted by" chip; WHAT'S NEXT "Convert this to a bill…" with Convert to Bill; Show PDF View toggle; split list with vendor, PO number, date, amount, status, attachment icon. Source S31.](img/purchase-bills-118-zb-live-po-detail-more.png)
 
 **Expected Delivery Date dialog.** Shows the current value ("Expected delivery date - 19/09/2019"), a month calendar with « » navigation, Notes\* (required), Save / Cancel (`img/purchase-bills-14-zb-po-expected-delivery-dialog.png`). The change is logged in Comments & History, where it can be deleted with a delete icon and confirmation (S6).
 
@@ -188,15 +189,15 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 **Mark as Cancelled.** Only Open POs; confirmation (Yes, then Proceed); a cancelled PO cannot be reopened (S6).
 
-**Email.** The envelope icon opens the email preview and Send (`img/purchase-bills-18-zb-po-email.png` shows the icon on an Open PO with blue "Open" ribbon).
+**Email.** Current UI has a "Send Email" text button in the toolbar (`img/purchase-bills-119-zb-live-po-detail.png`); the old UI used an envelope icon. Below the PDF preview: "PDF Template: '' Change".
 
-![Open PO details, old UI: email icon highlighted in the toolbar, blue "Open" ribbon on the PDF preview, Customize ▾. Source S6.](img/purchase-bills-18-zb-po-email.png)
+![Live demo Open PO with Show PDF View on: blue "Open" ribbon, "Customize ▾" on the preview, "PDF Template: … Change" under it; toolbar Edit, Send Email, PDF/Print ▾, Convert to Bill, ⋯; comment icon and close at top right. Source S31.](img/purchase-bills-119-zb-live-po-detail.png)
 
 **Share link.** "Share" opens a popup: Visibility = Public, Link Expiration Date, Generate Link, Copy Link. Secure public links require the vendor to verify with the email or phone on the vendor record (S6). Not captured.
 
 **PDF preview.** The PO renders as its PDF template with a status ribbon (green "Closed", blue "Open") and a "Customize ▾" button at the top right of the preview to change template (S6).
 
-**PO statuses.** Draft, Open (sent/marked issued), Partially Billed, Billed, Closed, Cancelled; with approvals also Pending Approval and Approved; custom statuses can be added in settings (S6, filter list in `img/purchase-bills-16-zb-po-filter-dropdown.png`).
+**PO statuses.** Draft, Open (sent/marked issued), Partially Billed, Billed, Received, Closed, Cancelled; with approvals also Pending Approval and Approved; the live view list also has Dropshiped, "Billed and Not Received" and "Received and Not Billed" (`img/purchase-bills-116-zb-live-po-filter.png`, DOM text); custom statuses can be added in settings (S6).
 
 ### 3.7 Zoho Books / Inventory: Purchase Receives
 
@@ -272,7 +273,7 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 ![Bills list with three rows selected, old UI: bulk bar "Link to existing Purchase Order", PDF, print, More ▾ (Record Bulk Payment, Bulk Update, Bulk Delete), "3 Bill(s) Selected"; statuses "OVERDUE BY n DAYS". Source S1.](img/purchase-bills-31-zb-bills-bulk-select-more.png)
 
-![All Bills view menu, old UI: DEFAULT FILTERS All, Draft, Pending Approval, Open, Overdue, Unpaid, Partially Paid, Paid, Void, Credit Notes; "+ New Custom View". Source S3.](img/purchase-bills-39-zb-bills-filter-dropdown.png)
+![Live demo "All Bills" view menu: search box, DEFAULT FILTERS (11) with stars: All, Draft, PendingApproval, Open, Draft, Pending, Overdue, Unpaid (the list scrolls to Partially Paid, Paid, Void per the page text); "New View". The list behind shows statuses OPEN, PAID, DRAFT, VOID, OVERDUE, PENDING APPROVAL and APPROVAL OVERDUE and an orange warning icon after each bill number. Source S31.](img/purchase-bills-99-zb-live-bills-filter.png)
 
 **Multi-select and bulk actions.** Ticking rows replaces the header with a bulk bar: "Link to existing Purchase Order", PDF, Print, "More ▾" (Record Bulk Payment, Bulk Update, Bulk Delete) and a count "3 Bill(s) Selected"; selected rows are shaded (`img/purchase-bills-31-zb-bills-bulk-select-more.png`). With approvals, bulk "Approve" appears (S13).
 
@@ -280,9 +281,9 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 !["Record Bulk Payment" screen, old UI: Paid Through, Payment Mode, running Total, a block per vendor with Payment Date, Reference#, Payment Amount and Hide/Show Bills. Source S1.](img/purchase-bills-32-zb-bills-record-bulk-payment.png)
 
-**Calendar view.** Calendar icon switches to "Bills Summary": month tabs (May 2019 … Sep 2019), a calendar icon opening a year/month picker, a Sun–Sat month grid with overdue amounts in orange on their due dates ("Rs.32,950.00") and today highlighted; "This month" returns to the current month; the List icon returns to the table (`img/purchase-bills-41-zb-bills-calendar-view.png`, S3).
+**Calendar view.** The second view toggle switches to "Bills" > "Bills Summary (?)": month tabs (Nov 2017 … Mar 2018 in the demo), a calendar icon for a year/month picker, a Sun–Sat month grid with overdue amounts in orange on their due dates ("Rs.767,255.00"), today shaded; hovering the first toggle shows the tooltip "List View" (`img/purchase-bills-105-zb-live-bills-calendar.png`). "This month" returns to the current month (S3).
 
-![Bills calendar view "Bills Summary", old UI: month tabs, year/month picker open, overdue amounts on due dates. Source S3.](img/purchase-bills-41-zb-bills-calendar-view.png)
+![Live demo Bills calendar view: "Bills Summary" with month tabs and picker icon, overdue amounts on due dates, tooltip "List View" on the list toggle, "+ New" and ⋯. Source S31.](img/purchase-bills-105-zb-live-bills-calendar.png)
 
 **Export Current View.** Dialog: "Only the current view with its visible columns will be exported…", Export As\* CSV / XLS / XLSX, "Password to protect the file", note that only the first 10,000 rows export ("Backup Your Data" link), Export / Cancel (`img/purchase-bills-42-zb-bills-export-current-view.png`).
 
@@ -342,15 +343,15 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 !["Display Journal" at the bottom of a bill, old UI: Accounts Payable, Other Expenses, TDS Payable, Inventory Asset, Reverse Charge Tax Input but not due, Output IGST; base currency INR note. Source S1.](img/purchase-bills-29-zb-bill-journal.png)
 
-**Make Recurring.** Opens "New Recurring Bill" prefilled: Vendor Name\*, Profile Name\*, Repeat Every\* (e.g., Month), Start On, Ends On with "Never Expires" checkbox, Payment Terms (`img/purchase-bills-46-zb-bill-make-recurring.png`).
+**Make Recurring.** Opens "New Recurring Bill" prefilled with the bill. Current UI (live demo): vendor block (billing address with edit, remarks, GST Treatment ✎, GSTIN ✎), Source of Supply\*, Destination of Supply\*, Profile Name\*, Repeat Every\* (default Week), Start On, Ends On with "Never Expires" (checked by default), then the item table; footer Save / Cancel (`img/purchase-bills-140-zb-live-recurring-bill-new.png`). New Bill also has a "Make Recurring" link in its footer (`img/purchase-bills-113-zb-live-bill-new-header.png`).
 
-!["New Recurring Bill" profile, old UI: Vendor Name, Profile Name, Repeat Every (Month), Start On, Ends On, Never Expires, Payment Terms. Source S4.](img/purchase-bills-46-zb-bill-make-recurring.png)
+![Live demo "New Recurring Bill": Vendor Name with search and INR badge, vendor side panel tab, billing address, remarks, GST Treatment and GSTIN with edit pencils, Source/Destination of Supply, Profile Name\*, Repeat Every\* "Week", Start On, Ends On, Never Expires (checked), Save/Cancel. Source S31.](img/purchase-bills-140-zb-live-recurring-bill-new.png)
 
 **Comments & History.** Internal comments and an audit trail (created, sent, converted, payment recorded, expected date) with user and timestamp (`img/purchase-bills-11-zb-po-detail-view.png` shows the same component on a PO).
 
 ### 3.11 Zoho Books: Recurring Bills
 
-Enabled in Settings > General (S8). The profile form is shown in `img/purchase-bills-46-zb-bill-make-recurring.png`. Profile fields: Vendor Name, Profile Name, Repeat Every (weekly, monthly, custom…), Starts On, Ends On / Never Expires, Accounts Payable, Payment Terms, item table, discount, adjustments, notes (S9). Generated bills are "child bills" listed on the profile; "Create Bill" makes one before the schedule; profiles can be bulk-updated, stopped and resumed (S9; stop/resume from memory, unverified).
+Enabled in Settings > General (S8). The profile form is shown in `img/purchase-bills-140-zb-live-recurring-bill-new.png`. Profile fields: Vendor Name, Profile Name, Repeat Every (weekly, monthly, custom…), Starts On, Ends On / Never Expires, Accounts Payable, Payment Terms, item table, discount, adjustments, notes (S9). The live list shows per profile: vendor, amount, frequency (Weekly/Monthly/Yearly), status ACTIVE (green) / STOPPED (red) / EXPIRED (grey) and "Next Bill on <date>"; the view menu offers All, Active, Stopped, Expired (DOM text). The profile page has a pencil, "Create Bill", "More ▾" and close; tabs Overview and Recent Activities; a summary strip Bill Amount, Next Bill Date, Recurring Period; DETAILS (Profile Status badge, Start Date, End Date, Payment Terms); and "All Child Bills ▾" listing each generated bill with its status and a "Record Payment" button (`img/purchase-bills-141-zb-live-recurring-bill-detail.png`).
 
 ### 3.12 Zoho Books: Payments Made
 
@@ -364,9 +365,9 @@ Enabled in Settings > General (S8). The profile form is shown in `img/purchase-b
 
 **Customize Columns.** "Customize ▾ > Customize Columns" popup; locked columns show a lock icon (S10).
 
-**New payment form.** Two tabs at top: "Bill Payment" and "Vendor Advance" (`img/purchase-bills-48-zb-pm-vendor-advance-form.png`, current UI; the right-hand blurred bar is the vendor summary panel).
+**New payment form.** Two tabs at top: "Bill Payment" and "Vendor Advance". In the current UI every field below Vendor Name stays greyed until a vendor is chosen, and the bills table shows "There are no bills for this vendor." (`img/purchase-bills-131-zb-live-pm-new-bill-payment.png`).
 
-![New payment screen, current UI: tabs "Bill Payment" and "Vendor Advance" (active), Vendor Name. Source S10.](img/purchase-bills-48-zb-pm-vendor-advance-form.png)
+![Live demo new Bill Payment: tabs Bill Payment / Vendor Advance, Vendor Name\* "Select Vendor", greyed Payment #\* (gear), Payment Made\*, hint "Initiate payments for your bills directly from Zoho Books by integrating with one of our partner banks. Set Up Now", Payment Date\*, Payment Mode, Paid Through\*, Reference#, "Clear Applied Amount", bill table columns Date, Bill#, Bill Amount, Amount Due, Payment Made on (i), Payment; empty text "There are no bills for this vendor."; Save/Cancel disabled. Source S31.](img/purchase-bills-131-zb-live-pm-new-bill-payment.png)
 
 - Bill Payment fields: Vendor Name, Branch, Location, Payment# (gear → "Configure Payment Number Preferences": "Auto-generate payment numbers" with Prefix and Next Number, or "Add payment number manually for this payment"; Save / Cancel; `img/purchase-bills-50-zb-pm-payment-number-prefs.png`), Payment Made (on entry a popup asks whether to apply the amount to bills: Yes applies, No keeps the extra as excess), Payment Date, Payment Mode ("+ Configure Payment Mode"), Paid Through, unpaid bills table with a Payments column per bill, "Pay in Full", "Clear Applied Amount", Notes (internal), Attachments (S10).
 - Save as Draft / Save as Paid. If the amount exceeds the bills, the "Excess Payment" dialog says the excess will be stored as vendor credits and names the account; "Continue to Save" / Cancel (`img/purchase-bills-51-zb-pm-excess-payment.png`).
@@ -392,7 +393,7 @@ Enabled in Settings > General (S8). The profile form is shown in `img/purchase-b
 
 **Path.** Purchases > Expenses (shift+x; new c+x).
 
-![New expense, old UI, India: tabs "Record Expense" (active) and "Record Mileage"; Date\*, Expense Account\*, Expense Type\* Goods/Services radio, SAC, "Itemize" link, Amount\* with INR currency picker, Paid Through\*, Vendor with search, GST Treatment\*, Vendor GSTIN\* with "Validate", Destination Of Supply\*; right side receipt drop zone with "Attach Receipt ▾" and delete icon. Source S11.](img/purchase-bills-55-zb-expense-new.png)
+![Live demo "Record Expense": tabs Record Expense / Record Mileage; Date\*, Expense Account\* with "Itemize", Amount\* with INR picker, Paid Through\*, Expense Type\* Goods/Services, SAC, Vendor with search, GST Treatment\*, Source of Supply\*, Destination of Supply\*, Reverse Charge checkbox, Invoice#\*, Notes (Max. 500 characters); receipt zone "Drag or Drop your Receipts — Maximum file size allowed is 10MB — Upload your Files ▾"; footer "Save (Opt+S)", "Save and New (Opt+N)", Cancel. Source S31.](img/purchase-bills-134-zb-live-expense-new.png)
 
 **Record Expense fields.** Date\*, Employee (if enabled), Expense Account\*, Expense Type\* (Goods / Services), HSN or SAC, "Itemize" (split into lines), Amount\* (currency picker + amount; tax inclusive/exclusive), Paid Through\*, Vendor, GST Treatment\*, Vendor GSTIN\* + Validate, Destination/Place Of Supply\*, Reverse Charge, Tax, Invoice#, Notes, Customer Name + Billable + Projects + markup, Reporting Tags. Right side: a large receipt drop zone (S11).
 
@@ -430,9 +431,9 @@ Enabled in Settings > General (S8). The profile form is shown in `img/purchase-b
 
 ### 3.14 Zoho Books: Vendor Credits
 
-**New Vendor Credits.** Vendor Name\* (search, currency badge), Credit Note#\* (gear for numbering), Order Number, Vendor Credit Date (`img/purchase-bills-63-zb-vc-new.png`, old UI). Then shipping/delivery address and GST details (S12), item table with headers, discount + Discount Account, adjustments, notes, attachments, Save as Draft / Save as Open.
+**New Vendor Credits.** Current UI (live demo): Vendor Name\* (search, INR badge, vendor side panel), billing address, remarks with "more…", GST Treatment ✎ and GSTIN ✎, Source of Supply\*, Destination of Supply\*, Bill# (dropdown, links the credit to a bill), Bill Type, Credit Note#\* (gear); footer Save as Draft / Save as Open / Cancel (`img/purchase-bills-139-zb-live-vc-new.png`). The 2019 help also lists Order Number and Vendor Credit Date (S12).
 
-!["New Vendor Credits" header, old UI: Vendor Name, Credit Note# with gear, Order Number, Vendor Credit Date. Source S12.](img/purchase-bills-63-zb-vc-new.png)
+![Live demo "New Vendor Credits": vendor block with GST details, Source/Destination of Supply, Bill#, Bill Type, Credit Note#\* with gear, Save as Draft / Save as Open / Cancel. Source S31.](img/purchase-bills-139-zb-live-vc-new.png)
 
 **Apply to Bills.** "Apply credits from 10": "Balance: 1,755.00"; columns Bill#, Bill Date, Bill Amount, Bill Balance, Amount to credit (input); footer "Amount to credit" and "Remaining credits"; Save / Cancel (`img/purchase-bills-64-zb-vc-apply-to-bills.png`). When fully used, status becomes Closed (S12).
 
@@ -580,6 +581,98 @@ Vendors invited from the vendor page (More > Configure Vendor Portal, the gear n
 
 ---
 
+### 3.23 Zoho Books live demo: current UI observations (December 2026)
+
+**What this is.** Zoho runs a public demo of the real current web app at https://www.zoho.com/in/books/accounting-software-demo/ (S31). Every screen carries a "DEMO ACCOUNT" banner, the organization is "Demo Org" ("This is a Test organization."), and the sample data is generated on each load: names are random, amounts have odd extra decimals (₹956.00193) and bill numbers repeat. Ignore the data; the layout, labels, menus and states are the product's. Nothing was saved, sent or recorded. Every finding here was captured on 20 December 2026.
+
+**Global chrome (all purchase screens).** Dark top bar: Books logo, recent-history clock icon, search "Search in <Module> ( / )" (the "/" key focuses it) with a scope dropdown on the magnifier, organization name, a blue "+" quick-create button, people icon, bell, gear, avatar, app grid. Left sidebar with expandable groups (Items, Sales, Purchases, Time Tracking, Accountant), "Configure Features >" at the bottom and a collapse "⇤" button. A thin right rail holds help, what's-new, video and other icons. List pages have the view title with ▾ at left and, at right, view toggles (list / calendar on Bills), "+ New", ⋯ "More Actions" and (Bills only) a sparkle "View Billing Insights" button (it returned an error in the demo, not captured).
+
+**Bills list and its menus.**
+
+![Bills list with two rows ticked: the header is replaced by a bulk bar with PDF and Print icons, "Record Bulk Payment", "Link to existing Purchase Order", "Delete", a count chip "2 Selected" and "Esc ×" to clear; selected rows are shaded. Statuses OPEN, PAID, PENDING APPROVAL, VOID, PARTIALLY PAID, APPROVAL OVERDUE, OVERDUE, DRAFT; a warning icon follows each bill number. Source S31.](img/purchase-bills-104-zb-live-bills-bulk-bar.png)
+
+![Close-up of the Bills list ⋯ menu: Sort by ›, Import ›, Export ›, Preferences, Refresh List. Source S31.](img/purchase-bills-100-zb-live-bills-more-menu.png)
+
+![Bills ⋯ > Sort by submenu: Created Time (selected), Date, Bill#, Vendor Name, Due Date, Amount, Balance Due. Source S31.](img/purchase-bills-101-zb-live-bills-sort-submenu.png)
+
+![Bills ⋯ > Export submenu: Export Bills, Export Current View, Export Bill of Entry. Source S31.](img/purchase-bills-102-zb-live-bills-export-submenu.png)
+
+!["Customize Columns" modal opened from the column icon at the left of the header: search box, "8 of 10 Selected", drag handles on every row, lock icons on mandatory columns (Date, Bill#, Vendor Name, Status, Amount), checkboxes on optional ones (Reference Number, Due Date, Balance Due, and custom fields such as "ddd", "wdfd"), Save / Cancel. Source S31.](img/purchase-bills-103-zb-live-bills-customize-columns.png)
+
+The column icon itself opens a small menu "Customize Columns" / "Wrap Text" (page text; not captured as an image).
+
+**Bill details (current UI).**
+
+![Overdue bill in split view: list column (vendor, bill number, date, amount, status per row; blue "+" and ⋯ above); header bill number with comments icon and red close ×; toolbar Edit, PDF/Print ▾, Record Payment, ⋯; orange "Review Unmatched Items" banner ("1 items not associated with purchase orders. View Item Details ›"); "Submitted by" chip; card "Credits Available: ₹117.00 Apply Now"; "✦ WHAT'S NEXT? Payment for this bill is overdue. Apply available credits or record the payment for bill if paid already." with Record Payment and Apply Credits; Show PDF View toggle; demo PDF stamped SAMPLE. Source S31.](img/purchase-bills-106-zb-live-bill-detail-overdue.png)
+
+![Bill awaiting approval: toolbar Edit, PDF/Print ▾, "Approve" split button (▾), Record Payment, ⋯; WHAT'S NEXT "Verify and approve the submitted Bill. Learn More" with Approve and Reject; Credits Available with Apply Now; Review Unmatched Items banner. Source S31.](img/purchase-bills-107-zb-live-bill-detail-pending-approval.png)
+
+![Voided bill: toolbar PDF/Print ▾, "Convert to Draft", ⋯ open with Clone, Make Recurring, View Purchase Orders, View Journal, Delete; no Edit or Record Payment on a void bill. Source S31.](img/purchase-bills-108-zb-live-bill-void-more-menu.png)
+
+![Close-up of the PDF/Print dropdown on a bill: PDF, Print. Source S31.](img/purchase-bills-109-zb-live-bill-pdfprint-menu.png)
+
+!["Comments & History" side panel opened from the comment icon: rich-text box with B, I, U, "Add Comment" button, ALL COMMENTS heading and empty state "No comments yet."; close × at top right. Source S31.](img/purchase-bills-110-zb-live-bill-comments-panel.png)
+
+!["Items not associated with purchase orders" dialog (from View Item Details): "The following items in this bill are not associated with purchase orders:", table ITEM DETAILS (item and account), QUANTITY, RATE, AMOUNT, Cancel. Source S31.](img/purchase-bills-111-zb-live-bill-unmatched-items.png)
+
+!["Edit Bill" (current UI): Vendor Name with search and INR badge, a dark vendor side-panel tab ("John Smith Custome… ›"), BILLING ADDRESS with edit pencil, REMARKS, GST Treatment ✎, GSTIN ✎, Source of Supply\*, Destination of Supply\*, Bill#\*, "Files attached (1)", Order Number, Bill Date\*; sticky footer Save, "Save and Approve", Cancel, and "PDF Template: … Change". Source S31.](img/purchase-bills-112-zb-live-bill-edit.png)
+
+**New Bill (current UI).**
+
+!["New Bill" header: Vendor Name\* with search and INR badge, vendor side-panel tab, billing address with edit, remarks, GST Treatment and GSTIN with edit pencils, Source of Supply\* (empty), Destination of Supply\* "[TN] - Tamil Nadu", Bill#\*, "Files attached (1)", Order Number, Bill Date\*; footer Save as Draft, Save as Open, Cancel, "PDF Template: 'alias' Change" and a "Make Recurring" link. Source S31.](img/purchase-bills-113-zb-live-bill-new-header.png)
+
+![New Bill, middle: Due Date, Payment Terms, reverse-charge checkbox; selectors "Tax Exclusive ▾", "At Transaction Level ▾", "Select Price List ▾"; Item Table with "Bulk Actions", columns ITEM DETAILS, ACCOUNT, QUANTITY, RATE (calculator icon), CUSTOMER DETAILS, AMOUNT, drag handle on the row; "Add New Row ▾"; a highlighted strip "Include 12 Open Purchase Orders"; totals Sub Total, Discount (%), TDS "Select a Tax", Total (₹). Source S31.](img/purchase-bills-114-zb-live-bill-new-items-totals.png)
+
+![New Bill, bottom: "Attach File(s) to Bill" with Upload File ▾ and a count chip, "You can upload a maximum of 5 files, 10MB each", checkbox "Display attachments in vendor portal and emails", and the hint "Additional Fields: Start adding custom fields … by going to Settings ➡ Purchases ➡ Bills." Source S31.](img/purchase-bills-115-zb-live-bill-new-attachments.png)
+
+**Purchase orders (current UI).**
+
+![Purchase Orders list with ⋯ open: Sort by ›, Import Purchase Orders, Export ›, Preferences, Manage Custom Fields, Refresh List. Columns DATE, PURCHASE ORDER#, REFERENCE#, VENDOR NAME, STATUS (PARTIALLY BILLED, DRAFT, PENDING APPROVAL, CANCELLED, CLOSED), AMOUNT, RECEIVED (dot), attachment icon; pager "50 per page", "1 - 12"; "Total Count: View". Source S31.](img/purchase-bills-117-zb-live-po-list-more.png)
+
+!["New Purchase Order": Vendor Name\* "Select a Vendor" with search, Delivery Address\* Organization/Customer with the organization address, edit pencil and "Change destination to deliver", Purchase Order#\* PO-00001 with gear, Reference#, Date, Delivery Date, Payment Terms "Due on Receipt", Shipment Preference, reverse-charge checkbox; footer Save as Draft, Save and Send, Cancel, PDF Template Change. Source S31.](img/purchase-bills-120-zb-live-po-new-header.png)
+
+![New PO, lower part: "At Transaction Level ▾", Item Table with Bulk Actions (ITEM DETAILS, ACCOUNT, QUANTITY, RATE, AMOUNT), "Add New Row ▾", "Add Items in Bulk", Sub Total, Discount %, Total; Notes "Will be displayed on purchase order"; Terms & Conditions; "Attach File(s) to Purchase Order" (10 files, 10MB each); Additional Fields hint. Source S31.](img/purchase-bills-121-zb-live-po-new-items.png)
+
+**Vendors (current UI).**
+
+![Vendors list: columns NAME, COMPANY NAME, EMAIL, WORK PHONE, PAYABLES, UNUSED CREDITS, a search icon at the end; inactive vendors are shown in grey, active ones in bold. Source S31.](img/purchase-bills-122-zb-live-vendors-list.png)
+
+![Vendor details, Overview tab of an inactive vendor: header "Mark as Active", paperclip, "Delete", close; tabs Overview, Comments, Transactions, Mails, Statement; split list rows show amount and an INACTIVE tag; left card "There is no primary contact information. Add New", collapsible REMARKS and ADDRESS (billing and shipping with edit pencils); right "You can request your contact to directly update the GSTIN by sending an email. Send email", Payment due period (Net 60), Payables table (CURRENCY, OUTSTANDING PAYABLES, UNUSED CREDITS, TOTAL (INR)), Expenses chart with "Last 6 Months ▾" and "Accrual ▾". Source S31.](img/purchase-bills-124-zb-live-vendor-overview.png)
+
+![Vendor Transactions tab: "Go to transactions ▾", a collapsible "Bills" section with "Status: All ▾" filter, columns DATE (sortable), BILL#, ORDER NUMBER, VENDOR NAME, AMOUNT, BALANCE DUE, STATUS (Paid, Pending Approval, Open, Overdue, Approval Overdue). Source S31.](img/purchase-bills-125-zb-live-vendor-transactions.png)
+
+!["New Vendor" (live): Prefill from GST portal banner, Primary Contact (Salutation, First Name, Last Name), Company Name, Display Name\* "Select or type to add", Email Address, Phone (Work Phone, Mobile), Vendor Language; tabs Other Details, Address, Contact Persons, Bank Details, Custom Fields, Reporting Tags, Remarks; GST Treatment\*, Source of Supply\*, PAN, Currency (Indian Rupee), Opening Balance (INR); Save / Cancel. Source S31.](img/purchase-bills-127-zb-live-vendor-new.png)
+
+![New Vendor, Other Details continued: Payment Terms "Due on Receipt", Price List, "Enable Portal? Allow portal access for this vendor", Documents "Upload File ▾" (5 files, 10MB each), "Add more details" link. Source S31.](img/purchase-bills-128-zb-live-vendor-new-other-details.png)
+
+**Payments Made (current UI).**
+
+![Payments Made list: columns DATE, PAYMENT #, REFERENCE# (with a bank icon), VENDOR NAME, BILL#, MODE (e.g., YES Bank, Check, ICICI Bank), AMOUNT, UNU(SED AMOUNT, cut off). Source S31.](img/purchase-bills-129-zb-live-pm-list.png)
+
+![Payment made details: toolbar "Send Email" and ⋯; split list rows show vendor, amount, date and mode with an attachment icon; voucher preview "PAYMENTS MADE" with Payment#, Payment Date, Reference Number, Paid To, Place Of Supply, Payment Mode and an "Amount Paid" box. Source S31.](img/purchase-bills-130-zb-live-pm-detail.png)
+
+![New Bill Payment, lower part: Total, a summary box Amount Paid, Amount used for Payments, Amount Refunded, "⚠ Amount in Excess"; "Notes (Internal use. Not visible to vendor)"; Attachments Upload File (5 files, 10MB each); Additional Fields hint; Save/Cancel disabled until a vendor is chosen. Source S31.](img/purchase-bills-132-zb-live-pm-new-summary.png)
+
+**Expenses (current UI).**
+
+![Expenses view menu: DEFAULT FILTERS (8) All, Unbilled, Invoiced, Reimbursed, Billable, Non-Billable, With Receipts, Without Receipts, "New View". (The view title behind reads "Receipts Inbox"; columns DATE, …, VENDOR NAME, PAID THROUGH, CUSTOMERNAME, STATUS.) Source S31.](img/purchase-bills-133-zb-live-expenses-filter.png)
+
+!["Record Mileage" tab (live): Date\*, Employee, "Calculate mileage using\*" Distance travelled / Odometer reading, Distance\* in Kilometer(s) with "Rate per km = ₹100 Change", Amount\* (INR, computed), Paid Through\*, SAC, Vendor, GST Treatment\*, Source/Destination of Supply\*, Invoice#\*; receipt drop zone; Save (Opt+S), Save and New (Opt+N), Cancel. Source S31.](img/purchase-bills-135-zb-live-expense-mileage.png)
+
+!["Expense Details": toolbar Edit, Make Recurring, PDF/Print ▾, ⋯ (Clone per page text); Show PDF View toggle (off); Expense Amount in red with date, account tag, Exchange Rate, Tax, Tax Amount (Exclusive); receipt drop zone; "Journal" tab with "Journal entries will not be available for Expenses in the state." Source S31.](img/purchase-bills-136-zb-live-expense-detail.png)
+
+**Vendor credits (current UI).**
+
+![Vendor Credits view menu: DEFAULT FILTERS (6) All, Draft, Pending Approval, Open, Closed, Void, CREATED BY ME (1), New View; list columns include REFERENCE NUMBER, VENDOR NAME, STATUS (CLOSED, OPEN, VOID), AMOUNT, BALANCE and an attachment icon. Source S31.](img/purchase-bills-137-zb-live-vc-filter.png)
+
+![Vendor credit details: toolbar Edit, PDF/Print ▾, "Apply to Bills", ⋯ open with Refund, Void, Clone, Convert to Open, View Journal, Delete; preview "VENDOR CREDITS" with "Credits Remaining". Source S31.](img/purchase-bills-138-zb-live-vc-detail-more.png)
+
+**Recurring bills (current UI).**
+
+![Recurring bill profile: list rows with vendor, amount, frequency, status (EXPIRED, ACTIVE, STOPPED) and "Next Bill on 11 Jun 2027"; header pencil, "Create Bill", "More ▾", close; tabs Overview and Recent Activities; Bill Amount, Next Bill Date, Recurring Period; DETAILS Profile Status "Expired" badge, Start Date, End Date, Payment Terms; "All Child Bills ▾" with each child bill's number, date, amount, status and a "Record Payment" button. Source S31.](img/purchase-bills-141-zb-live-recurring-bill-detail.png)
+
+---
+
 ## 4. Phone app
 
 ### 4.1 Zoho Books phone app (iOS and Android)
@@ -667,7 +760,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-005** Phone has two inputs (work and mobile), each with a country-code selector defaulting to +91. Evidence: img/purchase-bills-01-zb-vendor-new-form.png
 - [ ] **PUR-006** The vendor form has tabs Other Details, Address, Contact Persons, Bank Details, Custom Fields, Reporting Tags, Remarks, with Other Details open by default. Evidence: img/purchase-bills-01-zb-vendor-new-form.png
 - [ ] **PUR-007** Other Details has GST Treatment\*, GSTIN / UIN\* with a "Get Taxpayer details" link, Source of Supply\* shown as "[state code] - State", PAN with "Validate", and an "MSME Registered?" checkbox. Evidence: img/purchase-bills-01-zb-vendor-new-form.png
-- [ ] **PUR-008** The list's view selector opens a dropdown with a DEFAULT FILTERS heading, the default views, and "+ New Custom View" at the bottom. Evidence: img/purchase-bills-02-zb-vendor-filter-views.png
+- [ ] **PUR-008** The vendors view selector opens a dropdown with a search box, a DEFAULT FILTERS group with a count badge, the views All vendors, Active Vendors, CRM Vendors, Duplicate Vendors, Inactive Vendors, Vendors - Reorder Items, and "+ New View" at the bottom. Evidence: img/purchase-bills-123-zb-live-vendors-filter.png
 - [ ] **PUR-009** The vendor details header shows Edit, an attach (paperclip) button, a primary "New Transaction ▾", "More ▾" and a close X. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png, img/purchase-bills-07-zb-vendor-new-transaction-po.png
 - [ ] **PUR-010** New Transaction on a vendor lists, under a PURCHASES heading: Bill, Bill Payment, Expense, Recurring Bill, Recurring Expense, Purchase Order, Vendor Credits, Journals. Evidence: img/purchase-bills-07-zb-vendor-new-transaction-po.png
 - [ ] **PUR-011** The contact details page has tabs including Overview, Comments, Transactions, Mails, Statement. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
@@ -675,7 +768,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-013** "Add Additional Address" opens a popover with Attention, Country / Region and a Tax Information dropdown that lists GSTINs with their state and offers "Manage Tax Informations". Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
 - [ ] **PUR-014** The More menu on a contact groups actions with dividers and ends with "Mark as Inactive" and "Delete". Evidence: img/purchase-bills-06-zb-vendor-more-menu-inactive.png
 - [ ] **PUR-015** The Overview shows an income/spend chart with a period selector and an Accrual/Cash basis selector. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png, img/purchase-bills-06-zb-vendor-more-menu-inactive.png
-- [ ] **PUR-016** The Statement tab has a period dropdown ("This Month"), Print, PDF, Excel and Email icons, and a statement preview with a "Customize" button. Evidence: img/purchase-bills-05-zb-vendor-statement-tab.png
+- [ ] **PUR-016** The vendor Statement tab has a period dropdown ("This Month"), "Filter By: All", Print, PDF and Excel icons, a "Send Email" button and a "Vendor Statement For <name>" preview with the date range. Evidence: img/purchase-bills-126-zb-live-vendor-statement.png
 - [ ] **PUR-017** "Create TDS Certificate" has Vendor\*, Certificate Number\*, Certificate Type\*, Start Date\*, End Date\*, Issue Date, Upload Certificate (1 MB limit text), TDS Tax\* (section + rate pickers), Notes, Save and Cancel. Evidence: img/purchase-bills-04-zb-vendor-tds-certificate.png
 - [ ] **PUR-018** Dates in the TDS certificate form use dd/MM/yyyy. Evidence: img/purchase-bills-04-zb-vendor-tds-certificate.png
 - [ ] **PUR-019** The vendor page shows unused credits and payment terms in its summary area. Evidence: img/purchase-bills-07-zb-vendor-new-transaction-po.png
@@ -683,8 +776,8 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 
 ### 6.2 Purchase orders: list
 
-- [ ] **PUR-021** The PO view selector lists All, Draft, Pending Approval, Approved, Open, Billed, Partially Billed, Closed, Canceled under DEFAULT FILTERS. Evidence: img/purchase-bills-16-zb-po-filter-dropdown.png
-- [ ] **PUR-022** User-created views appear under a "CREATED BY ME" heading with a star to favourite. Evidence: img/purchase-bills-16-zb-po-filter-dropdown.png
+- [ ] **PUR-021** The PO view selector lists All, PendingApproval, Approved, Draft, Open, Billed, Partially Billed, Received (and further Closed, Canceled, Dropshiped, Billed and Not Received, Received and Not Billed) under DEFAULT FILTERS with a count badge. Evidence: img/purchase-bills-116-zb-live-po-filter.png
+- [ ] **PUR-022** Every view in the view menu has a favourite star, and user-created views sit in a collapsible "CREATED BY ME" group with a count. Evidence: img/purchase-bills-123-zb-live-vendors-filter.png, img/purchase-bills-137-zb-live-vc-filter.png
 - [ ] **PUR-023** The column chooser opens from a table icon at the left of the header row, lists columns as checkboxes, and each row has a drag handle to reorder. Evidence: img/purchase-bills-17-zb-po-rearrange-columns.png
 - [ ] **PUR-024** Mandatory columns (DATE, PURCHASE ORDER#, VENDOR NAME, STATUS, AMOUNT) are marked with \*\* and cannot be unticked. Evidence: img/purchase-bills-17-zb-po-rearrange-columns.png
 - [ ] **PUR-025** Optional PO columns include REFERENCE#, BILLED STATUS, EXPECTED DELIVERY DATE and COMPANY NAME (off by default). Evidence: img/purchase-bills-17-zb-po-rearrange-columns.png
@@ -705,13 +798,13 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 
 ### 6.4 Purchase orders: details and actions
 
-- [ ] **PUR-037** The PO details toolbar has edit, PDF, print, email and attach icons, a primary "Convert to Bill", "More ▾" and close. Evidence: img/purchase-bills-12-zb-po-convert-to-bill.png, img/purchase-bills-18-zb-po-email.png
+- [ ] **PUR-037** The PO details toolbar (current UI) has Edit, Send Email, "PDF/Print ▾", "Convert to Bill" and ⋯, with a comments icon and close at the top right. Evidence: img/purchase-bills-119-zb-live-po-detail.png, img/purchase-bills-118-zb-live-po-detail-more.png
 - [ ] **PUR-038** A "WHAT'S NEXT" tab shows a "Complete Your Purchase" card explaining that bills and receives can be created in any sequence, with action buttons. Evidence: img/purchase-bills-12-zb-po-convert-to-bill.png, img/purchase-bills-19-zi-receive-button.png
 - [ ] **PUR-039** PO details have tabs COMMENTS & HISTORY and BILLS (and RECEIVES when inventory is on). Evidence: img/purchase-bills-12-zb-po-convert-to-bill.png, img/purchase-bills-19-zi-receive-button.png
 - [ ] **PUR-040** The history timeline lists events with date-time, an icon, the text and the user (e.g., "Purchase order converted to Bill 21 View the bill by …"), plus "+ Add Comment". Evidence: img/purchase-bills-11-zb-po-detail-view.png
-- [ ] **PUR-041** The PO preview renders the PDF template with a coloured status ribbon (Open blue, Closed green) and a "Customize ▾" button. Evidence: img/purchase-bills-11-zb-po-detail-view.png, img/purchase-bills-18-zb-po-email.png
+- [ ] **PUR-041** The PO preview renders the PDF template with a coloured status ribbon (Open blue, Closed green) and a "Customize ▾" button. Evidence: img/purchase-bills-11-zb-po-detail-view.png, img/purchase-bills-119-zb-live-po-detail.png
 - [ ] **PUR-042** The PO page shows the linked bill status ("Bill Status: BILLED"). Evidence: img/purchase-bills-11-zb-po-detail-view.png
-- [ ] **PUR-043** More on a PO lists Convert to Bill, Expected Delivery Date, Mark as Cancelled, Clone and Delete. Evidence: img/purchase-bills-15-zb-po-mark-cancelled.png
+- [ ] **PUR-043** More on an Open PO lists Expected Delivery Date, Cancel Items, Clone, Delete and Mark as Received. Evidence: img/purchase-bills-118-zb-live-po-detail-more.png
 - [ ] **PUR-044** Expected Delivery Date opens a calendar dialog showing the current date, with required Notes and Save/Cancel. Evidence: img/purchase-bills-14-zb-po-expected-delivery-dialog.png
 - [ ] **PUR-045** Cancel Items shows ITEM DETAILS, QUANTITY ORDERED, BILLED and an editable QUANTITY TO CANCEL per line, with a remove icon per line. Evidence: img/purchase-bills-13-zb-po-cancel-items-dialog.png
 - [ ] **PUR-046** A branch label ("Branch: Head Office") appears above the PO number when branches are enabled. Evidence: img/purchase-bills-19-zi-receive-button.png
@@ -755,7 +848,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 
 ### 6.7 Bills: list
 
-- [ ] **PUR-078** The bills view selector lists All, Draft, Pending Approval, Open, Overdue, Unpaid, Partially Paid, Paid, Void, Credit Notes and "+ New Custom View". Evidence: img/purchase-bills-39-zb-bills-filter-dropdown.png
+- [ ] **PUR-078** The bills view selector has a search box, DEFAULT FILTERS with a count (11) and stars, views starting All, Draft, PendingApproval, Open, Pending, Overdue, Unpaid, and "New View". Evidence: img/purchase-bills-99-zb-live-bills-filter.png
 - [ ] **PUR-079** The bills top bar has "Upload Bill ▾", "+ New ▾", a settings gear, list/split/calendar view toggles and "Page Tips". Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
 - [ ] **PUR-080** Bill list columns are DATE, BILL#, REFERENCE NUMBER, VENDOR NAME, STATUS, DUE DATE, AMOUNT, BALANCE DUE, with a search icon at the end of the header. Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
 - [ ] **PUR-081** Clicking a column header sorts by it and shows an arrow; the sorted header is highlighted. Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
@@ -764,7 +857,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-084** Selecting rows shows a bulk bar with "Link to existing Purchase Order", PDF, Print, "More ▾" and "n Bill(s) Selected". Evidence: img/purchase-bills-31-zb-bills-bulk-select-more.png
 - [ ] **PUR-085** Bulk More lists Record Bulk Payment, Bulk Update, Bulk Delete. Evidence: img/purchase-bills-31-zb-bills-bulk-select-more.png
 - [ ] **PUR-086** Record Bulk Payment has Paid Through\*, Payment Mode, a running Total, and one block per vendor with Payment Date\*, Reference#, Payment Amount and a Show/Hide Bills toggle revealing a selectable bill table. Evidence: img/purchase-bills-32-zb-bills-record-bulk-payment.png
-- [ ] **PUR-087** Calendar view ("Bills Summary") shows month tabs, a year/month picker and a month grid with overdue amounts on their due dates. Evidence: img/purchase-bills-41-zb-bills-calendar-view.png
+- [ ] **PUR-087** Calendar view ("Bills Summary") shows month tabs, a month-picker icon and a month grid with overdue amounts on their due dates; the list toggle shows a "List View" tooltip. Evidence: img/purchase-bills-105-zb-live-bills-calendar.png
 - [ ] **PUR-088** Export Current View offers CSV, XLS, XLSX, a password field and a 10,000-row limit note with a backup link. Evidence: img/purchase-bills-42-zb-bills-export-current-view.png
 - [ ] **PUR-089** Export Bills offers module, All/Specific Period, field template, format, a PII checkbox and a password, with a 25,000-row note. Evidence: img/purchase-bills-47-zb-bills-export-dialog.png
 - [ ] **PUR-090** Import Map Fields shows the selected file name, auto-matched fields, required fields in red, and date-format pickers for date fields. Evidence: img/purchase-bills-34-zb-bills-import-map-fields.png
@@ -786,14 +879,14 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-103** Create Vendor Credits from a bill warns that the credit will be applied to this bill, with "Do not show this again", Proceed and Cancel. Evidence: img/purchase-bills-37-zb-bill-create-vendor-credit-confirm.png
 - [ ] **PUR-104** "Display Journal ▾" expands a debit/credit table with base-currency note and totals. Evidence: img/purchase-bills-29-zb-bill-journal.png
 - [ ] **PUR-105** A reverse-charge bill's journal includes "Reverse Charge Tax Input but not due" and output tax lines; a TDS bill includes "TDS Payable". Evidence: img/purchase-bills-29-zb-bill-journal.png
-- [ ] **PUR-106** Make Recurring opens "New Recurring Bill" with Vendor Name\*, Profile Name\*, Repeat Every\*, Start On, Ends On, Never Expires and Payment Terms. Evidence: img/purchase-bills-46-zb-bill-make-recurring.png
+- [ ] **PUR-106** "New Recurring Bill" has Vendor Name\*, Source/Destination of Supply\*, Profile Name\*, Repeat Every\* (default Week), Start On, Ends On and Never Expires (checked by default). Evidence: img/purchase-bills-140-zb-live-recurring-bill-new.png
 - [ ] **PUR-107** The current bill page has a checklist icon and a chat icon at the right end of the toolbar. Evidence: img/purchase-bills-43-zb-bill-print-self-invoice.png
 - [ ] **PUR-108** INR amounts on the current bill page use Indian digit grouping (₹1,10,000.00). Evidence: img/purchase-bills-43-zb-bill-print-self-invoice.png
 
 ### 6.9 Payments made and advances
 
 - [ ] **PUR-109** "All Payments ▾" lists All Payments, Draft, Paid, Void, Paid via Check, To Be Printed Checks, Uncleared Checks, Cleared Checks, Void Checks, each with a favourite star, and "+ New Custom View". Evidence: img/purchase-bills-54-zb-pm-new-custom-view.png
-- [ ] **PUR-110** The new payment screen has tabs "Bill Payment" and "Vendor Advance". Evidence: img/purchase-bills-48-zb-pm-vendor-advance-form.png
+- [ ] **PUR-110** The new payment screen has tabs "Bill Payment" and "Vendor Advance". Evidence: img/purchase-bills-131-zb-live-pm-new-bill-payment.png
 - [ ] **PUR-111** "Configure Payment Number Preferences" offers auto-generate (Prefix, Next Number) or manual for this payment. Evidence: img/purchase-bills-50-zb-pm-payment-number-prefs.png
 - [ ] **PUR-112** Overpaying shows an "Excess Payment" dialog explaining the excess is stored as vendor credit and naming the account, with "Continue to Save" and Cancel. Evidence: img/purchase-bills-51-zb-pm-excess-payment.png
 - [ ] **PUR-113** Payment details toolbar: Edit, Email, "PDF/Print ▾", ⋮; header links "Upload files" and "Payment History". Evidence: img/purchase-bills-52-zb-pm-detail.png
@@ -802,9 +895,9 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 
 ### 6.10 Expenses
 
-- [ ] **PUR-116** New expense screen has tabs "Record Expense" and "Record Mileage". Evidence: img/purchase-bills-55-zb-expense-new.png
-- [ ] **PUR-117** Record Expense has Date\*, Expense Account\*, Expense Type\* (Goods/Services), SAC, "Itemize", Amount\* with currency picker, Paid Through\*, Vendor, GST Treatment\*, Vendor GSTIN\* with Validate, Destination Of Supply\*. Evidence: img/purchase-bills-55-zb-expense-new.png
-- [ ] **PUR-118** A receipt drop zone sits on the right of the expense form with "Attach Receipt ▾" and a delete icon. Evidence: img/purchase-bills-55-zb-expense-new.png, img/purchase-bills-58-zb-expense-attach-receipt.png
+- [ ] **PUR-116** New expense screen has tabs "Record Expense" and "Record Mileage". Evidence: img/purchase-bills-134-zb-live-expense-new.png
+- [ ] **PUR-117** Record Expense has Date\*, Expense Account\* with "Itemize", Amount\* with currency picker, Paid Through\*, Expense Type\* (Goods/Services), SAC, Vendor with search, GST Treatment\*, Source of Supply\*, Destination of Supply\*, a reverse-charge checkbox, Invoice#\* and Notes. Evidence: img/purchase-bills-134-zb-live-expense-new.png
+- [ ] **PUR-118** A receipt drop zone sits on the right of the expense form ("Drag or Drop your Receipts", 10 MB limit, "Upload your Files ▾"); the older UI offered "Attach Receipt ▾" with a delete icon. Evidence: img/purchase-bills-134-zb-live-expense-new.png, img/purchase-bills-58-zb-expense-attach-receipt.png
 - [ ] **PUR-119** Attach Receipt offers Attach from Desktop, Attach from Cloud, Attach from Documents. Evidence: img/purchase-bills-58-zb-expense-attach-receipt.png
 - [ ] **PUR-120** Itemize turns the expense into a table (Expense Account, Notes, Tax, Amount) with "< Back to single expense view". Evidence: img/purchase-bills-56-zb-expense-itemize.png
 - [ ] **PUR-121** Each itemized line's ⋯ menu has Change Order, Remove, Associate Tags. Evidence: img/purchase-bills-56-zb-expense-itemize.png
@@ -819,7 +912,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 
 ### 6.11 Vendor credits
 
-- [ ] **PUR-130** New Vendor Credits has Vendor Name\*, Credit Note#\* with gear, Order Number and Vendor Credit Date. Evidence: img/purchase-bills-63-zb-vc-new.png
+- [ ] **PUR-130** New Vendor Credits has Vendor Name\*, GST treatment and GSTIN with edit pencils, Source/Destination of Supply\*, Bill#, Bill Type and Credit Note#\* with a gear, and Save as Draft / Save as Open / Cancel. Evidence: img/purchase-bills-139-zb-live-vc-new.png
 - [ ] **PUR-131** Apply credits shows the credit balance, a bill table (Bill#, Bill Date, Bill Amount, Bill Balance, Amount to credit) and running "Remaining credits". Evidence: img/purchase-bills-64-zb-vc-apply-to-bills.png
 - [ ] **PUR-132** Refund on a vendor credit has Refunded On\*, Payment Mode, Reference#, Amount\* with remaining balance shown, Deposit To\*, Description. Evidence: img/purchase-bills-65-zb-vc-refund.png
 
@@ -881,6 +974,80 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-171** The phone document scanner offers Quick Scan, Single and Multipage modes with flash and crop controls. Evidence: img/purchase-bills-96-zb-phone-scan-and-save.png
 - [ ] **PUR-172** The phone dashboard has an organisation switcher and a notifications bell. Evidence: img/purchase-bills-98-zb-phone-appstore-home.png
 
+### 6.19 Current UI (Zoho Books live demo)
+
+Evidence from the public live demo (S31); sample data is generated by the demo.
+
+*Bills list*
+
+- [ ] **PUR-173** The bulk bar on Bills shows PDF, Print, "Record Bulk Payment", "Link to existing Purchase Order", "Delete", an "n Selected" chip and "Esc ×". Evidence: img/purchase-bills-104-zb-live-bills-bulk-bar.png
+- [ ] **PUR-174** The Bills ⋯ menu has Sort by ›, Import ›, Export ›, Preferences, Refresh List. Evidence: img/purchase-bills-100-zb-live-bills-more-menu.png
+- [ ] **PUR-175** Sort by offers Created Time, Date, Bill#, Vendor Name, Due Date, Amount, Balance Due, with the current choice highlighted. Evidence: img/purchase-bills-101-zb-live-bills-sort-submenu.png
+- [ ] **PUR-176** Export offers Export Bills, Export Current View and Export Bill of Entry. Evidence: img/purchase-bills-102-zb-live-bills-export-submenu.png
+- [ ] **PUR-177** Customize Columns is a modal with search, "n of m Selected", drag handles, lock icons on mandatory columns, checkboxes for optional and custom-field columns, and Save/Cancel. Evidence: img/purchase-bills-103-zb-live-bills-customize-columns.png
+- [ ] **PUR-178** The bill status set includes APPROVAL OVERDUE (orange) in addition to Draft, Pending Approval, Open, Overdue, Partially Paid, Paid and Void. Evidence: img/purchase-bills-99-zb-live-bills-filter.png
+- [ ] **PUR-179** An orange warning icon follows the bill number in the list and split list; every sampled bill with it showed the "Review Unmatched Items" banner in details (the link between the two is inferred, not stated by the product). Evidence: img/purchase-bills-104-zb-live-bills-bulk-bar.png, img/purchase-bills-106-zb-live-bill-detail-overdue.png
+- [ ] **PUR-180** The list search box reads "Search in Bills ( / )" and pressing "/" is the documented shortcut to focus it. Evidence: img/purchase-bills-99-zb-live-bills-filter.png
+*Bill details*
+
+- [ ] **PUR-181** A bill with items not on any PO shows a "Review Unmatched Items" banner; "View Item Details" opens a dialog listing those items with quantity, rate and amount. Evidence: img/purchase-bills-106-zb-live-bill-detail-overdue.png, img/purchase-bills-111-zb-live-bill-unmatched-items.png
+- [ ] **PUR-182** When the vendor has credits, the bill shows "Credits Available: ₹… Apply Now". Evidence: img/purchase-bills-106-zb-live-bill-detail-overdue.png
+- [ ] **PUR-183** For an overdue bill, WHAT'S NEXT offers Record Payment and Apply Credits; for a bill awaiting approval it offers Approve and Reject. Evidence: img/purchase-bills-106-zb-live-bill-detail-overdue.png, img/purchase-bills-107-zb-live-bill-detail-pending-approval.png
+- [ ] **PUR-184** A bill awaiting approval shows an "Approve" split button between PDF/Print and Record Payment. Evidence: img/purchase-bills-107-zb-live-bill-detail-pending-approval.png
+- [ ] **PUR-185** A void bill shows only PDF/Print, "Convert to Draft" and ⋯ (Clone, Make Recurring, View Purchase Orders, View Journal, Delete). Evidence: img/purchase-bills-108-zb-live-bill-void-more-menu.png
+- [ ] **PUR-186** PDF/Print on a bill opens a menu with PDF and Print. Evidence: img/purchase-bills-109-zb-live-bill-pdfprint-menu.png
+- [ ] **PUR-187** The comments icon opens a "Comments & History" side panel with a B/I/U comment box, "Add Comment", and the empty state "No comments yet.". Evidence: img/purchase-bills-110-zb-live-bill-comments-panel.png
+- [ ] **PUR-188** The details list column shows vendor, bill number, date, amount and coloured status per row, with "+" and ⋯ above. Evidence: img/purchase-bills-106-zb-live-bill-detail-overdue.png
+- [ ] **PUR-189** "Edit Bill" saves with Save, "Save and Approve" (approver) or Cancel, and shows "Files attached (n)". Evidence: img/purchase-bills-112-zb-live-bill-edit.png
+*New bill*
+
+- [ ] **PUR-190** Vendor GST Treatment and GSTIN show under the vendor with edit pencils, and a dark side tab opens the vendor's summary panel. Evidence: img/purchase-bills-113-zb-live-bill-new-header.png, img/purchase-bills-112-zb-live-bill-edit.png
+- [ ] **PUR-191** New Bill's footer has Save as Draft, Save as Open, Cancel, "PDF Template: … Change" and a "Make Recurring" link. Evidence: img/purchase-bills-113-zb-live-bill-new-header.png
+- [ ] **PUR-192** Above the item table: Tax Exclusive/Inclusive, At Transaction Level, and "Select Price List" selectors; "Bulk Actions" sits on the table header. Evidence: img/purchase-bills-114-zb-live-bill-new-items-totals.png
+- [ ] **PUR-193** After choosing a vendor with open POs, a strip "Include n Open Purchase Orders" appears under the item table. Evidence: img/purchase-bills-114-zb-live-bill-new-items-totals.png
+- [ ] **PUR-194** The bill totals include a TDS "Select a Tax" picker and "Total ( ₹ )". Evidence: img/purchase-bills-114-zb-live-bill-new-items-totals.png
+- [ ] **PUR-195** Bill attachments allow 5 files of 10 MB with a "Display attachments in vendor portal and emails" checkbox. Evidence: img/purchase-bills-115-zb-live-bill-new-attachments.png
+- [ ] **PUR-196** Each form ends with an "Additional Fields" hint pointing to Settings ➡ Purchases ➡ <module> for custom fields. Evidence: img/purchase-bills-115-zb-live-bill-new-attachments.png, img/purchase-bills-121-zb-live-po-new-items.png
+*Purchase orders*
+
+- [ ] **PUR-197** The PO list ⋯ menu has Sort by, Import Purchase Orders, Export, Preferences, Manage Custom Fields, Refresh List. Evidence: img/purchase-bills-117-zb-live-po-list-more.png
+- [ ] **PUR-198** The PO list has a RECEIVED column and an attachment icon per row, a "50 per page" selector, a "1 - 12" pager and "Total Count: View". Evidence: img/purchase-bills-117-zb-live-po-list-more.png
+- [ ] **PUR-199** New Purchase Order has Delivery Address\* (Organization/Customer), Delivery Date, Payment Terms and a reverse-charge checkbox. Evidence: img/purchase-bills-120-zb-live-po-new-header.png
+- [ ] **PUR-200** The PO form has Notes ("Will be displayed on purchase order"), Terms & Conditions and attachments of up to 10 files, 10 MB each. Evidence: img/purchase-bills-121-zb-live-po-new-items.png
+- [ ] **PUR-201** An Open PO shows WHAT'S NEXT "Convert this to a bill…" with a Convert to Bill button. Evidence: img/purchase-bills-118-zb-live-po-detail-more.png
+*Vendors*
+
+- [ ] **PUR-202** The vendor list columns are NAME, COMPANY NAME, EMAIL, WORK PHONE, PAYABLES, UNUSED CREDITS; inactive vendors render in grey. Evidence: img/purchase-bills-122-zb-live-vendors-list.png
+- [ ] **PUR-203** An inactive vendor's header shows "Mark as Active", attach and "Delete"; its list row shows an INACTIVE tag. Evidence: img/purchase-bills-124-zb-live-vendor-overview.png
+- [ ] **PUR-204** The vendor Overview shows a Payables table by currency (outstanding payables, unused credits, total) and an Expenses chart with period and basis selectors. Evidence: img/purchase-bills-124-zb-live-vendor-overview.png
+- [ ] **PUR-205** A vendor without a primary contact shows "There is no primary contact information. Add New". Evidence: img/purchase-bills-124-zb-live-vendor-overview.png
+- [ ] **PUR-206** The vendor Overview offers "Send email" to ask the vendor to update their GSTIN themselves. Evidence: img/purchase-bills-124-zb-live-vendor-overview.png
+- [ ] **PUR-207** The vendor Transactions tab has "Go to transactions ▾" and per-module sections (e.g., Bills) with a "Status: All" filter. Evidence: img/purchase-bills-125-zb-live-vendor-transactions.png
+- [ ] **PUR-208** New Vendor's Other Details include Currency, Opening Balance, Payment Terms, Price List, "Allow portal access for this vendor", Documents upload and "Add more details". Evidence: img/purchase-bills-127-zb-live-vendor-new.png, img/purchase-bills-128-zb-live-vendor-new-other-details.png
+*Payments made*
+
+- [ ] **PUR-209** The Payments Made list columns are DATE, PAYMENT #, REFERENCE#, VENDOR NAME, BILL#, MODE, AMOUNT (and unused amount). Evidence: img/purchase-bills-129-zb-live-pm-list.png
+- [ ] **PUR-210** The new Bill Payment form keeps every field disabled until a vendor is chosen and shows "There are no bills for this vendor." when none exist. Evidence: img/purchase-bills-131-zb-live-pm-new-bill-payment.png
+- [ ] **PUR-211** The bill payment table has a "Payment Made on" column and a "Clear Applied Amount" link. Evidence: img/purchase-bills-131-zb-live-pm-new-bill-payment.png
+- [ ] **PUR-212** A hint offers to "Initiate payments … by integrating with one of our partner banks. Set Up Now", dismissible with ×. Evidence: img/purchase-bills-131-zb-live-pm-new-bill-payment.png
+- [ ] **PUR-213** The payment form shows a summary of Amount Paid, Amount used for Payments, Amount Refunded and Amount in Excess, and internal Notes "Not visible to vendor". Evidence: img/purchase-bills-132-zb-live-pm-new-summary.png
+- [ ] **PUR-214** The payment detail toolbar has "Send Email" and ⋯; the list column rows show the payment mode. Evidence: img/purchase-bills-130-zb-live-pm-detail.png
+*Expenses*
+
+- [ ] **PUR-215** The expenses view menu offers All, Unbilled, Invoiced, Reimbursed, Billable, Non-Billable, With Receipts, Without Receipts. Evidence: img/purchase-bills-133-zb-live-expenses-filter.png
+- [ ] **PUR-216** Expense forms show keyboard hints on the buttons: "Save (Opt+S)" and "Save and New (Opt+N)". Evidence: img/purchase-bills-134-zb-live-expense-new.png, img/purchase-bills-135-zb-live-expense-mileage.png
+- [ ] **PUR-217** Record Mileage shows the rate under Distance ("Rate per km = ₹100 Change") and computes Amount. Evidence: img/purchase-bills-135-zb-live-expense-mileage.png
+- [ ] **PUR-218** Expense Details has Edit, Make Recurring, PDF/Print ▾ and ⋯, a receipt drop zone and a Journal tab. Evidence: img/purchase-bills-136-zb-live-expense-detail.png
+*Vendor credits*
+
+- [ ] **PUR-219** The vendor credit view menu offers All, Draft, Pending Approval, Open, Closed, Void. Evidence: img/purchase-bills-137-zb-live-vc-filter.png
+- [ ] **PUR-220** Vendor credit details have Edit, PDF/Print, "Apply to Bills" and ⋯ (Refund, Void, Clone, Convert to Open, View Journal, Delete). Evidence: img/purchase-bills-138-zb-live-vc-detail-more.png
+*Recurring bills*
+
+- [ ] **PUR-221** Recurring bill rows show frequency, status (Active, Stopped, Expired) and "Next Bill on <date>". Evidence: img/purchase-bills-141-zb-live-recurring-bill-detail.png
+- [ ] **PUR-222** The recurring profile page has pencil, "Create Bill" and "More ▾", tabs Overview / Recent Activities, and a strip Bill Amount / Next Bill Date / Recurring Period. Evidence: img/purchase-bills-141-zb-live-recurring-bill-detail.png
+- [ ] **PUR-223** "All Child Bills" lists bills generated by the profile, each with its status and a "Record Payment" button. Evidence: img/purchase-bills-141-zb-live-recurring-bill-detail.png
+
 ### 6.18 Unevidenced (needs a signed-in check)
 
 These come from help-centre text (sources cited) but no screenshot shows them. They are not counted in the main checklist.
@@ -895,12 +1062,12 @@ These come from help-centre text (sources cited) but no screenshot shows them. T
 - U-08 Header rows ("Insert New Header") and removing a header keeps its lines (S1, S4, S6).
 - U-09 Delivery Address, Delivery Recipient GST Details with "is Unregistered Person?" → URP; e-invoicing for RCM self-invoices from 1 January 2027 (S1).
 - U-10 Payment Terms change recalculates Due Date (S1).
-- U-11 Bill void requires a reason; Convert to Draft reactivates; delete/void blocked while payments or credits exist (S4).
+- U-11 Bill void requires a reason; delete/void blocked while payments or credits exist (S4). ("Convert to Draft" on a void bill is now evidenced: PUR-185.)
 - U-12 Bill of Entry for imports (S2).
 - U-13 Create Invoice from billable bill lines with markup (S2).
 - U-14 Upload Bill autoscan to draft (behaviour of the "Upload Bill" button; partly from memory).
 - U-15 Record Payment "Tax Deducted" (Amount Withheld + Tax Account) and "Send a Payment Made email notification" (S1).
-- U-16 Payment entry popup asking whether to apply the amount to bills; "Pay in Full", "Clear Applied Amount" (S10).
+- U-16 Payment entry popup asking whether to apply the amount to bills; "Pay in Full" (S10). ("Clear Applied Amount" is now evidenced: PUR-211.)
 - U-17 Vendor advance with reverse charge and TDS; Apply to Bills; Mark as Paid (S10).
 - U-18 Refunds on payments and advances; Refund History with hover edit/delete (S10).
 - U-19 Bulk Submit for Approval and Bulk Delete on payments (S10).
@@ -908,14 +1075,14 @@ These come from help-centre text (sources cited) but no screenshot shows them. T
 - U-21 Expense Employee field and "Manage Employees" (S11).
 - U-22 Expense preferences: default mileage account, unit, mileage rates by date, vehicles (S11).
 - U-23 Convert expense to invoice with markup (S11).
-- U-24 Vendor credit void/Convert to Draft/delete; import refunds (S12).
+- U-24 Vendor credit void reason dialog and Convert to Draft; import refunds (S12). (The menu with Refund, Void, Convert to Open, Delete is now evidenced: PUR-220.)
 - U-25 Multi-level approval up to 10 levels with drag reorder; custom approval priority drag (S13).
 - U-26 Resubmit a rejected transaction; reject requires a reason; any level rejecting rejects all (S13).
 - U-27 Bulk approve via "My Approvals" view (S13).
 - U-28 Approval preferences: approve own transactions, notify approvers (three options), notify submitter (S13).
 - U-29 Budget creation grid, pre-fill from previous years, auto-fill methods; Customise Report options (S14).
 - U-30 TDS at line or transaction level setting; TDS surcharge, cess, groups; cannot delete a used tax (S16).
-- U-31 Keyboard shortcuts: shift+b, shift+x, shift+p, shift+5, shift+m; c+b, c+x, c+5, c+m; E, M, P, D; alt+s (S1, S11, S18).
+- U-31 Keyboard shortcuts: shift+b, shift+x, shift+p, shift+5, shift+m; c+b, c+x, c+5, c+m; E, M, P, D (S1, S11, S18). ("/" search, Opt+S and Opt+N are now evidenced: PUR-180, PUR-216.)
 - U-32 Vendor portal home metrics and invoice upload converted to bills (S17).
 - U-33 PC: Commitments table features: search, filters, overflow menu (pin, autosize, hide, sort), Table Settings, inline status change, grand totals, expand change orders, Recycle Bin (S21, S23).
 - U-34 PC: Contract number auto-increments; duplicates rejected; Create with no data saves a Draft (S22).
@@ -929,7 +1096,7 @@ These come from help-centre text (sources cited) but no screenshot shows them. T
 - U-42 PC: Direct cost form fields, Add Group, calculator/override toggle, Save & Start Workflow (S28).
 - U-43 PC iOS: create PO offline; Purchase Orders / Subcontracts tabs; General / SOV / Change Orders subtabs; Respond with Approved/Reject/Return (S29).
 - U-44 Motion: split-view slide-in, toasts, skeletons and loading states were not observed in any source.
-- U-45 Recurring bill child bills, "Create Bill" ahead of schedule, stop/resume profile (S9, partly memory).
+- U-45 Recurring bill stop/resume actions (S9, partly memory). (Child bills list and "Create Bill" are now evidenced: PUR-222, PUR-223.)
 
 ---
 
