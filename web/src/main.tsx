@@ -9,6 +9,7 @@ import './styles/auth.css';
 import './styles/page.css';
 import './styles/records.css';
 import './styles/site.css';
+import './styles/site-home.css';
 import './styles/print.css';
 import './styles/calendar.css';
 import './styles/documents.css';

@@ -158,6 +158,8 @@ export async function documentRoutes(app: FastifyInstance) {
         leadName: lead.name,
         dealId: document.dealId,
         dealName: deal.name,
+        projectId: document.projectId,
+        projectName: sql<string | null>`(select name from project where id = ${document.projectId})`,
         updatedAt: document.updatedAt,
         fileName: documentRevision.fileName,
         mimeType: documentRevision.mimeType,

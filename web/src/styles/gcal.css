@@ -992,3 +992,14 @@
   inline-size: calc(100% / 4 - 0.25rem);
 }
 
+
+.gc-project {
+  inline-size: 100%;
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}

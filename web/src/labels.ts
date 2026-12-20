@@ -2,6 +2,7 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  linked: { col: 'Linked to' },
   globalCreate: {
     title: (what: string, projectOnly: boolean) => (projectOnly ? `${what} for which project?` : `${what} for which lead, deal or project?`),
     kinds: { task: 'Task', visit: 'Site visit', invoice: 'Invoice', po: 'Purchase order', document: 'Document' } as Record<string, string>,
@@ -1592,6 +1593,8 @@ export const labels = {
     starterNote: 'Rates are December 2026 market guides from dealer listings and builder packages. Set your own rates.',
   },
   calendar: {
+    project: 'Project',
+    allProjects: 'All projects',
     title: 'Calendar',
     today: 'Today',
     previous: 'Previous',

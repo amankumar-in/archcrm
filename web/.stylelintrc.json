@@ -29,7 +29,8 @@
   "overrides": [
     {
       "files": [
-        "src/styles/site.css"
+        "src/styles/site.css",
+        "src/styles/site-home.css"
       ],
       "rules": {
         "declaration-property-value-allowed-list": null
