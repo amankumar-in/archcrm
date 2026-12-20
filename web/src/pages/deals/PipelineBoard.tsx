@@ -30,6 +30,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { TextField } from '../../components/fields';
 import { api } from '../../lib/api';
+import { dragAnnouncements } from '../../lib/dragAnnounce';
 import { daysInStage, dealNumber, inrShort, usePipelines, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
 import { API_URL } from '../../config';
 import { activeWorkspace } from '../../lib/api';
@@ -307,7 +308,16 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
   }
 
   return (
-    <DndContext sensors={sensors} onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => setActiveId(null)}>
+    <DndContext
+      accessibility={{
+        announcements: dragAnnouncements(
+          (id) => deals.find((x) => x.id === id)?.name ?? '',
+          (id) => (id === 'other-pipeline' ? t.dropOtherPipeline : pipeline.stages.find((st) => st.id === id)?.name ?? ''),
+        ),
+        screenReaderInstructions: { draggable: labels.drag.instructions },
+      }}
+      sensors={sensors}
+      onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => setActiveId(null)}>
       <ErrorNotice error={error} />
       <div className="dboard">
         {boardStages.map((stage, index) => {

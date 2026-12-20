@@ -1,3 +1,4 @@
+import { recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
@@ -160,7 +161,8 @@ function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof 
   if (q.q) {
     const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
     const digits = q.q.replace(/\D/g, '');
-    filters.push(or(ilike(deal.name, term), ilike(lead.name, term), ilike(lead.locality, term), digits.length >= 3 ? ilike(lead.phone, `%${digits}%`) : undefined));
+    const n = recordNumber(q.q, 'D');
+    filters.push(or(ilike(deal.name, term), ilike(lead.name, term), ilike(lead.locality, term), digits.length >= 3 ? ilike(lead.phone, `%${digits}%`) : undefined, n ? eq(deal.number, n) : undefined));
   }
   if (q.owner === 'me') filters.push(eq(deal.ownerId, ctx.user.id));
   else if (q.owner === 'unassigned') filters.push(isNull(deal.ownerId));

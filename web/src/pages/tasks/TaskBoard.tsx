@@ -1,3 +1,4 @@
+import { dragAnnouncements } from '../../lib/dragAnnounce';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
@@ -337,7 +338,19 @@ function Board({
   return (
     <>
       <ErrorNotice error={error} />
-      <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => (setActiveId(null), setOver(null))}>
+      <DndContext
+        accessibility={{
+          announcements: dragAnnouncements(
+            (id) => data.tasks.find((x) => x.id === id)?.title ?? '',
+            (id) => {
+              const sid = id.startsWith('col:') ? id.slice(4) : data.tasks.find((x) => x.id === id)?.statusId;
+              return data.statuses.find((st) => st.id === sid)?.name ?? '';
+            },
+          ),
+          screenReaderInstructions: { draggable: labels.drag.instructions },
+        }}
+        sensors={sensors}
+        onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => (setActiveId(null), setOver(null))}>
         <div className="tboard">
           {columns.map(({ status, tasks }) =>
             collapsed.has(status.id) ? (

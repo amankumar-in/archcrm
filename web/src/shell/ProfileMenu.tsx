@@ -2,6 +2,9 @@ import Avatar from '@atlaskit/avatar';
 import { Initials } from '../components/Initials';
 import { DropdownItem, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import LogOutIcon from '@atlaskit/icon/core/log-out';
+import PersonIcon from '@atlaskit/icon/core/person';
+import SettingsIcon from '@atlaskit/icon/core/settings';
 import { useNavigate } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
@@ -25,9 +28,17 @@ export function ProfileMenu() {
     >
       <DropdownItemGroup>
         <div className="profile-summary">
-          <span className="profile-name">{user?.name}</span>
-          <span className="profile-meta">{user?.email}</span>
-          {role && workspace && <span className="profile-meta">{`${role.name}, ${workspace.name}`}</span>}
+          {user?.image ? <Avatar name={user.name} src={user.image} size="large" /> : <span className="profile-avatar"><Initials name={user?.name} title={false} /></span>}
+          <span className="profile-text">
+            <span className="profile-name">{user?.name}</span>
+            <span className="profile-meta">{user?.email}</span>
+            {role && workspace && (
+              <span className="profile-chips">
+                <span className="tlabel tlabel-blue">{role.name}</span>
+                <span className="profile-meta">{workspace.name}</span>
+              </span>
+            )}
+          </span>
         </div>
       </DropdownItemGroup>
       {workspaces.length > 1 && (
@@ -58,9 +69,12 @@ export function ProfileMenu() {
         ))}
       </DropdownItemRadioGroup>
       <DropdownItemGroup hasSeparator>
-        <DropdownItem onClick={() => navigate('/app/settings/profile')}>{s.profile}</DropdownItem>
-        <DropdownItem onClick={() => navigate('/app/settings')}>{labels.nav.settings}</DropdownItem>
+        <DropdownItem elemBefore={<PersonIcon label="" />} onClick={() => navigate('/app/settings/profile')}>{s.profile}</DropdownItem>
+        <DropdownItem elemBefore={<SettingsIcon label="" />} onClick={() => navigate('/app/settings')}>{labels.nav.settings}</DropdownItem>
+      </DropdownItemGroup>
+      <DropdownItemGroup hasSeparator>
         <DropdownItem
+          elemBefore={<LogOutIcon label="" />}
           onClick={async () => {
             await signOut();
             navigate('/login');

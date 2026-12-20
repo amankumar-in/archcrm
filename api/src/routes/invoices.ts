@@ -1,3 +1,4 @@
+import { recordNumber } from '../lib/search.js';
 // Invoices: GST tax invoices and proforma invoices for clients. A draft gets its number only when it is
 // issued, so numbers run without gaps inside each financial year (GST rule 46). Payments on a project's
 // invoice are recorded in the project's payments, so the project page, reports and the invoice agree.
@@ -252,7 +253,18 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (q.tab === 'credit') filters.push(eq(invoice.kind, 'credit_note'));
     if (q.q) {
       const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
-      filters.push(or(ilike(invoice.clientName, term), ilike(invoice.number, term), ilike(project.name, term)));
+      // "INV/2026-27/0004", "inv 4", "0004" and "4" all find the same invoice.
+      const n = recordNumber(q.q, 'INV|PI|CN');
+      const bare = q.q.replace(/[^a-z0-9]/gi, '');
+      filters.push(
+        or(
+          ilike(invoice.clientName, term),
+          ilike(invoice.number, term),
+          bare.length >= 3 ? sql`regexp_replace(${invoice.number}, '[^a-zA-Z0-9]', '', 'g') ilike ${`%${bare}%`}` : undefined,
+          n ? eq(invoice.seq, n) : undefined,
+          ilike(project.name, term),
+        ),
+      );
     }
     const rows = await db
       .select({ inv: invoice, projectName: project.name })

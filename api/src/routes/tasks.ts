@@ -1,3 +1,4 @@
+import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
@@ -103,10 +104,15 @@ export async function taskRoutes(app: FastifyInstance) {
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
         visitId: z.uuid().optional(),
+        q: z.string().trim().max(100).optional(),
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(task.workspaceId, ctx.workspace.id), scope(ctx)];
-    if (q.leadId || q.dealId || q.visitId) {
+    // Search (the top bar): by title, notes or number, across everyone's open and done tasks the person can see.
+    if (q.q) {
+      const n = recordNumber(q.q, 'T');
+      filters.push(or(ilike(task.title, likeTerm(q.q)), ilike(task.notes, likeTerm(q.q)), n ? eq(task.number, n) : undefined));
+    } else if (q.leadId || q.dealId || q.visitId) {
       if (q.leadId) filters.push(eq(task.leadId, q.leadId));
       if (q.dealId) filters.push(eq(task.dealId, q.dealId));
       if (q.visitId) filters.push(eq(task.visitId, q.visitId));

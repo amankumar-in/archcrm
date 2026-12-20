@@ -598,60 +598,6 @@
 }
 
 /* Toasts: bottom left above the phone tab bar, dark surface like Jira flags. */
-.toaster {
-  position: fixed;
-  z-index: 600;
-  inset-block-end: calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
-  inset-inline-start: var(--ds-space-200);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
-  pointer-events: none;
-}
-
-@media (width >= 48rem) {
-  .toaster {
-    inset-block-end: var(--ds-space-300);
-  }
-}
-
-.toast {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-  min-inline-size: 16rem;
-  max-inline-size: calc(100vw - 2rem);
-  padding: var(--ds-space-100) var(--ds-space-100) var(--ds-space-100) var(--ds-space-150);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface-overlay);
-  box-shadow: var(--ds-shadow-overlay);
-  color: var(--ds-text);
-  pointer-events: auto;
-  animation: toast-in 160ms ease-out;
-}
-
-.toast-icon {
-  display: inline-flex;
-  color: var(--ds-icon-success);
-}
-
-.toast-text {
-  flex: 1 1 auto;
-  font-weight: var(--ds-font-weight-medium);
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-  }
-}
 
 /* ---------- Shared list table (HubSpot index, Zoho Books list) ---------- */
 .dt {

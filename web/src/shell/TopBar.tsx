@@ -10,6 +10,9 @@ import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
 import QuestionCircleIcon from '@atlaskit/icon/core/question-circle';
+import BookOpenIcon from '@atlaskit/icon/core/book-with-bookmark';
+import KeyboardIcon from '@atlaskit/icon/core/lightbulb';
+import CommentIcon from '@atlaskit/icon/core/comment';
 import SearchIcon from '@atlaskit/icon/core/search';
 import ModalDialog, { ModalBody } from '@atlaskit/modal-dialog';
 import Textfield from '@atlaskit/textfield';
@@ -96,7 +99,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
     queryFn: async () => {
       const e = encodeURIComponent(term);
       const safe = <T,>(p: Promise<T>) => p.catch(() => null);
-      const [leads, contacts, deals, projects, quotes, orders, invoices] = await Promise.all([
+      const [leads, contacts, deals, projects, quotes, orders, invoices, tasks, visits, docs] = await Promise.all([
         can('leads.view') ? safe(api<{ leads: Array<{ id: string; name: string; phone: string; locality: string | null; city: string | null }> }>(`/api/leads?pageSize=6&q=${e}`)) : null,
         can('contacts.view') ? safe(api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null }> }>(`/api/contacts?pageSize=6&q=${e}`)) : null,
         can('deals.view') ? safe(api<{ deals: Array<{ id: string; name: string; value: number | null }> }>(`/api/deals?q=${e}`)) : null,
@@ -104,6 +107,9 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         can('quotations.view') ? safe(api<{ quotations: Array<{ id: string; number: number; version: number; title: string; clientName: string }> }>(`/api/quotations?q=${e}`)) : null,
         can('purchase.view') ? safe(api<{ orders: Array<{ id: string; number: number; vendorName: string }> }>(`/api/purchase-orders?q=${e}`)) : null,
         can('invoices.view') ? safe(api<{ invoices: Array<{ id: string; number: string | null; kind: string; clientName: string; total: number | string }> }>(`/api/invoices?q=${e}`)) : null,
+        can('tasks.view') ? safe(api<{ tasks: Array<{ id: string; number: number | null; title: string; status: string; assignedName: string | null }> }>(`/api/tasks?q=${e}`)) : null,
+        can('site_visits.view') ? safe(api<{ visits: Array<{ id: string; number: number; contactName: string; address: string | null }> }>(`/api/site-visits?range=all&q=${e}`)) : null,
+        can('documents.view') ? safe(api<{ documents: Array<{ id: string; title: string; leadName: string | null }> }>(`/api/documents?q=${e}`)) : null,
       ]);
       const hits: Hit[] = [
         ...(leads?.leads ?? []).map((l) => ({ key: `l${l.id}`, group: labels.nav.leads, path: '/app/leads', title: l.name, sub: [formatPhone(l.phone), l.locality, l.city].filter(Boolean).join(' · '), to: `/app/leads/${l.id}` })),
@@ -113,6 +119,9 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         ...(quotes?.quotations ?? []).slice(0, 6).map((x) => ({ key: `q${x.id}`, group: labels.nav.quotations, path: '/app/quotations', title: `Q-${String(x.number).padStart(4, '0')}${x.version > 1 ? ` v${x.version}` : ''} · ${x.title}`, sub: x.clientName, to: `/app/quotations/${x.id}` })),
         ...(invoices?.invoices ?? []).slice(0, 6).map((x) => ({ key: `i${x.id}`, group: labels.nav.invoices, path: '/app/invoices', title: x.number ?? labels.invoices.status.draft ?? '', sub: `${x.clientName} · ₹${Number(x.total).toLocaleString('en-IN')}`, to: `/app/invoices/${x.id}` })),
         ...(orders?.orders ?? []).slice(0, 6).map((o) => ({ key: `o${o.id}`, group: labels.nav.purchase, path: '/app/purchase', title: `PO-${String(o.number).padStart(4, '0')}`, sub: o.vendorName, to: `/app/purchase/${o.id}` })),
+        ...(tasks?.tasks ?? []).slice(0, 6).map((x) => ({ key: `t${x.id}`, group: labels.nav.tasks, path: '/app/tasks', title: `${x.number ? `T-${x.number} · ` : ''}${x.title}`, sub: [x.status === 'done' ? t.searchDone : null, x.assignedName].filter(Boolean).join(' · '), to: `/app/tasks?task=${x.id}` })),
+        ...(visits?.visits ?? []).slice(0, 6).map((v) => ({ key: `v${v.id}`, group: labels.nav.siteVisits, path: '/app/site-visits', title: `SV-${String(v.number).padStart(4, '0')} · ${v.contactName}`, sub: v.address ?? '', to: `/app/site-visits/${v.id}` })),
+        ...(docs?.documents ?? []).slice(0, 6).map((x) => ({ key: `f${x.id}`, group: labels.nav.documents, path: '/app/documents', title: x.title, sub: x.leadName ?? '', to: `/app/documents/${x.id}` })),
       ];
       return hits;
     },
@@ -203,7 +212,7 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
     {
       title: t.createGroupWork,
       items: [
-        { label: t.createTask, about: t.createTaskAbout, to: '/app/tasks?new=1', ok: can('tasks.create'), Icon: TaskIcon },
+        { label: t.createTask, about: t.createTaskAbout, to: '/app/tasks?task=new', ok: can('tasks.create'), Icon: TaskIcon },
         { label: t.createMeeting, about: t.createMeetingAbout, to: '/app/calendar?new=1', ok: can('calendar.create'), Icon: CalendarIcon },
         { label: t.createVisit, about: t.createVisitAbout, to: '/app/site-visits/new', ok: can('site_visits.create'), Icon: LocationIcon },
         { label: t.createProject, about: t.createProjectAbout, to: '/app/projects/new', ok: can('projects.create'), Icon: OfficeBuildingIcon },
@@ -244,20 +253,62 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
 /** Bell with what needs attention now: overdue tasks, tasks due today, follow-ups due and today's site visits. */
 export { NotificationsMenu } from './Notifications';
 
+/** Help, as in Jira's help menu: help centre, keyboard shortcuts, what's new and contact. */
 export function HelpMenu() {
+  const [shortcuts, setShortcuts] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key === '?' && !(el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)))) setShortcuts(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
-    <DropdownMenu<HTMLButtonElement>
-      placement="bottom-end"
-      shouldRenderToParent
-      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-        <button {...props} ref={triggerRef} type="button" className="top-icon-btn" aria-label={t.help}>
-          <QuestionCircleIcon label="" />
-        </button>
+    <>
+      <DropdownMenu<HTMLButtonElement>
+        placement="bottom-end"
+        shouldRenderToParent
+        trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+          <button {...props} ref={triggerRef} type="button" className="top-icon-btn" aria-label={t.help}>
+            <QuestionCircleIcon label="" />
+          </button>
+        )}
+      >
+        <DropdownItemGroup title={t.help}>
+          <DropdownItem elemBefore={<BookOpenIcon label="" />} href="/help" target="_blank">{t.helpCentre}</DropdownItem>
+          <DropdownItem elemBefore={<KeyboardIcon label="" />} elemAfter={<kbd className="top-search-key">?</kbd>} onClick={() => setShortcuts(true)}>{t.shortcuts}</DropdownItem>
+        </DropdownItemGroup>
+        <DropdownItemGroup hasSeparator>
+          <DropdownItem elemBefore={<CommentIcon label="" />} href="/contact" target="_blank">{t.helpContact}</DropdownItem>
+        </DropdownItemGroup>
+      </DropdownMenu>
+      {shortcuts && (
+        <ModalDialog onClose={() => setShortcuts(false)} width="medium" label={t.shortcuts}>
+          <ModalBody>
+            <h2 className="shortcuts-title">{t.shortcuts}</h2>
+            <div className="shortcuts">
+              {t.shortcutGroups.map((g) => (
+                <section key={g.title}>
+                  <h3>{g.title}</h3>
+                  <dl>
+                    {g.keys.map(([k, what]) => (
+                      <div key={k} className="shortcut-row">
+                        <dt>
+                          {k.split(' ').map((x) => (
+                            <kbd key={x} className="top-search-key">{x}</kbd>
+                          ))}
+                        </dt>
+                        <dd>{what}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </div>
+          </ModalBody>
+        </ModalDialog>
       )}
-    >
-      <DropdownItemGroup>
-        <DropdownItem href="/contact" target="_blank">{t.helpContact}</DropdownItem>
-      </DropdownItemGroup>
-    </DropdownMenu>
+    </>
   );
 }

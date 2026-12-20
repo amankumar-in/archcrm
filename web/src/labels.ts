@@ -2,9 +2,18 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  drag: {
+    picked: (n: string) => `Picked up ${n}.`,
+    over: (n: string, p: string) => `${n} is over ${p}.`,
+    notOver: (n: string) => `${n} is not over a column.`,
+    dropped: (n: string, p: string) => `${n} was moved to ${p}.`,
+    cancelled: (n: string) => `Move of ${n} cancelled.`,
+    instructions: 'To pick up a card, press space or enter. Use the arrow keys to move it, space or enter to drop it, and escape to cancel.',
+  },
   notify: {
     title: 'Notifications',
     onlyUnread: 'Only show unread',
+    newCount: (n: number) => `${n} new`,
     more: 'More actions',
     markAll: 'Mark all as read',
     settings: 'Notification settings',
@@ -117,6 +126,14 @@ export const labels = {
     sectionFinance: 'Finance',
   },
   top: {
+    searchDone: 'Done',
+    helpCentre: 'Help centre',
+    shortcuts: 'Keyboard shortcuts',
+    shortcutGroups: [
+      { title: 'Anywhere', keys: [['/', 'Search'], ['?', 'Keyboard shortcuts'], ['Esc', 'Close a popup or dialog']] },
+      { title: 'Calendar', keys: [['c', 'Create a meeting'], ['t', 'Today'], ['d', 'Day view'], ['x', '4 days'], ['w', 'Week view'], ['m', 'Month view'], ['a', 'Schedule'], ['j', 'Next period'], ['k', 'Previous period']] },
+      { title: 'Search results', keys: [['↑ ↓', 'Move through results'], ['Enter', 'Open the result']] },
+    ] as Array<{ title: string; keys: Array<[string, string]> }>,
     search: 'Search',
     create: 'Create',
     help: 'Help',
