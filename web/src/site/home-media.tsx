@@ -70,7 +70,7 @@ function HomeScreenShot({ name, eager }: { name: HomeScreen; eager?: boolean }) 
       <img
         src={`${base}/ui-${name}-1x.webp`}
         srcSet={`${base}/ui-${name}-1x.webp 1x, ${base}/ui-${name}-2x.webp 2x`}
-        width={968}
+        width={972}
         height={600}
         alt={homeScreens[name]}
         loading={eager ? 'eager' : 'lazy'}
