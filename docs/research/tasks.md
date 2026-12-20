@@ -1,0 +1,807 @@
+# Tasks and boards: research on the leaders (Trello and Jira Cloud)
+
+**Prepared:** 20 December 2026. **Module slug:** `tasks`. **Checklist ID prefix:** `TSK`.
+**Leaders:** Trello (Atlassian) for boards, lists, cards, card back, Inbox, Planner and the extra board views; Jira Cloud (Atlassian) for issue records, list view, search and filters, workflow statuses, board columns with limits, swimlanes, bulk edit, automation and keyboard-driven work. Both companies' phone apps (Trello for iOS and Android, Jira Cloud for iOS and Android) are covered.
+
+## Scope
+
+This file describes what Trello and Jira Cloud really do in the task and board area, screen by screen, so a builder can build the ArchCRM Tasks module from this file alone and a reviewer can audit it item by item. It does not describe ArchCRM. Every checklist item cites at least one screenshot of the leader's real screen in `docs/research/img/`. Behaviour that is documented in vendor text but that no screenshot shows is kept in a separate "Unevidenced" list at the end of the checklist. India and construction-firm adaptations are in their own section and are not part of the leader description.
+
+## How the evidence was gathered and what it cannot show
+
+- **Live, logged-out screens (strongest evidence).** Trello public boards (`trello.com/b/nC8QJJoZ/trello-development-roadmap` and the public template board "Project Management", `trello.com/b/1x4Uql2u`) and the public Jira Cloud sites `hibernate.atlassian.net` and `redhat.atlassian.net`. These were opened in headless Chromium at 1440×900 (and 390×844 phone, 1024×768 tablet), deviceScaleFactor 2. Nothing was signed into, submitted or changed. A logged-out visitor cannot edit, so menus that need an account (Trello list actions, card "Add", Jira transitions, Jira create) are not visible live.
+- **Vendor help-centre figures.** Element screenshots of figures on `support.atlassian.com/trello/...`, `support.atlassian.com/jira-software-cloud/...` and Atlassian product pages. These are real product screens chosen by Atlassian, sometimes older designs; the caption says when.
+- **App Store and Google Play galleries.** The phone images are Atlassian's store screenshots. They show the real app UI, but inside marketing frames with captions; they are not raw device captures.
+- **What could not be captured:** Jira board, backlog and timeline live (anonymous users are redirected to log in or get "The view does not exist in this space."), Jira create dialog (anonymous gets "You are not authorized to perform this operation. Please log in."), the Jira issue "•••" menu (spinner only), Trello Butler rule builder, Trello Cover popover, Trello calendar with cards on it (the template's cards are dated 2019–2020 and paging back 80+ months in the headless browser did not finish), live phone apps.
+
+## 1. Sources checked
+
+| # | URL | Opened how | What it confirmed |
+|---|---|---|---|
+| S1 | https://trello.com/b/nC8QJJoZ/trello-development-roadmap | Playwright, logged out | Board header, list headers with counts and collapse button, full-image cards, "About this board" modal, view switcher (Board, Table, Calendar, Dashboard, Timeline, Map), full Filter popover, board Menu, Activity panel loading state, collapsed list |
+| S2 | https://trello.com/c/DcyJdrlX/1687-advanced-checklists | Playwright | New card back: cover, list chip, share and close buttons, Description, Attachments (Links, Files with "Cover" tag), two-pane "Comments and activity" with "Show details", bottom bar Power-ups / Automations / Comments |
+| S3 | https://trello.com/b/1x4Uql2u (template "Project Management") and its `/table`, `/calendar-view`, `/timeline`, `/dashboard`, `/map` URLs | Playwright | Labels, checklist badge 0/6, description badge, attachment badge, image cover, complete cards with green due badges, board-link card, Table/Calendar/Timeline/Dashboard/Map views, Jump to date picker, Day/Week/Month and Day/Week/Month/Quarter/Year menus, group by List/Member/Label/None, "Not scheduled" popover, Archived items, Labels panel with hover tooltip, Print/export/share, keyboard shortcuts dialog, filter keyword and no-match state, dark colour scheme, phone and tablet widths |
+| S4 | https://trello.com/c/DQcKXo3O, https://trello.com/c/Fhm3NB3N | Playwright | Card back with Checklist and 0% progress bar; card back with Due date and "Complete" tag; card back at phone width |
+| S5 | https://trello.com/shortcuts and the in-board `?` dialog | Playwright text + screenshot | Full Trello shortcut list ("Shortcuts enabled" toggle, bulk select, navigation, copy/move, label number keys, etc.) |
+| S6 | https://support.atlassian.com/trello/docs/archiving-and-deleting-cards/ | Help figures | Card "•••" menu (Leave, Move, Copy, Mirror, Make template, Watch, Share, Archive) and quick-edit menu |
+| S7 | https://support.atlassian.com/trello/docs/adding-labels-to-cards/ | Help figures + text | "Add to card" popover list, Edit label popover with 30-colour grid, number-key shortcuts |
+| S8 | https://support.atlassian.com/trello/docs/adding-dates-to-cards/ | Help figures + text | Dates popover (month grid, Start date, Due date + time, reminder, Save, Remove), Recurring (NEW), badge colours, recurring not available on mobile |
+| S9 | https://support.atlassian.com/trello/docs/how-to-use-advanced-checklists-to-set-due-dates/ , /adding-checklists-to-cards/ | Help video frame + text | Checklist items with due date and assignee; Convert to card; Hide checked items |
+| S10 | https://support.atlassian.com/trello/docs/what-is-a-card-cover/ | Help figure + text | Full/partial colour and image covers |
+| S11 | https://support.atlassian.com/trello/docs/sorting-lists/ , /copying-cards-lists-or-boards/ , /archiving-lists-deleting-lists/ , /change-the-color-of-a-list/ , /collapse-or-expand-a-list/ | Help figures + text | List actions menu (older and newer figures), sort, copy, archive, list colour, collapse |
+| S12 | https://support.atlassian.com/trello/docs/creating-template-cards/ , /mirroring-cards/ , /using-custom-fields/ | Help figure + text | Template card banner and "Create card from template"; mirror; Custom Field types and limits |
+| S13 | https://support.atlassian.com/trello/docs/trello-inbox/ , /trello-planner/ , /use-trello-planner-on-mobile/ | Help figures + text | Inbox panel beside board, capture sources, Inbox sort and filter; mobile Planner filter sheet |
+| S14 | https://support.atlassian.com/trello/docs/map-view/ | Help figure | Map view with pins and Map/Satellite toggle |
+| S15 | https://support.atlassian.com/trello/docs/create-and-manage-automations/ , /new-card-back/ | Text only | Automation types (Rule, Scheduled, Due date, Card button, Board button), limits; new card back structure |
+| S16 | https://apps.apple.com/us/app/trello-daily-task-tracker/id461504587 (iPhone and `?platform=ipad`) | Gallery element screenshots + text | Trello phone tab bar (Boards, Inbox, Planner, Activity, Account), Inbox, Planner, due notification actions, iPad board; accessibility declarations |
+| S17 | https://play.google.com/store/apps/details?id=com.trello | Gallery + text | Android Planner with floating + button, Android Inbox |
+| S18 | https://apps.apple.com/us/app/jira-cloud-by-atlassian/id1006972087 | Gallery + text | Jira iOS Home, work item, notifications, project Summary/Board/Calendar/Approvals, dark mode "All work", Reports |
+| S19 | https://play.google.com/store/apps/details?id=com.atlassian.android.jira.core | Gallery + text | Android board with "Complete sprint"; column limits and board editing on mobile (description) |
+| S20 | https://hibernate.atlassian.net/browse/HHH-1 , /browse/HHH-21509 | Playwright, logged out | Jira Cloud issue view: breadcrumb, title, "+", status button, resolution, automation button, Details panel, Attachments, Linked work items, Activity tabs, History, shortcuts dialog, phone width |
+| S21 | https://redhat.atlassian.net/browse/ENTMQST-4029 | Playwright | Details panel close-up, Subtasks table with progress and "•••" menu (Hide done, Bulk edit, View in search) |
+| S22 | https://hibernate.atlassian.net/jira/software/c/projects/HHH/list | Playwright | Jira List view: toolbar, Filter popover (Basic/Advanced/JQL), Group menu, column menu, row hover, footer count, phone width |
+| S23 | https://hibernate.atlassian.net/issues/?jql=… (several) | Playwright | "All work" navigator, Status chip, JQL editor, no-results copy, split preview panel |
+| S24 | https://hibernate.atlassian.net/jira/software/c/projects/HHH/boards | Playwright | 404 state "The view does not exist in this space." (board blocked for anonymous) |
+| S25 | https://www.atlassian.com/software/jira/guides/boards/overview , /features/kanban-boards , /features/scrum-boards , /features/automation | Figures | Current Jira board design, card anatomy, scrum sprint header, automation trigger picker |
+| S26 | https://support.atlassian.com/jira-software-cloud/docs/configure-columns/ , /configure-swimlanes/ , /configure-quick-filters/ , /edit-multiple-issues/ | Figures + text | Column constraints (min/max), swimlane methods, custom (quick) filters, bulk edit |
+| S27 | https://support.atlassian.com/jira-cloud-administration/docs/work-with-issue-workflows/ , https://support.atlassian.com/cloud-automation/docs/create-and-edit-jira-automation-rules/ | Figures | Workflow editor; automation templates |
+| S28 | support.atlassian.com Jira Cloud iOS/Android docs (manage-your-notifications, manage-your-board, set-a-column-limit, use-dark-mode, switch-between-board-backlog-roadmap-reports-settings) | Text only | Jira mobile tab bar, notification swipe gestures, long-press drag on board, column limits, dark theme path |
+
+Anything in this file not backed by one of these is marked **unverified**.
+
+---
+
+## 2. Screen-by-screen walkthrough: Trello
+
+### 2.1 Board (the main screen)
+
+**Purpose and path.** A board is a set of vertical lists of cards. URL pattern `trello.com/b/<shortId>/<slug>`; each extra view adds a suffix (`/table`, `/calendar-view`, `/timeline`, `/dashboard`, `/map`). A card opened over the board has its own URL `trello.com/c/<shortId>/<number>-<slug>`, so it can be shared and reloaded directly (S2, S4).
+
+![Trello public board: header bar, lists with counts and collapse buttons, full-image cover cards, cards with badge rows. Source S1.](img/tasks-01-trello-board.png)
+
+**Layout by region (desktop, 1440 px wide; S1, S3):**
+- **Board header bar** (about 48 px tall, a darker strip in the board's colour): board name at left (bold, editable by members); for a template, a grey "Template" tag after the name (tasks-09); then the **view switcher** button showing the current view's icon and a chevron. At right: member face-pile (round avatars, initials on colour when no photo, "+7" overflow), **Filter** button (three-line icon), **visibility** icon (globe for Public), "•••" **Show menu**.
+- **Canvas**: board background (solid colour, gradient or photo) fills the page; lists scroll horizontally, the page itself does not scroll vertically; each list scrolls vertically on its own when it is taller than the window (tasks-01, tasks-08).
+- **List** (about 272 px wide, light grey `#f1f2f4`-like panel with rounded corners, 8–12 px gap between lists): header with the list name (bold), a **card count** number, and a **collapse** button (two inward arrows "→←") (tasks-17). For logged-in members a "•••" list menu and "+ Add a card" footer also appear (tasks-75, tasks-94, tasks-95; logged out they are hidden).
+- **Card front** (white, rounded, light shadow, 8 px gap): optional cover on top (full image, partial image, full colour or half colour; tasks-18, tasks-93), in the 2025 apps an empty completion circle before the title of open cards (tasks-75, tasks-72), label bars (short coloured pills, no text by default) above the title, title text wrapping to several lines, then a **badge row**: description icon (≡) when the card has a description, checklist badge "☑ 0/6" (done/total), attachment badge "📎 1/2", comment count, due date badge, member avatars at the right (tasks-17, tasks-18, tasks-19).
+- **Complete cards** show a green circle check before the title, the title in grey, and a green due badge (clock + date, e.g. "Jan 10, 2020") (tasks-19).
+- **Full-cover cards** put the title in white over the bottom of the image with a dark gradient (tasks-01, "Card Colors & Full Card Covers").
+- **Board-link card**: pasting a Trello board link makes a card that shows the board name over a mini preview of that board's lists (tasks-20, "Project Management" card in To Do).
+
+![List anatomy: list name, count "5", collapse button, image cover card, label bars, description and checklist 0/6 badges. Source S3.](img/tasks-17-trello-list-anatomy.png)
+
+![Cover image card with label bar and attachment badge "1", label-only cards. Source S3.](img/tasks-18-trello-list-cover-badges.png)
+
+![Done list: complete cards with green check, greyed titles and green due badges. Source S3.](img/tasks-19-trello-list-due-badges.png)
+
+**Interactions seen or documented:**
+- **Hover on a card** draws a 2 px blue focus outline around it (tasks-20). For members a pencil (quick edit) icon appears on hover (help text, S7; figure tasks-87 shows the resulting quick-edit menu).
+- **Click a card** opens the card back as a modal over the dimmed board and changes the URL to the card URL (tasks-04, tasks-14).
+- **Click a label bar** on any card toggles label names on for the whole board: the bars become wider pills showing the label text ("Copy Request", "Priority", "Design Team", "Trello Tip", "Halp") (tasks-22). Shortcut `;` does the same (S5).
+- **Collapse a list**: the collapse button turns the list into a narrow vertical strip with the name written vertically, the count at the bottom and an expand "↔" button at the top (tasks-08). Board menu has "Collapse all lists" (tasks-07). Shortcut `\` toggles (S11, text).
+- **Drag and drop** (members): cards between lists and within a list, lists left/right; a dashed placeholder marks the drop position and the card tilts while dragged (store image tasks-72 shows the dashed placeholder and a dragged card on mobile; tasks-75 on iPad; tasks-97 on web from Inbox to a list). Exact web drag tilt angle: unverified.
+- **Paste**: Cmd/Ctrl+V on the board creates a card from copied text or a link (S5).
+- **"About this board" modal** opens the first time a visitor opens a board that has an About text: yellow grid header, rich text, admin line "Contact your board admin … To view this information again, open the board menu.", primary button "Okay, got it" (tasks-03).
+
+![First-visit "About this board" modal with "Okay, got it". Source S1.](img/tasks-03-trello-about-board-modal.png)
+
+![Collapsed list "Live (Jan-March 2021)" as a vertical strip with count 4. Source S1.](img/tasks-08-trello-list-collapsed.png)
+
+![Hovering a card draws a blue outline; a board-link card shows a mini preview of the linked board. Source S3.](img/tasks-20-trello-card-hover.png)
+
+![Clicking a label toggles label names on for every card. Source S3.](img/tasks-22-trello-label-names-expanded.png)
+
+### 2.2 Board header controls
+
+**View switcher** (icon + chevron after the board name) opens a "Views" popover with a close "×": **Board, Table, Calendar, Dashboard, Timeline, Map**, each with its own icon (tasks-05). The button icon changes to the current view's icon (calendar icon in tasks-11, timeline icon in tasks-12, gauge icon in tasks-13, map pin in tasks-37).
+
+![Views popover: Board, Table, Calendar, Dashboard, Timeline, Map. Source S1.](img/tasks-05-trello-view-switcher.png)
+
+**Filter** (three-line icon) opens a "Filter" popover docked under the button at the right (about 340 px wide, scrolls) (tasks-06, tasks-104). Sections in order, exact text:
+1. **Keyword**: text field "Enter a keyword…", helper "Search cards, members, labels, and more."
+2. **Members**: "No members" (person icon), "Select members" dropdown (lists board members with checkboxes).
+3. **Card status**: "Marked as complete", "Not marked as complete".
+4. **Due date**: "No dates" (calendar icon), "Overdue" (red clock), "Due in the next day" (yellow clock), "Due in the next week", "Due in the next month" (grey clocks).
+5. **Labels**: "No labels", then the board's first labels as full-width coloured bars with checkboxes, then "Select labels" dropdown for the rest.
+6. **Activity**: "Active in the last week", "Active in the last two weeks", "Active in the last four weeks", "Without activity in the last four weeks".
+7. Toggle **"Collapse lists with no matching cards"** (off by default).
+8. Match mode dropdown **"Any match"** (the other value, "Exact match", is unverified).
+
+When a filter is active the Filter button turns into a highlighted pill showing a blue dot and the **number of matching cards** ("0") plus a **"Clear all"** button; hovering the pill shows the tooltip "Clear filters" with the shortcut key `X` (tasks-21). Lists with no matches show the line **"0 cards match filters"** under the list name instead of cards (tasks-23). While typing a keyword, the Labels section narrows to labels whose name matches (typing "design" left only "Design Team") (tasks-21). In this capture the keyword "design" matched 0 cards although one card's description contains "design team", so the keyword appears to match card titles (and label names in the picker) but not descriptions; treat that rule as unverified.
+
+![Filter popover, top: Keyword, Members, Card status, Due date, Labels. Source S1.](img/tasks-06-trello-filter-popover.png)
+
+![Filter popover, bottom: Labels, Select labels, Activity, "Collapse lists with no matching cards" toggle, "Any match". Source S1.](img/tasks-104-trello-filter-popover-lower.png)
+
+![Keyword typed: header pill with match count 0 and "Clear all", tooltip "Clear filters X", lists read "0 cards match filters", Labels section narrowed to "Design Team". Source S3.](img/tasks-21-trello-filter-keyword-applied.png)
+
+![No-match state for a nonsense keyword: every list shows "0 cards match filters". Source S3.](img/tasks-23-trello-filter-no-matches.png)
+
+**Member face-pile.** Clicking an avatar opens a member card: large photo or initials on a blue header, full name, @username, bio line, "View profile", divider, "View member's board activity" (tasks-25). The "+7" chip lists the remaining members.
+
+![Member popover from the face-pile. Source S3.](img/tasks-25-trello-member-popover.png)
+
+**Board menu** ("•••" Show menu) opens a right-side panel titled "Menu" with a close "×" (tasks-07). Logged-out items on a normal board, in order: **About this board**, **Visibility: Public**, **Print, export, and share** | **Labels**, **Activity**, **Archived items** | **Collapse all lists** | **Report abuse**. On a template board the first item reads "About this template" and there is no Activity item (tasks-29). Members also get Settings, Change background, Automation, Power-Ups, Stickers, Make template, Watch, Copy board, Close board (from help text S11, S15; not visible logged out: unverified as a list).
+
+Sub-panels open inside the same panel with a back "‹" and close "×":
+- **Activity**: tabs "All" and "Comments"; while loading it shows a small spinner (tasks-26).
+- **Archived items**: search field "Search", a "Lists" button to switch between archived cards and lists, an age group heading "Older than 14 days", archived cards rendered as card fronts (tasks-27).
+- **Labels**: search "Search labels…", helper for screen readers "Typing automatically updates the search results below", label bars in colour; hovering a bar shows the tooltip **"Color: orange, title: "One more step""** (tasks-28). Members can create and edit labels here (tasks-91 shows the Edit label popover).
+- **Print, export, and share**: "Link to this board" read-only field with the board URL, globe line "Anyone on the internet can see this board. Only board members can edit.", "Print", "Show QR code" (tasks-29). Export as CSV/JSON appears for members (unverified).
+
+![Board menu panel: About this board, Visibility: Public, Print export and share, Labels, Activity, Archived items, Collapse all lists, Report abuse. Source S1.](img/tasks-07-trello-board-menu.png)
+
+![Board menu > Activity, loading state with All / Comments tabs and spinner. Source S1.](img/tasks-26-trello-menu-activity.png)
+
+![Board menu > Archived items: Search, Lists switch, "Older than 14 days" group. Source S3.](img/tasks-27-trello-menu-archived-items.png)
+
+![Board menu > Labels with hover tooltip "Color: orange, title: One more step". Source S3.](img/tasks-28-trello-menu-labels.png)
+
+![Board menu > Print, export, and share: board link, visibility line, Print, Show QR code. Source S3.](img/tasks-29-trello-menu-print-export-share.png)
+
+### 2.3 Card back (card detail, 2025 design)
+
+**Path.** Click a card, press Enter on a selected card, or open its URL. It opens as a centred modal (about 1,000 px wide when the comments pane is open, about 560 px when closed) over the darkened board (tasks-04, tasks-14).
+
+**Header strip:** list name chip at top left ("Live (April-June 2020)", "Project Resources", "Done"); for members it is a dropdown to move the card ("To-Do ⌄" in tasks-89, "List 1 ⌄" in tasks-88). Right side: for members, feedback (megaphone), cover (image icon), watch (eye), "•••" actions, close "×" (tasks-86, tasks-89); logged out only share and close are shown (tasks-04). A card with a cover shows the cover across the full width above the header (tasks-04).
+
+**Title row:** a completion circle before the title (empty circle for open cards, green check for complete) (tasks-89 shows the empty circle; tasks-30 the green check). Title is large (about 28 px bold). A card-type icon precedes the title for logged-out viewers (tasks-04).
+
+**Action buttons under the title (members):** "+ Add", "Labels", "Dates", "Checklist", "Members", "Attachment" (which shortcut buttons appear depends on what the card already has) (tasks-88, tasks-89, tasks-96). "+ Add" opens **"Add to card"** with items, each with a one-line description: **Labels** "Organize, categorize, and prioritize"; **Dates** "Start dates, due dates, and reminders"; **Checklist** "Add subtasks"; **Members** "Assign members"; **Attachment** "Attach links, pages, issues, and more"; **Location** "View this card on a map"; **Custom Fields** "Create your own fields". Hovering Labels shows the tooltip "Open labels L" (tasks-88).
+
+**Field blocks (left column), in the order they appear:** Labels (coloured pills, full text) (tasks-15); Dates block "Due date" showing "Dec 18, 2019, 4:03 AM" with a green "Complete" tag (tasks-30); Votes (Power-Up) "Vote" button; Description (rich text with headings and links; long text is clamped with a "Show more ⌄" button) (tasks-15); Custom Fields (e.g. "Priority" dropdown "Select…" and an "Edit" button) (tasks-89); Attachments with sub-groups "Links" (link card with the site favicon) and "Files" (thumbnail, file name, "Added Apr 27, 2020, 7:58 PM", "• Cover" tag when it is the cover, open-in-new-tab icon) (tasks-04); Checklist (title, percentage, progress bar, items) (tasks-14).
+
+**Checklist block:** heading "Checklist" with a check-square icon, percentage "0%" at left of a full-width progress bar, then items each with a square checkbox and text (tasks-14). Members get "Delete" on the checklist, "Hide checked items", "Add an item", an item "•••" with "Convert to card" and "Delete", and on Premium plans per-item due date chip and assignee avatar (tasks-92; S9 text). A pasted multi-line block becomes several items (S9, text).
+
+**Right pane "Comments and activity":** heading with a speech-bubble icon, a "Show details" button (switches between comments only and comments plus activity), then the feed: avatar, bold name, action sentence ("briancervino added this card to Live (April-June 2020)"), linked timestamp "Apr 27, 2020, 7:57 PM" (tasks-04). Members see a "Write a comment…" box at the top with @mention autocomplete (S5: `@` autocompletes members); unverified visually.
+
+**Bottom floating bar:** a small pill-shaped bar below the modal with **Power-ups** (plug icon), **Automations** (lightning), a divider, **Comments** (speech bubble). "Comments" is highlighted when the comments pane is open; clicking it toggles the right pane (tasks-04 open vs tasks-14 closed). At phone width it shows icons only (tasks-31).
+
+**"•••" card actions menu (members):** Leave, Move, Copy, Mirror, Make template, Watch (shows a green check when on), divider, Share, Archive; hovering Archive shows "Archive card C" (tasks-86).
+
+**Template cards:** a banner "This is a Template card." with a blue "Create card from template" button sits above the title (tasks-96).
+
+**Dates popover** (from "Dates"): header "Dates" with close; month grid with «, ‹, month-year, ›, » (jump a year or a month); today underlined, the selected day filled; **Start date** checkbox + date field (placeholder "M/D/YYYY"); **Due date** checkbox + date + time ("6/3/2025", "5:01 PM"); **Recurring** dropdown marked "NEW" (seen value "Daily"; helper "Completing this card automatically sets its due date to the next recurrence"); **Set due date reminder** dropdown (seen values "At time of due date", "None") with the note "Reminders will be sent to all members and watchers of this card."; blue **Save**; grey **Remove** (tasks-89, tasks-90). Recurring dates cannot be set from the phone app (S8 text).
+
+**Due badge colours (S8 text):** grey when more than 24 h away, yellow when due within 24 h, red when due now or overdue by less than 24 h, light red when overdue longer, green when marked complete. Green complete badges are shown in tasks-19.
+
+**Edit label popover:** back "‹" and "×"; preview of the label; "Title" field; "Select a color" grid of 30 colours in 5 columns × 6 rows (green, yellow, orange, red, purple in subtle/normal/bold, then blue, sky, lime, pink, black); "× Remove color"; blue Save and red Delete (tasks-91). Labels can be applied with number keys 1–0 when a card is hovered (S5).
+
+**Covers:** full or half (partial) size, colour or image; the first uploaded image becomes the cover automatically; covers can be turned off for the board (S10 text; tasks-93 shows the four styles).
+
+![Card back: full-width cover, list chip, title, Description, Attachments (Links, Files with Cover tag), Comments and activity pane with Show details, bottom bar. Source S2.](img/tasks-04-trello-card-back.png)
+
+![Card back with comments pane closed: checklist with 0% progress bar and six items. Source S4.](img/tasks-14-trello-card-back-checklist.png)
+
+![Card back: label pills with text, long description clamped with "Show more". Source S3.](img/tasks-15-trello-card-back-labels.png)
+
+![Complete card: green check before title, Due date block with "Complete" tag. Source S4.](img/tasks-30-trello-card-back-due-complete.png)
+
+![Add to card popover: Labels, Dates, Checklist, Members, Attachment, Location, Custom Fields. Source S7 (help figure).](img/tasks-88-trello-add-to-card-menu.png)
+
+![Dates popover: month grid, Start date, Due date and time, reminder, Save, Remove. Source S8 (help figure).](img/tasks-89-trello-dates-popover.png)
+
+![Recurring due date (NEW) set to Daily, reminder None. Source S8 (help figure).](img/tasks-90-trello-recurring-due-date.png)
+
+![Card "•••" menu: Leave, Move, Copy, Mirror, Make template, Watch, Share, Archive. Source S6 (help figure).](img/tasks-86-trello-card-actions-menu.png)
+
+![Edit label popover with 30-colour grid, Remove color, Save, Delete. Source S7 (help figure).](img/tasks-91-trello-edit-label-colours.png)
+
+![Advanced checklist items with due date chips and member avatars. Source S9 (help video frame).](img/tasks-92-trello-checklist-item-dates-members.png)
+
+![Cover styles: none, full colour, partial colour, full image, partial image. Source S10 (help figure).](img/tasks-93-trello-card-cover-examples.png)
+
+![Template card banner with "Create card from template". Source S12 (help figure).](img/tasks-96-trello-template-card.png)
+
+### 2.4 Quick edit (card front)
+
+Members hover a card and click the pencil, right-click the card, or press `E` (S5, S7). The card title becomes an editable field ("Card title" placeholder) with a blue "Save" below it, and a column of dark buttons appears beside it: **Open card, Edit labels, Change members, Change cover, Edit dates, Move, Copy card, Copy link, Mirror, Archive**; hovering Archive shows "Archive card C" (tasks-87). The rest of the board is dimmed.
+
+![Quick-edit menu beside a card. Source S6 (help figure).](img/tasks-87-trello-quick-edit-menu.png)
+
+### 2.5 List actions menu
+
+Members open "•••" on a list header. Newer figure: popover "List actions": **Add card, Copy list, Move list, Move all cards in this list, Watch** … (rest cropped) (tasks-95). Older 2022 figure shows the full structure: Add card…, Copy list…, Move list…, Watch | Sort by… | Automation: "When a card is added to the list…", "Every day, sort list by…", "Every Monday, sort list by…", "Create a custom rule" (tasks-94). Help text adds "Archive this list", "Archive all cards in this list" and list colour (10 colours, Standard plan and up) (S11). The current full order is unverified.
+
+![List actions (newer design): Add card, Copy list, Move list, Move all cards in this list, Watch. Source S11 (help figure).](img/tasks-95-trello-list-actions-copy.png)
+
+![List actions (2022 design) with Sort by and list automation shortcuts. Source S11 (help figure).](img/tasks-94-trello-list-actions-sort.png)
+
+### 2.6 Table view
+
+URL `/table`. A white panel over the board background with a close "×" at top right (returns to Board). Columns: **Card, List, Labels, Members, Due date**; one row per card across all lists; labels shown as truncated coloured pills ("Cop…", "Prior…"); empty cells show a "·" (tasks-10). Clicking a column header opens a small popover titled with the column name, section "Sorting", items **"Sort ascending"** and **"Sort descending"** (tasks-39). Rows are about 32 px tall. Editing cells inline (change list, labels, members, due date from the cell) is documented for members (unverified visually).
+
+![Table view: Card, List, Labels, Members, Due date. Source S3.](img/tasks-10-trello-table-view.png)
+
+![Table column popover: Sorting, Sort ascending, Sort descending. Source S3.](img/tasks-39-trello-table-column-menu.png)
+
+### 2.7 Calendar view
+
+URL `/calendar-view`. Toolbar: **month-year button** ("Dec 2026 ⌄") that opens a **"Jump to date"** mini-calendar with ‹ › and close (tasks-16); "‹" "Previous month", **"Today"**, "›" "Next month"; range dropdown **Day / Week / Month** (tasks-36); at right **"Sync to personal calendar"** (calendar icon) and close "×" (tasks-11). The month grid shows Sun–Sat with day numbers; days outside the month are shaded; today's cell has a blue top bar and light blue fill with the number in blue (tasks-11, tasks-16). Cards with due dates appear as chips in their day; dragging a chip to another day changes its due date (help text; not captured because the template's dated cards are from 2019–2020: unverified visually).
+
+![Calendar month view with Today, range dropdown and Sync to personal calendar. Source S3.](img/tasks-11-trello-calendar-view.png)
+
+![Jump to date mini-calendar. Source S3.](img/tasks-16-trello-calendar-month-picker.png)
+
+![Calendar range dropdown: Day, Week, Month. Source S3.](img/tasks-36-trello-calendar-range-menu.png)
+
+### 2.8 Timeline view
+
+URL `/timeline`. Toolbar: month-year button, ‹ "Previous week", "Today", › "Next week", range dropdown **Day / Week / Month / Quarter / Year** (tasks-33), group-by dropdown **List / Member / Label / None** (tasks-34), close "×". Left column lists the groups (one row per list), each with a blue link "(5) Not scheduled" and a "+" add button. The time grid has one column per day; weekends shaded darker grey; today's column header is blue and underlined (tasks-12). Clicking "(n) Not scheduled" opens a popover titled **"Click and add dates to schedule"** listing the unscheduled cards as small card fronts (tasks-32). Cards with start and due dates appear as bars that can be dragged and resized (help text; unverified visually here).
+
+![Timeline grouped by list with "(n) Not scheduled" links. Source S3.](img/tasks-12-trello-timeline-view.png)
+
+![Not scheduled popover: "Click and add dates to schedule". Source S3.](img/tasks-32-trello-timeline-not-scheduled.png)
+
+![Timeline range menu: Day, Week, Month, Quarter, Year. Source S3.](img/tasks-33-trello-timeline-range-menu.png)
+
+![Timeline group-by menu: List, Member, Label, None. Source S3.](img/tasks-34-trello-timeline-group-menu.png)
+
+### 2.9 Dashboard view
+
+URL `/dashboard`. A two-column grid of chart tiles: **"Cards per list"** (bars per list, hover tooltip "To Do / 6 cards"), **"Cards per due date"** (Complete in green, Due soon, Due later, Overdue, No due date in grey), **"Cards per member"** (including "Unassigned"), **"Cards per label"** (bars in each label's colour) (tasks-13, tasks-38). Members can add tiles and switch chart type (bar, pie, line) (unverified).
+
+![Dashboard: Cards per list with hover tooltip, Cards per due date. Source S3.](img/tasks-13-trello-dashboard-view.png)
+
+![Dashboard lower tiles: Cards per member (with Unassigned), Cards per label in label colours. Source S3.](img/tasks-38-trello-dashboard-member-label.png)
+
+### 2.10 Map view
+
+URL `/map`. A Google map fills the panel with a "Map / Satellite" toggle at top left, close "×" at top right, fullscreen control bottom right (tasks-37). Cards that have a Location (Add to card > Location) show as pins; members get "+ Add a card" on the map (tasks-99). With no located cards the map shows a default city with no pins (tasks-37, New York).
+
+![Map view with no located cards: Map/Satellite toggle, no pins. Source S3.](img/tasks-37-trello-map-view-public.png)
+
+![Map view with card pins (help figure). Source S14.](img/tasks-99-trello-map-view.png)
+
+### 2.11 Inbox and Planner (web)
+
+The 2025 Trello adds a personal **Inbox** panel that docks to the left of a board, and a **Planner** (calendar of your own events plus cards). A bottom floating switcher with four icons (Inbox, Planner, Board, Switch boards) toggles the panels (tasks-97). The Inbox panel has a filter icon and "•••", an "Enter a title" field with "Add Card" and "Cancel", and its cards can be dragged into a board list (tasks-97). Capture sources: email forwarding, Slack, Teams, Siri, the phone widget (S13, S16 text). Inbox sort options Newest first, Oldest first, Alphabetically; filters Keyword, Card Created, Card Status, Due Date; `g` then `i` toggles the Inbox (S13 text).
+
+![Inbox panel beside a board, card dragged into a list; bottom four-icon switcher. Source S13 (help GIF frame).](img/tasks-97-trello-inbox-beside-board.png)
+
+### 2.12 Keyboard shortcuts (Trello)
+
+Pressing `?` on a board opens a "Keyboard shortcuts" modal with a **"Shortcuts enabled"** toggle (on) and close "×"; each entry has a bold name, key caps at right and a paragraph explaining it (tasks-24). Full list (S5): Shift+Click bulk select (then right-click or `E` for bulk actions); arrows or `J`/`K` navigate cards; arrows or `K`/`J` move between card backs; Cmd/Ctrl+C then V copy a card (works across boards); Cmd/Ctrl+X then V move a card; Cmd/Ctrl+V on the board makes a card from text/link; Cmd/Ctrl+V on a card attaches a link; `]` toggle board menu; `B` boards search; `/` search; `C` archive card; `D` due date; `-` add checklist; `E` quick edit; `Esc` close; Cmd/Ctrl+Enter save; `Enter` open card; `F` filter; `L` labels, number keys 1–0 apply the label colours (1 green, 2 yellow, 3 orange, 4 red, 5 purple, 6 blue, 7 sky, 8 lime, 9 pink, 0 black); `;` toggle label names; `M` members; `N` new card after selected; `,` `.` move card to bottom of the adjacent list, `<` `>` to top; `Q` "cards assigned to me"; `S` watch; `Space` assign or unassign yourself; `T` edit title; `V` vote; `X` clear filters; `@` mention autocomplete; `Z` undo; Shift+Z redo; `R` repeat last action; Shift+scroll scroll sideways.
+
+![Trello keyboard shortcuts modal with "Shortcuts enabled" toggle. Source S3/S5.](img/tasks-24-trello-shortcuts-dialog.png)
+
+### 2.13 Automation (Butler) — text only
+
+Opened from the board menu > Automation or the lightning button; types **Rule** (trigger + actions), **Scheduled** (calendar trigger, "Run now"), **Due date** (relative to card due dates), **Card button** and **Board button**; up to 20 actions per automation; an "Advanced" switch allows multi-condition triggers; button options include "Close card when action is performed", "Enabled by default", "Show on this board" (S15 text). The list menu exposes list automations ("When a card is added to the list…", "Every day, sort list by…") (tasks-94). No screenshot of the rule builder was found; see "Unevidenced".
+
+---
+
+## 3. Screen-by-screen walkthrough: Jira Cloud
+
+Jira Cloud's current UI calls issues **"work items"** and projects **"spaces"** (seen in labels such as "Search work", "Linked work items", "Spaces /") (tasks-40, tasks-49).
+
+### 3.1 Global shell
+
+Top bar 56 px: "Collapse sidebar" icon, app switcher (9 dots), site logo, wide "Search" field, **"+ Create"** button, Help "?", account/log-in icon. Left sidebar about 300 px: for anonymous users Spaces, Filters, Dashboards, Apps (tasks-40, tasks-49); for signed-in users For you, Recent, Starred, Apps, Plans, Spaces (with recent spaces), Filters, Dashboards, Teams, "Customize sidebar" (tasks-62). Sites can colour the top bar and show their own announcement banner (yellow on Hibernate, green on Red Hat) (tasks-41, tasks-49).
+
+### 3.2 Issue (work item) view
+
+**Path.** `/browse/<KEY>` full page; or a right-hand preview panel from a list/search (`&selectedIssue=<KEY>`) (tasks-57); or a modal from a board (unverified).
+
+**Layout (tasks-40, tasks-41):**
+- **Breadcrumb**: "Spaces / <space name> / [parent key with epic icon] / <KEY with type icon>".
+- **Title** (24 px, semibold). Under it a **"+"** button "Add or create work related to this <type>" (menu not populated for anonymous users, tasks-46).
+- **Main column** sections, each collapsible with a chevron: Description (rich text, code blocks), Attachments with count and tabs **All / Images / Documents / Videos / Other**, table Name / Date added / Size, row "•••" (tasks-40); empty attachments show a dashed box with "Add attachment" (S20 notes); **Linked work items** grouped by relation ("cloned from", "relates to", "required for"), each row: type icon, key (struck through when done), summary truncated, status lozenge with ⌄, assignee avatar, priority icon (tasks-44); **Subtasks** with "•••" menu, progress bar and "0% Done", and an inline table Work / Priority / Story Points / Assignee / Status with sortable headers and a status lozenge dropdown per row (tasks-47, tasks-48); custom field tabs such as "Field Tab" / "SFDC" on some sites (tasks-41).
+- **Activity**: segmented tabs **All / Comments / History / Work log**, a sort button ("Newest first"), entries with avatar, name and relative time ("15 years ago"); "Show more comments" button (tasks-43). History rows read "<Name> changed the Status" with "Resolved → Closed" lozenges or "None → …" (tasks-44). Work log empty copy: "No time was logged for this New Feature yet. Logging time lets you track and report on the time spent on the work." (S20 notes).
+- **Right column** (about 372 px): **status button** (coloured lozenge-button, e.g. green "Closed ⌄", blue "In Progress ⌄") followed by resolution ("✓ Fixed") and an **Automation** (lightning) button; top-right "•••" More actions (tasks-40, tasks-41). Opening the status button lists the available transitions; for anonymous users it shows "You don't have permission to transition this work item" and "View workflow" (tasks-45). Then the **Details** card (collapsible): Assignee, Reporter, Labels (chips), Priority (icon + name), Components, Fix versions, Sprint, custom fields; empty values show "None"; each label has a hidden "Pin to top. Only you can see pinned fields." control (tasks-42, S20 notes). Below: "Created 22 years ago", "Updated 1 year ago", "Resolved 19 years ago" (relative times, each reveals the full date) (tasks-40).
+
+![Jira issue view: breadcrumb, title, Description, Attachments, Linked work items, Activity; right: status, resolution, automation, Details. Source S20.](img/tasks-40-jira-issue-view.png)
+
+![Issue with parent epic in breadcrumb, custom field tabs, In Progress status. Source S21.](img/tasks-41-jira-issue-view-subtasks.png)
+
+![Details panel: Assignee, Reporter, Labels chips, boolean fields. Source S21.](img/tasks-42-jira-details-panel.png)
+
+![Activity tabs All / Comments / History / Work log with comment headers and "Show more comments". Source S20.](img/tasks-43-jira-activity-comments.png)
+
+![History tab: "changed the Status" with old → new lozenges; linked work items rows. Source S20.](img/tasks-44-jira-activity-history.png)
+
+![Status button opened anonymously: permission message and "View workflow". Source S20.](img/tasks-45-jira-status-button.png)
+
+![The "+" add-related menu (empty for anonymous users, search field only). Source S20.](img/tasks-46-jira-add-related-menu.png)
+
+![Subtasks: progress bar "0% Done", table Work / Priority / Story Points / Assignee / Status. Source S21.](img/tasks-47-jira-subtasks-section.png)
+
+![Subtasks "•••": Hide done, Bulk edit, View in search. Source S21.](img/tasks-48-jira-subtasks-actions-menu.png)
+
+### 3.3 Space List view
+
+**Path.** `/jira/software/c/projects/<KEY>/list` (default view of a public space) (tasks-49). Header "Spaces /" and the space name with icon; right: "Give feedback", "Enter full screen". View tabs (anonymous): Reports, **List**, Shortcuts ⌄; signed-in spaces add Summary, Board, Calendar, Timeline, Approvals, Forms, Docs, Attachments, "More" (tasks-62).
+
+**Toolbar:** "Search work" field, assignee avatar stack (unassigned icon, avatars, "+44" opening the full people list), **Filter**, **Group**, "•••" (menu: View work items as a chart, Format rules, Hide done work items, Show hierarchy, Export, Go to all work items, Give feedback) (tasks-49; S22 notes).
+
+**Filter popover:** segmented **Basic / Advanced / JQL**, "Saved filters ⌄"; field list Atlassian Project, Parent, Assignee, Status, Work type, Labels, "+ Add field"; "Clear all"; empty right pane "Select a field to start creating a filter." (tasks-50).
+
+**Group menu:** "Search grouping options" field, fields such as Affects versions, Assignee, Created, Due date, Epic, Fix versions, Labels, Priority; footer "Clear selection" (tasks-51).
+
+**Table:** columns Work (with "Expand parent work items" chevron), Assignee, Reporter, Priority, Status, Resolution, Created, Updated; rows 40 px; type icon, key (struck through when resolved), summary truncated with "…", avatar + name, priority icon + text, status lozenge with ⌄ (tasks-49). Hovering a column header shows a sort arrow and "•••" with **"Sort lowest to highest" / "Sort highest to lowest" / "Resize column"** (tasks-52). Hovering a row turns it light grey and shows a six-dot drag handle at the left; each cell has inline edit controls (Edit Summary, edit Assignee, Edit Priority, "<status> - Change status") (S22 notes). Footer **"50 of 1000+"** with a refresh icon (tasks-49).
+
+![Jira List view: Search work, avatar filter, Filter, Group, table with status lozenges, footer "50 of 1000+". Source S22.](img/tasks-49-jira-list-view.png)
+
+![List Filter popover: Basic / Advanced / JQL, Saved filters, field list, "Select a field to start creating a filter." Source S22.](img/tasks-50-jira-list-filter-panel.png)
+
+![Group menu with field search and Clear selection. Source S22.](img/tasks-51-jira-list-group-menu.png)
+
+![Column menu: Sort lowest to highest, Sort highest to lowest, Resize column. Source S22.](img/tasks-52-jira-list-column-menu.png)
+
+### 3.4 All work (issue navigator), JQL and saved filters
+
+**Path.** `/issues/?jql=<query>` titled "All work". Filter row: **Basic | JQL** toggle, "Search work", chips **"Space = Hibernate ORM ⌄"** (a set chip is blue), "Assignee ⌄", "Type ⌄", "Status ⌄", "More filters ⌄", "Clear filters" (tasks-53). A chip opens a checklist popover with a search field, an operator selector ("Status = (equals) ⌄"), coloured status lozenges with checkboxes and a count footer "10 of 10" (tasks-54). JQL mode shows a code editor holding e.g. `project = HHH ORDER BY created DESC`, "Syntax help", and a Search button; Enter searches, Shift+Enter adds a line (tasks-55). A condition added through JQL appears as a removable chip ('Summary: "…" ×'). **No results:** headers stay, centred heading "There are no work items here yet" and line "You either don't have any work items or your existing ones don't match your current filters." with no illustration or button (tasks-56). Selecting a row opens a **preview panel** at right titled "Jira work item" with previous/next arrows (tooltip "Previous work item"), open in new tab, expand and close; the selected row turns light blue and the chips wrap (tasks-57).
+
+![All work navigator: Basic | JQL, chips Space / Assignee / Type / Status / More filters. Source S23.](img/tasks-53-jira-all-work-navigator-basic.png)
+
+![Status chip popover: operator, status lozenges with checkboxes, "10 of 10". Source S23.](img/tasks-54-jira-navigator-status-chip.png)
+
+![JQL editor with Syntax help. Source S23.](img/tasks-55-jira-navigator-jql.png)
+
+![No results: "There are no work items here yet". Source S23.](img/tasks-56-jira-navigator-no-results.png)
+
+![List with a work item open in the right preview panel, previous/next arrows. Source S23.](img/tasks-57-jira-navigator-split-detail.png)
+
+### 3.5 Board (figures only; live board blocked for anonymous users)
+
+Current design (tasks-62): space header with tabs Summary, **Board**, List, Calendar, Timeline, Approvals, Forms, Docs, Attachments, More; toolbar "Search board", avatar filter, "Filter ⌄", "Group", view settings icon, "•••". Columns are rounded panels with a mixed-case name and a count chip ("Ideating 55", "Planning 5", "In Review 1", "Done 9") and a **"+ Create"** row at the bottom. Cards: summary (wraps 2–3 lines), optional "Parent" dropdown chip, a bottom row with type icon + key, priority icon, assignee avatar; done cards show a green ✓. Older designs (tasks-63) show upper-case column names with counts ("TO DO 12"), story-point pills, a dev (branch/PR) icon and "GROUP BY Choices ⌄"; the scrum active sprint (tasks-64) shows "4 days remaining" and a blue **"Complete sprint"** button.
+
+**Columns, statuses and limits** (board settings > Columns, tasks-65): "Columns and statuses", workflow type, **"Column constraints"** with "Set a constraint: Issue count ⌄", a **Min / Max** box on each column ("None" by default), status cards inside each column with their work-item counts, "Unmapped statuses" area, "+" to add a column and a trash icon per column. Help text: a column header turns **red** when over its maximum and **yellow** when under its minimum; the limits show at the top of each column (S26).
+
+**Swimlanes** (board settings > Swimlanes, tasks-66): "Select method: Queries ⌄", "Create swimlane", table Name / JQL query / Description / Actions (e.g. "Expedite | priority = Blocked"), and "Name of swimlane for other work items*" = "Everything Else". Methods (help text): Queries, Stories, Assignees, Epics, Spaces, No swimlanes (S26).
+
+**Quick (custom) filters** (help text S26): defaults "Only my work items" (`assignee = currentUser()`) and "Recently updated" (`updatedDate >= -1d`); can be shown as buttons above the board. No figure captured (see Unevidenced).
+
+![Current Jira board: columns with counts, "+ Create" per column, cards with key, priority, avatar, Parent chip. Source S25 (Atlassian figure).](img/tasks-62-jira-help-board-view.png)
+
+![Kanban board card anatomy (older design): type icon, key, estimate pill, priority, avatar. Source S25.](img/tasks-63-jira-help-kanban-board.png)
+
+![Scrum active sprint: "4 days remaining", "Complete sprint". Source S25.](img/tasks-64-jira-help-scrum-board.png)
+
+![Board settings > Columns: column constraints, Min/Max per column, status mapping. Source S26 (help figure).](img/tasks-65-jira-help-columns-statuses-settings.png)
+
+![Board settings > Swimlanes: Queries method, Expedite and Everything Else. Source S26 (help figure).](img/tasks-66-jira-help-swimlanes-settings.png)
+
+### 3.6 Workflow editor and automation
+
+**Workflow editor** (tasks-67): toolbar to add a To-do status, In-progress status, Done status, Transition, Rule; "Update workflow" / "Discard changes"; a diagram of statuses joined by named transitions (START → Create → TO DO → "Start work" → IN PROGRESS …, "ANY STATUS" → DONE/ABANDONED); a Transition side panel with Name and Rules ("Restrict transition", "Validate details", "Perform actions"); minimap with zoom; "Used in 2 projects". Statuses fall in three categories shown by colour: grey to-do, blue in-progress, green done (tasks-67, tasks-54 colours).
+
+**Automation** (tasks-68, tasks-69): rule builder with "Rule details", "When: New trigger – Select an event or schedule.", "Add component"; trigger picker with Recommended items (Field value changed, Issue commented, Issue created, Issue transitioned). Automation home has tabs Rules, Audit log, Templates, Usage; templates include "When all sub-tasks are done → move parent to done", "When parent is done → move all sub-tasks to done", and auto-assign on transition (tasks-69).
+
+![Workflow editor with statuses, transitions and Transition rules panel. Source S27 (help figure).](img/tasks-67-jira-help-workflow-editor.png)
+
+![Automation trigger picker. Source S25.](img/tasks-68-jira-help-automation-trigger.png)
+
+![Automation templates incl. sub-task/parent rules. Source S27 (help figure).](img/tasks-69-jira-help-automation-templates.png)
+
+### 3.7 Jira keyboard shortcuts
+
+`?` opens a two-column "Keyboard shortcuts" modal with sections Global shortcuts, Navigating work items, Work item actions, a "Keyboard shortcuts" on/off toggle and "Close" (tasks-58). Global: `/` quick search, `Esc` close drawer, `C` create, `?` shortcuts, `G` `I` find work items, `G` `P` browse to a space, `[` toggle sidebar, `H` help, Cmd+K command palette. Navigating: `O` open selected, `J` next, `K` previous, `Z` fullscreen, `N`/`P` next/previous activity, `F` focus search, `U` search, `T` switch filter view, `Y` order by, `S` share search. Work item actions: Shift+C create child, Shift+K link existing, `A` assign, `M` comment, `W` watch, `L` labels, `.` actions menu, `I` assign to me, `D` change status, `Q` log work, Shift+S share.
+
+![Jira keyboard shortcuts modal. Source S20.](img/tasks-58-jira-keyboard-shortcuts.png)
+
+### 3.8 Error and permission states (Jira)
+
+- Unknown view inside a space: illustration of two explorers with a map, heading "We can't find the page you're looking for", line "The view does not exist in this space.", "Error code: 404", blue button **"Go to the default view"** (tasks-59).
+- No permission to transition: message inside the status dropdown (tasks-45).
+- Create without permission: dialog "You are not authorized to perform this operation. Please log in." (S20 notes; no screenshot kept, see Unevidenced).
+
+![404 state inside a space with "Go to the default view". Source S24.](img/tasks-59-jira-view-not-found.png)
+
+### 3.9 Bulk edit (text, S26)
+
+Up to 1,000 work items; select with checkboxes, Cmd/Ctrl-click or Shift-click in the list, then "Edit" opens a bulk-edit side panel; per field "Keep as is", "Add new", "Find and remove", "Replace all", "Remove all"; then Next → confirmation → Confirm. From the board: right-click or "•••" → "Bulk change". The subtasks menu entry "Bulk edit" is shown in tasks-48. Trello's equivalent is Shift+Click bulk select with a bulk actions menu (tasks-24).
+
+---
+
+## 4. Phone apps, tablet and dark mode
+
+### 4.1 Trello phone app (iOS and Android)
+
+- **Bottom tab bar:** **Boards, Inbox, Planner, Activity, Account** (avatar). Android shows the selected tab with a pill highlight and an unread red dot on Activity (tasks-71, tasks-76).
+- **Inbox:** title "Inbox" with a count ("Inbox 8", "Inbox 30"), filter, complete-circle and "•••" icons, a blue "+"; cards show a completion circle at left, source icons (Gmail, Slack, Confluence), clock/due, description and checklist badges, and red overdue date badges ("JUN 13"); complete cards show a filled check (tasks-70, tasks-74, tasks-77).
+- **Planner:** agenda by day with the selected day in a filled circle; calendar events from Google/Outlook, "Focus time" blocks that hold linked cards, dashed "Suggested Focus Time" blocks with a "+" button, a current-time line; Android has a purple floating "+" button bottom right and a "You have 30m free" hint (tasks-71, tasks-76). A "Show cards due when" sheet has toggles "Cards are assigned to me" and "Cards from personal boards" (both on) and per-board rules (tasks-98).
+- **Boards on phone:** one list fills most of the width; dragging a card shows a dashed placeholder; complete cards have green checks; "+ Add a card" at list bottom (tasks-72). iPad shows three lists side by side with image covers and "+ Add card" with a template icon (tasks-75).
+- **Due notifications:** push "Card Due – Approve budgets in inbox is due in 4 minutes" with long-press actions **"Change Due Date", "Complete Due Date", "Clear Due Date"** (tasks-73).
+- **Differences from desktop (S8, S12, S13 text):** recurring due dates cannot be set up on mobile; mirroring is done by pasting a card URL as a new card title; Planner board rules are read-only on mobile. Card swipe gestures: not documented (unverified).
+- **Mobile web (390 px):** the logged-out board keeps the same lists and horizontal scroll, with the header shrunk to board name (truncated), Template tag, view switcher, filter and "•••" (tasks-02); the card back becomes a near-full-width sheet with the bottom bar reduced to three icons (tasks-31).
+
+![Trello iPhone Inbox (store image). Source S16.](img/tasks-70-trello-ios-inbox.png)
+
+![Trello iPhone Planner with tab bar Boards, Inbox, Planner, Activity, Account. Source S16.](img/tasks-71-trello-ios-planner-tabbar.png)
+
+![Trello iPhone list with drag placeholder and complete checks. Source S16.](img/tasks-72-trello-ios-my-work-list.png)
+
+![Due notification with Change / Complete / Clear Due Date actions. Source S16.](img/tasks-73-trello-ios-due-notification.png)
+
+![Inbox with overdue badge "JUN 13" and completion circles. Source S16.](img/tasks-74-trello-ios-inbox-checklist.png)
+
+![Trello iPad board. Source S16.](img/tasks-75-trello-ipad-board-lists.png)
+
+![Trello Android Planner with floating + button and pill tab highlight. Source S17.](img/tasks-76-trello-android-planner-fab.png)
+
+![Trello Android Inbox with complete card. Source S17.](img/tasks-77-trello-android-inbox.png)
+
+![Trello mobile Planner filter sheet "Show cards due when". Source S13 (help figure).](img/tasks-98-trello-mobile-planner-filter.png)
+
+![Trello board at phone width (mobile web, logged out). Source S3.](img/tasks-02-trello-mobile-web-board.png)
+
+![Trello card back at phone width. Source S4.](img/tasks-31-trello-mobile-web-card.png)
+
+### 4.2 Jira Cloud phone app (iOS and Android)
+
+- **Tab bar:** **Home, Projects, All work, Dashboards, Notifications** (S28 text; icons in tasks-84).
+- **Home:** site switcher avatar, "+" create at top right, greeting, Search, "Quick access" tiles (projects, boards, dashboards, filters) with "Edit", "Recent items" (tasks-78).
+- **Work item:** back, share, watch (eye), "•••"; breadcrumb; title with assignee avatar; status dropdown button ("Done ⌄", green); collapsible "Details" (Description, Assignee, Priority) and "Pinned fields" (tasks-79).
+- **Notifications:** gear, chips "Direct" and "Unread", "•••", grouped "Today"; each item shows work item name and key, actor line ("Amanda mentioned you in a comment"), comment text, **"Reply"**, reactions, time, unread dot (tasks-80). Gestures: swipe right to mark read/unread, swipe left to clear (S28 text).
+- **Project:** tabs Summary / Board / Calendar / Forms / Approvals / Timeline / Reports / Releases; Summary has stat cards ("8 done in the last 7 days", "23 updated", "13 created", "2 due in the next 7 days") and a priority breakdown chart (tasks-81, tasks-84); Approvals cards with "Approve" and "Decline" (tasks-82).
+- **Board (Android):** board picker, filter, backlog and "⋮" icons; column header with count and "⋮"; **"Complete sprint"** summary card (tasks-85). Long-press a card to drag it; swipe across columns to reach "Add column"; column "⋮" offers move, delete, set column limit (S28 text).
+- **All work:** filter dropdown "My open work items ⌄", segmented **Detailed / List**, items grouped Today / Yesterday (tasks-83, dark).
+- **Mobile web (390 px):** single-column issue view with the Details panel pushed below (tasks-60); list view keeps only the Work column and scrolls sideways, toolbar becomes icons (tasks-61).
+
+![Jira iOS Home. Source S18.](img/tasks-78-jira-ios-home.png)
+
+![Jira iOS work item with status button and collapsible Details. Source S18.](img/tasks-79-jira-ios-work-item.png)
+
+![Jira iOS Notifications with Direct/Unread chips and Reply. Source S18.](img/tasks-80-jira-ios-notifications.png)
+
+![Jira iOS project Summary with stat cards. Source S18.](img/tasks-81-jira-ios-project-summary.png)
+
+![Jira iOS Approvals with Approve / Decline. Source S18.](img/tasks-82-jira-ios-approvals.png)
+
+![Jira iOS dark mode "All work", Detailed / List. Source S18.](img/tasks-83-jira-ios-dark-all-work.png)
+
+![Jira iOS Reports tab and bottom tab bar icons. Source S18.](img/tasks-84-jira-ios-reports-tabbar.png)
+
+![Jira Android board with Complete sprint card. Source S19.](img/tasks-85-jira-android-board-complete-sprint.png)
+
+![Jira issue view at phone width (web). Source S20.](img/tasks-60-jira-phone-issue-view.png)
+
+![Jira list view at phone width (web). Source S22.](img/tasks-61-jira-phone-list-view.png)
+
+### 4.3 Tablet
+
+At 1024 px the Trello board shows about three and a half lists with the same header (tasks-103). The Trello iPad app shows three lists (tasks-75). No separate tablet layout was found for Jira beyond the store's iPad images (not kept).
+
+![Trello board at 1024 px. Source S3.](img/tasks-103-trello-tablet-width-board.png)
+
+### 4.4 Dark mode
+
+Trello follows the system colour scheme even for logged-out visitors: with `prefers-color-scheme: dark` the lists turn near-black, cards dark grey with light text, label colours deepen, while the board background stays as set (tasks-35). Jira Cloud web did **not** change for anonymous users (S20 notes); the Jira phone app has a dark theme (avatar > Settings > Theme > Dark) shown in tasks-83.
+
+![Trello board in dark colour scheme (logged out). Source S3.](img/tasks-35-trello-dark-scheme-board.png)
+
+---
+
+## 5. Customisation the leaders offer
+
+| Area | Trello | Jira Cloud |
+|---|---|---|
+| Statuses / workflow | Lists are the statuses; any number, any names, reorder by drag, colour per list (Standard+) (tasks-01, S11) | Workflow editor with statuses in To-do / In-progress / Done categories and named transitions with rules (tasks-67); board columns map to statuses (tasks-65) |
+| Fields | Labels (30 colours + colourless, named) (tasks-91, tasks-28); Custom Fields: Checkbox, Date, Dropdown, Number, Text; max 50 per board (S12 text); Location (tasks-88) | Field layouts per space; custom fields shown in Details or tabs (tasks-41, tasks-42); pin fields per user (S20 notes) |
+| Views | Board, Table, Calendar, Dashboard, Timeline, Map (tasks-05) | Summary, Board, List, Calendar, Timeline, Approvals, Forms, Docs, Reports (tasks-62, tasks-49) |
+| Filters | Board filter popover with keyword, members, status, due, labels, activity, any/exact match (tasks-06, tasks-104) | Basic chips, Advanced, JQL, saved filters (tasks-50, tasks-53, tasks-55); board custom filters (S26) |
+| Grouping | Timeline group by List / Member / Label / None (tasks-34) | List Group menu by any field (tasks-51); board swimlanes by query, story, assignee, epic (tasks-66) |
+| Limits | None built in (no WIP article found; unverified) | Column min/max with red/yellow warnings (tasks-65) |
+| Templates | Board templates (tasks-09), card templates (tasks-96) | Automation templates (tasks-69) |
+| Automation | Rules, scheduled, due-date, card and board buttons; list automations (tasks-94; S15) | Rule builder with triggers, conditions, actions; audit log (tasks-68, tasks-69) |
+| Permissions | Board visibility (Public shown, tasks-07); members vs viewers ("Only board members can edit", tasks-29) | Transition permissions (tasks-45); create permission (Unevidenced) |
+| Appearance | Board background, covers, label names toggle, dark mode (tasks-22, tasks-35, tasks-93) | Site colours (tasks-49), dark theme in mobile app (tasks-83) |
+
+
+---
+
+## 6. Checklist
+
+Each item is one behaviour a tester can perform in the running product and mark **Pass / Fail / Partial / Out of scope**. "T" items come from Trello, "J" from Jira, "T+J" from both. Every item cites the screenshot(s) that show the leader doing it. Items that only vendor text supports are in section 6.14.
+
+### 6.1 Board canvas and lists (Trello)
+
+- [ ] **TSK-001** (T) A board shows its lists side by side as vertical columns that scroll horizontally as a group. Evidence: img/tasks-01-trello-board.png, img/tasks-09-trello-template-board.png
+- [ ] **TSK-002** (T) Each list scrolls vertically on its own when its cards are taller than the window, while the board header stays fixed. Evidence: img/tasks-01-trello-board.png, img/tasks-08-trello-list-collapsed.png
+- [ ] **TSK-003** (T) Each list header shows the list name in bold and the number of cards in the list. Evidence: img/tasks-17-trello-list-anatomy.png
+- [ ] **TSK-004** (T) Each list header has a collapse button (inward arrows) at the right. Evidence: img/tasks-17-trello-list-anatomy.png
+- [ ] **TSK-005** (T) Collapsing a list turns it into a narrow vertical strip with the name written vertically, the card count at the bottom and an expand button at the top. Evidence: img/tasks-08-trello-list-collapsed.png
+- [ ] **TSK-006** (T) The board menu offers "Collapse all lists". Evidence: img/tasks-07-trello-board-menu.png
+- [ ] **TSK-007** (T) Lists are light grey rounded panels with a gap between them, drawn over the board background. Evidence: img/tasks-17-trello-list-anatomy.png, img/tasks-01-trello-board.png
+- [ ] **TSK-008** (T) The board background can be a gradient or colour that fills the whole canvas behind the lists. Evidence: img/tasks-09-trello-template-board.png, img/tasks-01-trello-board.png
+- [ ] **TSK-009** (T) Logged-in members see a "+ Add a card" (or "+ Add card") control at the bottom of every list. Evidence: img/tasks-72-trello-ios-my-work-list.png, img/tasks-75-trello-ipad-board-lists.png
+- [ ] **TSK-010** (T) Logged-in members see a "•••" list actions button in each list header. Evidence: img/tasks-95-trello-list-actions-copy.png, img/tasks-75-trello-ipad-board-lists.png
+- [ ] **TSK-011** (T) Visitors who cannot edit see no add-card or list-menu controls. Evidence: img/tasks-17-trello-list-anatomy.png
+- [ ] **TSK-012** (T) On first visit to a board with an About text, an "About this board" modal opens with rich text, an admin line and an "Okay, got it" button; it can be reopened from the board menu. Evidence: img/tasks-03-trello-about-board-modal.png, img/tasks-07-trello-board-menu.png
+
+### 6.2 Card front (Trello)
+
+- [ ] **TSK-013** (T) A card front shows label bars (colour only, no text) above the title. Evidence: img/tasks-17-trello-list-anatomy.png, img/tasks-18-trello-list-cover-badges.png
+- [ ] **TSK-014** (T) Clicking any label bar switches every card on the board to show label names in the pills; clicking again hides them. Evidence: img/tasks-22-trello-label-names-expanded.png, img/tasks-17-trello-list-anatomy.png
+- [ ] **TSK-015** (T) Card titles wrap onto as many lines as needed; nothing is truncated on the card front. Evidence: img/tasks-18-trello-list-cover-badges.png, img/tasks-20-trello-card-hover.png
+- [ ] **TSK-016** (T) A card with a description shows a description icon (≡) in its badge row. Evidence: img/tasks-17-trello-list-anatomy.png
+- [ ] **TSK-017** (T) A card with a checklist shows a checklist badge with done/total, e.g. "0/6". Evidence: img/tasks-17-trello-list-anatomy.png
+- [ ] **TSK-018** (T) A card with attachments shows a paperclip badge with the attachment count. Evidence: img/tasks-18-trello-list-cover-badges.png, img/tasks-01-trello-board.png
+- [ ] **TSK-019** (T) A card with an image cover shows the image across the full card width above the labels and title. Evidence: img/tasks-18-trello-list-cover-badges.png
+- [ ] **TSK-020** (T) A full-size image cover puts the title in white on the image with a dark gradient at the bottom. Evidence: img/tasks-01-trello-board.png, img/tasks-93-trello-card-cover-examples.png
+- [ ] **TSK-021** (T) Covers can also be a solid colour, full or partial (half) height. Evidence: img/tasks-93-trello-card-cover-examples.png
+- [ ] **TSK-022** (T) A complete card shows a green check circle before its title and the title in grey. Evidence: img/tasks-19-trello-list-due-badges.png
+- [ ] **TSK-023** (T) A complete card's due date badge is green with a clock icon and the date (e.g. "Jan 10, 2020"). Evidence: img/tasks-19-trello-list-due-badges.png
+- [ ] **TSK-024** (T) An overdue card shows a red date badge. Evidence: img/tasks-74-trello-ios-inbox-checklist.png
+- [ ] **TSK-025** (T) A card whose title is a pasted board link shows that board's name and a mini preview of its lists. Evidence: img/tasks-20-trello-card-hover.png
+- [ ] **TSK-026** (T) Hovering a card draws a blue outline round it. Evidence: img/tasks-20-trello-card-hover.png
+- [ ] **TSK-027** (T) Clicking a card opens its card back as a modal and the address bar changes to the card's own URL. Evidence: img/tasks-04-trello-card-back.png, img/tasks-14-trello-card-back-checklist.png
+- [ ] **TSK-028** (T+J) Assigned people appear as round avatars on the card front (Jira board cards; Trello shows member avatars on checklist items). Evidence: img/tasks-62-jira-help-board-view.png, img/tasks-63-jira-help-kanban-board.png, img/tasks-92-trello-checklist-item-dates-members.png
+
+### 6.3 Drag and drop and quick edit (Trello)
+
+- [ ] **TSK-029** (T) A card can be dragged to another position or list; a dashed placeholder shows where it will land. Evidence: img/tasks-72-trello-ios-my-work-list.png, img/tasks-75-trello-ipad-board-lists.png
+- [ ] **TSK-030** (T) A card can be dragged from the Inbox panel into a board list. Evidence: img/tasks-97-trello-inbox-beside-board.png
+- [ ] **TSK-031** (T) Right-click (or pencil, or `E`) on a card opens quick edit: the title becomes editable with a "Save" button. Evidence: img/tasks-87-trello-quick-edit-menu.png
+- [ ] **TSK-032** (T) Quick edit lists, in order: Open card, Edit labels, Change members, Change cover, Edit dates, Move, Copy card, Copy link, Mirror, Archive. Evidence: img/tasks-87-trello-quick-edit-menu.png
+- [ ] **TSK-033** (T) Hovering "Archive" in quick edit shows a tooltip naming the shortcut "C". Evidence: img/tasks-87-trello-quick-edit-menu.png, img/tasks-86-trello-card-actions-menu.png
+- [ ] **TSK-034** (T) Quick edit dims the rest of the board. Evidence: img/tasks-87-trello-quick-edit-menu.png
+
+### 6.4 List actions (Trello)
+
+- [ ] **TSK-035** (T) The list "•••" opens a "List actions" popover starting Add card, Copy list, Move list, Move all cards in this list, Watch. Evidence: img/tasks-95-trello-list-actions-copy.png
+- [ ] **TSK-036** (T) List actions include "Sort by…". Evidence: img/tasks-94-trello-list-actions-sort.png
+- [ ] **TSK-037** (T) List actions include list automation shortcuts ("When a card is added to the list…", "Every day, sort list by…", "Every Monday, sort list by…", "Create a custom rule"). Evidence: img/tasks-94-trello-list-actions-sort.png
+
+### 6.5 Board header, views and menu (Trello)
+
+- [ ] **TSK-038** (T) The board header shows the board name at the left and, for templates, a "Template" tag. Evidence: img/tasks-09-trello-template-board.png
+- [ ] **TSK-039** (T) The view switcher button shows the current view's icon; clicking it opens "Views" with Board, Table, Calendar, Dashboard, Timeline, Map. Evidence: img/tasks-05-trello-view-switcher.png, img/tasks-11-trello-calendar-view.png
+- [ ] **TSK-040** (T) Each view has its own URL suffix (/table, /calendar-view, /timeline, /dashboard, /map) and reloads into that view. Evidence: img/tasks-10-trello-table-view.png, img/tasks-12-trello-timeline-view.png, img/tasks-13-trello-dashboard-view.png
+- [ ] **TSK-041** (T) Non-board views open as a white panel over the board background with a close "×" that returns to Board. Evidence: img/tasks-10-trello-table-view.png, img/tasks-11-trello-calendar-view.png
+- [ ] **TSK-042** (T) The header shows a face-pile of member avatars with a "+N" overflow chip. Evidence: img/tasks-01-trello-board.png
+- [ ] **TSK-043** (T) Clicking a member avatar opens a member card with name, @username, bio, "View profile" and "View member's board activity". Evidence: img/tasks-25-trello-member-popover.png
+- [ ] **TSK-044** (T) A visibility icon (globe for Public) sits in the header and the menu shows "Visibility: Public". Evidence: img/tasks-07-trello-board-menu.png
+- [ ] **TSK-045** (T) "•••" opens a right-side "Menu" panel: About this board, Visibility, Print/export/share, Labels, Activity, Archived items, Collapse all lists, Report abuse. Evidence: img/tasks-07-trello-board-menu.png
+- [ ] **TSK-046** (T) Menu sub-panels open in place with a back "‹" and close "×". Evidence: img/tasks-27-trello-menu-archived-items.png, img/tasks-28-trello-menu-labels.png
+- [ ] **TSK-047** (T) Menu > Activity has tabs "All" and "Comments" and shows a spinner while loading. Evidence: img/tasks-26-trello-menu-activity.png
+- [ ] **TSK-048** (T) Menu > Archived items has a Search field, a "Lists" switch (cards vs lists) and groups items by age ("Older than 14 days"). Evidence: img/tasks-27-trello-menu-archived-items.png
+- [ ] **TSK-049** (T) Menu > Labels lists every board label as a coloured bar with a "Search labels…" field. Evidence: img/tasks-28-trello-menu-labels.png
+- [ ] **TSK-050** (T) Hovering a label bar shows "Color: <colour>, title: "<name>"" (colour is named, not only shown). Evidence: img/tasks-28-trello-menu-labels.png
+- [ ] **TSK-051** (T) Menu > Print, export, and share shows the board link in a read-only field, the visibility sentence, "Print" and "Show QR code". Evidence: img/tasks-29-trello-menu-print-export-share.png
+- [ ] **TSK-052** (T) On a template board the menu's first item reads "About this template" and Activity is absent. Evidence: img/tasks-29-trello-menu-print-export-share.png
+
+### 6.6 Board filter (Trello)
+
+- [ ] **TSK-053** (T) The Filter button opens a "Filter" popover with a close "×". Evidence: img/tasks-06-trello-filter-popover.png
+- [ ] **TSK-054** (T) Filter has a Keyword field "Enter a keyword…" with helper "Search cards, members, labels, and more." Evidence: img/tasks-06-trello-filter-popover.png
+- [ ] **TSK-055** (T) Filter > Members offers "No members" and a "Select members" dropdown. Evidence: img/tasks-06-trello-filter-popover.png
+- [ ] **TSK-056** (T) Filter > Card status offers "Marked as complete" and "Not marked as complete". Evidence: img/tasks-06-trello-filter-popover.png
+- [ ] **TSK-057** (T) Filter > Due date offers No dates, Overdue (red icon), Due in the next day (yellow icon), Due in the next week, Due in the next month. Evidence: img/tasks-06-trello-filter-popover.png, img/tasks-104-trello-filter-popover-lower.png
+- [ ] **TSK-058** (T) Filter > Labels offers "No labels", the first labels as coloured bars with checkboxes, and "Select labels" for the rest. Evidence: img/tasks-104-trello-filter-popover-lower.png
+- [ ] **TSK-059** (T) Filter > Activity offers Active in the last week / two weeks / four weeks and Without activity in the last four weeks. Evidence: img/tasks-104-trello-filter-popover-lower.png
+- [ ] **TSK-060** (T) Filter has a "Collapse lists with no matching cards" toggle, off by default. Evidence: img/tasks-104-trello-filter-popover-lower.png
+- [ ] **TSK-061** (T) Filter has a match-mode dropdown defaulting to "Any match". Evidence: img/tasks-104-trello-filter-popover-lower.png
+- [ ] **TSK-062** (T) Typing a keyword filters the board immediately (no apply button). Evidence: img/tasks-21-trello-filter-keyword-applied.png
+- [ ] **TSK-063** (T) Typing a keyword also narrows the Labels section to matching label names. Evidence: img/tasks-21-trello-filter-keyword-applied.png
+- [ ] **TSK-064** (T) With a filter active, the header button becomes a pill showing the matching-card count and a "Clear all" button. Evidence: img/tasks-21-trello-filter-keyword-applied.png, img/tasks-23-trello-filter-no-matches.png
+- [ ] **TSK-065** (T) Hovering the active filter pill shows "Clear filters" with the key "X". Evidence: img/tasks-21-trello-filter-keyword-applied.png
+- [ ] **TSK-066** (T) A list with no matching cards shows "0 cards match filters" under its name. Evidence: img/tasks-23-trello-filter-no-matches.png
+
+### 6.7 Card back (Trello)
+
+- [ ] **TSK-067** (T) The card back opens as a centred modal over the dimmed board. Evidence: img/tasks-04-trello-card-back.png, img/tasks-14-trello-card-back-checklist.png
+- [ ] **TSK-068** (T) The card back header shows the list name as a chip at top left; for members it is a dropdown to move the card. Evidence: img/tasks-04-trello-card-back.png, img/tasks-89-trello-dates-popover.png
+- [ ] **TSK-069** (T) The header right side has (members) feedback, cover, watch, "•••" and close; (viewers) share and close. Evidence: img/tasks-86-trello-card-actions-menu.png, img/tasks-04-trello-card-back.png
+- [ ] **TSK-070** (T) A card with a cover shows the cover full-width at the top of the card back. Evidence: img/tasks-04-trello-card-back.png
+- [ ] **TSK-071** (T) An open card shows an empty completion circle before the title; a complete card shows a green check. Evidence: img/tasks-89-trello-dates-popover.png, img/tasks-30-trello-card-back-due-complete.png
+- [ ] **TSK-072** (T) Under the title, members see "+ Add" plus shortcut buttons (Labels, Dates, Checklist, Members, Attachment). Evidence: img/tasks-88-trello-add-to-card-menu.png, img/tasks-89-trello-dates-popover.png
+- [ ] **TSK-073** (T) "+ Add" opens "Add to card" with Labels, Dates, Checklist, Members, Attachment, Location, Custom Fields, each with a one-line description. Evidence: img/tasks-88-trello-add-to-card-menu.png
+- [ ] **TSK-074** (T) Hovering an "Add to card" item shows its shortcut (e.g. "Open labels L"). Evidence: img/tasks-88-trello-add-to-card-menu.png
+- [ ] **TSK-075** (T) The Labels block on the card back shows label pills with their names. Evidence: img/tasks-15-trello-card-back-labels.png
+- [ ] **TSK-076** (T) The Description block renders rich text (headings, bold, links). Evidence: img/tasks-15-trello-card-back-labels.png, img/tasks-04-trello-card-back.png
+- [ ] **TSK-077** (T) A long description is clamped with a fade and a "Show more" button. Evidence: img/tasks-15-trello-card-back-labels.png
+- [ ] **TSK-078** (T) The Due date block shows the date and time and a green "Complete" tag when done. Evidence: img/tasks-30-trello-card-back-due-complete.png
+- [ ] **TSK-079** (T) The Attachments block separates "Links" (link cards with favicon and title) from "Files" (thumbnail, name, added date, open icon). Evidence: img/tasks-04-trello-card-back.png
+- [ ] **TSK-080** (T) The image used as cover is tagged "Cover" in the Files list. Evidence: img/tasks-04-trello-card-back.png
+- [ ] **TSK-081** (T) Custom Fields show on the card back with their own controls (e.g. a "Priority" dropdown "Select…") and an "Edit" button. Evidence: img/tasks-89-trello-dates-popover.png
+- [ ] **TSK-082** (T) The right pane "Comments and activity" lists actions with avatar, bold name, sentence and a linked timestamp. Evidence: img/tasks-04-trello-card-back.png
+- [ ] **TSK-083** (T) "Show details" in the comments pane toggles activity entries on or off. Evidence: img/tasks-04-trello-card-back.png
+- [ ] **TSK-084** (T) A floating bar under the card back holds Power-ups, Automations and Comments; Comments toggles the right pane and is highlighted when open. Evidence: img/tasks-04-trello-card-back.png, img/tasks-14-trello-card-back-checklist.png
+- [ ] **TSK-085** (T) With the comments pane closed the card back narrows to one column. Evidence: img/tasks-14-trello-card-back-checklist.png, img/tasks-30-trello-card-back-due-complete.png
+- [ ] **TSK-086** (T) The card "•••" menu lists Leave, Move, Copy, Mirror, Make template, Watch, then Share, Archive. Evidence: img/tasks-86-trello-card-actions-menu.png
+- [ ] **TSK-087** (T) Watch in the card menu shows a check when on. Evidence: img/tasks-86-trello-card-actions-menu.png
+- [ ] **TSK-088** (T) A template card shows the banner "This is a Template card." with "Create card from template". Evidence: img/tasks-96-trello-template-card.png
+
+### 6.8 Checklists, dates and labels (Trello)
+
+- [ ] **TSK-089** (T) A checklist block shows its title, a percentage and a progress bar above its items. Evidence: img/tasks-14-trello-card-back-checklist.png
+- [ ] **TSK-090** (T) Each checklist item has a checkbox; ticking it updates the percentage and the card-front badge. Evidence: img/tasks-14-trello-card-back-checklist.png, img/tasks-17-trello-list-anatomy.png
+- [ ] **TSK-091** (T) A card can hold several named checklists, each with its own Delete and progress bar. Evidence: img/tasks-92-trello-checklist-item-dates-members.png
+- [ ] **TSK-092** (T) A checklist item can have its own due date chip and assigned member avatar. Evidence: img/tasks-92-trello-checklist-item-dates-members.png
+- [ ] **TSK-093** (T) Each checklist ends with "Add an item". Evidence: img/tasks-92-trello-checklist-item-dates-members.png
+- [ ] **TSK-094** (T) The Dates popover shows a month grid with year and month arrows, today underlined and the selected day filled. Evidence: img/tasks-89-trello-dates-popover.png
+- [ ] **TSK-095** (T) The Dates popover has an optional Start date (checkbox + date). Evidence: img/tasks-89-trello-dates-popover.png
+- [ ] **TSK-096** (T) The Dates popover has a Due date with checkbox, date and time. Evidence: img/tasks-89-trello-dates-popover.png
+- [ ] **TSK-097** (T) The Dates popover has a "Recurring" dropdown (e.g. Daily) with the note that completing the card moves the due date to the next recurrence. Evidence: img/tasks-90-trello-recurring-due-date.png
+- [ ] **TSK-098** (T) The Dates popover has a "Set due date reminder" dropdown (e.g. "At time of due date", "None") and says reminders go to all members and watchers. Evidence: img/tasks-89-trello-dates-popover.png, img/tasks-90-trello-recurring-due-date.png
+- [ ] **TSK-099** (T) The Dates popover ends with Save and Remove. Evidence: img/tasks-89-trello-dates-popover.png
+- [ ] **TSK-100** (T) Edit label offers a title field, a 30-colour grid, "Remove color", Save and Delete. Evidence: img/tasks-91-trello-edit-label-colours.png
+- [ ] **TSK-101** (T) A label can exist with a name and colour shown in the board's label list. Evidence: img/tasks-28-trello-menu-labels.png
+
+### 6.9 Table, Calendar, Timeline, Dashboard, Map (Trello)
+
+- [ ] **TSK-102** (T) Table view lists every card in one table with columns Card, List, Labels, Members, Due date. Evidence: img/tasks-10-trello-table-view.png
+- [ ] **TSK-103** (T) Table cells with no value show a placeholder dot. Evidence: img/tasks-10-trello-table-view.png
+- [ ] **TSK-104** (T) Labels in the table show as truncated coloured pills. Evidence: img/tasks-10-trello-table-view.png
+- [ ] **TSK-105** (T) Clicking a table column header opens a popover with Sorting: "Sort ascending" / "Sort descending". Evidence: img/tasks-39-trello-table-column-menu.png
+- [ ] **TSK-106** (T) Calendar view shows a Sun–Sat month grid with today's cell highlighted in blue. Evidence: img/tasks-11-trello-calendar-view.png, img/tasks-16-trello-calendar-month-picker.png
+- [ ] **TSK-107** (T) Calendar has previous/next month arrows and a "Today" button. Evidence: img/tasks-11-trello-calendar-view.png
+- [ ] **TSK-108** (T) The calendar's month-year button opens a "Jump to date" mini-calendar. Evidence: img/tasks-16-trello-calendar-month-picker.png
+- [ ] **TSK-109** (T) Calendar range dropdown offers Day, Week, Month. Evidence: img/tasks-36-trello-calendar-range-menu.png
+- [ ] **TSK-110** (T) Calendar has "Sync to personal calendar". Evidence: img/tasks-11-trello-calendar-view.png
+- [ ] **TSK-111** (T) Calendar days outside the current month are shaded. Evidence: img/tasks-11-trello-calendar-view.png
+- [ ] **TSK-112** (T) Timeline view has a left column of groups (one per list by default) with a day grid to the right. Evidence: img/tasks-12-trello-timeline-view.png
+- [ ] **TSK-113** (T) Timeline shades weekends and highlights today's column header. Evidence: img/tasks-12-trello-timeline-view.png
+- [ ] **TSK-114** (T) Timeline range dropdown offers Day, Week, Month, Quarter, Year. Evidence: img/tasks-33-trello-timeline-range-menu.png
+- [ ] **TSK-115** (T) Timeline group-by dropdown offers List, Member, Label, None. Evidence: img/tasks-34-trello-timeline-group-menu.png
+- [ ] **TSK-116** (T) Each timeline group shows "(n) Not scheduled" and a "+" add button. Evidence: img/tasks-12-trello-timeline-view.png
+- [ ] **TSK-117** (T) Clicking "(n) Not scheduled" opens "Click and add dates to schedule" listing those cards. Evidence: img/tasks-32-trello-timeline-not-scheduled.png
+- [ ] **TSK-118** (T) Dashboard shows chart tiles Cards per list, Cards per due date, Cards per member, Cards per label. Evidence: img/tasks-13-trello-dashboard-view.png, img/tasks-38-trello-dashboard-member-label.png
+- [ ] **TSK-119** (T) Hovering a dashboard bar shows a tooltip with the group name and card count ("To Do / 6 cards"). Evidence: img/tasks-13-trello-dashboard-view.png
+- [ ] **TSK-120** (T) "Cards per due date" splits Complete, Due soon, Due later, Overdue, No due date, with Complete in green. Evidence: img/tasks-13-trello-dashboard-view.png
+- [ ] **TSK-121** (T) "Cards per member" includes an "Unassigned" bar. Evidence: img/tasks-38-trello-dashboard-member-label.png
+- [ ] **TSK-122** (T) "Cards per label" colours each bar with the label's colour. Evidence: img/tasks-38-trello-dashboard-member-label.png
+- [ ] **TSK-123** (T) Map view shows a map with a Map/Satellite toggle and close "×". Evidence: img/tasks-37-trello-map-view-public.png
+- [ ] **TSK-124** (T) Cards with a location appear as pins on the map. Evidence: img/tasks-99-trello-map-view.png
+
+### 6.10 Inbox, Planner and shortcuts (Trello)
+
+- [ ] **TSK-125** (T) A personal Inbox panel can sit beside the board, with a quick "Enter a title" field and "Add Card"/"Cancel". Evidence: img/tasks-97-trello-inbox-beside-board.png
+- [ ] **TSK-126** (T) A floating bottom switcher toggles Inbox, Planner, Board and board switching. Evidence: img/tasks-97-trello-inbox-beside-board.png, img/tasks-99-trello-map-view.png
+- [ ] **TSK-127** (T) Pressing `?` opens a "Keyboard shortcuts" modal with a "Shortcuts enabled" toggle. Evidence: img/tasks-24-trello-shortcuts-dialog.png
+- [ ] **TSK-128** (T) Each shortcut entry shows a name, key caps and an explanation (bulk select, navigate cards, navigate card backs, copy card, move card …). Evidence: img/tasks-24-trello-shortcuts-dialog.png
+- [ ] **TSK-129** (T) Shift+Click starts bulk selecting cards (documented in the shortcuts modal). Evidence: img/tasks-24-trello-shortcuts-dialog.png
+- [ ] **TSK-130** (T) Arrow keys and J/K move the selection between cards; on a card back they open the adjacent card. Evidence: img/tasks-24-trello-shortcuts-dialog.png
+- [ ] **TSK-131** (T) Cmd/Ctrl+C then V copies a card, Cmd/Ctrl+X then V moves it, also between boards. Evidence: img/tasks-24-trello-shortcuts-dialog.png
+
+### 6.11 Jira issue view and records
+
+- [ ] **TSK-132** (J) Every record has a key (space prefix + number, e.g. HHH-1) shown in the breadcrumb with its type icon. Evidence: img/tasks-40-jira-issue-view.png
+- [ ] **TSK-133** (J) The breadcrumb shows Spaces / space name / parent key / own key. Evidence: img/tasks-41-jira-issue-view-subtasks.png
+- [ ] **TSK-134** (J) The record page has a main column (title, description, attachments, links, subtasks, activity) and a right column (status, details, dates). Evidence: img/tasks-40-jira-issue-view.png
+- [ ] **TSK-135** (J) A "+" under the title adds or creates related work. Evidence: img/tasks-46-jira-add-related-menu.png, img/tasks-40-jira-issue-view.png
+- [ ] **TSK-136** (J) The status is a coloured button with a chevron (green for done, blue for in progress) at the top of the right column. Evidence: img/tasks-40-jira-issue-view.png, img/tasks-41-jira-issue-view-subtasks.png
+- [ ] **TSK-137** (J) Opening the status button lists allowed transitions and a "View workflow" link; without permission it says so. Evidence: img/tasks-45-jira-status-button.png
+- [ ] **TSK-138** (J) A resolution ("✓ Fixed") shows next to a done status. Evidence: img/tasks-40-jira-issue-view.png
+- [ ] **TSK-139** (J) An Automation (lightning) button sits beside the status. Evidence: img/tasks-40-jira-issue-view.png
+- [ ] **TSK-140** (J) A collapsible Details card lists Assignee, Reporter, Labels, Priority and other fields; empty values read "None". Evidence: img/tasks-42-jira-details-panel.png, img/tasks-41-jira-issue-view-subtasks.png
+- [ ] **TSK-141** (J) Assignee and reporter show avatar (or initials) plus name. Evidence: img/tasks-42-jira-details-panel.png
+- [ ] **TSK-142** (J) Labels show as outlined chips. Evidence: img/tasks-42-jira-details-panel.png
+- [ ] **TSK-143** (J) Priority shows an icon plus name (e.g. double chevron "Minor", "Major"). Evidence: img/tasks-40-jira-issue-view.png, img/tasks-49-jira-list-view.png
+- [ ] **TSK-144** (J) Created / Updated / Resolved show as relative times under the details. Evidence: img/tasks-40-jira-issue-view.png
+- [ ] **TSK-145** (J) Attachments show a count and tabs All / Images / Documents / Videos / Other with a Name / Date added / Size table. Evidence: img/tasks-40-jira-issue-view.png
+- [ ] **TSK-146** (J) Linked items are grouped by relation and each row shows type, key (struck through when done), summary, status lozenge, assignee, priority. Evidence: img/tasks-44-jira-activity-history.png
+- [ ] **TSK-147** (J) Subtasks show a progress bar with "% Done" and a table Work / Priority / Story Points / Assignee / Status. Evidence: img/tasks-47-jira-subtasks-section.png
+- [ ] **TSK-148** (J) Each subtask row's status lozenge is a dropdown to change status in place. Evidence: img/tasks-47-jira-subtasks-section.png
+- [ ] **TSK-149** (J) The subtasks "•••" menu has "Hide done", "Bulk edit", "View in search". Evidence: img/tasks-48-jira-subtasks-actions-menu.png
+- [ ] **TSK-150** (J) Activity has tabs All / Comments / History / Work log and a sort button. Evidence: img/tasks-43-jira-activity-comments.png
+- [ ] **TSK-151** (J) Comments show avatar, name and relative time, with "Show more comments" for older ones. Evidence: img/tasks-43-jira-activity-comments.png
+- [ ] **TSK-152** (J) History shows "<name> changed the <field>" with old → new values (status as coloured lozenges). Evidence: img/tasks-44-jira-activity-history.png
+- [ ] **TSK-153** (J) Each section of the record page (Description, Attachments, Linked work items, Activity) can be collapsed with a chevron. Evidence: img/tasks-40-jira-issue-view.png, img/tasks-44-jira-activity-history.png
+- [ ] **TSK-154** (J) Fields can be arranged into custom tabs on the record page (e.g. "Field Tab" / "SFDC"). Evidence: img/tasks-41-jira-issue-view-subtasks.png
+
+### 6.12 Jira list, search, board, workflow, automation
+
+- [ ] **TSK-155** (J) A List view shows records as a table with Work, Assignee, Reporter, Priority, Status columns. Evidence: img/tasks-49-jira-list-view.png
+- [ ] **TSK-156** (J) The List toolbar has "Search work", an assignee avatar filter with "+N", Filter, Group and "•••". Evidence: img/tasks-49-jira-list-view.png
+- [ ] **TSK-157** (J) Filter offers Basic / Advanced / JQL modes, Saved filters, a field list with "+ Add field" and "Clear all". Evidence: img/tasks-50-jira-list-filter-panel.png
+- [ ] **TSK-158** (J) Filter with no field chosen shows "Select a field to start creating a filter." Evidence: img/tasks-50-jira-list-filter-panel.png
+- [ ] **TSK-159** (J) Group opens a searchable field list with "Clear selection". Evidence: img/tasks-51-jira-list-group-menu.png
+- [ ] **TSK-160** (J) Column header menu offers Sort lowest to highest, Sort highest to lowest, Resize column. Evidence: img/tasks-52-jira-list-column-menu.png
+- [ ] **TSK-161** (J) The list footer shows loaded vs total ("50 of 1000+") with a refresh button. Evidence: img/tasks-49-jira-list-view.png
+- [ ] **TSK-162** (J) Status cells in the list are coloured lozenges with a chevron. Evidence: img/tasks-49-jira-list-view.png
+- [ ] **TSK-163** (J) A search page has filter chips (Space, Assignee, Type, Status, More filters) and "Clear filters"; a set chip turns blue. Evidence: img/tasks-53-jira-all-work-navigator-basic.png
+- [ ] **TSK-164** (J) A chip popover has a search box, an operator ("= (equals)"), checkboxes and a count footer. Evidence: img/tasks-54-jira-navigator-status-chip.png
+- [ ] **TSK-165** (J) A JQL mode accepts a text query with "Syntax help". Evidence: img/tasks-55-jira-navigator-jql.png
+- [ ] **TSK-166** (J) No results shows "There are no work items here yet" and an explanation line, keeping the column headers. Evidence: img/tasks-56-jira-navigator-no-results.png
+- [ ] **TSK-167** (J) Selecting a row opens a preview panel at right with previous/next arrows, open-in-new-tab, expand and close; the row is highlighted. Evidence: img/tasks-57-jira-navigator-split-detail.png
+- [ ] **TSK-168** (J) A board shows columns with name and count chip and a "+ Create" at the bottom of each column. Evidence: img/tasks-62-jira-help-board-view.png
+- [ ] **TSK-169** (J) Board cards show summary, type icon + key, priority icon, assignee avatar, and a ✓ when done. Evidence: img/tasks-62-jira-help-board-view.png, img/tasks-63-jira-help-kanban-board.png
+- [ ] **TSK-170** (J) Board cards can show an estimate pill. Evidence: img/tasks-63-jira-help-kanban-board.png
+- [ ] **TSK-171** (J) The board toolbar has "Search board", avatar filter, Filter, Group and view settings. Evidence: img/tasks-62-jira-help-board-view.png
+- [ ] **TSK-172** (J) Each board column has Min and Max limits in board settings (None by default). Evidence: img/tasks-65-jira-help-columns-statuses-settings.png
+- [ ] **TSK-173** (J) Board settings map statuses into columns, with an "Unmapped statuses" area and add/delete column. Evidence: img/tasks-65-jira-help-columns-statuses-settings.png
+- [ ] **TSK-174** (J) Swimlanes can be defined by queries with a name and description, plus a catch-all "Everything Else" lane. Evidence: img/tasks-66-jira-help-swimlanes-settings.png
+- [ ] **TSK-175** (J) A workflow editor lets admins add statuses (to-do, in-progress, done categories) and named transitions between them. Evidence: img/tasks-67-jira-help-workflow-editor.png
+- [ ] **TSK-176** (J) A transition can carry rules: restrict transition, validate details, perform actions. Evidence: img/tasks-67-jira-help-workflow-editor.png
+- [ ] **TSK-177** (J) A transition can be allowed from "Any status". Evidence: img/tasks-67-jira-help-workflow-editor.png
+- [ ] **TSK-178** (J) Automation rules are built as trigger then components; triggers include field value changed, commented, created, transitioned. Evidence: img/tasks-68-jira-help-automation-trigger.png
+- [ ] **TSK-179** (J) Automation offers ready templates such as "when all sub-tasks are done, move parent to done". Evidence: img/tasks-69-jira-help-automation-templates.png
+- [ ] **TSK-180** (J) Automation has tabs Rules, Audit log, Templates, Usage. Evidence: img/tasks-69-jira-help-automation-templates.png
+- [ ] **TSK-181** (J) A sprint board shows days remaining and "Complete sprint". Evidence: img/tasks-64-jira-help-scrum-board.png, img/tasks-85-jira-android-board-complete-sprint.png
+- [ ] **TSK-182** (J) `?` opens a keyboard shortcuts modal with Global, Navigating and Actions sections and an on/off toggle. Evidence: img/tasks-58-jira-keyboard-shortcuts.png
+- [ ] **TSK-183** (J) Single-key actions exist: C create, A assign, I assign to me, D change status, M comment, L labels, W watch, J/K next/previous. Evidence: img/tasks-58-jira-keyboard-shortcuts.png
+- [ ] **TSK-184** (J) An unknown view shows an illustrated 404 with "Go to the default view". Evidence: img/tasks-59-jira-view-not-found.png
+
+### 6.13 Phone, tablet, dark mode, accessibility
+
+- [ ] **TSK-185** (T) The phone app has a bottom tab bar: Boards, Inbox, Planner, Activity, Account. Evidence: img/tasks-71-trello-ios-planner-tabbar.png, img/tasks-76-trello-android-planner-fab.png
+- [ ] **TSK-186** (T) Android marks the selected tab with a pill and shows a red dot for unread activity. Evidence: img/tasks-76-trello-android-planner-fab.png
+- [ ] **TSK-187** (T) Phone Inbox shows a count in the title, a "+" to add, and cards with completion circles. Evidence: img/tasks-74-trello-ios-inbox-checklist.png, img/tasks-77-trello-android-inbox.png
+- [ ] **TSK-188** (T) Phone cards captured from other apps show the source icon (e.g. Gmail, Slack). Evidence: img/tasks-70-trello-ios-inbox.png
+- [ ] **TSK-189** (T) Phone Planner shows a day agenda with calendar events, focus-time blocks holding cards, suggested free slots with "+", and a current-time line. Evidence: img/tasks-71-trello-ios-planner-tabbar.png, img/tasks-76-trello-android-planner-fab.png
+- [ ] **TSK-190** (T) Android Planner has a floating "+" button bottom right. Evidence: img/tasks-76-trello-android-planner-fab.png
+- [ ] **TSK-191** (T) Phone Planner has a "Show cards due when" sheet with two toggles and per-board rules. Evidence: img/tasks-98-trello-mobile-planner-filter.png
+- [ ] **TSK-192** (T) A due-date push notification offers Change Due Date, Complete Due Date, Clear Due Date without opening the app. Evidence: img/tasks-73-trello-ios-due-notification.png
+- [ ] **TSK-193** (T) On a phone one list fills the screen width; on iPad three lists fit side by side. Evidence: img/tasks-72-trello-ios-my-work-list.png, img/tasks-75-trello-ipad-board-lists.png
+- [ ] **TSK-194** (T) At 390 px web width the board keeps horizontal list scrolling and the header truncates the board name. Evidence: img/tasks-02-trello-mobile-web-board.png
+- [ ] **TSK-195** (T) At 390 px the card back becomes a near-full-width sheet and the bottom bar shows icons only. Evidence: img/tasks-31-trello-mobile-web-card.png
+- [ ] **TSK-196** (T) At 1024 px the board shows about three and a half lists with the full header. Evidence: img/tasks-103-trello-tablet-width-board.png
+- [ ] **TSK-197** (T) The board follows the system dark colour scheme: dark lists, dark cards, light text, deeper label colours. Evidence: img/tasks-35-trello-dark-scheme-board.png
+- [ ] **TSK-198** (J) The Jira phone app has a tab bar Home, Projects, All work, Dashboards, Notifications (icons). Evidence: img/tasks-84-jira-ios-reports-tabbar.png
+- [ ] **TSK-199** (J) Phone Home has search, Quick access tiles with Edit, and Recent items. Evidence: img/tasks-78-jira-ios-home.png
+- [ ] **TSK-200** (J) Phone record page shows status as a coloured dropdown button and collapsible Details and Pinned fields. Evidence: img/tasks-79-jira-ios-work-item.png
+- [ ] **TSK-201** (J) Phone notifications have Direct / Unread chips, unread dots and an inline "Reply". Evidence: img/tasks-80-jira-ios-notifications.png
+- [ ] **TSK-202** (J) Phone project Summary shows stat cards (done, updated, created, due in 7 days) and a priority chart. Evidence: img/tasks-81-jira-ios-project-summary.png
+- [ ] **TSK-203** (J) Phone approvals show Approve and Decline buttons on each request. Evidence: img/tasks-82-jira-ios-approvals.png
+- [ ] **TSK-204** (J) Phone "All work" offers a saved-filter dropdown and Detailed / List display, grouped by day. Evidence: img/tasks-83-jira-ios-dark-all-work.png
+- [ ] **TSK-205** (J) The Jira phone app has a dark theme. Evidence: img/tasks-83-jira-ios-dark-all-work.png
+- [ ] **TSK-206** (J) At 390 px web width the record page becomes one column with status under the title. Evidence: img/tasks-60-jira-phone-issue-view.png
+- [ ] **TSK-207** (J) At 390 px the list view keeps the key/summary column and scrolls sideways; toolbar becomes icons. Evidence: img/tasks-61-jira-phone-list-view.png
+- [ ] **TSK-208** (T) Label colour is also given as text (tooltip names the colour), so colour is not the only cue. Evidence: img/tasks-28-trello-menu-labels.png, img/tasks-22-trello-label-names-expanded.png
+- [ ] **TSK-209** (T) Open cards show an empty completion circle before the title on the card front; complete cards show a green check in its place. Evidence: img/tasks-75-trello-ipad-board-lists.png, img/tasks-72-trello-ios-my-work-list.png, img/tasks-19-trello-list-due-badges.png
+
+### 6.14 Unevidenced (needs a signed-in check)
+
+These are documented in vendor text (source given) but no screenshot of the real screen was obtained. They do not count toward the main checklist.
+
+- **U-01** (T) Due badge colours: grey > 24 h, yellow < 24 h, red due/just overdue, light red overdue > 24 h. Source S8.
+- **U-02** (T) Recurring due dates cannot be created from the phone app. Source S8.
+- **U-03** (T) Checklist: pasting several lines creates several items; item "•••" has "Convert to card"; "Hide checked items". Source S9.
+- **U-04** (T) Custom Field types Checkbox, Date, Dropdown, Number, Text; max 50 per board; type cannot change after creation. Source S12.
+- **U-05** (T) Mirror a card (appears in two places, edits sync); on mobile by pasting the card URL as a new card title. Source S12.
+- **U-06** (T) Butler automation: Rule, Scheduled, Due date, Card button, Board button; up to 20 actions; "Run now"; Advanced multi-condition triggers. Source S15.
+- **U-07** (T) Archive then delete: lists must be archived before deletion; deletion is permanent and cannot be undone with Z. Source S11, S5.
+- **U-08** (T) List colour (10 colours, Standard plan+). Source S11.
+- **U-09** (T) Inbox capture by email, Slack, Teams, Siri, widget; Inbox sort Newest/Oldest/Alphabetical; filters Keyword, Card Created, Card Status, Due Date. Source S13, S16.
+- **U-10** (T) Calendar: dragging a card chip to another day changes its due date; cards show as chips on their day. Source S3 (cards outside reachable range).
+- **U-11** (T) Timeline: drag bar ends to change start/due; drag a bar between rows to change list/member/label. Source unverified.
+- **U-12** (T) Board menu for members: Settings, Change background, Automation, Power-Ups, Make template, Copy board, Close board; export CSV/JSON. Source S11/S15 (partial).
+- **U-13** (T) Trello keyboard: `B`, `/`, `D`, `-`, `F`, `L`, `M`, `N`, `,` `.` `<` `>`, `Q`, `S`, `Space`, `T`, `X`, `Z`, Shift+Z, `R`, `\`, `g` `i`. Source S5 (only the first entries are visible in tasks-24).
+- **U-14** (T) Comment box with @mention autocomplete and emoji reactions. Source S5.
+- **U-15** (J) Create work item dialog (space, work type, summary, description, assignee, "Create another"). Not seen; anonymous gets "You are not authorized to perform this operation. Please log in."
+- **U-16** (J) Issue "•••" menu items (Clone, Move, Delete, Print, Export, etc.). Spinner only.
+- **U-17** (J) Column limit colours on the live board: red header over max, yellow under min. Source S26.
+- **U-18** (J) Quick (custom) filters "Only my work items", "Recently updated" as buttons above the board. Source S26.
+- **U-19** (J) Bulk edit up to 1,000 items with Keep as is / Add new / Find and remove / Replace all / Remove all, then Confirm. Source S26.
+- **U-20** (J) Backlog (sprint planning, drag into sprint) and Timeline (Gantt bars, dependencies). Not reachable anonymously.
+- **U-21** (J) Board drag and drop between columns triggers the workflow transition; transitions not allowed are greyed as drop targets. Unverified.
+- **U-22** (J) Mobile: long-press a card to drag; swipe across columns to reach "Add column"; column "⋮" set column limit; notification swipe right read/unread, swipe left clear. Source S28.
+- **U-23** (T+J) Toasts with Undo after archive/move. Unverified for both.
+- **U-24** (T) Card swipe gestures on phone. Not documented.
+
+---
+
+## 7. India and construction-firm notes (adaptations, not leader behaviour)
+
+These are not things Trello or Jira do; they are where an Indian interior or architecture firm needs the leader pattern adapted.
+
+1. **Site as a first-class grouping.** Firms run several sites at once. Where Trello groups the timeline by List/Member/Label (TSK-115) and Jira groups lists by any field (TSK-159), add "Site / Project" as a group and swimlane option, and a site chip on every card front next to the labels.
+2. **Snag lists map to checklists.** A snag walk produces 20–80 small defects per site. Trello's checklist with per-item assignee and due date (TSK-092) fits, but each item needs a photo (before/after) and a room/location tag; "Convert to card" (U-03) is how a big snag becomes its own task.
+3. **Photo-first capture on phone.** Site supervisors work from the phone. Copy Trello's Inbox capture idea (TSK-125, TSK-187) as "snap a photo → card in Inbox", with the photo becoming the cover automatically (as Trello does for the first image, S10).
+4. **WhatsApp as the notification channel.** Trello and Jira push notifications (TSK-192, TSK-201) should also go to WhatsApp, with the same three quick actions (change date, mark done, clear date) as WhatsApp reply buttons. Email is secondary.
+5. **Material follow-ups.** A common task type is "follow up with vendor for material X"; it needs a vendor link, expected delivery date and quantity; the Dashboard tile "Cards per due date" (TSK-120) should show material follow-ups overdue separately.
+6. **Supervisor assignment and limits.** Jira's column Max limits (TSK-172) translate to "max open tasks per supervisor"; highlight a supervisor's column or lane when exceeded.
+7. **Hindi and mixed names.** Member avatars fall back to initials (TSK-141, tasks-25); initials must handle Devanagari names (first grapheme), and search must match both Latin and Devanagari spellings where the user typed them.
+8. **Dates and money.** Dates in DD MMM YYYY (e.g. 20 Dec 2026) and 12-hour time with am/pm; any money field on a task (e.g. a variation cost) in INR with lakh/crore grouping (₹ 1,25,000). GST is not usually on a task, but a task linked to a purchase should show the GST-inclusive amount.
+9. **Low bandwidth.** Trello shows a spinner while the activity panel loads (TSK-047); on site 3G, cache the board and allow offline card creation that syncs later (Trello's phone app claims offline capture, S16).
+10. **Working week.** Many sites work six days; the timeline's weekend shading (TSK-113) must be configurable to shade only Sunday.
+
+---
+
+## 8. Open questions and unverified items
+
+1. The exact rule for Trello's keyword filter (titles only, or also descriptions and comments) — the capture suggests titles only (tasks-21); confirm signed in.
+2. The second value of Trello's "Any match" dropdown (likely "Exact match") — not opened.
+3. Trello's current list actions order including Archive this list, Archive all cards, list colour and Automation — only partial and older figures (tasks-94, tasks-95).
+4. Trello Cover popover (size, colours, Unsplash photos, upload) — no figure found.
+5. Trello Butler rule builder screens — no figure found.
+6. Trello calendar and timeline with real dated cards (chip and bar appearance, drag to reschedule) — template cards were outside the reachable date range.
+7. Jira create dialog, issue "•••" menu, live board drag behaviour, backlog and timeline — blocked for anonymous users.
+8. Jira WIP colours on the live board — help text only.
+9. Toast / Undo behaviour after archive, move or delete in either product.
+10. Phone swipe gestures on Trello cards; Jira mobile gestures are documented but not seen.
+11. Store images are marketing frames; spacing and sizes on phone should be confirmed on a device.
+12. Numbering: screenshots run tasks-01 to tasks-99 plus tasks-103 and tasks-104 (tasks-100 to 102 were renamed into the gaps 02, 31, 35).
