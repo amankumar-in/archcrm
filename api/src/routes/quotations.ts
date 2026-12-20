@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify.js';
 import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -276,6 +277,10 @@ export async function quotationRoutes(app: FastifyInstance) {
       .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }) })
       .where(eq(quotation.id, q.id))
       .returning();
+    if (status === 'accepted' || status === 'rejected') {
+      const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
+      await notify([q.createdBy, d?.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
+    }
     // Only one version can be the client's agreed price: accepting one supersedes the others.
     if (status === 'accepted') {
       await db

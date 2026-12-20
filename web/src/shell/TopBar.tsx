@@ -9,7 +9,6 @@ import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
-import NotificationIcon from '@atlaskit/icon/core/notification';
 import QuestionCircleIcon from '@atlaskit/icon/core/question-circle';
 import SearchIcon from '@atlaskit/icon/core/search';
 import ModalDialog, { ModalBody } from '@atlaskit/modal-dialog';
@@ -243,49 +242,7 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
 }
 
 /** Bell with what needs attention now: overdue tasks, tasks due today, follow-ups due and today's site visits. */
-export function NotificationsMenu() {
-  const navigate = useNavigate();
-  const { can } = useSession();
-  const query = useQuery({
-    queryKey: ['notifications'],
-    queryFn: () => api<{ tasks: { overdue: number; today: number }; followUps: { overdue: number; today: number }; visitsToday: number }>('/api/dashboard/attention'),
-    refetchInterval: 120_000,
-  });
-  const d = query.data;
-  const rows: Array<[string, string, number]> = d
-    ? ([
-        [t.overdue(d.tasks.overdue), '/app/tasks?view=overdue', d.tasks.overdue],
-        [t.dueToday(d.tasks.today), '/app/tasks?view=today', d.tasks.today],
-        [t.followUps(d.followUps.overdue + d.followUps.today), '/app/leads?followUp=overdue', can('leads.view') ? d.followUps.overdue + d.followUps.today : 0],
-        [t.visitsToday(d.visitsToday), '/app/site-visits', can('site_visits.view') ? d.visitsToday : 0],
-      ] as Array<[string, string, number]>).filter(([, , n]) => n > 0)
-    : [];
-  const count = rows.reduce((s, [, , n]) => s + n, 0);
-  return (
-    <DropdownMenu<HTMLButtonElement>
-      placement="bottom-end"
-      shouldRenderToParent
-      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-        <button {...props} ref={triggerRef} type="button" className="top-icon-btn" aria-label={count ? `${t.notifications}: ${count}` : t.notifications}>
-          <NotificationIcon label="" />
-          {count > 0 && <span className="top-badge">{count > 99 ? '99+' : count}</span>}
-        </button>
-      )}
-    >
-      <DropdownItemGroup title={t.notifications}>
-        {rows.length === 0 ? (
-          <div className="notify-empty">{t.noNotifications}</div>
-        ) : (
-          rows.map(([label, to]) => (
-            <DropdownItem key={to} onClick={() => navigate(to)}>
-              {label}
-            </DropdownItem>
-          ))
-        )}
-      </DropdownItemGroup>
-    </DropdownMenu>
-  );
-}
+export { NotificationsMenu } from './Notifications';
 
 export function HelpMenu() {
   return (

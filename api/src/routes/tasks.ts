@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify.js';
 import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -74,6 +75,9 @@ export async function boardStatuses(workspaceId: string) {
   }
   return rows;
 }
+
+/** "T-12 Order laminates" for notifications. */
+const taskLabelOf = (x: { number: number | null; title: string }) => (x.number ? `T-${x.number} ${x.title}` : x.title);
 
 async function logTask(taskId: string, body: string, userId: string | null) {
   await db.insert(taskActivity).values({ taskId, body, createdBy: userId });
@@ -182,6 +186,7 @@ export async function taskRoutes(app: FastifyInstance) {
       return row!;
     });
     await logTask(created.id, 'created this task', ctx.user.id);
+    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: taskLabelOf(created), link: `/app/tasks?task=${created.id}` });
     return reply.code(201).send({ task: created });
   });
 
@@ -224,6 +229,14 @@ export async function taskRoutes(app: FastifyInstance) {
     if (body.priority && body.priority !== current.priority) changes.push(`set priority to ${body.priority}`);
     if (body.title && body.title !== current.title) changes.push('renamed this task');
     for (const c of changes) await logTask(current.id, c, ctx.user.id);
+    const label = taskLabelOf(updated ?? current);
+    if (body.assignedTo && body.assignedTo !== current.assignedTo) {
+      await notify([body.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
+    }
+    if (statusPatch.statusId) {
+      const col = statuses.find((st) => st.id === statusPatch.statusId)?.name ?? '';
+      await notify([current.assignedTo, current.createdBy, ...current.watchers], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'status', action: `moved a task to ${col}`, recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
+    }
     return { task: updated };
   });
 
@@ -425,6 +438,11 @@ export async function taskRoutes(app: FastifyInstance) {
     const watchers = [...new Set([...t.watchers, ...mentions, ctx.user.id])];
     if (watchers.length !== t.watchers.length) await db.update(task).set({ watchers }).where(eq(task.id, t.id));
     await logTask(t.id, 'added a comment', ctx.user.id);
+    await notify(mentions, { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'mentioned', action: 'mentioned you in', recordType: 'task', recordLabel: taskLabelOf(t), link: `/app/tasks?task=${t.id}`, snippet: body.body });
+    await notify(
+      [t.assignedTo, t.createdBy, ...t.watchers].filter((u) => u && !mentions.includes(u)),
+      { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'commented', action: 'commented on', recordType: 'task', recordLabel: taskLabelOf(t), link: `/app/tasks?task=${t.id}`, snippet: body.body },
+    );
     return reply.code(201).send({ comment: row });
   });
 

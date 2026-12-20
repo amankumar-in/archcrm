@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify.js';
 import { now, nowMs, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -216,6 +217,7 @@ export async function visitRoutes(app: FastifyInstance) {
       return row!;
     });
     await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
+    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a site visit', recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: `${istDateTime.format(created.scheduledAt)} · ${purposeLabel(created.purpose)}` });
     return reply.code(201).send({ visit: created });
   });
 

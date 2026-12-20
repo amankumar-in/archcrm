@@ -1,3 +1,4 @@
+import { notify } from './notify.js';
 // The one path every captured lead takes, whatever sent it: map the fields, ignore repeat
 // deliveries, check for an open lead with the same phone or email, assign an owner by the
 // firm's rules, save the lead with its source, campaign, ad and UTM details, and log the delivery.
@@ -435,7 +436,10 @@ export async function ingestLead(
         referrer: cap(input.referrer, 1000),
         clickId: cap(input.clickId, 300),
       })
-      .returning({ id: lead.id });
+      .returning({ id: lead.id, number: lead.number, name: lead.name });
+    if (!opts.isTest) {
+      await notify([owner?.userId], { workspaceId: source.workspaceId, actorId: null, kind: 'new_lead', action: `New enquiry from ${via}`, recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: requirements });
+    }
     const activities: Array<typeof leadActivity.$inferInsert> = [
       { workspaceId: source.workspaceId, leadId: row!.id, type: 'created', body: `Received from ${via}${opts.isTest ? ' (test)' : ''}` },
     ];

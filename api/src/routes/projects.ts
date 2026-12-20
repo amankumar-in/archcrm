@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify.js';
 // Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -604,6 +605,7 @@ export async function projectRoutes(app: FastifyInstance) {
     if (p.dealId) {
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: p.dealId, type: 'note', body: `Payment received ₹${body.amount.toLocaleString('en-IN')} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`, createdBy: ctx.user.id });
     }
+    await notify([p.managerId, p.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'payment', action: 'recorded a payment on', recordType: 'project', recordLabel: p.name, link: `/app/projects/${p.id}`, snippet: `₹${body.amount.toLocaleString('en-IN')} · ${body.mode.toUpperCase()}` });
     return reply.code(201).send({ payment: row });
   });
 

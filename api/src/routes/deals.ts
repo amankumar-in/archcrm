@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify.js';
 import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -499,6 +500,14 @@ export async function dealRoutes(app: FastifyInstance) {
       if (changes.length) await tx.insert(dealActivity).values(changes);
       return row;
     });
+    const dl = `D-${String(current.number).padStart(4, '0')} ${current.name}`;
+    if (body.ownerId && body.ownerId !== current.ownerId) {
+      await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a deal', recordType: 'deal', recordLabel: dl, link: `/app/pipeline/${current.id}` });
+    }
+    const moved = changes.find((c) => c.type === 'stage');
+    if (moved) {
+      await notify([current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'stage', action: 'moved your deal', recordType: 'deal', recordLabel: dl, link: `/app/pipeline/${current.id}`, snippet: moved.body });
+    }
     return { deal: updated };
   });
 

@@ -105,16 +105,18 @@ export function Donut({ data, label, centre, centreLabel }: { data: Array<{ labe
   const total = data.reduce((a, d) => a + d.value, 0) || 1;
   const R = 60;
   const C = 2 * Math.PI * R;
-  let offset = 0;
+  const starts = data.map((_, i) => data.slice(0, i).reduce((a, d) => a + (d.value / total) * C, 0));
   return (
     <div className="donut">
       <svg className="donut-svg" viewBox="0 0 160 160" role="img" aria-label={label}>
         <circle cx="80" cy="80" r={R} className="donut-track" />
         {data.map((d, i) => {
           const len = (d.value / total) * C;
-          const el = <circle key={d.label} cx="80" cy="80" r={R} className={`donut-seg ${seriesClass(i)}`} strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset} transform="rotate(-90 80 80)"><title>{`${d.label}: ${d.value}`}</title></circle>;
-          offset += len;
-          return el;
+          return (
+            <circle key={d.label} cx="80" cy="80" r={R} className={`donut-seg ${seriesClass(i)}`} strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-starts[i]!} transform="rotate(-90 80 80)">
+              <title>{`${d.label}: ${d.value}`}</title>
+            </circle>
+          );
         })}
         <text x="80" y="78" textAnchor="middle" className="donut-total">
           {centre}

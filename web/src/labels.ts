@@ -2,6 +2,31 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  notify: {
+    title: 'Notifications',
+    onlyUnread: 'Only show unread',
+    more: 'More actions',
+    markAll: 'Mark all as read',
+    settings: 'Notification settings',
+    direct: 'Direct',
+    watching: 'Watching',
+    needsAttention: 'Needs your attention',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    earlier: 'Earlier',
+    justNow: 'just now',
+    markRead: 'Mark as read',
+    markUnread: 'Mark as unread',
+    emptyTitle: 'You’re all caught up',
+    emptyUnreadTitle: 'No unread notifications',
+    emptyDirect: 'When someone assigns you work, mentions you or a new enquiry comes to you, it shows here.',
+    emptyWatching: 'Changes to tasks, deals and quotations you follow show here.',
+    dueTasks: (n: number) => (n === 1 ? '1 overdue task' : `${n} overdue tasks`),
+    dueToday: (n: number) => (n === 1 ? '1 task due today' : `${n} tasks due today`),
+    followUps: (n: number) => (n === 1 ? '1 follow-up call due' : `${n} follow-up calls due`),
+    visitsToday: (n: number) => (n === 1 ? '1 site visit today' : `${n} site visits today`),
+    types: { task: 'Task', lead: 'Lead', deal: 'Deal', quotation: 'Quotation', invoice: 'Invoice', project: 'Project', visit: 'Site visit', document: 'Document', event: 'Meeting' } as Record<string, string>,
+  },
   table: {
     views: 'Views',
     allRecords: 'All',

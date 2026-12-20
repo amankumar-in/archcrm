@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify.js';
 import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, inArray, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -183,6 +184,9 @@ async function loadLead(ctx: WorkspaceContext, id: string) {
   return row;
 }
 
+/** "L-0012 Rohan Mehta" for notifications. */
+const leadLabel = (x: { number: number; name: string }) => `L-${String(x.number).padStart(4, '0')} ${x.name}`;
+
 export async function leadRoutes(app: FastifyInstance) {
   app.get('/api/leads/options', async (request) => {
     await requireMember(request);
@@ -333,6 +337,9 @@ export async function leadRoutes(app: FastifyInstance) {
       note = 'Follow-up changed (bulk)';
     }
     await db.update(lead).set(set).where(inArray(lead.id, ids));
+    if (body.action === 'owner' && body.value) {
+      for (const x of allowed) await notify([body.value], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(x), link: `/app/leads/${x.id}` });
+    }
     await db.insert(leadActivity).values(ids.map((leadId) => ({ workspaceId: ctx.workspace.id, leadId, type: (body.action === 'owner' ? 'owner' : 'status') as 'owner' | 'status', body: note, createdBy: ctx.user.id })));
     return { updated: ids.length };
   });
@@ -458,6 +465,7 @@ export async function leadRoutes(app: FastifyInstance) {
       });
       return row!;
     });
+    await notify([created.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a new lead', recordType: 'lead', recordLabel: leadLabel(created), link: `/app/leads/${created.id}` });
     return reply.code(201).send({ lead: created });
   });
 
@@ -534,6 +542,9 @@ export async function leadRoutes(app: FastifyInstance) {
       if (changes.length) await tx.insert(leadActivity).values(changes);
       return row;
     });
+    if (body.ownerId && body.ownerId !== current.ownerId) {
+      await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(current), link: `/app/leads/${current.id}` });
+    }
     return { lead: updated };
   });
 
