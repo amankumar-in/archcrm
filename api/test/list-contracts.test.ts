@@ -4,8 +4,10 @@ import { pool } from '../src/db/client.js';
 import { call, firmWithMember, freshApp, type Client } from './helpers.js';
 
 let app: FastifyInstance;
+let owner: Client;
 beforeAll(async () => {
   app = await freshApp();
+  ({ owner } = await firmWithMember(app, 'sales'));
 });
 afterAll(async () => {
   await app?.close();
@@ -58,10 +60,24 @@ const urls = [
 ];
 
 describe('list endpoints accept what the screens send', () => {
-  let owner: Client;
   it.each(urls)('%s', async (url) => {
-    owner ??= (await firmWithMember(app, 'sales')).owner;
     const res = await call(app, owner, 'GET', url);
     expect(res.statusCode, `${url}: ${res.body.slice(0, 200)}`).toBe(200);
+  });
+});
+
+describe('a booking shows up everywhere', () => {
+  it('moves the contact to Client and counts in Booked this month', async () => {
+    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Booking Check', phone: '9876500001', source: 'walk_in' })).json().lead;
+    const deal = (await call(app, owner, 'POST', `/api/leads/${lead.id}/convert`, { value: 500000 })).json().deal;
+    const pipelines = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines as Array<{ stages: Array<{ id: string; kind: string }> }>;
+    const won = pipelines[0]!.stages.find((s) => s.kind === 'won')!;
+    const moved = await call(app, owner, 'PATCH', `/api/deals/${deal.id}`, { stageId: won.id, advanceAmount: 50000 });
+    expect(moved.statusCode, moved.body.slice(0, 200)).toBe(200);
+    const contacts = (await call(app, owner, 'GET', '/api/contacts?pageSize=50&q=Booking')).json().contacts as Array<{ lifecycle: string }>;
+    expect(contacts[0]?.lifecycle).toBe('client');
+    const overview = (await call(app, owner, 'GET', '/api/dashboard/overview?range=month')).json();
+    expect(overview.booked.count).toBe(1);
+    expect(overview.booked.value).toBe(500000);
   });
 });
