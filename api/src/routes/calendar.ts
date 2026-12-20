@@ -11,6 +11,9 @@ import { nowMs } from '../lib/clock.js';
 import { assertCan, memberContext, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 
+/** Addresses are stored with line breaks; calendars show them on one line. */
+const oneLine = (v: string | null | undefined) => (v ? v.replace(/\s*\n+\s*/g, ', ').trim() : null);
+
 export const eventTypes = ['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'call', 'leave', 'other'] as const;
 export const reminderChoices = [0, 10, 30, 60, 120, 1440] as const;
 export const recurrences = ['daily', 'weekly', 'monthly'] as const;
@@ -217,7 +220,7 @@ async function calendarItems(
         type: e.type,
         status: null,
         people: [e.ownerId, ...e.attendees].filter((x): x is string => Boolean(x)),
-        location: e.location,
+        location: oneLine(e.location),
         leadId: e.leadId,
         dealId: e.dealId,
         client: leadName ?? dealName,
@@ -256,7 +259,7 @@ async function calendarItems(
         type: v.purpose,
         status: v.status,
         people: v.assignedTo ? [v.assignedTo] : [],
-        location: v.address,
+        location: oneLine(v.address),
         leadId: v.leadId,
         dealId: v.dealId,
         client: v.contactName,
@@ -370,7 +373,7 @@ async function calendarItems(
         type: r.status,
         status: r.status,
         people: [],
-        location: r.site_address,
+        location: oneLine(r.site_address),
         leadId: null,
         dealId: null,
       });
@@ -400,7 +403,7 @@ async function calendarItems(
         type: 'delivery',
         status: null,
         people: [],
-        location: r.delivery_address,
+        location: oneLine(r.delivery_address),
         leadId: null,
         dealId: null,
       });

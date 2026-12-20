@@ -3,6 +3,7 @@
 
 export const labels = {
   phone: {
+    doneShort: 'Done',
     filters: 'Filters',
     filtersN: (n: number) => `Filters, ${n} on`,
     remove: (what: string) => `Remove ${what}`,
@@ -1114,6 +1115,7 @@ export const labels = {
     duration: 'Duration (minutes)',
     address: 'Site address',
     mapsUrl: 'Google Maps link',
+    addressFromLead: (area: string) => `Left blank, the visit uses the lead's area: ${area}.`,
     mapsHint: 'Open the place in Google Maps, tap Share, and paste the link here.',
     assignedTo: 'Assigned to',
     instructions: 'Instructions for the visit',
@@ -1819,7 +1821,7 @@ export const labels = {
     today: 'Today',
     previous: 'Previous',
     next: 'Next',
-    views: { day: 'Day', '4day': '4 days', week: 'Week', month: 'Month', agenda: 'Schedule', team: 'Team' } as Record<string, string>,
+    views: { day: 'Day', '3day': '3 days', '4day': '4 days', week: 'Week', month: 'Month', agenda: 'Schedule', team: 'Team' } as Record<string, string>,
     weekOf: (range: string) => `Week of ${range}`,
     create: 'Create',
     createWhat: 'What to create',
@@ -2517,6 +2519,9 @@ export const labels = {
       reporter: 'Created by',
       linked: 'Linked to',
       watchers: (n: number) => (n === 1 ? '1 person following' : `${n} people following`),
+      quickAddIn: (status: string) => `New task in ${status}`,
+      quickDue: { today: 'Today', tomorrow: 'Tomorrow', week: 'Next Monday' } as Record<'today' | 'tomorrow' | 'week', string>,
+      moreFields: 'More fields',
       deleteTask: 'Delete task',
       noActivity: 'No changes yet.',
       createdThis: 'created this task',

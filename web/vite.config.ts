@@ -36,8 +36,17 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // Pages always come from the network first, so a new release (app or public site) shows on the next load
+        // with no cache clearing. The cached copy is only used offline or when the network takes over 3 seconds.
+        navigateFallback: null,
+        globIgnores: ['site/**', '**/*.html'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/'),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'pages', networkTimeoutSeconds: 3, expiration: { maxEntries: 30 } },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
     }),

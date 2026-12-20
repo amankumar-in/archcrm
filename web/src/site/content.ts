@@ -292,21 +292,23 @@ export const homeFaq = [
 /**
  * Where leads come from and how each one reaches ArchCRM, from the app's lead source settings
  * (api/src/modules/capture-kinds.ts). Marks come from Simple Icons where the brand is there; the Indian
- * portals' logos are their own, from their websites (99acres from Wikimedia Commons), in web/public/site/home/logos.
+ * portals' logos are their own, from their websites (99acres from Wikimedia Commons; Housing.com's white lettering
+ * recoloured dark for a white card), trimmed to their ink and
+ * sized by eye so each reads at the same weight (w and h are CSS pixels), in web/public/site/home/logos.
  */
-export const leadSources: { name: string; how: string; icon?: 'facebook' | 'instagram' | 'googleads' | 'houzz' | 'whatsapp'; glyph?: 'web' | 'api' | 'email'; logo?: string; meta?: boolean }[] = [
+export const leadSources: { name: string; how: string; icon?: 'facebook' | 'instagram' | 'googleads' | 'houzz' | 'whatsapp'; glyph?: 'web' | 'api' | 'email'; logo?: { file: string; w: number; h: number; wordmark?: boolean }; meta?: boolean }[] = [
   { name: 'Facebook lead ads', how: 'Official Meta Lead Ads API', icon: 'facebook', meta: true },
   { name: 'Instagram lead ads', how: 'Official Meta Lead Ads API', icon: 'instagram', meta: true },
   { name: 'Google Ads lead forms', how: 'Official lead form webhook', icon: 'googleads' },
-  { name: 'IndiaMART', how: 'Official Push API, Pull API as backup', logo: 'indiamart.png' },
-  { name: 'JustDial', how: 'CRM link set up by your JustDial account manager', logo: 'justdial.svg' },
+  { name: 'IndiaMART', how: 'Official Push API, Pull API as backup', logo: { file: 'indiamart.png', w: 111, h: 24, wordmark: true } },
+  { name: 'JustDial', how: 'CRM link set up by your JustDial account manager', logo: { file: 'justdial.png', w: 93, h: 24, wordmark: true } },
   { name: 'Website form', how: 'A hosted form: share the link or embed it', glyph: 'web' },
   { name: 'Lead API', how: 'Any tool that can make a web request', glyph: 'api' },
-  { name: '99acres', how: 'Forward lead emails', logo: '99acres.png' },
-  { name: 'MagicBricks', how: 'Forward lead emails', logo: 'magicbricks.png' },
-  { name: 'Housing.com', how: 'Forward lead emails', logo: 'housing.png' },
-  { name: 'NoBroker', how: 'Forward lead emails', logo: 'nobroker.svg' },
-  { name: 'Sulekha', how: 'Forward lead emails', logo: 'sulekha.svg' },
+  { name: '99acres', how: 'Forward lead emails', logo: { file: '99acres.png', w: 98, h: 20, wordmark: true } },
+  { name: 'MagicBricks', how: 'Forward lead emails', logo: { file: 'magicbricks.png', w: 116, h: 21, wordmark: true } },
+  { name: 'Housing.com', how: 'Forward lead emails', logo: { file: 'housing.png', w: 140, h: 18, wordmark: true } },
+  { name: 'NoBroker', how: 'Forward lead emails', logo: { file: 'nobroker.png', w: 126, h: 24, wordmark: true } },
+  { name: 'Sulekha', how: 'Forward lead emails', logo: { file: 'sulekha.png', w: 97, h: 26, wordmark: true } },
   { name: 'Houzz', how: 'Forward lead and message emails', icon: 'houzz' },
   { name: 'Other enquiry emails', how: 'Name, phone and email read from the message', glyph: 'email' },
   { name: 'WhatsApp', how: 'Call, chat and share buttons on every record', icon: 'whatsapp' },
@@ -344,9 +346,9 @@ export type HomeScreen = keyof typeof homeScreens;
 export const homeCrops = {
   heroDeals: { file: 'hero-deals', w: 820, h: 442, alt: 'Deals board: Site visit, Design brief and Concept and 3D, with each deal’s home, value and next step' },
   visitRooms: { file: 'visit-rooms', w: 770, h: 326, alt: 'Rooms and measurements from a site visit: length, width, height and area of each room, 747 sq ft in all' },
-  clientQuote: { file: 'client-quote', w: 590, h: 440, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
+  clientQuote: { file: 'client-quote', w: 590, h: 400, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
   clientDrawing: { file: 'client-drawing', w: 600, h: 655, alt: 'The client’s view of a kitchen and bedroom layout with Approve and Ask for changes' },
-  report: { file: 'report', w: 560, h: 440, alt: 'A daily progress report: work done, workers on site, materials received, an issue, tomorrow’s plan and site photos' },
+  report: { file: 'report', w: 580, h: 312, alt: 'A daily progress report: work done, workers on site, materials received, an issue, tomorrow’s plan and site photos' },
 } as const;
 
 /** Photos for the homepage (Pexels licence: free for commercial use). Source kept for our records. */

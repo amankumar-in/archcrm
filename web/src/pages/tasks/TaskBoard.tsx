@@ -1,4 +1,4 @@
-import { BottomSheet, ChipRow, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
+import { BottomSheet, ChipRow, Fab, SheetChoices } from '../../components/Phone';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
@@ -116,6 +116,9 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const [editingColumns, setEditingColumns] = useState(false);
   const [insights, setInsights] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(() => Boolean(params.get('q')));
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [phoneColumn, setPhoneColumn] = useState<string | null>(null);
   const isMobile = useIsMobile();
   const [starred, setStarred] = useState<string[]>(() => JSON.parse(localStorage.getItem('archcrm.tasks.starred') ?? '[]') as string[]);
   const navigate = useNavigate();
@@ -181,40 +184,79 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     ].filter(Boolean) as Array<{ key: string; label: string; onRemove: () => void }>;
     return (
       <div className="taskboard-page ph-page">
-        <div className="ph-titlebar">
-          <h1 className="ph-title">{scope === 'project' ? title : b.myWork}</h1>
-          {overdue > 0 && <span className="tb-pill is-late">{b.overdueCount(overdue)}</span>}
-          <span className="spacer" />
-          <DropdownMenu<HTMLButtonElement>
-            placement="bottom-end"
-            shouldRenderToParent
-            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={b.more} />}
-          >
-            <DropdownItemGroup>
-              <DropdownItem
-                onClick={async () => {
-                  await navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
-                  toast(b.linkCopied);
+        {/* One row, as on Jira mobile: title, then search, filter, view and more as icons. Search opens in place. */}
+        {searchOpen ? (
+          <div className="ph-titlebar">
+            <label className="ph-search-field">
+              <SearchIcon label="" color="currentColor" />
+              <input
+                type="search"
+                inputMode="search"
+                autoFocus
+                value={search}
+                placeholder={b.searchDots}
+                aria-label={b.searchDots}
+                onChange={(e) => {
+                  setSearch(e.currentTarget.value);
+                  set({ q: e.currentTarget.value.trim() || null });
                 }}
-              >
-                {b.share}
-              </DropdownItem>
-              <DropdownItem onClick={() => setInsights(true)}>{b.insights}</DropdownItem>
-              <DropdownItem onClick={exportCsv}>{b.exportCsv}</DropdownItem>
-            </DropdownItemGroup>
-          </DropdownMenu>
-        </div>
-        <div className="tb-tabs" role="tablist" aria-label={b.views}>
-          {(['list', 'board', 'calendar'] as const).map((v) => {
-            const Icon = viewIcon[v];
-            return (
-              <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'tb-tab is-active' : 'tb-tab'} onClick={() => set({ view: v === (scope === 'project' ? 'board' : 'list') ? null : v })}>
-                <Icon label="" color="currentColor" />
-                <span className="tb-tab-text">{b.viewNames[v]}</span>
-              </button>
-            );
-          })}
-        </div>
+              />
+            </label>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setSearchOpen(false);
+                setSearch('');
+                set({ q: null });
+              }}
+            >
+              {labels.common.cancel}
+            </button>
+          </div>
+        ) : (
+          <div className="ph-titlebar">
+            <h1 className="ph-title">{scope === 'project' ? title : b.myWork}</h1>
+            {overdue > 0 && <span className="tb-pill is-late">{b.overdueCount(overdue)}</span>}
+            <span className="spacer" />
+            <IconButton appearance="subtle" icon={SearchIcon} label={b.searchDots} onClick={() => setSearchOpen(true)} />
+            <span className="ph-icon-badge">
+              <IconButton appearance="subtle" icon={FilterIcon} label={filterCount ? labels.phone.filtersN(filterCount) : labels.phone.filters} isSelected={filterCount > 0} onClick={() => setShowFilters(true)} />
+              {filterCount > 0 && <span className="ph-filter-count">{filterCount}</span>}
+            </span>
+            <DropdownMenu<HTMLButtonElement>
+              placement="bottom-end"
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={viewIcon[view as 'list' | 'board' | 'calendar'] ?? ListIcon} label={`${b.views}: ${b.viewNames[view as 'list']}`} />}
+            >
+              <DropdownItemGroup>
+                {(['list', 'board', 'calendar'] as const).map((v) => (
+                  <DropdownItem key={v} isSelected={view === v} onClick={() => set({ view: v === (scope === 'project' ? 'board' : 'list') ? null : v })}>
+                    {b.viewNames[v]}
+                  </DropdownItem>
+                ))}
+              </DropdownItemGroup>
+            </DropdownMenu>
+            <DropdownMenu<HTMLButtonElement>
+              placement="bottom-end"
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={b.more} />}
+            >
+              <DropdownItemGroup>
+                <DropdownItem
+                  onClick={async () => {
+                    await navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+                    toast(b.linkCopied);
+                  }}
+                >
+                  {b.share}
+                </DropdownItem>
+                <DropdownItem onClick={() => setInsights(true)}>{b.insights}</DropdownItem>
+                <DropdownItem onClick={exportCsv}>{b.exportCsv}</DropdownItem>
+              </DropdownItemGroup>
+            </DropdownMenu>
+          </div>
+        )}
         {scope !== 'project' && (
           <div className="ph-chips ph-scopes" role="tablist" aria-label={b.whose}>
             {(['mine', 'created', 'watching', 'all'] as const).map((k) => (
@@ -224,13 +266,12 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
             ))}
           </div>
         )}
-        <PhoneSearchBar value={search} onChange={(v) => { setSearch(v); set({ q: v.trim() || null }); }} placeholder={b.searchDots} filterCount={filterCount} onFilter={() => setShowFilters(true)} />
         <ChipRow chips={chips} onClearAll={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })} />
         <ErrorNotice error={query.error} />
         {!data ? (
           <Loading />
         ) : view === 'board' ? (
-          <PhoneBoard data={data} sort={sort} onOpen={(id) => set({ task: id })} />
+          <PhoneBoard data={data} sort={sort} onOpen={(id) => set({ task: id })} onColumn={setPhoneColumn} />
         ) : view === 'calendar' ? (
           <PhoneTaskAgenda data={data} onOpen={(id) => set({ task: id })} />
         ) : (
@@ -248,7 +289,23 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
             <Insights data={data} onClose={() => setInsights(false)} />
           </BottomSheet>
         )}
-        {can('tasks.create') && data && !openId && <Fab label={b.createTask} onClick={() => set({ task: 'new' })} />}
+        {can('tasks.create') && data && !openId && !quickOpen && <Fab label={b.createTask} onClick={() => setQuickOpen(true)} />}
+        {data && (
+          <QuickAddSheet
+            open={quickOpen}
+            board={data}
+            members={members2}
+            statusId={view === 'board' ? (phoneColumn ?? data.statuses[0]?.id ?? null) : (data.statuses[0]?.id ?? null)}
+            defaultAssignee={scope === 'mine' ? (user?.id ?? null) : null}
+            projectId={scope === 'project' ? projectId || null : null}
+            onClose={() => setQuickOpen(false)}
+            onMore={() => {
+              setQuickOpen(false);
+              set({ task: 'new' });
+            }}
+            onCreated={refresh}
+          />
+        )}
         {openId && data && (
           <TaskPanel
             taskId={openId === 'new' ? null : openId}
@@ -652,8 +709,12 @@ function MyWorkList({ data, projects, onOpen }: { data: BoardData; projects: Arr
 }
 
 /** A phone board: one column at a time, with column tabs and counts you can tap or swipe (Jira and Trello mobile). */
-function PhoneBoard({ data, sort, onOpen }: { data: BoardData; sort: Sort; onOpen: (id: string) => void }) {
-  const [active, setActive] = useState(0);
+function PhoneBoard({ data, sort, onOpen, onColumn }: { data: BoardData; sort: Sort; onOpen: (id: string) => void; onColumn: (statusId: string) => void }) {
+  const [active, setActiveRaw] = useState(0);
+  const setActive = (i: number) => {
+    setActiveRaw(i);
+    if (data.statuses[i]) onColumn(data.statuses[i]!.id);
+  };
   const cols = data.statuses.map((st) => ({ status: st, tasks: sortTasks(data.tasks.filter((x) => x.statusId === st.id), sort) }));
   const scroller = useRef<HTMLDivElement>(null);
   const go = (i: number) => {
@@ -698,6 +759,66 @@ function PhoneBoard({ data, sort, onOpen }: { data: BoardData; sort: Sort; onOpe
 }
 
 /**
+ * Quick add on a phone (Jira and Trello mobile): a title, and optionally who and when, then Create. The task lands in
+ * the column you were looking at. "More fields" opens the full form.
+ */
+function QuickAddSheet({ open, board, members, statusId, defaultAssignee, projectId, onClose, onMore, onCreated }: { open: boolean; board: BoardData; members: Array<{ userId: string; name: string }>; statusId: string | null; defaultAssignee: string | null; projectId: string | null; onClose: () => void; onMore: () => void; onCreated: () => Promise<unknown> }) {
+  const [title, setTitle] = useState('');
+  const [who, setWho] = useState<string | null>(defaultAssignee);
+  const [when, setWhen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<Error | null>(null);
+  const dueFor = (k: string) => {
+    const d = new Date();
+    d.setHours(18, 0, 0, 0);
+    if (k === 'tomorrow') d.setDate(d.getDate() + 1);
+    if (k === 'week') d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+    return d.toISOString();
+  };
+  const status = board.statuses.find((x) => x.id === statusId);
+  const save = async () => {
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await api('/api/tasks', { method: 'POST', json: { title: title.trim(), statusId: statusId ?? undefined, priority: 'normal', assignedTo: who ?? undefined, dueAt: when ? dueFor(when) : undefined, projectId: projectId ?? undefined } });
+      await onCreated();
+      setTitle('');
+      setWhen(null);
+      onClose();
+    } catch (e) {
+      setErr(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <BottomSheet open={open} title={status ? b.quickAddIn(status.name) : b.createTask} footer="none" onClose={onClose}>
+      <form
+        className="ph-quick"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <ErrorNotice error={err} />
+        <input className="ph-quick-title" autoFocus value={title} placeholder={b.quickAddPlaceholder} aria-label={b.title} onChange={(e) => setTitle(e.currentTarget.value)} />
+        {members.length > 1 && <SheetChoices title={b.assignee} options={members.map((m) => ({ value: m.userId, label: m.name }))} value={who ? [who] : []} onChange={(v) => setWho(v[0] ?? null)} />}
+        <SheetChoices title={b.due} options={(['today', 'tomorrow', 'week'] as const).map((k) => ({ value: k, label: b.quickDue[k] }))} value={when ? [when] : []} onChange={(v) => setWhen(v[0] ?? null)} />
+        <div className="ph-quick-actions">
+          <button type="button" className="link-button" onClick={onMore}>
+            {b.moreFields}
+          </button>
+          <Button type="submit" appearance="primary" isDisabled={!title.trim()} isLoading={busy}>
+            {b.create}
+          </Button>
+        </div>
+      </form>
+    </BottomSheet>
+  );
+}
+
+/**
  * Tasks by day on a phone, as the Google Calendar app does: a schedule from the chosen day on, with a month strip that
  * drops down from the title (today in a filled circle, dots on days with tasks; tap a day to jump to it).
  */
@@ -726,10 +847,12 @@ function PhoneTaskAgenda({ data, onOpen }: { data: BoardData; onOpen: (id: strin
   const fmtTime = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
   const wd = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   const dayName = (d: Date) => (key(d) === key(today) ? b.todayWord : key(d) === key(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)) ? b.tomorrowWord : fmtDay.format(d));
-  const row = (x: BoardTask) => (
+  const fmtShort = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+  // Overdue tasks sit together at the top, so each one carries its date as well as its time.
+  const row = (x: BoardTask, withDate = false) => (
     <li key={x.id}>
       <button type="button" className={`ph-agenda-item${x.status === 'done' ? ' is-done' : isOverdueTask(x) ? ' is-late' : ''}`} onClick={() => onOpen(x.id)}>
-        <span className="ph-agenda-time">{x.dueAt ? fmtTime.format(new Date(x.dueAt)) : ''}</span>
+        <span className="ph-agenda-time">{x.dueAt ? (withDate ? <><span className="ph-agenda-date-sm">{fmtShort.format(new Date(x.dueAt))}</span>{fmtTime.format(new Date(x.dueAt))}</> : fmtTime.format(new Date(x.dueAt))) : ''}</span>
         <span className="ph-agenda-main">
           <span className="ph-agenda-title">{x.title}</span>
           <span className="ph-agenda-sub">{[data.statuses.find((st) => st.id === x.statusId)?.name, x.projectName ?? x.dealName ?? x.leadName].filter(Boolean).join(' · ')}</span>
@@ -775,14 +898,14 @@ function PhoneTaskAgenda({ data, onOpen }: { data: BoardData; onOpen: (id: strin
       {late.length > 0 && key(from) === key(today) && (
         <section className="ph-agenda-day">
           <h3 className="ph-agenda-date is-late">{b.overdue}</h3>
-          <ul>{late.map(row)}</ul>
+          <ul>{late.map((x) => row(x, true))}</ul>
         </section>
       )}
       {days.length === 0 && late.length === 0 && <p className="ph-empty">{b.noTasksAhead}</p>}
       {days.map((d) => (
         <section key={key(d)} className="ph-agenda-day">
           <h3 className={key(d) === key(today) ? 'ph-agenda-date is-today' : 'ph-agenda-date'}>{dayName(d)}</h3>
-          <ul>{byDay.get(key(d))!.filter((x) => !(late.includes(x) && key(from) === key(today))).map(row)}</ul>
+          <ul>{byDay.get(key(d))!.filter((x) => !(late.includes(x) && key(from) === key(today))).map((x) => row(x))}</ul>
         </section>
       ))}
     </div>
