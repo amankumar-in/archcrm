@@ -548,7 +548,7 @@
   .room-dims input,
   .room-dims [data-ds--text-field--container] {
     min-block-size: 2.75rem;
-    font-size: 1rem;
+    font: var(--ds-font-body-large);
   }
 }
 
@@ -718,4 +718,11 @@
 .focus-num {
   min-inline-size: 2rem;
   font: var(--ds-font-heading-medium);
+}
+
+.dup-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
 }

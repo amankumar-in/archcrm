@@ -191,7 +191,8 @@
 }
 
 .doc-badge-sm {
-  inline-size: 1.75rem;
+  inline-size: 2rem;
   block-size: 1.5rem;
-  font-size: 0.625rem;
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
 }

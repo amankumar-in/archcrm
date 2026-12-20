@@ -177,6 +177,7 @@ async function findDuplicates(ctx: WorkspaceContext, phones: string[], excludeId
     number: r.number,
     ownerName: r.ownerName,
     name: canSeeRecord(ctx, r) ? r.name : null,
+    status: canSeeRecord(ctx, r) ? r.status : null,
     canOpen: canSeeRecord(ctx, r),
   }));
 }
@@ -563,7 +564,8 @@ export async function leadRoutes(app: FastifyInstance) {
     const reengage = body.reengageOn !== undefined ? body.reengageOn : current.reengageOn;
     if (status === 'not_now' && !reengage) throw badRequest('Choose when to get back in touch.');
     if (status !== 'not_now') body.reengageOn = null;
-    if (body.status === 'not_now') (body as { nextFollowUpAt?: string | null }).nextFollowUpAt = null;
+    // Not now: the follow-up moves to the re-engage day at 10 am IST, so it shows in Calendar and the follow-up lists.
+    if (body.status === 'not_now' && reengage) (body as { nextFollowUpAt?: string | null }).nextFollowUpAt = new Date(`${reengage}T10:00:00+05:30`).toISOString();
     if (body.status === 'converted' && current.status !== 'converted') {
       throw badRequest('Use Convert to deal to convert a lead.');
     }
@@ -601,6 +603,11 @@ export async function leadRoutes(app: FastifyInstance) {
         .where(eq(lead.id, current.id))
         .returning();
       if (changes.length) await tx.insert(leadActivity).values(changes);
+      // The Call back task exists from the moment the lead is set to Not now, due on the re-engage day (My work, Calendar).
+      if (body.status === 'not_now' && current.status !== 'not_now' && reengage) {
+        await tx.execute(sql`insert into task (workspace_id, number, title, notes, lead_id, assigned_to, due_at, priority, status, created_by)
+          values (${ctx.workspace.id}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${ctx.workspace.id}), ${`Call back ${current.name}`}, ${body.closeNote ?? null}, ${current.id}, ${row!.ownerId ?? ctx.user.id}, ${new Date(`${reengage}T10:00:00+05:30`).toISOString()}::timestamptz, 'high', 'open', ${ctx.user.id})`);
+      }
       return row;
     });
     if (body.ownerId && body.ownerId !== current.ownerId) {

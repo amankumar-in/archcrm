@@ -1,3 +1,4 @@
+import { plusDays } from '../leads/LeadDetail';
 import { useRecent } from '../../lib/recent';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
@@ -26,6 +27,7 @@ import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments, UploadModal } from '../documents/DocumentsPages';
 import AddIcon from '@atlaskit/icon/core/add';
+import CrossCircleIcon from '@atlaskit/icon/core/cross-circle';
 import { DealProject } from '../projects/ProjectsPages';
 
 const d = labels.deals;
@@ -224,6 +226,18 @@ export function DealDetail() {
   const { deal, lead, activities, pipeline } = query.data;
   const stage = pipeline.stages.find((s) => s.id === deal.stageId);
   const lostStage = pipeline.stages.find((s) => s.kind === 'lost');
+  // The stages this deal really passed through, from its "Moved from A to B" history.
+  const stagesVisited = (() => {
+    const names = new Set<string>();
+    for (const a of activities) {
+      const m = /^Moved from (.+?) to (.+?)(?: \(|,|$)/.exec(a.body);
+      if (m) {
+        names.add(m[1]!);
+        names.add(m[2]!);
+      }
+    }
+    return pipeline.stages.filter((st) => names.has(st.name)).map((st) => st.id);
+  })();
   const wonStage = pipeline.stages.find((s) => s.kind === 'won');
   const startBooking = () => {
     setError(null);
@@ -255,6 +269,11 @@ export function DealDetail() {
       return false;
     }
   };
+  const openLose = () => {
+    const next = new URLSearchParams(params);
+    next.set('lose', '1');
+    setParams(next, { replace: true });
+  };
   const closeLose = () => {
     const next = new URLSearchParams(params);
     next.delete('lose');
@@ -282,6 +301,11 @@ export function DealDetail() {
               </LinkButton>
             )}
             {can('site_visits.create') && <LinkButton href={`/app/site-visits/new?dealId=${deal.id}`}>{labels.visits.schedule}</LinkButton>}
+            {canEdit && stage?.kind === 'open' && lostStage && (
+              <Button iconBefore={CrossCircleIcon} onClick={() => openLose()}>
+                {d.markLost}
+              </Button>
+            )}
             {can('quotations.create') && (
               <Button appearance="primary" onClick={() => void createQuote()}>
                 {labels.quotes.create}
@@ -305,6 +329,7 @@ export function DealDetail() {
         label={d.stage}
         steps={pipeline.stages.filter((s) => s.kind !== 'lost' || s.id === deal.stageId).map((s) => ({ key: s.id, label: s.name }))}
         current={deal.stageId}
+        visited={stagesVisited}
         onSelect={
           canEdit
             ? async (v) => {
@@ -556,6 +581,13 @@ export function DealDetail() {
                 <SelectField id="lost-reason" label={d.lostReason} required options={lostReasons} value={lostReason} onChange={setLostReason} inModal />
                 <TextField id="lost-to" label={d.lostTo} value={lostTo} onChange={setLostTo} hint={d.lostToHint} />
                 <TextField id="revisit-on" label={d.revisitOn} type="date" value={revisitOn} onChange={setRevisitOn} hint={d.revisitHint} />
+                <div className="lchips" role="group" aria-label={labels.lost.quick}>
+                  {labels.lost.quickDates.slice(2).map(([days, text]) => (
+                    <button key={days} type="button" aria-pressed={revisitOn === plusDays(days)} className={revisitOn === plusDays(days) ? 'lchip is-on' : 'lchip'} onClick={() => setRevisitOn(plusDays(days))}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
               </div>
             </ModalBody>
             <ModalFooter>

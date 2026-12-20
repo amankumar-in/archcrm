@@ -285,7 +285,7 @@
 
     @bottom-right {
       content: "Page " counter(page) " of " counter(pages);
-      font-size: 9pt;
+      font: var(--ds-font-body-small);
     }
   }
 

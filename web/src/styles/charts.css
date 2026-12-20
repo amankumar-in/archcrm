@@ -12,24 +12,24 @@
 
 .chart-axis {
   fill: var(--ds-text-subtlest);
-  font-size: 13px;
+  font: var(--ds-font-body-small);
 }
 
 .chart-label {
   fill: var(--ds-text);
-  font-size: 13px;
+  font: var(--ds-font-body-small);
 }
 
 .chart-value {
   fill: var(--ds-text);
-  font-size: 13px;
-  font-weight: 600;
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .chart-value-end {
   fill: var(--ds-text);
-  font-size: 13px;
-  font-weight: 600;
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .chart-track {
@@ -195,13 +195,12 @@
 
 .donut-total {
   fill: var(--ds-text);
-  font-size: 26px;
-  font-weight: 700;
+  font: var(--ds-font-heading-large);
 }
 
 .donut-caption {
   fill: var(--ds-text-subtle);
-  font-size: 12px;
+  font: var(--ds-font-body-small);
 }
 
 .donut-table {
