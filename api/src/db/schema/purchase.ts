@@ -30,6 +30,8 @@ export const purchaseOrder = pgTable(
     orderDate: date('order_date').notNull(),
     expectedDate: date('expected_date'),
     deliveryAddress: text('delivery_address'),
+    /** Secret for the vendor's view of the order, shared on WhatsApp. */
+    shareToken: text('share_token').unique(),
     notes: text('notes'),
     terms: text('terms'),
     subtotal: money('subtotal').notNull().default(0),
@@ -69,6 +71,8 @@ export const purchaseOrderItem = pgTable(
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
     amount: money('amount').notNull(),
     receivedQty: numeric('received_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
+    /** Quantity already on vendor bills. */
+    billedQty: numeric('billed_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
     /** The accepted quotation line this was ordered for (Create PO from BOQ). */
     quotationItemId: uuid('quotation_item_id'),
   },
@@ -92,4 +96,88 @@ export const purchaseReceipt = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('purchase_receipt_order_idx').on(t.orderId)],
+);
+
+/** A vendor's bill (their tax invoice) for an order, as Zoho Books' Bills: what the firm owes and pays. */
+export const purchaseBill = pgTable(
+  'purchase_bill',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Internal running number, shown as BILL-0001. */
+    number: integer('number').notNull(),
+    /** The vendor's own invoice number, needed for input GST credit. */
+    vendorBillNumber: text('vendor_bill_number'),
+    orderId: uuid('order_id').references(() => purchaseOrder.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    vendorId: uuid('vendor_id').references(() => contact.id, { onDelete: 'set null' }),
+    vendorName: text('vendor_name').notNull(),
+    vendorGstin: text('vendor_gstin'),
+    vendorState: text('vendor_state'),
+    costCode: text('cost_code'),
+    billDate: date('bill_date').notNull(),
+    dueDate: date('due_date'),
+    status: text('status').$type<'open' | 'partially_paid' | 'paid' | 'void'>().notNull().default('open'),
+    notes: text('notes'),
+    subtotal: money('subtotal').notNull().default(0),
+    discountTotal: money('discount_total').notNull().default(0),
+    taxable: money('taxable').notNull().default(0),
+    cgst: money('cgst').notNull().default(0),
+    sgst: money('sgst').notNull().default(0),
+    igst: money('igst').notNull().default(0),
+    roundOff: money('round_off').notNull().default(0),
+    total: money('total').notNull().default(0),
+    paid: money('paid').notNull().default(0),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
+  },
+  (t) => [index('purchase_bill_ws_idx').on(t.workspaceId, t.number), index('purchase_bill_order_idx').on(t.orderId)],
+);
+
+export const purchaseBillItem = pgTable(
+  'purchase_bill_item',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => purchaseBill.id, { onDelete: 'cascade' }),
+    orderItemId: uuid('order_item_id').references(() => purchaseOrderItem.id, { onDelete: 'set null' }),
+    position: integer('position').notNull(),
+    description: text('description').notNull(),
+    hsnSac: text('hsn_sac'),
+    unit: text('unit').notNull().default('nos'),
+    quantity: numeric('quantity', { precision: 12, scale: 3, mode: 'number' }).notNull(),
+    rate: money('rate').notNull(),
+    discountPercent: numeric('discount_percent', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+    gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
+    amount: money('amount').notNull(),
+  },
+  (t) => [index('purchase_bill_item_idx').on(t.billId, t.position)],
+);
+
+/** Money paid to the vendor against a bill (Zoho's Payments Made), with TDS deducted where it applies. */
+export const purchaseBillPayment = pgTable(
+  'purchase_bill_payment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => purchaseBill.id, { onDelete: 'cascade' }),
+    amount: money('amount').notNull(),
+    tds: money('tds').notNull().default(0),
+    paidOn: date('paid_on').notNull(),
+    mode: text('mode').notNull(),
+    reference: text('reference'),
+    note: text('note'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('purchase_bill_payment_idx').on(t.billId)],
 );

@@ -81,6 +81,29 @@ const dealFields = {
   bookedOn: z.iso.date().nullish(),
 };
 
+/** Converts a lead into a deal (or returns the deal it already has). Used by Convert and by booking a lead's quotation. */
+export async function convertLead(
+  ctx: WorkspaceContext,
+  source: typeof lead.$inferSelect,
+  body: { stageId?: string; value?: number | null; expectedCloseDate?: string | null; name?: string } = {},
+) {
+  const [existing] = await db.select().from(deal).where(eq(deal.leadId, source.id));
+  if (existing) return { deal: existing, existing: true as const };
+  const pipelines = await loadPipelines(ctx.workspace.id);
+  const stageId = body.stageId ?? pipelines[0]!.stages[0]!.id;
+  if (body.stageId) {
+    const s = await stageIn(ctx, body.stageId);
+    if (s.kind !== 'open') throw badRequest('Choose an open stage to start the deal.');
+  }
+  const created = await createDeal(
+    ctx,
+    { name: body.name ?? source.name, stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: source.ownerId ?? ctx.user.id, leadId: source.id },
+    `Converted from lead L-${String(source.number).padStart(4, '0')}`,
+  );
+  await markConverted(ctx, source.id, created.number, created.id);
+  return { deal: created, existing: false as const };
+}
+
 async function createDeal(
   ctx: WorkspaceContext,
   input: { name: string; stageId: string; value?: number | null; expectedCloseDate?: string | null; ownerId?: string | null; notes?: string | null; leadId?: string | null },
@@ -385,25 +408,12 @@ export async function dealRoutes(app: FastifyInstance) {
     const [source] = await db.select().from(lead).where(and(eq(lead.id, leadId.data), eq(lead.workspaceId, ctx.workspace.id)));
     if (!source || !canSeeRecord(ctx, source)) throw notFound('Lead');
 
-    const [existing] = await db.select().from(deal).where(eq(deal.leadId, source.id));
-    if (existing) return { deal: existing, existing: true };
-
     const body = z
       .object({ stageId: z.uuid().optional(), value: dealFields.value, expectedCloseDate: dealFields.expectedCloseDate, name: dealFields.name.optional() })
       .parse(request.body ?? {});
-    const pipelines = await loadPipelines(ctx.workspace.id);
-    const stageId = body.stageId ?? pipelines[0]!.stages[0]!.id;
-    if (body.stageId) {
-      const s = await stageIn(ctx, body.stageId);
-      if (s.kind !== 'open') throw badRequest('Choose an open stage to start the deal.');
-    }
-
-    const created = await createDeal(
-      ctx,
-      { name: body.name ?? source.name, stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: source.ownerId ?? ctx.user.id, leadId: source.id },
-      `Converted from lead L-${String(source.number).padStart(4, '0')}`,
-    );
-    await markConverted(ctx, source.id, created.number, created.id);
+    const res = await convertLead(ctx, source, body);
+    if (res.existing) return res;
+    const created = res.deal;
     return reply.code(201).send({ deal: created, existing: false });
   });
 

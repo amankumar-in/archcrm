@@ -54,6 +54,7 @@ export interface Quotation {
   workTypeId: string | null;
   tierId: string | null;
   projectId?: string | null;
+  leadId?: string | null;
   area: number | null;
   templateId: string | null;
   referenceNumber: string | null;

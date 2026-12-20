@@ -173,4 +173,24 @@ describe('quotation catalogue', () => {
     const d = (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json();
     expect(d.quotation).toMatchObject({ status: 'accepted', signedName: 'Meera', signature: png, taxable: (116800 + 20000) * 0.9 });
   });
+
+  it('books a lead\'s quotation: the lead becomes a booked deal and the project takes the quote\'s payment plan', async () => {
+    const owner = await signUp(app, 'Book Owner', 'book-owner@example.com');
+    owner.workspaceId = (await call(app, owner, 'POST', '/api/workspaces', { name: 'Book Studio', firmType: 'interior_design' })).json().workspace.id;
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Ravi Kumar', phone: '9876577777', source: 'walk_in' })).json().lead;
+    const q = (await call(app, owner, 'POST', '/api/quotations', { leadId: l.id })).json().quotation;
+    expect(q.leadId).toBe(l.id);
+    await call(app, owner, 'PUT', `/api/quotations/${q.id}`, { title: 'Kitchen', quoteDate: q.quoteDate, clientName: 'Ravi Kumar', paymentTerms: '50% booking advance\n40% when materials reach site\n10% on handover', items: [{ description: 'Kitchen', unit: 'lumpsum', quantity: 1, rate: 300000, gstRate: 18 }] });
+    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' });
+    const link = await call(app, owner, 'POST', `/api/quotations/${q.id}/link-deal`);
+    expect(link.statusCode).toBe(200);
+    const dealId = link.json().dealId;
+    expect((await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().lead.status).toBe('converted');
+    expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'accepted', updateDealValue: true })).statusCode).toBe(200);
+    const project = (await call(app, owner, 'POST', '/api/projects', { dealId })).json().project;
+    const p = (await call(app, owner, 'GET', `/api/projects/${project.id}`)).json();
+    expect(p.milestones.map((m: { label: string; percent: number }) => [m.label, m.percent])).toEqual([['Booking advance', 50], ['When materials reach site', 40], ['On handover', 10]]);
+    const list = (await call(app, owner, 'GET', `/api/quotations?projectId=${project.id}`)).json().quotations;
+    expect(list[0]).toMatchObject({ id: q.id, projectName: project.name });
+  });
 });
