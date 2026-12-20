@@ -690,12 +690,33 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   </>
                 ) : null}
               </dl>
-              {p.dealId && <Link to={`/app/pipeline/${p.dealId}`}>{labels.deals.deal}</Link>}
             </Panel>
-            {can('tasks.view') && (
-              <Panel title={labels.nav.tasks} actions={<LinkButton href={`/app/tasks?scope=project&project=${p.id}`}>{labels.tasks.board.openBoard}</LinkButton>}>
-                <p className="muted">{labels.tasks.board.projectBoard}</p>
+            {(data.deal || data.lead) && (
+              <Panel title={labels.hub.associated}>
+                <ul className="assoc-list">
+                  {data.deal && (
+                    <li className="assoc-item">
+                      <span className="mw-kind k-deal">{labels.tasks.board.groupKinds.deal}</span>
+                      <span className="assoc-main">
+                        <Link to={`/app/pipeline/${data.deal.id}`} className="strong">{data.deal.name}</Link>
+                        <span className="muted">{[`D-${String(data.deal.number).padStart(4, '0')}`, data.deal.stage, data.deal.value ? inr(data.deal.value) : null].filter(Boolean).join(' · ')}</span>
+                      </span>
+                    </li>
+                  )}
+                  {data.lead && (
+                    <li className="assoc-item">
+                      <span className="mw-kind k-lead">{labels.tasks.board.groupKinds.lead}</span>
+                      <span className="assoc-main">
+                        <Link to={`/app/leads/${data.lead.id}`} className="strong">{data.lead.name}</Link>
+                        <span className="muted">{`L-${String(data.lead.number).padStart(4, '0')}`}</span>
+                      </span>
+                    </li>
+                  )}
+                </ul>
               </Panel>
+            )}
+            {can('tasks.view') && (
+              <MyProjectTasks projectId={p.id} />
             )}
             {can('projects.delete') && confirmDelete && (
               <div className="danger-row">
@@ -1154,5 +1175,34 @@ function ScheduleModal({ data, onClose }: { data: ProjectDetail; onClose: () => 
         <Button appearance="primary" isDisabled={total !== 100} onClick={() => void save()}>{labels.common.save}</Button>
       </ModalFooter>
     </ModalDialog>
+  );
+}
+
+/** Tasks on this project assigned to me, open first by due date (Procore's "My items" on the project home). */
+function MyProjectTasks({ projectId }: { projectId: string }) {
+  const q = useQuery({
+    queryKey: ['tasks', 'project-mine', projectId],
+    queryFn: () => api<{ tasks: Array<{ id: string; number: number | null; title: string; dueAt: string | null }> }>(`/api/tasks?projectId=${projectId}&assigned=me&view=open`),
+  });
+  const rows = q.data?.tasks ?? [];
+  return (
+    <Panel title={labels.hub.myTasks} actions={<LinkButton spacing="compact" href={`/app/projects/${projectId}/board`}>{labels.tasks.board.openBoard}</LinkButton>}>
+      {q.isPending ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <p className="muted">{labels.hub.noMyTasks}</p>
+      ) : (
+        <ul className="assoc-list">
+          {rows.slice(0, 8).map((x) => (
+            <li key={x.id} className="assoc-item">
+              <span className="assoc-main">
+                <Link to={`/app/tasks?task=${x.id}`} className="strong">{x.title}</Link>
+                <span className="muted">{[x.number ? `T-${x.number}` : null, x.dueAt ? formatDate(x.dueAt) : null].filter(Boolean).join(' · ')}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

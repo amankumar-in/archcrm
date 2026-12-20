@@ -4,14 +4,15 @@ import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
 import { RecordLayout } from '../../components/Record';
-import { api } from '../../lib/api';
+import { activeWorkspace, api } from '../../lib/api';
+import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
 import { units } from '../../lib/quote-math';
@@ -110,7 +111,7 @@ export function BillsList() {
 }
 
 interface BillDetail {
-  bill: BillRow & { vendorGstin: string | null; costCode: string | null; notes: string | null; subtotal: number; discountTotal: number; taxable: number; cgst: number; sgst: number; igst: number; roundOff: number };
+  bill: BillRow & { vendorGstin: string | null; costCode: string | null; notes: string | null; attachmentName: string | null; subtotal: number; discountTotal: number; taxable: number; cgst: number; sgst: number; igst: number; roundOff: number };
   items: Array<{ id: string; description: string; hsnSac: string | null; unit: string; quantity: number; rate: number; discountPercent: number; gstRate: number; amount: number }>;
   payments: Array<{ id: string; amount: number; tds: number; paidOn: string; mode: string; reference: string | null; byName: string | null }>;
   order: { id: string; number: number } | null;
@@ -125,6 +126,8 @@ export function BillPage() {
   const queryClient = useQueryClient();
   const [askConfirm, confirmDialog] = useConfirm();
   const [paying, setPaying] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const q = useQuery({ queryKey: ['purchase-bill', id], queryFn: () => api<BillDetail>(`/api/purchase-bills/${id}`) });
   if (q.isPending) return <Loading />;
@@ -146,6 +149,7 @@ export function BillPage() {
         description={[b.vendorBillNumber ? `${t.vendorBillNo} ${b.vendorBillNumber}` : null, formatDate(b.billDate), inr2(b.total)].filter(Boolean).join(' · ')}
         actions={
           <span className="quick-actions">
+            {b.status === 'open' && can('purchase.edit') && <Button onClick={() => setEditing(true)}>{t.editBill}</Button>}
             {balance > 0 && can('purchase.edit') && <Button appearance="primary" onClick={() => setPaying(true)}>{t.recordPayment}</Button>}
             {b.status !== 'void' && b.paid === 0 && can('purchase.edit') && (
               <Button
@@ -253,6 +257,41 @@ export function BillPage() {
                 <dd>{b.dueDate ? formatDate(b.dueDate) : '—'}</dd>
               </dl>
             </Panel>
+            <Panel title={t.attachBill}>
+              <div className="stack-sm">
+                {b.attachmentName ? (
+                  <a href={`${API_URL}/api/purchase-bills/${b.id}/attachment?ws=${activeWorkspace.get() ?? ''}`} target="_blank" rel="noopener noreferrer">
+                    {`${t.viewAttachment}: ${b.attachmentName}`}
+                  </a>
+                ) : (
+                  <p className="muted">{t.noAttachment}</p>
+                )}
+                {can('purchase.edit') && (
+                  <span>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="application/pdf,image/*"
+                      className="visually-hidden"
+                      aria-label={t.attachBill}
+                      onChange={async (e) => {
+                        const f = e.currentTarget.files?.[0];
+                        if (!f) return;
+                        const form = new FormData();
+                        form.append('file', f);
+                        try {
+                          await api(`/api/purchase-bills/${b.id}/attachment`, { method: 'POST', body: form });
+                          await refresh();
+                        } catch (err) {
+                          setError(err as Error);
+                        }
+                      }}
+                    />
+                    <Button onClick={() => fileRef.current?.click()}>{b.attachmentName ? t.replaceAttachment : t.attachBill}</Button>
+                  </span>
+                )}
+              </div>
+            </Panel>
             <Panel title={t.payments}>
               {payments.length === 0 ? (
                 <p className="muted">—</p>
@@ -285,9 +324,66 @@ export function BillPage() {
           </>
         }
       />
+      {editing && <EditBillModal data={q.data} onClose={() => setEditing(false)} onDone={refresh} />}
       {paying && <PayModal bill={q.data} balance={balance} onClose={() => setPaying(false)} onDone={refresh} />}
       {confirmDialog}
     </>
+  );
+}
+
+function EditBillModal({ data, onClose, onDone }: { data: BillDetail; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const b = data.bill;
+  const [v, setV] = useState({ vendorBillNumber: b.vendorBillNumber ?? '', billDate: b.billDate, dueDate: b.dueDate ?? '', notes: b.notes ?? '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{t.editBill}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <TextField id="eb-no" label={t.vendorBillNo} value={v.vendorBillNumber} onChange={(vendorBillNumber) => setV({ ...v, vendorBillNumber })} />
+          <TextField id="eb-date" label={t.billDate} type="date" value={v.billDate} onChange={(billDate) => setV({ ...v, billDate })} />
+          <TextField id="eb-due" label={t.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
+          <TextField id="eb-notes" label={labels.quotes.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api(`/api/purchase-bills/${b.id}`, {
+                method: 'PUT',
+                json: {
+                  vendorBillNumber: v.vendorBillNumber || null,
+                  vendorName: b.vendorName,
+                  vendorGstin: b.vendorGstin,
+                  billDate: v.billDate,
+                  dueDate: v.dueDate || null,
+                  costCode: b.costCode,
+                  notes: v.notes || null,
+                  items: data.items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate), orderItemId: (i as { orderItemId?: string | null }).orderItemId ?? null })),
+                },
+              });
+              await onDone();
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {labels.common.save}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }
 

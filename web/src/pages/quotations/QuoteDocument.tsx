@@ -71,10 +71,20 @@ const dims = (s: string) => {
   return m ? { l: m[1]!, b: m[2]! } : null;
 };
 const product = (l: string, b: string) => String(Math.round(num(l) * num(b) * 100) / 100);
-/** Select the whole number on focus (after the browser places the caret), so typing replaces it. */
+/**
+ * Select the whole number when the field is entered by Tab or by a click, so typing replaces it (Zoho, Sheets).
+ * A click would put the caret back on mouse-up, so the first mouse-up after focus is cancelled.
+ */
 const selectAll = (e: { currentTarget: HTMLInputElement }) => {
   const el = e.currentTarget;
-  requestAnimationFrame(() => el.select());
+  el.dataset.justFocused = '1';
+  el.select();
+};
+const keepSelection = (e: { currentTarget: HTMLInputElement; preventDefault: () => void }) => {
+  if (e.currentTarget.dataset.justFocused) {
+    e.preventDefault();
+    delete e.currentTarget.dataset.justFocused;
+  }
 };
 const isFilled = (r: Item) => Boolean(r.description.trim() || r.quantity || r.rate);
 
@@ -605,16 +615,16 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   <Cell label={t.qty} className="num">
                     {(l.showSize || l.lengthFt || l.widthFt) && (
                       <span className="qt-size">
-                        <Textfield aria-label={t.lengthFt} placeholder={t.lShort} inputMode="decimal" value={l.lengthFt} onFocus={selectAll} onChange={(e) => { const lengthFt = e.currentTarget.value; setLine(l.key, { lengthFt, ...(lengthFt && l.widthFt ? { quantity: product(lengthFt, l.widthFt) } : {}) }); }} />
+                        <Textfield aria-label={t.lengthFt} placeholder={t.lShort} inputMode="decimal" value={l.lengthFt} onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => { const lengthFt = e.currentTarget.value; setLine(l.key, { lengthFt, ...(lengthFt && l.widthFt ? { quantity: product(lengthFt, l.widthFt) } : {}) }); }} />
                         <span aria-hidden="true">×</span>
-                        <Textfield aria-label={t.widthFt} placeholder={t.bShort} inputMode="decimal" value={l.widthFt} onFocus={selectAll} onChange={(e) => { const widthFt = e.currentTarget.value; setLine(l.key, { widthFt, ...(l.lengthFt && widthFt ? { quantity: product(l.lengthFt, widthFt) } : {}) }); }} />
+                        <Textfield aria-label={t.widthFt} placeholder={t.bShort} inputMode="decimal" value={l.widthFt} onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => { const widthFt = e.currentTarget.value; setLine(l.key, { widthFt, ...(l.lengthFt && widthFt ? { quantity: product(l.lengthFt, widthFt) } : {}) }); }} />
                       </span>
                     )}
                     <Textfield
                       aria-label={t.qty}
                       inputMode="decimal"
                       value={l.quantity}
-                      onFocus={selectAll}
+                      onFocus={selectAll} onMouseUp={keepSelection}
                       onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))}
                       onChange={(e) => {
                         const v = e.currentTarget.value;
@@ -628,10 +638,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, unitChange(l, v ?? 'nos'))} />
                   </Cell>
                   <Cell label={t.rate} className="num">
-                    <Textfield aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'rate'))} />
+                    <Textfield aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'rate'))} />
                   </Cell>
                   <Cell label={t.discount} className="num">
-                    <Textfield aria-label={t.discount} inputMode="decimal" value={l.discountPercent} placeholder="0" onFocus={selectAll} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { discountPercent: e.currentTarget.value })} />
+                    <Textfield aria-label={t.discount} inputMode="decimal" value={l.discountPercent} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { discountPercent: e.currentTarget.value })} />
                   </Cell>
                   <Cell label={t.gst}>
                     <SelectField id={`qd-g-${l.key}`} label={t.gst} options={gstOptions} value={l.gstRate} onChange={(v) => setLine(l.key, { gstRate: v ?? defaultRate })} />
@@ -686,7 +696,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="qdoc-discount">
                 {t.quoteDiscount}
                 <span className="qdoc-discount-input">
-                  <Textfield aria-label={t.quoteDiscount} inputMode="decimal" value={h.discountValue} placeholder="0" onFocus={selectAll} onChange={(e) => change({ discountValue: e.currentTarget.value })} />
+                  <Textfield aria-label={t.quoteDiscount} inputMode="decimal" value={h.discountValue} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ discountValue: e.currentTarget.value })} />
                   <span className="seg" role="radiogroup" aria-label={t.quoteDiscount}>
                     {(['percent', 'amount'] as const).map((k) => (
                       <button key={k} type="button" role="radio" aria-checked={h.discountType === k} className={`seg-option${h.discountType === k ? ' is-selected' : ''}`} onClick={() => change({ discountType: k })}>
@@ -713,7 +723,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="qdoc-discount">
                 {t.adjustment}
                 <span className="qdoc-discount-input">
-                  <Textfield aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onChange={(e) => change({ adjustment: e.currentTarget.value })} />
+                  <Textfield aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ adjustment: e.currentTarget.value })} />
                 </span>
               </span>
             </dt>

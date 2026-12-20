@@ -17,3 +17,4 @@ export * from './views.js';
 export * from './invoices.js';
 export * from './notifications.js';
 export * from './project-extras.js';
+export * from './design.js';

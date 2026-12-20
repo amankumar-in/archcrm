@@ -650,7 +650,9 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (!q.leadId) throw badRequest('This quotation is not linked to a lead or deal.');
     const [l] = await db.select().from(lead).where(and(eq(lead.id, q.leadId), eq(lead.workspaceId, ctx.workspace.id)));
     if (!l) throw badRequest('The lead for this quotation no longer exists.');
-    const { deal: d } = await convertLead(ctx, l, { name: q.title || l.name, value: Math.round(ctx.workspace.dealValueIncludesGst ? q.total : q.taxable) });
+    // The deal is named for the client and place ("Kavya Iyer – Baner"), never the quote's default subject.
+    const generic = !q.title || /^(quotation|interior work)$/i.test(q.title.trim());
+    const { deal: d } = await convertLead(ctx, l, { name: generic ? [l.name, l.locality].filter(Boolean).join(' – ') : q.title, value: Math.round(ctx.workspace.dealValueIncludesGst ? q.total : q.taxable) });
     await db.update(quotation).set({ dealId: d.id }).where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.leadId, l.id), isNull(quotation.dealId)));
     return { dealId: d.id };
   });

@@ -78,6 +78,8 @@ export interface ProjectDetail {
   today: string;
   milestones: Array<{ id: string; label: string; percent: number; stageId: string | null; stageName: string | null; due: number | null; received: number; isDue: boolean }>;
   milestoneTotal: number;
+  deal?: { id: string; number: number; name: string; stage: string | null; value: number | null } | null;
+  lead?: { id: string; number: number; name: string } | null;
   received: number | null;
   canSeeMoney: boolean;
   deliveries: Array<{ id: string; receivedOn: string; challanNumber: string | null; orderId: string; orderNumber: number; vendorName: string; lines: Array<{ description: string; unit: string; quantity: number; rejected: number }> }>;

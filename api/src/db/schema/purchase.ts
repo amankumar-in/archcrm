@@ -32,6 +32,10 @@ export const purchaseOrder = pgTable(
     deliveryAddress: text('delivery_address'),
     /** Secret for the vendor's view of the order, shared on WhatsApp. */
     shareToken: text('share_token').unique(),
+    /** The vendor confirmed the order on their link, with the date they will deliver. */
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+    acknowledgedBy: text('acknowledged_by'),
+    vendorDeliveryDate: date('vendor_delivery_date'),
     notes: text('notes'),
     terms: text('terms'),
     subtotal: money('subtotal').notNull().default(0),
@@ -117,6 +121,10 @@ export const purchaseBill = pgTable(
     vendorGstin: text('vendor_gstin'),
     vendorState: text('vendor_state'),
     costCode: text('cost_code'),
+    /** The vendor's invoice as a PDF or photo. */
+    attachmentKey: text('attachment_key'),
+    attachmentName: text('attachment_name'),
+    attachmentType: text('attachment_type'),
     billDate: date('bill_date').notNull(),
     dueDate: date('due_date'),
     status: text('status').$type<'open' | 'partially_paid' | 'paid' | 'void'>().notNull().default('open'),

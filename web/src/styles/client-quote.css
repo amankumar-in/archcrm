@@ -371,3 +371,30 @@
   display: flex;
   gap: var(--ds-space-100);
 }
+
+.cq-next {
+  border-color: var(--ds-border-success);
+}
+
+.cq-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cq-plan-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-150);
+  padding-block-end: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.cq-plan-amount {
+  font-weight: var(--ds-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
