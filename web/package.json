@@ -41,6 +41,7 @@
     "@atlaskit/tabs": "^21.3.2",
     "@atlaskit/textarea": "^11.0.2",
     "@atlaskit/textfield": "^11.0.1",
+    "@atlaskit/toggle": "^17.3.8",
     "@atlaskit/tokens": "^20.17.0",
     "@atlaskit/tooltip": "^24.4.11",
     "@dnd-kit/core": "^6.3.1",

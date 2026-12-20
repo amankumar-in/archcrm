@@ -36,6 +36,11 @@ export interface EventDefaults {
   dealId?: string | null;
   title?: string;
   leadLabel?: string;
+  /** End time picked by dragging across the grid. */
+  endTime?: string;
+  type?: string;
+  /** Start from a copy of another meeting (Duplicate). */
+  copy?: Draft;
 }
 
 interface EventData {
@@ -107,12 +112,13 @@ function times(d: Draft) {
   return { start: combine(d.day, d.start), end: combine(d.day, d.end) };
 }
 
-export function EventModal({ eventId, occurrence, defaults, onClose }: { eventId?: string; occurrence?: string | null; defaults?: EventDefaults; onClose: () => void }) {
+export function EventModal({ eventId, copyOf, occurrence, defaults, onClose }: { eventId?: string; copyOf?: string | null; occurrence?: string | null; defaults?: EventDefaults; onClose: () => void }) {
   const { user } = useSession();
+  const source = eventId ?? copyOf ?? undefined;
   const existing = useQuery({
-    queryKey: ['calendar-event', eventId],
-    queryFn: () => api<EventData>(`/api/calendar/events/${eventId}`),
-    enabled: Boolean(eventId),
+    queryKey: ['calendar-event', source],
+    queryFn: () => api<EventData>(`/api/calendar/events/${source}`),
+    enabled: Boolean(source),
   });
   // A new meeting opens on the first free hour of the day, never in the past and never on top of
   // something already booked. Late in the day, that is the next day's first free hour.
@@ -126,7 +132,7 @@ export function EventModal({ eventId, occurrence, defaults, onClose }: { eventId
       ),
     enabled: !eventId && !defaults?.time && Boolean(user),
   });
-  const waiting = eventId ? existing.isPending : !defaults?.time && dayBusy.isPending && Boolean(user);
+  const waiting = source ? existing.isPending : !defaults?.time && dayBusy.isPending && Boolean(user);
   if (waiting) {
     return (
       <ModalDialog onClose={onClose}>
@@ -136,7 +142,7 @@ export function EventModal({ eventId, occurrence, defaults, onClose }: { eventId
       </ModalDialog>
     );
   }
-  if (eventId && !existing.data) {
+  if (source && !existing.data) {
     return (
       <ModalDialog onClose={onClose}>
         <ModalBody>
@@ -151,7 +157,11 @@ export function EventModal({ eventId, occurrence, defaults, onClose }: { eventId
     day = dayKey(addDays(dayStart, 1));
     time = firstFreeSlot(day, dayBusy.data?.busy ?? []) ?? '10:00';
   }
-  return <EventForm key={eventId ?? 'new'} data={existing.data} occurrence={existing.data?.event.recurrence ? (occurrence ?? null) : null} defaults={{ ...defaults, day, time }} onClose={onClose} />;
+  if (copyOf && existing.data) {
+    const copy = { ...fromEvent(existing.data), recurrence: '', recurrenceUntil: '' } as Draft;
+    return <EventForm key={`copy-${copyOf}`} occurrence={null} defaults={{ ...defaults, copy }} onClose={onClose} />;
+  }
+  return <EventForm key={eventId ?? 'new'} data={eventId ? existing.data : undefined} occurrence={existing.data?.event.recurrence ? (occurrence ?? null) : null} defaults={{ ...defaults, day, time }} onClose={onClose} />;
 }
 
 type Scope = 'one' | 'following' | 'all';
@@ -174,15 +184,16 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
       }
       return draft;
     }
+    if (defaults.copy) return defaults.copy;
     const time = defaults.time ?? '11:00';
     const day = defaults.day ?? dayKey(new Date());
     return {
       title: defaults.title ?? '',
-      type: 'client_meeting',
+      type: defaults.type ?? 'client_meeting',
       day,
       endDay: day,
       start: time,
-      end: plusHour(time),
+      end: defaults.endTime ?? plusHour(time),
       allDay: false,
       location: '',
       notes: '',

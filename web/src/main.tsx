@@ -19,6 +19,7 @@ import './styles/pipeline.css';
 import './styles/invoices.css';
 import './styles/colour.css';
 import './styles/charts.css';
+import './styles/gcal.css';
 import './styles/capture.css';
 
 import AppProvider from '@atlaskit/app-provider';

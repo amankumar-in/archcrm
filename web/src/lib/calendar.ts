@@ -74,6 +74,11 @@ export function rangeFor(view: string, anchor: Date): { from: Date; to: Date; da
     const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
     return { from: start, to: addDays(start, 1), days: [start] };
   }
+  if (view === '4day') {
+    const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+    const days = Array.from({ length: 4 }, (_, i) => addDays(start, i));
+    return { from: start, to: addDays(start, 4), days };
+  }
   if (view === 'week') {
     const start = startOfWeek(anchor);
     const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
@@ -91,6 +96,7 @@ export function rangeFor(view: string, anchor: Date): { from: Date; to: Date; da
 export function shift(view: string, anchor: Date, step: number) {
   if (view === 'day' || view === 'team') return addDays(anchor, step);
   if (view === 'week') return addDays(anchor, 7 * step);
+  if (view === '4day') return addDays(anchor, 4 * step);
   if (view === 'agenda') return addDays(anchor, 30 * step);
   return new Date(anchor.getFullYear(), anchor.getMonth() + step, 1);
 }
@@ -155,12 +161,13 @@ export function googleCalendarLink(e: { title: string; start: Date; end: Date; a
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-export const GRID_START_HOUR = 6;
-export const GRID_ROWS = 72; // 6 am to midnight, 15 minutes each
+/** The whole day, in 15-minute rows; the grid scrolls to the working morning on open (Google Calendar). */
+export const GRID_START_HOUR = 0;
+export const GRID_ROWS = 96;
 
 /**
  * Places timed items on the week grid: a starting row, a row span and a lane among items that overlap.
- * Items without a duration (tasks, follow-ups) take one 15-minute row. Up to 3 lanes; more share the last.
+ * Items without a duration (tasks, follow-ups) take two 15-minute rows. Up to 4 lanes; more share the last.
  */
 export function layoutDay(items: CalendarItem[], day: Date) {
   const origin = new Date(day.getFullYear(), day.getMonth(), day.getDate(), GRID_START_HOUR).getTime();
@@ -179,7 +186,7 @@ export function layoutDay(items: CalendarItem[], day: Date) {
   const placed = timed
     .map(({ item, group }) => {
       const s = Math.max(0, Math.floor((new Date(item.start).getTime() - origin) / 900_000));
-      const rawEnd = item.start === item.end ? s + (group.length > 1 ? 2 : 1) : Math.ceil((new Date(item.end).getTime() - origin) / 900_000);
+      const rawEnd = item.start === item.end ? s + 2 : Math.ceil((new Date(item.end).getTime() - origin) / 900_000);
       const startRow = Math.min(s, GRID_ROWS - 1);
       const endRow = Math.max(startRow + 1, Math.min(rawEnd, GRID_ROWS));
       return { item, group, startRow, endRow, lane: 0, lanes: 1 };
@@ -189,7 +196,7 @@ export function layoutDay(items: CalendarItem[], day: Date) {
   let cluster: typeof placed = [];
   let clusterEnd = -1;
   const finish = () => {
-    const lanes = Math.min(3, Math.max(1, ...cluster.map((p) => p.lane + 1)));
+    const lanes = Math.min(4, Math.max(1, ...cluster.map((p) => p.lane + 1)));
     for (const p of cluster) {
       p.lane = Math.min(p.lane, lanes - 1);
       p.lanes = lanes;
@@ -211,11 +218,11 @@ export function layoutDay(items: CalendarItem[], day: Date) {
   if (cluster.length) finish();
   return placed.map((p) => ({
     ...p,
-    className: `cal-at-${p.startRow + 1} cal-span-${p.endRow - p.startRow} cal-lane-${p.lane}-of-${p.lanes}${p.endRow - p.startRow <= 2 ? ' is-short' : ''}`,
+    className: `gc-at-${p.startRow + 1} gc-span-${p.endRow - p.startRow} gc-lane-${p.lane}-of-${p.lanes}${p.endRow - p.startRow <= 2 ? ' is-short' : ''}`,
   }));
 }
 
-/** Grid row (1-based) for the current time today, or null before 6 am. */
+/** Grid row (1-based) for the current time today. */
 export function nowRow(at: Date) {
   const minutes = (at.getHours() - GRID_START_HOUR) * 60 + at.getMinutes();
   if (minutes < 0 || minutes >= GRID_ROWS * 15) return null;
