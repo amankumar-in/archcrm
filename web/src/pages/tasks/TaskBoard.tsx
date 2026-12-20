@@ -232,7 +232,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         ) : view === 'board' ? (
           <PhoneBoard data={data} sort={sort} onOpen={(id) => set({ task: id })} />
         ) : view === 'calendar' ? (
-          <TaskCalendar data={data} onOpen={(id) => set({ task: id })} />
+          <PhoneTaskAgenda data={data} onOpen={(id) => set({ task: id })} />
         ) : (
           <MyWorkList data={data} projects={projects.data?.projects ?? []} onOpen={(id) => set({ task: id })} />
         )}
@@ -694,6 +694,98 @@ function PhoneBoard({ data, sort, onOpen }: { data: BoardData; sort: Sort; onOpe
         ))}
       </div>
     </>
+  );
+}
+
+/**
+ * Tasks by day on a phone, as the Google Calendar app does: a schedule from the chosen day on, with a month strip that
+ * drops down from the title (today in a filled circle, dots on days with tasks; tap a day to jump to it).
+ */
+function PhoneTaskAgenda({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
+  const [today] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  });
+  const [from, setFrom] = useState(today);
+  const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [open, setOpen] = useState(false);
+  const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const byDay = new Map<string, BoardTask[]>();
+  for (const x of data.tasks) {
+    if (!x.dueAt) continue;
+    const d = new Date(x.dueAt);
+    byDay.set(key(d), [...(byDay.get(key(d)) ?? []), x]);
+  }
+  const start = new Date(month);
+  start.setDate(1 - ((month.getDay() + 6) % 7));
+  const grid = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  const days = Array.from({ length: 30 }, (_, i) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)).filter((d) => byDay.has(key(d)));
+  const late = data.tasks.filter((x) => x.dueAt && x.status !== 'done' && new Date(x.dueAt) < today);
+  const fmtMonth = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' });
+  const fmtDay = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  const fmtTime = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const wd = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const dayName = (d: Date) => (key(d) === key(today) ? b.todayWord : key(d) === key(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)) ? b.tomorrowWord : fmtDay.format(d));
+  const row = (x: BoardTask) => (
+    <li key={x.id}>
+      <button type="button" className={`ph-agenda-item${x.status === 'done' ? ' is-done' : isOverdueTask(x) ? ' is-late' : ''}`} onClick={() => onOpen(x.id)}>
+        <span className="ph-agenda-time">{x.dueAt ? fmtTime.format(new Date(x.dueAt)) : ''}</span>
+        <span className="ph-agenda-main">
+          <span className="ph-agenda-title">{x.title}</span>
+          <span className="ph-agenda-sub">{[data.statuses.find((st) => st.id === x.statusId)?.name, x.projectName ?? x.dealName ?? x.leadName].filter(Boolean).join(' · ')}</span>
+        </span>
+      </button>
+    </li>
+  );
+  return (
+    <div className="ph-agenda">
+      <button type="button" className="ph-month-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {fmtMonth.format(month)}
+        <ChevronDownIcon label="" color="currentColor" />
+      </button>
+      {open && (
+        <div className="ph-month">
+          <div className="ph-month-head">
+            <IconButton appearance="subtle" icon={ChevronLeftIcon} label={b.earlier} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} />
+            <span className="spacer" />
+            <IconButton appearance="subtle" icon={ChevronRightIcon} label={b.later} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} />
+          </div>
+          <div className="ph-month-grid">
+            {wd.map((w, i) => (
+              <span key={`w${i}`} className="ph-month-wd">{w}</span>
+            ))}
+            {grid.map((d) => (
+              <button
+                key={key(d)}
+                type="button"
+                className={`ph-month-day${d.getMonth() !== month.getMonth() ? ' is-out' : ''}${key(d) === key(today) ? ' is-today' : ''}${key(d) === key(from) ? ' is-picked' : ''}`}
+                aria-label={fmtDay.format(d)}
+                onClick={() => {
+                  setFrom(d);
+                  setOpen(false);
+                }}
+              >
+                <span>{d.getDate()}</span>
+                {byDay.has(key(d)) && <i aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {late.length > 0 && key(from) === key(today) && (
+        <section className="ph-agenda-day">
+          <h3 className="ph-agenda-date is-late">{b.overdue}</h3>
+          <ul>{late.map(row)}</ul>
+        </section>
+      )}
+      {days.length === 0 && late.length === 0 && <p className="ph-empty">{b.noTasksAhead}</p>}
+      {days.map((d) => (
+        <section key={key(d)} className="ph-agenda-day">
+          <h3 className={key(d) === key(today) ? 'ph-agenda-date is-today' : 'ph-agenda-date'}>{dayName(d)}</h3>
+          <ul>{byDay.get(key(d))!.filter((x) => !(late.includes(x) && key(from) === key(today))).map(row)}</ul>
+        </section>
+      ))}
+    </div>
   );
 }
 
