@@ -2,6 +2,37 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  lost: {
+    notNow: 'Not now',
+    notNowTitle: 'Not now: get back in touch later',
+    notNowBody: 'The client is real but not ready. The lead leaves your open lists and reopens on this day with a Call back task for its owner.',
+    reengageOn: 'Get back in touch on',
+    note: 'Note',
+    noteHint: 'What they said, so whoever calls back has the context.',
+    unqualifiedTitle: 'Mark as unqualified',
+    stayInContacts: 'The person stays in Contacts. If they enquire again, this lead reopens with its history.',
+    reopen: 'Reopen lead',
+    notNowBanner: (d: string) => `Not now. This lead reopens on ${d} with a Call back task.`,
+    returned: 'This person enquired before.',
+    seeEarlier: 'See the earlier lead',
+    winBack: 'Win back',
+    reasonsTitle: 'Close reasons',
+    reasonsIntro: 'The reasons your team chooses from when a lead is unqualified or a deal is lost. Reports group by them.',
+    unqualifiedList: 'Unqualified leads',
+    lostList: 'Lost deals',
+    addReason: 'Add reason',
+    newReason: 'New reason',
+    reportTitle: 'Why leads and deals close',
+    byUnqualified: 'Unqualified leads by reason',
+    byLost: 'Lost deals by reason',
+    lostBySource: 'Lost deals by lead source',
+    lostByStage: 'Stage deals were lost from',
+    lostTo: 'Lost to competitors',
+    winBackList: 'Due for a win-back call',
+    none: 'Nothing in this period.',
+    openReport: 'Why leads and deals close',
+    notNowCount: (n: number) => (n === 1 ? '1 lead on Not now' : `${n} leads on Not now`),
+  },
   linked: { col: 'Linked to' },
   globalCreate: {
     title: (what: string, projectOnly: boolean) => (projectOnly ? `${what} for which project?` : `${what} for which lead, deal or project?`),
@@ -603,6 +634,10 @@ export const labels = {
     choose: 'Choose',
   },
   deals: {
+    lostTo: 'Lost to',
+    lostToHint: 'The firm or contractor the client chose, if you know.',
+    revisitOn: 'Revisit on',
+    revisitHint: 'Worth another try later? You get a Win back task on this day.',
     design: {
       files: 'Design files',
       approved: 'Approved by client',

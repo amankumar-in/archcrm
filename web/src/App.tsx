@@ -57,6 +57,8 @@ const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').th
 const NewQuotation = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.NewQuotation })));
 const ContactDetail = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactRecord })));
 const ContactDuplicates = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactDuplicates })));
+const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
+const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
 const ContactFormPage = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactFormPage })));
 const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
@@ -197,6 +199,7 @@ const router = createBrowserRouter([
           { path: '/app/purchase/bills/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<BillPage />)}</RequirePermission> },
           { path: '/app/invoices', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceList />)}</RequirePermission> },
           { path: '/app/invoices/:id', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePage />)}</RequirePermission> },
+          { path: '/app/reports/lost', element: <RequirePermission permission="reports.view">{withSuspense(<LostReport />)}</RequirePermission> },
           { path: '/app/reports', element: <RequirePermission permission="reports.view">{withSuspense(<ReportsPage />)}</RequirePermission> },
           { path: '/app/purchase/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseDetail />)}</RequirePermission> },
           { path: '/app/documents', element: <RequirePermission permission="documents.view"><DocumentsPage /></RequirePermission> },
@@ -236,6 +239,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/profile', element: <ProfileSettings /> },
               { path: '/app/settings/notifications', element: <NotificationSettings /> },
               { path: '/app/settings/contact-tags', element: <ContactTagsSettings /> },
+              { path: '/app/settings/close-reasons', element: <CloseReasons /> },
               { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
               { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
               { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },

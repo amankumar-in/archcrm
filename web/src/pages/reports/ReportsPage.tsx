@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button, { LinkButton } from '@atlaskit/button/new';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -153,6 +153,7 @@ export function ReportsPage() {
         title={t.title}
         actions={
           <span className="quick-actions no-print">
+            <LinkButton href="/app/reports/lost">{labels.lost.openReport}</LinkButton>
             <Button onClick={exportCsv} isDisabled={!data?.rows.length}>
               {t.exportCsv}
             </Button>

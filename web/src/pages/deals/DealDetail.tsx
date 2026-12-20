@@ -207,6 +207,8 @@ export function DealDetail() {
   const [askConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
   const [lostReason, setLostReason] = useState<string | null>(null);
+  const [lostTo, setLostTo] = useState('');
+  const [revisitOn, setRevisitOn] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
   const [booking, setBooking] = useState<{ value: string; advance: string; bookedOn: string } | null>(null);
@@ -393,6 +395,18 @@ export function DealDetail() {
                         <>
                           <dt>{d.lostReason}</dt>
                           <dd>{lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason}</dd>
+                          {deal.lostTo && (
+                            <>
+                              <dt>{d.lostTo}</dt>
+                              <dd>{deal.lostTo}</dd>
+                            </>
+                          )}
+                          {deal.revisitOn && (
+                            <>
+                              <dt>{d.revisitOn}</dt>
+                              <dd>{formatDate(deal.revisitOn)}</dd>
+                            </>
+                          )}
                         </>
                       )}
                       {lead && (
@@ -538,7 +552,11 @@ export function DealDetail() {
             </ModalHeader>
             <ModalBody>
               <ErrorNotice error={error} />
-              <SelectField id="lost-reason" label={d.lostReason} required options={lostReasons} value={lostReason} onChange={setLostReason} inModal />
+              <div className="form">
+                <SelectField id="lost-reason" label={d.lostReason} required options={lostReasons} value={lostReason} onChange={setLostReason} inModal />
+                <TextField id="lost-to" label={d.lostTo} value={lostTo} onChange={setLostTo} hint={d.lostToHint} />
+                <TextField id="revisit-on" label={d.revisitOn} type="date" value={revisitOn} onChange={setRevisitOn} hint={d.revisitHint} />
+              </div>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={closeLose}>{labels.common.cancel}</Button>
@@ -546,7 +564,7 @@ export function DealDetail() {
                 appearance="primary"
                 isDisabled={!lostReason}
                 onClick={async () => {
-                  const ok = await update({ stageId: lostStage.id, lostReason });
+                  const ok = await update({ stageId: lostStage.id, lostReason, lostTo: lostTo.trim() || null, revisitOn: revisitOn || null });
                   if (ok) closeLose();
                 }}
               >

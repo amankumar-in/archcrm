@@ -1,3 +1,4 @@
+import { formatDate } from '../../lib/leads';
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { seriesClass } from '../../components/Charts';
 import { DataTable } from '../../components/DataTable';
@@ -541,7 +542,10 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
         rowKey={(x) => x.id}
         rowHref={(x) => `/app/pipeline/${x.id}`}
         exportName="deals"
+        views={[{ key: 'winback', label: labels.lost.winBack, state: { filters: [{ col: 'revisit', op: 'filled', value: '' }], match: 'all', sort: { key: 'revisit', dir: 1 }, cols: null } }]}
         columns={[
+          { key: 'revisit', label: d.revisitOn, hidden: true, value: (x) => x.revisitOn ?? null, filter: 'date', render: (x) => (x.revisitOn ? formatDate(x.revisitOn) : '—') },
+          { key: 'lostTo', label: d.lostTo, hidden: true, value: (x) => x.lostTo ?? null, render: (x) => x.lostTo ?? '—' },
           {
             key: 'deal',
             label: t.col.deal!,
