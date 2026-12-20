@@ -1,31 +1,72 @@
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
-import CrossIcon from '@atlaskit/icon/core/cross';
-import { Initials } from '../../components/Initials';
-import Button, { IconButton } from '@atlaskit/button/new';
-import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import DateTimePicker from '@atlaskit/datetime-picker/date-time-picker';
-import Select from '@atlaskit/select';
-import TextArea from '@atlaskit/textarea';
-import Textfield from '@atlaskit/textfield';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { Link } from 'react-router';
-import { ErrorNotice, Loading } from '../../components/common';
-import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../components/fields';
-import { API_URL } from '../../config';
-import { activeWorkspace, api, ApiError } from '../../lib/api';
-import { formatDateTime, fromLocalInput, toLocalInput, useMembers } from '../../lib/leads';
-import { taskKey, type BoardData, type BoardStatus, type TaskDetail } from '../../lib/taskboard';
-import { formatSize, uploadForm } from '../../lib/documents';
-import { labels } from '../../labels';
-import { useSession } from '../../session/SessionProvider';
+import AddIcon from "@atlaskit/icon/core/add";
+import DeleteIcon from "@atlaskit/icon/core/delete";
+import CrossIcon from "@atlaskit/icon/core/cross";
+import { Initials } from "../../components/Initials";
+import Button, { IconButton } from "@atlaskit/button/new";
+import { Checkbox } from "@atlaskit/checkbox";
+import ModalDialog, {
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from "@atlaskit/modal-dialog";
+import DateTimePicker from "@atlaskit/datetime-picker/date-time-picker";
+import Select from "@atlaskit/select";
+import TextArea from "@atlaskit/textarea";
+import Textfield from "@atlaskit/textfield";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { Link } from "react-router";
+import { ErrorNotice, Loading } from "../../components/common";
+import {
+  MultiSelectField,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "../../components/fields";
+import { API_URL } from "../../config";
+import { activeWorkspace, api, ApiError } from "../../lib/api";
+import {
+  formatDateTime,
+  fromLocalInput,
+  toLocalInput,
+  useMembers,
+} from "../../lib/leads";
+import {
+  taskKey,
+  type BoardData,
+  type BoardStatus,
+  type TaskDetail,
+} from "../../lib/taskboard";
+import { formatSize, uploadForm } from "../../lib/documents";
+import { labels } from "../../labels";
+import { useSession } from "../../session/SessionProvider";
+import { useIsMobile } from "../../shell/use-is-mobile";
+import { BottomSheet, SheetChoices } from "../../components/Phone";
+import { DropdownItem, DropdownItemGroup } from "@atlaskit/dropdown-menu";
+import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
+import ShowMoreHorizontalIcon from "@atlaskit/icon/core/show-more-horizontal";
+import ChevronDownIcon from "@atlaskit/icon/core/chevron-down";
+import CalendarIcon from "@atlaskit/icon/core/calendar";
 
 const t = labels.tasks;
 const b = t.board;
-const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select' };
-const colorNames = ['blue', 'green', 'orange', 'red', 'teal', 'lime', 'magenta', 'yellow', 'gray'];
+const sel = {
+  menuPosition: "fixed" as const,
+  menuPortalTarget: document.body,
+  classNamePrefix: "modal-select",
+};
+const colorNames = [
+  "blue",
+  "green",
+  "orange",
+  "red",
+  "teal",
+  "lime",
+  "magenta",
+  "yellow",
+  "gray",
+];
 
 /** Card detail, Jira-style: the work on the left, the fields on the right. taskId null creates a new task. */
 export function TaskPanel({
@@ -41,10 +82,28 @@ export function TaskPanel({
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
-  const query = useQuery({ queryKey: ['task', taskId], queryFn: () => api<TaskDetail>(`/api/tasks/${taskId}`), enabled: Boolean(taskId) });
-  if (!taskId) return <NewTask board={board} defaults={defaults} onClose={onClose} onCreated={onCreated} />;
+  const query = useQuery({
+    queryKey: ["task", taskId],
+    queryFn: () => api<TaskDetail>(`/api/tasks/${taskId}`),
+    enabled: Boolean(taskId),
+  });
+  if (!taskId)
+    return (
+      <NewTask
+        board={board}
+        defaults={defaults}
+        onClose={onClose}
+        onCreated={onCreated}
+      />
+    );
   return (
-    <ModalDialog onClose={onClose} width="x-large" height="calc(100dvh - 7.5rem)" shouldCloseOnEscapePress label={b.title}>
+    <ModalDialog
+      onClose={onClose}
+      width="x-large"
+      height="calc(100dvh - 7.5rem)"
+      shouldCloseOnEscapePress
+      label={b.title}
+    >
       {query.isPending ? (
         <ModalBody>
           <Loading />
@@ -54,36 +113,94 @@ export function TaskPanel({
           <ErrorNotice error={query.error} />
         </ModalBody>
       ) : (
-        <TaskEditor key={query.data.task.id} data={query.data} board={board} onClose={onClose} />
+        <TaskEditor
+          key={query.data.task.id}
+          data={query.data}
+          board={board}
+          onClose={onClose}
+        />
       )}
     </ModalDialog>
   );
 }
 
-export function NewTask({ board, defaults, onClose, onCreated }: { board: BoardData; defaults: { assignedTo: string | null; projectId: string | null; leadId?: string | null; dealId?: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
+export function NewTask({
+  board,
+  defaults,
+  onClose,
+  onCreated,
+}: {
+  board: BoardData;
+  defaults: {
+    assignedTo: string | null;
+    projectId: string | null;
+    leadId?: string | null;
+    dealId?: string | null;
+  };
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
   const queryClient = useQueryClient();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const members = (useMembers().data?.members ?? []).filter(
+    (m) => m.status === "active",
+  );
   const { can } = useSession();
-  const [v, setV] = useState({ title: '', notes: '', statusId: board.statuses[0]?.id ?? '', assignedTo: defaults.assignedTo, dueAt: '', priority: 'normal', labels: [] as string[], location: '', projectId: defaults.projectId, flagged: false });
-  const projects = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects?status=active'), enabled: can('projects.view') });
+  const [v, setV] = useState({
+    title: "",
+    notes: "",
+    statusId: board.statuses[0]?.id ?? "",
+    assignedTo: defaults.assignedTo,
+    dueAt: "",
+    priority: "normal",
+    labels: [] as string[],
+    location: "",
+    projectId: defaults.projectId,
+    flagged: false,
+  });
+  const projects = useQuery({
+    queryKey: ["projects", "picker"],
+    queryFn: () =>
+      api<{
+        projects: Array<{ id: string; name: string; clientName: string }>;
+      }>("/api/projects?status=active"),
+    enabled: can("projects.view"),
+  });
   const labelOptions = board.labels.map((x) => ({ key: x.id, label: x.name }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const save = async () => {
     try {
-      const res = await api<{ task: { id: string } }>('/api/tasks', {
-        method: 'POST',
-        json: { title: v.title, notes: v.notes, statusId: v.statusId, assignedTo: v.assignedTo, dueAt: fromLocalInput(v.dueAt), priority: v.priority, projectId: v.projectId, leadId: defaults.leadId ?? undefined, dealId: defaults.dealId ?? undefined, labels: v.labels, location: v.location || null, flagged: v.flagged },
+      const res = await api<{ task: { id: string } }>("/api/tasks", {
+        method: "POST",
+        json: {
+          title: v.title,
+          notes: v.notes,
+          statusId: v.statusId,
+          assignedTo: v.assignedTo,
+          dueAt: fromLocalInput(v.dueAt),
+          priority: v.priority,
+          projectId: v.projectId,
+          leadId: defaults.leadId ?? undefined,
+          dealId: defaults.dealId ?? undefined,
+          labels: v.labels,
+          location: v.location || null,
+          flagged: v.flagged,
+        },
       });
-      await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      await queryClient.invalidateQueries({ queryKey: ["task-board"] });
       onCreated(res.task.id);
     } catch (e) {
-      if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
+      if (e instanceof ApiError && e.fields.length)
+        setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);
     }
   };
   return (
-    <ModalDialog onClose={onClose} width="medium" shouldCloseOnEscapePress={false}>
+    <ModalDialog
+      onClose={onClose}
+      width="medium"
+      shouldCloseOnEscapePress={false}
+    >
       <ModalHeader>
         <ModalTitle>{t.add}</ModalTitle>
       </ModalHeader>
@@ -98,62 +215,161 @@ export function NewTask({ board, defaults, onClose, onCreated }: { board: BoardD
           }}
         >
           <ErrorNotice error={error} />
-          <TextField id="nt-title" label={b.title} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
+          <TextField
+            id="nt-title"
+            label={b.title}
+            required
+            value={v.title}
+            onChange={(title) => setV({ ...v, title })}
+            error={errors.title}
+          />
           <div className="form-grid">
-            <SelectField id="nt-status" label={b.status} options={board.statuses.map((s) => ({ key: s.id, label: s.name }))} value={v.statusId} onChange={(statusId) => setV({ ...v, statusId: statusId ?? v.statusId })} />
-            <SelectField id="nt-assignee" label={b.assignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
-            <TextField id="nt-due" label={b.due} type="datetime-local" value={v.dueAt} onChange={(dueAt) => setV({ ...v, dueAt })} />
-            <SelectField id="nt-prio" label={b.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: priority ?? 'normal' })} />
-            <TextField id="nt-location" label={b.location} value={v.location} onChange={(location) => setV({ ...v, location })} hint={b.locationPlaceholder} />
-            {can('projects.view') && (
-              <SelectField id="nt-project" label={b.project} options={(projects.data?.projects ?? []).map((p) => ({ key: p.id, label: p.name }))} value={v.projectId} onChange={(projectId) => setV({ ...v, projectId })} clearable />
+            <SelectField
+              id="nt-status"
+              label={b.status}
+              options={board.statuses.map((s) => ({
+                key: s.id,
+                label: s.name,
+              }))}
+              value={v.statusId}
+              onChange={(statusId) =>
+                setV({ ...v, statusId: statusId ?? v.statusId })
+              }
+            />
+            <SelectField
+              id="nt-assignee"
+              label={b.assignee}
+              options={members.map((m) => ({ key: m.userId, label: m.name }))}
+              value={v.assignedTo}
+              onChange={(assignedTo) => setV({ ...v, assignedTo })}
+              clearable
+            />
+            <TextField
+              id="nt-due"
+              label={b.due}
+              type="datetime-local"
+              value={v.dueAt}
+              onChange={(dueAt) => setV({ ...v, dueAt })}
+            />
+            <SelectField
+              id="nt-prio"
+              label={b.priority}
+              options={Object.entries(t.priorities).map(([key, label]) => ({
+                key,
+                label,
+              }))}
+              value={v.priority}
+              onChange={(priority) =>
+                setV({ ...v, priority: priority ?? "normal" })
+              }
+            />
+            <TextField
+              id="nt-location"
+              label={b.location}
+              value={v.location}
+              onChange={(location) => setV({ ...v, location })}
+              hint={b.locationPlaceholder}
+            />
+            {can("projects.view") && (
+              <SelectField
+                id="nt-project"
+                label={b.project}
+                options={(projects.data?.projects ?? []).map((p) => ({
+                  key: p.id,
+                  label: p.name,
+                }))}
+                value={v.projectId}
+                onChange={(projectId) => setV({ ...v, projectId })}
+                clearable
+              />
             )}
           </div>
-          <MultiSelectField id="nt-labels" label={b.labels} options={labelOptions} value={v.labels} onChange={(list) => setV({ ...v, labels: list })} />
-          <TextAreaField id="nt-notes" label={b.description} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={4} hint={b.descriptionPlaceholder} />
-          <Checkbox label={b.flagNew} isChecked={v.flagged} onChange={() => setV({ ...v, flagged: !v.flagged })} />
+          <MultiSelectField
+            id="nt-labels"
+            label={b.labels}
+            options={labelOptions}
+            value={v.labels}
+            onChange={(list) => setV({ ...v, labels: list })}
+          />
+          <TextAreaField
+            id="nt-notes"
+            label={b.description}
+            value={v.notes}
+            onChange={(notes) => setV({ ...v, notes })}
+            rows={4}
+            hint={b.descriptionPlaceholder}
+          />
+          <Checkbox
+            label={b.flagNew}
+            isChecked={v.flagged}
+            onChange={() => setV({ ...v, flagged: !v.flagged })}
+          />
         </form>
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" type="submit" form="new-task">{t.add}</Button>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        <Button appearance="primary" type="submit" form="new-task">
+          {t.add}
+        </Button>
       </ModalFooter>
     </ModalDialog>
   );
 }
 
-function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardData; onClose: () => void }) {
+function TaskEditor({
+  data,
+  board,
+  onClose,
+}: {
+  data: TaskDetail;
+  board: BoardData;
+  onClose: () => void;
+}) {
   const { can, user } = useSession();
   const queryClient = useQueryClient();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active' || m.userId === data.task.assignedTo);
-  const editable = can('tasks.edit');
+  const members = (useMembers().data?.members ?? []).filter(
+    (m) => m.status === "active" || m.userId === data.task.assignedTo,
+  );
+  const editable = can("tasks.edit");
   const task = data.task;
   const [title, setTitle] = useState(task.title);
-  const [notes, setNotes] = useState(task.notes ?? '');
-  const [newItem, setNewItem] = useState('');
-  const [comment, setComment] = useState('');
+  const [notes, setNotes] = useState(task.notes ?? "");
+  const [newItem, setNewItem] = useState("");
+  const [comment, setComment] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
   const [error, setError] = useState<Error | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [newLabel, setNewLabel] = useState<{ name: string; color: string } | null>(null);
+  const [sheet, setSheet] = useState<"status" | "assignee" | "priority" | null>(
+    null,
+  );
+  const isMobile = useIsMobile();
+  const [newLabel, setNewLabel] = useState<{
+    name: string;
+    color: string;
+  } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState<number | null>(null);
 
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['task', task.id] });
-    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    await queryClient.invalidateQueries({ queryKey: ["task", task.id] });
+    await queryClient.invalidateQueries({ queryKey: ["task-board"] });
+    await queryClient.invalidateQueries({ queryKey: ["tasks"] });
   };
   const patch = async (json: Record<string, unknown>) => {
     setError(null);
     try {
-      await api(`/api/tasks/${task.id}`, { method: 'PATCH', json });
+      await api(`/api/tasks/${task.id}`, { method: "PATCH", json });
       await refresh();
     } catch (e) {
       setError(e as Error);
     }
   };
-  const call = async (path: string, init: { method: string; json?: unknown }) => {
+  const call = async (
+    path: string,
+    init: { method: string; json?: unknown },
+  ) => {
     setError(null);
     try {
       await api(`/api/tasks/${task.id}${path}`, init);
@@ -164,11 +380,67 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
   };
 
   const done = data.checklist.filter((i) => i.done).length;
-  const statusOptions = board.statuses.map((s) => ({ value: s.id, label: s.name }));
-  const memberOptions = members.map((m) => ({ value: m.userId, label: m.name }));
-  const labelOptions = board.labels.map((l) => ({ value: l.id, label: l.name }));
-  const prioOptions = Object.entries(t.priorities).map(([value, label]) => ({ value, label }));
-  const fileUrl = (id: string) => `${API_URL}/api/tasks/${task.id}/attachments/${id}?ws=${activeWorkspace.get() ?? ''}`;
+  // Linked records, each once: a deal or project named after its lead is not listed again.
+  const links = [
+    task.projectId && data.projectName
+      ? { to: `/app/projects/${task.projectId}`, name: data.projectName }
+      : null,
+    task.dealId && data.dealName
+      ? { to: `/app/pipeline/${task.dealId}`, name: data.dealName }
+      : null,
+    task.leadId && data.leadName
+      ? { to: `/app/leads/${task.leadId}`, name: data.leadName }
+      : null,
+  ].filter(
+    (x, i, all): x is { to: string; name: string } =>
+      Boolean(x) && all.findIndex((y) => y?.name === x!.name) === i,
+  );
+  const statusOptions = board.statuses.map((s) => ({
+    value: s.id,
+    label: s.name,
+  }));
+  const memberOptions = members.map((m) => ({
+    value: m.userId,
+    label: m.name,
+  }));
+  const labelOptions = board.labels.map((l) => ({
+    value: l.id,
+    label: l.name,
+  }));
+  const prioOptions = Object.entries(t.priorities).map(([value, label]) => ({
+    value,
+    label,
+  }));
+  const fileUrl = (id: string) =>
+    `${API_URL}/api/tasks/${task.id}/attachments/${id}?ws=${activeWorkspace.get() ?? ""}`;
+
+  const deleteConfirm = (
+    <div className="stack-sm">
+      <p className="text-danger">{b.deleteConfirm}</p>
+      <span className="quick-actions">
+        <Button
+          appearance="danger"
+          onClick={async () => {
+            await api(`/api/tasks/${task.id}`, { method: "DELETE" });
+            await queryClient.invalidateQueries({ queryKey: ["task-board"] });
+            onClose();
+          }}
+        >
+          {labels.common.delete}
+        </Button>
+        <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>
+          {labels.common.cancel}
+        </Button>
+      </span>
+    </div>
+  );
+  const sheetPick = (
+    field: "statusId" | "assignedTo" | "priority",
+    v: string[],
+  ) => {
+    setSheet(null);
+    void patch({ [field]: field === "assignedTo" ? (v[0] ?? null) : v[0] });
+  };
 
   return (
     <>
@@ -176,7 +448,51 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         <ModalTitle>
           <span className="tpanel-key">{taskKey(task.number)}</span>
         </ModalTitle>
-        <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
+        <span className="quick-actions">
+          {isMobile && (
+            <DropdownMenu<HTMLButtonElement>
+              placement="bottom-end"
+              shouldRenderToParent
+              trigger={({
+                triggerRef,
+                isSelected: _s,
+                testId: _t,
+                ...props
+              }) => (
+                <IconButton
+                  {...props}
+                  ref={triggerRef}
+                  appearance="subtle"
+                  icon={ShowMoreHorizontalIcon}
+                  label={b.more}
+                />
+              )}
+            >
+              <DropdownItemGroup>
+                <DropdownItem
+                  onClick={() =>
+                    void navigator.clipboard
+                      ?.writeText(window.location.href)
+                      .catch(() => undefined)
+                  }
+                >
+                  {b.share}
+                </DropdownItem>
+                {can("tasks.delete") && (
+                  <DropdownItem onClick={() => setConfirmDelete(true)}>
+                    {b.deleteTask}
+                  </DropdownItem>
+                )}
+              </DropdownItemGroup>
+            </DropdownMenu>
+          )}
+          <IconButton
+            appearance="subtle"
+            icon={CrossIcon}
+            label={labels.common.close}
+            onClick={onClose}
+          />
+        </span>
       </ModalHeader>
       <ModalBody>
         <ErrorNotice error={error} />
@@ -190,11 +506,80 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 appearance="subtle"
                 minimumRows={1}
                 resize="smart"
-                onChange={(e) => setTitle(e.currentTarget.value.replace(/\n/g, ' '))}
-                onBlur={() => title.trim() && title !== task.title && void patch({ title: title.trim() })}
-                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), (e.currentTarget as HTMLTextAreaElement).blur())}
+                onChange={(e) =>
+                  setTitle(e.currentTarget.value.replace(/\n/g, " "))
+                }
+                onBlur={() =>
+                  title.trim() &&
+                  title !== task.title &&
+                  void patch({ title: title.trim() })
+                }
+                onKeyDown={(e) =>
+                  e.key === "Enter" &&
+                  (e.preventDefault(),
+                  (e.currentTarget as HTMLTextAreaElement).blur())
+                }
               />
             </div>
+            {isMobile && confirmDelete && deleteConfirm}
+            {isMobile && (
+              <div className="tp-keys">
+                <button
+                  type="button"
+                  className="tp-key is-status"
+                  disabled={!editable}
+                  onClick={() => setSheet("status")}
+                >
+                  {board.statuses.find((x) => x.id === task.statusId)?.name}
+                  <ChevronDownIcon label="" size="small" color="currentColor" />
+                </button>
+                <button
+                  type="button"
+                  className="tp-key"
+                  disabled={!editable}
+                  onClick={() => setSheet("assignee")}
+                >
+                  {task.assignedTo ? (
+                    <Initials
+                      name={
+                        members.find((m) => m.userId === task.assignedTo)
+                          ?.name ?? ""
+                      }
+                      small
+                      title={false}
+                    />
+                  ) : null}
+                  {members.find((m) => m.userId === task.assignedTo)?.name ??
+                    labels.leads.unassigned}
+                </button>
+                <label
+                  className={`tp-key${task.dueAt && new Date(task.dueAt) < new Date() && task.status !== "done" ? " is-late" : ""}`}
+                >
+                  <CalendarIcon label="" size="small" color="currentColor" />
+                  <input
+                    type="datetime-local"
+                    aria-label={b.due}
+                    disabled={!editable}
+                    value={toLocalInput(task.dueAt)}
+                    onChange={(e) =>
+                      void patch({
+                        dueAt: e.currentTarget.value
+                          ? fromLocalInput(e.currentTarget.value)
+                          : null,
+                      })
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="tp-key"
+                  disabled={!editable}
+                  onClick={() => setSheet("priority")}
+                >
+                  {t.priorities[task.priority]}
+                </button>
+              </div>
+            )}
             <section className="tpanel-section">
               <h3>{b.description}</h3>
               <TextArea
@@ -205,18 +590,47 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 minimumRows={3}
                 resize="smart"
                 onChange={(e) => setNotes(e.currentTarget.value)}
-                onBlur={() => notes !== (task.notes ?? '') && void patch({ notes: notes || null })}
+                onBlur={() =>
+                  notes !== (task.notes ?? "") &&
+                  void patch({ notes: notes || null })
+                }
               />
             </section>
             <section className="tpanel-section">
-              <h3>{`${b.checklist}${data.checklist.length ? ` · ${b.checklistProgress(done, data.checklist.length)}` : ''}`}</h3>
-              {data.checklist.length > 0 && <meter className="bar-meter" min={0} max={data.checklist.length} value={done} aria-label={b.checklistProgress(done, data.checklist.length)} />}
+              <h3>{`${b.checklist}${data.checklist.length ? ` · ${b.checklistProgress(done, data.checklist.length)}` : ""}`}</h3>
+              {data.checklist.length > 0 && (
+                <meter
+                  className="bar-meter"
+                  min={0}
+                  max={data.checklist.length}
+                  value={done}
+                  aria-label={b.checklistProgress(done, data.checklist.length)}
+                />
+              )}
               <ul className="tcheck">
                 {data.checklist.map((i) => (
                   <li key={i.id}>
-                    <Checkbox isChecked={i.done} isDisabled={!editable} label={i.text} onChange={(e) => void call(`/checklist/${i.id}`, { method: 'PATCH', json: { done: e.currentTarget.checked } })} />
+                    <Checkbox
+                      isChecked={i.done}
+                      isDisabled={!editable}
+                      label={i.text}
+                      onChange={(e) =>
+                        void call(`/checklist/${i.id}`, {
+                          method: "PATCH",
+                          json: { done: e.currentTarget.checked },
+                        })
+                      }
+                    />
                     {editable && (
-                      <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={`${labels.common.delete} ${i.text}`} onClick={() => void call(`/checklist/${i.id}`, { method: 'DELETE' })} />
+                      <IconButton
+                        appearance="subtle"
+                        spacing="compact"
+                        icon={DeleteIcon}
+                        label={`${labels.common.delete} ${i.text}`}
+                        onClick={() =>
+                          void call(`/checklist/${i.id}`, { method: "DELETE" })
+                        }
+                      />
                     )}
                   </li>
                 ))}
@@ -226,11 +640,20 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!newItem.trim()) return;
-                    await call('/checklist', { method: 'POST', json: { text: newItem.trim() } });
-                    setNewItem('');
+                    await call("/checklist", {
+                      method: "POST",
+                      json: { text: newItem.trim() },
+                    });
+                    setNewItem("");
                   }}
                 >
-                  <Textfield isCompact aria-label={b.addItem} placeholder={b.addItem} value={newItem} onChange={(e) => setNewItem(e.currentTarget.value)} />
+                  <Textfield
+                    isCompact
+                    aria-label={b.addItem}
+                    placeholder={b.addItem}
+                    value={newItem}
+                    onChange={(e) => setNewItem(e.currentTarget.value)}
+                  />
                 </form>
               )}
             </section>
@@ -239,12 +662,26 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
               <ul className="tfiles">
                 {data.attachments.map((a) => (
                   <li key={a.id}>
-                    <a href={fileUrl(a.id)} target="_blank" rel="noopener noreferrer">
+                    <a
+                      href={fileUrl(a.id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       {a.fileName}
                     </a>
                     <span className="muted">{formatSize(a.sizeBytes)}</span>
                     {editable && (
-                      <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={`${labels.common.delete} ${a.fileName}`} onClick={() => void call(`/attachments/${a.id}`, { method: 'DELETE' })} />
+                      <IconButton
+                        appearance="subtle"
+                        spacing="compact"
+                        icon={DeleteIcon}
+                        label={`${labels.common.delete} ${a.fileName}`}
+                        onClick={() =>
+                          void call(`/attachments/${a.id}`, {
+                            method: "DELETE",
+                          })
+                        }
+                      />
                     )}
                   </li>
                 ))}
@@ -260,7 +697,12 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                       if (!f) return;
                       setUploading(0);
                       try {
-                        await uploadForm(`/api/tasks/${task.id}/attachments`, {}, f, setUploading);
+                        await uploadForm(
+                          `/api/tasks/${task.id}/attachments`,
+                          {},
+                          f,
+                          setUploading,
+                        );
                         await refresh();
                       } catch (err) {
                         setError(err as Error);
@@ -269,7 +711,11 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                       }
                     }}
                   />
-                  <Button spacing="compact" isLoading={uploading !== null} onClick={() => fileInput.current?.click()}>
+                  <Button
+                    spacing="compact"
+                    isLoading={uploading !== null}
+                    onClick={() => fileInput.current?.click()}
+                  >
                     {b.attach}
                   </Button>
                 </>
@@ -283,14 +729,33 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                     <Initials name={c.authorName} small />
                     <div className="grow">
                       <span className="tcomment-head">
-                        <strong>{c.authorName ?? ''}</strong>
-                        <span className="muted">{formatDateTime(c.createdAt)}</span>
+                        <strong>{c.authorName ?? ""}</strong>
+                        <span className="muted">
+                          {formatDateTime(c.createdAt)}
+                        </span>
                       </span>
                       <p className="prewrap-inline">{c.body}</p>
-                      {c.mentions.length > 0 && <span className="muted">{c.mentions.map((m) => `@${members.find((x) => x.userId === m)?.name ?? ''}`).join(' ')}</span>}
+                      {c.mentions.length > 0 && (
+                        <span className="muted">
+                          {c.mentions
+                            .map(
+                              (m) =>
+                                `@${members.find((x) => x.userId === m)?.name ?? ""}`,
+                            )
+                            .join(" ")}
+                        </span>
+                      )}
                     </div>
                     {c.createdBy === user?.id && (
-                      <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={labels.common.delete} onClick={() => void call(`/comments/${c.id}`, { method: 'DELETE' })} />
+                      <IconButton
+                        appearance="subtle"
+                        spacing="compact"
+                        icon={DeleteIcon}
+                        label={labels.common.delete}
+                        onClick={() =>
+                          void call(`/comments/${c.id}`, { method: "DELETE" })
+                        }
+                      />
                     )}
                   </li>
                 ))}
@@ -300,12 +765,22 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!comment.trim()) return;
-                  await call('/comments', { method: 'POST', json: { body: comment.trim(), mentions } });
-                  setComment('');
+                  await call("/comments", {
+                    method: "POST",
+                    json: { body: comment.trim(), mentions },
+                  });
+                  setComment("");
                   setMentions([]);
                 }}
               >
-                <TextArea aria-label={b.commentPlaceholder} placeholder={b.commentPlaceholder} value={comment} minimumRows={2} resize="smart" onChange={(e) => setComment(e.currentTarget.value)} />
+                <TextArea
+                  aria-label={b.commentPlaceholder}
+                  placeholder={b.commentPlaceholder}
+                  value={comment}
+                  minimumRows={2}
+                  resize="smart"
+                  onChange={(e) => setComment(e.currentTarget.value)}
+                />
                 <div className="tcomment-actions">
                   <div className="toolbar-select">
                     <Select
@@ -313,12 +788,18 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                       aria-label={b.mention}
                       placeholder={b.mention}
                       options={memberOptions}
-                      value={memberOptions.filter((o) => mentions.includes(o.value))}
+                      value={memberOptions.filter((o) =>
+                        mentions.includes(o.value),
+                      )}
                       onChange={(list) => setMentions(list.map((o) => o.value))}
                       {...sel}
                     />
                   </div>
-                  <Button type="submit" appearance="primary" isDisabled={!comment.trim()}>
+                  <Button
+                    type="submit"
+                    appearance="primary"
+                    isDisabled={!comment.trim()}
+                  >
                     {b.send}
                   </Button>
                 </div>
@@ -329,56 +810,111 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
               {data.activity.length === 0 && (
                 <ul className="tactivity">
                   <li>
-                    <strong>{data.reporterName ?? ''}</strong> {b.createdThis} <span className="muted">{formatDateTime(task.createdAt)}</span>
+                    <strong>{data.reporterName ?? ""}</strong> {b.createdThis}{" "}
+                    <span className="muted">
+                      {formatDateTime(task.createdAt)}
+                    </span>
                   </li>
                 </ul>
               )}
               <ul className="tactivity">
                 {data.activity.map((a) => (
                   <li key={a.id}>
-                    <strong>{a.byName ?? ''}</strong> {a.body} <span className="muted">{formatDateTime(a.createdAt)}</span>
+                    <strong>{a.byName ?? ""}</strong> {a.body}{" "}
+                    <span className="muted">{formatDateTime(a.createdAt)}</span>
                   </li>
                 ))}
               </ul>
             </section>
           </div>
           <aside className="tpanel-side">
-            <Field label={b.status}>
-              <Select aria-label={b.status} isDisabled={!editable} options={statusOptions} value={statusOptions.find((o) => o.value === task.statusId) ?? null} onChange={(o) => o && void patch({ statusId: o.value })} {...sel} />
-            </Field>
-            <Field label={b.assignee}>
-              <Select aria-label={b.assignee} isDisabled={!editable} isClearable options={memberOptions} value={memberOptions.find((o) => o.value === task.assignedTo) ?? null} onChange={(o) => void patch({ assignedTo: o?.value ?? null })} {...sel} />
-            </Field>
-            <Field label={b.due}>
-              <DateTimePicker
-                id="tp-due"
-                isDisabled={!editable}
-                value={toLocalInput(task.dueAt)}
-                locale="en-IN"
-                spacing="compact"
-                clearControlLabel={`Clear ${b.due}`}
-                datePickerProps={{ dateFormat: 'D MMM YYYY', weekStartDay: 1, placeholder: 'Date', shouldShowCalendarButton: true, label: b.due }}
-                timePickerProps={{ placeholder: 'Time', label: `${b.due} time`, timeIsEditable: true }}
-                onChange={(iso) => {
-                  const v = iso ? fromLocalInput(iso.slice(0, 16)) : null;
-                  if (v !== (task.dueAt ? new Date(task.dueAt).toISOString() : null)) void patch({ dueAt: v });
-                }}
-              />
-            </Field>
-            <Field label={b.priority}>
-              <Select aria-label={b.priority} isDisabled={!editable} options={prioOptions} value={prioOptions.find((o) => o.value === task.priority) ?? null} onChange={(o) => o && void patch({ priority: o.value })} {...sel} />
-            </Field>
+            {!isMobile && (
+              <>
+                <Field label={b.status}>
+                  <Select
+                    aria-label={b.status}
+                    isDisabled={!editable}
+                    options={statusOptions}
+                    value={
+                      statusOptions.find((o) => o.value === task.statusId) ??
+                      null
+                    }
+                    onChange={(o) => o && void patch({ statusId: o.value })}
+                    {...sel}
+                  />
+                </Field>
+                <Field label={b.assignee}>
+                  <Select
+                    aria-label={b.assignee}
+                    isDisabled={!editable}
+                    isClearable
+                    options={memberOptions}
+                    value={
+                      memberOptions.find((o) => o.value === task.assignedTo) ??
+                      null
+                    }
+                    onChange={(o) =>
+                      void patch({ assignedTo: o?.value ?? null })
+                    }
+                    {...sel}
+                  />
+                </Field>
+                <Field label={b.due}>
+                  <DateTimePicker
+                    id="tp-due"
+                    isDisabled={!editable}
+                    value={toLocalInput(task.dueAt)}
+                    locale="en-IN"
+                    spacing="compact"
+                    clearControlLabel={`Clear ${b.due}`}
+                    datePickerProps={{
+                      dateFormat: "D MMM YYYY",
+                      weekStartDay: 1,
+                      placeholder: "Date",
+                      shouldShowCalendarButton: true,
+                      label: b.due,
+                    }}
+                    timePickerProps={{
+                      placeholder: "Time",
+                      label: `${b.due} time`,
+                      timeIsEditable: true,
+                    }}
+                    onChange={(iso) => {
+                      const v = iso ? fromLocalInput(iso.slice(0, 16)) : null;
+                      if (
+                        v !==
+                        (task.dueAt ? new Date(task.dueAt).toISOString() : null)
+                      )
+                        void patch({ dueAt: v });
+                    }}
+                  />
+                </Field>
+                <Field label={b.priority}>
+                  <Select
+                    aria-label={b.priority}
+                    isDisabled={!editable}
+                    options={prioOptions}
+                    value={
+                      prioOptions.find((o) => o.value === task.priority) ?? null
+                    }
+                    onChange={(o) => o && void patch({ priority: o.value })}
+                    {...sel}
+                  />
+                </Field>
+              </>
+            )}
             <Field label={b.location}>
               <Textfield
                 isCompact
-                key={task.location ?? ''}
+                key={task.location ?? ""}
                 aria-label={b.location}
                 placeholder={b.locationPlaceholder}
                 isDisabled={!editable}
-                defaultValue={task.location ?? ''}
+                defaultValue={task.location ?? ""}
                 onBlur={(e) => {
                   const v = e.currentTarget.value.trim() || null;
-                  if (v !== (task.location ?? null)) void patch({ location: v });
+                  if (v !== (task.location ?? null))
+                    void patch({ location: v });
                 }}
               />
             </Field>
@@ -388,8 +924,12 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 aria-label={b.labels}
                 isDisabled={!editable}
                 options={labelOptions}
-                value={labelOptions.filter((o) => task.labels.includes(o.value))}
-                onChange={(list) => void patch({ labels: list.map((o) => o.value) })}
+                value={labelOptions.filter((o) =>
+                  task.labels.includes(o.value),
+                )}
+                onChange={(list) =>
+                  void patch({ labels: list.map((o) => o.value) })
+                }
                 {...sel}
               />
               {editable &&
@@ -400,7 +940,16 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                       e.preventDefault();
                       if (!newLabel.name.trim()) return;
                       try {
-                        const res = await api<{ label: { id: string } }>('/api/task-labels', { method: 'POST', json: { name: newLabel.name.trim(), color: newLabel.color } });
+                        const res = await api<{ label: { id: string } }>(
+                          "/api/task-labels",
+                          {
+                            method: "POST",
+                            json: {
+                              name: newLabel.name.trim(),
+                              color: newLabel.color,
+                            },
+                          },
+                        );
                         await patch({ labels: [...task.labels, res.label.id] });
                         setNewLabel(null);
                       } catch (err) {
@@ -408,67 +957,137 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                       }
                     }}
                   >
-                    <Textfield isCompact aria-label={b.labelName} placeholder={b.labelName} value={newLabel.name} onChange={(e) => setNewLabel({ ...newLabel, name: e.currentTarget.value })} />
-                    <div className="tlabel-colors" role="radiogroup" aria-label={b.labelColor}>
+                    <Textfield
+                      isCompact
+                      aria-label={b.labelName}
+                      placeholder={b.labelName}
+                      value={newLabel.name}
+                      onChange={(e) =>
+                        setNewLabel({
+                          ...newLabel,
+                          name: e.currentTarget.value,
+                        })
+                      }
+                    />
+                    <div
+                      className="tlabel-colors"
+                      role="radiogroup"
+                      aria-label={b.labelColor}
+                    >
                       {colorNames.map((c) => (
-                        <button key={c} type="button" role="radio" aria-checked={newLabel.color === c} aria-label={b.colors[c]} className={`tlabel-swatch tlabel-${c}${newLabel.color === c ? ' is-on' : ''}`} onClick={() => setNewLabel({ ...newLabel, color: c })} />
+                        <button
+                          key={c}
+                          type="button"
+                          role="radio"
+                          aria-checked={newLabel.color === c}
+                          aria-label={b.colors[c]}
+                          className={`tlabel-swatch tlabel-${c}${newLabel.color === c ? " is-on" : ""}`}
+                          onClick={() => setNewLabel({ ...newLabel, color: c })}
+                        />
                       ))}
                     </div>
-                    <Button type="submit" spacing="compact">{labels.common.save}</Button>
+                    <Button type="submit" spacing="compact">
+                      {labels.common.save}
+                    </Button>
                   </form>
                 ) : (
                   <div className="tpanel-field">
-                    <Button spacing="compact" iconBefore={AddIcon} onClick={() => setNewLabel({ name: '', color: 'blue' })}>
+                    <Button
+                      spacing="compact"
+                      iconBefore={AddIcon}
+                      onClick={() => setNewLabel({ name: "", color: "blue" })}
+                    >
                       {b.newLabel}
                     </Button>
                   </div>
                 ))}
             </Field>
-            {(data.projectName || data.dealName || data.leadName) && (
+            {links.length > 0 && (
               <Field label={b.linked}>
                 <div className="stack-sm">
-                  {task.projectId && data.projectName && <Link to={`/app/projects/${task.projectId}`}>{data.projectName}</Link>}
-                  {task.dealId && data.dealName && <Link to={`/app/pipeline/${task.dealId}`}>{data.dealName}</Link>}
-                  {task.leadId && data.leadName && <Link to={`/app/leads/${task.leadId}`}>{data.leadName}</Link>}
+                  {links.map((x) => (
+                    <Link key={x.to} to={x.to}>
+                      {x.name}
+                    </Link>
+                  ))}
                 </div>
               </Field>
             )}
             <Field label={b.reporter}>
-              <span>{data.reporterName ?? '—'}</span>
+              <span>{data.reporterName ?? "—"}</span>
               <span className="muted">{formatDateTime(task.createdAt)}</span>
             </Field>
-            {task.watchers.length > 0 && <p className="muted">{b.watchers(task.watchers.length)}</p>}
-            {can('tasks.delete') &&
+            {task.watchers.length > 0 && (
+              <p className="muted">{b.watchers(task.watchers.length)}</p>
+            )}
+            {can("tasks.delete") &&
+              !isMobile &&
               (confirmDelete ? (
-                <div className="stack-sm">
-                  <p className="text-danger">{b.deleteConfirm}</p>
-                  <span className="quick-actions">
-                    <Button
-                      appearance="danger"
-                      onClick={async () => {
-                        await api(`/api/tasks/${task.id}`, { method: 'DELETE' });
-                        await queryClient.invalidateQueries({ queryKey: ['task-board'] });
-                        onClose();
-                      }}
-                    >
-                      {labels.common.delete}
-                    </Button>
-                    <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
-                  </span>
-                </div>
+                deleteConfirm
               ) : (
                 <div className="tpanel-field">
-                  <Button spacing="compact" iconBefore={DeleteIcon} onClick={() => setConfirmDelete(true)}>{b.deleteTask}</Button>
+                  <Button
+                    spacing="compact"
+                    iconBefore={DeleteIcon}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    {b.deleteTask}
+                  </Button>
                 </div>
               ))}
           </aside>
         </div>
+        {isMobile && (
+          <BottomSheet
+            open={sheet !== null}
+            footer="none"
+            title={
+              sheet === "status"
+                ? b.status
+                : sheet === "assignee"
+                  ? b.assignee
+                  : b.priority
+            }
+            onClose={() => setSheet(null)}
+          >
+            {sheet === "status" && (
+              <SheetChoices
+                title=""
+                options={statusOptions}
+                value={task.statusId ? [task.statusId] : []}
+                onChange={(v) => v[0] && sheetPick("statusId", v)}
+              />
+            )}
+            {sheet === "assignee" && (
+              <SheetChoices
+                title=""
+                options={memberOptions}
+                value={task.assignedTo ? [task.assignedTo] : []}
+                onChange={(v) => sheetPick("assignedTo", v)}
+              />
+            )}
+            {sheet === "priority" && (
+              <SheetChoices
+                title=""
+                options={prioOptions}
+                value={[task.priority]}
+                onChange={(v) => v[0] && sheetPick("priority", v)}
+              />
+            )}
+          </BottomSheet>
+        )}
       </ModalBody>
     </>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="tpanel-field">
       <span className="tpanel-label">{label}</span>
@@ -478,11 +1097,28 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 /** Edit board columns: names, what each counts as, order. */
-export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; onClose: () => void }) {
+export function ColumnsModal({
+  statuses,
+  onClose,
+}: {
+  statuses: BoardStatus[];
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
-  const [rows, setRows] = useState(() => statuses.map((s) => ({ key: s.id, id: s.id as string | undefined, name: s.name, category: s.category as string, wip: s.wipLimit ? String(s.wipLimit) : '' })));
+  const [rows, setRows] = useState(() =>
+    statuses.map((s) => ({
+      key: s.id,
+      id: s.id as string | undefined,
+      name: s.name,
+      category: s.category as string,
+      wip: s.wipLimit ? String(s.wipLimit) : "",
+    })),
+  );
   const [error, setError] = useState<Error | null>(null);
-  const kindOptions = Object.entries(b.kinds).map(([key, label]) => ({ key, label }));
+  const kindOptions = Object.entries(b.kinds).map(([key, label]) => ({
+    key,
+    label,
+  }));
   const move = (i: number, d: number) =>
     setRows((rs) => {
       const next = [...rs];
@@ -491,7 +1127,11 @@ export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; o
       return next;
     });
   return (
-    <ModalDialog onClose={onClose} width="medium" shouldCloseOnEscapePress={false}>
+    <ModalDialog
+      onClose={onClose}
+      width="medium"
+      shouldCloseOnEscapePress={false}
+    >
       <ModalHeader>
         <ModalTitle>{b.columnsTitle}</ModalTitle>
       </ModalHeader>
@@ -503,31 +1143,116 @@ export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; o
             {rows.map((r, i) => (
               <li key={r.key} className="quote-item">
                 <div className="form-grid">
-                  <TextField id={`col-n-${r.key}`} label={b.columnName} value={r.name} onChange={(name) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, name } : x)))} />
-                  <SelectField id={`col-k-${r.key}`} label={b.columnKind} options={kindOptions} value={r.category} onChange={(category) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, category: category ?? 'doing' } : x)))} />
-                  <TextField id={`col-w-${r.key}`} label={b.wipLimit} inputMode="numeric" hint={b.wipHint} value={r.wip} onChange={(wip) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, wip: wip.replace(/\D/g, '') } : x)))} />
+                  <TextField
+                    id={`col-n-${r.key}`}
+                    label={b.columnName}
+                    value={r.name}
+                    onChange={(name) =>
+                      setRows((rs) =>
+                        rs.map((x) => (x.key === r.key ? { ...x, name } : x)),
+                      )
+                    }
+                  />
+                  <SelectField
+                    id={`col-k-${r.key}`}
+                    label={b.columnKind}
+                    options={kindOptions}
+                    value={r.category}
+                    onChange={(category) =>
+                      setRows((rs) =>
+                        rs.map((x) =>
+                          x.key === r.key
+                            ? { ...x, category: category ?? "doing" }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                  <TextField
+                    id={`col-w-${r.key}`}
+                    label={b.wipLimit}
+                    inputMode="numeric"
+                    hint={b.wipHint}
+                    value={r.wip}
+                    onChange={(wip) =>
+                      setRows((rs) =>
+                        rs.map((x) =>
+                          x.key === r.key
+                            ? { ...x, wip: wip.replace(/\D/g, "") }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
                 </div>
                 <span className="quick-actions">
-                  <Button spacing="compact" isDisabled={i === 0} onClick={() => move(i, -1)}>↑</Button>
-                  <Button spacing="compact" isDisabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</Button>
-                  <Button spacing="compact" appearance="subtle" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>{labels.common.delete}</Button>
+                  <Button
+                    spacing="compact"
+                    isDisabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    spacing="compact"
+                    isDisabled={i === rows.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    ↓
+                  </Button>
+                  <Button
+                    spacing="compact"
+                    appearance="subtle"
+                    onClick={() =>
+                      setRows((rs) => rs.filter((x) => x.key !== r.key))
+                    }
+                  >
+                    {labels.common.delete}
+                  </Button>
                 </span>
               </li>
             ))}
           </ul>
           <div>
-            <Button onClick={() => setRows((rs) => [...rs, { key: `n${rs.length}-${Date.now()}`, id: undefined, name: '', category: 'doing', wip: '' }])}>{b.addColumn}</Button>
+            <Button
+              onClick={() =>
+                setRows((rs) => [
+                  ...rs,
+                  {
+                    key: `n${rs.length}-${Date.now()}`,
+                    id: undefined,
+                    name: "",
+                    category: "doing",
+                    wip: "",
+                  },
+                ])
+              }
+            >
+              {b.addColumn}
+            </Button>
           </div>
         </div>
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
         <Button
           appearance="primary"
           onClick={async () => {
             try {
-              await api('/api/task-statuses', { method: 'PUT', json: { statuses: rows.map((r) => ({ id: r.id, name: r.name, category: r.category, wipLimit: r.wip ? Number(r.wip) : null })) } });
-              await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+              await api("/api/task-statuses", {
+                method: "PUT",
+                json: {
+                  statuses: rows.map((r) => ({
+                    id: r.id,
+                    name: r.name,
+                    category: r.category,
+                    wipLimit: r.wip ? Number(r.wip) : null,
+                  })),
+                },
+              });
+              await queryClient.invalidateQueries({ queryKey: ["task-board"] });
               onClose();
             } catch (e) {
               setError(e as Error);
