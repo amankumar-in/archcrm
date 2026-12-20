@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 import { api } from './api';
 
 export interface QuoteItem {
@@ -220,3 +221,14 @@ export const statusAppearance: Record<string, 'default' | 'inprogress' | 'succes
   rejected: 'removed',
   superseded: 'moved',
 };
+
+/** "New quotation" from anywhere: makes the draft and opens it (Zoho Books' New Quote). From a deal, lead or project, the client is filled in. */
+export function useNewQuote() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  return async (from: { dealId?: string; leadId?: string; projectId?: string } = {}) => {
+    const res = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: from });
+    await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+    navigate(`/app/quotations/${res.quotation.id}`);
+  };
+}

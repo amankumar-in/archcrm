@@ -100,4 +100,28 @@ describe('quotation catalogue', () => {
     const saved = await call(app, owner, 'POST', `/api/quotations/${q.id}/save-as-template`, { name: 'From quote' });
     expect(saved.statusCode).toBe(201);
   });
+
+  it('opens a blank quotation at once and fills it from a template later, from a lead too', async () => {
+    const { owner } = await firmWithMember(app, 'admin');
+    const blank = await call(app, owner, 'POST', '/api/quotations', {});
+    expect(blank.statusCode).toBe(201);
+    expect(blank.json().quotation).toMatchObject({ title: 'Quotation', status: 'draft' });
+    const id = blank.json().quotation.id;
+    const cat = (await call(app, owner, 'GET', '/api/quote-catalogue')).json() as Catalogue;
+    const tpl = cat.templates.find((t) => t.name === '2 BHK interiors')!;
+    const standard = cat.tiers.find((t) => t.name === 'Standard')!;
+    const applied = await call(app, owner, 'POST', `/api/quotations/${id}/apply-template`, { templateId: tpl.id, tierId: standard.id, area: 900, mode: 'append' });
+    expect(applied.statusCode).toBe(200);
+    const detail = (await call(app, owner, 'GET', `/api/quotations/${id}`)).json();
+    expect(detail.quotation).toMatchObject({ title: '2 BHK interiors', tierName: 'Standard', area: 900 });
+    expect(detail.items.length).toBe(tpl.lineCount);
+    const construction = cat.workTypes.find((w) => w.name === 'Construction')!;
+    await call(app, owner, 'POST', `/api/quotations/${id}/apply-template`, { pricing: 'package', workTypeId: construction.id, mode: 'append' });
+    expect((await call(app, owner, 'GET', `/api/quotations/${id}`)).json().items.length).toBe(tpl.lineCount + 1);
+
+    const l = await call(app, owner, 'POST', '/api/leads', { name: 'Kavya Iyer', phone: '9876544444', source: 'walk_in' });
+    const fromLead = await call(app, owner, 'POST', '/api/quotations', { leadId: l.json().lead.id });
+    expect(fromLead.statusCode).toBe(201);
+    expect(fromLead.json().quotation).toMatchObject({ clientName: 'Kavya Iyer', clientPhone: '+919876544444' });
+  });
 });

@@ -28,6 +28,7 @@ import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { labels } from '../../labels';
+import { useNewQuote } from '../../lib/quotations';
 import { PathBar, RecordTabs } from '../../components/Record';
 import { Initials } from '../../components/Initials';
 import { toast } from '../../components/Toast';
@@ -92,6 +93,7 @@ function SourceDetails({ lead }: { lead: Lead }) {
 export function LeadDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const newQuote = useNewQuote();
   const queryClient = useQueryClient();
   const { can } = useSession();
   const options = useLeadOptions().data;
@@ -213,6 +215,7 @@ export function LeadDetail() {
             </LinkButton>
             {lead.email && <LinkButton href={`mailto:${lead.email}`} iconBefore={EmailIcon}>{labels.leadRecord.email}</LinkButton>}
             {can('site_visits.create') && <LinkButton href={`/app/site-visits/new?leadId=${lead.id}`} iconBefore={CalendarIcon}>{labels.visits.schedule}</LinkButton>}
+            {can('quotations.create') && <Button onClick={() => void newQuote(deal ? { dealId: deal.id } : { leadId: lead.id }).catch(() => undefined)}>{labels.quotes.newQuote}</Button>}
             {deal ? (
               <LinkButton appearance="primary" href={`/app/pipeline/${deal.id}`} iconBefore={ArrowRightIcon}>
                 {labels.deals.openDeal(dealNumber(deal.number))}

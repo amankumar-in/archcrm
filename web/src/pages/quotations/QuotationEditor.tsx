@@ -10,6 +10,7 @@ import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../compo
 import { RecordLayout } from '../../components/Record';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
+import { QuoteDocument } from './QuoteDocument';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
@@ -79,8 +80,23 @@ const isFilled = (r: Row) => Boolean(r.description.trim() || r.quantity || r.rat
 export function QuotationEditor() {
   const { id = '' } = useParams();
   const query = useQuery({ queryKey: ['quotation', id], queryFn: () => api<QuoteDetail>(`/api/quotations/${id}`) });
+  const { can } = useSession();
+  const [rev, setRev] = useState(0);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
+  // A draft is a document you type into (Zoho Books, PandaDoc); a sent quotation is shown as the client sees it.
+  if (query.data.quotation.status === 'draft' && can('quotations.edit')) {
+    return (
+      <QuoteDocument
+        key={`${id}-${rev}`}
+        data={query.data}
+        onReload={async () => {
+          await query.refetch();
+          setRev((r) => r + 1);
+        }}
+      />
+    );
+  }
   return <Editor key={`${id}-${query.data.quotation.status}`} data={query.data} />;
 }
 

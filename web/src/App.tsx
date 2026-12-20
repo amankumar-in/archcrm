@@ -50,6 +50,7 @@ const QuotationPrint = lazy(() => import('./pages/quotations/QuotationPrint').th
 const ClientProject = lazy(() => import('./pages/projects/ClientProject').then((m) => ({ default: m.ClientProject })));
 const SharedQuotation = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.SharedQuotation })));
 const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.QuotationsList })));
+const NewQuotation = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.NewQuotation })));
 const ContactDetail = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactDetail })));
 const ContactFormPage = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactFormPage })));
 const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
@@ -190,6 +191,7 @@ const router = createBrowserRouter([
           { path: '/app/documents/:id', element: <RequirePermission permission="documents.view"><DocumentDetailPage /></RequirePermission> },
           { path: '/app/calendar', element: <RequirePermission permission="calendar.view"><CalendarPage /></RequirePermission> },
           { path: '/app/quotations', element: <RequirePermission permission="quotations.view"><QuotationsList /></RequirePermission> },
+          { path: '/app/quotations/new', element: <RequirePermission permission="quotations.create"><NewQuotation /></RequirePermission> },
           { path: '/app/quotations/items', element: <Navigate to="/app/quotations/catalogue" replace /> },
           { path: '/app/quotations/catalogue', element: <RequirePermission permission="quotations.view"><QuoteCatalogue /></RequirePermission> },
           { path: '/app/quotations/catalogue/templates/:id', element: <RequirePermission permission="quotations.view"><QuoteTemplateEditor /></RequirePermission> },

@@ -4,17 +4,16 @@ import SearchIcon from '@atlaskit/icon/core/search';
 import Lozenge from '../../components/Lozenge';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
-import { displayStatus, inr2, quoteNumber, statusAppearance } from '../../lib/quotations';
+import { displayStatus, inr2, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
-import { NewQuoteDialog } from './NewQuoteDialog';
 
 const t = labels.quotes;
 
@@ -48,12 +47,23 @@ export function QuotationsList() {
   const tab = (tabKeys as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as (typeof tabKeys)[number]) : 'all';
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
-  const [creating, setCreating] = useState(params.get('new') === '1');
+  const newQuote = useNewQuote();
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   useEffect(() => {
     const h = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(h);
   }, [search]);
+  const create = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      await newQuote();
+    } catch (e) {
+      setError(e as Error);
+      setCreating(false);
+    }
+  };
   const query = new URLSearchParams();
   if (q) query.set('q', q);
   if (tab === 'superseded') query.set('status', 'superseded');
@@ -99,7 +109,7 @@ export function QuotationsList() {
       <Textfield aria-label={labels.top.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
     </div>
   );
-  const empty = <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('quotations.create') ? <Button appearance="primary" onClick={() => setCreating(true)}>{t.newQuote}</Button> : undefined} />;
+  const empty = <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('quotations.create') ? <Button appearance="primary" onClick={() => void create()} isLoading={creating}>{t.newQuote}</Button> : undefined} />;
   return (
     <>
       <PageHeader
@@ -109,7 +119,7 @@ export function QuotationsList() {
           <span className="quick-actions">
             <LinkButton href="/app/quotations/catalogue">{t.catalogue}</LinkButton>
             {can('quotations.create') && (
-              <Button appearance="primary" onClick={() => setCreating(true)}>
+              <Button appearance="primary" onClick={() => void create()} isLoading={creating}>
                 {t.newQuote}
               </Button>
             )}
@@ -193,7 +203,21 @@ export function QuotationsList() {
           />
         )}
       </div>
-      {creating && <NewQuoteDialog onClose={() => setCreating(false)} />}
     </>
   );
+}
+
+/** /app/quotations/new (the Create menu): makes a blank draft and opens it. */
+export function NewQuotation() {
+  const navigate = useNavigate();
+  const started = useRef(false);
+  const [error, setError] = useState<Error | null>(null);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: {} })
+      .then((res) => navigate(`/app/quotations/${res.quotation.id}`, { replace: true }))
+      .catch((e: Error) => setError(e));
+  }, [navigate]);
+  return error ? <ErrorNotice error={error} /> : <Loading />;
 }

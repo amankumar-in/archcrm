@@ -24,6 +24,7 @@ import {
   type Stage,
 } from '../../lib/projects';
 import { labels } from '../../labels';
+import { useNewQuote } from '../../lib/quotations';
 import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -296,6 +297,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const setTab = (k: Tab) => setParams(k === 'reports' ? {} : { tab: k }, { replace: true });
   const tools = useProjectTools(p.id).data;
   const clientLink = useClientLink(p.id);
+  const newQuote = useNewQuote();
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
   const [paying, setPaying] = useState<string | null | false>(false);
   const [moneyError, setMoneyError] = useState<Error | null>(null);
@@ -380,6 +382,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     }
                   },
                 },
+                can('quotations.create') && { label: labels.quotes.newQuote, onClick: () => void newQuote({ projectId: p.id }).catch((e: Error) => setError(e)) },
                 can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) },
               ]}
             />

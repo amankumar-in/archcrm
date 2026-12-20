@@ -14,7 +14,7 @@ import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOp
 import { ErrorMessage, Label } from '@atlaskit/form';
 import { RadioGroup } from '@atlaskit/radio';
 import { AsyncSelect } from '@atlaskit/select';
-import { NewQuoteDialog } from '../quotations/NewQuoteDialog';
+import { useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PathBar, RecordLayout, RecordTabs } from '../../components/Record';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -212,9 +212,9 @@ export function DealDetail() {
   const leadOptions = useLeadOptions().data;
 
   const query = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealResponse>(`/api/deals/${id}`) });
-  // Kind of work, tier, area and template are chosen in the dialog; the deal fills in the client.
-  const [newQuote, setNewQuote] = useState(false);
-  const createQuote = () => setNewQuote(true);
+  // Opens a new draft with the deal's client filled in (Zoho Books' New Quote).
+  const newQuote = useNewQuote();
+  const createQuote = () => newQuote({ dealId: id }).catch((e: Error) => setError(e));
   useRecent(query.data ? { to: `/app/pipeline/${id}`, title: query.data.deal.name, sub: dealNumber(query.data.deal.number), path: '/app/pipeline' } : null);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
@@ -579,8 +579,7 @@ export function DealDetail() {
             </ModalFooter>
           </ModalDialog>
         )}
-        {newQuote && <NewQuoteDialog dealId={id} onClose={() => setNewQuote(false)} />}
-      {confirmDelete && (
+        {confirmDelete && (
           <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
             <ModalHeader>
               <ModalTitle appearance="danger">{d.deleteTitle}</ModalTitle>
