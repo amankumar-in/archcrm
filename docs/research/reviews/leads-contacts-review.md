@@ -277,3 +277,67 @@ The rest of the 99 (items 76–99 in the helper's log) were confirmations of the
    Correct "removing or changing" to removing the primary contact association.
 9. **Mark figure-only limits as such:** the 50-view cap, mobile 5 views, Cold/Warm/Hot defaults, Intelligence View bulk buttons, mobile lead overview buttons. Find a source for, or delete, the "property list card up to 24 properties" claim.
 10. **Add a permissions, delete and restore section** (record visibility, field-level permissions, 90-day restore, GDPR delete). Fix section 7 point 1's dedupe premise. Move the section 8.1 build decision out of the leader file.
+
+---
+
+## Re-check, 20 December 2026 (revised file: 256 items, 130 screenshots)
+
+**What I checked:**
+- Read the revised sections 1, 2, 3.11 and 3.13–3.22, plus 4, 5, 6, 7, 7A and 8.
+- Opened all 33 new screenshots (figs 98–130) and judged every item that cites them.
+- Re-judged the items that were reworded or renumbered.
+- Fetched three vendor pages to check new claims: preview-a-record, the updated sales workspace article, and the pipeline rules article.
+
+I edited only this review file.
+
+### New verdict: **ready to build from, after one small correction**
+
+There are no Not-supported or Wrong items left in the checklist. All 10 earlier fixes are done or done as far as public sources allow. Before building, change the "Analytics" tab name (new error 1 below). The other remaining points are minor or need a signed-in check; they do not block the build.
+
+### Status of the 10 fixes
+
+| # | Fix | Status | Notes |
+|---|---|---|---|
+| 1 | Rewrite the sales workspace (§3.11, LDC-144…152) | **Fixed** | The current workspace comes first: Summary Tasks card, Feed, Leads tab as an index table, preview-only leads, no "View as". The old workspace is labelled legacy (old items moved to LDC-152 and LDC-217…221). S29 and S38 are updated and section 7 point 3 is rewritten. The Leads tab itself still has no screenshot; the file says so (U-28). One new error: see new error 1. |
+| 2 | Label the Salesforce Opportunity screenshots | **Fixed** | Figs 73, 74, 85–89, 96 and 97 are captioned "Opportunity screen, not Leads". Fig 90 is captioned "Not a lead picklist". Kanban items now sit in a new §6.16 headed "Opportunity examples". |
+| 3 | The two Wrong items and the progress-bar prose | **Fixed** | LDC-042 is reworded (nested headers and "+"; fig 14 shows this). LDC-128 is reworded (system entries only). §3.11 now says four segments for five stages. |
+| 4 | The five Not-supported items | **Fixed** | LDC-021, 052, 078 and 091 are retired to text-verified items T-03…T-06. LDC-160 is reworded to what fig 44 shows. |
+| 5 | HubSpot qualify-to-deal handoff | **Fixed** | §3.16 covers pipeline rules with figs 103–105: rule list, bypass note, editing access, blocked-stage message. The "Require a deal to be created" rule is confirmed in KB text. The disqualify-reason screen is still not captured (U-26); a signed-in check is needed. |
+| 6 | Lead routing and capture | **Fixed** | HubSpot rotate-owner has screenshots (figs 106, 107). HubSpot forms and the non-HubSpot forms settings have screenshots (figs 108, 109). Salesforce assignment rules, queues, Web-to-Lead and auto-response are covered from text only (T-09…T-12), and the file says so. |
+| 7 | Desktop composers | **Partly** | E-mail, task and call composers are now evidenced (figs 110–116). The desktop Log call and Log meeting dialogs are still missing (U-27); the file says so. |
+| 8 | Conditions the file dropped | **Fixed** | All are now in the file: import dedupe beta conditions, 10% rule plus group size over 3, 14-day undo only if unedited, 250 merges combined, progressions not modifiable and default pipeline only, 5 record tabs, 90-day view restore, "all associations" export CSV-only, and primary *contact* removal. A tier table was added (§3.22). |
+| 9 | Mark figure-only limits | **Fixed** | Marked as figure-only: 50-view cap, mobile 5 views, Cold/Warm/Hot, Intelligence View bulk buttons, mobile lead-overview buttons. The 24-property limit is marked unverified. |
+| 10 | Permissions, delete and restore; section 7 point 1; move the build decision | **Fixed** | §3.20 has screenshots (figs 117–120): delete dialog, restore page, property access, hidden-value icon. HubSpot record-level access settings are still unevidenced (U-31). Section 7 point 1 is corrected. The build decision moved to a new section 7A. |
+
+### Marks for the revised checklist (256 items)
+
+| Mark | Count |
+|---|---|
+| Supported | 199 |
+| Partly supported | 57 |
+| Not supported | 0 |
+| Wrong | 0 |
+
+All 44 new items (LDC-217…260) are Supported by their screenshots. Most of the Partly marks are the same items as before: the screenshot shows the control and the behaviour is in help text, which the file states. Three items became Partly in the rewrite:
+
+| Item | Mark | Reason |
+|---|---|---|
+| LDC-145 | Partly | Fig 98 shows the buttons and tiles. "Clicking a count starts working through only those tasks" is from text (S38). |
+| LDC-148 | Partly | Uses the shared index screenshots, not a Leads-tab screenshot. The file says so (U-28). |
+| LDC-149 | Partly | "No full lead record page" is from text. I confirmed it on preview-a-record: the leads object "supports preview only, so View record is not available." |
+
+Re-marked from earlier: LDC-067, 161 and 195 are now Supported because the reworded items claim only what the images show.
+
+### New problems found
+
+1. **Wrong tab name (fix before building).** §3.11 and the S38 row in §1 list the current workspace tabs as "Summary, Companies, Leads, Deals, Tasks, Schedule, and Analytics". The fetched KB article lists Summary, Companies, Leads, Deals, Tasks, Schedule and an **optional Dashboard** tab. Feed and Insights are tabs in the right panel. There is no "Analytics" tab. Source: https://knowledge.hubspot.com/sales-workspace/manage-sales-activities-in-the-updated-sales-workspace
+2. **Minor: closed-stage exception.** §3.16 says skipping "is still allowed into a closed stage (for leads, Qualified or Disqualified)". The KB, read through WebFetch's summary, names the lead closed stages as Qualified or *Unqualified*. HubSpot's own stage naming differs between pages. Keep the claim, but quote the KB wording. Source: https://knowledge.hubspot.com/object-settings/set-up-pipeline-rules
+3. **Minor: "Restore" on property history rows.** §3.21 says property-history rows offer "Restore". Fig 122 shows only the panel's intro text ("You can restore property values"); no row-level Restore control is visible. Mark it text-only, or note it as hover-only.
+4. **Note: object in fig 103.** Fig 103 shows pipeline rules on the Projects object. It is labelled as such, which is acceptable. No screenshot shows the lead-specific "Require a deal to be created" row, so that rule stays text-verified (T-08). The file already handles it that way.
+
+### Remaining fixes
+
+1. Replace "Analytics" with "Dashboard (optional)" in §3.11 and the S38 row. Mention the right-panel Feed and Insights tabs there too.
+2. Quote the KB wording for the closed-stage skip exception in §3.16.
+3. Mark the property-history row "Restore" as text-only in §3.21.
+4. Optional, needs a signed-in check: the current workspace Leads tab (U-28), the disqualify-reason and create-deal prompt screens (U-26), the desktop Log call and Log meeting dialogs (U-27), a Salesforce Leads Kanban (U-29), and HubSpot record-level access settings (U-31). These are already listed as unevidenced and do not block building.
