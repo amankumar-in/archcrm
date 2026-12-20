@@ -329,6 +329,8 @@ body.ph-sheet-open {
 
 .ph-scopes .ph-choice {
   flex: none;
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-150);
   white-space: nowrap;
 }
 
@@ -397,9 +399,4 @@ body.ph-sheet-open {
   .ph-page .mw-board {
     flex: none;
   }
-}
-
-.ph-scopes .ph-choice {
-  min-block-size: 2rem;
-  padding: 0 var(--ds-space-150);
 }
