@@ -19,6 +19,7 @@ import { inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
 import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
+import { BoqOrderDialog } from './BoqOrderDialog';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions, RecordLayout } from '../../components/Record';
 import { DataTable } from '../../components/DataTable';
@@ -151,6 +152,7 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
   const { can } = useSession();
   const navigate = useNavigate();
   const [error, setError] = useState<Error | null>(null);
+  const [boq, setBoq] = useState(false);
   const query = useQuery({ queryKey: ['purchase', 'project', projectId], queryFn: () => api<{ orders: PoRow[]; committed: number | null }>(`/api/purchase-orders?projectId=${projectId}`) });
   const orders = query.data?.orders ?? [];
   return (
@@ -159,7 +161,7 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
       {query.data?.committed ? <p className="muted">{t.committed(inr2(query.data.committed))}</p> : null}
       {orders.length ? <OrderList orders={orders} /> : <p className="muted">{t.emptyBody}</p>}
       {can('purchase.create') && can('costs.view') && (
-        <div>
+        <div className="quick-actions">
           <Button
             onClick={async () => {
               try {
@@ -172,8 +174,10 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
           >
             {t.add}
           </Button>
+          <Button appearance="primary" onClick={() => setBoq(true)}>{t.fromBoq}</Button>
         </div>
       )}
+      {boq && <BoqOrderDialog projectId={projectId} onClose={() => setBoq(false)} />}
     </div>
   );
 }

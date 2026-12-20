@@ -99,7 +99,7 @@ async function saveItems(inv: Invoice, items: z.infer<typeof itemBody>[], firmSt
   await db.transaction(async (tx) => {
     await tx.delete(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (items.length) await tx.insert(invoiceItem).values(items.map((i, position) => ({ ...i, invoiceId: inv.id, position, amount: lineAmount(i) })));
-    const { interState: _i, taxBreakup: _b, ...stored } = totals;
+    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
     await tx.update(invoice).set(stored).where(eq(invoice.id, inv.id));
   });
   return totals;

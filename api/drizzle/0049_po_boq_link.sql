@@ -1,0 +1,1 @@
+ALTER TABLE "purchase_order_item" ADD COLUMN "quotation_item_id" uuid;

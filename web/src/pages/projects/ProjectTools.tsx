@@ -951,7 +951,26 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
   return (
     <Panel
       title={t.budget}
-      actions={can('projects.edit') && (edit ? null : <Button onClick={start}>{t.editBudget}</Button>)}
+      actions={
+        can('projects.edit') &&
+        !edit && (
+          <span className="quick-actions">
+            <Button
+              onClick={async () => {
+                try {
+                  await api(`/api/projects/${data.project.id}/budget/from-quote`, { method: 'POST' });
+                  await refresh();
+                } catch (e) {
+                  setError(e as Error);
+                }
+              }}
+            >
+              {t.fromQuote}
+            </Button>
+            <Button onClick={start}>{t.editBudget}</Button>
+          </span>
+        )
+      }
     >
       <ErrorNotice error={error} />
       <p className="muted">{t.budgetHint}</p>

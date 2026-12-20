@@ -426,6 +426,7 @@ export async function quotationRoutes(app: FastifyInstance) {
           workspaceId: ctx.workspace.id,
           number: (max?.value ?? 0) + 1,
           dealId,
+          projectId: body.projectId ?? null,
           contactId,
           title: title || fromTemplate?.tpl.title || 'Quotation',
           workTypeId,

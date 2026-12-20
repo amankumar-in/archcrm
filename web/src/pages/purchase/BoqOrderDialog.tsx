@@ -1,0 +1,115 @@
+// Create PO from BOQ (Procore's commitment from budget, Buildertrend's PO from estimate): pick lines of the
+// accepted quotation and the quantity still to order; the PO opens with them, at catalogue purchase rates.
+import Button from '@atlaskit/button/new';
+import { Checkbox } from '@atlaskit/checkbox';
+import EmptyState from '@atlaskit/empty-state';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import Textfield from '@atlaskit/textfield';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ErrorNotice, Loading } from '../../components/common';
+import { api } from '../../lib/api';
+import { units } from '../../lib/quote-math';
+import { labels } from '../../labels';
+
+const t = labels.purchase;
+const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
+
+interface BoqLine {
+  id: string;
+  section: string;
+  description: string;
+  brand: string | null;
+  unit: string;
+  quantity: number;
+  ordered: number;
+  costHead: string;
+  purchaseRate: number | null;
+}
+
+export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const navigate = useNavigate();
+  const q = useQuery({ queryKey: ['boq', projectId], queryFn: () => api<{ lines: BoqLine[] }>(`/api/projects/${projectId}/boq`) });
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const lines = q.data?.lines ?? [];
+  const heads = [...new Set(lines.map((l) => l.costHead))];
+  const remaining = (l: BoqLine) => Math.max(0, Math.round((l.quantity - l.ordered) * 1000) / 1000);
+  const chosen = Object.entries(pick).filter(([, v]) => Number(v) > 0);
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { projectId, fromQuote: chosen.map(([quotationItemId, v]) => ({ quotationItemId, quantity: Number(v) })) } });
+      navigate(`/app/purchase/${res.order.id}`);
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ModalDialog onClose={onClose} width="x-large" shouldScrollInViewport>
+      <ModalHeader>
+        <ModalTitle>{t.fromBoq}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="stack">
+          <p className="muted">{t.fromBoqHint}</p>
+          <ErrorNotice error={error ?? q.error} />
+          {q.isPending ? (
+            <Loading />
+          ) : lines.length === 0 ? (
+            <EmptyState header={t.noBoq} description={t.noBoqBody} />
+          ) : (
+            heads.map((head) => (
+              <section key={head} className="boq-group" aria-label={head}>
+                <h3 className="boq-head">
+                  <Checkbox
+                    label={head}
+                    isChecked={lines.filter((l) => l.costHead === head && remaining(l) > 0).every((l) => Number(pick[l.id]) > 0)}
+                    onChange={(e) => {
+                      const next = { ...pick };
+                      for (const l of lines.filter((x) => x.costHead === head)) next[l.id] = e.currentTarget.checked && remaining(l) > 0 ? String(remaining(l)) : '';
+                      setPick(next);
+                    }}
+                  />
+                </h3>
+                <ul className="tool-list">
+                  {lines
+                    .filter((l) => l.costHead === head)
+                    .map((l) => (
+                      <li key={l.id} className="tool-row">
+                        <Checkbox
+                          label=""
+                          aria-label={l.description}
+                          isChecked={Number(pick[l.id]) > 0}
+                          isDisabled={remaining(l) === 0}
+                          onChange={(e) => setPick({ ...pick, [l.id]: e.currentTarget.checked ? String(remaining(l)) : '' })}
+                        />
+                        <span className="tool-main">
+                          <span className="strong">{l.description}</span>
+                          <span className="muted">{[l.section, t.boqQty(l.quantity.toLocaleString('en-IN'), unitLabel(l.unit), l.ordered.toLocaleString('en-IN'))].filter(Boolean).join(' · ')}</span>
+                        </span>
+                        <span className="boq-qty">
+                          <Textfield aria-label={t.toOrder} inputMode="decimal" value={pick[l.id] ?? ''} placeholder={String(remaining(l))} onChange={(e) => setPick({ ...pick, [l.id]: e.currentTarget.value })} elemAfterInput={<span className="input-affix">{unitLabel(l.unit)}</span>} />
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            ))
+          )}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isLoading={busy} isDisabled={!chosen.length} onClick={() => void create()}>
+          {t.fromBoqCreate(chosen.length)}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}

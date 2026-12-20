@@ -17,6 +17,9 @@ import {
   projectStage,
   punchItem,
   purchaseOrder,
+  purchaseOrderItem,
+  quotation,
+  quotationItem,
   quoteLibraryItem,
   rfi,
   siteMedia,
@@ -44,6 +47,27 @@ const uuidOr404 = (id: string, what: string) => {
 /** Default budget heads for Indian construction and interiors. */
 export const costCodes = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Design fees', 'Other'] as const;
 
+/** Budget head for a quotation line, from its catalogue category or section (Procore cost codes, Indian trades). */
+export function costHeadFor(category: string | null | undefined, section: string | null | undefined, description = '') {
+  const text = `${category ?? ''} ${section ?? ''} ${description}`.toLowerCase();
+  const rules: Array<[RegExp, (typeof costCodes)[number]]> = [
+    [/design fee|architect|structural design|approval|3d/, 'Design fees'],
+    [/labour/, 'Labour'],
+    [/ceiling|gypsum|cove/, 'False ceiling'],
+    [/paint|putty|emulsion/, 'Painting'],
+    [/electric|wire|switch|light|point/, 'Electrical'],
+    [/plumb|cpvc|sanitary|bath|wc\b|fitting/, 'Plumbing'],
+    [/floor|tile|granite|marble|counter/, 'Flooring and tiling'],
+    [/kitchen|wardrobe|furniture|ply|laminate|carpentry|tv unit|bed|interiors: boards/, 'Carpentry'],
+    [/hinge|channel|hardware|handle/, 'Hardware and fittings'],
+    [/window|glass|aluminium|upvc/, 'Glass and aluminium'],
+    [/door/, 'Carpentry'],
+    [/brick|block|masonry|plaster/, 'Masonry and plaster'],
+    [/cement|steel|tmt|sand|aggregate|concrete|structure|waterproof|civil|foundation/, 'Civil'],
+  ];
+  return rules.find(([re]) => re.test(text))?.[1] ?? 'Other';
+}
+
 async function nextNumber(table: typeof changeOrder | typeof punchItem | typeof rfi, projectId: string) {
   const [row] = await db.select({ n: sql<number>`coalesce(max(${table.number}), 0)::int` }).from(table).where(eq(table.projectId, projectId));
   return (row?.n ?? 0) + 1;
@@ -62,6 +86,24 @@ export async function approvedChanges(projectId: string) {
     .from(changeOrder)
     .where(and(eq(changeOrder.projectId, projectId), eq(changeOrder.status, 'approved')));
   return Number(row?.sum ?? 0);
+}
+
+/** Lines of the project's accepted quotation (linked to the project, or to its deal), with catalogue category and cost. */
+async function acceptedLines(p: typeof project.$inferSelect) {
+  const [q] = await db
+    .select({ id: quotation.id })
+    .from(quotation)
+    .where(and(eq(quotation.workspaceId, p.workspaceId), eq(quotation.status, 'accepted'), or(eq(quotation.projectId, p.id), p.dealId ? eq(quotation.dealId, p.dealId) : undefined)))
+    .orderBy(desc(quotation.version))
+    .limit(1);
+  if (!q) return [];
+  const rows = await db
+    .select({ i: quotationItem, category: quoteLibraryItem.category, purchaseRate: quoteLibraryItem.purchaseRate })
+    .from(quotationItem)
+    .leftJoin(quoteLibraryItem, eq(quoteLibraryItem.id, quotationItem.libraryItemId))
+    .where(eq(quotationItem.quotationId, q.id))
+    .orderBy(asc(quotationItem.position));
+  return rows.filter((r) => !r.i.optional || r.i.selected);
 }
 
 /** Everything on the project's tools tabs in one call. Money is hidden from roles without costs.view. */
@@ -408,6 +450,57 @@ export async function projectToolRoutes(app: FastifyInstance) {
       if (lines.length) await tx.insert(projectBudgetLine).values(lines.map((l, position) => ({ ...l, position, workspaceId: ctx.workspace.id, projectId: p.id, createdBy: ctx.user.id })));
     });
     return { ok: true };
+  });
+
+  /** Budget from the accepted quotation: each line goes to its cost head, at cost where the catalogue knows it. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/budget/from-quote', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    assertCan(ctx, 'costs.view');
+    const p = await loadProject(ctx, request.params.id);
+    const lines = await acceptedLines(p);
+    if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
+    const heads = new Map<string, number>();
+    for (const l of lines) {
+      const head = costHeadFor(l.category, l.i.section, l.i.description);
+      const cost = l.purchaseRate ? Number(l.purchaseRate) * Number(l.i.quantity) : Number(l.i.amount);
+      heads.set(head, r2((heads.get(head) ?? 0) + cost));
+    }
+    await db.transaction(async (tx) => {
+      await tx.delete(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id));
+      await tx.insert(projectBudgetLine).values([...heads.entries()].map(([costCode, budget], position) => ({ workspaceId: ctx.workspace.id, projectId: p.id, costCode, budget: Math.round(budget), position, createdBy: ctx.user.id })));
+    });
+    return { heads: heads.size };
+  });
+
+  /** The accepted quotation's lines with what has been ordered on POs so far, for "Create PO from BOQ". */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/boq', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    const p = await loadProject(ctx, request.params.id);
+    const lines = await acceptedLines(p);
+    const ids = lines.map((l) => l.i.id);
+    const ordered = ids.length
+      ? await db
+          .select({ id: purchaseOrderItem.quotationItemId, qty: sql<number>`sum(${purchaseOrderItem.quantity})::float` })
+          .from(purchaseOrderItem)
+          .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseOrderItem.orderId))
+          .where(and(inArray(purchaseOrderItem.quotationItemId, ids), sql`${purchaseOrder.status} <> 'cancelled'`))
+          .groupBy(purchaseOrderItem.quotationItemId)
+      : [];
+    return {
+      lines: lines.map((l) => ({
+        id: l.i.id,
+        section: l.i.section,
+        description: l.i.description,
+        brand: l.i.brand,
+        unit: l.i.unit,
+        quantity: Number(l.i.quantity),
+        ordered: ordered.find((o) => o.id === l.i.id)?.qty ?? 0,
+        costHead: costHeadFor(l.category, l.i.section, l.i.description),
+        purchaseRate: l.purchaseRate === null ? null : Number(l.purchaseRate),
+      })),
+    };
   });
 
   // ---------- Gantt ----------
