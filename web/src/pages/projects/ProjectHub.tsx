@@ -4,7 +4,10 @@ import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import SectionMessage from '@atlaskit/section-message';
 import { toast } from '../../components/Toast';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Checkbox } from '@atlaskit/checkbox';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { Link } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
@@ -35,6 +38,92 @@ function Kpi({ label, value, tone, to }: { label: string; value: string; tone?: 
   );
 }
 
+interface Closeout {
+  openStages: number;
+  openSnags: number;
+  openTasks: number;
+  balance: number | null;
+  reviewUrl: string | null;
+}
+
+/** Close-out (Procore, Buildertrend): what is still open, then the handover checklist, then complete. */
+function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; closeout: Closeout; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const items = labels.hub.handoverItems;
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const warnings = [
+    closeout.openStages ? labels.hub.warnStages(closeout.openStages) : null,
+    closeout.openSnags ? labels.hub.warnSnags(closeout.openSnags) : null,
+    closeout.openTasks ? labels.hub.warnTasks(closeout.openTasks) : null,
+    closeout.balance ? labels.hub.warnBalance(inr0(closeout.balance)) : null,
+  ].filter((w): w is string => Boolean(w));
+  return (
+    <ModalDialog onClose={onClose}>
+      <ModalHeader>
+        <ModalTitle>{labels.hub.completeTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          {warnings.length > 0 ? (
+            <SectionMessage appearance="warning" title={labels.hub.stillOpen}>
+              <ul>
+                {warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </SectionMessage>
+          ) : (
+            <SectionMessage appearance="success">
+              <p>{labels.hub.allClear}</p>
+            </SectionMessage>
+          )}
+          <fieldset className="fieldset stack-sm">
+            <legend className="field-label">{labels.hub.handover}</legend>
+            {items.map((x) => (
+              <Checkbox
+                key={x}
+                label={x}
+                isChecked={done.has(x)}
+                onChange={(e) => {
+                  const next = new Set(done);
+                  if (e.currentTarget.checked) next.add(x);
+                  else next.delete(x);
+                  setDone(next);
+                }}
+              />
+            ))}
+          </fieldset>
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          isDisabled={done.size < items.length}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api(`/api/projects/${projectId}/complete`, { method: 'POST', json: { checklist: [...done] } });
+              await queryClient.invalidateQueries();
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {labels.hub.complete}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
 export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: Tools; base: string }) {
   const p = data.project;
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
@@ -46,8 +135,12 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
   const contract = tools?.changeSummary?.revisedContract ?? p.contractValue;
   const balance = contract !== null && data.received !== null ? contract - data.received : null;
   const lastReport = data.reports[0];
+  const closeout = useQuery({ queryKey: ['project-closeout', p.id], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`) }).data;
+  const [completing, setCompleting] = useState(false);
+  const [making, setMaking] = useState(false);
+  const { can } = useSession();
   const referral = () => {
-    const text = labels.hub.referralText(p.clientName.split(',')[0] ?? p.clientName, p.name);
+    const text = labels.hub.referralText(p.clientName.split(',')[0] ?? p.clientName, p.name, closeout?.reviewUrl ?? null);
     window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
   return (
@@ -60,6 +153,30 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
           </div>
         </SectionMessage>
       )}
+      {can('projects.edit') && p.status !== 'completed' && (
+        <div className="quick-actions">
+          {can('tasks.create') && (
+            <Button
+              isLoading={making}
+              onClick={async () => {
+                setMaking(true);
+                try {
+                  const res = await api<{ created: number }>(`/api/projects/${p.id}/tasks/from-quote`, { method: 'POST' });
+                  toast(labels.hub.tasksMade(res.created));
+                } catch (e) {
+                  toast((e as Error).message);
+                } finally {
+                  setMaking(false);
+                }
+              }}
+            >
+              {labels.hub.tasksFromQuote}
+            </Button>
+          )}
+          <Button appearance="primary" onClick={() => setCompleting(true)}>{labels.hub.complete}</Button>
+        </div>
+      )}
+      {completing && closeout && <CompleteDialog projectId={p.id} closeout={closeout} onClose={() => setCompleting(false)} />}
       <div className="kpi-strip">
         <Kpi label={t.progress} value={`${data.progress}%`} to={`${base}/schedule`} />
         <Kpi label={t.currentStage} value={current?.name ?? t.allDone} to={`${base}/schedule`} />

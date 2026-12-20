@@ -124,13 +124,38 @@ const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().sl
 const coverOf = sql<string | null>`coalesce(${project.coverPhotoId}, (select id from project_photo where project_id = ${project.id} and kind in ('photo','render') order by created_at desc limit 1))`;
 
 /** Adds the firm's "Past client" tag to a contact, creating the tag the first time. */
-async function tagPastClient(workspaceId: string, contactId: string) {
+export async function tagPastClient(workspaceId: string, contactId: string) {
   let [tag] = await db.select().from(contactTag).where(and(eq(contactTag.workspaceId, workspaceId), ilike(contactTag.name, 'past client')));
   if (!tag) {
     const [max] = await db.select({ p: sql<number>`coalesce(max(${contactTag.position}), -1)::int` }).from(contactTag).where(eq(contactTag.workspaceId, workspaceId));
     [tag] = await db.insert(contactTag).values({ workspaceId, name: 'Past client', color: 'green', position: (max?.p ?? -1) + 1 }).returning();
   }
   await db.insert(contactTagLink).values({ contactId, tagId: tag!.id }).onConflictDoNothing();
+}
+
+/**
+ * Each instalment of a quoted plan is tied to the stage that triggers it, so it falls due only when that stage is
+ * done: the first (booking) is due at once; "materials" waits for carpentry or installation; "handover" for the last stage.
+ */
+export function stageTriggers(rows: Array<{ label: string; percent: number; stage: number | null }> | null, stageNames: string[]) {
+  if (!rows) return null;
+  const find = (re: RegExp) => {
+    const i = stageNames.findIndex((n) => re.test(n));
+    return i >= 0 ? i : null;
+  };
+  const last = stageNames.length ? stageNames.length - 1 : null;
+  return rows.map((r, i) => {
+    const l = r.label.toLowerCase();
+    if (i === 0 || /advance|booking|signing|order confirm/.test(l)) return { ...r, stage: null };
+    if (/handover|completion|finish/.test(l)) return { ...r, stage: last };
+    if (/design|drawing|3d/.test(l)) return { ...r, stage: find(/design/i) ?? 0 };
+    if (/material|delivery|site/.test(l)) return { ...r, stage: find(/carpentry|modular|installation|civil/i) ?? (last !== null ? Math.max(0, Math.floor(last / 2)) : null) };
+    if (/installation|fitting/.test(l)) return { ...r, stage: find(/installation/i) ?? last };
+    if (/false ceiling/.test(l)) return { ...r, stage: find(/ceiling/i) };
+    if (/foundation|slab|plinth/.test(l)) return { ...r, stage: find(/civil|structure|foundation/i) ?? 0 };
+    // Otherwise spread the rest over the stages in order.
+    return { ...r, stage: last !== null ? Math.min(last, Math.round((i / (rows.length - 1)) * last)) : null };
+  });
 }
 
 /** "50% booking advance" lines from a quotation's payment terms, when they add up to 100%. */
@@ -390,7 +415,7 @@ export async function projectRoutes(app: FastifyInstance) {
           .values(
             // The payment plan the client agreed on the quotation ("50% booking advance, 40% when…, 10% on handover")
             // becomes the schedule when it adds up to 100%; otherwise the job type's usual plan.
-            (scheduleFromTerms(defaults.quoteTerms as string | null) ?? template!.milestones).map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })),
+            (stageTriggers(scheduleFromTerms(defaults.quoteTerms as string | null), template!.stages.map((x) => x.name)) ?? template!.milestones).map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })),
           )
           .returning();
         // The booking advance already taken on the deal counts as received.
@@ -506,7 +531,8 @@ export async function projectRoutes(app: FastifyInstance) {
           stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
           due: p.contractValue ? Math.round((p.contractValue * Number(m.percent)) / 100) : null,
           // Due now: the booking advance, or a milestone whose stage is done.
-          isDue: !m.stageId || stages.find((s) => s.id === m.stageId)?.status === 'done',
+          // Due once its trigger has happened: the booking instalment at once, the others when their stage is done.
+          isDue: m.stageId ? stages.find((s) => s.id === m.stageId)?.status === 'done' : m.position === 0,
         })),
         payments.map((x) => ({ ...x.pay, amount: x.pay.amount + x.pay.tds })),
       ),

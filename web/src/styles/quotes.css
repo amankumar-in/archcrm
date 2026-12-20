@@ -980,7 +980,7 @@
 
 @media (width >= 64rem) {
   .qt {
-    --qt-columns: minmax(16rem, 1fr) 5.5rem 7rem 7.5rem 4.5rem 6rem 8rem var(--ds-space-400);
+    --qt-columns: minmax(16rem, 1fr) 5.5rem 8.5rem 7.5rem 4.5rem 6rem 8rem var(--ds-space-400);
 
     gap: 0;
     border: var(--ds-border-width) solid var(--ds-border);

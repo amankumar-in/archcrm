@@ -18,7 +18,7 @@ import { BackToSettings } from './SettingsHome';
 const f = labels.firm;
 
 type Draft = Record<
-  | 'name' | 'firmType' | 'city' | 'legalName' | 'gstin' | 'pan' | 'addressLine' | 'state' | 'pincode' | 'phone' | 'email' | 'website'
+  | 'name' | 'firmType' | 'city' | 'legalName' | 'gstin' | 'pan' | 'addressLine' | 'state' | 'pincode' | 'phone' | 'email' | 'website' | 'googleReviewUrl'
   | 'bankAccountName' | 'bankAccountNumber' | 'bankIfsc' | 'bankName' | 'bankBranch' | 'upiId' | 'gstRates' | 'dealValueIncludesGst',
   string
 >;
@@ -36,6 +36,7 @@ const fromWorkspace = (w: Workspace): Draft => ({
   phone: w.phone ?? '',
   email: w.email ?? '',
   website: w.website ?? '',
+  googleReviewUrl: w.googleReviewUrl ?? '',
   bankAccountName: w.bankAccountName ?? '',
   bankAccountNumber: w.bankAccountNumber ?? '',
   bankIfsc: w.bankIfsc ?? '',
@@ -256,6 +257,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
                 {field('phone', f.phone, { type: 'tel', inputMode: 'tel' })}
                 {field('email', f.email, { type: 'email', inputMode: 'email' })}
                 {field('website', f.website)}
+                {field('googleReviewUrl', f.googleReviewUrl, { hint: f.googleReviewHint })}
               </div>
             </Panel>
           </div>
