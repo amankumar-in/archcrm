@@ -36,6 +36,8 @@ export const project = pgTable(
     managerId: text('manager_id').references(() => user.id, { onDelete: 'set null' }),
     supervisorId: text('supervisor_id').references(() => user.id, { onDelete: 'set null' }),
     notes: text('notes'),
+    /** Secret for the client's project page (progress, change orders, selections). Null until shared. */
+    clientToken: text('client_token').unique(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -61,6 +63,13 @@ export const projectStage = pgTable(
     plannedEnd: date('planned_end'),
     actualStart: date('actual_start'),
     actualEnd: date('actual_end'),
+    /** Finish-to-start link for the Gantt: this stage starts after that one ends. */
+    dependsOnId: uuid('depends_on_id'),
+    /** Percent complete, 0–100, shown as the bar's fill. */
+    progress: integer('progress').notNull().default(0),
+    /** Planned dates when the schedule was first agreed, to show slippage (baseline). */
+    baselineStart: date('baseline_start'),
+    baselineEnd: date('baseline_end'),
   },
   (t) => [index('project_stage_project_idx').on(t.projectId, t.position)],
 );

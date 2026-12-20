@@ -18,6 +18,8 @@ export const purchaseOrder = pgTable(
     /** Shown as PO-0001. */
     number: integer('number').notNull(),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    /** Project budget head this order is charged to (Civil, Electrical…), for budget vs actual. */
+    costCode: text('cost_code'),
     vendorId: uuid('vendor_id').references(() => contact.id, { onDelete: 'set null' }),
     vendorName: text('vendor_name').notNull(),
     vendorGstin: text('vendor_gstin'),

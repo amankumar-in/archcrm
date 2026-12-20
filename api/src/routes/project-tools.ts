@@ -1,0 +1,537 @@
+// Project tools (Procore, Buildertrend): change orders, selections with allowances, punch list, RFIs,
+// budget vs actual, Gantt links, and the client's project page where they approve and choose.
+import { randomBytes } from 'node:crypto';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import {
+  changeOrder,
+  membership,
+  project,
+  projectBudgetLine,
+  projectMilestone,
+  projectPayment,
+  projectSelection,
+  projectSelectionOption,
+  projectStage,
+  punchItem,
+  purchaseOrder,
+  quoteLibraryItem,
+  rfi,
+  user,
+  workspace,
+} from '../db/schema/index.js';
+import { now } from '../lib/clock.js';
+import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { notify } from '../lib/notify.js';
+import { allGstRates } from '../modules/quote-math.js';
+import { loadProject, projectNumber } from './projects.js';
+
+const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
+const optDate = z.iso.date().nullish().transform((v) => v || null);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const uuidOr404 = (id: string, what: string) => {
+  const p = z.uuid().safeParse(id);
+  if (!p.success) throw notFound(what);
+  return p.data;
+};
+
+/** Default budget heads for Indian construction and interiors. */
+export const costCodes = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Design fees', 'Other'] as const;
+
+async function nextNumber(table: typeof changeOrder | typeof punchItem | typeof rfi, projectId: string) {
+  const [row] = await db.select({ n: sql<number>`coalesce(max(${table.number}), 0)::int` }).from(table).where(eq(table.projectId, projectId));
+  return (row?.n ?? 0) + 1;
+}
+
+async function assertUser(ctx: WorkspaceContext, id: string | null | undefined) {
+  if (!id) return;
+  const [r] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.userId, id), eq(membership.workspaceId, ctx.workspace.id)));
+  if (!r) throw badRequest('Choose someone in your firm.');
+}
+
+/** Approved change orders, before GST, which add to the contract value. */
+export async function approvedChanges(projectId: string) {
+  const [row] = await db
+    .select({ sum: sql<number>`coalesce(sum(${changeOrder.amount}), 0)::float` })
+    .from(changeOrder)
+    .where(and(eq(changeOrder.projectId, projectId), eq(changeOrder.status, 'approved')));
+  return Number(row?.sum ?? 0);
+}
+
+/** Everything on the project's tools tabs in one call. Money is hidden from roles without costs.view. */
+async function toolsView(p: typeof project.$inferSelect, money: boolean) {
+  const [cos, selections, options, punch, rfis, budget, orders, people] = await Promise.all([
+    db.select().from(changeOrder).where(eq(changeOrder.projectId, p.id)).orderBy(desc(changeOrder.number)),
+    db.select().from(projectSelection).where(eq(projectSelection.projectId, p.id)).orderBy(asc(projectSelection.position), asc(projectSelection.createdAt)),
+    db
+      .select({ o: projectSelectionOption })
+      .from(projectSelectionOption)
+      .innerJoin(projectSelection, eq(projectSelection.id, projectSelectionOption.selectionId))
+      .where(eq(projectSelection.projectId, p.id))
+      .orderBy(asc(projectSelectionOption.position)),
+    db.select().from(punchItem).where(eq(punchItem.projectId, p.id)).orderBy(desc(punchItem.number)),
+    db.select().from(rfi).where(eq(rfi.projectId, p.id)).orderBy(desc(rfi.number)),
+    db.select().from(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id)).orderBy(asc(projectBudgetLine.position)),
+    db
+      .select({ id: purchaseOrder.id, number: purchaseOrder.number, costCode: purchaseOrder.costCode, status: purchaseOrder.status, total: purchaseOrder.total, taxable: sql<number>`(${purchaseOrder.subtotal} - ${purchaseOrder.discountTotal})::float` })
+      .from(purchaseOrder)
+      .where(and(eq(purchaseOrder.projectId, p.id), sql`${purchaseOrder.status} <> 'cancelled'`)),
+    db.select({ id: user.id, name: user.name }).from(user).innerJoin(membership, eq(membership.userId, user.id)).where(eq(membership.workspaceId, p.workspaceId)),
+  ]);
+  const nameOf = (id: string | null) => people.find((u) => u.id === id)?.name ?? null;
+  // Spent = value received on site, from delivery quantities × PO rates (before GST).
+  const spentRows = (
+    await db.execute(sql`
+      select o.cost_code as "costCode", coalesce(sum((l->>'quantity')::numeric * i.rate * (1 - i.discount_percent / 100)), 0)::float as spent
+      from purchase_receipt r join purchase_order o on o.id = r.order_id
+      cross join lateral jsonb_array_elements(r.lines) l
+      join purchase_order_item i on i.id = (l->>'itemId')::uuid
+      where o.project_id = ${p.id} and o.status <> 'cancelled'
+      group by o.cost_code`)
+  ).rows as Array<{ costCode: string | null; spent: number }>;
+  const heads = [...new Set([...budget.map((b) => b.costCode), ...orders.map((o) => o.costCode ?? 'Other')])];
+  const budgetRows = heads.map((code) => {
+    const line = budget.find((b) => b.costCode === code);
+    const committed = r2(orders.filter((o) => (o.costCode ?? 'Other') === code).reduce((s, o) => s + Number(o.taxable), 0));
+    const spent = r2(spentRows.filter((r) => (r.costCode ?? 'Other') === code).reduce((s, r) => s + Number(r.spent), 0));
+    const amount = line?.budget ?? 0;
+    return { id: line?.id ?? null, costCode: code, description: line?.description ?? null, budget: amount, committed, spent, remaining: r2(amount - committed), position: line?.position ?? 999 };
+  });
+  const approved = cos.filter((c) => c.status === 'approved').reduce((s, c) => s + c.amount, 0);
+  const hide = <T extends object>(rows: T[], keys: Array<keyof T>) => (money ? rows : rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, keys.includes(k as keyof T) ? null : v])) as T));
+  return {
+    costCodes,
+    changeOrders: hide(cos, ['amount']),
+    changeSummary: money ? { approved: r2(approved), pending: r2(cos.filter((c) => c.status === 'sent').reduce((s, c) => s + c.amount, 0)), revisedContract: p.contractValue === null ? null : r2(p.contractValue + approved), scheduleDays: cos.filter((c) => c.status === 'approved').reduce((s, c) => s + c.scheduleDays, 0) } : null,
+    selections: selections.map((sel) => {
+      const opts = options.filter((o) => o.o.selectionId === sel.id).map((o) => o.o);
+      const chosen = opts.find((o) => o.id === sel.chosenOptionId);
+      return { ...sel, allowance: money ? sel.allowance : null, overage: money && chosen ? r2(chosen.price - sel.allowance) : null, options: money ? opts : opts.map((o) => ({ ...o, price: null })) };
+    }),
+    punch: punch.map((x) => ({ ...x, assigneeName: nameOf(x.assigneeId) })),
+    rfis: rfis.map((x) => ({ ...x, assigneeName: nameOf(x.assigneeId) })),
+    budget: money ? budgetRows.sort((a, b) => a.position - b.position) : [],
+    clientLink: Boolean(p.clientToken),
+  };
+}
+
+export async function projectToolRoutes(app: FastifyInstance) {
+  app.get<{ Params: { id: string } }>('/api/projects/:id/tools', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const p = await loadProject(ctx, request.params.id);
+    return toolsView(p, ctx.permissions.has('costs.view'));
+  });
+
+  // ---------- Change orders ----------
+  const coBody = z.object({
+    title: z.string().trim().min(1, 'Enter a title.').max(160),
+    description: optText(4000),
+    reason: z.enum(['client_request', 'site_condition', 'design_change', 'selection_overage', 'other']).default('client_request'),
+    amount: z.number().min(-1_000_000_000).max(1_000_000_000),
+    gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.').default(18),
+    scheduleDays: z.number().int().min(-365).max(365).default(0),
+  });
+  const loadCo = async (ctx: WorkspaceContext, p: typeof project.$inferSelect, id: string) => {
+    const [row] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, uuidOr404(id, 'Change order')), eq(changeOrder.projectId, p.id)));
+    if (!row) throw notFound('Change order');
+    return row;
+  };
+  app.post<{ Params: { id: string } }>('/api/projects/:id/change-orders', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    assertCan(ctx, 'costs.view');
+    const p = await loadProject(ctx, request.params.id);
+    const body = coBody.parse(request.body);
+    const [row] = await db.insert(changeOrder).values({ ...body, workspaceId: ctx.workspace.id, projectId: p.id, number: await nextNumber(changeOrder, p.id), createdBy: ctx.user.id }).returning();
+    return reply.code(201).send({ changeOrder: row });
+  });
+  app.patch<{ Params: { id: string; coId: string } }>('/api/projects/:id/change-orders/:coId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    assertCan(ctx, 'costs.view');
+    const p = await loadProject(ctx, request.params.id);
+    const co = await loadCo(ctx, p, request.params.coId);
+    if (co.status !== 'draft') throw badRequest('Only a draft change order can be changed.');
+    const [row] = await db.update(changeOrder).set(coBody.parse(request.body)).where(eq(changeOrder.id, co.id)).returning();
+    return { changeOrder: row };
+  });
+  app.post<{ Params: { id: string; coId: string } }>('/api/projects/:id/change-orders/:coId/status', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    assertCan(ctx, 'costs.view');
+    const p = await loadProject(ctx, request.params.id);
+    const co = await loadCo(ctx, p, request.params.coId);
+    const { status, note } = z.object({ status: z.enum(['draft', 'sent', 'approved', 'declined']), note: optText(1000) }).parse(request.body);
+    const allowed: Record<string, string[]> = { draft: ['sent', 'approved'], sent: ['approved', 'declined', 'draft'], approved: [], declined: ['draft'] };
+    if (!allowed[co.status]?.includes(status)) throw badRequest(`A ${co.status} change order cannot be marked ${status}.`);
+    const [row] = await db
+      .update(changeOrder)
+      .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'approved' || status === 'declined' ? { decidedAt: now(), decidedBy: ctx.user.name, decisionNote: note } : {}) })
+      .where(eq(changeOrder.id, co.id))
+      .returning();
+    return { changeOrder: row };
+  });
+  app.delete<{ Params: { id: string; coId: string } }>('/api/projects/:id/change-orders/:coId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.delete');
+    const p = await loadProject(ctx, request.params.id);
+    const co = await loadCo(ctx, p, request.params.coId);
+    if (co.status === 'approved') throw badRequest('An approved change order is part of the contract and cannot be deleted.');
+    await db.delete(changeOrder).where(eq(changeOrder.id, co.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- Selections ----------
+  const optionBody = z.object({ id: z.uuid().optional(), name: z.string().trim().min(1, 'Name the option.').max(160), brand: optText(120), description: optText(1000), price: z.number().min(0).max(1_000_000_000).default(0), libraryItemId: z.uuid().nullish().transform((v) => v || null) });
+  const selectionBody = z.object({
+    title: z.string().trim().min(1, 'Enter what the client is choosing.').max(160),
+    room: optText(80),
+    category: optText(80),
+    allowance: z.number().min(0).max(1_000_000_000).default(0),
+    dueDate: optDate,
+    notes: optText(2000),
+    options: z.array(optionBody).max(12).default([]),
+  });
+  const loadSelection = async (p: typeof project.$inferSelect, id: string) => {
+    const [row] = await db.select().from(projectSelection).where(and(eq(projectSelection.id, uuidOr404(id, 'Selection')), eq(projectSelection.projectId, p.id)));
+    if (!row) throw notFound('Selection');
+    return row;
+  };
+  const saveOptions = async (selectionId: string, ws: string, options: z.infer<typeof optionBody>[]) => {
+    const ids = options.map((o) => o.libraryItemId).filter((x): x is string => Boolean(x));
+    if (ids.length) {
+      const found = await db.select({ id: quoteLibraryItem.id }).from(quoteLibraryItem).where(and(eq(quoteLibraryItem.workspaceId, ws), inArray(quoteLibraryItem.id, ids)));
+      if (found.length !== new Set(ids).size) throw badRequest('A catalogue item in the options does not exist.');
+    }
+    const existing = await db.select({ id: projectSelectionOption.id }).from(projectSelectionOption).where(eq(projectSelectionOption.selectionId, selectionId));
+    const keep = new Set(options.map((o) => o.id).filter(Boolean));
+    const drop = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
+    if (drop.length) await db.delete(projectSelectionOption).where(inArray(projectSelectionOption.id, drop));
+    for (const [position, { id, ...o }] of options.entries()) {
+      if (id && existing.some((e) => e.id === id)) await db.update(projectSelectionOption).set({ ...o, position }).where(eq(projectSelectionOption.id, id));
+      else await db.insert(projectSelectionOption).values({ ...o, position, selectionId });
+    }
+  };
+  app.post<{ Params: { id: string } }>('/api/projects/:id/selections', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const { options, ...body } = selectionBody.parse(request.body);
+    const [max] = await db.select({ n: sql<number>`coalesce(max(${projectSelection.position}), -1)::int` }).from(projectSelection).where(eq(projectSelection.projectId, p.id));
+    const [row] = await db.insert(projectSelection).values({ ...body, workspaceId: ctx.workspace.id, projectId: p.id, position: (max?.n ?? -1) + 1, createdBy: ctx.user.id }).returning();
+    await saveOptions(row!.id, ctx.workspace.id, options);
+    return reply.code(201).send({ selection: row });
+  });
+  app.put<{ Params: { id: string; selId: string } }>('/api/projects/:id/selections/:selId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const sel = await loadSelection(p, request.params.selId);
+    const { options, ...body } = selectionBody.parse(request.body);
+    const [row] = await db.update(projectSelection).set(body).where(eq(projectSelection.id, sel.id)).returning();
+    await saveOptions(sel.id, ctx.workspace.id, options);
+    return { selection: row };
+  });
+  /** Record the client's choice (the team on their behalf). An overage over the allowance can become a change order. */
+  app.post<{ Params: { id: string; selId: string } }>('/api/projects/:id/selections/:selId/choose', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const sel = await loadSelection(p, request.params.selId);
+    const { optionId, approve } = z.object({ optionId: z.uuid().nullable(), approve: z.boolean().default(false) }).parse(request.body);
+    if (optionId) {
+      const [o] = await db.select().from(projectSelectionOption).where(and(eq(projectSelectionOption.id, optionId), eq(projectSelectionOption.selectionId, sel.id)));
+      if (!o) throw badRequest('That option is not part of this selection.');
+    }
+    const [row] = await db
+      .update(projectSelection)
+      .set(optionId ? { chosenOptionId: optionId, status: approve ? 'approved' : 'chosen', chosenAt: now(), chosenBy: ctx.user.name } : { chosenOptionId: null, status: 'open', chosenAt: null, chosenBy: null })
+      .where(eq(projectSelection.id, sel.id))
+      .returning();
+    return { selection: row };
+  });
+  /** Turn a selection's overage into a draft change order. */
+  app.post<{ Params: { id: string; selId: string } }>('/api/projects/:id/selections/:selId/change-order', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    assertCan(ctx, 'costs.view');
+    const p = await loadProject(ctx, request.params.id);
+    const sel = await loadSelection(p, request.params.selId);
+    const [o] = sel.chosenOptionId ? await db.select().from(projectSelectionOption).where(eq(projectSelectionOption.id, sel.chosenOptionId)) : [];
+    if (!o) throw badRequest('The client has not chosen an option yet.');
+    const overage = r2(o.price - sel.allowance);
+    if (overage === 0) throw badRequest('The chosen option is within the allowance.');
+    const [row] = await db
+      .insert(changeOrder)
+      .values({
+        workspaceId: ctx.workspace.id,
+        projectId: p.id,
+        number: await nextNumber(changeOrder, p.id),
+        title: `${sel.title}: ${o.name}${o.brand ? `, ${o.brand}` : ''}`,
+        description: `Allowance ₹${sel.allowance.toLocaleString('en-IN')}, chosen ₹${o.price.toLocaleString('en-IN')}.`,
+        reason: 'selection_overage',
+        amount: overage,
+        selectionId: sel.id,
+        createdBy: ctx.user.id,
+      })
+      .returning();
+    return reply.code(201).send({ changeOrder: row });
+  });
+  app.delete<{ Params: { id: string; selId: string } }>('/api/projects/:id/selections/:selId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.delete');
+    const p = await loadProject(ctx, request.params.id);
+    const sel = await loadSelection(p, request.params.selId);
+    await db.delete(projectSelection).where(eq(projectSelection.id, sel.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- Punch list ----------
+  const punchBody = z.object({
+    title: z.string().trim().min(1, 'Describe what needs fixing.').max(200),
+    description: optText(2000),
+    location: optText(80),
+    trade: optText(60),
+    priority: z.enum(['low', 'medium', 'high']).default('medium'),
+    assigneeId: optText(64),
+    dueDate: optDate,
+  });
+  const loadPunch = async (p: typeof project.$inferSelect, id: string) => {
+    const [row] = await db.select().from(punchItem).where(and(eq(punchItem.id, uuidOr404(id, 'Snag')), eq(punchItem.projectId, p.id)));
+    if (!row) throw notFound('Snag');
+    return row;
+  };
+  app.post<{ Params: { id: string } }>('/api/projects/:id/punch', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = punchBody.parse(request.body);
+    await assertUser(ctx, body.assigneeId);
+    const [row] = await db.insert(punchItem).values({ ...body, workspaceId: ctx.workspace.id, projectId: p.id, number: await nextNumber(punchItem, p.id), createdBy: ctx.user.id }).returning();
+    if (body.assigneeId) await notify([body.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a snag', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=punch`, snippet: body.title });
+    return reply.code(201).send({ item: row });
+  });
+  app.patch<{ Params: { id: string; itemId: string } }>('/api/projects/:id/punch/:itemId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadPunch(p, request.params.itemId);
+    const body = punchBody.partial().extend({ status: z.enum(['open', 'ready_for_review', 'closed']).optional() }).parse(request.body);
+    await assertUser(ctx, body.assigneeId);
+    const closing = body.status === 'closed' && item.status !== 'closed';
+    const [row] = await db
+      .update(punchItem)
+      .set({ ...body, ...(closing ? { closedAt: now(), closedBy: ctx.user.id } : body.status && body.status !== 'closed' ? { closedAt: null, closedBy: null } : {}) })
+      .where(eq(punchItem.id, item.id))
+      .returning();
+    return { item: row };
+  });
+  app.delete<{ Params: { id: string; itemId: string } }>('/api/projects/:id/punch/:itemId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.delete');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadPunch(p, request.params.itemId);
+    await db.delete(punchItem).where(eq(punchItem.id, item.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- RFIs ----------
+  const rfiBody = z.object({
+    subject: z.string().trim().min(1, 'Enter a subject.').max(200),
+    question: z.string().trim().min(1, 'Write the question.').max(4000),
+    assigneeId: optText(64),
+    askedTo: optText(120),
+    dueDate: optDate,
+    costImpact: z.enum(['none', 'yes', 'unknown']).default('unknown'),
+    scheduleImpact: z.enum(['none', 'yes', 'unknown']).default('unknown'),
+  });
+  const loadRfi = async (p: typeof project.$inferSelect, id: string) => {
+    const [row] = await db.select().from(rfi).where(and(eq(rfi.id, uuidOr404(id, 'RFI')), eq(rfi.projectId, p.id)));
+    if (!row) throw notFound('RFI');
+    return row;
+  };
+  app.post<{ Params: { id: string } }>('/api/projects/:id/rfis', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const body = rfiBody.parse(request.body);
+    await assertUser(ctx, body.assigneeId);
+    const [row] = await db.insert(rfi).values({ ...body, workspaceId: ctx.workspace.id, projectId: p.id, number: await nextNumber(rfi, p.id), createdBy: ctx.user.id }).returning();
+    if (body.assigneeId) await notify([body.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'asked you an RFI', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: body.subject });
+    return reply.code(201).send({ rfi: row });
+  });
+  app.patch<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadRfi(p, request.params.rfiId);
+    const body = rfiBody.partial().extend({ status: z.enum(['open', 'answered', 'closed']).optional(), answer: optText(4000) }).parse(request.body);
+    await assertUser(ctx, body.assigneeId);
+    const answering = body.answer && !item.answer;
+    const [row] = await db
+      .update(rfi)
+      .set({ ...body, ...(answering ? { answeredAt: now(), answeredBy: ctx.user.name, status: body.status ?? 'answered' } : {}) })
+      .where(eq(rfi.id, item.id))
+      .returning();
+    if (answering && item.createdBy) await notify([item.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: 'answered your RFI', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: item.subject });
+    return { rfi: row };
+  });
+  app.delete<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.delete');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadRfi(p, request.params.rfiId);
+    await db.delete(rfi).where(eq(rfi.id, item.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- Budget ----------
+  app.put<{ Params: { id: string } }>('/api/projects/:id/budget', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    assertCan(ctx, 'costs.view');
+    const p = await loadProject(ctx, request.params.id);
+    const { lines } = z
+      .object({ lines: z.array(z.object({ costCode: z.string().trim().min(1, 'Name the cost head.').max(80), description: optText(200), budget: z.number().min(0).max(10_000_000_000) })).max(60) })
+      .parse(request.body);
+    if (new Set(lines.map((l) => l.costCode.toLowerCase())).size !== lines.length) throw badRequest('Each cost head can appear once.');
+    await db.transaction(async (tx) => {
+      await tx.delete(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id));
+      if (lines.length) await tx.insert(projectBudgetLine).values(lines.map((l, position) => ({ ...l, position, workspaceId: ctx.workspace.id, projectId: p.id, createdBy: ctx.user.id })));
+    });
+    return { ok: true };
+  });
+
+  // ---------- Gantt ----------
+  /** Move or resize a stage on the timeline, set its link and progress; linked stages after it move along. */
+  app.patch<{ Params: { id: string; stageId: string } }>('/api/projects/:id/stages/:stageId/schedule', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const stageId = uuidOr404(request.params.stageId, 'Stage');
+    const body = z
+      .object({ plannedStart: z.iso.date().nullable().optional(), plannedEnd: z.iso.date().nullable().optional(), dependsOnId: z.uuid().nullish(), progress: z.number().int().min(0).max(100).optional(), shiftLinked: z.boolean().default(true) })
+      .parse(request.body);
+    const stages = await db.select().from(projectStage).where(eq(projectStage.projectId, p.id));
+    const stage = stages.find((s) => s.id === stageId);
+    if (!stage) throw notFound('Stage');
+    if (body.plannedStart && body.plannedEnd && body.plannedEnd < body.plannedStart) throw badRequest('The end date must be on or after the start date.');
+    if (body.dependsOnId) {
+      if (body.dependsOnId === stageId || !stages.some((s) => s.id === body.dependsOnId)) throw badRequest('Choose another stage of this project.');
+      // No loops: walking predecessors from the new one must never reach this stage.
+      let cur: string | null | undefined = body.dependsOnId;
+      const seen = new Set<string>();
+      while (cur && !seen.has(cur)) {
+        if (cur === stageId) throw badRequest('That link would make a loop.');
+        seen.add(cur);
+        cur = stages.find((s) => s.id === cur)?.dependsOnId;
+      }
+    }
+    const day = 86_400_000;
+    const delta = stage.plannedEnd && body.plannedEnd ? Math.round((Date.parse(body.plannedEnd) - Date.parse(stage.plannedEnd)) / day) : 0;
+    await db.transaction(async (tx) => {
+      await tx
+        .update(projectStage)
+        .set({
+          ...(body.plannedStart !== undefined ? { plannedStart: body.plannedStart } : {}),
+          ...(body.plannedEnd !== undefined ? { plannedEnd: body.plannedEnd } : {}),
+          ...(body.dependsOnId !== undefined ? { dependsOnId: body.dependsOnId ?? null } : {}),
+          ...(body.progress !== undefined ? { progress: body.progress } : {}),
+          // The first time dates are set becomes the baseline.
+          ...(!stage.baselineStart && body.plannedStart ? { baselineStart: stage.plannedStart ?? body.plannedStart } : {}),
+          ...(!stage.baselineEnd && body.plannedEnd ? { baselineEnd: stage.plannedEnd ?? body.plannedEnd } : {}),
+        })
+        .where(eq(projectStage.id, stageId));
+      if (body.shiftLinked && delta) {
+        // Push (or pull) every stage that follows this one through links by the same number of days.
+        const shift = (d: string | null) => (d ? new Date(Date.parse(d) + delta * day).toISOString().slice(0, 10) : d);
+        const queue = [stageId];
+        const moved = new Set<string>();
+        while (queue.length) {
+          const from = queue.shift()!;
+          for (const s of stages.filter((x) => x.dependsOnId === from && !moved.has(x.id) && x.status !== 'done')) {
+            moved.add(s.id);
+            await tx.update(projectStage).set({ plannedStart: shift(s.plannedStart), plannedEnd: shift(s.plannedEnd) }).where(eq(projectStage.id, s.id));
+            queue.push(s.id);
+          }
+        }
+      }
+    });
+    return { ok: true };
+  });
+
+  // ---------- Client project page ----------
+  app.post<{ Params: { id: string } }>('/api/projects/:id/client-link', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    let token = p.clientToken;
+    if (!token) {
+      token = randomBytes(18).toString('base64url');
+      await db.update(project).set({ clientToken: token }).where(eq(project.id, p.id));
+    }
+    return { token, phone: p.clientPhone };
+  });
+
+  const shared = async (token: string) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Project');
+    const [row] = await db.select({ p: project, w: workspace }).from(project).innerJoin(workspace, eq(workspace.id, project.workspaceId)).where(eq(project.clientToken, token));
+    if (!row) throw notFound('Project');
+    return row;
+  };
+
+  /** What the client sees: progress, schedule, payments, change orders to approve and selections to make. */
+  app.get<{ Params: { token: string } }>('/api/public/projects/:token', async (request, reply) => {
+    const { p, w } = await shared(request.params.token);
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Robots-Tag', 'noindex');
+    const [stages, milestones, payments, tools] = await Promise.all([
+      db.select({ id: projectStage.id, name: projectStage.name, status: projectStage.status, plannedStart: projectStage.plannedStart, plannedEnd: projectStage.plannedEnd, progress: projectStage.progress }).from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
+      db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)),
+      db.select({ amount: projectPayment.amount, tds: projectPayment.tds, receivedOn: projectPayment.receivedOn }).from(projectPayment).where(eq(projectPayment.projectId, p.id)),
+      toolsView(p, true),
+    ]);
+    const approved = await approvedChanges(p.id);
+    const contract = p.contractValue === null ? null : p.contractValue + approved;
+    return {
+      firm: { name: w.legalName || w.name, phone: w.phone, email: w.email },
+      project: { name: p.name, number: projectNumber(p.number), clientName: p.clientName, siteAddress: p.siteAddress, status: p.status, startDate: p.startDate, targetDate: p.targetDate },
+      stages,
+      payments: {
+        contract,
+        received: payments.reduce((s, x) => s + x.amount + x.tds, 0),
+        schedule: milestones.map((m) => ({ label: m.label, percent: Number(m.percent), amount: contract ? Math.round((contract * Number(m.percent)) / 100) : null })),
+      },
+      changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),
+      selections: tools.selections.map(({ createdBy: _c, workspaceId: _w, ...s }) => s),
+    };
+  });
+
+  app.post<{ Params: { token: string; coId: string } }>('/api/public/projects/:token/change-orders/:coId', async (request) => {
+    const { p } = await shared(request.params.token);
+    const body = z.object({ decision: z.enum(['approved', 'declined']), name: z.string().trim().min(1, 'Enter your name.').max(120), note: optText(1000) }).parse(request.body);
+    const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, uuidOr404(request.params.coId, 'Change order')), eq(changeOrder.projectId, p.id)));
+    if (!co) throw notFound('Change order');
+    if (co.status !== 'sent') throw badRequest('This change order is not waiting for your answer.');
+    await db.update(changeOrder).set({ status: body.decision, decidedAt: now(), decidedBy: `${body.name} (client)`, decisionNote: body.note }).where(eq(changeOrder.id, co.id));
+    await notify([p.managerId, co.createdBy], { workspaceId: p.workspaceId, actorId: null, channel: 'watching', kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? 'approved by the client' : 'declined by the client', recordType: 'project', recordLabel: `CO-${co.number} ${co.title}`, link: `/app/projects/${p.id}?tab=changes`, snippet: body.note ?? body.name });
+    return { status: body.decision };
+  });
+
+  app.post<{ Params: { token: string; selId: string } }>('/api/public/projects/:token/selections/:selId', async (request) => {
+    const { p } = await shared(request.params.token);
+    const body = z.object({ optionId: z.uuid(), name: z.string().trim().min(1, 'Enter your name.').max(120) }).parse(request.body);
+    const [sel] = await db.select().from(projectSelection).where(and(eq(projectSelection.id, uuidOr404(request.params.selId, 'Selection')), eq(projectSelection.projectId, p.id)));
+    if (!sel) throw notFound('Selection');
+    if (sel.status === 'approved') throw badRequest('This choice is already approved by the firm.');
+    const [o] = await db.select().from(projectSelectionOption).where(and(eq(projectSelectionOption.id, body.optionId), eq(projectSelectionOption.selectionId, sel.id)));
+    if (!o) throw badRequest('That option is not part of this choice.');
+    await db.update(projectSelection).set({ chosenOptionId: o.id, status: 'chosen', chosenAt: now(), chosenBy: `${body.name} (client)` }).where(eq(projectSelection.id, sel.id));
+    await notify([p.managerId, sel.createdBy], { workspaceId: p.workspaceId, actorId: null, channel: 'watching', kind: 'comment', action: 'chosen by the client', recordType: 'project', recordLabel: `${sel.title}`, link: `/app/projects/${p.id}?tab=selections`, snippet: `${o.name}${o.brand ? `, ${o.brand}` : ''}` });
+    return { status: 'chosen' };
+  });
+}
