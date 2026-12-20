@@ -756,3 +756,30 @@ form,
   font-weight: var(--ds-font-weight-medium);
   cursor: pointer;
 }
+
+/* Recent projects under Projects in the side menu (Jira's recent projects). */
+.nav-recent {
+  list-style: none;
+}
+
+.nav-recent-link {
+  display: block;
+  overflow: hidden;
+  padding: var(--ds-space-050) var(--ds-space-100) var(--ds-space-050) var(--ds-space-500);
+  border-radius: var(--ds-radius-medium);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-recent-link:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+}
+
+.nav-recent-link.is-active {
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}

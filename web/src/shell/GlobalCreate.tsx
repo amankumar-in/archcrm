@@ -1,20 +1,32 @@
+import Button from '@atlaskit/button/new';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router';
+import { useState, useSyncExternalStore } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { toast } from '../components/Toast';
 import { api } from '../lib/api';
+import { recentItems } from '../lib/recent';
 import type { BoardData } from '../lib/taskboard';
 import { labels } from '../labels';
+import { UploadModal } from '../pages/documents/DocumentsPages';
 import { NewTask } from '../pages/tasks/TaskPanel';
 import { useSession } from '../session/SessionProvider';
 
-type Kind = 'task' | null;
-let current: Kind = null;
+export type CreateKind = 'task' | 'visit' | 'invoice' | 'po' | 'document';
+interface Owner {
+  type: 'lead' | 'deal' | 'project';
+  id: string;
+  name: string;
+}
+
+let current: CreateKind | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
+const g = labels.globalCreate;
 
 /** Opens a create form over the page you are on, as Jira's Create does, instead of leaving it. */
-export function openCreate(kind: Exclude<Kind, null>) {
+export function openCreate(kind: CreateKind) {
   current = kind;
   emit();
 }
@@ -27,25 +39,121 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function GlobalCreate() {
-  const kind = useSyncExternalStore(subscribe, () => current);
-  return kind === 'task' ? <CreateTask /> : null;
+/** On a lead, deal or project page, Create fills in that record (spec step 4). */
+function ownerFromPath(pathname: string): Pick<Owner, 'type' | 'id'> | null {
+  const m = /^\/app\/(leads|pipeline|projects)\/([0-9a-f-]{36})/.exec(pathname);
+  if (!m) return null;
+  return { type: m[1] === 'leads' ? 'lead' : m[1] === 'pipeline' ? 'deal' : 'project', id: m[2]! };
 }
 
-function CreateTask() {
+export function GlobalCreate() {
+  const kind = useSyncExternalStore(subscribe, () => current);
+  const { pathname } = useLocation();
+  const [owner, setOwner] = useState<Owner | null>(null);
+  if (!kind) return null;
+  const fromPage = ownerFromPath(pathname);
+  const chosen = owner ?? (fromPage ? { ...fromPage, name: '' } : null);
+  const finish = () => {
+    setOwner(null);
+    close();
+  };
+  // Invoices and purchase orders belong to a project; tasks, visits and files to any of the three.
+  const allowed: Owner['type'][] = kind === 'invoice' || kind === 'po' ? ['project'] : ['lead', 'deal', 'project'];
+  if (!chosen || !allowed.includes(chosen.type)) {
+    return <PickOwner kind={kind} allowed={allowed} onPick={setOwner} onSkip={kind === 'task' || kind === 'document' ? () => setOwner({ type: 'project', id: '', name: '' }) : undefined} onClose={finish} />;
+  }
+  return <Proceed kind={kind} owner={chosen} onDone={finish} />;
+}
+
+function Proceed({ kind, owner, onDone }: { kind: CreateKind; owner: Owner; onDone: () => void }) {
   const navigate = useNavigate();
   const { user } = useSession();
-  const board = useQuery({ queryKey: ['task-board', 'create-defaults'], queryFn: () => api<BoardData>('/api/task-board?scope=mine') });
-  if (!board.data) return null;
+  const ids = { leadId: owner.type === 'lead' && owner.id ? owner.id : null, dealId: owner.type === 'deal' && owner.id ? owner.id : null, projectId: owner.type === 'project' && owner.id ? owner.id : null };
+  const board = useQuery({ queryKey: ['task-board', 'create-defaults'], queryFn: () => api<BoardData>('/api/task-board?scope=mine'), enabled: kind === 'task' });
+  const [started, setStarted] = useState(false);
+  if (kind === 'task') {
+    if (!board.data) return null;
+    return (
+      <NewTask
+        board={board.data}
+        defaults={{ assignedTo: user?.id ?? null, ...ids }}
+        onClose={onDone}
+        onCreated={(id) => {
+          onDone();
+          toast(labels.tasks.board.created, { actions: [{ label: labels.tasks.board.openTask, run: () => navigate(`/app/tasks?scope=all&task=${id}`) }] });
+        }}
+      />
+    );
+  }
+  if (kind === 'document') return <UploadModal leadId={ids.leadId ?? undefined} dealId={ids.dealId ?? undefined} projectId={ids.projectId ?? undefined} clientName={owner.name || undefined} onClose={onDone} />;
+  if (!started) {
+    setStarted(true);
+    const q = new URLSearchParams(Object.entries(ids).filter(([, v]) => v) as Array<[string, string]>).toString();
+    if (kind === 'visit') navigate(`/app/site-visits/new?${q}`);
+    if (kind === 'invoice') navigate(`/app/invoices?new=tax&${q}`);
+    if (kind === 'po') void api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { projectId: ids.projectId } }).then((r) => navigate(`/app/purchase/${r.order.id}`));
+    onDone();
+  }
+  return null;
+}
+
+/** "For which lead, deal or project?" with search and recent items (spec step 4), so nothing is created orphaned. */
+function PickOwner({ kind, allowed, onPick, onSkip, onClose }: { kind: CreateKind; allowed: Owner['type'][]; onPick: (o: Owner) => void; onSkip?: () => void; onClose: () => void }) {
+  const [term, setTerm] = useState('');
+  const t = term.trim();
+  const found = useQuery({
+    queryKey: ['create-owner', t, allowed.join()],
+    enabled: t.length >= 2,
+    queryFn: async () => {
+      const e = encodeURIComponent(t);
+      const safe = <T,>(p: Promise<T>) => p.catch(() => null);
+      const [leads, deals, projects] = await Promise.all([
+        allowed.includes('lead') ? safe(api<{ leads: Array<{ id: string; name: string }> }>(`/api/leads?pageSize=5&q=${e}`)) : null,
+        allowed.includes('deal') ? safe(api<{ deals: Array<{ id: string; name: string }> }>(`/api/deals?q=${e}`)) : null,
+        safe(api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${e}`)),
+      ]);
+      return [
+        ...(projects?.projects ?? []).slice(0, 5).map((p) => ({ type: 'project' as const, id: p.id, name: `${p.name} · ${p.clientName}` })),
+        ...(deals?.deals ?? []).slice(0, 5).map((d) => ({ type: 'deal' as const, id: d.id, name: d.name })),
+        ...(leads?.leads ?? []).map((l) => ({ type: 'lead' as const, id: l.id, name: l.name })),
+      ];
+    },
+  });
+  const recent = recentItems()
+    .map((r) => {
+      const m = /^\/app\/(leads|pipeline|projects)\/([0-9a-f-]{36})$/.exec(r.to);
+      return m ? { type: (m[1] === 'leads' ? 'lead' : m[1] === 'pipeline' ? 'deal' : 'project') as Owner['type'], id: m[2]!, name: r.title } : null;
+    })
+    .filter((x): x is Owner => Boolean(x) && allowed.includes(x!.type));
+  const list = t.length >= 2 ? (found.data ?? []) : recent;
   return (
-    <NewTask
-      board={board.data}
-      defaults={{ assignedTo: user?.id ?? null, projectId: null }}
-      onClose={close}
-      onCreated={(id) => {
-        close();
-        toast(labels.tasks.board.created, { actions: [{ label: labels.tasks.board.openTask, run: () => navigate(`/app/tasks?scope=all&task=${id}`) }] });
-      }}
-    />
+    <ModalDialog onClose={onClose} width="medium">
+      <ModalHeader>
+        <ModalTitle>{g.title(g.kinds[kind] ?? kind, allowed.length === 1)}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="stack-sm">
+          <Textfield autoFocus aria-label={g.search} placeholder={allowed.length === 1 ? g.searchProject : g.search} value={term} onChange={(e) => setTerm(e.currentTarget.value)} />
+          {t.length < 2 && recent.length > 0 && <h3 className="search-group-title">{labels.top.recent}</h3>}
+          <ul className="merge-list">
+            {list.map((o) => (
+              <li key={`${o.type}${o.id}`}>
+                <button type="button" className="merge-pick" onClick={() => onPick(o)}>
+                  <span className={`mw-kind k-${o.type}`}>{labels.tasks.board.groupKinds[o.type]}</span>
+                  <span>{o.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {t.length >= 2 && found.data?.length === 0 && <p className="muted">{g.none}</p>}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        {onSkip && <Button onClick={onSkip}>{g.skip}</Button>}
+      </ModalFooter>
+    </ModalDialog>
   );
 }

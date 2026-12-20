@@ -66,33 +66,32 @@ const item = {
     summary: 'Lead sources, conversion, sales performance and collections.' },
 } satisfies Record<string, NavItem>;
 
-/** One flat menu in the approved order: Dashboard, Leads, Pipeline, Projects, Tasks, Calendar, Site visits, Quotations, Documents. */
+/**
+ * The menu grouped by the spine (spec step 4): your day first, then Sales (Lead → Deal → Quote), then Projects with
+ * the work that happens on them, then Money. Recent projects are added under Projects by the shell.
+ */
 export const navSections: NavSection[] = [
-  {
-    items: [
-      item.dashboard,
-      item.leads,
-      item.pipeline,
-      item.contacts,
-      item.projects,
-      item.tasks,
-      item.calendar,
-      item.siteVisits,
-      item.quotations,
-      item.purchase,
-      item.documents,
-      item.invoices,
-      item.reports,
-    ],
-  },
+  { items: [item.dashboard, item.tasks, item.calendar] },
+  { title: labels.navGroups.sales, items: [item.leads, item.pipeline, item.quotations, item.contacts] },
+  { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.purchase, item.documents] },
+  { title: labels.navGroups.money, items: [item.invoices, item.reports] },
 ];
 
 export const settingsItem: NavItem = { key: 'settings', label: n.settings, path: '/app/settings', icon: SettingsIcon };
 
 export const allNavItems = navSections.flatMap((s) => s.items);
 
-/** The four main destinations on the phone tab bar; "More" opens the full menu. */
+/** The four phone tabs for each role (spec step 4); "More" opens the full menu. */
+const tabsByRole: Record<string, string[]> = {
+  owner: ['home', 'leads', 'projects', 'tasks'],
+  admin: ['home', 'leads', 'projects', 'tasks'],
+  sales: ['home', 'leads', 'site-visits', 'tasks'],
+  designer: ['home', 'pipeline', 'projects', 'tasks'],
+  site_supervisor: ['home', 'projects', 'site-visits', 'tasks'],
+  accounts: ['home', 'invoices', 'purchase', 'projects'],
+};
 export const mobileTabKeys = ['home', 'leads', 'site-visits', 'tasks'] as const;
+export const mobileTabsFor = (roleKey: string | undefined) => tabsByRole[roleKey ?? ''] ?? [...mobileTabKeys];
 
 /** The module a page belongs to, for its header icon. Longest matching path wins. */
 export function moduleFor(pathname: string): NavItem | undefined {

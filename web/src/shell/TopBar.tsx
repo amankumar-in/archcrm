@@ -9,7 +9,7 @@ import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
-import { openCreate } from './GlobalCreate';
+import { openCreate, type CreateKind } from './GlobalCreate';
 import Spinner from '@atlaskit/spinner';
 import { pushRecent, recentItems } from '../lib/recent';
 import FileIcon from '@atlaskit/icon/core/file';
@@ -244,7 +244,7 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
       items: [
         { label: t.createTask, about: t.createTaskAbout, to: 'create:task', ok: can('tasks.create'), Icon: TaskIcon },
         { label: t.createMeeting, about: t.createMeetingAbout, to: '/app/calendar?new=1', ok: can('calendar.create'), Icon: CalendarIcon },
-        { label: t.createVisit, about: t.createVisitAbout, to: '/app/site-visits/new', ok: can('site_visits.create'), Icon: LocationIcon },
+        { label: t.createVisit, about: t.createVisitAbout, to: 'create:visit', ok: can('site_visits.create'), Icon: LocationIcon },
         { label: t.createProject, about: t.createProjectAbout, to: '/app/projects/new', ok: can('projects.create'), Icon: OfficeBuildingIcon },
       ],
     },
@@ -252,9 +252,9 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
       title: t.createGroupMoney,
       items: [
         { label: t.createQuote, about: t.createQuoteAbout, to: '/app/quotations/new', ok: can('quotations.create'), Icon: FileIcon },
-        { label: t.createInvoice, about: t.createInvoiceAbout, to: '/app/invoices?new=tax', ok: can('invoices.create'), Icon: FileIcon },
+        { label: t.createInvoice, about: t.createInvoiceAbout, to: 'create:invoice', ok: can('invoices.create'), Icon: FileIcon },
         { label: t.createPo, about: t.createPoAbout, to: 'create:po', ok: can('purchase.create'), Icon: FileIcon },
-        { label: t.createDoc, about: t.createDocAbout, to: '/app/documents?upload=1', ok: can('documents.create'), Icon: FileIcon },
+        { label: t.createDoc, about: t.createDocAbout, to: 'create:document', ok: can('documents.create'), Icon: FileIcon },
       ],
     },
   ];
@@ -283,11 +283,7 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
                 description={about}
                 elemBefore={<Icon label="" color="currentColor" />}
                 onClick={async () => {
-                  if (to === 'create:task') return openCreate('task');
-                  if (to === 'create:po') {
-                    const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: {} });
-                    return navigate(`/app/purchase/${res.order.id}`);
-                  }
+                  if (to.startsWith('create:')) return openCreate(to.slice(7) as CreateKind);
                   navigate(to);
                 }}
               >

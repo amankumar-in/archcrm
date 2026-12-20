@@ -2,6 +2,15 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  globalCreate: {
+    title: (what: string, projectOnly: boolean) => (projectOnly ? `${what} for which project?` : `${what} for which lead, deal or project?`),
+    kinds: { task: 'Task', visit: 'Site visit', invoice: 'Invoice', po: 'Purchase order', document: 'Document' } as Record<string, string>,
+    search: 'Search leads, deals and projects',
+    searchProject: 'Search projects',
+    none: 'Nothing found. Try a client name or number.',
+    skip: 'Not linked to any',
+  },
+  navGroups: { sales: 'Sales', projects: 'Projects', money: 'Money' },
   contactRecord: {
     lifecycles: { enquiry: 'Enquiry', prospect: 'Prospect', client: 'Client', past_client: 'Past client', lost: 'Lost', vendor: 'Vendor', other: 'Contact' } as Record<string, string>,
     tags: 'Tags',
@@ -269,9 +278,9 @@ export const labels = {
   appName: 'ArchCRM',
   nav: {
     home: 'Home',
-    dashboard: 'Dashboard',
+    dashboard: 'Home',
     leads: 'Leads',
-    pipeline: 'Pipeline',
+    pipeline: 'Deals',
     contacts: 'Contacts',
     siteVisits: 'Site visits',
     projects: 'Projects',

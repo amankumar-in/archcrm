@@ -88,7 +88,8 @@ const updateBody = z.object(leadFields).partial();
 
 const listQuery = z.object({
   q: z.string().trim().max(100).optional(),
-  status: z.enum(['open', ...k.status]).optional(),
+  /** 'all' (or leaving it out) lists every status. */
+  status: z.enum(['open', 'all', ...k.status]).optional(),
   priority: z.enum(k.priority).optional(),
   source: z.enum(k.source).optional(),
   owner: z.string().optional(), // 'me', 'unassigned' or a user id
@@ -121,7 +122,7 @@ function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
     );
   }
   if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted')`);
-  else if (q.status) filters.push(eq(lead.status, q.status));
+  else if (q.status && q.status !== 'all') filters.push(eq(lead.status, q.status as (typeof k.status)[number]));
   if (q.priority) filters.push(eq(lead.priority, q.priority));
   if (q.source) filters.push(eq(lead.source, q.source));
   if (q.owner === 'me') filters.push(eq(lead.ownerId, ctx.user.id));

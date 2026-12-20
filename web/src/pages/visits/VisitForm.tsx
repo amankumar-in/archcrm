@@ -34,6 +34,7 @@ export function VisitForm() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const leadId = params.get('leadId');
   const dealId = params.get('dealId');
+  const projectId = params.get('projectId');
   const linkedLead = useQuery({
     queryKey: ['lead', leadId],
     queryFn: () => api<{ lead: { name: string; locality: string | null; city: string | null } }>(`/api/leads/${leadId}`),
@@ -87,6 +88,7 @@ export function VisitForm() {
               json: {
                 leadId: leadId || undefined,
                 dealId: dealId || undefined,
+                projectId: projectId || undefined,
                 contactName: f.contactName || undefined,
                 contactPhone: f.contactPhone || undefined,
                 purpose: f.purpose,

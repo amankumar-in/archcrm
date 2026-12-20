@@ -202,7 +202,7 @@ export function RecordDocuments({ leadId, dealId, projectId, clientName }: { lea
   );
 }
 
-function UploadModal({ leadId, dealId, projectId, clientName, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; onClose: () => void }) {
+export function UploadModal({ leadId, dealId, projectId, clientName, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);

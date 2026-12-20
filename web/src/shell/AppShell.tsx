@@ -1,3 +1,6 @@
+import { api } from '../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { Fragment } from 'react';
 import { Main } from '@atlaskit/navigation-system/layout/main';
 import { Root } from '@atlaskit/navigation-system/layout/root';
 import {
@@ -15,7 +18,7 @@ import { MenuList } from '@atlaskit/side-nav-items/menu-list';
 import { MenuSection, MenuSectionHeading } from '@atlaskit/side-nav-items/menu-section';
 import LogOutIcon from '@atlaskit/icon/core/log-out';
 import PersonIcon from '@atlaskit/icon/core/person';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { Logo, LogoMark } from '../components/Logo';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
@@ -122,7 +125,10 @@ export function AppShell() {
                   <MenuSectionHeading>{section.title}</MenuSectionHeading>
                   <MenuList>
                     {section.items.map((item) => (
-                      <NavLink key={item.key} item={item} pathname={pathname} />
+                      <Fragment key={item.key}>
+                        <NavLink item={item} pathname={pathname} />
+                        {item.key === 'projects' && <RecentProjects pathname={pathname} />}
+                      </Fragment>
                     ))}
                   </MenuList>
                 </MenuSection>
@@ -164,5 +170,28 @@ export function AppShell() {
       <GlobalCreate />
       </Main>
     </Root>
+  );
+}
+
+/** Up to five recent active projects under Projects, like Jira's recent projects (spec step 4). */
+function RecentProjects({ pathname }: { pathname: string }) {
+  const { can } = useSession();
+  const q = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects?status=active'), enabled: can('projects.view'), staleTime: 60_000 });
+  const list = (q.data?.projects ?? []).slice(0, 5);
+  if (!list.length) return null;
+  return (
+    <>
+      {list.map((p) => {
+        const to = `/app/projects/${p.id}`;
+        const active = pathname.startsWith(to);
+        return (
+          <li key={p.id} className="nav-recent">
+            <Link to={to} className={active ? 'nav-recent-link is-active' : 'nav-recent-link'} aria-current={active ? 'page' : undefined} title={p.clientName}>
+              {p.name}
+            </Link>
+          </li>
+        );
+      })}
+    </>
   );
 }

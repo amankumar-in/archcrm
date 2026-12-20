@@ -88,7 +88,7 @@ function LeadsTable() {
   }, [search]);
   const leads = useQuery({
     queryKey: ['leads', 'table', q],
-    queryFn: () => api<{ leads: LeadSummary[]; total: number }>(`/api/leads?status=all&pageSize=2000${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    queryFn: () => api<{ leads: LeadSummary[]; total: number }>(`/api/leads?pageSize=2000${q ? `&q=${encodeURIComponent(q)}` : ''}`),
     placeholderData: keepPreviousData,
   });
   const rows = leads.data?.leads ?? [];
