@@ -425,6 +425,7 @@
 .tpanel {
   display: grid;
   gap: var(--ds-space-300);
+  padding-block-end: var(--ds-space-200);
 }
 
 @media (width >= 64rem) {
@@ -445,8 +446,13 @@
   min-inline-size: 0;
 }
 
+.tpanel-title {
+  margin-inline-start: calc(-1 * var(--ds-space-075));
+}
+
 .tpanel-title input {
   font: var(--ds-font-heading-medium);
+  text-align: start;
 }
 
 .tpanel-section {
@@ -465,6 +471,20 @@
   flex-direction: column;
   gap: var(--ds-space-150);
 }
+
+/* Subtle buttons in the side panel line up with the fields above them. */
+.tpanel-side > button,
+.tpanel-field > button {
+  margin-inline-start: calc(-1 * var(--ds-space-150));
+}
+
+/* Phones: status, assignee and due date first, as in Jira's mobile app. */
+@media (width < 64rem) {
+  .tpanel-side {
+    order: -1;
+  }
+}
+
 
 .tpanel-field {
   display: flex;

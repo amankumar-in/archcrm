@@ -77,3 +77,15 @@
     font: var(--ds-font-heading-medium);
   }
 }
+
+/* Tab rows scroll sideways on phones instead of wrapping or being cut off. */
+@media (width < 40rem) {
+  .seg {
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+
+  .seg button {
+    flex: none;
+  }
+}

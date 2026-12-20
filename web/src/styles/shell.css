@@ -336,3 +336,26 @@ nav[data-layout-slot][aria-label='Main menu'] {
   color: var(--ds-link);
   text-decoration: underline;
 }
+
+/*
+ * The design system's CSS reset gives forms, tables, paragraphs and lists a 12px top margin. Inside
+ * toolbars, button rows and tables that pushes items out of line, so they start flush here.
+ */
+form,
+.dtable,
+.data-table,
+.toolbar > *,
+.quick-actions > *,
+.page-actions > *,
+.filters > *,
+.kpi > *,
+.panel-title,
+.followup-main > *,
+.lead-card > * {
+  margin-block-start: 0;
+}
+
+/* Create menu: wide enough for an icon, a name and a short description, as in Atlassian products. */
+.create-menu {
+  min-inline-size: 18rem;
+}

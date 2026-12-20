@@ -1,4 +1,5 @@
-import Button from '@atlaskit/button/new';
+import CrossIcon from '@atlaskit/icon/core/cross';
+import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';
@@ -40,7 +41,7 @@ export function TaskPanel({
   const query = useQuery({ queryKey: ['task', taskId], queryFn: () => api<TaskDetail>(`/api/tasks/${taskId}`), enabled: Boolean(taskId) });
   if (!taskId) return <NewTask board={board} defaults={defaults} onClose={onClose} onCreated={onCreated} />;
   return (
-    <ModalDialog onClose={onClose} width="x-large" shouldCloseOnEscapePress label={b.title}>
+    <ModalDialog onClose={onClose} width="x-large" height="calc(100dvh - 7.5rem)" shouldCloseOnEscapePress label={b.title}>
       {query.isPending ? (
         <ModalBody>
           <Loading />
@@ -162,7 +163,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         <ModalTitle>
           <span className="tpanel-key">{taskKey(task.number)}</span>
         </ModalTitle>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.close}</Button>
+        <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
       </ModalHeader>
       <ModalBody>
         <ErrorNotice error={error} />
@@ -315,6 +316,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
             </section>
             <section className="tpanel-section">
               <h3>{b.activity}</h3>
+              {data.activity.length === 0 && <p className="muted">{b.noActivity}</p>}
               <ul className="tactivity">
                 {data.activity.map((a) => (
                   <li key={a.id}>

@@ -60,6 +60,7 @@ const headerBody = z.object({
   dueDate: z.iso.date().nullish(),
   notes: text(4000),
   terms: text(4000),
+  creditReason: z.enum(['discount', 'return', 'deficiency', 'other']).nullish(),
 });
 
 /** Money received against an invoice, from both payment tables. */
@@ -106,8 +107,11 @@ async function saveItems(inv: Invoice, items: z.infer<typeof itemBody>[], firmSt
 /** Status after payments: paid in full, part paid, or issued. */
 async function settle(inv: Invoice) {
   if (inv.status === 'draft' || inv.status === 'void' || inv.kind !== 'tax') return;
-  const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
-  const status = paid + 0.005 >= Number(inv.total) ? 'paid' : paid > 0 ? 'partly_paid' : 'issued';
+  const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+  const [cr] = (await db.execute(sql`select coalesce(sum(total), 0)::float as credited from invoice where credit_for_id = ${inv.id} and kind = 'credit_note' and status not in ('draft', 'void')`)).rows as Array<{ credited: number }>;
+  const cash = settled - Number(cr?.credited ?? 0);
+  // Paid once money and credit notes cover it; part paid only when real money has come in.
+  const status = settled + 0.005 >= Number(inv.total) ? 'paid' : cash > 0.005 ? 'partly_paid' : 'issued';
   if (status !== inv.status) await db.update(invoice).set({ status }).where(eq(invoice.id, inv.id));
 }
 
@@ -184,19 +188,20 @@ async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
       .where(or(and(eq(invoice.proformaId, inv.id), sql`${invoice.status} <> 'void'`), inv.proformaId ? eq(invoice.id, inv.proformaId) : undefined, inv.creditForId ? eq(invoice.id, inv.creditForId) : undefined)),
   ]);
   const credited = credits.filter((c) => c.status !== 'draft' && c.status !== 'void').reduce((s, c) => s + Number(c.total), 0);
-  const paid = payments.reduce((s, x) => s + x.amount + x.tds, 0) + credited;
+  const paid = payments.reduce((s, x) => s + x.amount + x.tds, 0);
   // How much of the project's contract is already billed, so a new invoice can warn before going past it.
-  let projectBilling: { contract: number | null; invoicedOther: number; received: number } | null = null;
+  let projectBilling: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null = null;
   if (inv.projectId) {
     const [pb] = (
       await db.execute(sql`
         select p.contract_value::float as contract,
           coalesce((select sum(i.total) from invoice i where i.project_id = p.id and i.kind = 'tax' and i.status <> 'void' and i.id <> ${inv.id}), 0)::float
             - coalesce((select sum(c.total) from invoice c join invoice t on t.id = c.credit_for_id where t.project_id = p.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0)::float as invoiced_other,
-          coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id), 0)::float as received
+          coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id), 0)::float as received,
+          coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id and pp.invoice_id is null), 0)::float as unapplied
         from project p where p.id = ${inv.projectId}`)
-    ).rows as Array<{ contract: number | null; invoiced_other: number; received: number }>;
-    if (pb) projectBilling = { contract: pb.contract == null ? null : Number(pb.contract), invoicedOther: Number(pb.invoiced_other), received: Number(pb.received) };
+    ).rows as Array<{ contract: number | null; invoiced_other: number; received: number; unapplied: number }>;
+    if (pb) projectBilling = { contract: pb.contract == null ? null : Number(pb.contract), invoicedOther: Number(pb.invoiced_other), received: Number(pb.received), unapplied: Number(pb.unapplied) };
   }
   const { shareToken: _t, ...rest } = inv;
   const totals = quoteTotals(
@@ -212,7 +217,8 @@ async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
     related,
     projectBilling,
     paid,
-    balance: Math.max(0, Math.round((Number(inv.total) - paid) * 100) / 100),
+    credited,
+    balance: Math.max(0, Math.round((Number(inv.total) - paid - credited) * 100) / 100),
     overdue: Boolean(inv.dueDate && inv.dueDate < istToday() && (inv.status === 'issued' || inv.status === 'partly_paid')),
     taxBreakup: totals.taxBreakup,
     interState: totals.interState,
@@ -397,6 +403,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status !== 'draft') throw badRequest('This invoice has already been issued.');
     const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (!count?.n || Number(inv.total) <= 0) throw badRequest('Add items with amounts before issuing the invoice.');
+    if (inv.kind === 'credit_note' && !inv.creditReason) throw badRequest('Choose the reason for the credit note.');
     if (inv.kind === 'credit_note') {
       const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
       if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this credit note reduces is no longer active.');
@@ -464,6 +471,45 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (items.length) await db.insert(invoiceItem).values(items.map(({ id: _x, invoiceId: _y, ...i }) => ({ ...i, invoiceId: row!.id })));
     return reply.code(201).send({ invoice: row });
+  });
+
+  /**
+   * Apply money already received on the project (not yet tied to an invoice) to this invoice, oldest first.
+   * A payment larger than what is left is split, so the rest stays free for the next invoice.
+   */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/apply-payments', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind !== 'tax' || inv.status === 'draft' || inv.status === 'void' || !inv.projectId) throw badRequest('Issue a tax invoice on a project before applying its payments.');
+    const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+    let left = Math.floor(Number(inv.total) - settled);
+    if (left <= 0) throw badRequest('This invoice is already settled.');
+    const free = await db.select().from(projectPayment).where(and(eq(projectPayment.projectId, inv.projectId), sql`${projectPayment.invoiceId} is null`)).orderBy(asc(projectPayment.receivedOn), asc(projectPayment.createdAt));
+    if (!free.length) throw badRequest('There are no project payments left to apply.');
+    let applied = 0;
+    await db.transaction(async (tx) => {
+      for (const pay of free) {
+        if (left <= 0) break;
+        const value = pay.amount + pay.tds;
+        if (value <= left) {
+          await tx.update(projectPayment).set({ invoiceId: inv.id }).where(eq(projectPayment.id, pay.id));
+          left -= value;
+          applied += value;
+        } else {
+          // Split: the applied part (cash first, then TDS) goes on this invoice, the rest stays free.
+          const cashPart = Math.min(pay.amount, left);
+          const tdsPart = left - cashPart;
+          const { id: _i, createdAt: _c, ...rest } = pay;
+          await tx.update(projectPayment).set({ amount: pay.amount - cashPart, tds: pay.tds - tdsPart }).where(eq(projectPayment.id, pay.id));
+          await tx.insert(projectPayment).values({ ...rest, amount: cashPart, tds: tdsPart, invoiceId: inv.id });
+          applied += left;
+          left = 0;
+        }
+      }
+    });
+    await settle(inv);
+    return { applied };
   });
 
   /** A credit note against an issued tax invoice (a reduction after issue, as GST requires). Starts as a copy to edit down. */

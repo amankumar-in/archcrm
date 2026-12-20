@@ -44,7 +44,7 @@ const t = labels.calendar;
 const views = ['day', 'week', 'month', 'agenda', 'team'] as const;
 const MAX_CHIPS = 3;
 /** Items that can be dragged to a new time: everything with a start, not a group chip. */
-const movable = (i: CalendarItem) => !i.allDay && (i.kind !== 'visit' || i.status === 'scheduled');
+const movable = (i: CalendarItem) => !i.allDay && i.kind !== 'stage' && i.kind !== 'delivery' && (i.kind !== 'visit' || i.status === 'scheduled');
 const itemKey = (i: CalendarItem) => `${i.kind}|${i.id}|${i.start}`;
 const rowPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
@@ -119,6 +119,8 @@ export function CalendarPage() {
     if (item.kind === 'event') update({ event: item.id, occ: item.repeats ? item.start : null });
     else if (item.kind === 'visit') navigate(`/app/site-visits/${item.id}`);
     else if (item.kind === 'follow_up') navigate(`/app/leads/${item.id}`);
+    else if (item.kind === 'stage') navigate(`/app/projects/${item.id}`);
+    else if (item.kind === 'delivery') navigate(`/app/purchase/${item.id}`);
     else if (item.dealId) navigate(`/app/pipeline/${item.dealId}`);
     else if (item.leadId) navigate(`/app/leads/${item.leadId}`);
     else navigate('/app/tasks');
@@ -134,7 +136,7 @@ export function CalendarPage() {
   const kindClass = (item: CalendarItem) =>
     [`cal-kind-${item.kind}`, item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
 
-  const newOn = (day: Date) => update({ new: '1', newDay: dayKey(day) });
+  const newOn = (day: Date, time?: string) => update({ new: '1', newDay: dayKey(day), newTime: time ?? null });
 
   /** Save a drag: new start (and the same length), shown at once and undone if the server refuses. */
   const move = async (item: CalendarItem, start: Date) => {
@@ -227,7 +229,12 @@ export function CalendarPage() {
         ))}
       </div>
       {columns.map((c) => (
-        <DropColumn key={`g-${c.key}`} id={`grid:${dayKey(c.day)}:${c.key}`} className={`cal-tg-day${c.isToday ? ' is-today' : ''}`} label={formatDay(c.day)} onEmptyClick={() => can('calendar.create') && newOn(c.day)}>
+        <DropColumn key={`g-${c.key}`} id={`grid:${dayKey(c.day)}:${c.key}`} className={`cal-tg-day${c.isToday ? ' is-today' : ''}`} label={formatDay(c.day)} onEmptyClick={(y) => {
+            if (!can('calendar.create')) return;
+            // The half hour that was clicked becomes the start time, as in Google Calendar.
+            const minutes = GRID_START_HOUR * 60 + Math.floor(y / rowPx() / 2) * 30;
+            newOn(c.day, `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
+          }}>
           {c.isToday && nowRow(today) && <div className={`cal-now cal-at-${nowRow(today)}`} aria-hidden="true" />}
           {layoutDay(c.items, c.day).map(({ item, group, className }) =>
             group.length > 1 ? (
@@ -308,10 +315,10 @@ export function CalendarPage() {
           </span>
         }
       />
-      <NotifyBanner />
       <ErrorNotice error={moveError ?? query.error} />
       <div className="cal-layout">
         <aside className="cal-side">
+          <NotifyBanner />
           <section className="panel cal-side-panel">
             <h2 className="panel-title">{t.show}</h2>
             <div className="cal-legend" role="group" aria-label={t.show}>
@@ -480,8 +487,8 @@ export function CalendarPage() {
 
       {params.get('new') && (
         <EventModal
-          defaults={{ day: params.get('newDay') ?? undefined, leadId: params.get('leadId'), dealId: params.get('dealId'), leadLabel: params.get('client') ?? undefined }}
-          onClose={() => update({ new: null, newDay: null, leadId: null, dealId: null, client: null })}
+          defaults={{ day: params.get('newDay') ?? undefined, time: params.get('newTime') ?? undefined, leadId: params.get('leadId'), dealId: params.get('dealId'), leadLabel: params.get('client') ?? undefined }}
+          onClose={() => update({ new: null, newDay: null, newTime: null, leadId: null, dealId: null, client: null })}
         />
       )}
       {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
@@ -490,7 +497,7 @@ export function CalendarPage() {
   );
 }
 
-function DropColumn({ id, className, label, children, onEmptyClick }: { id: string; className: string; label: string; children: ReactNode; onEmptyClick?: () => void }) {
+function DropColumn({ id, className, label, children, onEmptyClick }: { id: string; className: string; label: string; children: ReactNode; onEmptyClick?: (offsetY: number) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <div
@@ -499,7 +506,7 @@ function DropColumn({ id, className, label, children, onEmptyClick }: { id: stri
       role="gridcell"
       aria-label={label}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onEmptyClick?.();
+        if (e.target === e.currentTarget) onEmptyClick?.(e.clientY - e.currentTarget.getBoundingClientRect().top);
       }}
     >
       {children}

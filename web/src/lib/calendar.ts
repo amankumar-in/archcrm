@@ -1,6 +1,6 @@
 // Calendar helpers. Dates are worked out in the browser's local time (the firm's users are in India).
 
-export type CalendarKind = 'event' | 'visit' | 'task' | 'follow_up';
+export type CalendarKind = 'event' | 'visit' | 'task' | 'follow_up' | 'stage' | 'delivery';
 
 export interface CalendarItem {
   kind: CalendarKind;
@@ -46,7 +46,7 @@ export interface BusySlot {
   end: string;
 }
 
-export const kinds: CalendarKind[] = ['event', 'visit', 'task', 'follow_up'];
+export const kinds: CalendarKind[] = ['event', 'visit', 'task', 'follow_up', 'stage', 'delivery'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 

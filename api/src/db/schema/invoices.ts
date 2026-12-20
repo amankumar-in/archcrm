@@ -37,6 +37,8 @@ export const invoice = pgTable(
     proformaId: uuid('proforma_id'),
     /** For a credit note: the tax invoice it reduces. */
     creditForId: uuid('credit_for_id'),
+    /** For a credit note: discount, return, deficiency (billing error or short supply), or other. */
+    creditReason: text('credit_reason'),
     clientName: text('client_name').notNull(),
     clientAddress: text('client_address'),
     clientGstin: text('client_gstin'),

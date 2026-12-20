@@ -41,6 +41,7 @@ export interface InvoiceDetail {
     milestoneId?: string | null;
     proformaId?: string | null;
     creditForId?: string | null;
+    creditReason?: string | null;
     clientName: string;
     clientAddress: string | null;
     clientGstin: string | null;
@@ -66,8 +67,9 @@ export interface InvoiceDetail {
   payments: Array<{ id: string; amount: number; tds?: number; receivedOn: string; mode: string; reference: string | null; byName?: string | null }>;
   credits?: Array<{ id: string; number: string | null; total: number; status: InvoiceStatus; invoiceDate: string }>;
   related?: Array<{ id: string; number: string | null; kind: InvoiceKind; status: InvoiceStatus }>;
-  projectBilling?: { contract: number | null; invoicedOther: number; received: number } | null;
+  projectBilling?: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null;
   paid: number;
+  credited: number;
   balance: number;
   overdue: boolean;
   interState: boolean;

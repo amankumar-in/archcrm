@@ -189,7 +189,7 @@ export function InvoiceList() {
                     <td>{r.clientName}</td>
                     <td>{r.projectName ?? '—'}</td>
                     <td className={r.overdue ? 'text-danger' : undefined}>{r.dueDate ? formatDate(r.dueDate) : '—'}</td>
-                    <td className="r num">{inr2(r.total)}</td>
+                    <td className="r num">{r.kind === 'credit_note' ? `− ${inr2(r.total)}` : inr2(r.total)}</td>
                     <td className="r num">{r.balance ? inr2(r.balance) : '—'}</td>
                     <td>
                       <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdue : t.status[r.status]}</Lozenge>
@@ -280,6 +280,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
     dueDate: inv.dueDate ?? '',
     notes: inv.notes ?? '',
     terms: inv.terms ?? '',
+    creditReason: inv.creditReason ?? '',
   });
   const [rows, setRows] = useState<Row[]>(() =>
     data.items.map((i) => ({ key: `i${++seq}`, description: i.description, hsnSac: i.hsnSac ?? '', unit: i.unit, quantity: String(Number(i.quantity)), rate: String(Number(i.rate)), discountPercent: Number(i.discountPercent) ? String(Number(i.discountPercent)) : '', gstRate: String(Number(i.gstRate)) })),
@@ -331,9 +332,10 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           clientGstin: h.clientGstin || null,
           placeOfSupply: h.placeOfSupply || null,
           invoiceDate: h.invoiceDate,
-          dueDate: h.dueDate || null,
           notes: h.notes || null,
-          terms: h.terms || null,
+          terms: inv.kind === 'credit_note' ? null : h.terms || null,
+          dueDate: inv.kind === 'credit_note' ? null : h.dueDate || null,
+          creditReason: inv.kind === 'credit_note' ? h.creditReason || null : null,
           items: rows
             .filter((r) => r.description.trim() || r.quantity || r.rate)
             .map((r) => ({ description: r.description, hsnSac: r.hsnSac || null, unit: r.unit, quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) })),
@@ -381,12 +383,12 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
     <>
       <PageHeader
         crumbs={[{ label: t.title, to: '/app/invoices' }, ...(data.project ? [{ label: data.project.name, to: `/app/projects/${data.project.id}` }] : [])]}
-        title={`${title} · ${h.clientName}`}
+        title={h.clientName ? `${title} · ${h.clientName}` : title}
         description={
           <span className="lead-head-meta">
             <Lozenge appearance={data.overdue ? 'removed' : (invoiceStatusAppearance[inv.status] ?? 'default')}>{data.overdue ? t.overdue : t.status[inv.status]}</Lozenge>
             <span>{inr2(editable ? totals.total : Number(inv.total))}</span>
-            {inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && <span>{t.balanceLine(inr2(data.paid), inr2(data.balance))}</span>}
+            {inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && <span>{t.balanceLine(inr2(data.paid), inr2(data.balance))}{data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}</span>}
           </span>
         }
         actions={
@@ -413,8 +415,11 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
             )}
             {editable && (
               <Button appearance="primary" onClick={() => void save().then((ok) => ok && setModal('issue'))}>
-                {t.issue}
+                {inv.kind === 'credit_note' ? t.issueCredit : t.issue}
               </Button>
+            )}
+            {open && (data.projectBilling?.unapplied ?? 0) > 0 && can('invoices.edit') && (
+              <Button onClick={() => void act(() => api(`/api/invoices/${inv.id}/apply-payments`, { method: 'POST' }))}>{t.applyProjectPayments(inr2(Math.min(data.projectBilling!.unapplied, data.balance)))}</Button>
             )}
             {inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && can('invoices.create') && data.balance > 0 && (
               <Button
@@ -577,6 +582,12 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   />
                 </div>
                 <TextAreaField id="in-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => setH({ ...h, clientAddress })} rows={2} />
+                {inv.kind === 'credit_note' ? (
+                  <div className="form-grid">
+                    <TextField id="in-date" label={t.creditDate} type="date" value={h.invoiceDate} onChange={(invoiceDate) => setH({ ...h, invoiceDate })} />
+                    <SelectField id="in-reason" label={t.creditReason} required options={Object.entries(t.creditReasons).map(([key, label]) => ({ key, label }))} value={h.creditReason || null} onChange={(v) => setH({ ...h, creditReason: v ?? '' })} error={errors.creditReason} />
+                  </div>
+                ) : (
                 <div className="form-grid">
                   <TextField id="in-date" label={t.invoiceDate} type="date" value={h.invoiceDate} onChange={(invoiceDate) => setH({ ...h, invoiceDate, dueDate: termKey ? addDays(invoiceDate, Number(termKey)) : h.dueDate })} />
                   <SelectField
@@ -588,6 +599,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   />
                   <TextField id="in-due" label={t.dueDate} type="date" value={h.dueDate} onChange={(dueDate) => setH({ ...h, dueDate })} />
                 </div>
+                )}
               </Panel>
               <Panel title={t.items}>
                 <div className="stack">
@@ -675,6 +687,12 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 <>
                   <dt>{t.paid}</dt>
                   <dd>{inr2(data.paid)}</dd>
+                  {data.credited > 0 && (
+                    <>
+                      <dt>{t.creditsApplied}</dt>
+                      <dd>{inr2(data.credited)}</dd>
+                    </>
+                  )}
                   <dt className="quote-grand">{t.balance}</dt>
                   <dd className={data.overdue ? 'quote-grand text-danger' : 'quote-grand'}>{inr2(data.balance)}</dd>
                 </>
@@ -736,17 +754,17 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       {modal === 'issue' && (
         <ModalDialog onClose={() => setModal(null)} width="small">
           <ModalHeader>
-            <ModalTitle>{t.issueTitle}</ModalTitle>
+            <ModalTitle>{inv.kind === 'credit_note' ? t.issueCreditTitle : t.issueTitle}</ModalTitle>
           </ModalHeader>
           <ModalBody>
-            <p>{t.issueBody}</p>
+            <p>{inv.kind === 'credit_note' ? t.issueCreditBody : t.issueBody}</p>
           </ModalBody>
           <ModalFooter>
             <Button appearance="subtle" onClick={() => setModal(null)}>
               {labels.common.cancel}
             </Button>
             <Button appearance="primary" onClick={() => void act(() => api(`/api/invoices/${inv.id}/issue`, { method: 'POST' }))}>
-              {t.issue}
+              {inv.kind === 'credit_note' ? t.issueCredit : t.issue}
             </Button>
           </ModalFooter>
         </ModalDialog>

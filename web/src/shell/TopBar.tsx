@@ -1,3 +1,10 @@
+import BoardIcon from '@atlaskit/icon/core/board';
+import CalendarIcon from '@atlaskit/icon/core/calendar';
+import LocationIcon from '@atlaskit/icon/core/location';
+import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
+import PeopleGroupIcon from '@atlaskit/icon/core/people-group';
+import PersonAddIcon from '@atlaskit/icon/core/person-add';
+import TaskIcon from '@atlaskit/icon/core/task';
 import Button from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -148,17 +155,28 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
 export function CreateMenu() {
   const { can } = useSession();
   const navigate = useNavigate();
-  const items: Array<[string, string, boolean]> = [
-    [t.createLead, '/app/leads/new', can('leads.create')],
-    [t.createDeal, '/app/pipeline/new', can('deals.create')],
-    [t.createTask, '/app/tasks?new=1', can('tasks.create')],
-    [t.createMeeting, '/app/calendar?new=1', can('calendar.create')],
-    [t.createVisit, '/app/site-visits/new', can('site_visits.create')],
-    [t.createProject, '/app/projects/new', can('projects.create')],
-    [t.createContact, '/app/contacts/new', can('contacts.create')],
+  // Grouped like Atlassian's Create menu: an icon, a name and one line on what it is for.
+  const groups: Array<{ title: string; items: Array<{ label: string; about: string; to: string; ok: boolean; Icon: typeof TaskIcon }> }> = [
+    {
+      title: t.createGroupSales,
+      items: [
+        { label: t.createLead, about: t.createLeadAbout, to: '/app/leads/new', ok: can('leads.create'), Icon: PersonAddIcon },
+        { label: t.createDeal, about: t.createDealAbout, to: '/app/pipeline/new', ok: can('deals.create'), Icon: BoardIcon },
+        { label: t.createContact, about: t.createContactAbout, to: '/app/contacts/new', ok: can('contacts.create'), Icon: PeopleGroupIcon },
+      ],
+    },
+    {
+      title: t.createGroupWork,
+      items: [
+        { label: t.createTask, about: t.createTaskAbout, to: '/app/tasks?new=1', ok: can('tasks.create'), Icon: TaskIcon },
+        { label: t.createMeeting, about: t.createMeetingAbout, to: '/app/calendar?new=1', ok: can('calendar.create'), Icon: CalendarIcon },
+        { label: t.createVisit, about: t.createVisitAbout, to: '/app/site-visits/new', ok: can('site_visits.create'), Icon: LocationIcon },
+        { label: t.createProject, about: t.createProjectAbout, to: '/app/projects/new', ok: can('projects.create'), Icon: OfficeBuildingIcon },
+      ],
+    },
   ];
-  const allowed = items.filter(([, , ok]) => ok);
-  if (!allowed.length) return null;
+  const shown = groups.map((g) => ({ ...g, items: g.items.filter((i) => i.ok) })).filter((g) => g.items.length);
+  if (!shown.length) return null;
   return (
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-start"
@@ -169,13 +187,17 @@ export function CreateMenu() {
         </Button>
       )}
     >
-      <DropdownItemGroup>
-        {allowed.map(([label, to]) => (
-          <DropdownItem key={to} onClick={() => navigate(to)}>
-            {label}
-          </DropdownItem>
+      <div className="create-menu">
+        {shown.map((g, i) => (
+          <DropdownItemGroup key={g.title} title={g.title} hasSeparator={i > 0}>
+            {g.items.map(({ label, about, to, Icon }) => (
+              <DropdownItem key={to} description={about} elemBefore={<Icon label="" color="currentColor" />} onClick={() => navigate(to)}>
+                {label}
+              </DropdownItem>
+            ))}
+          </DropdownItemGroup>
         ))}
-      </DropdownItemGroup>
+      </div>
     </DropdownMenu>
   );
 }

@@ -151,7 +151,7 @@ const inRange = (from: Date, to: Date) =>
 const scopeQuery = z.object({ scope: z.enum(['one', 'following', 'all']).default('all'), occurrence: z.iso.datetime({ offset: true }).optional() });
 
 export type CalendarItem = {
-  kind: 'event' | 'visit' | 'task' | 'follow_up';
+  kind: 'event' | 'visit' | 'task' | 'follow_up' | 'stage' | 'delivery';
   id: string;
   /** Repeating meetings: true when this is one occurrence of a series. */
   repeats?: boolean;
@@ -275,13 +275,18 @@ async function calendarItems(
       );
     for (const t of rows) {
       const due = t.dueAt as Date;
+      // A due date picked without a time (midnight or 23:59 India time), or one stamped by the system
+      // (seconds and milliseconds set), shows in the all-day row instead of at an odd hour.
+      const ist = new Date(due.getTime() + 330 * 60_000);
+      const hm = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+      const dateOnly = hm === 0 || hm === 23 * 60 + 59 || due.getUTCSeconds() !== 0 || due.getUTCMilliseconds() !== 0;
       items.push({
         kind: 'task',
         id: t.id,
         title: t.title,
         start: due.toISOString(),
         end: due.toISOString(),
-        allDay: false,
+        allDay: dateOnly,
         type: t.priority,
         status: t.status,
         people: t.assignedTo ? [t.assignedTo] : [],
@@ -322,6 +327,67 @@ async function calendarItems(
         people: l.ownerId ? [l.ownerId] : [],
         location: null,
         leadId: l.id,
+        dealId: null,
+      });
+    }
+  }
+
+  // Project stages that are planned or under way, as all-day bars, for the people running the project.
+  if (filter.kinds.has('stage') && ctx.permissions.has('projects.view') && !filter.leadId && !filter.dealId) {
+    const rows = (
+      await db.execute(sql`
+        select st.id, st.name, st.status, st.planned_start::text as ps, st.planned_end::text as pe, p.id as project_id, p.name as project_name, p.site_address
+        from project_stage st join project p on p.id = st.project_id
+        where p.workspace_id = ${ctx.workspace.id} and p.status in ('planning', 'in_progress') and st.status <> 'done'
+          and st.planned_start is not null and st.planned_start < ${istDay(to)}::date and coalesce(st.planned_end, st.planned_start) >= ${istDay(from)}::date
+          ${seeAll ? sql`` : sql`and (p.manager_id = ${ctx.user.id} or p.supervisor_id = ${ctx.user.id} or p.created_by = ${ctx.user.id})`}
+          ${person ? sql`and (p.manager_id = ${person} or p.supervisor_id = ${person})` : sql``}`)
+    ).rows as Array<{ id: string; name: string; status: string; ps: string; pe: string | null; project_id: string; project_name: string; site_address: string | null }>;
+    for (const r of rows) {
+      const start = new Date(`${r.ps}T00:00:00+05:30`);
+      const end = new Date(`${r.pe ?? r.ps}T00:00:00+05:30`);
+      items.push({
+        kind: 'stage',
+        id: r.project_id,
+        title: `${r.name} · ${r.project_name}`,
+        start: start.toISOString(),
+        end: new Date(end.getTime() + DAY).toISOString(),
+        allDay: true,
+        type: r.status,
+        status: r.status,
+        people: [],
+        location: r.site_address,
+        leadId: null,
+        dealId: null,
+      });
+    }
+  }
+
+  // Material expected on site: purchase orders sent to vendors and not fully received.
+  if (filter.kinds.has('delivery') && ctx.permissions.has('purchase.view') && !filter.leadId && !filter.dealId) {
+    const rows = (
+      await db.execute(sql`
+        select o.id, o.number, o.vendor_name, o.expected_date::text as d, p.name as project_name, o.delivery_address
+        from purchase_order o left join project p on p.id = o.project_id
+        where o.workspace_id = ${ctx.workspace.id} and o.status in ('sent', 'partly_received') and o.expected_date is not null
+          and o.expected_date >= ${istDay(from)}::date and o.expected_date < ${istDay(to)}::date
+          ${seeAll ? sql`` : sql`and (o.created_by = ${ctx.user.id} or p.manager_id = ${ctx.user.id} or p.supervisor_id = ${ctx.user.id})`}
+          ${person ? sql`and (o.created_by = ${person} or p.manager_id = ${person} or p.supervisor_id = ${person})` : sql``}`)
+    ).rows as Array<{ id: string; number: number; vendor_name: string; d: string; project_name: string | null; delivery_address: string | null }>;
+    for (const r of rows) {
+      const start = new Date(`${r.d}T00:00:00+05:30`);
+      items.push({
+        kind: 'delivery',
+        id: r.id,
+        title: `PO-${String(r.number).padStart(4, '0')} ${r.vendor_name}${r.project_name ? ` · ${r.project_name}` : ''}`,
+        start: start.toISOString(),
+        end: new Date(start.getTime() + DAY).toISOString(),
+        allDay: true,
+        type: 'delivery',
+        status: null,
+        people: [],
+        location: r.delivery_address,
+        leadId: null,
         dealId: null,
       });
     }
@@ -418,7 +484,7 @@ export async function calendarRoutes(app: FastifyInstance) {
     if (!ctx || !ctx.permissions.has('calendar.view')) throw notFound('Calendar');
     const from = new Date(nowMs() - 30 * DAY);
     const to = new Date(nowMs() + 180 * DAY);
-    const items = await calendarItems(ctx, { from, to }, { person: ctx.user.id, kinds: new Set(['event', 'visit', 'task', 'follow_up']) });
+    const items = await calendarItems(ctx, { from, to }, { person: ctx.user.id, kinds: new Set(['event', 'visit', 'task', 'follow_up', 'stage', 'delivery']) });
     const web = env.WEB_ORIGINS[0]!.replace(/\/$/, '');
     const link = (i: (typeof items)[number]) =>
       i.kind === 'visit' ? `${web}/app/site-visits/${i.id}` : i.kind === 'follow_up' ? `${web}/app/leads/${i.id}` : i.kind === 'task' ? `${web}/app/tasks` : `${web}/app/calendar?event=${i.id}`;
@@ -469,7 +535,7 @@ export async function calendarRoutes(app: FastifyInstance) {
     }
     // A record's own calendar (lead or deal page) shows everyone's items for it.
     if (q.leadId || q.dealId) person = null;
-    const allKinds = ['event', 'visit', 'task', 'follow_up'];
+    const allKinds = ['event', 'visit', 'task', 'follow_up', 'stage', 'delivery'];
     const kinds = new Set(q.kinds ? q.kinds.split(',').filter((k) => allKinds.includes(k)) : allKinds);
     return { items: await calendarItems(ctx, { from, to }, { person, leadId: q.leadId, dealId: q.dealId, kinds }) };
   });

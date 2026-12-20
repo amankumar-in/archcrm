@@ -20,6 +20,16 @@
   --cal-accent-bold: var(--ds-background-accent-lime-bolder);
 }
 
+.cal-kind-stage {
+  --cal-accent: var(--ds-background-accent-gray-subtlest);
+  --cal-accent-bold: var(--ds-background-accent-gray-bolder);
+}
+
+.cal-kind-delivery {
+  --cal-accent: var(--ds-background-accent-yellow-subtlest);
+  --cal-accent-bold: var(--ds-background-accent-yellow-bolder);
+}
+
 .cal-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -427,7 +437,7 @@
   .cal-timegrid {
     display: grid;
     grid-template-columns: 4rem repeat(7, minmax(0, 1fr));
-    overflow: hidden;
+    overflow: clip;
     border: var(--ds-border-width, 1px) solid var(--ds-border);
     border-radius: var(--ds-radius-large, 8px);
     background-color: var(--ds-surface);
@@ -1378,5 +1388,28 @@
   .cal-timegrid.cal-cols-12 {
     grid-template-columns: 4rem repeat(12, minmax(7rem, 1fr));
     overflow-x: auto;
+  }
+}
+
+/* Day headers stay on screen while scrolling through the hours. */
+.cal-tg-corner,
+.cal-tg-head {
+  position: sticky;
+  z-index: 3;
+  inset-block-start: 0;
+  background-color: var(--ds-surface);
+}
+
+/* Dragging a calendar item should never select text. */
+.cal-tg-item,
+.cal-chip {
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Phones: the calendar comes first; the filters and upcoming list follow it. */
+@media (width < 64rem) {
+  .cal-side {
+    order: 2;
   }
 }

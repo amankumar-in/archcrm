@@ -43,6 +43,15 @@ describe('calendar drag and drop, and feed', () => {
     expect((await call(app, designer, 'POST', '/api/calendar/move', { kind: 'event', id: ev.id, start: '2027-01-13T08:30:00.000Z' })).statusCode).toBeGreaterThanOrEqual(403);
   });
 
+  it('shows project stages and expected deliveries, and puts date-only tasks in the all-day row', async () => {
+    const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Joshi villa', clientName: 'Mr. Joshi', startDate: '2027-02-01' })).json().project;
+    const items = (await call(app, owner, 'GET', `/api/calendar?from=2027-02-01T00:00:00.000Z&to=2027-02-28T00:00:00.000Z&who=all&kinds=stage,delivery`)).json().items;
+    expect(items.some((i: { kind: string; id: string }) => i.kind === 'stage' && i.id === p.id)).toBe(true);
+    const task = (await call(app, owner, 'POST', '/api/tasks', { title: 'Order tiles', dueAt: '2027-01-08T18:29:00.000Z' })).json().task;
+    const t = (await call(app, owner, 'GET', `/api/calendar?from=2027-01-08T00:00:00.000Z&to=2027-01-09T00:00:00.000Z&kinds=task`)).json().items.find((i: { id: string }) => i.id === task.id);
+    expect(t.allDay).toBe(true);
+  });
+
   it('serves a private iCalendar feed', async () => {
     const { token } = (await call(app, owner, 'POST', '/api/calendar/feed', {})).json();
     const ics = await app.inject({ method: 'GET', url: `/api/public/calendar/${token}.ics` });
