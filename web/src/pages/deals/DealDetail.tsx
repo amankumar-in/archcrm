@@ -1,3 +1,4 @@
+import { useRecent } from '../../lib/recent';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
@@ -214,6 +215,7 @@ export function DealDetail() {
   // Opens a new draft with the deal's client filled in (Zoho Books' New Quote).
   const newQuote = useNewQuote();
   const createQuote = () => newQuote({ dealId: id }).catch((e: Error) => setError(e));
+  useRecent(query.data ? { to: `/app/pipeline/${id}`, title: query.data.deal.name, sub: dealNumber(query.data.deal.number), path: '/app/pipeline' } : null);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { deal, lead, activities, pipeline } = query.data;

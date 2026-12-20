@@ -10,6 +10,8 @@ import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
 import { openCreate } from './GlobalCreate';
+import Spinner from '@atlaskit/spinner';
+import { pushRecent, recentItems } from '../lib/recent';
 import FileIcon from '@atlaskit/icon/core/file';
 import QuestionCircleIcon from '@atlaskit/icon/core/question-circle';
 import BookOpenIcon from '@atlaskit/icon/core/book-with-bookmark';
@@ -119,7 +121,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         ...(projects?.projects ?? []).slice(0, 6).map((p) => ({ key: `p${p.id}`, group: labels.nav.projects, path: '/app/projects', title: p.name, sub: p.clientName, to: `/app/projects/${p.id}` })),
         ...(contacts?.contacts ?? []).map((c) => ({ key: `c${c.id}`, group: labels.nav.contacts, path: '/app/contacts', title: c.name, sub: [c.company, c.phone ? formatPhone(c.phone) : null].filter(Boolean).join(' · '), to: `/app/contacts/${c.id}` })),
         ...(quotes?.quotations ?? []).slice(0, 6).map((x) => ({ key: `q${x.id}`, group: labels.nav.quotations, path: '/app/quotations', title: `Q-${String(x.number).padStart(4, '0')}${x.version > 1 ? ` v${x.version}` : ''} · ${x.title}`, sub: x.clientName, to: `/app/quotations/${x.id}` })),
-        ...(invoices?.invoices ?? []).slice(0, 6).map((x) => ({ key: `i${x.id}`, group: labels.nav.invoices, path: '/app/invoices', title: x.number ?? labels.invoices.status.draft ?? '', sub: `${x.clientName} · ₹${Number(x.total).toLocaleString('en-IN')}`, to: `/app/invoices/${x.id}` })),
+        ...(invoices?.invoices ?? []).slice(0, 6).map((x) => ({ key: `i${x.id}`, group: labels.nav.invoices, path: '/app/invoices', title: x.number ?? t.draftInvoice, sub: `${x.clientName} · ₹${Number(x.total).toLocaleString('en-IN')}`, to: `/app/invoices/${x.id}` })),
         ...(orders?.orders ?? []).slice(0, 6).map((o) => ({ key: `o${o.id}`, group: labels.nav.purchase, path: '/app/purchase', title: `PO-${String(o.number).padStart(4, '0')}`, sub: o.vendorName, to: `/app/purchase/${o.id}` })),
         ...(tasks?.tasks ?? []).slice(0, 6).map((x) => ({ key: `t${x.id}`, group: labels.nav.tasks, path: '/app/tasks', title: `${x.number ? `T-${x.number} · ` : ''}${x.title}`, sub: [x.status === 'done' ? t.searchDone : null, x.assignedName].filter(Boolean).join(' · '), to: `/app/tasks?task=${x.id}` })),
         ...(visits?.visits ?? []).slice(0, 6).map((v) => ({ key: `v${v.id}`, group: labels.nav.siteVisits, path: '/app/site-visits', title: `SV-${String(v.number).padStart(4, '0')} · ${v.contactName}`, sub: v.address ?? '', to: `/app/site-visits/${v.id}` })),
@@ -132,8 +134,10 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
   const groups = [...new Set(hits.map((h) => h.group))];
   // Results in the order they are drawn, so the arrow keys walk down the list as seen.
   const ordered = groups.flatMap((g) => hits.filter((h) => h.group === g));
+  const recent = recentItems();
   const go = (h: Hit | undefined) => {
     if (!h) return;
+    pushRecent({ to: h.to, title: h.title, sub: h.sub, path: h.path });
     navigate(h.to);
     onClose();
   };
@@ -162,9 +166,33 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
               } else if (e.key === 'Enter') go(ordered[active]);
             }}
           />
-          {term.length < 2 ? (
-            <p className="muted">{t.searchHint}</p>
-          ) : query.isPending ? null : hits.length === 0 ? (
+          {q.trim().length < 2 ? (
+            recent.length ? (
+              <section className="search-group">
+                <h3 className="search-group-title">{t.recent}</h3>
+                <ul role="listbox" aria-label={t.recent}>
+                  {recent.map((h) => (
+                    <li key={h.to} role="option" aria-selected={false}>
+                      <Link to={h.to} className="search-hit" onClick={onClose}>
+                        <HitIcon path={h.path} />
+                        <span className="search-hit-text">
+                          <span className="cell-main">{h.title}</span>
+                          {h.sub && <span className="cell-sub">{h.sub}</span>}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : (
+              <p className="muted">{t.searchHint}</p>
+            )
+          ) : q.trim() !== term || query.isFetching ? (
+            <p className="muted search-loading">
+              <Spinner size="small" label={t.searching} />
+              {t.searching}
+            </p>
+          ) : hits.length === 0 ? (
             <p className="muted">{t.searchEmpty}</p>
           ) : (
             groups.map((g) => (
@@ -177,7 +205,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                       const i = ordered.indexOf(h);
                       return (
                         <li key={h.key} id={`hit-${h.key}`} role="option" aria-selected={i === active}>
-                          <Link to={h.to} className={i === active ? 'search-hit is-active' : 'search-hit'} onClick={onClose} onMouseEnter={() => setActive(i)}>
+                          <Link to={h.to} className={i === active ? 'search-hit is-active' : 'search-hit'} onClick={() => { pushRecent({ to: h.to, title: h.title, sub: h.sub, path: h.path }); onClose(); }} onMouseEnter={() => setActive(i)}>
                             <HitIcon path={h.path} />
                             <span className="search-hit-text">
                               <span className="cell-main">{h.title}</span>

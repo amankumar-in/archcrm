@@ -676,8 +676,18 @@
   gap: var(--ds-space-100);
 }
 
+.dt-toolbar-wrap {
+  position: relative;
+}
+
 .dt .bulkbar {
-  margin: 0 var(--ds-space-150) var(--ds-space-100);
+  position: absolute;
+  z-index: 3;
+  inset: var(--ds-space-100) var(--ds-space-150);
+  flex-wrap: nowrap;
+  align-items: center;
+  margin: 0;
+  overflow-x: auto;
 }
 
 .dt > .table-wrap {

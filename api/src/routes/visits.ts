@@ -1,3 +1,4 @@
+import { resolveLinks } from '../lib/spine.js';
 import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, nowMs, sqlStartOfTodayIst } from '../lib/clock.js';
@@ -78,6 +79,7 @@ const phone = z
 const visitFields = {
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
+  projectId: z.uuid().nullish(),
   contactName: z.string().trim().max(120).optional(),
   contactPhone: phone,
   purpose: z.enum(purposeKeys),
@@ -127,6 +129,7 @@ export async function visitRoutes(app: FastifyInstance) {
         assigned: z.enum(['me', 'all']).default('all'),
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
+        projectId: z.uuid().optional(),
         q: z.string().trim().max(100).optional(),
       })
       .parse(request.query);
@@ -138,6 +141,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (q.assigned === 'me') filters.push(eq(siteVisit.assignedTo, ctx.user.id));
     if (q.leadId) filters.push(eq(siteVisit.leadId, q.leadId));
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
+    if (q.projectId) filters.push(eq(siteVisit.projectId, q.projectId));
     if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
     // Upcoming: still to happen (scheduled or in progress) from today on.
     // Past: anything before today, plus visits already finished today (completed, cancelled, not available).
@@ -182,6 +186,14 @@ export async function visitRoutes(app: FastifyInstance) {
     let contactPhone = body.contactPhone ?? null;
     let leadId = body.leadId ?? null;
     let address = body.address;
+    // A visit booked from a project (inspection, walkthrough, snag check) carries the project's deal and lead.
+    const spine = await resolveLinks(ctx.workspace.id, { leadId, dealId: body.dealId, projectId: body.projectId });
+    if (spine.project) {
+      contactName = contactName || spine.project.clientName;
+      address = address ?? spine.project.siteAddress;
+    }
+    leadId = spine.leadId;
+    body.dealId = spine.dealId;
     if (body.dealId) {
       const [d] = await db.select().from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
       if (!d) throw badRequest('That deal does not exist.');

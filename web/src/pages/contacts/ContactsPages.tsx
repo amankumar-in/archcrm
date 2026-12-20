@@ -1,3 +1,4 @@
+import { useRecent } from '../../lib/recent';
 import Button, { LinkButton, LinkIconButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import CommentIcon from '@atlaskit/icon/core/comment';
@@ -326,6 +327,7 @@ export function ContactDetail() {
   const states = useFirmTypes().data?.states ?? [];
   const [confirmDelete, setConfirmDelete] = useState(false);
   const query = useQuery({ queryKey: ['contact', id], queryFn: () => api<ContactDetailResponse>(`/api/contacts/${id}`) });
+  useRecent(query.data ? { to: `/app/contacts/${id}`, title: query.data.contact.name, sub: contactNumber(query.data.contact.number), path: '/app/contacts' } : null);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { contact: x, leads, referred, deals } = query.data;

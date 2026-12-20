@@ -1,3 +1,4 @@
+import { carryLeadToDeal } from '../lib/spine.js';
 import { recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow } from '../lib/clock.js';
@@ -123,6 +124,7 @@ async function markConverted(ctx: WorkspaceContext, leadId: string, dealNo: numb
     : null;
   await db.update(lead).set({ status: 'converted', unqualifiedReason: null, nextFollowUpAt: null, contactId }).where(eq(lead.id, leadId));
   if (dealId && contactId) await db.update(deal).set({ contactId }).where(eq(deal.id, dealId));
+  if (dealId) await carryLeadToDeal(db, ctx.workspace.id, leadId, dealId);
   await db.insert(leadActivity).values({
     workspaceId: ctx.workspace.id,
     leadId,

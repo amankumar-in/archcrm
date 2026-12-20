@@ -61,6 +61,7 @@ const LeadFormPage = lazy(() => import('./pages/leads/LeadForm').then((m) => ({ 
 const LeadsList = lazy(() => import('./pages/leads/LeadsList').then((m) => ({ default: m.LeadsList })));
 const ModulePage = lazy(() => import('./pages/ModulePage').then((m) => ({ default: m.ModulePage })));
 const FirmSettings = lazy(() => import('./pages/settings/FirmSettings').then((m) => ({ default: m.FirmSettings })));
+const NotificationSettings = lazy(() => import('./pages/settings/NotificationSettings').then((m) => ({ default: m.NotificationSettings })));
 const ProfileSettings = lazy(() => import('./pages/settings/ProfileSettings').then((m) => ({ default: m.ProfileSettings })));
 const RoleEditor = lazy(() => import('./pages/settings/RoleEditor').then((m) => ({ default: m.RoleEditor })));
 const RolesSettings = lazy(() => import('./pages/settings/RolesSettings').then((m) => ({ default: m.RolesSettings })));
@@ -218,6 +219,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/roles', element: <RolesSettings /> },
               { path: '/app/settings/roles/:id', element: <RoleEditor /> },
               { path: '/app/settings/profile', element: <ProfileSettings /> },
+              { path: '/app/settings/notifications', element: <NotificationSettings /> },
               { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
               { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
               { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },

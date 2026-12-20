@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Tenancy and access: workspaces (one per firm), roles, memberships and invitations.
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid , numeric } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid , numeric } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 
 export const workspace = pgTable('workspace', {
@@ -86,6 +86,8 @@ export const membership = pgTable(
       .notNull()
       .references(() => role.id, { onDelete: 'restrict' }),
     status: text('status').$type<'active' | 'deactivated'>().notNull().default('active'),
+    /** Which notifications this person wants, by category (false turns one off). Missing means on. */
+    notifyPrefs: jsonb('notify_prefs').$type<Record<string, boolean>>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })

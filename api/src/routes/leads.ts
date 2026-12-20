@@ -96,7 +96,7 @@ const listQuery = z.object({
   created: z.enum(['today', '7d', '30d', '90d']).optional(),
   sort: z.union([z.enum(['newest', 'oldest', 'follow_up', 'updated', 'name', 'name_desc']), z.string().regex(/^(source|city|budget|status|priority|owner|service|phone|follow_up|created)_(asc|desc)$/)]).default('newest'),
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  pageSize: z.coerce.number().int().min(1).max(2000).default(25),
 });
 
 
