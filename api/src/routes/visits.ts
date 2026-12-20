@@ -17,6 +17,9 @@ export const visitPurposes = [
   { key: 'design_presentation', label: 'Design presentation' },
   { key: 'material_selection', label: 'Material selection' },
   { key: 'progress_check', label: 'Progress check' },
+  { key: 'execution', label: 'Site execution and supervision' },
+  { key: 'material_check', label: 'Material delivery check' },
+  { key: 'quality_check', label: 'Quality and stage inspection' },
   { key: 'handover', label: 'Handover or snag inspection' },
   { key: 'other', label: 'Other' },
 ] as const;

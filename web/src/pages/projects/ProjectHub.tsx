@@ -2,6 +2,8 @@
 // team and activity. The other tabs live in ProjectsPages and ProjectTools.
 import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
+import SectionMessage from '@atlaskit/section-message';
+import { toast } from '../../components/Toast';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import Lozenge from '../../components/Lozenge';
@@ -44,8 +46,20 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
   const contract = tools?.changeSummary?.revisedContract ?? p.contractValue;
   const balance = contract !== null && data.received !== null ? contract - data.received : null;
   const lastReport = data.reports[0];
+  const referral = () => {
+    const text = labels.hub.referralText(p.clientName.split(',')[0] ?? p.clientName, p.name);
+    window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  };
   return (
     <div className="stack">
+      {p.status === 'completed' && (
+        <SectionMessage appearance="success" title={labels.hub.completedTitle}>
+          <p>{labels.hub.completedBody}</p>
+          <div className="quick-actions">
+            <Button appearance="primary" onClick={referral}>{labels.hub.askReferral}</Button>
+          </div>
+        </SectionMessage>
+      )}
       <div className="kpi-strip">
         <Kpi label={t.progress} value={`${data.progress}%`} to={`${base}/schedule`} />
         <Kpi label={t.currentStage} value={current?.name ?? t.allDone} to={`${base}/schedule`} />
@@ -227,7 +241,24 @@ export function Quotes({ data }: { data: ProjectDetail }) {
   const q = useQuery({ queryKey: ['quotations', `projectId=${data.project.id}`], queryFn: () => api<{ quotations: QuoteRow[] }>(`/api/quotations?projectId=${data.project.id}`) });
   const rows = q.data?.quotations ?? [];
   return (
-    <Panel title={labels.quotes.title} actions={can('quotations.create') && <Button appearance="primary" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}>
+    <Panel
+      title={labels.quotes.title}
+      actions={
+        <span className="quick-actions">
+          {can('tasks.create') && rows.some((x) => x.status === 'accepted') && (
+            <Button
+              onClick={async () => {
+                const res = await api<{ created: number }>(`/api/projects/${data.project.id}/tasks/from-quote`, { method: 'POST' });
+                toast(t.tasksMade(res.created));
+              }}
+            >
+              {t.tasksFromQuote}
+            </Button>
+          )}
+          {can('quotations.create') && <Button appearance="primary" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}
+        </span>
+      }
+    >
       {q.isPending ? (
         <Loading />
       ) : rows.length === 0 ? (

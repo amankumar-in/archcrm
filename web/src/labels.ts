@@ -1433,6 +1433,15 @@ export const labels = {
     contactPicked: (name: string) => `Linked to contact ${name}`,
   },
   hub: {
+    milestoneDueTitle: 'Instalment due: raise the invoice?',
+    milestoneDue: (label: string, amount: string) => `${label}: ${amount} due`,
+    raiseInvoice: 'Raise invoice',
+    completedTitle: 'Project completed',
+    completedBody: 'The client is tagged as a past client. Happy clients are the best source of new work: ask for a referral or a Google review.',
+    askReferral: 'Ask for a referral on WhatsApp',
+    referralText: (name: string, project: string) => `Hello ${name}, thank you for trusting us with ${project}. If you are happy with the work, could you recommend us to a friend or family member who is planning their home? A short Google review would also help us a lot.`,
+    tasksFromQuote: 'Make tasks per trade',
+    tasksMade: (n: number) => (n ? `${n} ${n === 1 ? 'task' : 'tasks'} added to the project board` : 'The project already has these tasks'),
     tabs: { overview: 'Overview', board: 'Board', schedule: 'Schedule', site: 'Site', visits: 'Visits', reports: 'Daily reports', quotes: 'Quotations', changes: 'Change orders', selections: 'Selections', punch: 'Snag list', rfis: 'RFIs', purchase: 'Purchase', money: 'Money', documents: 'Documents', team: 'Team', activity: 'Activity' },
     progress: 'Progress',
     currentStage: 'Current stage',
@@ -1507,6 +1516,7 @@ export const labels = {
     slipped: (n: number) => `${n} ${n === 1 ? 'day' : 'days'} behind baseline`,
     // Change orders
     newChange: 'New change order',
+    asQuotation: 'Make quotation',
     editChange: 'Edit change order',
     coTitle: 'Title',
     coDescription: 'What changes',
