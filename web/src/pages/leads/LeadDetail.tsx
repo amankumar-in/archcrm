@@ -332,7 +332,7 @@ export function LeadDetail() {
               {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
             </RecordCard>
             <SitePhotos photos={photos} total={photoCount} />
-            {can('documents.view') && <LeadDocuments leadId={lead.id} />}
+            {can('documents.view') && <LeadDocuments leadId={lead.id} onUpload={() => setTab('documents')} />}
             <SourceDetails lead={lead} />
           </div>
           <div className="lcol">

@@ -54,7 +54,7 @@ export function InvoiceList() {
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [error] = useState<Error | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [newKind, setNewKind] = useState<'tax' | 'proforma' | null>(null);
+  const [newKind, setNewKind] = useState<'tax' | 'proforma' | null>(() => (params.get('new') === 'tax' || params.get('new') === 'proforma' ? params.get('new') as 'tax' | 'proforma' : null));
   useEffect(() => {
     const id = setTimeout(() => {
       const next = new URLSearchParams(params);

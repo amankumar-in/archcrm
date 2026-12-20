@@ -207,3 +207,4 @@ export function MoneyField({ value, onChange, ...common }: Common & { value: str
     </Wrap>
   );
 }
+

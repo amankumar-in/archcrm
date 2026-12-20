@@ -6,7 +6,7 @@ import FlagIcon from '@atlaskit/icon/core/flag';
 import LocationIcon from '@atlaskit/icon/core/location';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
 import Toggle from '@atlaskit/toggle';
-import { DropdownItem, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
+import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
 import BacklogIcon from '@atlaskit/icon/core/list-checklist';
@@ -25,6 +25,7 @@ import StarFilledIcon from '@atlaskit/icon/core/star-starred';
 import TagIcon from '@atlaskit/icon/core/tag';
 import TimelineIcon from '@atlaskit/icon/core/timeline';
 import { toast } from '../../components/Toast';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { API_URL } from '../../config';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { PriorityIcon } from '../../components/PriorityIcon';
@@ -48,7 +49,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { activeWorkspace, api } from '../../lib/api';
@@ -90,6 +91,8 @@ export function TaskBoardPage() {
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [editingColumns, setEditingColumns] = useState(false);
   const [insights, setInsights] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const isMobile = useIsMobile();
   const [starred, setStarred] = useState<string[]>(() => JSON.parse(localStorage.getItem('archcrm.tasks.starred') ?? '[]') as string[]);
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -118,6 +121,7 @@ export function TaskBoardPage() {
   const anyFilter = filters.some((f) => params.get(f)) || params.get('q');
   const title = scope === 'project' ? (project?.name ?? b.projectBoard) : scope === 'mine' ? b.myWork : b.allTasks;
   const overdue = (data?.tasks ?? []).filter(isOverdueTask).length;
+  const pickedLabels = (params.get('label') ?? '').split(',').filter(Boolean);
 
   const quickAdd = async (statusId: string, text: string) => {
     await api('/api/tasks', {
@@ -174,15 +178,26 @@ export function TaskBoardPage() {
         }
         actions={
           <span className="quick-actions">
-            <Button
-              iconBefore={ShareIcon}
-              onClick={async () => {
-                await navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
-                toast(b.linkCopied);
-              }}
-            >
-              {b.share}
-            </Button>
+            {isMobile ? (
+              <IconButton
+                icon={ShareIcon}
+                label={b.share}
+                onClick={async () => {
+                  await navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+                  toast(b.linkCopied);
+                }}
+              />
+            ) : (
+              <Button
+                iconBefore={ShareIcon}
+                onClick={async () => {
+                  await navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+                  toast(b.linkCopied);
+                }}
+              >
+                {b.share}
+              </Button>
+            )}
             <IconButton
               icon={isStarred ? StarFilledIcon : StarIcon}
               label={isStarred ? b.unstar : b.star}
@@ -219,7 +234,7 @@ export function TaskBoardPage() {
           return (
             <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'tb-tab is-active' : 'tb-tab'} onClick={() => set({ view: v === 'board' ? null : v })}>
               <Icon label="" color="currentColor" />
-              {b.viewNames[v]}
+              <span className="tb-tab-text">{b.viewNames[v]}</span>
             </button>
           );
         })}
@@ -243,6 +258,12 @@ export function TaskBoardPage() {
             elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>}
           />
         </form>
+        <span className="tb-filters-toggle">
+          <Button iconBefore={FilterIcon} isSelected={showFilters} onClick={() => setShowFilters(!showFilters)}>
+            {b.filters}
+          </Button>
+        </span>
+        <span className={showFilters ? 'tb-extras is-open' : 'tb-extras'}>
         {members.length > 0 && (
           <span className="avatar-filter" role="group" aria-label={b.assignee}>
             <button type="button" className={!params.get('assignee') ? 'avatar-filter-all is-on' : 'avatar-filter-all'} aria-pressed={!params.get('assignee')} onClick={() => set({ assignee: null })}>
@@ -298,19 +319,33 @@ export function TaskBoardPage() {
         <DropdownMenu<HTMLButtonElement>
           shouldRenderToParent
           trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-            <Button {...props} ref={triggerRef} iconBefore={TagIcon} iconAfter={ChevronDownIcon} isSelected={Boolean(params.get('label'))}>
-              {data?.labels.find((l) => l.id === params.get('label'))?.name ?? b.label}
+            <Button {...props} ref={triggerRef} iconBefore={TagIcon} iconAfter={ChevronDownIcon} isSelected={pickedLabels.length > 0}>
+              {pickedLabels.length === 1 ? (data?.labels.find((x) => x.id === pickedLabels[0])?.name ?? b.label) : pickedLabels.length > 1 ? `${b.label} (${pickedLabels.length})` : b.label}
             </Button>
           )}
         >
-          <DropdownItemRadioGroup id="task-label" title={b.label}>
-            <DropdownItemRadio id="any" isSelected={!params.get('label')} onClick={() => set({ label: null })}>{b.anyLabel}</DropdownItemRadio>
-            {(data?.labels ?? []).map((l) => (
-              <DropdownItemRadio key={l.id} id={l.id} isSelected={params.get('label') === l.id} onClick={() => set({ label: l.id })}>
-                {l.name}
-              </DropdownItemRadio>
+          <DropdownItemCheckboxGroup id="task-label" title={b.label}>
+            {(data?.labels ?? []).map((x) => (
+              <DropdownItemCheckbox
+                key={x.id}
+                id={x.id}
+                isSelected={pickedLabels.includes(x.id)}
+                onClick={() => {
+                  const next = pickedLabels.includes(x.id) ? pickedLabels.filter((k) => k !== x.id) : [...pickedLabels, x.id];
+                  set({ label: next.join(',') || null });
+                }}
+              >
+                <span className="dd-label">
+                  <span className={`tlabel tlabel-${x.color}`}>{x.name}</span>
+                </span>
+              </DropdownItemCheckbox>
             ))}
-          </DropdownItemRadioGroup>
+          </DropdownItemCheckboxGroup>
+          {pickedLabels.length > 0 && (
+            <DropdownItemGroup hasSeparator>
+              <DropdownItem onClick={() => set({ label: null })}>{b.clear}</DropdownItem>
+            </DropdownItemGroup>
+          )}
         </DropdownMenu>
         <DropdownMenu<HTMLButtonElement>
           shouldRenderToParent
@@ -371,6 +406,7 @@ export function TaskBoardPage() {
         <Button iconBefore={ChartIcon} isSelected={insights} onClick={() => setInsights(!insights)}>
           {b.insights}
         </Button>
+        </span>
       </div>
       <ErrorNotice error={query.error} />
       <div className={insights ? 'tb-body has-insights' : 'tb-body'}>
@@ -407,6 +443,11 @@ export function TaskBoardPage() {
 
 /** Jira's Insights panel: how the board is doing at a glance, by column, person and due date. */
 function Insights({ data, onClose }: { data: BoardData; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const [weekEnd] = useState(() => Date.now() + 7 * 86_400_000);
   const open = data.tasks.filter((x) => x.status !== 'done');
   const late = open.filter(isOverdueTask);
@@ -532,6 +573,7 @@ function Timeline({ data, group, onOpen }: { data: BoardData; group: string; onO
   const todayCol = dayOf(new Date().toISOString());
   const days = Array.from({ length: DAYS }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   const dated = data.tasks.filter((x) => x.dueAt);
+  const undated = data.tasks.filter((x) => !x.dueAt && x.status !== 'done');
   const groupName = (x: BoardTask) => {
     if (group === 'assignee') return x.assignedName ?? b.unassigned;
     if (group === 'priority') return t.priorities[x.priority] ?? x.priority;
@@ -565,8 +607,11 @@ function Timeline({ data, group, onOpen }: { data: BoardData; group: string; onO
           <section key={lane || 'all'}>
             {lane && <h3 className="ttl-lane">{`${lane} · ${b.taskCount(list.length)}`}</h3>}
             {list.map((x) => {
-              const from = Math.max(0, x.createdAt ? dayOf(x.createdAt) : dayOf(x.dueAt!) - 2);
-              const to = Math.min(DAYS - 1, dayOf(x.dueAt!));
+              // Bars run from when work started (created) to the due date, at least three days so the title reads.
+              const end = dayOf(x.dueAt!);
+              const start = Math.min(x.createdAt ? dayOf(x.createdAt) : end - 2, end - 2);
+              const from = Math.max(0, start);
+              const to = Math.min(DAYS - 1, end);
               const visible = to >= 0 && from <= DAYS - 1 && to >= from;
               return (
                 <div key={x.id} className="ttl-row">
@@ -588,7 +633,21 @@ function Timeline({ data, group, onOpen }: { data: BoardData; group: string; onO
             })}
           </section>
         ))}
-        {dated.length === 0 && <p className="muted">{b.noDated}</p>}
+        {dated.length === 0 && <p className="muted ttl-empty">{b.noDated}</p>}
+        {undated.length > 0 && (
+          <section>
+            <h3 className="ttl-lane">{`${b.unscheduled} · ${b.taskCount(undated.length)}`}</h3>
+            {undated.map((x) => (
+              <div key={x.id} className="ttl-row">
+                <button type="button" className="ttl-name" onClick={() => onOpen(x.id)}>
+                  <span className="tcard-key">{taskKey(x.number)}</span>
+                  <span className="ttl-title">{x.title}</span>
+                </button>
+                <span className="ttl-days ttl-unscheduled">{b.noDue}</span>
+              </div>
+            ))}
+          </section>
+        )}
       </div>
     </div>
   );
@@ -663,7 +722,7 @@ function Board({
   const [error, setError] = useState<Error | null>(null);
   // A small move starts a drag, so a tap still opens the card; on touch, press and hold.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 2 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
     useSensor(KeyboardSensor),
   );
