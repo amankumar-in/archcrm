@@ -2,9 +2,11 @@
 
 **Prepared:** 20 December 2026. **Module slug:** `global-shell`. **Checklist prefix:** `SHL`.
 
-**Leaders:** Jira Cloud with Atlassian's new navigation (general availability from 17 March 2025, on every site by the end of July 2025), and HubSpot's navigation (vertical left navigation launched in 2024, plum theme in 2025, admin-customisable menus in beta from late 2026).
+**Leaders:** Jira Cloud with Atlassian's new navigation (general availability from 17 March 2025; Atlassian planned every site to have it by the end of July 2025), including Jira's rename of "projects" to "spaces" (rolled out automatically from September 2025), and HubSpot's navigation (vertical left navigation launched in 2024, plum theme in 2025, admin-customisable menus in beta from late 2026).
 
 **Scope.** This file describes the frame that sits around every module: the top bar, the left sidebar and how it collapses, resizes and is customised, the app switcher, global search, the global Create button and dialog, the notification drawer and notification preferences, the settings menu and settings area, the profile menu and theme switching, the help panel, the command palette and keyboard shortcuts, and the phone apps' tab bars. It describes what Jira and HubSpot really show, screen by screen, from their own help centres, their own videos, their App Store listings and Atlassian's published navigation source code. It does not describe ArchCRM. Section 7 is the only place where Indian interior and architecture firms are mentioned.
+
+**Projects are now spaces.** Since September 2025 Jira calls its containers **spaces**, not projects: the sidebar section is "Spaces", the directory is "View all spaces", the ••• menu says "Space settings", the Create dialog's first field is "Space", and space admins manage the tabs (Atlassian announcement, S19; Create-dialog help, S20). Atlassian says only the word and the icon changed, not the behaviour. Most screenshots in this file were taken before the rename and still say "Projects"; wherever this file quotes "project" it is quoting an older image. A builder should use the current word, "space".
 
 **How to read the evidence.** Every claim that rests on a picture names the picture. Pictures marked "2021", "2023" or "2024" show an older generation of the product; they are kept because the behaviour they show is still current or because no newer public picture exists, and the caption says so. Facts taken from Atlassian's published `@atlaskit/navigation-system` source code (sizes, delays, breakpoints) are exact for that package but were not watched in a live Jira site; they are in the "Unevidenced" list at the end of section 6 unless a screenshot also shows them.
 
@@ -31,9 +33,15 @@ All pages below were opened on 20 December 2026 with a headless browser or a pag
 | S13 | https://support.atlassian.com/jira-cloud-ios/docs/manage-your-notifications/ and /view-or-edit-your-account-settings/ | Phone tab bar names: Home, Projects, All work, Dashboards, Notifications. Swipe right to mark read or unread, swipe left to clear, ••• for mark all read / clear all, filter for Unread and Direct, account avatar opens account settings and Push notifications. The left menu of the same help site lists "Use dark theme" and "Switch between multiple Jira sites". |
 | S14 | https://apps.apple.com/us/app/jira-cloud-by-atlassian/id1006972087 | Ten iPhone screenshots: Home, work item, Notifications, project Summary/Board/Calendar/Forms tabs, approvals, dark mode, reports. Images 35 to 39. |
 | S15 | https://community.atlassian.com/t5/Jira-articles/Help-us-test-Jira-s-new-dark-theme/ba-p/2211399 and https://community.atlassian.com/t5/Jira-Software-articles/How-to-turn-on-dark-mode-in-Jira/ba-p/2371322 | Theme submenu in the profile menu with Light, Dark, Match system, Original (2023, old top navigation); dark Jira personal settings page with a Jira Labs "Command Palette" switch that says Ctrl + K. Images 30, 31. |
-| S16 | Search results summarising https://support.atlassian.com/jira-product-discovery/docs/change-your-display-mode-in-jira-product-discovery-and-sync-across-other and the Jira Service Management equivalent (the pages themselves redirected to an index when opened) | Current wording: profile avatar > Appearance; app display mode Match system, Light, Dark; a global display setting that syncs across Atlassian apps; native mobile apps do not sync it. **Unverified** (summary only). |
+| S16 | Search results summarising https://support.atlassian.com/jira-product-discovery/docs/change-your-display-mode-in-jira-product-discovery-and-sync-across-other and the Jira Service Management equivalent (the pages themselves redirected to an index when opened) | Current wording: profile avatar > Appearance; app display mode Match system, Light, Dark; a global display setting that syncs across Atlassian apps; native mobile apps do not sync it. I could only read a search summary (the page redirected for me); the independent review read the page and confirmed it, adding that "Original" has been removed (R1). |
 | S17 | https://cdn.jsdelivr.net/npm/@atlaskit/navigation-system@9.2.1/ (README, `constellation/*/usage.mdx`, `dist/es2019/ui/page-layout/*`, `ui/top-nav-items/*`) and `@atlaskit/primitives` breakpoints | Layout slots (banner, top nav start/middle/end, side nav header/content/footer, main, aside, panel); side nav default width 320 px, resize bounds 240 px to 50 vw; keyboard resize step 20 px; double-click on the splitter collapses; `Ctrl` + `[` toggle; peek (hover flyout) opens after 500 ms and closes 400 ms after the pointer leaves; side nav becomes an overlay below the `md` breakpoint (64 rem = 1024 px), closing on click outside; search box max width 680 px (780 px with the full-height sidebar) and collapses to an icon button below 30 rem (480 px); Create button is a primary button with a plus icon; every top-nav item's label is its tooltip and accessible name; skip links. Images 33, 34 are the package's own anatomy diagrams. |
 | S18 | https://www.atlassian.com/blog/design/designing-atlassians-new-navigation | Design reasons: product navigation moved to the sidebar; top bar kept for universal actions; collapse discoverability problem; three base components (menu button, flyout menu, expandable menu); hover reveals an item's actions menu in the same place everywhere; indentation reduced to avoid truncation on small screens. |
+| S19 | https://community.atlassian.com/forums/Jira-articles/Evolving-Jira-terminology-Projects-will-soon-be-Spaces/ba-p/3034977 (June 2025, updated August 2025) | "Projects" become "spaces" across all Jira Cloud products, with a new icon; terminology only; rollout from September 2025, automatic, nothing for admins to do. The independent review (R1) reports 100% rollout on 10 November 2025 with no opt-out; I did not check that date. |
+| S20 | https://support.atlassian.com/jira-software-cloud/docs/create-a-work-item-and-a-subtask/ | Create dialog fields use "Space" and "work type"; clicking outside the dialog minimises it into a dock at the bottom right instead of closing it, so the draft is kept; a Dock icon does the same; selecting the docked item resumes it; "Create another" keeps the same space and work type and may pre-fill fields. |
+| S21 | https://support.atlassian.com/rovo/docs/accessing-chat/ | Four ways to open Rovo Chat in Jira: a Rovo button at the bottom right of the screen; **Ask Rovo** in the top bar near the avatar; typing `/ai` or `/rovo`; the browser extension. A hamburger menu at the chat's top left lists recent chats. |
+| S22 | https://support.atlassian.com/jira-software-cloud/docs/manage-and-customize-the-project-navigation/ | Space and board admins customise the space tabs for everyone: Set as default, Rename, Move tab left/right or drag, Remove, "+" > Add to navigation. The default tab cannot be removed ("A space must always have a default tab"); the List and Apps tabs cannot be removed. |
+| R1 | docs/research/reviews/global-shell-review.md (independent review, 20 December 2026) | Confirmed against vendor pages I could not open myself: Jira avatar > Appearance > display mode Match system / Light / Dark (default Match system), synced across Atlassian apps with a per-app override, "Original" removed; HubSpot's beta notifications sidebar panel; AI summaries "up to three per rolling 24 hours"; HubSpot settings opened from inside a tool lands on that tool's settings; HubSpot help options by plan. These are marked "(per R1)" where used. |
+| H13 | https://knowledge.hubspot.com/records/work-with-records-in-the-hubspot-mobile-app | Phone: the menu button at the top left opens a left sidebar listing Contacts, Companies, Deals, Tickets, Projects and custom objects. The bottom of the screen is mentioned only for Search (a Search tab bottom right on iOS, a search bar at the bottom on Android). |
 | H1 | https://knowledge.hubspot.com/help-and-resources/a-guide-to-hubspots-navigation (updated 15 September 2026) | Top bar order: sprocket, search, + Quick Create, calling, Marketplace, help, settings, notifications, Assistant, account dropdown; account menu items; "Share navigation feedback"; sidebar collapsed by default, hover to open, "Keep navigation open" icon bottom left, "More"; Bookmarks (up to ten; Manage; drag to reorder; Save); all top-level menus and their items. Images 40, 49. |
 | H2 | https://knowledge.hubspot.com/contacts/search-within-your-hubspot-account | Cmd+K / Ctrl+K opens and closes search; Esc closes; Down arrow to first result; Shift+Up/Down jumps sections; category chips; All filters; pinned recent filters; grouped results; See more categories / See more; up to 100 record results; hover preview with Call, Email, Add note and other actions; Breeze summary and Ask Breeze; searchable fields per object. Images 52 to 56. |
 | H3 | https://knowledge.hubspot.com/user-management/review-and-manage-bell-notifications | Bell panel tabs Unread, All, Trash, AI summary; Type filter; mark read/unread icons; bulk select with Mark as read, Mark as unread, Delete; hover actions; 30 days of history; AI summary of 24 hours, three per day. No pictures of the panel on the page. |
@@ -79,11 +87,14 @@ Both leaders use the same skeleton:
 3. **Product logo and name**, for example the blue Jira mark and "Jira", or a custom site logo and name such as "Vitafleet" in red (images 10, 19). Clicking goes to the product home (assumed; not shown).
 4. **Search** box, centred, grey placeholder "Search", magnifier icon, 1 px input border (image 04; S17). It widens to fill space up to 680 px and turns into an icon button on very narrow windows (S17, unevidenced visually).
 5. **+ Create**, solid blue primary button with a plus icon, directly right of Search (images 01, 04).
-6. **Chat** (older pictures) or **Rovo Chat** (2025 video) outlined button with a sparkle-speech icon (images 01, 23, 24). Opens the AI chat panel on the right (section 3.12).
+6. **AI chat button**: outlined button with a sparkle-speech icon, labelled "Chat" in 2024 pictures, "Rovo Chat" in the 2025 video (images 01, 23, 24) and **"Ask Rovo"** in Atlassian's current help (S21). Opens the AI chat panel on the right (section 3.12). Separately, a round Rovo button floats at the bottom right of the screen (S21; not pictured).
+   - On some plans an outlined **Upgrade** button sits between Create and the chat button (image 02).
 7. **Notifications** bell. In the 2025 video it shows a red "9+" badge (images 23, 25).
 8. **Help** (question mark in a circle).
 9. **Settings** (gear). Opens the settings menu (section 3.9).
 10. **Profile** avatar (round photo or initials). Opens the profile menu (section 3.10).
+
+**Plan and site differences.** The right-hand group is not identical on every site: image 03 has no chat button and image 02 has an extra Upgrade button. What is fixed is the order and the grouping.
 
 **Density.** The top bar is a single row about 48 px high at 1x in the pictures, with 32 px icon buttons and no text labels except Search, Create and Chat.
 
@@ -134,7 +145,7 @@ Both leaders use the same skeleton:
 **Dialog** (image 22). A modal over a dimmed page, about 830 px wide at 1x, white, rounded corners:
 - Title "Create Story" (changes with the chosen work type). Top-right icons: minimise (—), shrink/expand (two diagonal arrows), ••• more, × close.
 - Helper line: "Required fields are marked with an asterisk *".
-- **Project*** dropdown with project avatar (defaults to the current or last-used project: "EchoGrid (EC)").
+- **Project*** dropdown with project avatar ("EchoGrid (EC)"). Since the rename this field is **Space** (S20). Atlassian's help says some fields may be pre-filled from configuration and creation history (S20).
 - **Work type*** dropdown with type icon ("Story") and a link "Learn about work types" with an external-link icon.
 - A divider, then **Status** as a lozenge button "To Do ⌄" with help text "This is the initial status upon creation".
 - **Sprint** "Select sprint" with help text "Jira Software sprint field".
@@ -142,7 +153,7 @@ Both leaders use the same skeleton:
 - **Parent** "Select parent" with help text about the hierarchy; **Components** (disabled, "None"); further fields scroll.
 - Sticky footer: checkbox "Create another" on the left; "Cancel" (subtle) and "Create" (blue primary) on the right.
 
-**Behaviour.** The body scrolls while the header and footer stay fixed. "Create another" keeps the dialog open after saving so the next item can be typed. Minimise docks the dialog so the user can keep browsing (icon only seen; docking behaviour not watched, **unverified**).
+**Behaviour (from S20; one video frame shows the layout only).** "Create another" keeps the dialog open after saving, with the same space and work type, for the next item. Clicking outside the dialog does not discard it: it minimises into a dock at the bottom right of the screen so the draft is kept; the Dock icon in the header does the same; selecting the docked item reopens it in docked or full form. The frame suggests a fixed header and footer around a scrolling form; that was not watched.
 
 ![Jira Create dialog: title "Create Story", minimise/expand/more/close icons, Project*, Work type*, Status lozenge "To Do", Sprint, Summary* focused, Parent, Components, footer with "Create another", Cancel and Create. Source S8, top bar video 3:42.](img/global-shell-22-jira-create-dialog.png)
 
@@ -150,11 +161,11 @@ Both leaders use the same skeleton:
 
 **Purpose.** Moving between spaces (projects), saved views and apps. It replaces the old top dropdowns (S2).
 
-**Default order** (images 01, 03, 05, 10): For you; Recent ›; Starred ›; Apps; Plans; Projects (with + and ••• on hover); Roadmaps; Filters; Dashboards; Teams; Operations (when enabled); a gap; Assets and Goals with external-link icons (they open other Atlassian apps); More (••• "More") holding hidden items and "Customize sidebar". At the very bottom, a full-width outlined button "Get help with navigation" (image 01) or a link "Give feedback on the new navigation" with a megaphone icon (images 10, 12, 26).
+**Default order** (images 01, 03, 05, 10): For you; Recent ›; Starred ›; Apps; Plans; Projects, now labelled **Spaces** (S19) (with + and ••• on hover); Roadmaps; Filters; Dashboards; Teams; Operations (when enabled); a gap; Assets and Goals with external-link icons (they open other Atlassian apps); More (••• "More") holding hidden items and "Customize sidebar". At the very bottom, a full-width outlined button "Get help with navigation" (image 01) or a link "Give feedback on the new navigation" with a megaphone icon (images 10, 12, 26).
 
 **Row anatomy.** 16 px line icon, label in 14 px text, row about 32 px high, hover grey fill, selected row light blue fill with blue text and a 2 px blue bar at the far left edge (images 01, 05: "Mobile app", "Blueshift board"). Expandable items show a chevron › on the right (Recent, Starred open flyouts; Projects, Filters, Dashboards expand inline). Hover reveals "+" (create) and "•••" (more actions) at the right end of the row (images 01, 15, 16).
 
-**Projects section** (images 01, 05, 15). Under "Projects": a "Starred" subheading listing starred projects with their avatars; selecting a project expands it inline to show its boards ("Blueshift board", "Gravity board"); a "Recent" subheading; then "View all projects" with a list icon. Hovering a project shows "+" and "•••".
+**Spaces section, shown as "Projects" in these older images** (images 01, 05, 15). Under the section heading: a "Starred" subheading listing starred projects with their avatars; selecting a project expands it inline to show its boards ("Blueshift board", "Gravity board"); a "Recent" subheading; then "View all projects" (now "View all spaces") with a list icon. Hovering a space shows "+" and "•••".
 
 **Filters section** (image 16, left, and image 10): "Search work items", then "Default filters" (expandable: My open work items, Reported by me, All work items, Open work items, Done work items, Viewed recently, Created recently, Resolved recently, Updated recently), "Starred" filters, "Recent" filters, "View all filters".
 
@@ -195,7 +206,7 @@ Both leaders use the same skeleton:
 
 - **Item ••• menu** (image 13): hovering "Plans" shows "+" and "•••"; the ••• menu lists "Create demo plan", "Admin configuration", and "Hide from sidebar" (eye-slash icon).
 - **Hide with undo** (image 14): after "Hide from sidebar", a toast appears bottom left with a green tick, "Plans hidden from sidebar", a link "Move back to sidebar" and a × close. The item moves into More.
-- **Project ••• menu** (images 15 and 13 video equivalent): "Add to starred" or "Remove from starred", "Add people", "Save as project template" (2025 video), "Project settings", "Set project background ›" (header version), "Archive project", "Delete project" in red, and a footer showing the project type ("Team-managed / Software project: Scrum"). The same menu is reachable from the ••• next to the project name in the page header.
+- **Space ••• menu, shown as the project menu in these images** (image 15): "Add to starred" or "Remove from starred", "Add people", "Save as project template" (2025 video), "Project settings" (now "Space settings"), "Set project background ›" (header version), "Archive project", "Delete project" in red, and a footer showing the project type ("Team-managed / Software project: Scrum"). The same menu is reachable from the ••• next to the project name in the page header.
 - **Customize sidebar** (image 08): from More > Customize sidebar, a modal "Customize your sidebar". Section "Jira navigation" ("The following navigation items are available in Jira.") lists every item with a drag handle (⋮⋮), a checkbox, its icon and label, and a ••• menu. "For you" has a disabled ticked checkbox and no handle (it cannot be hidden or moved). Dragging a row shows a blue drop line with a dot at the left end and a floating copy of the row. Unticked rows (Filters, Teams, Apps in the picture) go to More. Section "App shortcuts" ("The following Atlassian apps are available for your organization.") lists Assets, Goals with the same controls. Changes save immediately and are visible only to the user (S1, S6). Rows can also be moved with the up and down arrow keys (S1).
 
 ![Customize your sidebar dialog: Jira navigation list with drag handles, checkboxes and ••• per row, "For you" locked; "Apps" being dragged with a blue drop line; App shortcuts section with Assets and Goals; the More menu on the left showing Filters, Teams, Apps and Customize sidebar. Source S1.](img/global-shell-08-jira-customize-sidebar-dialog.png)
@@ -208,7 +219,7 @@ Both leaders use the same skeleton:
 
 ### 3.8 Jira project navigation tabs (module-level navigation inside the main area)
 
-Under the breadcrumb ("Projects / Mobile app") and the page title with its ••• menu, a row of tabs with icons: Summary, Timeline, Backlog, Board, Calendar, Reports ⌄, Components, Code, Releases, "More (6)" and "+" (images 01, 18). The selected tab is blue with a 2 px underline. Project admins reorder, rename, remove tabs and set the default tab for everyone (S3, S6).
+Under the breadcrumb ("Projects / Mobile app") and the page title with its ••• menu, a row of tabs with icons: Summary, Timeline, Backlog, Board, Calendar, Reports ⌄, Components, Code, Releases, "More (6)" and "+" (images 01, 18). The selected tab is blue with a 2 px underline. Space (and board) admins customise the tabs for everyone in the space (S22): hover a tab > More actions > Set as default, Rename, Move tab left / Move tab right, or Remove; tabs can also be dragged; "+" > Add to navigation brings a removed tab back. The default tab cannot be removed until another tab is made default, and the List and Apps tabs can never be removed. Only the tab row is pictured (image 18); the menu is not.
 
 ![Horizontal project tabs: Timeline, Backlog, Board (selected), Calendar, Reports, Code, Releases, More (6), +. Source S1.](img/global-shell-18-jira-horizontal-project-tabs.png)
 
@@ -223,7 +234,7 @@ Under the breadcrumb ("Projects / Mobile app") and the page title with its •�
 - Heading "Jira admin settings" (admins only): System, Products, Projects, Work items, Apps, each with an icon and a one-line description.
 - Heading "Atlassian admin settings": "User management: Manage users, groups, and access requests" with an external-link icon.
 
-**Settings area** (image 26). Choosing System replaces the normal sidebar with a settings sidebar: a back arrow and "Jira admin settings", a "Switch settings" dropdown (System, Products, Projects, Work items, Apps, Operations) and the page list for that group in small grouped headings (Automation, User interface, Import and export, Mail, Admin helper ...). The main area shows the page title ("System settings"), a "Search Jira admin" box top right, and the page content.
+**Settings area** (image 26). Choosing System replaces the normal sidebar with a settings sidebar: a back arrow and "Jira admin settings", a "Switch settings" dropdown (System, Products, Projects, Work items, Apps, Operations) and the page list for that group in small grouped headings (Automation, User interface, Import and export, Mail, Admin helper ...). The main area shows the page title ("System settings") and the page content. (An earlier draft of this file mentioned a "Search Jira admin" box; image 26 does not show one, so the claim is withdrawn.)
 
 ![Jira settings menu: Personal Jira settings (General settings, Notification settings) with a Search (⌘ + K) button, Jira admin settings (System, Products, Projects, Work items, Apps), Atlassian admin settings (User management, external). Source S8, settings video 0:21.](img/global-shell-25-jira-settings-menu.png)
 
@@ -233,24 +244,26 @@ Under the breadcrumb ("Projects / Mobile app") and the page title with its •�
 
 **Menu** (image 24): a card with the user's photo, name in bold and email; then Profile, Account settings, Theme › (half-filled circle icon); a separator and "Log in" (to another account); "Switch account"; "Log out".
 
-**Theme submenu** (image 30, 2023 picture of the same submenu in the old top bar): four options each with a small thumbnail: Light, Dark, Match system, Original. The selected option has a blue left bar. In 2025-2026 Atlassian help text names the place "Appearance" with Match system, Light, Dark and a global setting synced across Atlassian apps (S16, unverified). Image 31 shows Jira in dark mode: near-black background, light grey text, blue primary buttons, and a radio-card version of the same theme choices on the personal settings page.
+**Current theme setting (Appearance)** (S16, confirmed by R1; not pictured). Avatar > **Appearance**. The app display mode offers **Match system**, **Light** and **Dark**; the default is Match system. A global display mode, set on a display-settings page reached through "Customize display settings", applies to every Atlassian app that uses the global setting; an individual app can override it. Changes apply immediately. The native mobile apps do not take part in this sync. The old "Original" option has been removed. The 2025 video frame (image 24) still shows the entry as "Theme ›"; current help calls it Appearance.
 
-![Jira profile menu: name and email, Profile, Account settings, Theme ›, Log in, Switch account, Log out. Source S8, top bar video 4:47.](img/global-shell-24-jira-profile-menu.png)
+**Legacy pictures (2023, old top navigation).** Image 30 shows the earlier Theme submenu with four thumbnailed options, Light, Dark, Match system and Original, and a blue bar on the selected one. Image 31 shows Jira in dark mode at that time: near-black background, light grey text, blue primary buttons, and the same four choices as radio cards on the personal settings page. Neither picture shows where the setting lives today.
 
-![Theme submenu (2023): Light, Dark, Match system, Original with thumbnails, opened from the avatar menu. Source S15.](img/global-shell-30-jira-theme-menu-2023.png)
+![Jira profile menu (2025 video): name and email, Profile, Account settings, Theme › (current help: Appearance), Log in, Switch account, Log out. Source S8, top bar video 4:47.](img/global-shell-24-jira-profile-menu.png)
 
-![Jira personal settings in dark mode (2023): Theme radio cards Light, Dark, Original, Match system, and a Jira Labs card "Command Palette ... Open the command palette from anywhere in Jira by using ctrl + K". Source S15.](img/global-shell-31-jira-dark-personal-settings-2023.png)
+![LEGACY (2023, old navigation): Theme submenu with Light, Dark, Match system, Original, opened from the avatar menu. Today the entry is Appearance and Original is gone. Source S15.](img/global-shell-30-jira-theme-menu-2023.png)
+
+![LEGACY (2023, old navigation): Jira personal settings in dark mode: Theme radio cards Light, Dark, Original, Match system, and a Jira Labs card "Command Palette ... Open the command palette from anywhere in Jira by using ctrl + K". Source S15.](img/global-shell-31-jira-dark-personal-settings-2023.png)
 
 ### 3.11 Jira notification drawer
 
 **How to get there.** Bell icon. The count on the bell counts new Direct notifications since the drawer was last opened; opening the drawer clears the count; Watching notifications do not count (S11).
 
 **Layout in the 2025 navigation** (images 68, 69; top bar video 4:38 to 4:39). A floating panel about 560 px wide drops from the bell, which stays in its selected (filled) state:
-- Header: "Notifications" in large type; on the right the switch "Only show unread" (off in the video), an "open in new tab" icon (square with arrow) and a ⋮ menu. Community posts say "Mark all as read" now sits in that ⋮ menu (S12 search summary; the menu was not opened in the video).
+- Header: "Notifications" in large type; on the right the switch "Only show unread" (off in the video), an "open in new tab" icon (square with arrow) and a ⋮ menu. Community posts say "Mark all as read" now sits in that ⋮ menu (S12 search summary; the menu was not opened in the video and Atlassian's docs do not say). Bug reports say "Mark all as read" only acts on the notifications already loaded, about 20 at a time (JRACLOUD-85017, -85043, per R1).
 - Tabs "Direct" (selected, blue underline) and "Watching".
 - An optional promotional card at the top of the list, with its own ••• menu: "Get instant Jira updates in Microsoft Teams" with body text and a "Connect to Teams" link.
 - Day heading "Today".
-- Each notification: actor avatar; one bold sentence ("Charlie Sutton is now following your project", "Emily Love mentioned you in a comment") with relative time ("3 hours ago"); the item with its type icon ("Admin Hub IA/Nav GTM Launch Plan"); a grey context line (container and status, "Atlassian Home • On track"); and, for comments and updates, a bordered quote box with two lines of the text cut with "...". A blue unread dot at the right.
+- Each notification: actor avatar; one bold sentence ("Charlie Sutton is now following your project", "Emily Love mentioned you in a comment") with relative time ("3 hours ago"); the item with its type icon; and a grey context line. For example, Charlie Sutton's card shows the item "Demos for new navigation" with the line "Atlassian Home • On track", while Emily Love's comment card shows the item "Admin Hub IA/Nav GTM Launch Plan" with the line "Betty Sheu"; and, for comments and updates, a bordered quote box with two lines of the text cut with "...". A blue unread dot at the right.
 - Grouping: further updates on the same item fold into a link under the first notification, "+1 update from Alejandra Yablonski", with a small avatar.
 - Loading: while comment bodies load, the quote boxes show grey skeleton bars (image 68), then fill in (image 69).
 
@@ -270,13 +283,13 @@ Clicking the question-mark icon opens a docked panel on the right, full height u
 
 ### 3.12 Jira AI chat panel (Rovo Chat)
 
-Clicking "Rovo Chat" in the top bar opens a right-hand panel (image 23) that pushes the page narrower rather than covering it. The panel has a slim vertical icon strip (Chat, History, Agents; and lower down feedback, settings, help) and the chat column: title "Chat", "New" button, expand-to-full-screen icon, close ×; suggestion chips ("Write an update about my week"); a progress line ("Analyzing: Reviewing your question."); and a composer "Write a prompt to get started" with "+", "Deep research", "Search" chips and a send button. Footer note "Uses AI. Verify results."
+Clicking the AI chat button ("Rovo Chat" in the video, "Ask Rovo" in current help, S21), the floating Rovo button at the bottom right, or typing `/ai` or `/rovo` opens Rovo Chat. In the video it is a right-hand panel (image 23). A single frame cannot show whether it pushes the page narrower or covers it; Atlassian's newer layout code gives the chat panel its own resizable slot with a 320 px minimum (per R1). The panel has a slim vertical icon strip (Chat, History, Agents; and lower down feedback, settings, help) and the chat column: title "Chat", "New" button, expand-to-full-screen icon, close ×; suggestion chips ("Write an update about my week"); a progress line ("Analyzing: Reviewing your question."); and a composer "Write a prompt to get started" with "+", "Deep research", "Search" chips and a send button. Footer note "Uses AI. Verify results."
 
 ![Rovo Chat panel docked on the right with icon strip (Chat, History, Agents), New, expand, close, a sent prompt, "Analyzing" status, and the prompt box with Deep research and Search chips. Source S8, top bar video 3:56.](img/global-shell-23-jira-rovo-chat-panel.png)
 
 ### 3.13 Jira "For you" page
 
-The first item of the sidebar (image 27). Heading "For you", "Recent projects" row of cards (project avatar, name, project type, "Quick links" with "My open work items" and a count, "Done work items", and a "1 board ⌄" footer), "View all projects" link at the right; then tabs "Worked on", "Viewed", "Assigned to me" (with a count), "Starred", "Boards"; then a list grouped by time ("IN THE LAST WEEK"). The Boards tab in image 27 shows a starred table of boards. On sites with Jira Service Management, a right column shows "On-call schedules" and "Alerts" cards with empty states ("We couldn't list the schedules", "Configure your alerts").
+The first item of the sidebar (image 27). Heading "For you", "Recent projects" row of cards (project avatar, name, project type, "Quick links" with "My open work items" and a count, "Done work items", and a "1 board ⌄" footer), "View all projects" link at the right; then tabs "Worked on", "Viewed", "Assigned to me" (with a count), "Starred", "Boards"; then a list grouped by time ("IN THE LAST WEEK"). The Boards tab in image 27 shows a starred table of boards. On sites with Jira Service Management, a right column shows an "On-call schedules" card listing schedules with avatars and "+7 more", and an "Alerts" card with an illustrated empty state, "Configure your alerts" and "Read more about alerting" (images 23, 27). A "We couldn't list the schedules" error state appears in other frames of the same video (top bar video 3:14) but not in these images.
 
 ![For you page with the Boards tab: Recent projects cards, Worked on / Viewed / Assigned to me / Starred / Boards tabs, a starred board table. Source S8, side bar video 1:10.](img/global-shell-27-jira-for-you-page.png)
 
@@ -309,6 +322,7 @@ Image 33 is Atlassian's own anatomy diagram for the layout used by Jira: 1 Banne
 
 **Layout** (images 40, 41; H1). A dark full-width bar (plum in 2025, image 40; charcoal in the October 2026 video, image 41):
 1. **Sprocket** logo at the far left above the sidebar: goes to the default home page (H1).
+   - HubSpot's help shows an "Upgrade" item in the top bar of free accounts (the Free-plan help picture on H6, not saved here); it varies by plan.
 2. **Search** box, pill-shaped, wide (about 40% of the bar), placeholder "Search HubSpot" (2024-2025) or "Find in HubSpot" (2026), magnifier on the right; 2024 version shows a "⌘ K" or "Ctrl K" key hint inside the box (images 47, 43).
 3. **+** (Quick Create) in a circle: creates a contact, company, deal, ticket or task (H1). Menu not pictured.
 4. **Calling** (phone icon).
@@ -325,15 +339,17 @@ Image 33 is Atlassian's own anatomy diagram for the layout used by Jira: 1 Banne
 
 ### 3.17 HubSpot left navigation
 
-**Collapsed rail (default).** A narrow vertical strip of icons (images 47, 48): Bookmarks, a divider, then icons for each top-level menu (Workspaces/Home, CRM, Marketing, Content, Sales, Commerce/Revenue, Service, Data management, Automations, Reporting, Library/Files, a divider, Breeze sparkle, Development) and, at the bottom, "Keep navigation open" (H1). In 2024 the rail was navy (image 47); in 2025 plum (image 48).
+**Collapsed rail (default).** A narrow vertical strip of icons (images 47, 48) with "Keep navigation open" at the bottom (H1). In 2024 the rail was navy (image 47); in 2025 plum (image 48).
 
-**Hover flyouts.** Hovering an icon shows a tooltip with the menu name and opens a flyout panel beside the rail (images 44, 45, 46): a bold heading ("CRM", "Commerce", "Content") and the menu's items in a vertical list, with dividers between groups (CRM: Contacts, Companies, Deals, Tickets, Referrals | Lists, Inbox, Calls, Tasks) and "BETA" tags on new items (Case Studies, Remix). The current KB lists the 2026 menus and items: Global Home; Bookmarks; CRM; Marketing; Content; Sales; Revenue; Service; Data management; Automations; Reporting; Breeze; Development; Partners (H1).
+**Current top-level menus** (H1, September 2026), in order: Global Home; Bookmarks; CRM; Marketing; Content; Sales; **Revenue** (which replaced the 2024 "Commerce" menu); Service; Data management; Automations; Reporting; Breeze; Development; Partners (HubSpot partners only). Several menus contain role workspaces (Sales workspace, Help desk, Customer success, and Prospecting) (H1).
+
+**Hover flyouts (pictured in the 2024 navigation).** Hovering an icon shows a tooltip with the menu name and opens a flyout panel beside the rail (images 44, 45, 46): a bold heading ("CRM", "Content", and the 2024 "Commerce" menu that is now Revenue) and the menu's items in a vertical list, with dividers between groups (CRM: Contacts, Companies, Deals, Tickets, Referrals | Lists, Inbox, Calls, Tasks) and "BETA" tags on new items (Case Studies, Remix). 
 
 **Bookmarks.** Hovering any item in a flyout shows a bookmark icon at its right; its tooltip says "Add to bookmarks" (image 44). The first time, the Bookmarks icon shows a teaching card "Add your first bookmark for quick access" with a small illustration and the hint to select the bookmark icon next to any item (image 43). Up to ten bookmarks; Bookmarks > Manage lets the user drag them by a handle into a new order and Save; clicking the bookmark icon again removes one (H1).
 
-**Pinned open (2026).** With "Keep navigation open" the rail becomes a labelled list about 260 px wide (image 42): Home, a divider, then the user's tools (Contacts selected with a grey pill, Deals, Companies, Meetings Scheduler, AEO, Marketing Emails, Segments, Forms, Website Pages, Blog, Dashboards, Automation Overview, Forecast) and "More ›" at the end. In image 42 a trial card ("1 day left in trial / Service Hub Professional") sits at the bottom. The flat list comes from the 2026 pinned/custom navigation (section 5).
+**Pinned open (2026).** With "Keep navigation open" the rail becomes a labelled list about 260 px wide (image 42): Home, a divider, then the user's tools (Contacts selected with a grey pill, Deals, Companies, Meetings Scheduler, AEO, Marketing Emails, Segments, Forms, Website Pages, Blog, Dashboards, Automation Overview, Forecast) and "More ›" at the end. Whether this flat list is the default for ordinary users or an admin-assigned custom navigation (section 5) is not known (section 8).
 
-![HubSpot sidebar kept open (October 2026): Home, pinned tools with Contacts selected, More; "Find in HubSpot" search and "Breeze Assistant" in the top bar. The black recording toolbar at the bottom belongs to the video author's screen recorder, not HubSpot. Source H11, 0:32.](img/global-shell-42-hubspot-sidebar-open-2026.png)
+![HubSpot sidebar open (October 2026): Home, a flat list of tools with Contacts selected, More; "Find in HubSpot" search and "Breeze Assistant" in the top bar; the Contacts list on the right. Source H11, 0:32.](img/global-shell-42-hubspot-sidebar-open-2026.png)
 
 ![HubSpot 2024 collapsed rail: sprocket, bookmark icon, menu icons on a navy strip, "Search HubSpot ⌘K" in the top bar. Source H8.](img/global-shell-47-hubspot-collapsed-rail-2024.png)
 
@@ -341,7 +357,7 @@ Image 33 is Atlassian's own anatomy diagram for the layout used by Jira: 1 Banne
 
 ![Bookmarks first-use teaching card: "Add your first bookmark for quick access", tooltip "Bookmarks". Source H10, 0:44 (2024 navigation).](img/global-shell-43-hubspot-bookmarks-empty-tip-2024.png)
 
-![Commerce flyout from the rail with the pointer on "Overview": bookmark icon at the row end and tooltip "Add to bookmarks". Source H10, 0:52.](img/global-shell-44-hubspot-flyout-add-bookmark-2024.png)
+![2024: Commerce flyout (this menu is now Revenue) from the rail with the pointer on "Overview": bookmark icon at the row end and tooltip "Add to bookmarks". Source H10, 0:52.](img/global-shell-44-hubspot-flyout-add-bookmark-2024.png)
 
 ![CRM flyout: tooltip "CRM" on the rail icon; items Contacts, Companies, Deals, Tickets, Referrals, divider, Lists, Inbox, Calls, Tasks. Source H10, 1:33.](img/global-shell-45-hubspot-flyout-crm-2024.png)
 
@@ -352,6 +368,8 @@ Image 33 is Atlassian's own anatomy diagram for the layout used by Jira: 1 Banne
 **Account menu** (images 49, 50): avatar, name, email (blurred in image 50), a "Profile & Preferences" link; "Share navigation feedback" with a speech-bubble icon; a "Theme" section with an info icon and "Switch to the classic theme"; "Account" with the account name and a › to switch accounts. The KB lists the rest: Hub ID, Account & Billing, HubSpot Academy, Pricing & Features, Product Updates, Projects, Training & Services, and Sign out and Privacy policy at the bottom (H1).
 
 **Profile & Preferences** (image 51; H5): Profile image (click to upload, use Gravatar or remove), First name, Last name, Language dropdown, "Date, time, and number format" dropdown with a live sample line ("Format: December 1, 2025, 12/01/2025, 3:42 PM EST, and 1,234.56"), phone number, Defaults (default page, brand). Changing the language also changes the format. Settings pages share a sticky footer with Save, Cancel and a count of unsaved changes (image 48).
+
+**Settings area** (H1; per R1 for the tool-context rule; not pictured). The gear opens the settings area: a left settings sidebar lists account and product settings, and "Back to all settings" sits at the upper left once inside a section. Opening settings from inside a tool lands on that tool's own settings page. A settings search box was not found in any public picture.
 
 ![Account menu: Eve González, "Profile & Preferences", "Share navigation feedback" highlighted, "Account: My Demo Account ›". Source H1.](img/global-shell-49-hubspot-account-menu-feedback.png)
 
@@ -366,9 +384,9 @@ Image 33 is Atlassian's own anatomy diagram for the layout used by Jira: 1 Banne
 **Panel** (images 52 to 56):
 - The query field stays at the top with a clear ×; "✦ Ask Breeze" button at its right (image 55).
 - Category chips under the field (Companies, Contacts, Deals, with icons) and a filter-settings icon (image 52). Clicking chips limits results to those types; several can be on together.
-- "All filters" opens a searchable list of all filter types (Pinned, Companies, Contacts, Deals, Academy, App Marketplace, Apps, Blog posts, Calls ...); chosen filters become chips and recently used ones stay pinned (image 53).
+- "All filters" opens a filter list with its own search box; image 53 shows the search box with one match, "Landing pages". The help article says chosen filters are added to the query and recently used ones stay pinned below and inside the search bar (H2).
 - Results grouped by category with small headings (Contacts, Companies, Settings, App Marketplace, Knowledge Documents, Emails ...), each with "See more"; "See more categories" at the bottom (images 53, 56).
-- Hovering a record opens a preview pane on the right with quick-action icons (add, call, email, note) and key fields (Email, Phone Number, Primary Company, Job Title) (image 54).
+- Hovering a record opens a preview pane on the right with four quick-action icons (a Breeze sparkle, email, call, and a pencil for notes) and key fields (Email, Phone Number, Primary Company, Job Title) (image 54). The help article names the actions Call, Email, Add note and a Breeze summary (H2).
 - Breeze line under the top result: a one-sentence AI summary, a "Summarize history" button and thumbs up/down (image 55).
 - Email results show the email preview with the matching words highlighted (image 56).
 - Keyboard: Down arrow enters the results, Up/Down move, Shift+Up/Down jump between sections, Return opens (H2). Record searches return up to 100 results.
@@ -385,13 +403,13 @@ Image 33 is Atlassian's own anatomy diagram for the layout used by Jira: 1 Banne
 
 ### 3.20 HubSpot notifications
 
-**Bell panel** (H3, no picture): right-side panel; tabs Unread, All, Trash, AI summary; Type filter (classic) or filter icon with checkboxes (new); hover a notification to see delete, turn-off (block or ⋮) and Reply (comments); envelope icons to mark read/unread; checkboxes with "Select all" for bulk Mark as read, Mark as unread, Delete; 30 days kept. The bell shows a red badge (image 41) and the browser tab icon shows a count (H4).
+**Bell panel** (H3, no picture). Two versions exist. The **classic panel**: right-side panel; tabs Unread, All, Trash, AI summary; a "Type" dropdown filter; hover a notification to see delete, a block icon to turn that notification type off, and Reply on comments; envelope icons to mark read or unread; checkboxes with "Select all" for bulk Mark as read, Mark as unread, Delete. The **new notifications sidebar panel (beta**, Super Admins opt the account in): a filter icon with type checkboxes replaces the Type dropdown, a ⋮ menu replaces the block icon, an "[n] selected" checkbox does select-all, an AI icon opens the summary, and there is no single "Mark all as read" button. Both keep 30 days. The AI summary covers the last 24 hours, is also emailed, and can be generated up to three times per rolling 24 hours (beta; per R1). The bell shows a red badge (image 41) and the browser tab icon shows a count (H4).
 
 **Notification settings** (images 58 to 60; H4). Settings > Notifications:
 - Title "Notifications", note that preferences apply only to you, "Set channel defaults" button top right.
 - Search box "Search for a topic, for example "tickets"".
 - Filter pills "Most received" / "All notifications"; "Notification status: All ⌄"; links "Expand all topics" and "Turn off all topics".
-- Table: topic rows (Academy, Account, ...) expandable with ›, and channel columns with icons: Pop-up, Browser, Bell, Email, Mobile, Microsoft Teams, Slack; a checkbox per cell (image 58).
+- Table: topic rows (Academy, Account, ...) expandable with ›, and channel columns with icons: Pop-up, Browser, Bell, Email, Mobile, Microsoft Teams, Slack; a checkbox per cell (image 58). A per-notification page also lists **Google Chat** as a channel (image 60).
 - **Set channel defaults** right panel (image 59): "Select your notification method" with toggles Email, Microsoft Teams, Slack, Bell ("Found in the HubSpot navigation bar."), Browser ("Appear when HubSpot tab is inactive."), Pop-up ("Show briefly and play a sound."), Mobile (set in the phone's settings; requires the app); "Sound" dropdown ("Chime (1 sec.)") with a Play button.
 - **Manage** one notification (image 60): "Allow notifications" switch, channel toggles, Additional preferences (Sound).
 
@@ -403,7 +421,7 @@ Image 33 is Atlassian's own anatomy diagram for the layout used by Jira: 1 Banne
 
 ### 3.21 HubSpot Help Center panel
 
-The question-mark icon opens a floating "Help Center" panel at the right (image 57) with a drag handle at the top, expand and close icons; a dismissible blue banner "Get faster, better answers with AI-powered support" with "Details"; "HubSpot Academy" with a search box "What would you like to learn?"; "Videos related to: <current page topic>" with thumbnails, titles and durations; "Go to HubSpot Academy home"; and a "Support" section with Chat, Email and Inbox buttons and a phone number with "International numbers". The content depends on plan (H6).
+The question-mark icon opens a floating "Help Center" panel at the right (image 57) with a drag handle at the top, expand and close icons; a dismissible blue banner "Get faster, better answers with AI-powered support" with "Details"; "HubSpot Academy" with a search box "What would you like to learn?"; "Videos related to: <current page topic>" with thumbnails, titles and durations; "Go to HubSpot Academy home"; and a "Support" section with Chat, Email and Inbox buttons and a phone number with "International numbers". The content depends on plan (H6; per R1): Free accounts get the knowledge base and community; Starter adds chat and email; Professional and Enterprise add phone and callback; accounts created from 5 March 2024 need a paid seat for human support.
 
 ![HubSpot Help Center panel: AI support banner, Academy search, videos related to the current page, Support section with Chat, Email, Inbox and phone. Source H6.](img/global-shell-57-hubspot-help-center-panel.png)
 
@@ -423,6 +441,8 @@ The question-mark icon opens a floating "Help Center" panel at the right (image 
 
 **Dark mode** (image 38): black background, white text, the "All work" screen with search and + at top, "My open work items ⌄" switcher, "Detailed" and "List" segmented tabs, items grouped by Today/Yesterday.
 
+**Dark theme and snooze.** The iOS help site lists an in-app "Use dark theme" page (S13), so dark mode is a setting in the app rather than only following the phone; the page itself could not be opened. The App Store headline for image 37 advertises snoozing notifications; how snooze works was not documented in the pages read.
+
 **Account:** tapping the account avatar opens account settings and push-notification switches (Mentions, Watching, Assigned, Reported, New work) (S13).
 
 ![Jira iPhone Home: site switcher, +, "Hello, Norah", Search, Quick access with Edit, Ops overview, Recent items. Source S14.](img/global-shell-35-jira-ios-home.png)
@@ -437,7 +457,9 @@ The question-mark icon opens a floating "Help Center" panel at the right (image 
 
 ### 4.2 HubSpot for iPhone and Android
 
-**Navigation pattern** (image 64): a floating rounded bottom bar with four labelled tabs, Home, Contacts, Deals, Tasks, and a separate round search button at the right end. A top bar with a hamburger menu (≡) at left and, at right, microphone, bell, "+" and ⋮. A floating "Breeze" pill with a sparkle and a voice button sits above the tab bar on Home. The Menu (hamburger) holds account settings, preferences, feedback and HubSpot Support (search summary of HubSpot's install article; **unverified**).
+**Navigation pattern.** Two sources disagree, so both are given:
+- **Documented path (H13):** the menu button at the top left opens a **left sidebar** listing Contacts, Companies, Deals, Tickets, Projects and custom objects. HubSpot's help mentions the bottom of the screen only for Search (a Search tab at the bottom right on iOS; a search bar at the bottom on Android). The menu also holds account settings, preferences, feedback and HubSpot Support (search summary of the install article; unverified).
+- **App Store marketing images (image 64):** a floating rounded bottom bar with four labelled tabs, Home, Contacts, Deals, Tasks, and a separate round search button at the right end; a top bar with the menu button (≡) at left and microphone, bell, "+" and ⋮ at right; a floating "Breeze" pill with a sparkle and a voice button above the bar on Home. This bar is not described in HubSpot's help, so it may be a newer or marketing-only layout.
 
 **Home** (image 64): date, greeting "Good morning, Steve. Here's your top suggested actions.", cards "Prep for 3 upcoming meetings", "Review next steps from 2 meetings".
 
@@ -462,7 +484,7 @@ The question-mark icon opens a floating "Help Center" panel at the right (image 
 - Create becomes a "+" in the top bar on both.
 - Notifications become a full tab on Jira and a bell in HubSpot's top bar.
 - Settings and profile are reached from the account avatar (Jira) or the menu (HubSpot).
-- Both apps follow the phone's dark mode (images 38, 67).
+- Both apps have a dark appearance (images 38, 67). Jira has an in-app dark theme setting (S13); whether either follows the phone's system setting was not confirmed.
 
 ### 4.4 Tablet
 
@@ -474,10 +496,10 @@ Not pictured for either product. Atlassian's layout code turns the sidebar into 
 
 | Area | Jira | HubSpot |
 |---|---|---|
-| Sidebar items | Each user shows, hides and reorders items in "Customize your sidebar"; For you is fixed; hidden items go to More; changes are personal (images 08, 13, 14). | Admins (Professional/Enterprise, beta) build named navigation menus from a tool list, group tools, assign menus to users or teams, edit the default menu and turn the feature on or off; Super Admins customise their own (images 61 to 63). Every user can bookmark up to ten items (images 43, 44). |
-| Project/module tabs | Project admins reorder, rename, remove tabs and set the default for everyone (image 18). | Not part of the shell. |
+| Sidebar items | Each user shows, hides and reorders items in "Customize your sidebar"; For you is fixed; hidden items go to More; changes are personal (images 08, 13, 14). | Custom navigation menus (beta; Professional or Enterprise; Super Admin or Partner Admin only) (H7): start from scratch or from a template; add tools, reorder them, group them, "Move to" a group; assign each menu to users or teams, with one menu per user (assigning a second removes the first); Super Admins and Partner Admins cannot be assigned a menu and customise their own; a default navigation applies to everyone unassigned; "Turn on" activates the menus and "Turn off custom navigations" returns everyone to the default without deleting them; deleted menus cannot be restored (images 61 to 63). Every user can bookmark up to ten items (images 43, 44). |
+| Space/module tabs | Space and board admins reorder, rename, remove and re-add tabs and set the default for everyone; the default, List and Apps tabs cannot be removed (S22; tab row in image 18). | Not part of the shell. |
 | Starred / pinned | Star projects, boards, filters, dashboards, plans; Starred flyout with search and filter (images 05, 07). | Bookmarks; pinned tools in the open sidebar (image 42). |
-| Theme | Light, Dark, Match system (plus "Original" in 2023) (images 30, 31). | No dark mode on desktop; "Switch to the classic theme" (image 50). Phone app follows the phone's theme (image 67). |
+| Theme | Avatar > Appearance: Match system (default), Light, Dark; global setting synced across Atlassian apps with a per-app override; Original removed (S16, R1). Legacy 2023 pictures: images 30, 31. | No dark mode on desktop; "Switch to the classic theme" (image 50). Phone app follows the phone's theme (image 67). |
 | Site branding | Custom logo and site name in the top bar ("Vitafleet", images 10, 19); top-nav buttons follow custom colours (S17). | Not seen. |
 | Keyboard shortcuts | Can be turned off in the shortcut dialog (S10). | Not configurable (H2 only documents Cmd/Ctrl+K). |
 | Notifications | Per-user email and in-product notification settings from the settings menu (image 25). | Per-topic, per-channel matrix, channel defaults, sound per notification, admin notification profiles in Enterprise (images 58 to 60). |
@@ -493,17 +515,17 @@ Not pictured for either product. Atlassian's layout code turns the sidebar into 
 
 ## 6. Checklist
 
-Each item is one behaviour a tester can perform in the running product and mark Pass or Fail. "Evidence" names the screenshot(s) that show the leader doing it.
+Each item describes one behaviour of the **leader's** product (Jira or HubSpot) that the shell should reproduce; a tester performs it in the running product being built and marks Pass or Fail. "Evidence" names the screenshot(s) that show the leader doing it. Where only part of an item is visible in the picture, the item says which part comes from documentation ("Docs:"). Items whose picture shows an older label say so and give the current label.
 
 ### 6.1 Shell layout
 
 - [ ] **SHL-001** The page has a full-width top bar, a left sidebar under it, and a main area to the right of the sidebar. Evidence: img/global-shell-02-jira-layout-regions.png
-- [ ] **SHL-002** The top bar is identical on every page of every module (same items, same order). Evidence: img/global-shell-01-jira-nav-overview-annotated.png, img/global-shell-03-jira-nav-numbered-filters-page.png
+- [ ] **SHL-002** The top bar keeps the same groups in the same order on every page (left: toggle, switcher, logo; centre: Search, Create; right: utilities). Pictures differ by plan and site: image 03 has no chat button and image 02 has an extra Upgrade button. Evidence: img/global-shell-01-jira-nav-overview-annotated.png, img/global-shell-03-jira-nav-numbered-filters-page.png, img/global-shell-02-jira-layout-regions.png
 - [ ] **SHL-003** Module-level navigation (views of the current module) is a row of horizontal tabs inside the main area, not items in the global sidebar. Evidence: img/global-shell-18-jira-horizontal-project-tabs.png, img/global-shell-02-jira-layout-regions.png
 - [ ] **SHL-004** A breadcrumb sits above the page title ("Projects / Mobile app"). Evidence: img/global-shell-01-jira-nav-overview-annotated.png
 - [ ] **SHL-005** The page title has a ••• menu next to it with the record's actions. Evidence: img/global-shell-15-jira-project-more-actions.png
-- [ ] **SHL-006** A right-hand panel (AI chat or help) can open beside the page and narrows the main area instead of covering it. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
-- [ ] **SHL-007** The layout also renders correctly in dark mode (dark top bar, dark sidebar, dark page). Evidence: img/global-shell-34-ads-top-nav-anatomy-dark.png, img/global-shell-31-jira-dark-personal-settings-2023.png
+- [ ] **SHL-006** A right-hand AI chat panel opens beside the page content. Not shown: whether it pushes or overlays the page (a single frame); Atlassian's newer layout code gives it a resizable slot (per R1). Evidence: img/global-shell-23-jira-rovo-chat-panel.png
+- [ ] **SHL-007** The shell has a dark appearance: dark top bar and dark page. Pictures are the 2023 old navigation (image 31) and Atlassian's dark top-nav diagram (image 34); no picture shows the 2025 shell in dark mode. Evidence: img/global-shell-34-ads-top-nav-anatomy-dark.png, img/global-shell-31-jira-dark-personal-settings-2023.png
 
 ### 6.2 Top bar items and states
 
@@ -513,119 +535,119 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **SHL-011** The Create button is a solid primary-colour button with a plus icon and the word "Create". Evidence: img/global-shell-04-jira-top-bar-old-vs-new.png
 - [ ] **SHL-012** The search box shows a magnifier and grey placeholder text "Search". Evidence: img/global-shell-03-jira-nav-numbered-filters-page.png
 - [ ] **SHL-013** The site's own logo and name can replace the product logo in the top bar. Evidence: img/global-shell-19-jira-app-switcher.png, img/global-shell-10-jira-collapsed-peek-flyout.png
-- [ ] **SHL-014** Every icon-only top bar button shows a tooltip with its name on hover. Evidence: img/global-shell-11-jira-collapse-tooltip-shortcut.png
+- [ ] **SHL-014** The sidebar toggle shows a tooltip with its name and shortcut on hover. Docs: every top-bar icon button uses its label as tooltip (S17). Evidence: img/global-shell-11-jira-collapse-tooltip-shortcut.png
 - [ ] **SHL-015** A top bar button whose menu is open shows a filled "selected" background until the menu closes. Evidence: img/global-shell-25-jira-settings-menu.png, img/global-shell-19-jira-app-switcher.png
 - [ ] **SHL-016** The bell shows a red count of new notifications, capped as "9+". Evidence: img/global-shell-23-jira-rovo-chat-panel.png
-- [ ] **SHL-017** The AI chat button shows a sparkle icon and a text label. Evidence: img/global-shell-24-jira-profile-menu.png
+- [ ] **SHL-017** The AI chat button is an outlined button with a sparkle icon and a text label ("Rovo Chat" in the 2025 video; current help calls it "Ask Rovo", S21). Evidence: img/global-shell-24-jira-profile-menu.png, img/global-shell-23-jira-rovo-chat-panel.png
+- [ ] **SHL-018** On some plans an outlined "Upgrade" button sits between Create and the AI chat button. Evidence: img/global-shell-02-jira-layout-regions.png
 
 ### 6.3 App switcher
 
-- [ ] **SHL-018** Clicking the 2×2 icon opens a two-column popover: sites on the left, apps of the chosen site on the right. Evidence: img/global-shell-19-jira-app-switcher.png
-- [ ] **SHL-019** Each site row shows a two-letter tile and the site name; the current site is outlined. Evidence: img/global-shell-19-jira-app-switcher.png
-- [ ] **SHL-020** The right column header shows the site name and the signed-in user's email. Evidence: img/global-shell-19-jira-app-switcher.png
-- [ ] **SHL-021** Apps that have several instances show a chevron at the right of the row. Evidence: img/global-shell-19-jira-app-switcher.png
-- [ ] **SHL-022** The site list fills the column height and is cut off at the bottom when there are more sites than fit (it scrolls). Evidence: img/global-shell-19-jira-app-switcher.png
+- [ ] **SHL-019** Clicking the 2×2 icon opens a two-column popover: sites on the left, apps of the chosen site on the right. Evidence: img/global-shell-19-jira-app-switcher.png
+- [ ] **SHL-020** Each site row shows a two-letter tile and the site name; the current site is outlined. Evidence: img/global-shell-19-jira-app-switcher.png
+- [ ] **SHL-021** The right column header shows the site name and the signed-in user's email. Evidence: img/global-shell-19-jira-app-switcher.png
+- [ ] **SHL-022** Apps that have several instances show a chevron at the right of the row. Evidence: img/global-shell-19-jira-app-switcher.png
+- [ ] **SHL-023** The site list fills the column height and is cut off at the bottom when there are more sites than fit (it scrolls). Evidence: img/global-shell-19-jira-app-switcher.png
 
 ### 6.4 Global search
 
-- [ ] **SHL-023** Clicking the search box focuses it with a highlighted border and opens a dropdown panel under it. Evidence: img/global-shell-20-jira-search-dropdown.png
-- [ ] **SHL-024** The dropdown has tabs for each searchable area, with the current one underlined. Evidence: img/global-shell-20-jira-search-dropdown.png, img/global-shell-21-jira-search-other-app-tab.png
-- [ ] **SHL-025** Before typing, the dropdown lists "Recently viewed" items. Evidence: img/global-shell-20-jira-search-dropdown.png
-- [ ] **SHL-026** Before typing, the dropdown lists recent containers (boards, projects, filters, plans). Evidence: img/global-shell-20-jira-search-dropdown.png
-- [ ] **SHL-027** Typing shows matching records with a count chip ("99+"), each with type icon, key, title, container and "Recently viewed" where true. Evidence: img/global-shell-04-jira-top-bar-old-vs-new.png
-- [ ] **SHL-028** A filter column offers "Last updated" chips: Any time, Today, Yesterday, Past 7 days, Past 30 days, Past year. Evidence: img/global-shell-20-jira-search-dropdown.png
-- [ ] **SHL-029** The filter column offers project, assignee, reporter ("Reported by me") and status (Open, Done) checkboxes with "Show more". Evidence: img/global-shell-20-jira-search-dropdown.png
-- [ ] **SHL-030** The dropdown footer has "Go to all:" shortcuts to directories (Boards, Projects, Filters, Plans, People). Evidence: img/global-shell-20-jira-search-dropdown.png
-- [ ] **SHL-031** The footer has "View all work items" that opens the full search results list. Evidence: img/global-shell-20-jira-search-dropdown.png
-- [ ] **SHL-032** Search results can be narrowed by object-type chips (Companies, Contacts, Deals), several at once. Evidence: img/global-shell-52-hubspot-search-categories.png
-- [ ] **SHL-033** "All filters" opens a searchable list of every filter type; chosen filters appear as chips. Evidence: img/global-shell-53-hubspot-search-all-filters.png
-- [ ] **SHL-034** Results are grouped by category with a heading and "See more" per group, and "See more categories" at the end. Evidence: img/global-shell-53-hubspot-search-all-filters.png, img/global-shell-56-hubspot-search-email-results.png
-- [ ] **SHL-035** Hovering a person or company result opens a preview pane with call, email, note and add actions and key fields. Evidence: img/global-shell-54-hubspot-search-preview-actions.png
-- [ ] **SHL-036** Search matches text inside emails and notes and highlights the match in the preview. Evidence: img/global-shell-56-hubspot-search-email-results.png
-- [ ] **SHL-037** Settings pages and help articles appear as their own result groups. Evidence: img/global-shell-56-hubspot-search-email-results.png, img/global-shell-53-hubspot-search-all-filters.png
-- [ ] **SHL-038** An "Ask" AI button sits in the search field and an AI summary of the top record can appear with a suggested action. Evidence: img/global-shell-55-hubspot-search-ask-breeze.png
-- [ ] **SHL-039** The search field has a clear (×) button once text is typed. Evidence: img/global-shell-52-hubspot-search-categories.png
-- [ ] **SHL-040** The search box shows its keyboard shortcut hint (⌘K / Ctrl K). Evidence: img/global-shell-47-hubspot-collapsed-rail-2024.png, img/global-shell-43-hubspot-bookmarks-empty-tip-2024.png
+- [ ] **SHL-024** Clicking the search box focuses it with a highlighted border and opens a dropdown panel under it. Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-025** The dropdown has tabs for each searchable area, with the current one underlined. Evidence: img/global-shell-20-jira-search-dropdown.png, img/global-shell-21-jira-search-other-app-tab.png
+- [ ] **SHL-026** Before typing, the dropdown lists "Recently viewed" items. Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-027** Before typing, the dropdown lists recent containers (boards, projects, filters, plans). Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-028** Typing shows matching records with a count chip ("99+"), each with type icon, key, title, container and "Recently viewed" where true. Evidence: img/global-shell-04-jira-top-bar-old-vs-new.png
+- [ ] **SHL-029** A filter column offers "Last updated" chips; visible in the picture: Any time (selected), Today, Past 7 days, Past year, with Yesterday and Past 30 days cut off at the edge. Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-030** The filter column offers project and assignee checkboxes with "Show more", a reporter checkbox ("Reported by me") and status checkboxes (Open visible; the second is cut off). Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-031** The dropdown footer has "Go to all:" shortcuts to directories (Boards, Projects, Filters, Plans, People). Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-032** The footer has "View all work items" that opens the full search results list. Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-033** Search results can be narrowed by object-type chips (Companies, Contacts, Deals). Docs: several chips can be on at once (H2). Evidence: img/global-shell-52-hubspot-search-categories.png
+- [ ] **SHL-034** "All filters" opens a filter list with its own search box (picture shows one match, "Landing pages"). Docs: chosen filters join the query and recent ones stay pinned (H2). Evidence: img/global-shell-53-hubspot-search-all-filters.png
+- [ ] **SHL-035** Results are grouped by category with a heading and "See more" per group, and "See more categories" at the end. Evidence: img/global-shell-53-hubspot-search-all-filters.png, img/global-shell-56-hubspot-search-email-results.png
+- [ ] **SHL-036** Hovering a person or company result opens a preview pane with four quick-action icons (Breeze sparkle, email, call, note pencil) and key fields. Evidence: img/global-shell-54-hubspot-search-preview-actions.png
+- [ ] **SHL-037** Search matches text inside emails and highlights the match in the email preview. Docs: notes are also searched (H2). Evidence: img/global-shell-56-hubspot-search-email-results.png
+- [ ] **SHL-038** Settings pages and help articles appear as their own result groups. Evidence: img/global-shell-56-hubspot-search-email-results.png, img/global-shell-53-hubspot-search-all-filters.png
+- [ ] **SHL-039** An "Ask" AI button sits in the search field and an AI summary of the top record can appear with a suggested action. Evidence: img/global-shell-55-hubspot-search-ask-breeze.png
+- [ ] **SHL-040** The search field has a clear (×) button once text is typed. Evidence: img/global-shell-52-hubspot-search-categories.png
+- [ ] **SHL-041** The search box shows its keyboard shortcut hint (⌘K / Ctrl K). Evidence: img/global-shell-47-hubspot-collapsed-rail-2024.png, img/global-shell-43-hubspot-bookmarks-empty-tip-2024.png
 
 ### 6.5 Global Create
 
-- [ ] **SHL-041** Clicking Create opens a modal dialog over a dimmed page. Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-042** The dialog title names the type being created and updates when the type changes. Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-043** The dialog states "Required fields are marked with an asterisk" and marks required labels with *. Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-044** The first fields pick the container (project) and the record type, defaulting to the current context. Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-045** The initial status is shown as a lozenge with help text "This is the initial status upon creation". Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-046** Fields that do not apply are shown disabled rather than hidden (Components "None"). Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-047** The dialog header has minimise, expand, more and close icons. Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-048** The footer stays fixed while the form scrolls and holds "Create another", Cancel and Create. Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-049** With a "Create another" checkbox in the footer, the user can choose to keep the dialog open for the next record. Evidence: img/global-shell-22-jira-create-dialog.png
-- [ ] **SHL-050** A "+" quick-create icon button sits in the top bar just right of the search box. Evidence: img/global-shell-40-hubspot-top-bar-2025.png, img/global-shell-41-hubspot-top-right-2026.png
+- [ ] **SHL-042** Clicking Create opens a modal dialog over a dimmed page. Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-043** The dialog title names the type being created ("Create Story"). Docs: it follows the chosen work type. Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-044** The dialog states "Required fields are marked with an asterisk" and marks required labels with *. Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-045** The first fields pick the container (Project, now "Space", S20) and the work type. Docs: some fields are pre-filled from configuration and history (S20). Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-046** The initial status is shown as a lozenge with help text "This is the initial status upon creation". Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-047** A field with no available options (Components) is shown disabled with "None" rather than hidden. Why it is disabled is not shown. Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-048** The dialog header has minimise, expand, more and close icons. Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-049** The dialog footer holds "Create another", Cancel and Create, separated from the form by a rule. A fixed footer with a scrolling form is suggested by the frame, not watched. Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-050** A "Create another" checkbox sits in the footer. Docs: when ticked, the dialog stays open with the same space and work type after saving (S20). Evidence: img/global-shell-22-jira-create-dialog.png
+- [ ] **SHL-051** A "+" quick-create icon button sits in the top bar just right of the search box. Evidence: img/global-shell-40-hubspot-top-bar-2025.png, img/global-shell-41-hubspot-top-right-2026.png
 
 ### 6.6 Sidebar contents
 
-- [ ] **SHL-051** The sidebar's first item is a personal home ("For you"). Evidence: img/global-shell-01-jira-nav-overview-annotated.png
-- [ ] **SHL-052** "Recent" and "Starred" sit under the home item, each with a › chevron. Evidence: img/global-shell-05-jira-starred-flyout.png
-- [ ] **SHL-053** Clicking Recent opens a flyout with a "Search recent items" box, time-group headings, relative times and "View all recent items". Evidence: img/global-shell-06-jira-recent-flyout.png
-- [ ] **SHL-054** Clicking Starred opens a flyout with "Search starred items", a filter icon, starred rows with filled stars and "View all starred items". Evidence: img/global-shell-05-jira-starred-flyout.png, img/global-shell-07-jira-starred-flyout-filter.png
-- [ ] **SHL-055** The Projects section lists "Starred" and "Recent" sub-lists and ends with "View all projects". Evidence: img/global-shell-01-jira-nav-overview-annotated.png
-- [ ] **SHL-056** Selecting a project expands it inline to show its boards. Evidence: img/global-shell-01-jira-nav-overview-annotated.png
-- [ ] **SHL-057** The selected item has a tinted background, coloured text and a short bar at the left edge. Evidence: img/global-shell-01-jira-nav-overview-annotated.png, img/global-shell-05-jira-starred-flyout.png
-- [ ] **SHL-058** Filters expands to "Search work items", "Default filters", starred and recent filters, and "View all filters". Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png, img/global-shell-16-jira-filters-dashboards-sections.png
-- [ ] **SHL-059** "Default filters" expands to My open work items, Reported by me, All work items, Open, Done, Viewed recently, Created recently, Resolved recently, Updated recently. Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png
-- [ ] **SHL-060** Dashboards expands to starred dashboards and "View all dashboards". Evidence: img/global-shell-16-jira-filters-dashboards-sections.png
-- [ ] **SHL-061** Apps expands to "Your apps", "Recommended for your team" and "Explore more apps". Evidence: img/global-shell-17-jira-apps-section.png
-- [ ] **SHL-062** Items that open another product show an external-link icon at the row end. Evidence: img/global-shell-01-jira-nav-overview-annotated.png
-- [ ] **SHL-063** A "More" item at the end holds hidden items and "Customize sidebar". Evidence: img/global-shell-01-jira-nav-overview-annotated.png, img/global-shell-08-jira-customize-sidebar-dialog.png
-- [ ] **SHL-064** A fixed footer at the bottom of the sidebar holds "Give feedback on the new navigation" (or "Get help with navigation"). Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png, img/global-shell-01-jira-nav-overview-annotated.png
-- [ ] **SHL-065** Hovering a section row reveals "+" (create in that section) and "•••" (section actions) at the row end. Evidence: img/global-shell-16-jira-filters-dashboards-sections.png, img/global-shell-13-jira-nav-item-more-hide.png
-- [ ] **SHL-066** Sub-items are indented under their parent with a compact indent. Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png
-- [ ] **SHL-067** Long sidebar content scrolls while the sidebar footer stays fixed. Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png, img/global-shell-33-ads-layout-anatomy-light.png
-- [ ] **SHL-068** A section can show nested work queues with counts, and a pop-out icon moves them into the main area. Evidence: img/global-shell-32-jsm-queues-pop-out.png
+- [ ] **SHL-052** The sidebar's first item is a personal home ("For you"). Evidence: img/global-shell-01-jira-nav-overview-annotated.png
+- [ ] **SHL-053** "Recent" and "Starred" sit under the home item, each with a › chevron. Evidence: img/global-shell-05-jira-starred-flyout.png
+- [ ] **SHL-054** Clicking Recent opens a flyout with a "Search recent items" box, time-group headings, relative times and "View all recent items". Evidence: img/global-shell-06-jira-recent-flyout.png
+- [ ] **SHL-055** Clicking Starred opens a flyout with "Search starred items", a filter icon, starred rows with filled stars and "View all starred items". Evidence: img/global-shell-05-jira-starred-flyout.png, img/global-shell-07-jira-starred-flyout-filter.png
+- [ ] **SHL-056** The Spaces section (labelled "Projects" in these pre-rename images) lists "Starred" and "Recent" sub-lists and ends with "View all projects" (now "View all spaces", S19). Evidence: img/global-shell-01-jira-nav-overview-annotated.png
+- [ ] **SHL-057** Selecting a space ("project" in the image) expands it inline to show its boards. Evidence: img/global-shell-01-jira-nav-overview-annotated.png
+- [ ] **SHL-058** The selected item has a tinted background, coloured text and a short bar at the left edge. Evidence: img/global-shell-01-jira-nav-overview-annotated.png, img/global-shell-05-jira-starred-flyout.png
+- [ ] **SHL-059** Filters expands to "Search work items", "Default filters", starred and recent filters, and "View all filters". Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png, img/global-shell-16-jira-filters-dashboards-sections.png
+- [ ] **SHL-060** "Default filters" expands to My open work items, Reported by me, All work items, Open, Done, Viewed recently, Created recently, Resolved recently, Updated recently. Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png
+- [ ] **SHL-061** Dashboards expands to starred dashboards and "View all dashboards". Evidence: img/global-shell-16-jira-filters-dashboards-sections.png
+- [ ] **SHL-062** Apps expands to "Your apps", "Recommended for your team" and "Explore more apps". Evidence: img/global-shell-17-jira-apps-section.png
+- [ ] **SHL-063** Items that open another product show an external-link icon at the row end. Evidence: img/global-shell-01-jira-nav-overview-annotated.png
+- [ ] **SHL-064** A "More" item at the end holds hidden items and "Customize sidebar". Evidence: img/global-shell-01-jira-nav-overview-annotated.png, img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-065** A fixed footer at the bottom of the sidebar holds "Give feedback on the new navigation" (or "Get help with navigation"). Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png, img/global-shell-01-jira-nav-overview-annotated.png
+- [ ] **SHL-066** Hovering a section row reveals "+" (create in that section) and "•••" (section actions) at the row end. Evidence: img/global-shell-16-jira-filters-dashboards-sections.png, img/global-shell-13-jira-nav-item-more-hide.png
+- [ ] **SHL-067** Sub-items are indented under their parent with a compact indent. Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png
+- [ ] **SHL-068** The sidebar has a fixed footer row ("Give feedback on the new navigation") below the item list; Atlassian's anatomy separates header, content and footer. Scrolling of the content is not shown. Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png, img/global-shell-33-ads-layout-anatomy-light.png
+- [ ] **SHL-069** A section can show nested work queues with counts, and a pop-out icon moves them into the main area. Evidence: img/global-shell-32-jsm-queues-pop-out.png
 
 ### 6.7 Sidebar item and container menus
 
-- [ ] **SHL-069** A container's ••• menu offers Add to starred / Remove from starred, Add people, Project settings, Archive, Delete (red). Evidence: img/global-shell-15-jira-project-more-actions.png
-- [ ] **SHL-070** The container ••• menu footer shows the container's type. Evidence: img/global-shell-15-jira-project-more-actions.png
-- [ ] **SHL-071** The same container menu is available from the ••• beside the page title. Evidence: img/global-shell-15-jira-project-more-actions.png
-- [ ] **SHL-072** A top-level item's ••• menu includes "Hide from sidebar". Evidence: img/global-shell-13-jira-nav-item-more-hide.png
-- [ ] **SHL-073** Hiding an item shows a toast "<Item> hidden from sidebar" with a "Move back to sidebar" link and a close ×. Evidence: img/global-shell-14-jira-hidden-toast-move-back.png
-- [ ] **SHL-074** A hidden item is still reachable under More. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-070** A space's ••• menu (the project menu in this pre-rename image) offers Add to starred / Remove from starred, Add people, Project settings (now "Space settings"), Archive, Delete (red). Evidence: img/global-shell-15-jira-project-more-actions.png
+- [ ] **SHL-071** The space ••• menu footer shows the space's type ("Team-managed / Software project: Scrum" in the pre-rename image). Evidence: img/global-shell-15-jira-project-more-actions.png
+- [ ] **SHL-072** The same container menu is available from the ••• beside the page title. Evidence: img/global-shell-15-jira-project-more-actions.png
+- [ ] **SHL-073** A top-level item's ••• menu includes "Hide from sidebar". Evidence: img/global-shell-13-jira-nav-item-more-hide.png
+- [ ] **SHL-074** Hiding an item shows a toast "<Item> hidden from sidebar" with a "Move back to sidebar" link and a close ×. Evidence: img/global-shell-14-jira-hidden-toast-move-back.png
+- [ ] **SHL-075** A hidden item is still reachable under More. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
 
 ### 6.8 Customize sidebar
 
-- [ ] **SHL-075** More > Customize sidebar opens a modal titled "Customize your sidebar" with a close ×. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
-- [ ] **SHL-076** Each item row has a drag handle, a show/hide checkbox, its icon and label, and a ••• menu. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
-- [ ] **SHL-077** The home item ("For you") is ticked and locked: no handle, checkbox disabled. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
-- [ ] **SHL-078** Dragging a row shows a floating copy and a blue drop line with a dot at its left end. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
-- [ ] **SHL-079** Unticking an item removes it from the sidebar and lists it under More. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
-- [ ] **SHL-080** Links to other apps are customised in a separate "App shortcuts" section. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-076** More > Customize sidebar opens a modal titled "Customize your sidebar" with a close ×. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-077** Each item row has a drag handle, a show/hide checkbox, its icon and label, and a ••• menu. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-078** The home item ("For you") is ticked and locked: no handle, checkbox disabled. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-079** Dragging a row shows a floating copy and a blue drop line with a dot at its left end. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-080** Unticking an item removes it from the sidebar and lists it under More. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
+- [ ] **SHL-081** Links to other apps are customised in a separate "App shortcuts" section. Evidence: img/global-shell-08-jira-customize-sidebar-dialog.png
 
 ### 6.9 Sidebar collapse, peek and resize
 
-- [ ] **SHL-081** Clicking the toggle collapses the sidebar and the main area takes the full width. Evidence: img/global-shell-09-jira-collapse-expand-button.png
-- [ ] **SHL-082** The toggle's tooltip reads "Collapse sidebar" or "Expand sidebar" with the shortcut key shown. Evidence: img/global-shell-11-jira-collapse-tooltip-shortcut.png, img/global-shell-10-jira-collapsed-peek-flyout.png
-- [ ] **SHL-083** `Ctrl` + `[` toggles the sidebar from anywhere. Evidence: img/global-shell-11-jira-collapse-tooltip-shortcut.png
-- [ ] **SHL-084** With the sidebar collapsed, hovering the toggle slides the full sidebar in as a floating overlay above the dimmed page. Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png
-- [ ] **SHL-085** Hovering the sidebar's right edge shows a full-height highlighted line. Evidence: img/global-shell-12-jira-sidebar-resize-handle.png
+- [ ] **SHL-082** Clicking the toggle collapses the sidebar and the main area takes the full width. Evidence: img/global-shell-09-jira-collapse-expand-button.png
+- [ ] **SHL-083** The toggle's tooltip reads "Collapse sidebar" or "Expand sidebar" with the shortcut key shown. Evidence: img/global-shell-11-jira-collapse-tooltip-shortcut.png, img/global-shell-10-jira-collapsed-peek-flyout.png
+- [ ] **SHL-084** A keyboard shortcut toggles the sidebar; the tooltip shows "[". Docs: the shortcut is Ctrl + [ (S1). Evidence: img/global-shell-11-jira-collapse-tooltip-shortcut.png
+- [ ] **SHL-085** With the sidebar collapsed, hovering the toggle shows the full sidebar as a floating overlay over the page content (cards run behind it). Evidence: img/global-shell-10-jira-collapsed-peek-flyout.png
+- [ ] **SHL-086** Hovering the sidebar's right edge shows a full-height highlighted line. Evidence: img/global-shell-12-jira-sidebar-resize-handle.png
 
 ### 6.10 Settings menu and settings area
 
-- [ ] **SHL-086** The gear opens a menu with "Personal settings" first: general settings and notification settings, each with a one-line description. Evidence: img/global-shell-25-jira-settings-menu.png
-- [ ] **SHL-087** Admins see an "admin settings" group (System, Products, Projects, Work items, Apps) with descriptions. Evidence: img/global-shell-25-jira-settings-menu.png
-- [ ] **SHL-088** User management opens in a separate admin area, marked with an external-link icon. Evidence: img/global-shell-25-jira-settings-menu.png
-- [ ] **SHL-089** The settings menu header has a search button with a keyboard hint. Evidence: img/global-shell-25-jira-settings-menu.png
-- [ ] **SHL-090** Opening a settings group replaces the sidebar with a settings sidebar that has a back arrow and a title. Evidence: img/global-shell-26-jira-admin-settings-sidebar.png
-- [ ] **SHL-091** The settings sidebar has a "Switch settings" dropdown to jump between settings groups. Evidence: img/global-shell-26-jira-admin-settings-sidebar.png
-- [ ] **SHL-092** Settings pages are listed under small group headings in the settings sidebar. Evidence: img/global-shell-26-jira-admin-settings-sidebar.png
-- [ ] **SHL-093** The settings main area has a page-level "Search ... admin" box. Evidence: img/global-shell-26-jira-admin-settings-sidebar.png
+- [ ] **SHL-087** The gear opens a menu with "Personal settings" first: general settings and notification settings, each with a one-line description. Evidence: img/global-shell-25-jira-settings-menu.png
+- [ ] **SHL-088** The settings menu has a "Jira admin settings" group (System, Products, Projects, Work items, Apps) with descriptions. Docs: shown to admins only. Evidence: img/global-shell-25-jira-settings-menu.png
+- [ ] **SHL-089** "User management" under "Atlassian admin settings" carries an external-link icon (it leaves Jira). Evidence: img/global-shell-25-jira-settings-menu.png
+- [ ] **SHL-090** The settings menu header has a search button with a keyboard hint. Evidence: img/global-shell-25-jira-settings-menu.png
+- [ ] **SHL-091** Opening a settings group replaces the sidebar with a settings sidebar that has a back arrow and a title. Evidence: img/global-shell-26-jira-admin-settings-sidebar.png
+- [ ] **SHL-092** The settings sidebar has a "Switch settings" dropdown to jump between settings groups. Evidence: img/global-shell-26-jira-admin-settings-sidebar.png
+- [ ] **SHL-093** Settings pages are listed under small group headings in the settings sidebar. Evidence: img/global-shell-26-jira-admin-settings-sidebar.png
 - [ ] **SHL-094** Settings forms keep a sticky footer with Save, Cancel and "N unsaved changes". Evidence: img/global-shell-48-hubspot-plum-rail-save-bar.png
 
 ### 6.11 Profile menu, preferences and theme
 
 - [ ] **SHL-095** The avatar opens a menu headed by the user's photo, name and email. Evidence: img/global-shell-24-jira-profile-menu.png
-- [ ] **SHL-096** The profile menu lists Profile, Account settings and Theme ›. Evidence: img/global-shell-24-jira-profile-menu.png
+- [ ] **SHL-096** The profile menu lists Profile, Account settings and a theme entry ("Theme ›" in the 2025 video; current help calls it Appearance, S16). Evidence: img/global-shell-24-jira-profile-menu.png
 - [ ] **SHL-097** The profile menu offers "Switch account" and "Log out" at the bottom. Evidence: img/global-shell-24-jira-profile-menu.png
-- [ ] **SHL-098** Theme › opens a submenu with Light, Dark and Match system (and Original in 2023), each with a thumbnail; the current choice has a coloured bar. Evidence: img/global-shell-30-jira-theme-menu-2023.png
-- [ ] **SHL-099** The same theme choice is offered as radio cards on the personal settings page. Evidence: img/global-shell-31-jira-dark-personal-settings-2023.png
+- [ ] **SHL-098** LEGACY (2023 image): an avatar-menu theme submenu offered Light, Dark, Match system and Original with thumbnails. Current behaviour (Appearance, Match system / Light / Dark, Original removed) is in Unevidenced. Evidence: img/global-shell-30-jira-theme-menu-2023.png
+- [ ] **SHL-099** LEGACY (2023 image): the theme choice was also shown as radio cards on the personal settings page. Evidence: img/global-shell-31-jira-dark-personal-settings-2023.png
 - [ ] **SHL-100** The profile menu has a "Share navigation feedback" entry. Evidence: img/global-shell-49-hubspot-account-menu-feedback.png
 - [ ] **SHL-101** The account menu shows the current account and a › to switch account. Evidence: img/global-shell-49-hubspot-account-menu-feedback.png
 - [ ] **SHL-102** Preferences let the user set first and last name and profile image. Evidence: img/global-shell-51-hubspot-profile-language-format.png
@@ -638,96 +660,97 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **SHL-106** The panel has "Direct" and "Watching" tabs. Evidence: img/global-shell-69-jira-notifications-drawer-2025.png, img/global-shell-29-jira-notifications-drawer-2021.png
 - [ ] **SHL-107** An "Only show unread" switch sits in the panel header. Evidence: img/global-shell-69-jira-notifications-drawer-2025.png
 - [ ] **SHL-108** Notifications are grouped under day headings ("Today"). Evidence: img/global-shell-69-jira-notifications-drawer-2025.png
-- [ ] **SHL-109** A "Mark all as read" link sits at the right of the first day heading (2021) or in the panel's ⋮ menu (2025). Evidence: img/global-shell-29-jira-notifications-drawer-2021.png, img/global-shell-69-jira-notifications-drawer-2025.png
+- [ ] **SHL-109** A "Mark all as read" link sat at the right of the first day heading (2021 picture). Its 2025 position (reportedly the ⋮ menu) is not pictured. Evidence: img/global-shell-29-jira-notifications-drawer-2021.png
 - [ ] **SHL-110** Each notification shows actor avatar, a bold sentence of what happened, relative time, the item with type icon, a context line, and a quote box for comment text. Evidence: img/global-shell-69-jira-notifications-drawer-2025.png
 - [ ] **SHL-111** Each unread notification has a blue dot at the right; hovering the dot shows "Mark as read" (2021). Evidence: img/global-shell-69-jira-notifications-drawer-2025.png, img/global-shell-29-jira-notifications-drawer-2021.png
 - [ ] **SHL-112** The panel header has an open-in-new-tab icon and a ⋮ menu. Evidence: img/global-shell-69-jira-notifications-drawer-2025.png
 - [ ] **SHL-113** Several updates on the same item fold into one card with a "+N update from <name>" link. Evidence: img/global-shell-69-jira-notifications-drawer-2025.png
 - [ ] **SHL-114** While comment text loads, quote boxes show grey skeleton bars. Evidence: img/global-shell-68-jira-notifications-drawer-loading.png
-- [ ] **SHL-115** A dismissible promotional card (with its own ••• menu) can sit at the top of the list. Evidence: img/global-shell-69-jira-notifications-drawer-2025.png
+- [ ] **SHL-115** A promotional card with its own ••• menu ("Get instant Jira updates in Microsoft Teams" with "Connect to Teams") can sit at the top of the list. Evidence: img/global-shell-69-jira-notifications-drawer-2025.png
 - [ ] **SHL-116** Notification settings show a matrix of topics (rows) by channels (columns: Pop-up, Browser, Bell, Email, Mobile, Teams, Slack). Evidence: img/global-shell-58-hubspot-notification-settings-table.png
 - [ ] **SHL-117** Notification settings have a topic search, "Most received / All notifications", a status filter, "Expand all topics" and "Turn off all topics". Evidence: img/global-shell-58-hubspot-notification-settings-table.png
 - [ ] **SHL-118** "Set channel defaults" opens a side panel with an on/off toggle per channel and a description under each. Evidence: img/global-shell-59-hubspot-notification-channel-defaults.png
 - [ ] **SHL-119** The pop-up channel has a sound choice with a Play preview. Evidence: img/global-shell-59-hubspot-notification-channel-defaults.png
 - [ ] **SHL-120** Each notification type has its own page with an "Allow notifications" switch and channel toggles. Evidence: img/global-shell-60-hubspot-notification-manage-topic.png
+- [ ] **SHL-121** A per-notification page lists Google Chat as a channel alongside the others. Evidence: img/global-shell-60-hubspot-notification-manage-topic.png
 
 ### 6.13 Help
 
-- [ ] **SHL-121** The help icon opens a help panel with close control (docked right panel in Jira; floating panel with drag handle and expand in HubSpot). Evidence: img/global-shell-70-jira-help-panel.png, img/global-shell-57-hubspot-help-center-panel.png
-- [ ] **SHL-122** The help panel shows learning content related to the current page ("Videos related to: <topic>"). Evidence: img/global-shell-57-hubspot-help-center-panel.png
-- [ ] **SHL-123** The help panel has a search box for help content. Evidence: img/global-shell-57-hubspot-help-center-panel.png
-- [ ] **SHL-124** The help panel ends with Support contact options (Chat, Email, Inbox, phone). Evidence: img/global-shell-57-hubspot-help-center-panel.png
-- [ ] **SHL-125** The help panel has a dismissible banner about AI support. Evidence: img/global-shell-57-hubspot-help-center-panel.png
-- [ ] **SHL-126** The Jira help panel lists: Find out what's changed, Read about the new navigation, Browse complete documentation, Learn with Atlassian University, Ask our community forum, Contact support, Give feedback, Keyboard shortcuts, Get Jira Mobile. Evidence: img/global-shell-70-jira-help-panel.png
-- [ ] **SHL-127** Help items that leave the product show an external-link icon. Evidence: img/global-shell-70-jira-help-panel.png
-- [ ] **SHL-128** "Keyboard shortcuts" is an entry in the help panel. Evidence: img/global-shell-70-jira-help-panel.png
+- [ ] **SHL-122** The help icon opens a help panel with close control (docked right panel in Jira; floating panel with drag handle and expand in HubSpot). Evidence: img/global-shell-70-jira-help-panel.png, img/global-shell-57-hubspot-help-center-panel.png
+- [ ] **SHL-123** The help panel shows learning content related to the current page ("Videos related to: <topic>"). Evidence: img/global-shell-57-hubspot-help-center-panel.png
+- [ ] **SHL-124** The help panel has a search box for help content. Evidence: img/global-shell-57-hubspot-help-center-panel.png
+- [ ] **SHL-125** The help panel ends with Support contact options (Chat, Email, Inbox, phone). Evidence: img/global-shell-57-hubspot-help-center-panel.png
+- [ ] **SHL-126** The help panel has a dismissible banner about AI support. Evidence: img/global-shell-57-hubspot-help-center-panel.png
+- [ ] **SHL-127** The Jira help panel lists: Find out what's changed, Read about the new navigation, Browse complete documentation, Learn with Atlassian University, Ask our community forum, Contact support, Give feedback, Keyboard shortcuts, Get Jira Mobile. Evidence: img/global-shell-70-jira-help-panel.png
+- [ ] **SHL-128** Help items that leave the product show an external-link icon. Evidence: img/global-shell-70-jira-help-panel.png
+- [ ] **SHL-129** "Keyboard shortcuts" is an entry in the help panel. Evidence: img/global-shell-70-jira-help-panel.png
 
 ### 6.14 Command palette and keyboard
 
-- [ ] **SHL-129** Cmd+K (Mac) / Ctrl+K (Windows) opens a centred command palette. Evidence: img/global-shell-28-jira-command-palette.png, img/global-shell-31-jira-dark-personal-settings-2023.png
-- [ ] **SHL-130** The palette's field says "Type a command or "/" to search ...". Evidence: img/global-shell-28-jira-command-palette.png
-- [ ] **SHL-131** The first suggestion row is "/ Search issues, projects, and more ›", which moves into record search. Evidence: img/global-shell-28-jira-command-palette.png
-- [ ] **SHL-132** Commands are grouped (navigation, quick actions) and each shows its direct shortcut key on the right. Evidence: img/global-shell-28-jira-command-palette.png
-- [ ] **SHL-133** A › on a command means the palette stays open for a second step; commands without it run and close the palette. Evidence: img/global-shell-28-jira-command-palette.png
-- [ ] **SHL-134** The "Create issue" command shows its direct key C. Evidence: img/global-shell-28-jira-command-palette.png
-- [ ] **SHL-135** Navigation commands show number keys for the current module's views (1 backlog, 2 reports, 4 timeline). Evidence: img/global-shell-28-jira-command-palette.png
-- [ ] **SHL-136** "Search on current page" shows its key F. Evidence: img/global-shell-28-jira-command-palette.png
+- [ ] **SHL-130** The command palette is a floating panel with a search field at the top (picture is a cut-out). Docs: Cmd+K / Ctrl+K opens it (S9; Labs card in image 31). Evidence: img/global-shell-28-jira-command-palette.png, img/global-shell-31-jira-dark-personal-settings-2023.png
+- [ ] **SHL-131** The palette's field says "Type a command or "/" to search issues, projects, and more" (pre-rename wording; current Jira says work items and spaces). Evidence: img/global-shell-28-jira-command-palette.png
+- [ ] **SHL-132** The first suggestion row is "/ Search issues, projects, and more ›". Docs: it moves into record search (S9). Evidence: img/global-shell-28-jira-command-palette.png
+- [ ] **SHL-133** Commands are grouped (navigation, quick actions) and each shows its direct shortcut key on the right. Evidence: img/global-shell-28-jira-command-palette.png
+- [ ] **SHL-134** Some commands end with a › chevron. Docs: › means the palette stays open for a second step; without it the command runs and the palette closes (S9). Evidence: img/global-shell-28-jira-command-palette.png
+- [ ] **SHL-135** The create command shows its direct key C ("Create issue" in the image; now "work item"). Evidence: img/global-shell-28-jira-command-palette.png
+- [ ] **SHL-136** Navigation commands show number keys for the current module's views (1 backlog, 2 reports, 4 timeline). Evidence: img/global-shell-28-jira-command-palette.png
+- [ ] **SHL-137** "Search on current page" shows its key F. Evidence: img/global-shell-28-jira-command-palette.png
 
 ### 6.15 AI chat panel
 
-- [ ] **SHL-137** The AI chat button opens a docked right panel with Chat, History and Agents in a slim icon strip. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
-- [ ] **SHL-138** The chat panel has New, expand to full screen and close controls. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
-- [ ] **SHL-139** The chat composer has a placeholder "Write a prompt to get started", an add button and mode chips. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
-- [ ] **SHL-140** While working the chat shows a progress line; the panel shows "Uses AI. Verify results." Evidence: img/global-shell-23-jira-rovo-chat-panel.png
+- [ ] **SHL-138** The AI chat button opens a docked right panel with Chat, History and Agents in a slim icon strip. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
+- [ ] **SHL-139** The chat panel has New, expand to full screen and close controls. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
+- [ ] **SHL-140** The chat composer has a placeholder "Write a prompt to get started", an add button and mode chips. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
+- [ ] **SHL-141** While working the chat shows a progress line; the panel shows "Uses AI. Verify results." Evidence: img/global-shell-23-jira-rovo-chat-panel.png
 
 ### 6.16 Personal home page
 
-- [ ] **SHL-141** The home page shows "Recent projects" cards with quick links and counts and a "View all projects" link. Evidence: img/global-shell-27-jira-for-you-page.png
-- [ ] **SHL-142** The home page has tabs Worked on, Viewed, Assigned to me (with count), Starred, Boards. Evidence: img/global-shell-27-jira-for-you-page.png
-- [ ] **SHL-143** The home page's widgets show an illustrated empty state with a link when they have no data. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
+- [ ] **SHL-142** The home page shows "Recent projects" cards with quick links and counts and a "View all projects" link. Evidence: img/global-shell-27-jira-for-you-page.png
+- [ ] **SHL-143** The home page has tabs Worked on, Viewed, Assigned to me (with count), Starred, Boards. Evidence: img/global-shell-27-jira-for-you-page.png
+- [ ] **SHL-144** The home page's widgets show an illustrated empty state with a link when they have no data. Evidence: img/global-shell-23-jira-rovo-chat-panel.png
 
 ### 6.17 Icon-rail navigation variant (HubSpot)
 
-- [ ] **SHL-144** Collapsed, the sidebar is a narrow rail of icons. Evidence: img/global-shell-47-hubspot-collapsed-rail-2024.png, img/global-shell-48-hubspot-plum-rail-save-bar.png
-- [ ] **SHL-145** Hovering a rail icon shows a tooltip and a flyout with the area's heading and items. Evidence: img/global-shell-45-hubspot-flyout-crm-2024.png
-- [ ] **SHL-146** Flyout items are separated into groups by dividers. Evidence: img/global-shell-45-hubspot-flyout-crm-2024.png
-- [ ] **SHL-147** New items carry a "BETA" tag. Evidence: img/global-shell-46-hubspot-flyout-content-beta-2024.png
-- [ ] **SHL-148** Hovering a flyout item shows a bookmark icon with tooltip "Add to bookmarks". Evidence: img/global-shell-44-hubspot-flyout-add-bookmark-2024.png
-- [ ] **SHL-149** With no bookmarks, the Bookmarks menu shows a teaching card explaining how to add one. Evidence: img/global-shell-43-hubspot-bookmarks-empty-tip-2024.png
-- [ ] **SHL-150** "Keep navigation open" pins the sidebar as a labelled list with the current item highlighted. Evidence: img/global-shell-42-hubspot-sidebar-open-2026.png
-- [ ] **SHL-151** The pinned sidebar ends with "More ›" for tools not pinned. Evidence: img/global-shell-42-hubspot-sidebar-open-2026.png
+- [ ] **SHL-145** Collapsed, the sidebar is a narrow rail of icons. Evidence: img/global-shell-47-hubspot-collapsed-rail-2024.png, img/global-shell-48-hubspot-plum-rail-save-bar.png
+- [ ] **SHL-146** Hovering a rail icon shows a tooltip and a flyout with the area's heading and items. Evidence: img/global-shell-45-hubspot-flyout-crm-2024.png
+- [ ] **SHL-147** Flyout items are separated into groups by dividers. Evidence: img/global-shell-45-hubspot-flyout-crm-2024.png
+- [ ] **SHL-148** New items carry a "BETA" tag. Evidence: img/global-shell-46-hubspot-flyout-content-beta-2024.png
+- [ ] **SHL-149** Hovering a flyout item shows a bookmark icon with tooltip "Add to bookmarks". Evidence: img/global-shell-44-hubspot-flyout-add-bookmark-2024.png
+- [ ] **SHL-150** With no bookmarks, the Bookmarks menu shows a teaching card explaining how to add one. Evidence: img/global-shell-43-hubspot-bookmarks-empty-tip-2024.png
+- [ ] **SHL-151** The HubSpot sidebar can be shown open as a labelled list with the current item highlighted. Docs: "Keep navigation open" pins it (H1); the flat list may be an admin custom navigation (section 8). Evidence: img/global-shell-42-hubspot-sidebar-open-2026.png
+- [ ] **SHL-152** The pinned sidebar ends with "More ›" for tools not pinned. Evidence: img/global-shell-42-hubspot-sidebar-open-2026.png
 
 ### 6.18 Admin-assigned navigation (HubSpot)
 
-- [ ] **SHL-152** Admins see a Navigation tab under Users & Teams listing the default and custom navigations with users, teams and last updated. Evidence: img/global-shell-63-hubspot-custom-nav-list.png
-- [ ] **SHL-153** "Create navigation" opens a builder with a name field (pencil), Setup and Assign tabs and Save. Evidence: img/global-shell-61-hubspot-custom-nav-builder.png
-- [ ] **SHL-154** The builder's "Add tools" lists tools by area with checkboxes and a search box. Evidence: img/global-shell-61-hubspot-custom-nav-builder.png
-- [ ] **SHL-155** The builder shows a live preview of the resulting sidebar next to the tool list. Evidence: img/global-shell-61-hubspot-custom-nav-builder.png
-- [ ] **SHL-156** A tool's ⋮ menu offers "Create new group" and "Unpin from navigation". Evidence: img/global-shell-62-hubspot-custom-nav-group-menu.png
-- [ ] **SHL-157** Custom navigations stay off until an admin clicks "Turn on" in the banner. Evidence: img/global-shell-63-hubspot-custom-nav-list.png
+- [ ] **SHL-153** Admins see a Navigation tab under Users & Teams listing the default and custom navigations with users, teams and last updated. Evidence: img/global-shell-63-hubspot-custom-nav-list.png
+- [ ] **SHL-154** "Create navigation" opens a builder with a name field (pencil), Setup and Assign tabs and Save. Evidence: img/global-shell-61-hubspot-custom-nav-builder.png
+- [ ] **SHL-155** The builder's "Add tools" lists tools by area with checkboxes and a search box. Evidence: img/global-shell-61-hubspot-custom-nav-builder.png
+- [ ] **SHL-156** The builder shows a live preview of the resulting sidebar next to the tool list. Evidence: img/global-shell-61-hubspot-custom-nav-builder.png
+- [ ] **SHL-157** A tool's ⋮ menu offers "Create new group" and "Unpin from navigation". Evidence: img/global-shell-62-hubspot-custom-nav-group-menu.png
+- [ ] **SHL-158** Custom navigations stay off until an admin clicks "Turn on" in the banner. Evidence: img/global-shell-63-hubspot-custom-nav-list.png
 
 ### 6.19 Phone app
 
-- [ ] **SHL-158** The phone app has a bottom tab bar with Home, Projects, All work, Dashboards and Notifications. Evidence: img/global-shell-39-jira-ios-tab-bar-reports.png
-- [ ] **SHL-159** The selected tab's icon is coloured; the others are grey. Evidence: img/global-shell-39-jira-ios-tab-bar-reports.png
-- [ ] **SHL-160** Phone Home shows a greeting, a search field, editable Quick access tiles and Recent items. Evidence: img/global-shell-35-jira-ios-home.png
-- [ ] **SHL-161** Phone Home's top bar has the site/account switcher at left and "+" (create) at right. Evidence: img/global-shell-35-jira-ios-home.png
-- [ ] **SHL-162** The phone Notifications tab has Direct and Unread filter chips, a ••• menu and a gear. Evidence: img/global-shell-37-jira-ios-notifications.png
-- [ ] **SHL-163** Phone notifications offer Reply and reactions inline. Evidence: img/global-shell-37-jira-ios-notifications.png
-- [ ] **SHL-164** A phone record page has back, share, watch and ••• in the top bar and the status as a button. Evidence: img/global-shell-36-jira-ios-work-item.png
-- [ ] **SHL-165** The phone app follows the phone's dark mode. Evidence: img/global-shell-38-jira-ios-dark-all-work.png, img/global-shell-67-hubspot-mobile-contact-support-dark.png
-- [ ] **SHL-166** A list screen on phone has a saved-view switcher and Detailed / List toggle. Evidence: img/global-shell-38-jira-ios-dark-all-work.png
-- [ ] **SHL-167** A CRM phone app variant: floating bottom bar Home, Contacts, Deals, Tasks with labels, plus a separate round search button. Evidence: img/global-shell-64-hubspot-ios-home-tab-bar.png
-- [ ] **SHL-168** The CRM phone top bar has menu (≡), microphone, bell, + and ⋮. Evidence: img/global-shell-64-hubspot-ios-home-tab-bar.png
-- [ ] **SHL-169** A floating AI button sits above the tab bar and opens a full-screen chat with suggestions. Evidence: img/global-shell-64-hubspot-ios-home-tab-bar.png, img/global-shell-66-hubspot-ios-breeze.png
-- [ ] **SHL-170** A phone contact record shows Call, Email, Text, More buttons and Activity / Associations / About / Attachments tabs. Evidence: img/global-shell-65-hubspot-ios-record.png
+- [ ] **SHL-159** The Jira phone app has a five-icon bottom tab bar without text labels. Docs: Home, Projects (now Spaces), All work, Dashboards, Notifications (S13). Evidence: img/global-shell-39-jira-ios-tab-bar-reports.png
+- [ ] **SHL-160** The selected tab's icon is coloured; the others are grey. Evidence: img/global-shell-39-jira-ios-tab-bar-reports.png
+- [ ] **SHL-161** Phone Home shows a greeting, a search field, editable Quick access tiles and Recent items. Evidence: img/global-shell-35-jira-ios-home.png
+- [ ] **SHL-162** Phone Home's top bar has the site/account switcher at left and "+" (create) at right. Evidence: img/global-shell-35-jira-ios-home.png
+- [ ] **SHL-163** The phone Notifications tab has Direct and Unread filter chips, a ••• menu and a gear. Evidence: img/global-shell-37-jira-ios-notifications.png
+- [ ] **SHL-164** Phone notifications offer Reply and reactions inline. Evidence: img/global-shell-37-jira-ios-notifications.png
+- [ ] **SHL-165** A phone record page has back, share, watch and ••• in the top bar and the status as a button. Evidence: img/global-shell-36-jira-ios-work-item.png
+- [ ] **SHL-166** The phone app has a dark appearance (black background, white text). Docs: Jira has an in-app "Use dark theme" setting (S13); following the phone's setting is not confirmed. Evidence: img/global-shell-38-jira-ios-dark-all-work.png, img/global-shell-67-hubspot-mobile-contact-support-dark.png
+- [ ] **SHL-167** A list screen on phone has a saved-view switcher and Detailed / List toggle. Evidence: img/global-shell-38-jira-ios-dark-all-work.png
+- [ ] **SHL-168** App Store images of the CRM phone app show a floating bottom bar Home, Contacts, Deals, Tasks with labels and a separate round search button. HubSpot's help instead documents Menu > left sidebar for objects (H13). Evidence: img/global-shell-64-hubspot-ios-home-tab-bar.png
+- [ ] **SHL-169** The CRM phone top bar has menu (≡), microphone, bell, + and ⋮. Evidence: img/global-shell-64-hubspot-ios-home-tab-bar.png
+- [ ] **SHL-170** A floating AI button sits above the tab bar and opens a full-screen chat with suggestions. Evidence: img/global-shell-64-hubspot-ios-home-tab-bar.png, img/global-shell-66-hubspot-ios-breeze.png
+- [ ] **SHL-171** A phone contact record shows Call, Email, Text, More buttons and Activity / Associations / About / Attachments tabs. Evidence: img/global-shell-65-hubspot-ios-record.png
 
 ### 6.20 Accessibility
 
-- [ ] **SHL-171** The layout is built from fixed slots: banner, top nav (start, middle, end), side nav (header, scrolling content, footer), main, aside, panel. Evidence: img/global-shell-33-ads-layout-anatomy-light.png
-- [ ] **SHL-172** Focus is visible on the focused control (blue ring on search, outlined tile in switcher). Evidence: img/global-shell-20-jira-search-dropdown.png, img/global-shell-19-jira-app-switcher.png
+- [ ] **SHL-172** The layout is built from fixed slots: banner, top nav (start, middle, end), side nav (header, scrolling content, footer), main, aside, panel. Evidence: img/global-shell-33-ads-layout-anatomy-light.png
+- [ ] **SHL-173** The focused search box shows a blue focus ring. Evidence: img/global-shell-20-jira-search-dropdown.png
 
-**Count:** 172 items, every one with screenshot evidence.
+**Count:** 173 items, every one with screenshot evidence.
 
 ### 6.21 Unevidenced (needs a signed-in check)
 
@@ -740,56 +763,83 @@ These come from help text or Atlassian's published source code. No screenshot sh
 - **U-05** Below 480 px the search box becomes an icon button; search box max width 680 px (S17 source).
 - **U-06** Skip links ("Skip to main content" style menu) appear on first Tab (S17 source).
 - **U-07** `?` opens the keyboard shortcut dialog; Help > Keyboard shortcuts also opens it; a "Keyboard shortcuts are enabled" switch turns all shortcuts off (S10).
-- **U-08** `/` focuses search; `g` then `d` goes to dashboards (older Jira documentation; current release unconfirmed).
-- **U-09** `o` open, `a` assign, `i` assign to me, `m` comment, `j`/`k` move down/up, `n`/`p` next/previous column (S10).
-- **U-10** Watching notifications do not add to the bell count by default (S11).
-- **U-11** Layout of Jira's keyboard shortcut dialog (sections Global shortcuts, Navigating work items, Work item actions, app-specific; enable switch). Not pictured.
-- **U-12** Appearance dialog with Match system / Light / Dark synced across Atlassian apps (S16).
-- **U-13** HubSpot bell panel tabs Unread, All, Trash, AI summary; Type filter; bulk Mark as read / unread / Delete; 30-day history; three AI summaries per day (H3).
-- **U-14** HubSpot pop-up and browser desktop notifications; favicon shows the count (H4).
-- **U-15** HubSpot Bookmarks > Manage: drag handle reorder, Save; maximum ten (H1).
-- **U-16** HubSpot quick-create menu: contact, company, deal, ticket, task (H1, menu not pictured).
-- **U-17** HubSpot settings area: "Back to all settings" link at top left of the settings sidebar (H1); settings search box (not found).
-- **U-18** Jira Create dialog minimise docks the dialog so work can continue (icon seen, behaviour not watched).
-- **U-19** Clicking "Move back to sidebar" restores the item to its previous position.
-- **U-20** Sidebar customisation applies only to the user who made it.
-- **U-21** Moving the pointer away from the peeked sidebar hides it again without changing the collapsed setting.
-- **U-22** Dragging the sidebar's edge line changes the sidebar width and the width is kept after reload.
-- **U-23** The collapsed or expanded choice is kept when moving between pages.
-- **U-24** Choosing Dark switches the whole interface immediately without reload.
-- **U-25** Match system follows the operating system's light/dark setting.
-- **U-26** Clicking a notification opens the record.
-- **U-27** Opening the panel clears the count on the bell.
-- **U-28** Up/Down moves the highlight and Return runs the highlighted command.
-- **U-29** The palette does not open while the cursor is in a text field.
-- **U-30** In search, Down arrow enters results, Shift+Up/Down jumps between result groups, Esc closes.
-- **U-31** On phone, swiping a notification right toggles read and swiping left clears it.
-- **U-32** Icon-only buttons have an accessible name equal to their tooltip.
-- **U-33** Sidebar rows can be reordered in Customize sidebar with the keyboard (up/down arrows).
+- **U-08** `o` open, `a` assign, `i` assign to me, `m` comment, `j`/`k` move down/up, `n`/`p` next/previous column (S10).
+- **U-09** Watching notifications do not add to the bell count by default (S11).
+- **U-10** Layout of Jira's keyboard shortcut dialog (sections Global shortcuts, Navigating work items, Work item actions, app-specific; enable switch). Not pictured.
+- **U-11** Avatar > Appearance: app display mode Match system (default), Light, Dark; "Customize display settings" sets a global mode synced across Atlassian apps; each app can override it; changes apply immediately; native mobile apps do not sync; "Original" removed (S16, R1).
+- **U-12** HubSpot bell panel tabs Unread, All, Trash, AI summary; Type filter; bulk Mark as read / unread / Delete; 30-day history; AI summaries up to three per rolling 24 hours, beta (H3, R1). New notifications sidebar panel (beta): filter icon instead of Type dropdown, ⋮ instead of block icon, "[n] selected" select-all, no single Mark all as read (H3, R1).
+- **U-13** HubSpot pop-up and browser desktop notifications; favicon shows the count (H4).
+- **U-14** HubSpot Bookmarks > Manage: drag handle reorder, Save; maximum ten (H1).
+- **U-15** HubSpot quick-create menu: contact, company, deal, ticket, task (H1, menu not pictured).
+- **U-16** HubSpot settings area: "Back to all settings" at the upper left inside a section (H1); opening settings from inside a tool lands on that tool's settings (R1); a settings search box was not found.
+- **U-17** Clicking outside the Create dialog, or its Dock icon, minimises it into a dock at the bottom right with the draft kept; selecting the dock reopens it (documented in S20; icon seen in image 22, behaviour not pictured).
+- **U-18** Clicking "Move back to sidebar" restores the item to its previous position.
+- **U-19** Sidebar customisation applies only to the user who made it.
+- **U-20** Moving the pointer away from the peeked sidebar hides it again without changing the collapsed setting.
+- **U-21** Dragging the sidebar's edge line changes the sidebar width and the width is kept after reload.
+- **U-22** The collapsed or expanded choice is kept when moving between pages.
+- **U-23** Choosing Dark switches the whole interface immediately without reload.
+- **U-24** Match system follows the operating system's light/dark setting.
+- **U-25** Clicking a notification opens the record.
+- **U-26** Opening the panel clears the count on the bell.
+- **U-27** Up/Down moves the highlight and Return runs the highlighted command.
+- **U-28** The palette does not open while the cursor is in a text field.
+- **U-29** In search, Down arrow enters results, Shift+Up/Down jumps between result groups, Esc closes.
+- **U-30** On phone, swiping a notification right toggles read and swiping left clears it.
+- **U-31** Icon-only buttons have an accessible name equal to their tooltip.
+- **U-32** Sidebar rows can be reordered in Customize sidebar with the keyboard (up/down arrows).
+- **U-33** Jira's sidebar section, directory and menus use "Spaces", "View all spaces" and "Space settings"; the Create dialog's first field is "Space" (S19, S20; no post-rename picture captured).
+- **U-34** Space tabs: space and board admins Set as default, Rename, Move tab left/right or drag, Remove, and "+" > Add to navigation; the default tab cannot be removed until another is default; List and Apps can never be removed; changes apply to everyone (S22).
+- **U-35** Current AI button label "Ask Rovo" near the avatar; a separate floating Rovo button at the bottom right; `/ai` or `/rovo` opens chat inline; a hamburger at the chat's top left lists recent chats (S21).
+- **U-36** HubSpot phone: menu button at top left opens a left sidebar with Contacts, Companies, Deals, Tickets, Projects and custom objects; Search is a bottom-right tab on iOS and a bottom search bar on Android (H13).
+- **U-37** HubSpot custom navigation rules: Professional/Enterprise; Super Admin or Partner Admin to create; start from scratch or a template; "Move to" a group; one menu per user; Super/Partner Admins cannot be assigned and customise their own; "Turn off custom navigations" keeps saved menus; deleted menus cannot be restored (H7).
+- **U-38** HubSpot help options by plan: Free gets knowledge base and community; Starter adds chat and email; Professional/Enterprise add phone and callback; accounts from 5 March 2024 need a paid seat for human support (H6, R1).
+- **U-39** Jira "Mark all as read" acts only on loaded notifications, about 20 at a time (bugs JRACLOUD-85017, -85043, per R1).
+- **U-40** Jira phone notification snooze (advertised on the App Store, image 37 headline; behaviour undocumented in the pages read).
+- **U-41** HubSpot role workspaces (Sales workspace, Help desk, Customer success, Prospecting) inside the menus (H1).
+- **U-42** A "Search Jira admin" box in the admin settings main area was claimed in an earlier draft; image 26 does not show it. Withdrawn; check in a signed-in site.
 
 ---
 
 ## 7. India and construction-firm notes
 
-These notes are about adapting the leaders' behaviour for Indian interior and architecture firms. They are not part of the leader description.
+These notes are about adapting the leaders' behaviour for Indian interior and architecture firms. They are not part of the leader description. **Every point below is a proposal for Aman to decide, not a settled decision.**
 
-1. **Phone-first.** Site supervisors and designers will use the phone far more than the desktop. Both leaders put five or fewer destinations in the tab bar and push everything else behind a menu or avatar (images 39, 64). The same discipline applies; the phone Home should behave like Jira's (greeting, search, editable Quick access, Recent) rather than a menu of modules.
-2. **Search must find phone numbers and partial Indian names.** HubSpot's search indexes phone numbers for contacts (H2). Firms look up clients by mobile number far more than email; Hindi and regional names have many spellings (Mohd./Mohammed, Agarwal/Aggarwal). Search should match digits without the +91 or spaces and should tolerate spelling variants.
-3. **Number and date format preference.** HubSpot's "Date, time, and number format" with a live sample (image 51) is the right pattern; the Indian choice must show lakh/crore grouping (12,34,567.00) and DD/MM/YYYY, and default to it for Indian accounts.
-4. **WhatsApp as a notification channel.** HubSpot's channel matrix has Email, Pop-up, Browser, Bell, Mobile, Teams, Slack (image 58). For this market WhatsApp is the main channel and Slack and Teams are rare; the matrix should carry WhatsApp as a column.
-5. **Quick create should include site work.** HubSpot's "+" creates contact, company, deal, ticket, task (H1). For these firms the most frequent creates are likely a lead, a site visit, a task and an expense or purchase request.
-6. **Language.** HubSpot sets interface language per user (H5). Hindi (and later regional languages) should be a per-user preference that does not affect other users.
-7. **Low bandwidth on site.** Jira's peek, flyouts and live search depend on quick responses. On 4G at a construction site, the shell should show cached Recent and Starred lists immediately and fetch results after.
+1. **Phone-first.** Site supervisors and designers will use the phone far more than the desktop. Both leaders put five or fewer destinations in the tab bar and push everything else behind a menu or avatar (images 39, 64). Proposal: apply the same discipline, and make the phone Home behave like Jira's (greeting, search, editable Quick access, Recent) rather than a menu of modules.
+2. **Search must find phone numbers and partial Indian names.** HubSpot's search indexes phone numbers for contacts (H2). Firms look up clients by mobile number far more than email; Hindi and regional names have many spellings (Mohd./Mohammed, Agarwal/Aggarwal). Proposal: search matches digits without the +91 or spaces and tolerates spelling variants.
+3. **Number and date format preference.** HubSpot's "Date, time, and number format" with a live sample (image 51) is a pattern to copy. Proposal: the Indian choice shows lakh/crore grouping (12,34,567.00) and DD/MM/YYYY, and is the default for Indian accounts.
+4. **WhatsApp as a notification channel.** HubSpot's channel matrix has Email, Pop-up, Browser, Bell, Mobile, Teams, Slack, and Google Chat on the per-notification page (images 58, 60). For this market WhatsApp is the main channel and Slack and Teams are rare. Proposal: add WhatsApp as a column.
+5. **Quick create should include site work.** HubSpot's "+" creates contact, company, deal, ticket, task (H1). Proposal: for these firms offer a lead, a site visit, a task and an expense or purchase request, since those are likely the most frequent creates.
+6. **Language.** HubSpot sets interface language per user (H5). Proposal: Hindi (and later regional languages) as a per-user preference that does not affect other users.
+7. **Low bandwidth on site.** Jira's peek, flyouts and live search depend on quick responses. Proposal: on 4G at a construction site, show cached Recent and Starred lists immediately and fetch results after.
 
 ---
 
 ## 8. Open questions and unverified items
 
 1. **Jira notification drawer ⋮ menu.** The 2025 drawer is pictured (images 68, 69) but its ⋮ menu was not opened; community posts say "Mark all as read" and notification settings live there. Needs a signed-in check.
-2. **Jira keyboard shortcut dialog.** No picture found; its layout is from help text only (U-07, U-11). The Help panel itself is pictured (image 70).
-3. **Jira `/` and `g`-sequence shortcuts.** Documented for older Jira; not confirmed in current Jira Cloud.
-4. **Jira theme entry point today.** Pictures show "Theme ›" in the profile menu (image 24, 2025) with the 2023 submenu (image 30). Atlassian help text (summary only) speaks of "Appearance" with a cross-app global setting. Which one a 2026 site shows was not confirmed.
+2. **Jira keyboard shortcut dialog.** No picture found; its layout is from help text only (U-07, U-10). The Help panel itself is pictured (image 70). The `/` and `g` then `d` shortcuts from older Jira documentation are not in the current article and were removed from this file.
+3. **No post-rename Jira pictures.** Every captured Jira frame predates the projects-to-spaces rename; a signed-in check should confirm the exact new labels ("Spaces", "View all spaces", "Space settings", Create dialog "Space").
+4. **Jira Appearance screen.** Current docs (S16, confirmed by R1) describe avatar > Appearance; no picture of it was found. Image 24 (2025) still shows "Theme ›".
 5. **HubSpot current bell panel, settings search, quick-create menu and full search results page.** Not pictured on any public page found.
 6. **HubSpot sidebar shape in 2026.** The Nimble GTM video (image 42) shows a flat list of pinned tools, which matches the admin navigation beta (H7), while the help article (H1) still describes grouped menus with flyouts. Whether ordinary users now get a flat list by default is not settled.
 7. **Tablet.** No tablet screenshots of either product were captured; App Store iPad screenshots should be checked.
 8. **Full demo video.** About 100 frames of Atlassian's 25-minute full demo (eg8mxC0aN_k) were captured (0:00 to 5:26, 9:23 to 14:34, 18:23 to 23:47). The parts checked repeat the shorter videos; the uncaptured parts were not reviewed.
+
+### 8a. Ranked gaps (from the independent review R1, with status)
+
+1. **Projects renamed to spaces** (from September 2025). Now described in the header note, sections 3.5, 3.7, 3.8, and U-34; no post-rename picture.
+2. **Jira Appearance / global display mode.** Section 3.10 rewritten; U-12; no picture.
+3. **Create-dialog docking.** Section 3.4 and U-18; documented, not pictured.
+4. **HubSpot beta notifications sidebar panel.** Section 3.20 and U-13; no picture.
+5. **Space-tab rules.** Section 3.8 and U-35; tab row pictured, menu not.
+6. **Rovo entry points** ("Ask Rovo", bottom-right Rovo button, `/ai`). Sections 3.1, 3.12 and U-36; not pictured in current wording.
+7. **HubSpot settings area** ("Back to all settings", tool-context landing). Section 3.18 and U-17; not pictured.
+8. **HubSpot custom-navigation rules.** Section 5 table and U-38; builder pictured (images 61 to 63).
+9. **HubSpot help options by plan.** Section 3.21 and U-39; one plan pictured (image 57).
+10. **HubSpot phone Menu sidebar.** Section 4.2 and U-37; not pictured.
+11. **Atlaskit chat-panel slot** (resizable, 320 px minimum). Section 3.12; not pictured.
+12. **HubSpot role workspaces.** Section 3.17 and U-42; not pictured.
+13. **Jira phone in-app dark theme and notification snooze.** Section 4.1 and U-41; not pictured beyond the dark screen.
+14. **Jira "Mark all as read" acts only on loaded items** (bugs). Section 3.11 and U-40.
+15. **Plan upsell in the top bar.** Jira "Upgrade" button now a checklist item (image 02); HubSpot free-plan "Upgrade" noted in section 3.16, not saved as an image.
