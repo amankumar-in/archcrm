@@ -92,7 +92,9 @@
   max-block-size: calc(100dvh - 13rem);
   padding: var(--ds-space-100);
   border-radius: var(--ds-radius-small, 3px);
-  background-color: var(--ds-background-neutral);
+
+  /* A light column tint, as on Jira boards, so cards stand out without heavy grey blocks. */
+  background-color: var(--ds-background-neutral-subtle-hovered);
 }
 
 .tcol.is-over {

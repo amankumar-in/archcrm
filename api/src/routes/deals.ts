@@ -440,7 +440,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.edit');
     const current = await loadDeal(ctx, request.params.id);
-    const body = z.object(dealFields).partial().parse(request.body);
+    const { reopen, ...body } = z.object({ ...dealFields, reopen: z.boolean().optional() }).partial().parse(request.body);
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
 
     // The advance can be corrected after booking, but never be more than the deal value.
@@ -461,6 +461,11 @@ export async function dealRoutes(app: FastifyInstance) {
     if (body.stageId && body.stageId !== current.stageId) {
       const [to, from] = await Promise.all([stageIn(ctx, body.stageId), stageIn(ctx, current.stageId)]);
       if (to.kind === 'lost' && !(body.lostReason ?? current.lostReason)) throw badRequest('Choose why the deal was lost.');
+      // Reopening a booked deal takes it out of won totals, so it must be confirmed (Salesforce and HubSpot warn too).
+      if (from.kind === 'won' && to.kind !== 'won') {
+        if (!reopen) throw badRequest('This deal is booked. Confirm that you want to reopen it.');
+        patch.bookedOn = null;
+      }
       if (to.kind === 'won') {
         const value = body.value !== undefined ? body.value : current.value;
         if (!value) throw badRequest('Enter the deal value to mark it booked.');

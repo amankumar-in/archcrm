@@ -542,15 +542,16 @@
 }
 
 /*
- * Categorical colours for chart series and pipeline stages (ADS chart.categorical 1, 2, 4, 5, 7 and 8;
- * 3 and 6 are purple and left out). Stage colours show as a dot and in charts, never as card stripes.
+ * Categorical colours for chart series and pipeline stages (ADS chart.categorical 1, 2, 4, 7 and 8, then teal; booked is always green.
+ * 3 and 6 are purple and 5 is a second blue, so they are left out). Stage colours show as a dot and in charts, never as card stripes.
  */
 .s-1 { --series: var(--ds-chart-categorical-1); }
 .s-2 { --series: var(--ds-chart-categorical-2); }
 .s-3 { --series: var(--ds-chart-categorical-4); }
 .s-4 { --series: var(--ds-chart-categorical-7); }
 .s-5 { --series: var(--ds-chart-categorical-8); }
-.s-6 { --series: var(--ds-chart-categorical-5); }
+.s-6 { --series: var(--ds-background-accent-teal-bolder); }
+.s-won { --series: var(--ds-background-success-bold); }
 
 .series-dot {
   display: inline-block;

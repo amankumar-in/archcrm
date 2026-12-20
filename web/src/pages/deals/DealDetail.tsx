@@ -5,10 +5,10 @@ import TextArea from '@atlaskit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
+import { daysInStage, dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
 import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
 import { ErrorMessage, Label } from '@atlaskit/form';
 import { RadioGroup } from '@atlaskit/radio';
@@ -201,6 +201,7 @@ export function DealDetail() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [error, setError] = useState<Error | null>(null);
   const [note, setNote] = useState('');
+  const [askConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useState<'overview' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -241,6 +242,7 @@ export function DealDetail() {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['deal', id] });
     await queryClient.invalidateQueries({ queryKey: ['deals'] });
+    await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   };
   const update = async (body: Record<string, unknown>) => {
     setError(null);
@@ -305,10 +307,13 @@ export function DealDetail() {
         current={deal.stageId}
         onSelect={
           canEdit
-            ? (v) => {
+            ? async (v) => {
                 if (v === lostStage?.id) setParams({ lose: '1' }, { replace: true });
                 else if (v === wonStage?.id) startBooking();
-                else void update({ stageId: v });
+                else if (stage?.kind === 'won') {
+                  const ok = await askConfirm({ title: d.reopenTitle, body: d.reopenBody(deal.advanceAmount != null ? inrShort(deal.advanceAmount) : null), action: d.reopen });
+                  if (ok) void update({ stageId: v, reopen: true });
+                } else void update({ stageId: v });
               }
             : undefined
         }
@@ -493,18 +498,10 @@ export function DealDetail() {
                     (deal.ownerName ?? labels.leads.unassigned)
                   )}
                 </dd>
-                <dt>{d.value}</dt>
-                <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
-                <dt>{d.expectedClose}</dt>
-                <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
-                {lead && (
-                  <>
-                    <dt>{d.fromLead}</dt>
-                    <dd>
-                      <Link to={`/app/leads/${lead.id}`}>{leadNumber(lead.number)}</Link>
-                    </dd>
-                  </>
-                )}
+                <dt>{d.stage}</dt>
+                <dd>{stage?.name ?? '—'}</dd>
+                <dt>{d.inStage}</dt>
+                <dd>{d.daysInStage(daysInStage(deal.stageChangedAt))}</dd>
               </dl>
             </Panel>
             {can('projects.view') && (
@@ -609,6 +606,7 @@ export function DealDetail() {
           </ModalDialog>
         )}
       </ModalTransition>
+      {confirmDialog}
     </>
   );
 }

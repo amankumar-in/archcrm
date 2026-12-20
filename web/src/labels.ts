@@ -314,6 +314,10 @@ export const labels = {
     choose: 'Choose',
   },
   deals: {
+    inStage: 'Time in stage',
+    reopen: 'Reopen deal',
+    reopenTitle: 'Reopen this booked deal?',
+    reopenBody: (advance: string | null) => `It will leave the won totals for this month${advance ? `. The booking advance of ${advance} stays on record` : ''}.`,
     title: 'Pipeline',
     deal: 'Deal',
     add: 'Add deal',

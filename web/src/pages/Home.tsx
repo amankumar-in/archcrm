@@ -97,7 +97,7 @@ export function Home() {
               <h2 className="panel-title">{h.pipelineTitle}</h2>
               <Link to="/app/pipeline">{h.openPipeline}</Link>
             </div>
-            <BarChart colours label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count) }))} />
+            <BarChart colours label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count), won: st.kind === 'won' }))} />
           </section>
         )}
         <section className="panel">
