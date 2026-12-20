@@ -83,7 +83,7 @@ export function SharedQuotation() {
   );
 }
 
-function QuoteSheet({ data, logoUrl, toolbar, notice }: { data: QuoteDetail; logoUrl: string; toolbar?: ReactNode; notice?: string | null }) {
+export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data: QuoteDetail; logoUrl: string; toolbar?: ReactNode; notice?: string | null; embedded?: boolean }) {
   const states = useFirmTypes().data?.states ?? [];
   const { quotation: q, items, firm } = data;
   const totals = quoteTotals(items, firm.state, q.placeOfSupply);
@@ -97,20 +97,8 @@ function QuoteSheet({ data, logoUrl, toolbar, notice }: { data: QuoteDetail; log
   let counter = 0;
   for (const room of rooms) for (const i of items) if (i.section === room.section) numbered.set(i, ++counter);
 
-  return (
-    <div className="print-page">
-      <div className="print-toolbar">
-        {toolbar}
-        <Button appearance="primary" onClick={() => window.print()}>{t.print}</Button>
-      </div>
-      {notice && (
-        <div className="print-notice">
-          <SectionMessage appearance="warning">
-            <p>{notice}</p>
-          </SectionMessage>
-        </div>
-      )}
-      <article className="print-sheet">
+  const sheet = (
+      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'}>
         <header className="print-head">
           <div className="print-firm">
             {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}
@@ -329,6 +317,23 @@ function QuoteSheet({ data, logoUrl, toolbar, notice }: { data: QuoteDetail; log
           </div>
         </footer>
       </article>
+  );
+  if (embedded) return sheet;
+
+  return (
+    <div className="print-page">
+      <div className="print-toolbar">
+        {toolbar}
+        <Button appearance="primary" onClick={() => window.print()}>{t.print}</Button>
+      </div>
+      {notice && (
+        <div className="print-notice">
+          <SectionMessage appearance="warning">
+            <p>{notice}</p>
+          </SectionMessage>
+        </div>
+      )}
+      {sheet}
     </div>
   );
 }

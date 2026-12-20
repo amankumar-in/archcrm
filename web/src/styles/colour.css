@@ -344,3 +344,66 @@
   min-inline-size: 10rem;
   white-space: normal;
 }
+
+/* Settings: a menu of settings pages on the left (Jira, HubSpot). */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: var(--ds-space-300);
+  align-items: start;
+}
+
+.settings-nav {
+  position: sticky;
+  inset-block-start: var(--ds-space-200);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.settings-nav-title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+}
+
+.settings-nav-heading {
+  margin: 0 0 var(--ds-space-050);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  block-size: 2rem;
+  padding: 0 var(--ds-space-100);
+  border-radius: var(--ds-radius-small, 3px);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  text-decoration: none;
+}
+
+.settings-nav-item:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.settings-nav-item.is-active {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.settings-main {
+  min-inline-size: 0;
+  max-inline-size: 64rem;
+}

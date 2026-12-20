@@ -714,6 +714,7 @@ export const labels = {
     roomSuggestions: ['Living room', 'Dining', 'Kitchen', 'Master bedroom', 'Bedroom 2', 'Bedroom 3', 'Kids room', 'Pooja room', 'Study', 'Balcony', 'Utility', 'Foyer', 'Bathroom'],
   },
   quotes: {
+    summary: 'Summary',
     colDate: 'Date',
     colNumber: 'Quotation #',
     colTitle: 'Title',
@@ -1571,6 +1572,8 @@ export const labels = {
     },
   },
   settings: {
+    groupFirm: 'Firm',
+    groupYou: 'You',
     title: 'Settings',
     firm: 'Firm details',
     users: 'Users',

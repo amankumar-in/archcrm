@@ -18,6 +18,7 @@ import { inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
 import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
+import { MoreActions, RecordLayout } from '../../components/Record';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -294,224 +295,279 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: data.project?.name ?? t.title, to: data.project ? `/app/projects/${data.project.id}` : '/app/purchase' }]}
-        title={`${poNumber(o.number)} · ${h.vendorName}`}
-        description={
-          <span className="lead-head-meta">
+        crumbs={[{ label: labels.sections.money }, data.project ? { label: data.project.name, to: `/app/projects/${data.project.id}` } : { label: t.title, to: '/app/purchase' }]}
+        title={
+          <span className="title-with-tag">
+            {`${poNumber(o.number)} · ${h.vendorName || t.title}`}
             <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
-            {data.seeCosts && <span>{inr2(editable ? totals.total : (o.total ?? 0))}</span>}
+          </span>
+        }
+        description={[data.project?.name, formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null].filter(Boolean).join(' · ')}
+        actions={
+          <span className="quick-actions">
+            {data.seeCosts && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
+            {data.seeCosts && o.status !== 'draft' && o.status !== 'cancelled' && <Button onClick={shareVendor}>{t.shareVendor}</Button>}
+            {editable && <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.send}</Button>}
+            {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receive}</Button>}
+            <MoreActions label={labels.invoices.more} items={[(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && { label: t.cancel, onClick: () => setConfirm('cancelled') }]} />
           </span>
         }
       />
-      <div className="quick-actions">
-        {data.seeCosts && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
-        {data.seeCosts && o.status !== 'draft' && o.status !== 'cancelled' && <Button onClick={shareVendor}>{t.shareVendor}</Button>}
-        {editable && <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.send}</Button>}
-        {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receive}</Button>}
-        {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && <Button appearance="subtle" onClick={() => setConfirm('cancelled')}>{t.cancel}</Button>}
-      </div>
       {!data.seeCosts && (
         <SectionMessage appearance="information">
           <p>{t.noRates}</p>
         </SectionMessage>
       )}
       <ErrorNotice error={error} />
-      <form
-        className="stack"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <fieldset className="fieldset" disabled={!editable}>
-          <div className="stack">
-            <Panel>
-              <div className="form-grid">
-                <div className="field">
-                  <label htmlFor="po-vendor" className="field-legend">{t.vendorPick}</label>
-                  <AsyncSelect
-                    inputId="po-vendor"
-                    cacheOptions
-                    defaultOptions
-                    isClearable
-                    isDisabled={!editable}
-                    loadOptions={async (q: string) => {
-                      const res = await api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null; gstin: string | null; state: string | null }> }>(
-                        `/api/contacts?pageSize=20&type=vendor&q=${encodeURIComponent(q)}`,
-                      );
-                      return res.contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name, c }));
-                    }}
-                    value={(h.vendorId ? { value: h.vendorId, label: h.vendorLabel } : null) as never}
-                    onChange={(opt) => {
-                      const sel = opt as { value: string; label: string; c: { name: string; company: string | null; phone: string | null; gstin: string | null; state: string | null } } | null;
-                      if (!sel) return setH({ ...h, vendorId: null });
-                      setH({ ...h, vendorId: sel.value, vendorLabel: sel.label, vendorName: sel.c.company ?? sel.c.name, vendorPhone: sel.c.phone ?? '', vendorGstin: sel.c.gstin ?? '', vendorState: sel.c.state ?? h.vendorState });
-                    }}
-                    menuPosition="fixed"
-                    menuPortalTarget={document.body}
-                    classNamePrefix="modal-select"
-                  />
-                  <span className="muted">{t.vendorPickHint}</span>
-                </div>
-                <div className="field">
-                  <label htmlFor="po-project" className="field-legend">{t.project}</label>
-                  <AsyncSelect
-                    inputId="po-project"
-                    cacheOptions
-                    defaultOptions
-                    isClearable
-                    isDisabled={!editable}
-                    placeholder={t.projectPick}
-                    loadOptions={async (q: string) => {
-                      const res = await api<{ projects: Array<{ id: string; name: string; clientName: string; number: number; siteAddress: string | null }> }>(`/api/projects?q=${encodeURIComponent(q)}`);
-                      return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}`, address: x.siteAddress }));
-                    }}
-                    value={(h.projectId ? { value: h.projectId, label: h.projectLabel } : null) as never}
-                    onChange={(opt) => {
-                      const sel = opt as { value: string; label: string; address: string | null } | null;
-                      setH({ ...h, projectId: sel?.value ?? null, projectLabel: sel?.label ?? '', deliveryAddress: h.deliveryAddress || sel?.address || '' });
-                    }}
-                    menuPosition="fixed"
-                    menuPortalTarget={document.body}
-                    classNamePrefix="modal-select"
-                  />
-                </div>
-                <TextField id="po-vname" label={t.vendorName} required value={h.vendorName} onChange={(vendorName) => setH({ ...h, vendorName })} error={errors.vendorName} />
-                <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />
-                <TextField id="po-vgstin" label={t.vendorGstin} value={h.vendorGstin} onChange={(vendorGstin) => setH({ ...h, vendorGstin })} error={errors.vendorGstin} />
-                <SelectField id="po-vstate" label={t.vendorState} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} hint={t.vendorStateHint} />
-                <TextField id="po-date" label={t.orderDate} type="date" value={h.orderDate} onChange={(orderDate) => setH({ ...h, orderDate })} />
-                <TextField id="po-exp" label={t.expectedDate} type="date" value={h.expectedDate} onChange={(expectedDate) => setH({ ...h, expectedDate })} />
-              </div>
-              <TextAreaField id="po-deliver" label={t.deliveryAddress} value={h.deliveryAddress} onChange={(deliveryAddress) => setH({ ...h, deliveryAddress })} rows={2} />
-            </Panel>
-            <Panel title={t.items}>
+      {editable || !data.seeCosts ? (
+        <>
+          <form
+            className="stack"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <fieldset className="fieldset" disabled={!editable}>
               <div className="stack">
-                <div className={data.seeCosts ? 'quote-table quote-table-po' : 'quote-table quote-table-po-site'} role="table" aria-label={t.items}>
-                <div className="quote-table-head" role="row" aria-hidden="true">
-                  <span>{labels.quotes.description}</span>
-                  <span>{labels.quotes.qty}</span>
-                  <span>{labels.quotes.unit}</span>
-                  {data.seeCosts && <span>{labels.quotes.rate}</span>}
-                  {data.seeCosts && <span>{labels.quotes.gst}</span>}
-                  <span>{labels.quotes.hsn}</span>
-                  <span className="num">{data.seeCosts ? labels.quotes.amount : t.received}</span>
-                  <span />
-                </div>
-                <ul className="quote-items">
-                  {rows.map((r) => (
-                    <li key={r.key} className="quote-item">
-                      <TextAreaField id={`pd-${r.key}`} label={labels.quotes.description} required value={r.description} onChange={(description) => setRow(r.key, { description })} rows={2} />
-                      <div className="quote-item-grid">
-                        <TextField id={`pq-${r.key}`} label={labels.quotes.qty} inputMode="decimal" value={r.quantity} onChange={(quantity) => setRow(r.key, { quantity })} />
-                        <SelectField id={`pu-${r.key}`} label={labels.quotes.unit} options={unitOptions} value={r.unit} onChange={(unit) => setRow(r.key, { unit: unit ?? 'nos' })} />
-                        {data.seeCosts && <TextField id={`pr-${r.key}`} label={labels.quotes.rate} inputMode="decimal" value={r.rate} onChange={(rate) => setRow(r.key, { rate })} />}
-                        {data.seeCosts && <SelectField id={`pg-${r.key}`} label={labels.quotes.gst} options={gstOptions} value={r.gstRate} onChange={(gstRate) => setRow(r.key, { gstRate: gstRate ?? '18' })} />}
-                        <TextField id={`ph-${r.key}`} label={labels.quotes.hsn} value={r.hsnSac} onChange={(hsnSac) => setRow(r.key, { hsnSac })} />
+                <Panel>
+                  <div className="form-grid">
+                    <div className="field">
+                      <label htmlFor="po-vendor" className="field-legend">{t.vendorPick}</label>
+                      <AsyncSelect
+                        inputId="po-vendor"
+                        cacheOptions
+                        defaultOptions
+                        isClearable
+                        isDisabled={!editable}
+                        loadOptions={async (q: string) => {
+                          const res = await api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null; gstin: string | null; state: string | null }> }>(
+                            `/api/contacts?pageSize=20&type=vendor&q=${encodeURIComponent(q)}`,
+                          );
+                          return res.contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name, c }));
+                        }}
+                        value={(h.vendorId ? { value: h.vendorId, label: h.vendorLabel } : null) as never}
+                        onChange={(opt) => {
+                          const sel = opt as { value: string; label: string; c: { name: string; company: string | null; phone: string | null; gstin: string | null; state: string | null } } | null;
+                          if (!sel) return setH({ ...h, vendorId: null });
+                          setH({ ...h, vendorId: sel.value, vendorLabel: sel.label, vendorName: sel.c.company ?? sel.c.name, vendorPhone: sel.c.phone ?? '', vendorGstin: sel.c.gstin ?? '', vendorState: sel.c.state ?? h.vendorState });
+                        }}
+                        menuPosition="fixed"
+                        menuPortalTarget={document.body}
+                        classNamePrefix="modal-select"
+                      />
+                      <span className="muted">{t.vendorPickHint}</span>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="po-project" className="field-legend">{t.project}</label>
+                      <AsyncSelect
+                        inputId="po-project"
+                        cacheOptions
+                        defaultOptions
+                        isClearable
+                        isDisabled={!editable}
+                        placeholder={t.projectPick}
+                        loadOptions={async (q: string) => {
+                          const res = await api<{ projects: Array<{ id: string; name: string; clientName: string; number: number; siteAddress: string | null }> }>(`/api/projects?q=${encodeURIComponent(q)}`);
+                          return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}`, address: x.siteAddress }));
+                        }}
+                        value={(h.projectId ? { value: h.projectId, label: h.projectLabel } : null) as never}
+                        onChange={(opt) => {
+                          const sel = opt as { value: string; label: string; address: string | null } | null;
+                          setH({ ...h, projectId: sel?.value ?? null, projectLabel: sel?.label ?? '', deliveryAddress: h.deliveryAddress || sel?.address || '' });
+                        }}
+                        menuPosition="fixed"
+                        menuPortalTarget={document.body}
+                        classNamePrefix="modal-select"
+                      />
+                    </div>
+                    <TextField id="po-vname" label={t.vendorName} required value={h.vendorName} onChange={(vendorName) => setH({ ...h, vendorName })} error={errors.vendorName} />
+                    <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />
+                    <TextField id="po-vgstin" label={t.vendorGstin} value={h.vendorGstin} onChange={(vendorGstin) => setH({ ...h, vendorGstin })} error={errors.vendorGstin} />
+                    <SelectField id="po-vstate" label={t.vendorState} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} hint={t.vendorStateHint} />
+                    <TextField id="po-date" label={t.orderDate} type="date" value={h.orderDate} onChange={(orderDate) => setH({ ...h, orderDate })} />
+                    <TextField id="po-exp" label={t.expectedDate} type="date" value={h.expectedDate} onChange={(expectedDate) => setH({ ...h, expectedDate })} />
+                  </div>
+                  <TextAreaField id="po-deliver" label={t.deliveryAddress} value={h.deliveryAddress} onChange={(deliveryAddress) => setH({ ...h, deliveryAddress })} rows={2} />
+                </Panel>
+                <Panel title={t.items}>
+                  <div className="stack">
+                    <div className={data.seeCosts ? 'quote-table quote-table-po' : 'quote-table quote-table-po-site'} role="table" aria-label={t.items}>
+                    <div className="quote-table-head" role="row" aria-hidden="true">
+                      <span>{labels.quotes.description}</span>
+                      <span>{labels.quotes.qty}</span>
+                      <span>{labels.quotes.unit}</span>
+                      {data.seeCosts && <span>{labels.quotes.rate}</span>}
+                      {data.seeCosts && <span>{labels.quotes.gst}</span>}
+                      <span>{labels.quotes.hsn}</span>
+                      <span className="num">{data.seeCosts ? labels.quotes.amount : t.received}</span>
+                      <span />
+                    </div>
+                    <ul className="quote-items">
+                      {rows.map((r) => (
+                        <li key={r.key} className="quote-item">
+                          <TextAreaField id={`pd-${r.key}`} label={labels.quotes.description} required value={r.description} onChange={(description) => setRow(r.key, { description })} rows={2} />
+                          <div className="quote-item-grid">
+                            <TextField id={`pq-${r.key}`} label={labels.quotes.qty} inputMode="decimal" value={r.quantity} onChange={(quantity) => setRow(r.key, { quantity })} />
+                            <SelectField id={`pu-${r.key}`} label={labels.quotes.unit} options={unitOptions} value={r.unit} onChange={(unit) => setRow(r.key, { unit: unit ?? 'nos' })} />
+                            {data.seeCosts && <TextField id={`pr-${r.key}`} label={labels.quotes.rate} inputMode="decimal" value={r.rate} onChange={(rate) => setRow(r.key, { rate })} />}
+                            {data.seeCosts && <SelectField id={`pg-${r.key}`} label={labels.quotes.gst} options={gstOptions} value={r.gstRate} onChange={(gstRate) => setRow(r.key, { gstRate: gstRate ?? '18' })} />}
+                            <TextField id={`ph-${r.key}`} label={labels.quotes.hsn} value={r.hsnSac} onChange={(hsnSac) => setRow(r.key, { hsnSac })} />
+                          </div>
+                          <div className="quote-item-foot">
+                            <span className="quote-item-amount">
+                              {data.seeCosts && inr2(lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: 0, gstRate: 0 }))}
+                              {o.status !== 'draft' && <span className="cell-sub">{`${t.received} ${r.receivedQty} / ${num(r.quantity)} ${units.find((u) => u.key === r.unit)?.label ?? r.unit}`}</span>}
+                            </span>
+                            <span className="quote-item-actions">
+                              {editable && (
+                                <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                                  {labels.quotes.removeItem}
+                                </Button>
+                              )}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                    </div>
+                    {editable && (
+                      <div>
+                        <Button onClick={() => setRows((rs) => [...rs, { key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '', rate: '', gstRate: '18', receivedQty: 0 }])}>{t.addItem}</Button>
                       </div>
-                      <div className="quote-item-foot">
-                        <span className="quote-item-amount">
-                          {data.seeCosts && inr2(lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: 0, gstRate: 0 }))}
-                          {o.status !== 'draft' && <span className="cell-sub">{`${t.received} ${r.receivedQty} / ${num(r.quantity)} ${units.find((u) => u.key === r.unit)?.label ?? r.unit}`}</span>}
+                    )}
+                  </div>
+                </Panel>
+                {data.seeCosts && (
+                  <Panel title={labels.quotes.total}>
+                    <dl className="details quote-totals">
+                      <dt>{labels.quotes.taxable}</dt>
+                      <dd>{inr2(editable ? totals.taxable : (o.taxable ?? 0))}</dd>
+                      {(editable ? totals.interState : data.interState) ? (
+                        <>
+                          <dt>{labels.quotes.igst}</dt>
+                          <dd>{inr2(editable ? totals.igst : (o.igst ?? 0))}</dd>
+                        </>
+                      ) : (
+                        <>
+                          <dt>{labels.quotes.cgst}</dt>
+                          <dd>{inr2(editable ? totals.cgst : (o.cgst ?? 0))}</dd>
+                          <dt>{labels.quotes.sgst}</dt>
+                          <dd>{inr2(editable ? totals.sgst : (o.sgst ?? 0))}</dd>
+                        </>
+                      )}
+                      <dt>{labels.quotes.roundOff}</dt>
+                      <dd>{inrSigned(editable ? totals.roundOff : (o.roundOff ?? 0))}</dd>
+                      <dt className="quote-grand">{labels.quotes.total}</dt>
+                      <dd className="quote-grand">{inr2(editable ? totals.total : (o.total ?? 0))}</dd>
+                    </dl>
+                  </Panel>
+                )}
+                <Panel>
+                  <TextAreaField id="po-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
+                  <TextAreaField id="po-terms" label={t.terms} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
+                </Panel>
+              </div>
+            </fieldset>
+            {editable && (
+              <div className="form-actions form-actions-sticky">
+                <Button type="submit" appearance="primary" isLoading={saving}>{t.saveDraft}</Button>
+                {can('purchase.delete') && (
+                  <Button
+                    appearance="subtle"
+                    onClick={async () => {
+                      if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft }))) return;
+                      await api(`/api/purchase-orders/${o.id}`, { method: 'DELETE' });
+                      await refresh();
+                      navigate(data.project ? `/app/projects/${data.project.id}` : '/app/purchase', { replace: true });
+                    }}
+                  >
+                    {t.deleteDraft}
+                  </Button>
+                )}
+              </div>
+            )}
+          </form>
+          {data.receipts.length > 0 && (
+            <Panel title={t.receipts}>
+              <ul className="followups">
+                {data.receipts.map((r) => (
+                  <li key={r.id} className="followup">
+                    <div className="followup-main">
+                      <span className="followup-name">{[formatFullDate(r.receivedOn), r.challanNumber ? `${t.challan}: ${r.challanNumber}` : null].filter(Boolean).join(' · ')}</span>
+                      <span className="followup-when">
+                        {r.lines.map((l) => {
+                          const item = data.items.find((i) => i.id === l.itemId);
+                          return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}${l.rejected ? ` (${t.rejectedShort(l.rejected)})` : ''}`;
+                        }).join(' · ')}
+                      </span>
+                      {(r.notes || r.byName) && <span className="followup-when">{[r.notes, r.byName].filter(Boolean).join(' · ')}</span>}
+                      {data.order.projectId && r.photos.length > 0 && (
+                        <span className="report-photos">
+                          {r.photos.map((ph) => (
+                            <a key={ph} href={photoUrl(data.order.projectId!, ph)} target="_blank" rel="noopener noreferrer">
+                              <img src={photoUrl(data.order.projectId!, ph)} alt={t.challanPhoto} loading="lazy" />
+                            </a>
+                          ))}
                         </span>
-                        <span className="quote-item-actions">
-                          {editable && (
-                            <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
-                              {labels.quotes.removeItem}
-                            </Button>
-                          )}
-                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </>
+      ) : (
+        <RecordLayout
+          main={<PoSheet data={data} embedded />}
+          side={
+            <>
+              <Panel title={t.received}>
+                <ul className="followups">
+                  {data.items.map((i) => (
+                    <li key={i.id} className="followup">
+                      <div className="followup-main">
+                        <span className="followup-name">{i.description}</span>
+                        <span className="followup-when">{`${t.received} ${num(String(i.receivedQty))} / ${num(String(i.quantity))} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}`}</span>
                       </div>
                     </li>
                   ))}
                 </ul>
-                </div>
-                {editable && (
-                  <div>
-                    <Button onClick={() => setRows((rs) => [...rs, { key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '', rate: '', gstRate: '18', receivedQty: 0 }])}>{t.addItem}</Button>
-                  </div>
-                )}
-              </div>
-            </Panel>
-            {data.seeCosts && (
-              <Panel title={labels.quotes.total}>
-                <dl className="details quote-totals">
-                  <dt>{labels.quotes.taxable}</dt>
-                  <dd>{inr2(editable ? totals.taxable : (o.taxable ?? 0))}</dd>
-                  {(editable ? totals.interState : data.interState) ? (
-                    <>
-                      <dt>{labels.quotes.igst}</dt>
-                      <dd>{inr2(editable ? totals.igst : (o.igst ?? 0))}</dd>
-                    </>
-                  ) : (
-                    <>
-                      <dt>{labels.quotes.cgst}</dt>
-                      <dd>{inr2(editable ? totals.cgst : (o.cgst ?? 0))}</dd>
-                      <dt>{labels.quotes.sgst}</dt>
-                      <dd>{inr2(editable ? totals.sgst : (o.sgst ?? 0))}</dd>
-                    </>
-                  )}
-                  <dt>{labels.quotes.roundOff}</dt>
-                  <dd>{inrSigned(editable ? totals.roundOff : (o.roundOff ?? 0))}</dd>
-                  <dt className="quote-grand">{labels.quotes.total}</dt>
-                  <dd className="quote-grand">{inr2(editable ? totals.total : (o.total ?? 0))}</dd>
-                </dl>
               </Panel>
-            )}
-            <Panel>
-              <TextAreaField id="po-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
-              <TextAreaField id="po-terms" label={t.terms} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
-            </Panel>
-          </div>
-        </fieldset>
-        {editable && (
-          <div className="form-actions form-actions-sticky">
-            <Button type="submit" appearance="primary" isLoading={saving}>{t.saveDraft}</Button>
-            {can('purchase.delete') && (
-              <Button
-                appearance="subtle"
-                onClick={async () => {
-                  if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft }))) return;
-                  await api(`/api/purchase-orders/${o.id}`, { method: 'DELETE' });
-                  await refresh();
-                  navigate(data.project ? `/app/projects/${data.project.id}` : '/app/purchase', { replace: true });
-                }}
-              >
-                {t.deleteDraft}
-              </Button>
-            )}
-          </div>
-        )}
-      </form>
-      {data.receipts.length > 0 && (
-        <Panel title={t.receipts}>
-          <ul className="followups">
-            {data.receipts.map((r) => (
-              <li key={r.id} className="followup">
-                <div className="followup-main">
-                  <span className="followup-name">{[formatFullDate(r.receivedOn), r.challanNumber ? `${t.challan}: ${r.challanNumber}` : null].filter(Boolean).join(' · ')}</span>
-                  <span className="followup-when">
-                    {r.lines.map((l) => {
-                      const item = data.items.find((i) => i.id === l.itemId);
-                      return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}${l.rejected ? ` (${t.rejectedShort(l.rejected)})` : ''}`;
-                    }).join(' · ')}
-                  </span>
-                  {(r.notes || r.byName) && <span className="followup-when">{[r.notes, r.byName].filter(Boolean).join(' · ')}</span>}
-                  {data.order.projectId && r.photos.length > 0 && (
-                    <span className="report-photos">
-                      {r.photos.map((ph) => (
-                        <a key={ph} href={photoUrl(data.order.projectId!, ph)} target="_blank" rel="noopener noreferrer">
-                          <img src={photoUrl(data.order.projectId!, ph)} alt={t.challanPhoto} loading="lazy" />
-                        </a>
-                      ))}
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+              {data.receipts.length > 0 && (
+                <Panel title={t.receipts}>
+                  <ul className="followups">
+                    {data.receipts.map((r) => (
+                      <li key={r.id} className="followup">
+                        <div className="followup-main">
+                          <span className="followup-name">{[formatFullDate(r.receivedOn), r.challanNumber ? `${t.challan}: ${r.challanNumber}` : null].filter(Boolean).join(' · ')}</span>
+                          <span className="followup-when">
+                            {r.lines.map((l) => {
+                              const item = data.items.find((i) => i.id === l.itemId);
+                              return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}${l.rejected ? ` (${t.rejectedShort(l.rejected)})` : ''}`;
+                            }).join(' · ')}
+                          </span>
+                          {(r.notes || r.byName) && <span className="followup-when">{[r.notes, r.byName].filter(Boolean).join(' · ')}</span>}
+                          {data.order.projectId && r.photos.length > 0 && (
+                            <span className="report-photos">
+                              {r.photos.map((ph) => (
+                                <a key={ph} href={photoUrl(data.order.projectId!, ph)} target="_blank" rel="noopener noreferrer">
+                                  <img src={photoUrl(data.order.projectId!, ph)} alt={t.challanPhoto} loading="lazy" />
+                                </a>
+                              ))}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              )}
+            </>
+          }
+        />
       )}
       {confirm && (
         <ModalDialog onClose={() => setConfirm(null)} width="small">
@@ -642,20 +698,28 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
 
 export function PurchasePrint() {
   const { id = '' } = useParams();
-  const states = useFirmTypes().data?.states ?? [];
   const query = useQuery({ queryKey: ['purchase', 'detail', id], queryFn: () => api<PoDetail>(`/api/purchase-orders/${id}`) });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { order: o, items, firm, project, interState } = query.data;
-  const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
-  const totals = quoteTotals(items.map((i) => ({ quantity: Number(i.quantity), rate: Number(i.rate ?? 0), discountPercent: 0, gstRate: Number(i.gstRate) })), firm.state, o.vendorState);
   return (
     <div className="print-page">
       <div className="print-toolbar">
-        <LinkButton href={`/app/purchase/${o.id}`}>{labels.common.close}</LinkButton>
+        <LinkButton href={`/app/purchase/${query.data.order.id}`}>{labels.common.close}</LinkButton>
         <Button appearance="primary" onClick={() => window.print()}>{t.print}</Button>
       </div>
-      <article className="print-sheet">
+      <PoSheet data={query.data} />
+    </div>
+  );
+}
+
+/** The printable purchase order; embedded on the order page once it has been sent (Zoho Books). */
+function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
+  const states = useFirmTypes().data?.states ?? [];
+  const { order: o, items, firm, project, interState } = data;
+  const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
+  const totals = quoteTotals(items.map((i) => ({ quantity: Number(i.quantity), rate: Number(i.rate ?? 0), discountPercent: 0, gstRate: Number(i.gstRate) })), firm.state, o.vendorState);
+  return (
+      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'}>
         <header className="print-head">
           <div className="print-firm">
             {firm.hasLogo && <img className="print-logo" src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" />}
@@ -766,6 +830,5 @@ export function PurchasePrint() {
           </div>
         </footer>
       </article>
-    </div>
   );
 }

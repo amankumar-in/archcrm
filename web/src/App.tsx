@@ -61,6 +61,7 @@ const FirmSettings = lazy(() => import('./pages/settings/FirmSettings').then((m)
 const ProfileSettings = lazy(() => import('./pages/settings/ProfileSettings').then((m) => ({ default: m.ProfileSettings })));
 const RoleEditor = lazy(() => import('./pages/settings/RoleEditor').then((m) => ({ default: m.RoleEditor })));
 const RolesSettings = lazy(() => import('./pages/settings/RolesSettings').then((m) => ({ default: m.RolesSettings })));
+import { SettingsLayout } from './shell/SettingsLayout';
 const SettingsHome = lazy(() => import('./pages/settings/SettingsHome').then((m) => ({ default: m.SettingsHome })));
 const UsersSettings = lazy(() => import('./pages/settings/UsersSettings').then((m) => ({ default: m.UsersSettings })));
 const AppShell = lazy(() => import('./shell/AppShell').then((m) => ({ default: m.AppShell })));
@@ -200,15 +201,20 @@ const router = createBrowserRouter([
                 </RequirePermission>
               ),
             })),
-          { path: '/app/settings', element: <SettingsHome /> },
-          { path: '/app/settings/firm', element: <FirmSettings /> },
-          { path: '/app/settings/users', element: <UsersSettings /> },
-          { path: '/app/settings/roles', element: <RolesSettings /> },
-          { path: '/app/settings/roles/:id', element: <RoleEditor /> },
-          { path: '/app/settings/profile', element: <ProfileSettings /> },
-          { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
-          { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
-          { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },
+          {
+            element: <SettingsLayout />,
+            children: [
+              { path: '/app/settings', element: <SettingsHome /> },
+              { path: '/app/settings/firm', element: <FirmSettings /> },
+              { path: '/app/settings/users', element: <UsersSettings /> },
+              { path: '/app/settings/roles', element: <RolesSettings /> },
+              { path: '/app/settings/roles/:id', element: <RoleEditor /> },
+              { path: '/app/settings/profile', element: <ProfileSettings /> },
+              { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
+              { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
+              { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },
+            ],
+          },
           { path: '*', element: <NotFound /> },
         ],
       },

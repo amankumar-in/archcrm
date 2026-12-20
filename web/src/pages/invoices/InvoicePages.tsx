@@ -448,15 +448,19 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: t.title, to: '/app/invoices' }, ...(data.project ? [{ label: data.project.name, to: `/app/projects/${data.project.id}` }] : [])]}
-        title={h.clientName ? `${title} · ${h.clientName}` : title}
-        description={
-          <span className="lead-head-meta">
+        crumbs={[{ label: labels.sections.money }, { label: t.title, to: '/app/invoices' }, ...(data.project ? [{ label: data.project.name, to: `/app/projects/${data.project.id}` }] : [])]}
+        title={
+          <span className="title-with-tag">
+            {h.clientName ? `${title} · ${h.clientName}` : title}
             <Lozenge appearance={data.overdue ? 'removed' : (invoiceStatusAppearance[inv.status] ?? 'default')}>{data.overdue ? t.overdue : t.status[inv.status]}</Lozenge>
-            <span>{inr2(editable ? totals.total : Number(inv.total))}</span>
-            {inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && <span>{t.balanceLine(inr2(data.paid), inr2(data.balance))}{data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}</span>}
           </span>
         }
+        description={[
+          inr2(editable ? totals.total : Number(inv.total)),
+          inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' ? `${t.balanceLine(inr2(data.paid), inr2(data.balance))}${data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           <span className="quick-actions">
             {inv.status !== 'draft' && <LinkButton href={`/app/invoices/${inv.id}/print`}>{t.print}</LinkButton>}

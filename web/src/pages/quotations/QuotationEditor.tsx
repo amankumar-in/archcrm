@@ -8,8 +8,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { RecordLayout } from '../../components/Record';
+import { API_URL } from '../../config';
+import { QuoteSheet } from './QuotationPrint';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
-import { api, ApiError } from '../../lib/api';
+import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals } from '../../lib/quote-math';
 import {
@@ -263,34 +266,35 @@ function Editor({ data }: { data: QuoteDetail }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: t.title, to: '/app/quotations' }]}
-        title={h.title || t.title}
-        description={
-          <span className="lead-head-meta">
-            <span>{quoteNumber(q.number, q.version)}</span>
+        crumbs={[{ label: labels.sections.money }, { label: t.title, to: '/app/quotations' }]}
+        title={
+          <span className="title-with-tag">
+            {h.title || t.title}
             <Lozenge appearance={statusAppearance[q.status] ?? 'default'}>{t.status[q.status]}</Lozenge>
-            <span>{inr2(editable ? totals.total : q.total)}</span>
+          </span>
+        }
+        description={[quoteNumber(q.number, q.version), q.clientName, inr2(editable ? totals.total : q.total)].filter(Boolean).join(' · ')}
+        actions={
+          <span className="quick-actions">
+            <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
+            {q.status !== 'draft' && (
+              <>
+                <Button onClick={() => void shareOnWhatsApp()}>{t.share}</Button>
+                <Button appearance="subtle" onClick={() => void copyLink()}>{linkCopied ? t.linkCopied : t.copyLink}</Button>
+              </>
+            )}
+            {q.status === 'draft' && can('quotations.edit') && (
+              <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.markSent}</Button>
+            )}
+            {q.status === 'accepted' && can('invoices.create') && (
+              <Button onClick={() => void createInvoice({ quotationId: q.id }).catch((e: Error) => setError(e))}>{labels.invoices.fromQuote}</Button>
+            )}
+            {q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && (
+              <Button onClick={() => (q.status === 'accepted' ? setConfirm('revise') : void revise())}>{t.newVersion}</Button>
+            )}
           </span>
         }
       />
-      <div className="quick-actions">
-        <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
-        {q.status !== 'draft' && (
-          <>
-            <Button onClick={() => void shareOnWhatsApp()}>{t.share}</Button>
-            <Button appearance="subtle" onClick={() => void copyLink()}>{linkCopied ? t.linkCopied : t.copyLink}</Button>
-          </>
-        )}
-        {q.status === 'draft' && can('quotations.edit') && (
-          <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.markSent}</Button>
-        )}
-        {q.status === 'accepted' && can('invoices.create') && (
-          <Button onClick={() => void createInvoice({ quotationId: q.id }).catch((e: Error) => setError(e))}>{labels.invoices.fromQuote}</Button>
-        )}
-        {q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && (
-          <Button onClick={() => (q.status === 'accepted' ? setConfirm('revise') : void revise())}>{t.newVersion}</Button>
-        )}
-      </div>
       {editable && missing.length > 0 && can('settings.workspace') && (
         <SectionMessage appearance="warning">
           <p>
@@ -299,247 +303,278 @@ function Editor({ data }: { data: QuoteDetail }) {
           </p>
         </SectionMessage>
       )}
-      {!editable && q.status !== 'draft' && q.status !== 'sent' && (
-        <SectionMessage appearance="information">
-          <p>{t.readOnly}</p>
-        </SectionMessage>
-      )}
-      {q.status === 'sent' && can('quotations.edit') && (
-        <Panel title={t.decisionTitle} className="quote-decision">
-          <p className="muted">{t.decisionBody}</p>
-          <div className="quick-actions">
-            <Button appearance="primary" onClick={() => setConfirm('accepted')}>{t.markAccepted}</Button>
-            <Button appearance="subtle" onClick={() => setConfirm('rejected')}>{t.markRejected}</Button>
-          </div>
-        </Panel>
-      )}
       <ErrorNotice error={error} />
 
-      <form
-        className="stack"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <fieldset className="fieldset" disabled={!editable}>
-          <div className="stack">
-            <Panel>
-              <div className="form-grid">
-                <TextField id="q-title" label={t.titleField} required value={h.title} onChange={(v) => setH({ ...h, title: v })} error={errors.title} />
-                <TextField id="q-client" label={t.client} required value={h.clientName} onChange={(v) => setH({ ...h, clientName: v })} error={errors.clientName} />
-                <TextField id="q-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(v) => setH({ ...h, clientPhone: v })} error={errors.clientPhone} />
-                <TextField id="q-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(v) => setH({ ...h, clientGstin: v })} error={errors.clientGstin} />
-                <SelectField id="q-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} hint={posMismatch ? t.posMismatch(posMismatch) : h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? t.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : t.placeHint} />
-                <TextField id="q-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(v) => setH({ ...h, quoteDate: v })} error={errors.quoteDate} />
-                <TextField id="q-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(v) => setH({ ...h, validUntil: v })} error={errors.validUntil} />
-              </div>
-              <TextAreaField id="q-address" label={t.clientAddress} value={h.clientAddress} onChange={(v) => setH({ ...h, clientAddress: v })} />
-            </Panel>
+      {editable ? (
+        <>
+          <form
+            className="stack"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <fieldset className="fieldset" disabled={!editable}>
+              <div className="stack">
+                <Panel>
+                  <div className="form-grid">
+                    <TextField id="q-title" label={t.titleField} required value={h.title} onChange={(v) => setH({ ...h, title: v })} error={errors.title} />
+                    <TextField id="q-client" label={t.client} required value={h.clientName} onChange={(v) => setH({ ...h, clientName: v })} error={errors.clientName} />
+                    <TextField id="q-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(v) => setH({ ...h, clientPhone: v })} error={errors.clientPhone} />
+                    <TextField id="q-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(v) => setH({ ...h, clientGstin: v })} error={errors.clientGstin} />
+                    <SelectField id="q-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} hint={posMismatch ? t.posMismatch(posMismatch) : h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? t.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : t.placeHint} />
+                    <TextField id="q-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(v) => setH({ ...h, quoteDate: v })} error={errors.quoteDate} />
+                    <TextField id="q-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(v) => setH({ ...h, validUntil: v })} error={errors.validUntil} />
+                  </div>
+                  <TextAreaField id="q-address" label={t.clientAddress} value={h.clientAddress} onChange={(v) => setH({ ...h, clientAddress: v })} />
+                </Panel>
 
-            {sections.map((section) => {
-              const sectionRows = rows.filter((r) => r.section === section);
-              return (
-                <Panel
-                  key={section || '_'}
-                  title={section || t.unsectioned}
-                  actions={<span className="quote-room-total">{`${t.roomTotal}: ${inr2(roomTotals.find((x) => x.section === section)?.amount ?? 0)}`}</span>}
-                >
-                  <div className="stack">
-                    {editable && section !== '' && (
-                      <TextField
-                        id={`sec-${section}`}
-                        label={t.section}
-                        value={section}
-                        onChange={(v) => setRows((rs) => rs.map((r) => (r.section === section ? { ...r, section: v } : r)))}
-                      />
-                    )}
-                    <div className="quote-table" role="table" aria-label={section || t.unsectioned}>
-                      <div className="quote-table-head" role="row" aria-hidden="true">
-                        <span>{t.description}</span>
-                        <span>{t.qty}</span>
-                        <span>{t.unit}</span>
-                        <span>{t.rate}</span>
-                        <span>{t.discount}</span>
-                        <span>{t.gst}</span>
-                        <span>{t.hsn}</span>
-                        <span className="num">{t.amount}</span>
-                        <span />
-                      </div>
-                      <ul className="quote-items">
-                        {sectionRows.map((r) => (
-                          <li key={r.key} className="quote-item" role="row">
-                            <TextAreaField id={`d-${r.key}`} label={t.description} required value={r.description} onChange={(v) => setRow(r.key, { description: v })} error={itemError(r, 'description')} rows={2} />
-                            <div className="quote-item-grid">
-                              <TextField id={`q-${r.key}`} label={t.qty} inputMode="decimal" value={r.quantity} onChange={(v) => setRow(r.key, { quantity: v })} error={itemError(r, 'quantity')} />
-                              <SelectField id={`u-${r.key}`} label={t.unit} options={unitOptions} value={r.unit} onChange={(v) => setRow(r.key, { unit: v ?? 'nos' })} />
-                              <TextField id={`r-${r.key}`} label={t.rate} inputMode="decimal" value={r.rate} onChange={(v) => setRow(r.key, { rate: v })} error={itemError(r, 'rate')} />
-                              <TextField id={`dc-${r.key}`} label={t.discount} inputMode="decimal" value={r.discountPercent} onChange={(v) => setRow(r.key, { discountPercent: v })} error={itemError(r, 'discountPercent')} />
-                              <SelectField id={`g-${r.key}`} label={t.gst} options={gstOptions} value={r.gstRate} onChange={(v) => setRow(r.key, { gstRate: v ?? defaultRate })} />
-                              <TextField id={`h-${r.key}`} label={t.hsn} value={r.hsnSac} onChange={(v) => setRow(r.key, { hsnSac: v })} />
-                            </div>
-                            <div className="quote-item-foot">
-                              <span className="quote-item-amount">
-                                <span className="quote-item-amount-label">{`${t.amount}: `}</span>
-                                {inr2(lineAmount(toItem(r)))}
-                              </span>
-                              {editable && (
-                                <span className="quote-item-actions">
-                                  {r.description.trim() && can('quotations.create') && (
-                                    <Button appearance="subtle" spacing="compact" isDisabled={savedToLibrary[r.key]} onClick={() => void saveToLibrary(r)}>
-                                      {savedToLibrary[r.key] ? t.savedToLibrary : t.saveToLibrary}
-                                    </Button>
+                {sections.map((section) => {
+                  const sectionRows = rows.filter((r) => r.section === section);
+                  return (
+                    <Panel
+                      key={section || '_'}
+                      title={section || t.unsectioned}
+                      actions={<span className="quote-room-total">{`${t.roomTotal}: ${inr2(roomTotals.find((x) => x.section === section)?.amount ?? 0)}`}</span>}
+                    >
+                      <div className="stack">
+                        {editable && section !== '' && (
+                          <TextField
+                            id={`sec-${section}`}
+                            label={t.section}
+                            value={section}
+                            onChange={(v) => setRows((rs) => rs.map((r) => (r.section === section ? { ...r, section: v } : r)))}
+                          />
+                        )}
+                        <div className="quote-table" role="table" aria-label={section || t.unsectioned}>
+                          <div className="quote-table-head" role="row" aria-hidden="true">
+                            <span>{t.description}</span>
+                            <span>{t.qty}</span>
+                            <span>{t.unit}</span>
+                            <span>{t.rate}</span>
+                            <span>{t.discount}</span>
+                            <span>{t.gst}</span>
+                            <span>{t.hsn}</span>
+                            <span className="num">{t.amount}</span>
+                            <span />
+                          </div>
+                          <ul className="quote-items">
+                            {sectionRows.map((r) => (
+                              <li key={r.key} className="quote-item" role="row">
+                                <TextAreaField id={`d-${r.key}`} label={t.description} required value={r.description} onChange={(v) => setRow(r.key, { description: v })} error={itemError(r, 'description')} rows={2} />
+                                <div className="quote-item-grid">
+                                  <TextField id={`q-${r.key}`} label={t.qty} inputMode="decimal" value={r.quantity} onChange={(v) => setRow(r.key, { quantity: v })} error={itemError(r, 'quantity')} />
+                                  <SelectField id={`u-${r.key}`} label={t.unit} options={unitOptions} value={r.unit} onChange={(v) => setRow(r.key, { unit: v ?? 'nos' })} />
+                                  <TextField id={`r-${r.key}`} label={t.rate} inputMode="decimal" value={r.rate} onChange={(v) => setRow(r.key, { rate: v })} error={itemError(r, 'rate')} />
+                                  <TextField id={`dc-${r.key}`} label={t.discount} inputMode="decimal" value={r.discountPercent} onChange={(v) => setRow(r.key, { discountPercent: v })} error={itemError(r, 'discountPercent')} />
+                                  <SelectField id={`g-${r.key}`} label={t.gst} options={gstOptions} value={r.gstRate} onChange={(v) => setRow(r.key, { gstRate: v ?? defaultRate })} />
+                                  <TextField id={`h-${r.key}`} label={t.hsn} value={r.hsnSac} onChange={(v) => setRow(r.key, { hsnSac: v })} />
+                                </div>
+                                <div className="quote-item-foot">
+                                  <span className="quote-item-amount">
+                                    <span className="quote-item-amount-label">{`${t.amount}: `}</span>
+                                    {inr2(lineAmount(toItem(r)))}
+                                  </span>
+                                  {editable && (
+                                    <span className="quote-item-actions">
+                                      {r.description.trim() && can('quotations.create') && (
+                                        <Button appearance="subtle" spacing="compact" isDisabled={savedToLibrary[r.key]} onClick={() => void saveToLibrary(r)}>
+                                          {savedToLibrary[r.key] ? t.savedToLibrary : t.saveToLibrary}
+                                        </Button>
+                                      )}
+                                      <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                                        {t.removeItem}
+                                      </Button>
+                                    </span>
                                   )}
-                                  <Button appearance="subtle" spacing="compact" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
-                                    {t.removeItem}
-                                  </Button>
-                                </span>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    {editable && (
-                      <div className="quote-add-row">
-                        <Button onClick={() => addItem(section)}>{t.addItem}</Button>
-                        {libraryOptions.length > 0 && (
-                          <div className="quote-library-pick">
-                            <Select
-                              aria-label={t.fromLibrary}
-                              placeholder={t.fromLibrary}
-                              options={libraryOptions}
-                              value={null}
-                              onChange={(o) => {
-                                const item = library.find((i) => i.id === o?.value);
-                                if (item) addFromLibrary(section, item);
-                              }}
-                              menuPosition="fixed"
-                              menuPortalTarget={document.body}
-                              classNamePrefix="modal-select"
-                            />
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        {editable && (
+                          <div className="quote-add-row">
+                            <Button onClick={() => addItem(section)}>{t.addItem}</Button>
+                            {libraryOptions.length > 0 && (
+                              <div className="quote-library-pick">
+                                <Select
+                                  aria-label={t.fromLibrary}
+                                  placeholder={t.fromLibrary}
+                                  options={libraryOptions}
+                                  value={null}
+                                  onChange={(o) => {
+                                    const item = library.find((i) => i.id === o?.value);
+                                    if (item) addFromLibrary(section, item);
+                                  }}
+                                  menuPosition="fixed"
+                                  menuPortalTarget={document.body}
+                                  classNamePrefix="modal-select"
+                                />
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
+                    </Panel>
+                  );
+                })}
+
+                {editable && (
+                  <Panel title={t.addSection}>
+                    <div className="stack">
+                      {measured.length > 0 && (
+                        <ChipGroup title={t.measuredRooms}>
+                          {measured.map((room) => {
+                            const area = roomArea(room);
+                            return (
+                              <button
+                                key={room.name}
+                                type="button"
+                                className="stage-tab"
+                                onClick={() => addItem(room.name, area ? { quantity: String(area), unit: 'sqft' } : {})}
+                              >
+                                {area ? t.areaChip(room.name, area) : room.name}
+                              </button>
+                            );
+                          })}
+                        </ChipGroup>
+                      )}
+                      <ChipGroup title={measured.length > 0 ? t.otherRooms : undefined}>
+                        {otherRooms.map((name) => (
+                          <button key={name} type="button" className="stage-tab" onClick={() => addItem(name)}>
+                            {name}
+                          </button>
+                        ))}
+                        {!sections.includes('') && (
+                          <button type="button" className="stage-tab" onClick={() => addItem('')}>
+                            {t.unsectioned}
+                          </button>
+                        )}
+                      </ChipGroup>
+                    </div>
+                  </Panel>
+                )}
+
+                <Panel title={t.total}>
+                  <div className="stack">
+                    {roomTotals.length > 1 && (
+                      <dl className="details quote-totals">
+                        {roomTotals.map((r) => (
+                          <Pair key={r.section || '_'} label={r.section || t.unsectioned} value={inr2(r.amount)} />
+                        ))}
+                      </dl>
                     )}
+                    <dl className="details quote-totals">
+                      <Pair label={t.subtotal} value={inr2(totals.subtotal)} />
+                      {totals.discountTotal > 0 && <Pair label={t.discountTotal} value={`− ${inr2(totals.discountTotal)}`} />}
+                      <Pair label={t.taxable} value={inr2(totals.taxable)} />
+                      {totals.taxBreakup
+                        .filter((b) => b.rate > 0)
+                        .map((b) =>
+                          totals.interState ? (
+                            <Pair key={b.rate} label={`${t.igstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`} value={inr2(b.igst)} />
+                          ) : (
+                            <Pair
+                              key={b.rate}
+                              label={`${t.cgstAt(b.rate)} + ${t.sgstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`}
+                              value={inr2(b.cgst + b.sgst)}
+                            />
+                          ),
+                        )}
+                      <Pair label={t.roundOff} value={inrSigned(totals.roundOff)} />
+                      <Pair label={t.total} value={inr2(totals.total)} className="quote-grand" />
+                    </dl>
                   </div>
                 </Panel>
-              );
-            })}
+
+                <Panel>
+                  <TextAreaField id="q-pay" label={t.paymentTerms} value={h.paymentTerms} onChange={(v) => setH({ ...h, paymentTerms: v })} />
+                  <TextAreaField id="q-terms" label={t.terms} value={h.terms} onChange={(v) => setH({ ...h, terms: v })} />
+                  <TextAreaField id="q-notes" label={t.notes} value={h.notes} onChange={(v) => setH({ ...h, notes: v })} />
+                </Panel>
+              </div>
+            </fieldset>
 
             {editable && (
-              <Panel title={t.addSection}>
-                <div className="stack">
-                  {measured.length > 0 && (
-                    <ChipGroup title={t.measuredRooms}>
-                      {measured.map((room) => {
-                        const area = roomArea(room);
-                        return (
-                          <button
-                            key={room.name}
-                            type="button"
-                            className="stage-tab"
-                            onClick={() => addItem(room.name, area ? { quantity: String(area), unit: 'sqft' } : {})}
-                          >
-                            {area ? t.areaChip(room.name, area) : room.name}
-                          </button>
-                        );
-                      })}
-                    </ChipGroup>
-                  )}
-                  <ChipGroup title={measured.length > 0 ? t.otherRooms : undefined}>
-                    {otherRooms.map((name) => (
-                      <button key={name} type="button" className="stage-tab" onClick={() => addItem(name)}>
-                        {name}
-                      </button>
-                    ))}
-                    {!sections.includes('') && (
-                      <button type="button" className="stage-tab" onClick={() => addItem('')}>
-                        {t.unsectioned}
-                      </button>
-                    )}
-                  </ChipGroup>
-                </div>
-              </Panel>
-            )}
-
-            <Panel title={t.total}>
-              <div className="stack">
-                {roomTotals.length > 1 && (
-                  <dl className="details quote-totals">
-                    {roomTotals.map((r) => (
-                      <Pair key={r.section || '_'} label={r.section || t.unsectioned} value={inr2(r.amount)} />
-                    ))}
-                  </dl>
+              <div className="form-actions form-actions-sticky">
+                <Button type="submit" appearance="primary" isLoading={saving}>{t.saveDraft}</Button>
+                {savedAt && <span className="muted">{t.saved}</span>}
+                {can('quotations.delete') && (
+                  <Button
+                    appearance="subtle"
+                    onClick={async () => {
+                      if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft }))) return;
+                      await api(`/api/quotations/${q.id}`, { method: 'DELETE' });
+                      await refresh();
+                      navigate(q.dealId ? `/app/pipeline/${q.dealId}` : '/app/quotations', { replace: true });
+                    }}
+                  >
+                    {t.deleteDraft}
+                  </Button>
                 )}
-                <dl className="details quote-totals">
-                  <Pair label={t.subtotal} value={inr2(totals.subtotal)} />
-                  {totals.discountTotal > 0 && <Pair label={t.discountTotal} value={`− ${inr2(totals.discountTotal)}`} />}
-                  <Pair label={t.taxable} value={inr2(totals.taxable)} />
-                  {totals.taxBreakup
-                    .filter((b) => b.rate > 0)
-                    .map((b) =>
-                      totals.interState ? (
-                        <Pair key={b.rate} label={`${t.igstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`} value={inr2(b.igst)} />
-                      ) : (
-                        <Pair
-                          key={b.rate}
-                          label={`${t.cgstAt(b.rate)} + ${t.sgstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`}
-                          value={inr2(b.cgst + b.sgst)}
-                        />
-                      ),
-                    )}
-                  <Pair label={t.roundOff} value={inrSigned(totals.roundOff)} />
-                  <Pair label={t.total} value={inr2(totals.total)} className="quote-grand" />
-                </dl>
               </div>
-            </Panel>
-
-            <Panel>
-              <TextAreaField id="q-pay" label={t.paymentTerms} value={h.paymentTerms} onChange={(v) => setH({ ...h, paymentTerms: v })} />
-              <TextAreaField id="q-terms" label={t.terms} value={h.terms} onChange={(v) => setH({ ...h, terms: v })} />
-              <TextAreaField id="q-notes" label={t.notes} value={h.notes} onChange={(v) => setH({ ...h, notes: v })} />
-            </Panel>
-          </div>
-        </fieldset>
-
-        {editable && (
-          <div className="form-actions form-actions-sticky">
-            <Button type="submit" appearance="primary" isLoading={saving}>{t.saveDraft}</Button>
-            {savedAt && <span className="muted">{t.saved}</span>}
-            {can('quotations.delete') && (
-              <Button
-                appearance="subtle"
-                onClick={async () => {
-                  if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft }))) return;
-                  await api(`/api/quotations/${q.id}`, { method: 'DELETE' });
-                  await refresh();
-                  navigate(q.dealId ? `/app/pipeline/${q.dealId}` : '/app/quotations', { replace: true });
-                }}
-              >
-                {t.deleteDraft}
-              </Button>
             )}
-          </div>
-        )}
-      </form>
-
-      {data.versions.length > 1 && (
-        <Panel title={t.versions}>
-          <ul className="followups">
-            {data.versions.map((v) => (
-              <li key={v.id} className="followup">
-                <Link to={`/app/quotations/${v.id}`} className="followup-main">
-                  <span className="followup-name">{`${quoteNumber(q.number, v.version)}${v.id === q.id ? ` (${labels.common.thisOne})` : ''}`}</span>
-                  <span className="followup-when">{`${t.status[v.status]} · ${inr2(v.total)}`}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+          </form>
+          {data.versions.length > 1 && (
+            <Panel title={t.versions}>
+              <ul className="followups">
+                {data.versions.map((v) => (
+                  <li key={v.id} className="followup">
+                    <Link to={`/app/quotations/${v.id}`} className="followup-main">
+                      <span className="followup-name">{`${quoteNumber(q.number, v.version)}${v.id === q.id ? ` (${labels.common.thisOne})` : ''}`}</span>
+                      <span className="followup-when">{`${t.status[v.status]} · ${inr2(v.total)}`}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </>
+      ) : (
+        <RecordLayout
+          main={<QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />}
+          side={
+            <>
+              {q.status === 'sent' && can('quotations.edit') && (
+                <Panel title={t.decisionTitle} className="quote-decision">
+                  <p className="muted">{t.decisionBody}</p>
+                  <div className="quick-actions">
+                    <Button appearance="primary" onClick={() => setConfirm('accepted')}>{t.markAccepted}</Button>
+                    <Button appearance="subtle" onClick={() => setConfirm('rejected')}>{t.markRejected}</Button>
+                  </div>
+                </Panel>
+              )}
+              <Panel title={t.summary}>
+                <dl className="details">
+                  <dt>{t.colClient}</dt>
+                  <dd>{q.clientName}</dd>
+                  <dt>{t.quoteDate}</dt>
+                  <dd>{formatDate(q.quoteDate)}</dd>
+                  <dt>{t.validUntil}</dt>
+                  <dd>{q.validUntil ? formatDate(q.validUntil) : '—'}</dd>
+                  <dt>{t.colAmount}</dt>
+                  <dd className="strong">{inr2(q.total)}</dd>
+                </dl>
+              </Panel>
+              {data.versions.length > 1 && (
+                <Panel title={t.versions}>
+                  <ul className="followups">
+                    {data.versions.map((v) => (
+                      <li key={v.id} className="followup">
+                        <Link to={`/app/quotations/${v.id}`} className="followup-main">
+                          <span className="followup-name">{`${quoteNumber(q.number, v.version)}${v.id === q.id ? ` (${labels.common.thisOne})` : ''}`}</span>
+                          <span className="followup-when">{`${t.status[v.status]} · ${inr2(v.total)}`}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              )}
+            </>
+          }
+        />
       )}
-      <p className="muted">{`${t.quoteDate} ${formatDate(q.quoteDate)}`}</p>
 
       {confirm && (
         <ConfirmStatus
