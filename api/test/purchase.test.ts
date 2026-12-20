@@ -98,7 +98,7 @@ describe('purchase orders', () => {
     expect(pay.statusCode).toBe(201);
     const after = (await call(app, owner, 'GET', `/api/purchase-bills/${b.bill.id}`)).json();
     expect(after.bill).toMatchObject({ status: 'partially_paid', paid: 50_800 });
-    expect((await call(app, owner, 'POST', `/api/purchase-bills/${b.bill.id}/payments`, { amount: 10_000_000, paidOn: '2026-12-15', mode: 'neft' })).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', `/api/purchase-bills/${b.bill.id}/payments`, { amount: 10_000_000, paidOn: '2026-12-15', mode: 'neft' })).statusCode).toBe(409);
     const list = (await call(app, owner, 'GET', '/api/purchase-bills')).json();
     expect(list.owed).toBe(after.bill.total - 50_800);
     const share = await call(app, owner, 'POST', `/api/purchase-orders/${poId}/share`);

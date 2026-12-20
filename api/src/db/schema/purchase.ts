@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Purchase orders to vendors against a project, with GST, and goods received against each line.
-import { date, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -26,7 +26,11 @@ export const purchaseOrder = pgTable(
     vendorPhone: text('vendor_phone'),
     /** Vendor's state: same as the firm's gives CGST + SGST, otherwise IGST. */
     vendorState: text('vendor_state'),
-    status: text('status').$type<'draft' | 'sent' | 'partly_received' | 'received' | 'cancelled'>().notNull().default('draft'),
+    status: text('status').$type<'draft' | 'pending_approval' | 'sent' | 'partly_received' | 'received' | 'cancelled'>().notNull().default('draft'),
+    /** Zoho's approvals: an order above the firm's limit waits for an owner before it can be sent. */
+    approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    referenceNumber: text('reference_number'),
     orderDate: date('order_date').notNull(),
     expectedDate: date('expected_date'),
     deliveryAddress: text('delivery_address'),
@@ -77,6 +81,8 @@ export const purchaseOrderItem = pgTable(
     receivedQty: numeric('received_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
     /** Quantity already on vendor bills. */
     billedQty: numeric('billed_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
+    /** Quantity the firm no longer wants from this vendor (Zoho's Cancel Items). */
+    cancelledQty: numeric('cancelled_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
     /** The accepted quotation line this was ordered for (Create PO from BOQ). */
     quotationItemId: uuid('quotation_item_id'),
   },
@@ -93,6 +99,9 @@ export const purchaseReceipt = pgTable(
       .references(() => purchaseOrder.id, { onDelete: 'cascade' }),
     receivedOn: date('received_on').notNull(),
     challanNumber: text('challan_number'),
+    vehicleNumber: text('vehicle_number'),
+    /** Material over ₹50,000 moves on the vendor's e-way bill. */
+    ewayBillNumber: text('eway_bill_number'),
     /** quantity = accepted on site; rejected = sent back (damaged or wrong), still owed by the vendor. */
     lines: jsonb('lines').$type<Array<{ itemId: string; quantity: number; rejected?: number }>>().notNull(),
     notes: text('notes'),
@@ -127,7 +136,17 @@ export const purchaseBill = pgTable(
     attachmentType: text('attachment_type'),
     billDate: date('bill_date').notNull(),
     dueDate: date('due_date'),
+    /** Days from the bill date to the due date (Net 15, Net 30…); null for a due date typed by hand. */
+    paymentTermsDays: integer('payment_terms_days'),
     status: text('status').$type<'open' | 'partially_paid' | 'paid' | 'void'>().notNull().default('open'),
+    /** Unregistered labour contractors and some services: the firm pays the GST itself (reverse charge). */
+    reverseCharge: boolean('reverse_charge').notNull().default(false),
+    /** TDS deducted on the bill (section 194C for contractors…): the vendor is paid the total less this. */
+    tdsSection: text('tds_section'),
+    tdsRate: numeric('tds_rate', { precision: 5, scale: 2, mode: 'number' }),
+    tdsAmount: money('tds_amount').notNull().default(0),
+    expectedPaymentDate: date('expected_payment_date'),
+    voidReason: text('void_reason'),
     notes: text('notes'),
     subtotal: money('subtotal').notNull().default(0),
     discountTotal: money('discount_total').notNull().default(0),
@@ -166,6 +185,9 @@ export const purchaseBillItem = pgTable(
     discountPercent: numeric('discount_percent', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
     amount: money('amount').notNull(),
+    /** Input tax credit can be claimed on this line (blocked for works that become part of the building). */
+    itcEligible: boolean('itc_eligible').notNull().default(true),
+    costCode: text('cost_code'),
   },
   (t) => [index('purchase_bill_item_idx').on(t.billId, t.position)],
 );
@@ -182,10 +204,14 @@ export const purchaseBillPayment = pgTable(
     tds: money('tds').notNull().default(0),
     paidOn: date('paid_on').notNull(),
     mode: text('mode').notNull(),
+    /** The account the money left from: a bank account, cash or a site's petty cash. */
+    paidThrough: text('paid_through'),
+    /** Set when an advance or vendor credit was applied instead of new money. */
+    creditId: uuid('credit_id'),
     reference: text('reference'),
     note: text('note'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
-  (t) => [index('purchase_bill_payment_idx').on(t.billId)],
+  (t) => [index('purchase_bill_payment_idx').on(t.billId), index('purchase_bill_payment_credit_idx').on(t.creditId)],
 );

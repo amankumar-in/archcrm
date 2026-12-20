@@ -5,7 +5,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { costHeadFor } from './project-tools.js';
 import { db } from '../db/client.js';
-import { contact, project, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, user } from '../db/schema/index.js';
+import { contact, project, purchaseBill, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, user, vendorCredit } from '../db/schema/index.js';
+import { OWNER_ROLE_KEY } from '../access/default-roles.js';
+import { notify } from '../lib/notify.js';
+import { logPurchase, ownerIds, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -92,6 +95,7 @@ const orderBody = z.object({
       return n;
     }),
   vendorState: z.enum(stateKeys).nullish(),
+  referenceNumber: text(60),
   orderDate: z.iso.date(),
   expectedDate: z.iso.date().nullish(),
   deliveryAddress: text(500),
@@ -119,7 +123,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const q = z.object({ q: z.string().trim().max(100).optional(), status: z.string().optional(), projectId: z.uuid().optional(), vendorId: z.uuid().optional() }).parse(request.query);
     const filters: (SQL | undefined)[] = [eq(purchaseOrder.workspaceId, ctx.workspace.id)];
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(purchaseOrder.createdBy, ctx.user.id), eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id)));
-    if (q.status === 'open') filters.push(sql`${purchaseOrder.status} in ('draft','sent','partly_received')`);
+    // Zoho's views: by order status, and by how much has been billed (Billed / Partially Billed).
+    const billedSql = sql`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`;
+    if (q.status === 'open') filters.push(sql`${purchaseOrder.status} in ('draft','pending_approval','sent','partly_received')`);
+    else if (q.status === 'billed') filters.push(sql`${billedSql} = 'billed' and ${purchaseOrder.status} <> 'cancelled'`);
+    else if (q.status === 'partly_billed') filters.push(sql`${billedSql} = 'partly' and ${purchaseOrder.status} <> 'cancelled'`);
     else if (q.status) filters.push(eq(purchaseOrder.status, q.status as Order['status']));
     if (q.projectId) filters.push(eq(purchaseOrder.projectId, q.projectId));
     if (q.vendorId) filters.push(eq(purchaseOrder.vendorId, q.vendorId));
@@ -137,6 +145,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
         status: purchaseOrder.status,
         orderDate: purchaseOrder.orderDate,
         expectedDate: purchaseOrder.expectedDate,
+        vendorDeliveryDate: purchaseOrder.vendorDeliveryDate,
+        referenceNumber: purchaseOrder.referenceNumber,
+        billedStatus: sql<'unbilled' | 'partly' | 'billed'>`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`,
         total: purchaseOrder.total,
         taxable: purchaseOrder.taxable,
       })
@@ -224,6 +235,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       }
       return row!;
     });
+    await logPurchase(ctx.workspace.id, 'order', created.id, body.fromQuote?.length ? 'Purchase order created from the quotation (BOQ)' : 'Purchase order created', ctx.user.id);
     return reply.code(201).send({ order: created });
   });
 
@@ -242,6 +254,15 @@ export async function purchaseRoutes(app: FastifyInstance) {
         .orderBy(desc(purchaseReceipt.receivedOn)),
       o.projectId ? db.select({ id: project.id, name: project.name, number: project.number }).from(project).where(eq(project.id, o.projectId)) : Promise.resolve([]),
     ]);
+    const [history, bills, advances, [approver]] = await Promise.all([
+      purchaseHistory('order', o.id),
+      db.select({ id: purchaseBill.id, number: purchaseBill.number, vendorBillNumber: purchaseBill.vendorBillNumber, billDate: purchaseBill.billDate, status: purchaseBill.status, total: purchaseBill.total, paid: purchaseBill.paid, tdsAmount: purchaseBill.tdsAmount }).from(purchaseBill).where(eq(purchaseBill.orderId, o.id)).orderBy(asc(purchaseBill.number)),
+      db
+        .select({ id: vendorCredit.id, number: vendorCredit.number, date: vendorCredit.date, amount: vendorCredit.amount, mode: vendorCredit.mode, reference: vendorCredit.reference, voidedAt: vendorCredit.voidedAt, used: sql<number>`coalesce((select sum(p.amount) from purchase_bill_payment p where p.credit_id = "vendor_credit"."id"), 0)::float` })
+        .from(vendorCredit)
+        .where(and(eq(vendorCredit.orderId, o.id), eq(vendorCredit.kind, 'advance'))),
+      o.approvedBy ? db.select({ name: user.name }).from(user).where(eq(user.id, o.approvedBy)) : Promise.resolve([]),
+    ]);
     // Rates are cost prices: roles without "See cost prices" get quantities only (enough to receive goods).
     const seeCosts = ctx.permissions.has('costs.view');
     const money = ['subtotal', 'discountTotal', 'taxable', 'cgst', 'sgst', 'igst', 'roundOff', 'total'] as const;
@@ -253,6 +274,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
       firm: firmDetails(ctx.workspace),
       interState: Boolean(ctx.workspace.state && o.vendorState && ctx.workspace.state !== o.vendorState),
       seeCosts,
+      history,
+      bills: seeCosts ? bills : [],
+      advances: seeCosts ? advances.filter((a) => !a.voidedAt) : [],
+      approval: { limit: ctx.workspace.poApprovalLimit, approvedByName: approver?.name ?? null, canApprove: ctx.role.key === OWNER_ROLE_KEY },
     };
   });
 
@@ -283,6 +308,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     return { totals };
   });
 
+  /** Send or cancel. An order above the firm's approval limit goes to the owners first (Zoho's Simple Approval);
+   *  an owner sending it approves it on the way. */
   app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/status', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.edit');
@@ -290,18 +317,112 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const { status } = z.object({ status: z.enum(['sent', 'cancelled']) }).parse(request.body);
     // Sending and cancelling a vendor order are purchase decisions, for people who can see its prices.
     if (!ctx.permissions.has('costs.view')) throw forbidden('Only people who can see prices can send or cancel a vendor order.');
+    let next: Order['status'] = status;
+    const isOwner = ctx.role.key === OWNER_ROLE_KEY;
     if (status === 'sent') {
-      if (o.status !== 'draft') throw badRequest('This order has already been sent.');
+      if (o.status !== 'draft' && o.status !== 'pending_approval') throw badRequest('This order has already been sent.');
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
       if (!count?.n || o.total <= 0) throw badRequest('Add items with rates before sending the order.');
+      const limit = ctx.workspace.poApprovalLimit;
+      if (limit !== null && o.total > limit && !o.approvedAt && !isOwner) {
+        if (o.status === 'pending_approval') throw badRequest('This order is waiting for an owner to approve it.');
+        next = 'pending_approval';
+      }
     }
     if (status === 'cancelled' && o.status === 'received') throw badRequest('A fully received order cannot be cancelled.');
+    if (status === 'cancelled' && o.status === 'cancelled') throw badRequest('This order is already cancelled.');
+    const approveNow = next === 'sent' && isOwner && !o.approvedAt && ctx.workspace.poApprovalLimit !== null && o.total > ctx.workspace.poApprovalLimit;
     const [row] = await db
       .update(purchaseOrder)
-      .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}) })
+      .set({ status: next, ...(next === 'sent' ? { sentAt: now() } : {}), ...(approveNow ? { approvedAt: now(), approvedBy: ctx.user.id } : {}) })
       .where(eq(purchaseOrder.id, o.id))
       .returning();
+    const label = `${poNumber(o.number)} ${o.vendorName}`;
+    if (next === 'pending_approval') {
+      await logPurchase(ctx.workspace.id, 'order', o.id, `Submitted for approval (${rupees(o.total)} is above the ${rupees(ctx.workspace.poApprovalLimit ?? 0)} limit)`, ctx.user.id);
+      await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'purchase order', recordLabel: label, link: `/app/purchase/${o.id}`, snippet: rupees(o.total) });
+    } else {
+      await logPurchase(ctx.workspace.id, 'order', o.id, next === 'sent' ? (approveNow ? 'Approved and sent to the vendor' : 'Sent to the vendor') : 'Order cancelled', ctx.user.id);
+    }
     return { order: row };
+  });
+
+  /** An owner approves an order waiting for approval (it is then sent), or sends it back to draft with a reason. */
+  app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/approval', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can approve purchase orders.');
+    const o = await loadOrder(ctx, request.params.id);
+    if (o.status !== 'pending_approval') throw badRequest('This order is not waiting for approval.');
+    const body = z.object({ decision: z.enum(['approve', 'reject']), reason: text(500) }).parse(request.body);
+    if (body.decision === 'reject' && !body.reason) throw badRequest('Say why, so the buyer can change the order.');
+    const [row] = await db
+      .update(purchaseOrder)
+      .set(body.decision === 'approve' ? { status: 'sent', sentAt: now(), approvedAt: now(), approvedBy: ctx.user.id } : { status: 'draft' })
+      .where(eq(purchaseOrder.id, o.id))
+      .returning();
+    await logPurchase(ctx.workspace.id, 'order', o.id, body.decision === 'approve' ? 'Approved and sent to the vendor' : `Sent back to draft: ${body.reason}`, ctx.user.id);
+    await notify([o.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'approve' ? 'accepted' : 'rejected', action: body.decision === 'approve' ? 'approved' : 'sent back', recordType: 'purchase order', recordLabel: `${poNumber(o.number)} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: body.reason });
+    return { order: row };
+  });
+
+  /** A new draft with the same vendor, project and lines (Zoho's Clone). */
+  app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/clone', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.create');
+    if (!ctx.permissions.has('costs.view')) throw forbidden('Only people who can see prices can copy a vendor order.');
+    const o = await loadOrder(ctx, request.params.id);
+    const items = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id)).orderBy(asc(purchaseOrderItem.position));
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`po:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseOrder.number}), 0)::int` }).from(purchaseOrder).where(eq(purchaseOrder.workspaceId, ctx.workspace.id));
+      const { id: _id, number: _n, status: _s, shareToken: _t, sentAt: _sa, acknowledgedAt: _aa, acknowledgedBy: _ab, vendorDeliveryDate: _vd, approvedAt: _pa, approvedBy: _pb, createdAt: _c, updatedAt: _u, referenceNumber: _r, ...rest } = o;
+      const [row] = await tx.insert(purchaseOrder).values({ ...rest, number: (max?.n ?? 0) + 1, status: 'draft', orderDate: istToday(), expectedDate: null, createdBy: ctx.user.id }).returning();
+      if (items.length) await tx.insert(purchaseOrderItem).values(items.map(({ id: _i, orderId: _o, receivedQty: _r2, billedQty: _b, cancelledQty: _cq, ...i }) => ({ ...i, orderId: row!.id })));
+      return row!;
+    });
+    await logPurchase(ctx.workspace.id, 'order', created.id, `Copied from ${poNumber(o.number)}`, ctx.user.id);
+    return reply.code(201).send({ order: created });
+  });
+
+  /** Cancel part of what is still due on lines (Zoho's Cancel Items); an order with nothing left due is closed. */
+  app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/cancel-items', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    if (!ctx.permissions.has('costs.view')) throw forbidden('Only people who can see prices can change a vendor order.');
+    const o = await loadOrder(ctx, request.params.id);
+    if (o.status !== 'sent' && o.status !== 'partly_received') throw badRequest('Only items on an open order can be cancelled.');
+    const body = z.object({ lines: z.array(z.object({ itemId: z.uuid(), quantity: z.number().positive() })).min(1), reason: text(500) }).parse(request.body);
+    const items = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+    for (const l of body.lines) {
+      const it = items.find((i) => i.id === l.itemId);
+      if (!it) throw badRequest('That item is not on this order.');
+      const due = Number(it.quantity) - Number(it.cancelledQty) - Math.max(Number(it.receivedQty), Number(it.billedQty));
+      if (l.quantity > due + 1e-9) throw badRequest(`"${it.description}": only ${Math.max(0, due)} ${it.unit} can still be cancelled.`);
+    }
+    await db.transaction(async (tx) => {
+      for (const l of body.lines) await tx.update(purchaseOrderItem).set({ cancelledQty: sql`${purchaseOrderItem.cancelledQty} + ${l.quantity}` }).where(eq(purchaseOrderItem.id, l.itemId));
+      const after = await tx.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+      const complete = after.every((i) => Number(i.receivedQty) + Number(i.cancelledQty) + 1e-9 >= Number(i.quantity));
+      const nothingCame = after.every((i) => Number(i.receivedQty) <= 0);
+      if (complete) await tx.update(purchaseOrder).set({ status: nothingCame ? 'cancelled' : 'received' }).where(eq(purchaseOrder.id, o.id));
+    });
+    const what = body.lines.map((l) => { const it = items.find((i) => i.id === l.itemId)!; return `${l.quantity} ${it.unit} ${it.description}`; }).join('; ');
+    await logPurchase(ctx.workspace.id, 'order', o.id, `Items cancelled: ${what}${body.reason ? ` (${body.reason})` : ''}`, ctx.user.id);
+    return { ok: true };
+  });
+
+  /** Move the expected delivery date, with a note saying why (kept in the history). */
+  app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/expected-date', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    const o = await loadOrder(ctx, request.params.id);
+    if (o.status === 'cancelled' || o.status === 'received') throw badRequest('This order is closed.');
+    const body = z.object({ date: z.iso.date(), note: z.string().trim().min(1, 'Add a note on why the date moved.').max(500) }).parse(request.body);
+    if (body.date < o.orderDate) throw badRequest('Expected delivery must be on or after the order date.');
+    await db.update(purchaseOrder).set({ expectedDate: body.date }).where(eq(purchaseOrder.id, o.id));
+    await logPurchase(ctx.workspace.id, 'order', o.id, `Expected delivery set to ${body.date}: ${body.note}`, ctx.user.id);
+    return { ok: true };
   });
 
   /** Record a delivery on site. Quantities cannot exceed what is still due on each line. */
@@ -314,6 +435,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       .object({
         receivedOn: z.iso.date(),
         challanNumber: text(60),
+        vehicleNumber: text(20).transform((v) => (v ? v.toUpperCase().replace(/\s+/g, ' ') : null)),
+        ewayBillNumber: text(20).refine((v) => !v || /^\d{12}$/.test(v.replace(/\s/g, '')), 'An e-way bill number has 12 digits.'),
         notes: text(1000),
         lines: z.array(z.object({ itemId: z.uuid(), quantity: z.number().min(0), rejected: z.number().min(0).default(0) })).min(1),
       })
@@ -325,7 +448,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     for (const l of lines) {
       const item = items.find((i) => i.id === l.itemId);
       if (!item) throw badRequest('That item is not on this order.');
-      const due = Number(item.quantity) - Number(item.receivedQty);
+      const due = Number(item.quantity) - Number(item.cancelledQty) - Number(item.receivedQty);
       if (l.quantity + l.rejected > due + 1e-9) throw badRequest(`"${item.description}": only ${due} ${item.unit} still due (accepted plus rejected). If the vendor sent extra, ask the office to add it to the order first.`);
     }
     const receipt = await db.transaction(async (tx) => {
@@ -337,10 +460,12 @@ export async function purchaseRoutes(app: FastifyInstance) {
           .where(eq(purchaseOrderItem.id, l.itemId));
       }
       const after = await tx.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
-      const complete = after.every((i) => Number(i.receivedQty) + 1e-9 >= Number(i.quantity));
+      const complete = after.every((i) => Number(i.receivedQty) + Number(i.cancelledQty) + 1e-9 >= Number(i.quantity));
       await tx.update(purchaseOrder).set({ status: complete ? 'received' : 'partly_received' }).where(eq(purchaseOrder.id, o.id));
       return r!;
     });
+    const got = lines.map((l) => { const it = items.find((i) => i.id === l.itemId)!; return `${l.quantity} ${it.unit} ${it.description}${l.rejected ? ` (${l.rejected} rejected)` : ''}`; }).join('; ');
+    await logPurchase(ctx.workspace.id, 'order', o.id, `Received on site${body.challanNumber ? `, challan ${body.challanNumber}` : ''}: ${got}`, ctx.user.id);
     return reply.code(201).send({ receipt });
   });
 
