@@ -1,5 +1,5 @@
 import Button from '@atlaskit/button/new';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';

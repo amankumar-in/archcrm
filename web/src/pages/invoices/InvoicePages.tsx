@@ -3,7 +3,7 @@ import Button, { LinkButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';

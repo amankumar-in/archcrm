@@ -2,7 +2,7 @@ import Button, { LinkIconButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import LocationIcon from '@atlaskit/icon/core/location';
 import PhoneIcon from '@atlaskit/icon/core/phone';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import Select from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';

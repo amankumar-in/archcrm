@@ -4,7 +4,7 @@ import LocationIcon from '@atlaskit/icon/core/location';
 import PersonAddIcon from '@atlaskit/icon/core/person-add';
 import { LinkButton } from '@atlaskit/button/new';
 import { Initials } from '../components/Initials';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../components/common';
@@ -55,15 +55,10 @@ export function Home() {
       {cards.length > 0 && (
         <div className="kpi-grid">
           {cards.map((c) => (
-            <Link key={c.label} to={c.to} className={`kpi tone-${c.tone}`}>
-              <span className="kpi-head">
-                <span className="kpi-chip" aria-hidden>
-                  <c.Icon label="" color="currentColor" />
-                </span>
-                <span className="kpi-label">{c.label}</span>
-              </span>
+            <Link key={c.label} to={c.to} className="kpi">
+              <span className="kpi-label">{c.label}</span>
               <span className="kpi-value">{c.value}</span>
-              <span className={c.up ? 'kpi-sub is-up' : 'kpi-sub is-flat'}>{c.sub}</span>
+              <span className={c.up ? 'kpi-sub' : 'kpi-sub is-flat'}>{c.sub}</span>
             </Link>
           ))}
         </div>
@@ -75,8 +70,8 @@ export function Home() {
               <h2 className="panel-title">{h.pipelineTitle}</h2>
               <Link to="/app/pipeline">{h.openPipeline}</Link>
             </div>
-            {pipelineStages.map((s, i) => (
-              <div key={s.id} className={`meter-row tone-${['blue', 'teal', 'yellow', 'orange', 'lime', 'green', 'red'][i % 7]}`}>
+            {pipelineStages.map((s) => (
+              <div key={s.id} className="meter-row">
                 <span>{s.name}</span>
                 <meter className="bar-meter" min={0} max={maxValue} value={s.value || s.count} aria-label={s.name} />
                 <span className="muted num">{s.count}</span>

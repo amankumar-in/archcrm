@@ -1,5 +1,5 @@
-import Button from '@atlaskit/button/new';
-import Lozenge from '@atlaskit/lozenge';
+import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import TextArea from '@atlaskit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,7 +14,10 @@ import { ErrorMessage, Label } from '@atlaskit/form';
 import { RadioGroup } from '@atlaskit/radio';
 import { AsyncSelect } from '@atlaskit/select';
 import { labels } from '../../labels';
-import { RecordActions } from '../../components/RecordActions';
+import { PathBar, RecordLayout, RecordTabs } from '../../components/Record';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
 import { useSession } from '../../session/SessionProvider';
 import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
@@ -198,6 +201,7 @@ export function DealDetail() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [error, setError] = useState<Error | null>(null);
   const [note, setNote] = useState('');
+  const [tab, setTab] = useState<'overview' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
@@ -258,188 +262,186 @@ export function DealDetail() {
 
   return (
     <>
-      <Link to={`/app/pipeline?pipeline=${pipeline.id}`} className="back-link">{d.title}</Link>
       <PageHeader
-        title={deal.name}
-        description={
-          <span className="lead-head-meta">
-            <span>{dealNumber(deal.number)}</span>
+        crumbs={[{ label: labels.leadsList.crumbs }, { label: d.title, to: `/app/pipeline?pipeline=${pipeline.id}` }]}
+        title={
+          <span className="title-with-tag">
+            {deal.name}
             {stage && <Lozenge appearance={stage.kind === 'won' ? 'success' : stage.kind === 'lost' ? 'removed' : 'inprogress'}>{stage.name}</Lozenge>}
-            {deal.value != null && <span>{inrShort(deal.value)}</span>}
+          </span>
+        }
+        description={[dealNumber(deal.number), deal.value != null ? inrShort(deal.value) : null, lead ? [lead.locality, lead.city].filter(Boolean).join(', ') : null, pipeline.name].filter(Boolean).join(' · ')}
+        actions={
+          <span className="quick-actions">
+            {lead && <LinkButton href={`tel:${lead.phone}`}>{`${labels.leads.call} ${formatPhone(lead.phone)}`}</LinkButton>}
+            {lead && (
+              <LinkButton href={whatsappUrl(lead.phone)} target="_blank">
+                {labels.leads.whatsapp}
+              </LinkButton>
+            )}
+            {can('site_visits.create') && <LinkButton href={`/app/site-visits/new?dealId=${deal.id}`}>{labels.visits.schedule}</LinkButton>}
+            {can('quotations.create') && (
+              <Button appearance="primary" onClick={() => void createQuote()}>
+                {labels.quotes.create}
+              </Button>
+            )}
+            {can('deals.delete') && (
+              <DropdownMenu<HTMLButtonElement>
+                placement="bottom-end"
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}
+              >
+                <DropdownItemGroup>
+                  <DropdownItem onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</DropdownItem>
+                </DropdownItemGroup>
+              </DropdownMenu>
+            )}
           </span>
         }
       />
-      {lead && (
-        <div className="record-bar">
-          <RecordActions
-            actions={[
-              { kind: 'call', href: `tel:${lead.phone}` },
-              { kind: 'whatsapp', href: whatsappUrl(lead.phone), external: true },
-              ...(can('site_visits.create') ? [{ kind: 'visit' as const, href: `/app/site-visits/new?dealId=${deal.id}` }] : []),
-              ...(can('calendar.create') ? [{ kind: 'meeting' as const, href: `/app/calendar?new=1&dealId=${deal.id}` }] : []),
-            ]}
-          />
-        </div>
-      )}
+      <PathBar
+        label={d.stage}
+        steps={pipeline.stages.filter((s) => s.kind !== 'lost' || s.id === deal.stageId).map((s) => ({ key: s.id, label: s.name }))}
+        current={deal.stageId}
+        onSelect={
+          canEdit
+            ? (v) => {
+                if (v === lostStage?.id) setParams({ lose: '1' }, { replace: true });
+                else if (v === wonStage?.id) startBooking();
+                else void update({ stageId: v });
+              }
+            : undefined
+        }
+      />
       {!edit && !booking && <ErrorNotice error={error} />}
-      <div className="detail-layout">
-        <div className="stack">
-          {canEdit && (
-            <Panel className="order-primary">
-              <div className="form-grid form-grid-pair">
-                <SelectField
-                  id="deal-stage"
-                  label={d.stage}
-                  options={pipeline.stages.map((s) => ({ key: s.id, label: s.name }))}
-                  value={deal.stageId}
-                  onChange={(v) => {
-                    if (!v || v === deal.stageId) return;
-                    if (v === lostStage?.id) setParams({ lose: '1' }, { replace: true });
-                    else if (v === wonStage?.id) startBooking();
-                    else void update({ stageId: v });
-                  }}
-                />
-                <SelectField
-                  id="deal-owner"
-                  label={d.owner}
-                  options={members.map((m) => ({ key: m.userId, label: m.name }))}
-                  value={deal.ownerId}
-                  onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })}
-                  clearable
-                />
-              </div>
-            </Panel>
-          )}
-          <Panel title={labels.deals.details} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })}>{labels.common.edit}</Button>}>
-            {edit ? (
-              <form
-                className="form"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const n = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
-                  const ok = await update({
-                    value: n(edit.value),
-                    expectedCloseDate: edit.expectedCloseDate || null,
-                    ...(deal.advanceAmount != null ? { advanceAmount: n(edit.advance) ?? 0 } : {}),
-                  });
-                  if (ok) setEdit(null);
-                }}
-              >
-                <div className="form-grid">
-                  <TextField id="edit-value" label={d.value} inputMode="numeric" value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
-                  {deal.advanceAmount != null ? (
-                    <TextField id="edit-advance" label={d.advance} inputMode="numeric" value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} />
+      <RecordTabs
+        label={deal.name}
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { key: 'overview', label: labels.leads.tabOverview },
+          ...(can('quotations.view') ? [{ key: 'quotations' as const, label: labels.quotes.title }] : []),
+          ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title }] : []),
+          { key: 'activity', label: d.activity, count: activities.length },
+          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
+        ]}
+      />
+      <RecordLayout
+        main={
+          <>
+            {tab === 'overview' && (
+              <>
+                <Panel title={labels.deals.details} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })}>{labels.common.edit}</Button>}>
+                  {edit ? (
+                    <form
+                      className="form"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const n = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
+                        const ok = await update({
+                          value: n(edit.value),
+                          expectedCloseDate: edit.expectedCloseDate || null,
+                          ...(deal.advanceAmount != null ? { advanceAmount: n(edit.advance) ?? 0 } : {}),
+                        });
+                        if (ok) setEdit(null);
+                      }}
+                    >
+                      <div className="form-grid">
+                        <TextField id="edit-value" label={d.value} inputMode="numeric" value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
+                        {deal.advanceAmount != null ? (
+                          <TextField id="edit-advance" label={d.advance} inputMode="numeric" value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} />
+                        ) : (
+                          <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
+                        )}
+                      </div>
+                      <ErrorNotice error={error} />
+                      <div className="form-actions">
+                        <Button type="submit" appearance="primary">{labels.common.save}</Button>
+                        <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
+                      </div>
+                    </form>
                   ) : (
-                    <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
+                    <dl className="details">
+                      <dt>{d.value}</dt>
+                      <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
+                      {!deal.bookedOn && (
+                        <>
+                          <dt>{d.expectedClose}</dt>
+                          <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
+                        </>
+                      )}
+                      {!canEdit && (
+                        <>
+                          <dt>{d.owner}</dt>
+                          <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
+                        </>
+                      )}
+                      {deal.advanceAmount != null && (
+                        <>
+                          <dt>{d.advance}</dt>
+                          <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>
+                        </>
+                      )}
+                      <dt>{d.pipeline}</dt>
+                      <dd>{pipeline.name}</dd>
+                      {deal.lostReason && (
+                        <>
+                          <dt>{d.lostReason}</dt>
+                          <dd>{lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason}</dd>
+                        </>
+                      )}
+                      {lead && (
+                        <>
+                          <dt>{d.fromLead}</dt>
+                          <dd>
+                            <Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link>
+                          </dd>
+                        </>
+                      )}
+                    </dl>
                   )}
-                </div>
-                <ErrorNotice error={error} />
-                <div className="form-actions">
-                  <Button type="submit" appearance="primary">{labels.common.save}</Button>
-                  <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
-                </div>
-              </form>
-            ) : (
-              <dl className="details">
-                <dt>{d.value}</dt>
-                <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
-                {!deal.bookedOn && (
-                  <>
-                    <dt>{d.expectedClose}</dt>
-                    <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
-                  </>
-                )}
-                {!canEdit && (
-                  <>
-                    <dt>{d.owner}</dt>
-                    <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
-                  </>
-                )}
-                {deal.advanceAmount != null && (
-                  <>
-                    <dt>{d.advance}</dt>
-                    <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>
-                  </>
-                )}
-                <dt>{d.pipeline}</dt>
-                <dd>{pipeline.name}</dd>
-                {deal.lostReason && (
-                  <>
-                    <dt>{d.lostReason}</dt>
-                    <dd>{lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason}</dd>
-                  </>
-                )}
+                </Panel>
                 {lead && (
-                  <>
-                    <dt>{d.fromLead}</dt>
-                    <dd>
-                      <Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link>
-                    </dd>
-                  </>
+                  <Panel title={d.requirement}>
+                    <dl className="details">
+                      {[
+                        [labels.leads.service, labelOf(leadOptions?.services, lead.service)],
+                        [labels.leads.propertyType, labelOf(leadOptions?.propertyTypes, lead.propertyType)],
+                        [labels.leads.configuration, labelOf(leadOptions?.configurations, lead.configuration)],
+                        [labels.leads.carpetArea, lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : ''],
+                        [labels.leads.budget, labelOf(leadOptions?.budgets, lead.budget)],
+                        [labels.leads.possessionDate, lead.possessionDate ? formatDate(lead.possessionDate) : ''],
+                        [labels.leads.locality, [lead.locality, lead.city].filter(Boolean).join(', ')],
+                      ]
+                        .filter(([, value]) => value)
+                        .map(([label, value]) => (
+                          <div key={label} className="details-row">
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                    {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
+                    <p className="muted">
+                      <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
+                    </p>
+                  </Panel>
                 )}
-              </dl>
+              </>
             )}
-          </Panel>
-          {lead && (
-            <Panel title={d.requirement}>
-              <dl className="details">
-                {[
-                  [labels.leads.service, labelOf(leadOptions?.services, lead.service)],
-                  [labels.leads.propertyType, labelOf(leadOptions?.propertyTypes, lead.propertyType)],
-                  [labels.leads.configuration, labelOf(leadOptions?.configurations, lead.configuration)],
-                  [labels.leads.carpetArea, lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : ''],
-                  [labels.leads.budget, labelOf(leadOptions?.budgets, lead.budget)],
-                  [labels.leads.possessionDate, lead.possessionDate ? formatDate(lead.possessionDate) : ''],
-                  [labels.leads.locality, [lead.locality, lead.city].filter(Boolean).join(', ')],
-                ]
-                  .filter(([, value]) => value)
-                  .map(([label, value]) => (
-                    <div key={label} className="details-row">
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-              </dl>
-              {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
-              <p className="muted">
-                <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
-              </p>
-            </Panel>
-          )}
-          {can('deals.delete') && (
-            <div className="danger-row">
-              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</Button>
-            </div>
-          )}
-        </div>
-        <div className="stack">
-        {can('projects.view') && (
-          <Panel title={labels.projects.title} className="order-tasks">
-            <DealProject dealId={deal.id} />
-          </Panel>
-        )}
-        {can('quotations.view') && (
-          <Panel title={labels.quotes.title} className="order-tasks" actions={can('quotations.create') && <Button onClick={() => void createQuote()}>{labels.quotes.create}</Button>}>
-            <DealQuotes dealId={deal.id} />
-          </Panel>
-        )}
-        {can('tasks.view') && (
-          <Panel title={labels.tasks.title} className="order-tasks">
-            <RecordTasks dealId={deal.id} />
-          </Panel>
-        )}
-        {can('documents.view') && (
-          <Panel title={labels.documents.title} className="order-tasks">
-            <RecordDocuments dealId={deal.id} clientName={deal.name} />
-          </Panel>
-        )}
-        {can('calendar.view') && (
-          <Panel title={labels.calendar.upcoming} className="order-tasks">
-            <RecordSchedule dealId={deal.id} title={deal.name} />
-          </Panel>
-        )}
-        <Panel title={d.activity} className="order-activity">
-          <div className="stack">
+            {tab === 'quotations' && (
+              <Panel title={labels.quotes.title} actions={can('quotations.create') && <Button onClick={() => void createQuote()}>{labels.quotes.create}</Button>}>
+                <DealQuotes dealId={deal.id} />
+              </Panel>
+            )}
+            {tab === 'tasks' && (
+              <Panel title={labels.tasks.title}>
+                <RecordTasks dealId={deal.id} />
+              </Panel>
+            )}
+            {tab === 'activity' && (
+              <Panel title={d.activity}>
+                <div className="stack">
             <form
               className="form"
               onSubmit={async (e) => {
@@ -467,10 +469,67 @@ export function DealDetail() {
                 </li>
               ))}
             </ol>
-          </div>
-        </Panel>
-        </div>
-      </div>
+                </div>
+              </Panel>
+            )}
+            {tab === 'documents' && (
+              <Panel title={labels.documents.title}>
+                <RecordDocuments dealId={deal.id} clientName={deal.name} />
+              </Panel>
+            )}
+          </>
+        }
+        side={
+          <>
+            <Panel title={labels.deals.deal}>
+              <dl className="details">
+                <dt>{d.owner}</dt>
+                <dd>
+                  {canEdit ? (
+                    <span className="inline-select">
+                      <SelectField id="deal-owner" label={d.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={deal.ownerId} onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })} clearable />
+                    </span>
+                  ) : (
+                    (deal.ownerName ?? labels.leads.unassigned)
+                  )}
+                </dd>
+                <dt>{d.value}</dt>
+                <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
+                <dt>{d.expectedClose}</dt>
+                <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
+                {lead && (
+                  <>
+                    <dt>{d.fromLead}</dt>
+                    <dd>
+                      <Link to={`/app/leads/${lead.id}`}>{leadNumber(lead.number)}</Link>
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </Panel>
+            {can('projects.view') && (
+              <Panel title={labels.projects.title}>
+                <DealProject dealId={deal.id} />
+              </Panel>
+            )}
+            {can('calendar.view') && (
+              <Panel title={labels.calendar.upcoming}>
+                <RecordSchedule dealId={deal.id} title={deal.name} />
+              </Panel>
+            )}
+            <Panel title={labels.leads.recentActivity}>
+              <ol className="timeline">
+                {activities.slice(0, 5).map((a) => (
+                  <li key={a.id} className={`timeline-item timeline-${a.type}`}>
+                    <span className="timeline-meta">{[a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}</span>
+                    <span className="timeline-body">{a.body}</span>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+          </>
+        }
+      />
 
       <ModalTransition>
         {losing && lostStage && (

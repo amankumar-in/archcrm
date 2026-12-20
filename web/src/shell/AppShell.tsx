@@ -67,7 +67,7 @@ function NavLink({ item, pathname, exact }: { item: NavItem; pathname: string; e
 
 export function AppShell() {
   const { pathname } = useLocation();
-  const { can, workspace, signOut } = useSession();
+  const { can, signOut } = useSession();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
 
@@ -106,12 +106,11 @@ export function AppShell() {
 
       <SideNav
         label="Main menu"
-        defaultWidth={240}
+        defaultWidth={208}
         onCollapse={({ screen }) => screen === 'desktop' && localStorage.setItem(SIDE_NAV_KEY, 'true')}
         onExpand={({ screen }) => screen === 'desktop' && localStorage.setItem(SIDE_NAV_KEY, 'false')}
       >
         <SideNavBody>
-          {workspace && <p className="sidenav-firm">{workspace.name}</p>}
           <MenuList>
             {sections.map((section) =>
               section.title ? (

@@ -2,7 +2,7 @@ import Avatar from '@atlaskit/avatar';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import Field from '@atlaskit/form/field';
 import Form from '@atlaskit/form';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';

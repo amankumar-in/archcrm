@@ -1,6 +1,6 @@
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';

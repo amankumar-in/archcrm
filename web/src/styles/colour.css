@@ -51,64 +51,6 @@
   --tone-text: var(--ds-text-accent-gray);
 }
 
-/* Module icon tile beside each page title (Salesforce object headers). */
-.page-icon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border-radius: var(--ds-radius-medium, 6px);
-  background-color: var(--tone-bg);
-  color: var(--ds-text-inverse);
-}
-
-.page-header > .page-icon + .page-header-text {
-  flex: 1 1 auto;
-}
-
-/* Steady avatar colours per person. */
-.avatar-tone-0 {
-  background-color: var(--ds-background-accent-blue-subtle);
-  color: var(--ds-text-accent-blue-bolder);
-}
-
-.avatar-tone-1 {
-  background-color: var(--ds-background-accent-teal-subtle);
-  color: var(--ds-text-accent-teal-bolder);
-}
-
-.avatar-tone-2 {
-  background-color: var(--ds-background-accent-green-subtle);
-  color: var(--ds-text-accent-green-bolder);
-}
-
-.avatar-tone-3 {
-  background-color: var(--ds-background-accent-orange-subtle);
-  color: var(--ds-text-accent-orange-bolder);
-}
-
-.avatar-tone-4 {
-  background-color: var(--ds-background-accent-yellow-subtle);
-  color: var(--ds-text-accent-yellow-bolder);
-}
-
-.avatar-tone-5 {
-  background-color: var(--ds-background-accent-red-subtle);
-  color: var(--ds-text-accent-red-bolder);
-}
-
-.avatar-tone-6 {
-  background-color: var(--ds-background-accent-lime-subtle);
-  color: var(--ds-text-accent-lime-bolder);
-}
-
-.avatar-tone-7 {
-  background-color: var(--ds-background-accent-gray-subtle);
-  color: var(--ds-text-accent-gray-bolder);
-}
-
 /* Filter bars keep a gap above the content they filter (16px, as in HubSpot and Jira). */
 .toolbar {
   margin-block-end: var(--ds-space-200);
@@ -120,131 +62,192 @@
   margin-block-end: 0;
 }
 
-/* Pipeline stages each get a colour on the column top and value bar, like HubSpot board lanes. */
-.dcol {
-  border-block-start: var(--ds-border-width-selected, 3px) solid var(--tone-bg, var(--ds-border-brand));
-}
-
-.dcol-bar::-webkit-meter-optimum-value {
-  background: var(--tone-bg, var(--ds-background-brand-bold));
-}
-
-.dcol-bar::-moz-meter-bar {
-  background: var(--tone-bg, var(--ds-background-brand-bold));
-}
-
-.dcol-empty {
-  margin: 0;
-  padding: var(--ds-space-200) var(--ds-space-100);
-  border: var(--ds-border-width, 1px) dashed var(--ds-border);
-  border-radius: var(--ds-radius-small, 3px);
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-  text-align: center;
-}
-
-.dcard {
-  border-inline-start: var(--ds-border-width-selected, 3px) solid var(--tone-bg, transparent);
-}
-
-/* Dashboard tiles: a coloured icon chip and a coloured trend line. */
-.kpi-head {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-}
-
-.kpi-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border-radius: var(--ds-radius-small, 3px);
-  background-color: var(--tone-subtle);
-  color: var(--tone-text);
-}
-
-.kpi-sub.is-up::before {
-  content: "▲ ";
-}
-
-.kpi-sub.is-down::before {
-  content: "▼ ";
-}
-
-.meter-row .bar-meter::-webkit-meter-optimum-value {
-  background: var(--tone-bg, var(--ds-background-brand-bold));
-}
-
-.meter-row .bar-meter::-moz-meter-bar {
-  background: var(--tone-bg, var(--ds-background-brand-bold));
-}
-
-/* Task columns: grey to do, blue in progress, green done, as Jira's status colours. */
-.tcol {
-  border-block-start: var(--ds-border-width-selected, 3px) solid var(--tone-bg, var(--ds-border));
-}
-
-.tcol-head {
-  color: var(--tone-text, var(--ds-text-subtle));
-}
-
 .tprio-icon {
   display: inline-flex;
   vertical-align: middle;
 }
 
-/* Record action buttons (HubSpot and Salesforce records): round brand-coloured icons with a label. */
-.record-bar {
-  display: flex;
+/* Empty board columns stay plain, as in Jira and HubSpot. */
+.dcol-empty {
+  margin: 0;
+  padding: var(--ds-space-100) var(--ds-space-050);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+/* Status tags (approved design .loz): meaning-only colour. */
+.loz {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  block-size: 1.25rem;
+  max-inline-size: 100%;
+  padding: 0 var(--ds-space-075);
+  overflow: hidden;
+  border-radius: var(--ds-radius-xsmall, 2px);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-size: 0.6875rem;
+  font-weight: var(--ds-font-weight-bold);
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.loz-success {
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.loz-moved {
+  background-color: var(--ds-background-warning);
+  color: var(--ds-text-warning);
+}
+
+.loz-removed {
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+}
+
+.loz-inprogress {
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+}
+
+.loz-new {
+  background-color: var(--ds-background-discovery);
+  color: var(--ds-text-discovery);
+}
+
+/* ---------- Record pages (approved design: path, tabs, two columns) ---------- */
+.title-with-tag {
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-150);
-  margin-block-end: var(--ds-space-200);
-  padding: var(--ds-space-150) var(--ds-space-200);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium, 6px);
-  background-color: var(--ds-surface);
 }
 
-.ractions {
+.path {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-200);
+  gap: var(--ds-space-025);
+  margin: 0 0 var(--ds-space-150);
+  padding: 0;
+  list-style: none;
 }
 
-.ract {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-050);
-  min-inline-size: 3.5rem;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-  text-decoration: none;
+.path-step {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
 }
 
-.ract-icon {
-  display: inline-flex;
+.path-step > button,
+.path-step > span {
+  display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border-radius: var(--ds-radius-full, 50%);
+  inline-size: 100%;
+  block-size: 2rem;
+  padding: 0 var(--ds-space-100);
+  overflow: hidden;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-step > button {
+  cursor: pointer;
+}
+
+.path-step > button:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.path-step:first-child > * {
+  border-radius: var(--ds-radius-xsmall, 2px) 0 0 var(--ds-radius-xsmall, 2px);
+}
+
+.path-step:last-child > * {
+  border-radius: 0 var(--ds-radius-xsmall, 2px) var(--ds-radius-xsmall, 2px) 0;
+}
+
+.path-step.is-done > * {
+  border-color: var(--ds-background-success);
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.path-step.is-current > * {
+  border-color: var(--ds-background-brand-bold);
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);
 }
 
-.ract:hover {
+.rtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--ds-space-050);
+  margin-block-end: var(--ds-space-150);
+  overflow-x: auto;
+  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border);
+}
+
+.rtab {
+  flex: none;
+  margin-block-end: calc(-1 * var(--ds-border-width-selected, 2px));
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: 0;
+  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}
+
+.rtab:hover {
   color: var(--ds-text);
-  text-decoration: none;
 }
 
-.ract:hover .ract-icon {
-  background-color: var(--ds-background-brand-bold-hovered);
+.rtab.is-active {
+  border-block-end-color: var(--ds-border-brand);
+  color: var(--ds-text-brand);
 }
 
-.dcol-head .dcol-name {
-  color: var(--tone-text, var(--ds-text-subtle));
+.record-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-150);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .record-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+@media (width < 40rem) {
+  .path {
+    overflow-x: auto;
+  }
+
+  .path-step {
+    flex: none;
+  }
+}
+
+/* A select sitting in a label/value list: no second label, compact. */
+.inline-select .field > label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

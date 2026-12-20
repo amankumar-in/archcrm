@@ -57,7 +57,7 @@
   }
 }
 
-/* The work area sits on a light grey canvas; panels, tables and boards are white on it. */
+/* Approved design (style C): a light grey canvas (#F4F6F8) with white panels, tables and cards on it. */
 #main-content {
   background-color: var(--ds-surface-sunken);
 }

@@ -185,6 +185,9 @@ export const labels = {
     setupFirmBody: 'Firm name, type and city appear on quotations and invoices.',
   },
   leads: {
+    tabOverview: 'Overview',
+    recentActivity: 'Recent activity',
+    markUnqualified: 'Mark as unqualified',
     testLead: 'Test lead',
     repeatEnquiry: 'Enquired again',
     sectionSource: 'Campaign and tracking',

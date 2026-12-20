@@ -6,7 +6,7 @@ import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import PhoneIcon from '@atlaskit/icon/core/phone';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import Select from '@atlaskit/select';

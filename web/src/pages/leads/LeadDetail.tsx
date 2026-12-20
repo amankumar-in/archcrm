@@ -1,6 +1,6 @@
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import { RadioGroup } from '@atlaskit/radio';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import TextArea from '@atlaskit/textarea';
@@ -33,7 +33,10 @@ import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { labels } from '../../labels';
-import { RecordActions } from '../../components/RecordActions';
+import { PathBar, RecordLayout, RecordTabs } from '../../components/Record';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
 import { useSession } from '../../session/SessionProvider';
 
 const l = labels.leads;
@@ -167,6 +170,7 @@ export function LeadDetail() {
   const [statusError, setStatusError] = useState<Error | null>(null);
   const [reasonFor, setReasonFor] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [tab, setTab] = useState<'overview' | 'tasks' | 'activity' | 'documents'>('overview');
 
   const query = useQuery({
     queryKey: ['lead', id],
@@ -196,160 +200,177 @@ export function LeadDetail() {
 
   return (
     <>
-      <Link to="/app/leads" className="back-link">
-        {l.title}
-      </Link>
       <PageHeader
-        title={lead.name}
-        description={
-          <span className="lead-head-meta">
-            <span>{leadNumber(lead.number)}</span>
+        crumbs={[{ label: labels.leadsList.crumbs }, { label: l.title, to: '/app/leads' }]}
+        title={
+          <span className="title-with-tag">
+            {lead.name}
             <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
-            <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
             {lead.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
           </span>
         }
+        description={[leadNumber(lead.number), labelOf(options?.services, lead.service), place, labelOf(options?.sources, lead.source)].filter(Boolean).join(' · ')}
         actions={
-          <>
-            {canEdit && <Button onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.common.edit}</Button>}
-            {can('leads.delete') && (
-              <Button onClick={() => setConfirmDelete(true)}>
-                {labels.common.delete}
-              </Button>
+          <span className="quick-actions">
+            <LinkButton href={`tel:${lead.phone}`}>{`${l.call} ${formatPhone(lead.phone)}`}</LinkButton>
+            <LinkButton href={whatsappUrl(lead.phone)} target="_blank">
+              {l.whatsapp}
+            </LinkButton>
+            {can('site_visits.create') && <LinkButton href={`/app/site-visits/new?leadId=${lead.id}`}>{labels.visits.schedule}</LinkButton>}
+            {deal ? (
+              <LinkButton appearance="primary" href={`/app/pipeline/${deal.id}`}>
+                {labels.deals.openDeal(dealNumber(deal.number))}
+              </LinkButton>
+            ) : (
+              can('deals.create') &&
+              canEdit &&
+              lead.status !== 'unqualified' && (
+                <Button appearance="primary" onClick={() => setConverting(true)}>
+                  {labels.deals.convert}
+                </Button>
+              )
             )}
-          </>
+            {(canEdit || can('leads.delete')) && (
+              <DropdownMenu<HTMLButtonElement>
+                placement="bottom-end"
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}
+              >
+                <DropdownItemGroup>
+                  {canEdit && <DropdownItem onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.common.edit}</DropdownItem>}
+                  {canEdit && lead.status !== 'unqualified' && lead.status !== 'converted' && <DropdownItem onClick={() => setReasonFor(true)}>{l.markUnqualified}</DropdownItem>}
+                  {can('leads.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{labels.common.delete}</DropdownItem>}
+                </DropdownItemGroup>
+              </DropdownMenu>
+            )}
+          </span>
         }
       />
 
-      <div className="record-bar">
-        <RecordActions
-          actions={[
-            { kind: 'call', href: `tel:${lead.phone}` },
-            { kind: 'whatsapp', href: whatsappUrl(lead.phone), external: true },
-            ...(lead.email ? [{ kind: 'email' as const, href: `mailto:${lead.email}` }] : []),
-            ...(can('site_visits.create') ? [{ kind: 'visit' as const, href: `/app/site-visits/new?leadId=${lead.id}` }] : []),
-            ...(can('calendar.create') ? [{ kind: 'meeting' as const, href: `/app/calendar?new=1&leadId=${lead.id}&client=${encodeURIComponent(lead.name)}` }] : []),
-          ]}
+      {options && lead.status !== 'unqualified' && (
+        <PathBar
+          label={l.status}
+          steps={options.statuses.filter((s) => s.key !== 'unqualified')}
+          current={lead.status}
+          onSelect={canEdit && lead.status !== 'converted' ? (k) => (k === 'converted' ? setConverting(true) : void update({ status: k })) : undefined}
         />
-        <span className="spacer" />
-        {deal ? (
-          <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>
-        ) : (
-          can('deals.create') &&
-          canEdit &&
-          lead.status !== 'unqualified' && (
-            <Button appearance="primary" onClick={() => setConverting(true)}>
-              {labels.deals.convert}
-            </Button>
-          )
-        )}
-      </div>
-
-      <div className="detail-layout">
-        <div className="stack">
-          {duplicates.length > 0 && (
-            <SectionMessage appearance="warning">
-              <p>
-                {`${l.possibleDuplicate} `}
-                {duplicates.map((d, i) => (
-                  <span key={d.id}>
-                    {i > 0 && ', '}
-                    {d.canOpen ? <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link> : `${leadNumber(d.number)} (${l.duplicateHidden(d.ownerName)})`}
-                  </span>
-                ))}
-              </p>
-            </SectionMessage>
-          )}
-          <ErrorNotice error={statusError} />
-
-          {canEdit && options && (
-            <Panel className="order-primary">
-              <div className="form-grid form-grid-pair">
-                <SelectField
-                  id="quick-status"
-                  label={l.status}
-                  options={options.statuses.filter((s) => s.key !== 'converted' || lead.status === 'converted')}
-                  value={lead.status}
-                  onChange={(v) => {
-                    if (!v || v === lead.status) return;
-                    if (v === 'unqualified') setReasonFor(true);
-                    else void update({ status: v });
-                  }}
-                />
-                <SelectField
-                  id="quick-priority"
-                  label={l.priority}
-                  options={options.priorities}
-                  value={lead.priority}
-                  onChange={(v) => v && v !== lead.priority && void update({ priority: v })}
-                />
-              </div>
+      )}
+      <ErrorNotice error={statusError} />
+      <RecordTabs
+        label={lead.name}
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { key: 'overview', label: l.tabOverview },
+          ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title }] : []),
+          { key: 'activity', label: l.activity, count: activities.length },
+          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
+        ]}
+      />
+      <RecordLayout
+        main={
+          <>
+            {duplicates.length > 0 && (
+              <SectionMessage appearance="warning">
+                <p>
+                  {`${l.possibleDuplicate} `}
+                  {duplicates.map((d, i) => (
+                    <span key={d.id}>
+                      {i > 0 && ', '}
+                      {d.canOpen ? <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link> : `${leadNumber(d.number)} (${l.duplicateHidden(d.ownerName)})`}
+                    </span>
+                  ))}
+                </p>
+              </SectionMessage>
+            )}
+            {tab === 'overview' && (
+              <>
+                <Panel title={l.sectionProperty}>
+                  <dl className="details">
+                    <Detail label={l.service}>{labelOf(options?.services, lead.service)}</Detail>
+                    <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
+                    <Detail label={l.configuration}>{labelOf(options?.configurations, lead.configuration)}</Detail>
+                    <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
+                    <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
+                    <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>
+                    <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
+                  </dl>
+                  {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
+                </Panel>
+                <Panel title={l.sectionContact}>
+                  <dl className="details">
+                    <Detail label={l.phone}>{formatPhone(lead.phone)}</Detail>
+                    <Detail label={l.altPhone}>{lead.altPhone && <a href={`tel:${lead.altPhone}`}>{formatPhone(lead.altPhone)}</a>}</Detail>
+                    <Detail label={l.email}>{lead.email && <a href={`mailto:${lead.email}`}>{lead.email}</a>}</Detail>
+                    <Detail label={l.locality}>{place}</Detail>
+                  </dl>
+                </Panel>
+                <SourceDetails lead={lead} />
+              </>
+            )}
+            {tab === 'tasks' && (
+              <Panel title={labels.tasks.title}>
+                <RecordTasks leadId={lead.id} />
+              </Panel>
+            )}
+            {tab === 'activity' && (
+              <Panel title={l.activity}>
+                <div className="stack">
+                  <ActivityForm key={`${lead.id}-${lead.nextFollowUpAt}`} leadId={lead.id} followUp={lead.nextFollowUpAt} outcomes={options?.callOutcomes ?? []} />
+                  <Timeline items={activities} />
+                </div>
+              </Panel>
+            )}
+            {tab === 'documents' && (
+              <Panel title={labels.documents.title}>
+                <RecordDocuments leadId={lead.id} clientName={lead.name} />
+              </Panel>
+            )}
+          </>
+        }
+        side={
+          <>
+            <Panel title={l.sectionLead}>
+              <dl className="details">
+                <Detail label={l.owner}>{lead.ownerName ?? l.unassigned}</Detail>
+                <Detail label={l.priority}>
+                  {canEdit && options ? (
+                    <span className="inline-select">
+                      <SelectField id="quick-priority" label={l.priority} options={options.priorities} value={lead.priority} onChange={(v) => v && v !== lead.priority && void update({ priority: v })} />
+                    </span>
+                  ) : (
+                    <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
+                  )}
+                </Detail>
+                <Detail label={l.nextFollowUp}>
+                  {lead.nextFollowUpAt && <span className={isOverdue(lead.nextFollowUpAt) ? 'text-danger' : undefined}>{formatDateTime(lead.nextFollowUpAt)}</span>}
+                </Detail>
+                <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>
+                {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
+                <Detail label={l.createdOn}>{formatDate(lead.createdAt)}</Detail>
+                {referredBy && (
+                  <Detail label={labels.contacts.referredBy}>
+                    <Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link>
+                  </Detail>
+                )}
+                {client && (
+                  <Detail label={labels.contacts.client}>
+                    <Link to={`/app/contacts/${client.id}`}>{client.name}</Link>
+                  </Detail>
+                )}
+              </dl>
             </Panel>
-          )}
-
-          <Panel title={l.sectionLead}>
-            <dl className="details">
-              <Detail label={l.nextFollowUp}>
-                {lead.nextFollowUpAt && <span className={isOverdue(lead.nextFollowUpAt) ? 'text-danger' : undefined}>{formatDateTime(lead.nextFollowUpAt)}</span>}
-              </Detail>
-              <Detail label={l.owner}>{lead.ownerName ?? l.unassigned}</Detail>
-              <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>
-              {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
-              <Detail label={l.createdOn}>{formatDate(lead.createdAt)}</Detail>
-              {referredBy && <Detail label={labels.contacts.referredBy}><Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link></Detail>}
-              {client && <Detail label={labels.contacts.client}><Link to={`/app/contacts/${client.id}`}>{client.name}</Link></Detail>}
-            </dl>
-          </Panel>
-
-          <SourceDetails lead={lead} />
-
-          <Panel title={l.sectionContact}>
-            <dl className="details">
-              <Detail label={l.phone}>{formatPhone(lead.phone)}</Detail>
-              <Detail label={l.altPhone}>{lead.altPhone && <a href={`tel:${lead.altPhone}`}>{formatPhone(lead.altPhone)}</a>}</Detail>
-              <Detail label={l.email}>{lead.email && <a href={`mailto:${lead.email}`}>{lead.email}</a>}</Detail>
-              <Detail label={l.locality}>{place}</Detail>
-            </dl>
-          </Panel>
-
-          <Panel title={l.sectionProperty}>
-            <dl className="details">
-              <Detail label={l.service}>{labelOf(options?.services, lead.service)}</Detail>
-              <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
-              <Detail label={l.configuration}>{labelOf(options?.configurations, lead.configuration)}</Detail>
-              <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
-              <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
-              <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>
-              <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
-            </dl>
-            {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
-          </Panel>
-        </div>
-
-        <div className="stack">
-        {can('tasks.view') && (
-          <Panel title={labels.tasks.title} className="order-tasks">
-            <RecordTasks leadId={lead.id} />
-          </Panel>
-        )}
-        {can('documents.view') && (
-          <Panel title={labels.documents.title} className="order-tasks">
-            <RecordDocuments leadId={lead.id} clientName={lead.name} />
-          </Panel>
-        )}
-        {can('calendar.view') && (
-          <Panel title={labels.calendar.upcoming} className="order-tasks">
-            <RecordSchedule leadId={lead.id} title={lead.name} />
-          </Panel>
-        )}
-        <Panel title={l.activity} className="order-activity">
-          <div className="stack">
-            <ActivityForm key={`${lead.id}-${lead.nextFollowUpAt}`} leadId={lead.id} followUp={lead.nextFollowUpAt} outcomes={options?.callOutcomes ?? []} />
-            <Timeline items={activities} />
-          </div>
-        </Panel>
-        </div>
-      </div>
+            {can('calendar.view') && (
+              <Panel title={labels.calendar.upcoming}>
+                <RecordSchedule leadId={lead.id} title={lead.name} />
+              </Panel>
+            )}
+            <Panel title={l.recentActivity}>
+              <Timeline items={activities.slice(0, 5)} />
+            </Panel>
+          </>
+        }
+      />
 
       <ModalTransition>
         {confirmDelete && (

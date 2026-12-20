@@ -1,5 +1,5 @@
 import EmptyState from '@atlaskit/empty-state';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../components/Lozenge';
 import { PageHeader } from '../components/common';
 import { labels } from '../labels';
 import type { NavItem } from '../shell/nav';

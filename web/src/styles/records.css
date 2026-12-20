@@ -127,6 +127,7 @@
   font: var(--ds-font-body);
 }
 
+/* Approved design: uppercase 12px headers on the sunken grey with a 2px rule, 32px rows with one line below. */
 .data-table th,
 .dtable th {
   block-size: 2rem;
@@ -141,11 +142,10 @@
   white-space: nowrap;
 }
 
-/* Compact rows, as in the approved design (about 36px). */
 .data-table td,
 .dtable td {
-  block-size: 2.25rem;
-  padding: var(--ds-space-025) var(--ds-space-100);
+  block-size: 2rem;
+  padding: 0 var(--ds-space-100);
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
   vertical-align: middle;
 }
@@ -297,33 +297,43 @@
   }
 }
 
+/* Approved design timeline: a blue dot, what happened, then who and when underneath. */
 .timeline {
   display: flex;
   flex-direction: column;
+  gap: var(--ds-space-150);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .timeline-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-025);
-  padding: var(--ds-space-100) 0 var(--ds-space-100) var(--ds-space-150);
-  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--ds-border);
+  padding-inline-start: var(--ds-space-200);
 }
 
-.timeline-note,
-.timeline-call {
-  border-inline-start-color: var(--ds-border-brand);
+.timeline-item::before {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-start: 0;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--ds-radius-full, 50%);
+  background-color: var(--ds-background-brand-bold);
+  content: "";
 }
 
 .timeline-meta {
-  color: var(--ds-text-subtle);
+  order: 2;
+  color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
 }
 
 .timeline-body {
+  order: 1;
   white-space: pre-wrap;
 }
 

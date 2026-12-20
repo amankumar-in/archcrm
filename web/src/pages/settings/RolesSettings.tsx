@@ -1,6 +1,6 @@
 import Button from '@atlaskit/button/new';
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
