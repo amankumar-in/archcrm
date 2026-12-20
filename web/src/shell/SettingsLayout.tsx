@@ -17,6 +17,7 @@ export function SettingsLayout() {
         { to: '/app/settings/users', label: s.users, show: true },
         { to: '/app/settings/roles', label: s.roles, show: can('settings.roles') || can('settings.users') },
         { to: '/app/settings/lead-sources', label: labels.capture.title, show: can('settings.workspace') },
+        { to: '/app/settings/contact-tags', label: labels.contactRecord.tagSettings, show: can('settings.workspace') },
         { to: '/app/settings/lead-assignment', label: labels.capture.assignment, show: can('settings.workspace') },
       ],
     },
