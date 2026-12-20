@@ -1,4 +1,5 @@
 import { now } from '../../lib/clock.js';
+import { project } from './projects.js';
 // Documents: drawings, 3D views, agreements and other files for a client, with revisions (R0, R1, …)
 // and an optional client approval through a view-only link.
 import { bigint, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
@@ -20,6 +21,7 @@ export const document = pgTable(
     category: text('category').notNull().default('drawing'),
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     /** draft → for_approval → approved or changes_requested. A new revision goes back to draft. */
     status: text('status').$type<'draft' | 'for_approval' | 'approved' | 'changes_requested'>().notNull().default('draft'),

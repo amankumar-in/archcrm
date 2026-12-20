@@ -1,4 +1,5 @@
 import { now } from '../../lib/clock.js';
+import { project } from './projects.js';
 // Quotations (BOQ): room-wise items with units, rates, discounts and GST. Each revision is a new version.
 import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
@@ -19,6 +20,7 @@ export const quotation = pgTable(
     number: integer('number').notNull(),
     version: integer('version').notNull().default(1),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     status: text('status').$type<'draft' | 'sent' | 'accepted' | 'rejected' | 'superseded'>().notNull().default('draft'),

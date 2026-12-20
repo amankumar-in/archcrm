@@ -92,6 +92,7 @@ const eventFields = z
     notes: z.string().trim().max(4000).nullish().transform((v) => v || null),
     leadId: z.uuid().nullish(),
     dealId: z.uuid().nullish(),
+    projectId: z.uuid().nullish(),
     ownerId: z.string().nullish(),
     attendees: z.array(z.string()).max(30).default([]),
     reminderMinutes: z
@@ -176,7 +177,7 @@ export type CalendarItem = {
 async function calendarItems(
   ctx: WorkspaceContext,
   range: { from: Date; to: Date },
-  filter: { person: string | null; leadId?: string; dealId?: string; kinds: Set<string> },
+  filter: { person: string | null; leadId?: string; dealId?: string; projectId?: string; kinds: Set<string> },
 ): Promise<CalendarItem[]> {
   const { from, to } = range;
   const items: CalendarItem[] = [];
@@ -196,6 +197,7 @@ async function calendarItems(
           eventScope(ctx),
           person ? or(eq(calendarEvent.ownerId, person), arrayOverlaps(calendarEvent.attendees, [person])) : undefined,
           filter.leadId ? eq(calendarEvent.leadId, filter.leadId) : undefined,
+          filter.projectId ? eq(calendarEvent.projectId, filter.projectId) : undefined,
           filter.dealId
             ? or(eq(calendarEvent.dealId, filter.dealId), sql`${calendarEvent.leadId} = (select ${deal.leadId} from ${deal} where ${deal.id} = ${filter.dealId})`)
             : undefined,
@@ -238,6 +240,7 @@ async function calendarItems(
           person ? eq(siteVisit.assignedTo, person) : undefined,
           filter.leadId ? eq(siteVisit.leadId, filter.leadId) : undefined,
           filter.dealId ? eq(siteVisit.dealId, filter.dealId) : undefined,
+          filter.projectId ? eq(siteVisit.projectId, filter.projectId) : undefined,
         ),
       );
     for (const v of rows) {
@@ -279,6 +282,7 @@ async function calendarItems(
           person ? eq(task.assignedTo, person) : undefined,
           filter.leadId ? eq(task.leadId, filter.leadId) : undefined,
           filter.dealId ? eq(task.dealId, filter.dealId) : undefined,
+          filter.projectId ? eq(task.projectId, filter.projectId) : undefined,
         ),
       );
     for (const t of rows) {
@@ -319,6 +323,7 @@ async function calendarItems(
           seeAll ? undefined : or(eq(lead.ownerId, ctx.user.id), eq(lead.createdBy, ctx.user.id)),
           person ? eq(lead.ownerId, person) : undefined,
           filter.leadId ? eq(lead.id, filter.leadId) : undefined,
+          filter.projectId ? sql`false` : undefined,
         ),
       );
     for (const l of rows) {
@@ -349,7 +354,8 @@ async function calendarItems(
         where p.workspace_id = ${ctx.workspace.id} and p.status in ('planning', 'in_progress') and st.status <> 'done'
           and st.planned_start is not null and st.planned_start < ${istDay(to)}::date and coalesce(st.planned_end, st.planned_start) >= ${istDay(from)}::date
           ${seeAll ? sql`` : sql`and (p.manager_id = ${ctx.user.id} or p.supervisor_id = ${ctx.user.id} or p.created_by = ${ctx.user.id})`}
-          ${person ? sql`and (p.manager_id = ${person} or p.supervisor_id = ${person})` : sql``}`)
+          ${person ? sql`and (p.manager_id = ${person} or p.supervisor_id = ${person})` : sql``}
+          ${filter.projectId ? sql`and p.id = ${filter.projectId}` : sql``}`)
     ).rows as Array<{ id: string; name: string; status: string; ps: string; pe: string | null; project_id: string; project_name: string; site_address: string | null }>;
     for (const r of rows) {
       const start = new Date(`${r.ps}T00:00:00+05:30`);
@@ -527,6 +533,7 @@ export async function calendarRoutes(app: FastifyInstance) {
         kinds: z.string().optional(),
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
+        projectId: z.uuid().optional(),
       })
       .parse(request.query);
     const from = new Date(q.from);
@@ -542,10 +549,10 @@ export async function calendarRoutes(app: FastifyInstance) {
       person = q.who;
     }
     // A record's own calendar (lead or deal page) shows everyone's items for it.
-    if (q.leadId || q.dealId) person = null;
+    if (q.leadId || q.dealId || q.projectId) person = null;
     const allKinds = ['event', 'visit', 'task', 'follow_up', 'stage', 'delivery'];
     const kinds = new Set(q.kinds ? q.kinds.split(',').filter((k) => allKinds.includes(k)) : allKinds);
-    return { items: await calendarItems(ctx, { from, to }, { person, leadId: q.leadId, dealId: q.dealId, kinds }) };
+    return { items: await calendarItems(ctx, { from, to }, { person, leadId: q.leadId, dealId: q.dealId, projectId: q.projectId, kinds }) };
   });
 
   /** Other meetings and site visits that overlap a time, for each person, so double bookings can be caught. */

@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Tasks: to-dos for a person, optionally linked to a lead, deal or site visit.
 import { bigint, boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { project } from './projects.js';
+import { project, projectStage } from './projects.js';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { deal } from './deals.js';
@@ -36,8 +36,11 @@ export const task = pgTable(
     priority: text('priority').$type<'urgent' | 'high' | 'normal' | 'low'>().notNull().default('normal'),
     status: text('status').$type<'open' | 'done'>().notNull().default('open'),
     assignedTo: text('assigned_to').references(() => user.id, { onDelete: 'set null' }),
-    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'cascade' }),
-    dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'cascade' }),
+    // Set null, not cascade: deleting a lead must never delete project work that carries it (spine rule).
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
+    dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    /** The project stage this task belongs to, so the board can group by stage. */
+    stageId: uuid('stage_id').references(() => projectStage.id, { onDelete: 'set null' }),
     visitId: uuid('visit_id').references(() => siteVisit.id, { onDelete: 'cascade' }),
     /** Tasks made from a client's answer on a document; closed automatically when the next revision is sent or approved. */
     documentId: uuid('document_id'),

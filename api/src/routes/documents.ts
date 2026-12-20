@@ -1,3 +1,4 @@
+import { resolveLinks } from '../lib/spine.js';
 // Documents: files for a client (drawings, 3D views, agreements…), each with revisions R0, R1, …
 // and an optional client approval through a view-only link.
 import { clientIp } from '../lib/ip.js';
@@ -100,10 +101,15 @@ const metaBody = z.object({
   category: z.enum(documentCategories),
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
+  projectId: z.uuid().nullish(),
   notes: z.string().trim().max(2000).nullish().transform((v) => v || null),
 });
 
-async function checkLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null }) {
+async function checkLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; projectId?: string | null }) {
+  if (body.projectId) {
+    const s = await resolveLinks(ctx.workspace.id, body);
+    return { leadId: s.leadId, dealId: s.dealId, projectId: s.projectId };
+  }
   let leadId = body.leadId ?? null;
   if (body.dealId) {
     const [d] = await db.select({ id: deal.id, leadId: deal.leadId }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
@@ -129,13 +135,14 @@ export async function documentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.view');
     const q = z
-      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), status: z.string().optional() })
+      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), status: z.string().optional() })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(document.workspaceId, ctx.workspace.id)];
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(document.createdBy, ctx.user.id), eq(lead.ownerId, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
     if (q.category) filters.push(eq(document.category, q.category));
     if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
     if (q.leadId) filters.push(eq(document.leadId, q.leadId));
+    if (q.projectId) filters.push(eq(document.projectId, q.projectId));
     // A deal's documents include those added on its lead before it became a deal.
     if (q.dealId) filters.push(or(eq(document.dealId, q.dealId), sql`${document.leadId} = (select ${deal.leadId} from ${deal} where ${deal.id} = ${q.dealId})`));
     if (q.q) filters.push(or(ilike(document.title, `%${q.q}%`), ilike(lead.name, `%${q.q}%`)));

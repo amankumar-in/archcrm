@@ -1,3 +1,4 @@
+import { carryToProject } from '../lib/spine.js';
 import { notify } from '../lib/notify.js';
 // Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
 import { randomUUID } from 'node:crypto';
@@ -371,6 +372,7 @@ export async function projectRoutes(app: FastifyInstance) {
           });
         }
       }
+      await carryToProject(tx, ctx.workspace.id, row!.id, { dealId: fromDeal.dealId ?? null, leadId: leadId ?? null });
       return row!;
     });
     if (fromDeal.dealId) {
