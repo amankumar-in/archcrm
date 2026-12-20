@@ -1,14 +1,14 @@
-import { modules, site } from './content';
+import { home, modules, site } from './content';
 import { ScreenCard, UiCard } from './home-media';
 import { usePageMeta } from './meta';
 import { CallBand, PageHeader } from './sections';
 
 /** Product page: each module with its approved lines and a readable crop of the real screen. */
 export function FeaturesPage() {
-  usePageMeta(site.nav.product, site.heroBody, '/features');
+  usePageMeta(site.nav.product, home.productLead, '/features');
   return (
     <>
-      <PageHeader title={site.heroTitle} lead={site.heroBody}>
+      <PageHeader title={home.productTitle} lead={home.productLead}>
         <nav className="site-chips" aria-label="On this page">
           {modules.map((m) => (
             <a key={m.key} href={`#${m.key}`} className="site-chip">{m.name}</a>

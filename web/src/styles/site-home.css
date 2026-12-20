@@ -516,54 +516,57 @@
   }
 }
 
-/* Lead sources: what arrives on its own, and how each one connects. */
+/* Lead sources as an integrations grid: mark, name, how it connects. */
 .home-sources {
   display: grid;
-  gap: var(--ds-space-200);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-150);
   margin: var(--ds-space-600) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .home-source {
-  display: grid;
-  gap: var(--ds-space-150);
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
   margin: 0;
-  padding: var(--ds-space-300);
+  padding: var(--ds-space-250, 1.25rem);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
   border-radius: var(--home-radius);
   background-color: var(--ds-surface);
 }
 
-.home-source-group {
-  margin: 0;
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-  letter-spacing: 0.02em;
-}
-
-.home-source-names {
+.home-source-mark {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-100) var(--ds-space-200);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  align-items: center;
+  block-size: 2.25rem;
+  margin-block-end: var(--ds-space-050);
+  color: var(--ds-icon-brand);
 }
 
-.home-source-names > li {
-  margin: 0;
+.home-source-mark svg {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+/* Portals with no public mark: their name, set as a wordmark. */
+.home-source-mark.is-word {
   color: var(--ds-text);
-  font-size: var(--site-h3-size);
+  font-size: 1.25rem;
   font-weight: var(--ds-font-weight-bold);
+  letter-spacing: -0.01em;
+}
+
+.home-source-name {
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .home-source-how {
-  margin: 0;
   color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
+  font: var(--ds-font-body-small);
 }
 
 .home-sources-note {
@@ -575,25 +578,14 @@
 
 @media (width >= 48rem) {
   .home-sources {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .home-source:last-child:nth-child(odd) {
-    grid-column: span 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ds-space-200);
   }
 }
 
 @media (width >= 64rem) {
   .home-sources {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .home-source {
-    grid-column: span 2;
-  }
-
-  .home-source:nth-child(4) {
-    grid-column: span 4;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
@@ -855,4 +847,39 @@
 .home-ui picture img {
   inline-size: 100%;
   block-size: auto;
+}
+
+/* Phone: tighter FAQ, and the contact buttons stacked at one width. */
+@media (width < 48rem) {
+  #faq.home-chapter {
+    padding-block: var(--ds-space-600) var(--ds-space-400);
+  }
+
+  .home-faq {
+    gap: var(--ds-space-300);
+  }
+
+  .home-call-inner {
+    padding-block: var(--ds-space-500);
+  }
+
+  .home-call-actions {
+    flex-direction: column;
+    align-self: stretch;
+  }
+
+  .home-call-actions .site-btn {
+    justify-content: center;
+    inline-size: 100%;
+  }
+}
+
+.home-faq .site-faq {
+  margin-block-start: 0;
+}
+
+@media (width < 48rem) {
+  .home-source:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
 }

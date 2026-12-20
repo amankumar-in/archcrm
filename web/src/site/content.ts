@@ -67,7 +67,7 @@ export const modules: { key: string; name: string; lines: string[]; shot: { scre
   // HubSpot mobile app (same model as above)
   { key: 'visits', name: 'Site visits', lines: [homeSections[2]!.title, 'Log measurements, take photos, and write notes the moment a site visit ends.'], shot: { crop: 'visitRooms' } },
   // HubSpot quote software: "Build quote templates..." and "Close deals faster with single-page quotes buyers can sign instantly."
-  { key: 'quotations', name: 'Quotations', lines: [homeSections[3]!.title, 'Build quotation templates your team can use and your clients will love.', 'Close deals faster with single-page quotations clients can accept online.'], shot: { screen: 'quotation' } },
+  { key: 'quotations', name: 'Quotations', lines: [homeSections[3]!.title, 'Build quotation templates your team can use.', 'Close deals faster with single-page quotations clients can accept online.'], shot: { screen: 'quotation' } },
   { key: 'documents', name: 'Documents', lines: [homeSections[4]!.body!], shot: { crop: 'clientDrawing' } },
   {
     key: 'projects',
@@ -270,6 +270,10 @@ export const home = {
   callTitle: 'Have questions? Give us a call and we’ll walk you through it.',
   // HubSpot and Zoho: "Frequently Asked Questions"
   faqTitle: 'Frequently asked questions',
+  // Zoho CRM homepage: "Everything your business needs, with a neat 360° view."
+  productTitle: 'Everything your firm needs, with a neat 360° view.',
+  // HubSpot homepage ("What is HubSpot?"): "HubSpot connects your teams, tools, and data on the same platform, so every customer interaction drives growth."
+  productLead: 'ArchCRM connects your teams, tools, and data on the same platform, so every client interaction drives growth.',
 };
 
 /**
@@ -277,27 +281,39 @@ export const home = {
  * or what Aman has decided (14-day trial, prices before GST, monthly or yearly billing).
  */
 export const homeFaq = [
-  pricingFaq[0]!,
+  { q: pricingFaq[0]!.q, a: `Yes. ${pricingFaq[0]!.a}` },
   // Zoho: "Does Zoho CRM have a free plan?"
   { q: 'Does ArchCRM have a free plan?', a: 'No. Every plan starts with a 14-day free trial, and you can pay monthly or yearly after that. Prices are exclusive of GST.' },
   // Zoho: "How do I migrate to Zoho CRM?"
-  { q: 'How do I move my leads to ArchCRM?', a: 'Export them from your spreadsheet or old CRM as a CSV file and import it on the Leads page. New enquiries from your ad forms, IndiaMART, website and portal emails then arrive on their own.' },
+  { q: 'How do I move my leads to ArchCRM?', a: 'Import a CSV file on the Leads page: export it from your spreadsheet or old CRM first. New enquiries from your ad forms, IndiaMART, website and portal emails then arrive on their own.' },
   { q: 'Can my clients open quotations and drawings without an account?', a: 'Yes. Share the client link on WhatsApp. It opens in any browser without signing in, and the client can accept, approve or ask for changes. You see when they open it.' },
-  { q: 'Who in my team can see cost prices and payments?', a: 'Only roles you allow. Each role sets which modules people can use and whether they see their own records, their team’s or all of them. Cost prices, margins and client payments need their own permission.' },
+  { q: 'Who in my team can see cost prices and payments?', a: 'Only the roles you allow. Each role sets which modules people can use and whether they see their own records, their team’s or all of them. Cost prices, margins and client payments need their own permission.' },
 ];
 
 /**
- * Where leads come from and how each connects, in the app's own words (api/src/modules/capture-kinds.ts).
- * The Meta app is not yet approved by Meta, so the ad forms card says so instead of promising it today.
+ * Where leads come from and how each one reaches ArchCRM, from the app's lead source settings
+ * (api/src/modules/capture-kinds.ts). Marks come from Simple Icons where the brand is there; the
+ * Indian portals have no public mark there, so their tiles show the name only.
  */
-export const leadSources: { group: string; how: string; names: string[] }[] = [
-  { group: 'Ad forms', how: 'Official Meta Lead Ads API and the official Google Ads lead form webhook. Leads arrive within seconds of the form being submitted. Connecting Facebook and Instagram opens to every firm once Meta approves the ArchCRM app.', names: ['Facebook and Instagram lead ads', 'Google Ads lead forms'] },
-  { group: 'IndiaMART', how: 'Official IndiaMART Lead Manager Push API, with the Pull API as a backup. Needs a paid IndiaMART seller account.', names: ['IndiaMART'] },
-  { group: 'Your website', how: 'A form hosted by ArchCRM: share its link, or embed it on your website or landing page. Or send leads from any tool that can make a web request.', names: ['Website form', 'Lead API'] },
-  { group: 'Listing portals', how: 'These portals have no public lead API. Forward their lead emails to your ArchCRM address and the name, phone and email are read from the message.', names: ['Sulekha', '99acres', 'MagicBricks', 'Housing.com', 'NoBroker', 'Houzz', 'Other enquiry emails'] },
-  { group: 'JustDial', how: 'JustDial sends leads to a CRM link for paid listings, set up by your JustDial account manager.', names: ['JustDial'] },
+export const leadSources: { name: string; how: string; icon?: 'facebook' | 'instagram' | 'googleads' | 'houzz' | 'whatsapp'; glyph?: 'web' | 'api' | 'email'; meta?: boolean }[] = [
+  { name: 'Facebook lead ads', how: 'Official Meta Lead Ads API', icon: 'facebook', meta: true },
+  { name: 'Instagram lead ads', how: 'Official Meta Lead Ads API', icon: 'instagram', meta: true },
+  { name: 'Google Ads lead forms', how: 'Official lead form webhook', icon: 'googleads' },
+  { name: 'IndiaMART', how: 'Official Push API, Pull API as backup' },
+  { name: 'JustDial', how: 'CRM link set up by your JustDial account manager' },
+  { name: 'Website form', how: 'A hosted form: share the link or embed it', glyph: 'web' },
+  { name: 'Lead API', how: 'Any tool that can make a web request', glyph: 'api' },
+  { name: '99acres', how: 'Forward lead emails' },
+  { name: 'MagicBricks', how: 'Forward lead emails' },
+  { name: 'Housing.com', how: 'Forward lead emails' },
+  { name: 'NoBroker', how: 'Forward lead emails' },
+  { name: 'Sulekha', how: 'Forward lead emails' },
+  { name: 'Houzz', how: 'Forward lead and message emails', icon: 'houzz' },
+  { name: 'Other enquiry emails', how: 'Name, phone and email read from the message', glyph: 'email' },
+  { name: 'WhatsApp', how: 'Call, chat and share buttons on every record', icon: 'whatsapp' },
 ];
-export const whatsappNote = 'WhatsApp: Call, WhatsApp and Share on WhatsApp buttons on leads, deals, quotations, drawings and daily reports open WhatsApp on your phone.';
+/** The Meta app is built and connected; Meta must approve it before firms outside ArchCRM can sign in to it. */
+export const metaNote = '*Facebook and Instagram connect in Settings once Meta approves the ArchCRM app. Google Ads, IndiaMART, JustDial, your website and every portal email work today.';
 
 /** Slides of the product tour: a real screen, cropped to the part that matters, with the lines that describe it. */
 export const tour: { key: string; label: string; screen: HomeScreen; lines: string[] }[] = [
@@ -305,7 +321,7 @@ export const tour: { key: string; label: string; screen: HomeScreen; lines: stri
   // HubSpot mobile app: "Update deal stages, assign tasks, and log notes the moment a conversation ends."
   { key: 'deals', label: 'Deals', screen: 'deals', lines: [homeSections[1]!.title, 'Update deal stages, assign tasks, and log notes the moment a conversation ends.'] },
   // HubSpot quote software: "Build quote templates your sales reps can use and your customers will love."
-  { key: 'quotations', label: 'Quotations', screen: 'quotation', lines: [homeSections[3]!.title, 'Build quotation templates your team can use and your clients will love.'] },
+  { key: 'quotations', label: 'Quotations', screen: 'quotation', lines: [homeSections[3]!.title, 'Build quotation templates your team can use.'] },
   { key: 'projects', label: 'Projects', screen: 'project', lines: [modules[5]!.lines[0]!] },
   { key: 'purchase', label: 'Purchase orders', screen: 'purchase', lines: modules[6]!.lines },
   { key: 'calendar', label: 'Calendar', screen: 'calendar', lines: modules[7]!.lines },

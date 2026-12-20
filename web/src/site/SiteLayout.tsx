@@ -60,7 +60,12 @@ export function SiteLayout() {
         {open && (
           <div id="site-menu" className="site-menu">
             <nav className="site-menu-links" aria-label="Main">{links}</nav>
-            <div className="site-menu-actions">{actions}</div>
+            <div className="site-menu-actions">
+              {actions}
+              {wa && (
+                <a href={wa} target="_blank" rel="noreferrer" className="site-btn">WhatsApp {company.whatsapp}</a>
+              )}
+            </div>
           </div>
         )}
       </header>
