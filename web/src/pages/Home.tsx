@@ -5,6 +5,7 @@ import PersonAddIcon from '@atlaskit/icon/core/person-add';
 import { LinkButton } from '@atlaskit/button/new';
 import { Initials } from '../components/Initials';
 import { BarChart, ColumnChart } from '../components/Charts';
+import { useIsMobile } from '../shell/use-is-mobile';
 import Lozenge from '../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -35,6 +36,7 @@ const dayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeri
 export function Home() {
   const { can } = useSession();
   const options = useLeadOptions().data;
+  const isMobile = useIsMobile();
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
@@ -74,7 +76,7 @@ export function Home() {
                 <h2 className="panel-title">{h.chartWeeks}</h2>
                 <span className="muted">{h.chartWeeksSub}</span>
               </div>
-              <ColumnChart label={h.chartWeeks} data={leadsByWeek.map((w) => ({ label: weekFmt.format(new Date(`${w.week}T00:00:00+05:30`)), value: w.count }))} />
+              <ColumnChart narrow={isMobile} label={h.chartWeeks} data={leadsByWeek.map((w) => ({ label: weekFmt.format(new Date(`${w.week}T00:00:00+05:30`)), value: w.count }))} />
             </section>
           )}
           {leadsBySource && (

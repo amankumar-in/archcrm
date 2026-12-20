@@ -11,8 +11,9 @@ const nice = (max: number) => {
   return step * 4;
 };
 
-export function ColumnChart({ data, label }: { data: Array<{ label: string; value: number }>; label: string }) {
-  const W = 600;
+export function ColumnChart({ data, label, narrow = false }: { data: Array<{ label: string; value: number }>; label: string; narrow?: boolean }) {
+  // A narrower drawing on phones keeps the labels readable once the chart is scaled to the screen.
+  const W = narrow ? 360 : 600;
   const H = 220;
   const left = 32;
   const bottom = 28;
@@ -48,9 +49,11 @@ export function ColumnChart({ data, label }: { data: Array<{ label: string; valu
                 {d.value}
               </text>
             )}
-            <text className="chart-axis" x={x + barW / 2} y={H - 8} textAnchor="middle">
-              {d.label}
-            </text>
+            {(!narrow || i % 2 === (data.length - 1) % 2) && (
+              <text className="chart-axis" x={x + barW / 2} y={H - 8} textAnchor="middle">
+                {d.label}
+              </text>
+            )}
           </g>
         );
       })}
