@@ -28,6 +28,7 @@ import { api } from '../../lib/api';
 import { formatDate, useMembers } from '../../lib/leads';
 import { isOverdueTask, taskKey, type BoardData, type BoardTask } from '../../lib/taskboard';
 import { labels } from '../../labels';
+import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
 import { ColumnsModal, TaskPanel } from './TaskPanel';
 
@@ -395,73 +396,77 @@ function QuickAdd({ onAdd }: { onAdd: (text: string) => Promise<void> }) {
   );
 }
 
-type SortKey = 'key' | 'title' | 'status' | 'assignee' | 'due' | 'priority';
 const prioRank: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
 
 function TaskList({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'due', dir: 1 });
+  const queryClient = useQueryClient();
+  const { can } = useSession();
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const statusName = (id: string) => data.statuses.find((s) => s.id === id)?.name ?? '';
-  const statusPos = (id: string) => data.statuses.find((s) => s.id === id)?.position ?? 0;
-  const rows = [...data.tasks].sort((a, z) => {
-    const v = (x: BoardTask): string | number =>
-      sort.key === 'key' ? (x.number ?? 0) : sort.key === 'title' ? x.title.toLowerCase() : sort.key === 'status' ? statusPos(x.statusId) : sort.key === 'assignee' ? (x.assignedName ?? '~') : sort.key === 'priority' ? prioRank[x.priority]! : (x.dueAt ?? '9999');
-    const av = v(a);
-    const zv = v(z);
-    return (av < zv ? -1 : av > zv ? 1 : 0) * sort.dir;
-  });
-  const th = (k: SortKey, label: string, cls?: string) => (
-    <th className={cls} aria-sort={sort.key === k ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-      <button type="button" className="th-sort" onClick={() => setSort({ key: k, dir: sort.key === k ? (sort.dir === 1 ? -1 : 1) : 1 })}>
-        {label}
-        {sort.key === k ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
-      </button>
-    </th>
-  );
+  const patchAll = async (list: BoardTask[], json: Record<string, unknown>) => {
+    for (const x of list) await api(`/api/tasks/${x.id}`, { method: 'PATCH', json });
+    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+  };
+  const prio = Object.entries(t.priorities).map(([value, label]) => ({ value, label }));
   return (
-    <div className="table-wrap">
-      <table className="dtable">
-        <thead>
-          <tr>
-            {th('key', b.key)}
-            {th('title', b.title)}
-            {th('status', b.status)}
-            {th('assignee', b.assignee)}
-            {th('due', b.due)}
-            {th('priority', b.priority)}
-            <th>{b.labels}</th>
-            <th>{b.project}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((x) => (
-            <tr key={x.id} className="is-clickable" onClick={() => onOpen(x.id)}>
-              <td className="muted">{taskKey(x.number)}</td>
-              <td className={`cell-main${x.status === 'done' ? ' is-done-text' : ''}`}>{x.title}</td>
-              <td>{statusName(x.statusId)}</td>
-              <td>{x.assignedName ?? '—'}</td>
-              <td className={isOverdueTask(x) ? 'text-danger' : undefined}>{x.dueAt ? formatDate(x.dueAt) : '—'}</td>
-              <td>
+    <div className="list-panel">
+      <DataTable
+        id="tasks"
+        noun={b.count}
+        rows={data.tasks}
+        rowKey={(x) => x.id}
+        onRowClick={(x) => onOpen(x.id)}
+        exportName="tasks"
+        empty={<p className="muted">{b.noCards}</p>}
+        columns={[
+          { key: 'key', label: b.key, value: (x) => x.number ?? 0, render: (x) => <span className="muted">{taskKey(x.number)}</span> },
+          { key: 'title', label: b.title, fixed: true, value: (x) => x.title, render: (x) => <span className="cell-main">{x.title}</span> },
+          { key: 'status', label: b.status, value: (x) => statusName(x.statusId), filter: data.statuses.map((s) => ({ value: s.name, label: s.name })), render: (x) => statusName(x.statusId) },
+          { key: 'assignee', label: b.assignee, value: (x) => x.assignedName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
+          { key: 'due', label: b.due, value: (x) => x.dueAt, filter: 'date', render: (x) => <span className={isOverdueTask(x) ? 'text-danger' : undefined}>{x.dueAt ? formatDate(x.dueAt) : '—'}</span> },
+          {
+            key: 'priority',
+            label: b.priority,
+            value: (x) => prioRank[x.priority],
+            render: (x) => (
+              <span className="cell-person">
                 <span className="tprio-icon" aria-hidden="true">
                   <PriorityIcon priority={x.priority} label="" />
-                </span>{' '}
+                </span>
                 {t.priorities[x.priority]}
-              </td>
-              <td>
-                {x.labels.map((id) => {
-                  const l = data.labels.find((y) => y.id === id);
-                  return l ? (
-                    <span key={id} className={`tlabel tlabel-${l.color}`}>
-                      {l.name}
-                    </span>
-                  ) : null;
-                })}
-              </td>
-              <td>{x.projectName ?? x.dealName ?? x.leadName ?? '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length === 0 && <p className="muted table-empty">{b.noCards}</p>}
+              </span>
+            ),
+          },
+          {
+            key: 'labels',
+            label: b.labels,
+            value: (x) => x.labels.map((id) => data.labels.find((y) => y.id === id)?.name).filter(Boolean).join(', '),
+            render: (x) =>
+              x.labels.map((id) => {
+                const l = data.labels.find((y) => y.id === id);
+                return l ? <span key={id} className={`tlabel tlabel-${l.color}`}>{l.name}</span> : null;
+              }),
+          },
+          { key: 'project', label: b.project, value: (x) => x.projectName ?? x.dealName ?? x.leadName, render: (x) => x.projectName ?? x.dealName ?? x.leadName ?? '—' },
+        ]}
+        bulk={
+          can('tasks.edit')
+            ? [
+                { label: b.bulkStatus, choices: data.statuses.map((s) => ({ value: s.id, label: s.name })), run: (list: BoardTask[], v?: string) => patchAll(list, { statusId: v }) },
+                { label: b.bulkAssign, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: BoardTask[], v?: string) => patchAll(list, { assignedTo: v }) },
+                { label: b.bulkPriority, choices: prio, run: (list: BoardTask[], v?: string) => patchAll(list, { priority: v }) },
+                {
+                  label: labels.common.delete,
+                  confirm: b.bulkDeleteTitle,
+                  run: async (list: BoardTask[]) => {
+                    for (const x of list) await api(`/api/tasks/${x.id}`, { method: 'DELETE' });
+                    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+                  },
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

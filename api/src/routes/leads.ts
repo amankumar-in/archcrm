@@ -93,7 +93,7 @@ const listQuery = z.object({
   city: z.string().trim().max(80).optional(),
   service: z.enum(k.service).optional(),
   created: z.enum(['today', '7d', '30d', '90d']).optional(),
-  sort: z.enum(['newest', 'oldest', 'follow_up', 'updated', 'name', 'name_desc']).default('newest'),
+  sort: z.union([z.enum(['newest', 'oldest', 'follow_up', 'updated', 'name', 'name_desc']), z.string().regex(/^(source|city|budget|status|priority|owner|service|phone|follow_up|created)_(asc|desc)$/)]).default('newest'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -196,8 +196,24 @@ export async function leadRoutes(app: FastifyInstance) {
 
     const where = leadWhere(ctx, q);
 
-    const order =
-      q.sort === 'oldest'
+    // Any column can be sorted either way (HubSpot index pages); the column and direction come as "city_desc".
+    const byColumn: Record<string, SQL> = {
+      source: sql`${lead.source}`,
+      city: sql`${lead.city}`,
+      budget: sql`${lead.budget}`,
+      status: sql`${lead.status}`,
+      priority: sql`case ${lead.priority} when 'hot' then 0 when 'warm' then 1 when 'cold' then 2 else 3 end`,
+      owner: sql`(select name from "user" where id = ${lead.ownerId})`,
+      service: sql`${lead.service}`,
+      phone: sql`${lead.phone}`,
+      follow_up: sql`${lead.nextFollowUpAt}`,
+      created: sql`${lead.createdAt}`,
+    };
+    const m = /^(\w+)_(asc|desc)$/.exec(q.sort);
+    const col = m && m[1] !== 'name' ? byColumn[m[1]!] : undefined;
+    const order = col
+      ? [sql`${col} ${sql.raw(m![2] === 'desc' ? 'desc' : 'asc')} nulls last`, desc(lead.createdAt)]
+      : q.sort === 'oldest'
         ? [asc(lead.createdAt)]
         : q.sort === 'follow_up'
           ? [sql`${lead.nextFollowUpAt} asc nulls last`, desc(lead.createdAt)]

@@ -1,5 +1,6 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { seriesClass } from '../../components/Charts';
+import { DataTable } from '../../components/DataTable';
 import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -9,7 +10,6 @@ import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
 import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import CrossIcon from '@atlaskit/icon/core/cross';
-import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
@@ -373,100 +373,74 @@ function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) 
   );
 }
 
-type SortKey = 'deal' | 'value' | 'weighted' | 'close' | 'age' | 'stage';
-
 function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }) {
-  const navigate = useNavigate();
   const options = useLeadOptions().data;
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'stage', dir: 1 });
+  const queryClient = useQueryClient();
+  const { can } = useSession();
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const stageOf = (x: DealCard) => pipeline.stages.find((s) => s.id === x.stageId);
   const w = (x: DealCard) => Math.round(((x.value ?? 0) * (stageOf(x)?.probability ?? 0)) / 100);
-  const keyOf: Record<SortKey, (x: DealCard) => number | string> = {
-    deal: (x) => x.name.toLowerCase(),
-    value: (x) => x.value ?? -1,
-    weighted: w,
-    close: (x) => x.expectedCloseDate ?? '9999',
-    age: (x) => -new Date(x.stageChangedAt).getTime(),
-    stage: (x) => stageOf(x)?.position ?? 99,
+  const openStages = pipeline.stages.filter((s) => s.kind === 'open');
+  const patchAll = async (list: DealCard[], json: Record<string, unknown>) => {
+    for (const x of list) await api(`/api/deals/${x.id}`, { method: 'PATCH', json });
+    await queryClient.invalidateQueries({ queryKey: ['deals'] });
   };
-  const rows = [...deals].sort((a, b) => {
-    const ka = keyOf[sort.key](a);
-    const kb = keyOf[sort.key](b);
-    return (ka < kb ? -1 : ka > kb ? 1 : 0) * sort.dir;
-  });
-  const th = (key: SortKey, text: string, right = false) => (
-    <th className={right ? 'r' : undefined}>
-      <button type="button" className="th-sort" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))}>
-        {text}
-        {sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
-      </button>
-    </th>
-  );
-  const total = deals.reduce((s, x) => s + (x.value ?? 0), 0);
   return (
-    <div className="surface">
-      <div className="table-wrap">
-        <table className="dtable">
-          <thead>
-            <tr>
-              {th('deal', t.col.deal!)}
-              <th>{t.col.client}</th>
-              {th('stage', t.col.stage!)}
-              {th('value', t.col.value!, true)}
-              {th('weighted', t.col.weighted!, true)}
-              {th('close', t.col.close!)}
-              <th>{t.col.next}</th>
-              {th('age', t.col.age!)}
-              <th>{t.col.source}</th>
-              <th>{t.col.owner}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((x) => {
+    <div className="list-panel">
+      <DataTable
+        id="deals"
+        noun={d.count}
+        rows={deals}
+        rowKey={(x) => x.id}
+        rowHref={(x) => `/app/pipeline/${x.id}`}
+        exportName="deals"
+        columns={[
+          {
+            key: 'deal',
+            label: t.col.deal!,
+            fixed: true,
+            value: (x) => x.name,
+            render: (x) => (
+              <>
+                <Link to={`/app/pipeline/${x.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>{x.name}</Link>
+                <span className="cell-sub">{dealNumber(x.number)}</span>
+              </>
+            ),
+          },
+          { key: 'client', label: t.col.client!, value: (x) => x.clientName, render: (x) => x.clientName ?? '—' },
+          {
+            key: 'stage',
+            label: t.col.stage!,
+            value: (x) => stageOf(x)?.name,
+            filter: pipeline.stages.map((st) => ({ value: st.name, label: st.name })),
+            render: (x) => {
               const st = stageOf(x);
-              const step = nextStep(x);
+              const i = openStages.findIndex((o) => o.id === st?.id);
               return (
-                <tr key={x.id} className="is-clickable" onClick={() => navigate(`/app/pipeline/${x.id}`)}>
-                  <td>
-                    <Link to={`/app/pipeline/${x.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>
-                      {x.name}
-                    </Link>
-                    <span className="cell-sub">{dealNumber(x.number)}</span>
-                  </td>
-                  <td>
-                    {x.clientName ?? '—'}
-                    {x.phone && <span className="cell-sub">{x.phone}</span>}
-                  </td>
-                  <td>
-                    <Lozenge appearance={st?.kind === 'won' ? 'success' : st?.kind === 'lost' ? 'removed' : 'inprogress'}>{st?.name}</Lozenge>
-                  </td>
-                  <td className="r num">{inrShort(x.value)}</td>
-                  <td className="r num">{st?.kind === 'open' ? inrShort(w(x)) : '—'}</td>
-                  <td>{x.expectedCloseDate ? shortDate(x.expectedCloseDate) : '—'}</td>
-                  <td className={step?.late ? 'text-danger' : undefined}>{step?.text ?? '—'}</td>
-                  <td>{d.daysInStage(daysInStage(x.stageChangedAt))}</td>
-                  <td>{labelOf(options?.sources, x.source ?? null) || '—'}</td>
-                  <td>
-                    {x.ownerName ? (
-                      <Initials name={x.ownerName} small />
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                </tr>
+                <span className="cell-person">
+                  <span className={`series-dot ${st?.kind === 'won' ? 's-won' : i >= 0 ? seriesClass(i) : ''}`} aria-hidden="true" />
+                  {st?.name}
+                </span>
               );
-            })}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={3}>{t.fTotal}</td>
-              <td className="r num">{inrShort(total)}</td>
-              <td className="r num">{inrShort(deals.filter((x) => stageOf(x)?.kind === 'open').reduce((s, x) => s + w(x), 0))}</td>
-              <td colSpan={5} />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+            },
+          },
+          { key: 'value', label: t.col.value!, align: 'end', value: (x) => x.value, filter: 'number', render: (x) => inrShort(x.value) },
+          { key: 'weighted', label: t.col.weighted!, align: 'end', value: (x) => (stageOf(x)?.kind === 'open' ? w(x) : null), filter: 'number', render: (x) => (stageOf(x)?.kind === 'open' ? inrShort(w(x)) : '—') },
+          { key: 'close', label: t.col.close!, value: (x) => x.expectedCloseDate, filter: 'date', render: (x) => (x.expectedCloseDate ? shortDate(x.expectedCloseDate) : '—') },
+          { key: 'next', label: t.col.next!, value: (x) => nextStep(x)?.text, render: (x) => { const step = nextStep(x); return <span className={step?.late ? 'text-danger' : undefined}>{step?.text ?? '—'}</span>; } },
+          { key: 'age', label: t.col.age!, value: (x) => daysInStage(x.stageChangedAt), filter: 'number', render: (x) => d.daysInStage(daysInStage(x.stageChangedAt)) },
+          { key: 'source', label: t.col.source!, value: (x) => labelOf(options?.sources, x.source ?? null), render: (x) => labelOf(options?.sources, x.source ?? null) || '—' },
+          { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
+        ]}
+        bulk={
+          can('deals.edit')
+            ? [
+                { label: d.bulkOwner, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: DealCard[], v?: string) => patchAll(list, { ownerId: v }) },
+                { label: d.bulkStage, choices: openStages.map((st) => ({ value: st.id, label: st.name })), run: (list: DealCard[], v?: string) => patchAll(list.filter((x) => stageOf(x)?.kind === 'open'), { stageId: v }) },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

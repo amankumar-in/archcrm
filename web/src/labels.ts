@@ -353,6 +353,9 @@ export const labels = {
     choose: 'Choose',
   },
   deals: {
+    count: (n: number) => `${n} ${n === 1 ? 'deal' : 'deals'}`,
+    bulkOwner: 'Assign owner',
+    bulkStage: 'Move to stage',
     inStage: 'Time in stage',
     reopen: 'Reopen deal',
     reopenTitle: 'Reopen this booked deal?',
@@ -1422,6 +1425,11 @@ export const labels = {
     notes: 'Notes',
     priorities: { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' } as Record<string, string>,
     board: {
+      count: (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`,
+      bulkStatus: 'Move to',
+      bulkAssign: 'Assign',
+      bulkPriority: 'Set priority',
+      bulkDeleteTitle: 'Delete these tasks?',
       myWork: 'My work',
       allTasks: 'All tasks',
       projectBoard: 'Project board',

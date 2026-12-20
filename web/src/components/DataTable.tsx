@@ -111,6 +111,7 @@ export function DataTable<R>({
   columns,
   rowKey,
   rowHref,
+  onRowClick,
   bulk = [],
   toolbar,
   exportName,
@@ -124,6 +125,8 @@ export function DataTable<R>({
   columns: Array<Column<R>>;
   rowKey: (row: R) => string;
   rowHref?: (row: R) => string;
+  /** Instead of a link, open something in place (the task popup). */
+  onRowClick?: (row: R) => void;
   bulk?: Array<BulkAction<R>>;
   /** Search box and quick filters, shown before the table tools. */
   toolbar?: ReactNode;
@@ -484,7 +487,7 @@ export function DataTable<R>({
                 const key = rowKey(r);
                 const on = allMatching || selected.has(key);
                 return (
-                  <tr key={key} className={`${rowHref ? 'is-clickable' : ''}${on ? ' is-selected' : ''}`} onClick={rowHref ? () => navigate(rowHref(r)) : undefined}>
+                  <tr key={key} className={`${rowHref || onRowClick ? 'is-clickable' : ''}${on ? ' is-selected' : ''}`} onClick={onRowClick ? () => onRowClick(r) : rowHref ? () => navigate(rowHref(r)) : undefined}>
                     <td className="col-check" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         aria-label={t.selectRow}

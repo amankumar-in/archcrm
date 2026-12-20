@@ -192,10 +192,19 @@ export function LeadsList() {
     setColumns(next);
     localStorage.setItem(COLUMNS_KEY, JSON.stringify(next));
   };
-  const sortBy = (key: 'name' | 'created' | 'followUp') => {
-    const map = { name: ['name', 'name_desc'], created: ['newest', 'oldest'], followUp: ['follow_up', 'follow_up'] } as const;
-    const [a, z] = map[key];
-    set({ sort: sort === a ? (z === a ? null : z) : a === 'newest' ? null : a }, true);
+  // Every column sorts, ascending then descending then back to newest first (HubSpot index pages).
+  const sortKeyOf: Record<Col, string> = { name: 'name', phone: 'phone', source: 'source', requirement: 'service', city: 'city', budget: 'budget', status: 'status', priority: 'priority', owner: 'owner', followUp: 'follow_up', created: 'created' };
+  const sortDir = (c: Col): 'asc' | 'desc' | null => {
+    if (c === 'name') return sort === 'name' ? 'asc' : sort === 'name_desc' ? 'desc' : null;
+    if (c === 'created') return sort === 'oldest' ? 'asc' : sort === 'newest' ? 'desc' : null;
+    const m = /^(.+)_(asc|desc)$/.exec(sort);
+    return m && m[1] === sortKeyOf[c] ? (m[2] as 'asc' | 'desc') : c === 'followUp' && sort === 'follow_up' ? 'asc' : null;
+  };
+  const sortBy = (c: Col) => {
+    const dir = sortDir(c);
+    if (c === 'name') return set({ sort: dir === null ? 'name' : dir === 'asc' ? 'name_desc' : null }, true);
+    if (c === 'created') return set({ sort: dir === 'desc' ? 'oldest' : null }, true);
+    set({ sort: dir === null ? `${sortKeyOf[c]}_asc` : dir === 'asc' ? `${sortKeyOf[c]}_desc` : null }, true);
   };
   const allOnPage = rows.length > 0 && rows.every((r) => selected.has(r.id));
 
@@ -271,7 +280,7 @@ export function LeadsList() {
             </Button>
           )}
           <span className="spacer" />
-          {anyFilter && !activeView && <Button onClick={() => setSavingView(true)}>{t.saveView}</Button>}
+          {!(activeView && 'mine' in activeView) && <Button onClick={() => setSavingView(true)}>{t.saveView}</Button>}
           {activeView && 'mine' in activeView && (activeView as SavedView).mine && (
             <Button
               appearance="subtle"
@@ -375,14 +384,10 @@ export function LeadsList() {
                   </th>
                   {columns.map((c) => (
                     <th key={c} className={c === 'budget' ? 'r' : undefined}>
-                      {c === 'name' || c === 'created' || c === 'followUp' ? (
-                        <button type="button" className="th-sort" onClick={() => sortBy(c)}>
-                          {t.col[c]}
-                          {(c === 'name' && sort === 'name') || (c === 'created' && sort === 'oldest') || (c === 'followUp' && sort === 'follow_up') ? ' ↑' : (c === 'name' && sort === 'name_desc') || (c === 'created' && sort === 'newest') ? ' ↓' : ''}
-                        </button>
-                      ) : (
-                        t.col[c]
-                      )}
+                      <button type="button" className="th-sort" onClick={() => sortBy(c)}>
+                        {t.col[c]}
+                        {sortDir(c) === 'asc' ? ' ↑' : sortDir(c) === 'desc' ? ' ↓' : ''}
+                      </button>
                     </th>
                   ))}
                 </tr>
