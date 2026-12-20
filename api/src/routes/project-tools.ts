@@ -22,6 +22,7 @@ import {
   quotationItem,
   quoteLibraryItem,
   rfi,
+  task,
   siteMedia,
   siteRoom,
   siteVisit,
@@ -34,6 +35,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { allGstRates } from '../modules/quote-math.js';
 import { loadProject, projectNumber } from './projects.js';
+import { boardStatuses } from './tasks.js';
 
 const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
 const optDate = z.iso.date().nullish().transform((v) => v || null);
@@ -501,6 +503,76 @@ export async function projectToolRoutes(app: FastifyInstance) {
         purchaseRate: l.purchaseRate === null ? null : Number(l.purchaseRate),
       })),
     };
+  });
+
+  /** Tasks per trade from the accepted quotation (Buildertrend's schedule from estimate): one task for each cost head,
+   *  listing its lines and rooms, linked to the matching stage and due when that stage ends. Safe to run again. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/tasks/from-quote', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    assertCan(ctx, 'tasks.create');
+    const p = await loadProject(ctx, request.params.id);
+    const lines = await acceptedLines(p);
+    if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
+    const groups = new Map<string, typeof lines>();
+    for (const l of lines) {
+      const head = costHeadFor(l.category, l.i.section, l.i.description);
+      if (head === 'Design fees') continue;
+      groups.set(head, [...(groups.get(head) ?? []), l]);
+    }
+    const [stages, existing, statuses] = await Promise.all([
+      db.select().from(projectStage).where(eq(projectStage.projectId, p.id)),
+      db.select({ title: task.title }).from(task).where(eq(task.projectId, p.id)),
+      boardStatuses(ctx.workspace.id),
+    ]);
+    const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
+    const words: Record<string, RegExp> = {
+      Civil: /civil|structure|foundation/i,
+      'Masonry and plaster': /masonry|plaster|civil/i,
+      Electrical: /electric/i,
+      Plumbing: /plumb/i,
+      'Flooring and tiling': /floor|tile/i,
+      Carpentry: /carpentry|modular|furniture/i,
+      'False ceiling': /ceiling/i,
+      Painting: /paint|polish/i,
+      'Glass and aluminium': /window|glass|install/i,
+      'Hardware and fittings': /install|carpentry/i,
+      Labour: /civil|site/i,
+    };
+    const titles = new Set(existing.map((e) => e.title));
+    let created = 0;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tasks:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, ctx.workspace.id));
+      const [pos] = await tx.select({ m: sql<number>`coalesce(max(${task.position}), 0)` }).from(task).where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.statusId, column.id)));
+      let n = max?.n ?? 0;
+      let position = Number(pos?.m ?? 0);
+      for (const [head, ls] of groups) {
+        const title = `${head}: ${p.name}`;
+        if (titles.has(title)) continue;
+        const stage = stages.find((st) => words[head]?.test(st.name));
+        const rooms = [...new Set(ls.map((l) => l.i.section).filter(Boolean))];
+        await tx.insert(task).values({
+          workspaceId: ctx.workspace.id,
+          number: ++n,
+          title,
+          notes: ls.map((l) => `• ${l.i.section ? `${l.i.section}: ` : ''}${l.i.description} (${Number(l.i.quantity).toLocaleString('en-IN')} ${l.i.unit})`).join('\n'),
+          location: rooms.join(', ') || null,
+          statusId: column.id,
+          status: 'open',
+          position: ++position,
+          projectId: p.id,
+          dealId: p.dealId,
+          leadId: p.leadId,
+          stageId: stage?.id ?? null,
+          dueAt: stage?.plannedEnd ? new Date(`${stage.plannedEnd}T12:30:00.000Z`) : null,
+          assignedTo: p.supervisorId ?? p.managerId ?? null,
+          createdBy: ctx.user.id,
+        });
+        created += 1;
+      }
+    });
+    return { created };
   });
 
   // ---------- Gantt ----------

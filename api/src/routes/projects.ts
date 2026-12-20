@@ -12,7 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { allocate } from '../lib/milestones.js';
-import { contact, deal, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
+import { contact, contactTag, contactTagLink, deal, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -117,6 +117,16 @@ const photoTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': '
 
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+/** Adds the firm's "Past client" tag to a contact, creating the tag the first time. */
+async function tagPastClient(workspaceId: string, contactId: string) {
+  let [tag] = await db.select().from(contactTag).where(and(eq(contactTag.workspaceId, workspaceId), ilike(contactTag.name, 'past client')));
+  if (!tag) {
+    const [max] = await db.select({ p: sql<number>`coalesce(max(${contactTag.position}), -1)::int` }).from(contactTag).where(eq(contactTag.workspaceId, workspaceId));
+    [tag] = await db.insert(contactTag).values({ workspaceId, name: 'Past client', color: 'green', position: (max?.p ?? -1) + 1 }).returning();
+  }
+  await db.insert(contactTagLink).values({ contactId, tagId: tag!.id }).onConflictDoNothing();
+}
+
 /** "50% booking advance" lines from a quotation's payment terms, when they add up to 100%. */
 export function scheduleFromTerms(terms: string | null | undefined) {
   if (!terms) return null;
@@ -494,6 +504,8 @@ export async function projectRoutes(app: FastifyInstance) {
     await assertMember(ctx, body.supervisorId, 'site supervisor');
     const completedOn = body.status === 'completed' ? (p.completedOn ?? istToday()) : null;
     const [row] = await db.update(project).set({ ...body, completedOn }).where(eq(project.id, p.id)).returning();
+    // A finished job makes the client a past client (Buildertrend's warranty stage), ready for a referral ask.
+    if (body.status === 'completed' && p.status !== 'completed' && row?.contactId) await tagPastClient(ctx.workspace.id, row.contactId);
     return { project: row };
   });
 
