@@ -396,6 +396,7 @@
 /* Two-column chapters: a picture and its words. */
 .home-split {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ds-space-600);
   align-items: center;
 }
@@ -757,7 +758,7 @@
 /* On a phone every product card is shown at the size it was captured and cut at the right edge, so its text
    stays readable instead of shrinking to fit. The cards stack instead of overlapping. */
 @media (width < 48rem) {
-  .home-ui img {
+  .home-ui > img {
     inline-size: auto;
     max-inline-size: none;
   }
@@ -785,4 +786,73 @@
     inset-inline: var(--ds-space-150);
     inset-block-end: var(--ds-space-150);
   }
+}
+
+/* FAQ: the heading holds the left column, the questions the right, like valy and HubSpot. */
+.home-faq {
+  display: grid;
+  gap: var(--ds-space-500);
+}
+
+@media (width >= 64rem) {
+  .home-faq {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: var(--ds-space-800, 4rem);
+    align-items: start;
+  }
+}
+
+/* Closing: the real phone, WhatsApp and email, under HubSpot's line. */
+.home-call {
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface-sunken);
+}
+
+.home-call-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-300);
+  padding-block: var(--ds-space-800, 4rem);
+}
+
+.home-call-title {
+  max-inline-size: 30ch;
+  margin: 0;
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem);
+  font-weight: var(--ds-font-weight-bold);
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.home-call-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-150);
+}
+
+@media (width >= 64rem) {
+  .home-call-inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+/* Product page: words first, then the screen; on wide screens the screen takes the larger column. */
+@media (width >= 56rem) {
+  .home-feature {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+    gap: var(--ds-space-600);
+  }
+}
+
+.home-feature .home-lede + .home-lede {
+  margin-block-start: var(--ds-space-200);
+}
+
+.home-ui picture img {
+  inline-size: 100%;
+  block-size: auto;
 }
