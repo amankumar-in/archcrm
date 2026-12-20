@@ -1,7 +1,9 @@
 import Button, { LinkButton } from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import { TextAreaField, TextField } from '../../components/fields';
 import { useParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { API_URL } from '../../config';
@@ -75,12 +77,69 @@ export function SharedQuotation() {
       </div>
     );
   }
+  const q = query.data.quotation;
+  const expired = Boolean(q.validUntil && q.validUntil < new Date().toISOString().slice(0, 10));
   return (
     <QuoteSheet
       data={query.data}
       logoUrl={`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/logo`}
-      notice={query.data.quotation.status === 'superseded' ? t.newerVersion : null}
+      notice={q.status === 'superseded' ? t.newerVersion : null}
+      toolbar={q.status === 'sent' && !expired ? <ClientDecision token={token} total={inr2(q.total)} onDone={() => void query.refetch()} /> : q.status === 'accepted' ? <span className="print-decided">{t.clientThanksAccepted}</span> : q.status === 'rejected' ? <span className="print-decided">{t.clientThanksRejected}</span> : undefined}
     />
+  );
+}
+
+/** Accept or decline from the client's link (Zoho's customer portal). */
+function ClientDecision({ token, total, onDone }: { token: string; total: string; onDone: () => void }) {
+  const [open, setOpen] = useState<'accepted' | 'rejected' | null>(null);
+  const [name, setName] = useState('');
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/decision`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision: open, name, comment: comment || undefined }),
+      });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
+      setOpen(null);
+      onDone();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button appearance="primary" onClick={() => setOpen('accepted')}>{t.clientAccept}</Button>
+      <Button onClick={() => setOpen('rejected')}>{t.clientDecline}</Button>
+      {open && (
+        <ModalDialog onClose={() => setOpen(null)} width="small">
+          <ModalHeader>
+            <ModalTitle>{open === 'accepted' ? t.clientAcceptTitle : t.clientDeclineTitle}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <div className="form">
+              <p>{open === 'accepted' ? t.clientAcceptBody(total) : t.clientDeclineBody}</p>
+              <ErrorNotice error={error} />
+              <TextField id="cd-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" />
+              <TextAreaField id="cd-comment" label={t.clientComment} value={comment} onChange={setComment} />
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setOpen(null)}>{labels.common.cancel}</Button>
+            <Button appearance={open === 'accepted' ? 'primary' : 'danger'} isLoading={busy} isDisabled={!name.trim()} onClick={() => void submit()}>
+              {open === 'accepted' ? t.clientAccept : t.clientDecline}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+    </>
   );
 }
 
@@ -116,6 +175,9 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
             <p>{quoteNumber(q.number, q.version)}</p>
             <p>{`${t.quoteDate}: ${formatFullDate(q.quoteDate)}`}</p>
             {q.validUntil && <p>{`${t.validUntil}: ${formatFullDate(q.validUntil)}`}</p>}
+            {q.referenceNumber && <p>{`${t.reference}: ${q.referenceNumber}`}</p>}
+            {q.workTypeName && <p>{[q.workTypeName, q.tierName].filter(Boolean).join(' · ')}</p>}
+            {q.area ? <p>{`${t.areaBasis[q.areaBasis ?? 'built_up']}: ${Number(q.area).toLocaleString('en-IN')} sq ft`}</p> : null}
           </div>
         </header>
         <section className="print-to">

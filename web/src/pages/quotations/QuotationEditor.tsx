@@ -3,7 +3,6 @@ import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
-import Select from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -16,17 +15,24 @@ import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals } from '../../lib/quote-math';
 import {
+  displayStatus,
   inr2,
   inrSigned,
+  pickForTier,
   quoteNumber,
+  rateFor,
   roomArea,
   statusAppearance,
-  useQuoteLibrary,
+  useQuoteCatalogue,
   useQuoteOptions,
+  type Catalogue,
   type LibraryItem,
   type QuoteDetail,
   type QuoteItem,
 } from '../../lib/quotations';
+import { useMembers } from '../../lib/leads';
+import { toast } from '../../components/Toast';
+import { TierPicker, CompareTiers, BrandPicker, CataloguePicker, QuoteHistory, WhatsNext, SaveTemplateDialog } from './QuoteParts';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -39,6 +45,9 @@ interface Row {
   key: string;
   section: string;
   description: string;
+  material: string;
+  brand: string;
+  libraryItemId: string;
   hsnSac: string;
   unit: string;
   quantity: string;
@@ -53,6 +62,9 @@ const toRow = (i: QuoteItem): Row => ({
   key: newKey(),
   section: i.section,
   description: i.description,
+  material: i.material ?? '',
+  brand: i.brand ?? '',
+  libraryItemId: i.libraryItemId ?? '',
   hsnSac: i.hsnSac ?? '',
   unit: i.unit,
   quantity: String(i.quantity),
@@ -84,7 +96,11 @@ function Editor({ data }: { data: QuoteDetail }) {
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
   const q = data.quotation;
   const editable = q.status === 'draft' && can('quotations.edit');
-  const library = useQuoteLibrary(editable).data?.items ?? [];
+  const catalogue = useQuoteCatalogue().data;
+  const library = (catalogue?.items ?? []).filter((i) => i.active);
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [tierNote, setTierNote] = useState<string | null>(null);
   const [h, setH] = useState({
     title: q.title,
     clientName: q.clientName,
@@ -97,6 +113,11 @@ function Editor({ data }: { data: QuoteDetail }) {
     notes: q.notes ?? '',
     terms: q.terms ?? '',
     paymentTerms: q.paymentTerms ?? '',
+    workTypeId: q.workTypeId ?? '',
+    tierId: q.tierId ?? '',
+    area: q.area ? String(q.area) : '',
+    referenceNumber: q.referenceNumber ?? '',
+    salespersonId: q.salespersonId ?? '',
   });
   const [rows, setRows] = useState<Row[]>(() => data.items.map(toRow));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -121,6 +142,9 @@ function Editor({ data }: { data: QuoteDetail }) {
     key: newKey(),
     section,
     description: '',
+    material: '',
+    brand: '',
+    libraryItemId: '',
     hsnSac: '',
     unit: section ? 'sqft' : 'lumpsum',
     quantity: section ? '' : '1',
@@ -138,8 +162,50 @@ function Editor({ data }: { data: QuoteDetail }) {
     });
     setSavedAt(null);
   };
+  const fromCatalogue = (item: LibraryItem): Partial<Row> => ({
+    description: item.description,
+    material: item.material ?? '',
+    brand: item.brand ?? '',
+    libraryItemId: item.id,
+    hsnSac: item.hsnSac ?? '',
+    unit: item.unit,
+    rate: item.rate ? String(item.rate) : '',
+    gstRate: data.firm.gstRates.includes(Number(item.gstRate)) ? String(Number(item.gstRate)) : defaultRate,
+  });
+  /** Re-price every material line to the tier's brand, and the package line to the tier's rate (Zoho price lists, applied to the whole quote). */
+  const repriceRows = (list: Row[], cat: Catalogue | undefined, fromTier: string, toTier: string) => {
+    let changed = 0;
+    const work = cat?.workTypes.find((w) => w.id === h.workTypeId);
+    const oldRate = cat ? rateFor(cat.rates, h.workTypeId || null, fromTier || null) : undefined;
+    const newRate = cat ? rateFor(cat.rates, h.workTypeId || null, toTier || null) : undefined;
+    const oldName = cat?.tiers.find((x) => x.id === fromTier)?.name;
+    const newName = cat?.tiers.find((x) => x.id === toTier)?.name;
+    const next = list.map((r) => {
+      if (r.material) {
+        const pick = pickForTier(library, r.material, toTier || null);
+        if (!pick || pick.id === r.libraryItemId) return r;
+        changed += 1;
+        return { ...r, ...fromCatalogue(pick), quantity: r.quantity };
+      }
+      // The package line: "<work>, <tier> package, on built-up area" at the tier's rate.
+      if (work && oldName && newName && newRate?.ratePerSqft && r.description.startsWith(`${work.name}, ${oldName} package`) && (!oldRate || num(r.rate) === oldRate.ratePerSqft)) {
+        changed += 1;
+        return { ...r, description: r.description.replace(`${oldName} package`, `${newName} package`), rate: String(newRate.ratePerSqft) };
+      }
+      return r;
+    });
+    return { next, changed };
+  };
+  const switchTier = (tierId: string) => {
+    const { next, changed } = repriceRows(rows, catalogue, h.tierId, tierId);
+    setRows(next);
+    setH({ ...h, tierId });
+    setSavedAt(null);
+    setTierNote(t.tierSwitched(catalogue?.tiers.find((x) => x.id === tierId)?.name ?? '', changed));
+  };
   const addFromLibrary = (section: string, item: LibraryItem) =>
     addItem(section, {
+      ...fromCatalogue(item),
       description: item.description,
       hsnSac: item.hsnSac ?? '',
       unit: item.unit,
@@ -168,7 +234,12 @@ function Editor({ data }: { data: QuoteDetail }) {
           clientPhone: h.clientPhone || null,
           placeOfSupply: h.placeOfSupply || null,
           validUntil: h.validUntil || null,
-          items: rows.filter(isFilled).map((r) => ({ section: r.section, description: r.description, hsnSac: r.hsnSac || null, unit: r.unit, ...toItem(r) })),
+          workTypeId: h.workTypeId || null,
+          tierId: h.tierId || null,
+          area: num(h.area) || null,
+          referenceNumber: h.referenceNumber || null,
+          salespersonId: h.salespersonId || null,
+          items: rows.filter(isFilled).map((r) => ({ section: r.section, description: r.description, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, ...toItem(r) })),
         },
       });
       await refresh();
@@ -205,6 +276,18 @@ function Editor({ data }: { data: QuoteDetail }) {
       setError(e as Error);
     }
   };
+
+  const clone = async () => {
+    try {
+      if (editable && !(await save())) return;
+      const res = await api<{ quotation: { id: string } }>(`/api/quotations/${q.id}/clone`, { method: 'POST' });
+      await refresh();
+      navigate(`/app/quotations/${res.quotation.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const shown = displayStatus(q);
 
   const shareLink = async () => {
     const res = await api<{ token: string; phone: string | null }>(`/api/quotations/${q.id}/share`, { method: 'POST' });
@@ -253,7 +336,6 @@ function Editor({ data }: { data: QuoteDetail }) {
   const gstOptions = rateList.map((g) => ({ key: String(g), label: `${g}%` }));
   const filled = rows.filter(isFilled);
   const itemError = (r: Row, field: string) => errors[`items.${filled.indexOf(r)}.${field}`];
-  const libraryOptions = library.map((i) => ({ value: i.id, label: `${i.description}${i.rate ? ` · ${inr2(i.rate)}/${unitOptions.find((u) => u.key === i.unit)?.label ?? i.unit}` : ''}` }));
   const missing: string[] = [];
   if (!data.firm.gstin) missing.push(t.missingGstin);
   if (!(data.firm.bank.number || data.firm.bank.upi)) missing.push(t.missingBank);
@@ -270,7 +352,7 @@ function Editor({ data }: { data: QuoteDetail }) {
         title={
           <span className="title-with-tag">
             {h.title || t.title}
-            <Lozenge appearance={statusAppearance[q.status] ?? 'default'}>{t.status[q.status]}</Lozenge>
+            <Lozenge appearance={statusAppearance[shown] ?? 'default'}>{t.status[shown] ?? t.status2[shown]}</Lozenge>
           </span>
         }
         description={[quoteNumber(q.number, q.version), q.clientName, inr2(editable ? totals.total : q.total)].filter(Boolean).join(' · ')}
@@ -292,6 +374,12 @@ function Editor({ data }: { data: QuoteDetail }) {
             {q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && (
               <Button onClick={() => (q.status === 'accepted' ? setConfirm('revise') : void revise())}>{t.newVersion}</Button>
             )}
+            {can('quotations.create') && (
+              <>
+                <Button appearance="subtle" onClick={() => void clone()}>{t.clone}</Button>
+                <Button appearance="subtle" onClick={() => setTemplateOpen(true)}>{t.saveAsTemplate}</Button>
+              </>
+            )}
           </span>
         }
       />
@@ -304,6 +392,7 @@ function Editor({ data }: { data: QuoteDetail }) {
         </SectionMessage>
       )}
       <ErrorNotice error={error} />
+      {!editable && <WhatsNext q={q} shown={shown} />}
 
       {editable ? (
         <>
@@ -326,9 +415,36 @@ function Editor({ data }: { data: QuoteDetail }) {
                     <SelectField id="q-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} hint={posMismatch ? t.posMismatch(posMismatch) : h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? t.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : t.placeHint} />
                     <TextField id="q-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(v) => setH({ ...h, quoteDate: v })} error={errors.quoteDate} />
                     <TextField id="q-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(v) => setH({ ...h, validUntil: v })} error={errors.validUntil} />
+                    <TextField id="q-ref" label={t.reference} value={h.referenceNumber} onChange={(v) => setH({ ...h, referenceNumber: v })} error={errors.referenceNumber} />
+                    <SelectField id="q-sales" label={t.salesperson} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={h.salespersonId || null} onChange={(v) => setH({ ...h, salespersonId: v ?? '' })} />
                   </div>
                   <TextAreaField id="q-address" label={t.clientAddress} value={h.clientAddress} onChange={(v) => setH({ ...h, clientAddress: v })} />
                 </Panel>
+
+                {catalogue && (
+                  <Panel title={t.workPanel} className="quote-work-panel">
+                    <div className="quote-work-grid">
+                      <SelectField
+                        id="q-work"
+                        label={t.workType}
+                        options={catalogue.workTypes.filter((w) => w.active || w.id === h.workTypeId).map((w) => ({ key: w.id, label: w.name }))}
+                        value={h.workTypeId || null}
+                        onChange={(v) => setH({ ...h, workTypeId: v ?? '' })}
+                      />
+                      <TextField
+                        id="q-area"
+                        label={t.area}
+                        inputMode="decimal"
+                        value={h.area}
+                        onChange={(v) => setH({ ...h, area: v })}
+                        error={errors.area}
+                        hint={t.areaHint(t.areaBasis[catalogue.workTypes.find((w) => w.id === h.workTypeId)?.areaBasis ?? 'built_up'] ?? '')}
+                      />
+                      <TierPicker tiers={catalogue.tiers.filter((x) => x.active || x.id === h.tierId)} value={h.tierId} onChange={switchTier} rates={catalogue.rates} workTypeId={h.workTypeId} />
+                    </div>
+                    {tierNote && <p className="muted" role="status">{tierNote}</p>}
+                  </Panel>
+                )}
 
                 {sections.map((section) => {
                   const sectionRows = rows.filter((r) => r.section === section);
@@ -362,7 +478,15 @@ function Editor({ data }: { data: QuoteDetail }) {
                           <ul className="quote-items">
                             {sectionRows.map((r) => (
                               <li key={r.key} className="quote-item" role="row">
+                                <div className="quote-item-desc">
                                 <TextAreaField id={`d-${r.key}`} label={t.description} required value={r.description} onChange={(v) => setRow(r.key, { description: v })} error={itemError(r, 'description')} rows={2} />
+                                {r.material && catalogue && (
+                                  <div className="quote-item-material">
+                                    <span className="material-tag">{r.material}</span>
+                                    <BrandPicker id={`b-${r.key}`} items={library} tiers={catalogue.tiers} material={r.material} tierId={h.tierId} value={r.libraryItemId} onPick={(item) => setRow(r.key, { ...fromCatalogue(item), quantity: r.quantity })} />
+                                  </div>
+                                )}
+                                </div>
                                 <div className="quote-item-grid">
                                   <TextField id={`q-${r.key}`} label={t.qty} inputMode="decimal" value={r.quantity} onChange={(v) => setRow(r.key, { quantity: v })} error={itemError(r, 'quantity')} />
                                   <SelectField id={`u-${r.key}`} label={t.unit} options={unitOptions} value={r.unit} onChange={(v) => setRow(r.key, { unit: v ?? 'nos' })} />
@@ -396,23 +520,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                         {editable && (
                           <div className="quote-add-row">
                             <Button onClick={() => addItem(section)}>{t.addItem}</Button>
-                            {libraryOptions.length > 0 && (
-                              <div className="quote-library-pick">
-                                <Select
-                                  aria-label={t.fromLibrary}
-                                  placeholder={t.fromLibrary}
-                                  options={libraryOptions}
-                                  value={null}
-                                  onChange={(o) => {
-                                    const item = library.find((i) => i.id === o?.value);
-                                    if (item) addFromLibrary(section, item);
-                                  }}
-                                  menuPosition="fixed"
-                                  menuPortalTarget={document.body}
-                                  classNamePrefix="modal-select"
-                                />
-                              </div>
-                            )}
+                            {library.length > 0 && <CataloguePicker items={library} tierId={h.tierId} onPick={(item) => addFromLibrary(section, item)} />}
                           </div>
                         )}
                       </div>
@@ -488,6 +596,18 @@ function Editor({ data }: { data: QuoteDetail }) {
                   </div>
                 </Panel>
 
+ {catalogue && h.tierId && (
+                  <CompareTiers
+                    catalogue={catalogue}
+                    rows={rows.filter(isFilled).map((r) => ({ ...toItem(r), material: r.material, libraryItemId: r.libraryItemId, description: r.description, section: r.section }))}
+                    currentTier={h.tierId}
+                    workTypeId={h.workTypeId}
+                    firmState={data.firm.state}
+                    placeOfSupply={h.placeOfSupply || null}
+                    onUse={switchTier}
+                  />
+                )}
+
                 <Panel>
                   <TextAreaField id="q-pay" label={t.paymentTerms} value={h.paymentTerms} onChange={(v) => setH({ ...h, paymentTerms: v })} />
                   <TextAreaField id="q-terms" label={t.terms} value={h.terms} onChange={(v) => setH({ ...h, terms: v })} />
@@ -549,6 +669,30 @@ function Editor({ data }: { data: QuoteDetail }) {
                 <dl className="details">
                   <dt>{t.colClient}</dt>
                   <dd>{q.clientName}</dd>
+                  {q.workTypeName && (
+                    <>
+                      <dt>{t.workType}</dt>
+                      <dd>{[q.workTypeName, q.tierName].filter(Boolean).join(' · ')}</dd>
+                    </>
+                  )}
+                  {q.area ? (
+                    <>
+                      <dt>{t.areaBasis[q.areaBasis ?? 'built_up']}</dt>
+                      <dd>{`${Number(q.area).toLocaleString('en-IN')} sq ft`}</dd>
+                    </>
+                  ) : null}
+                  {q.referenceNumber && (
+                    <>
+                      <dt>{t.reference}</dt>
+                      <dd>{q.referenceNumber}</dd>
+                    </>
+                  )}
+                  {q.salespersonName && (
+                    <>
+                      <dt>{t.salesperson}</dt>
+                      <dd>{q.salespersonName}</dd>
+                    </>
+                  )}
                   <dt>{t.quoteDate}</dt>
                   <dd>{formatDate(q.quoteDate)}</dd>
                   <dt>{t.validUntil}</dt>
@@ -571,6 +715,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                   </ul>
                 </Panel>
               )}
+              <QuoteHistory q={q} />
             </>
           }
         />
@@ -586,6 +731,19 @@ function Editor({ data }: { data: QuoteDetail }) {
           onConfirm={async (updateDealValue) => {
             const ok = confirm === 'revise' ? (await revise(), true) : await setStatus(confirm, updateDealValue);
             if (ok) setConfirm(null);
+          }}
+        />
+      )}
+      {templateOpen && (
+        <SaveTemplateDialog
+          quoteId={q.id}
+          defaultName={h.title}
+          hasArea={Boolean(num(h.area))}
+          onClose={() => setTemplateOpen(false)}
+          onSaved={async () => {
+            setTemplateOpen(false);
+            await queryClient.invalidateQueries({ queryKey: ['quote-catalogue'] });
+            toast(t.templateSaved);
           }}
         />
       )}

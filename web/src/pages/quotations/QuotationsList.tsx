@@ -5,15 +5,16 @@ import Lozenge from '../../components/Lozenge';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
-import { inr2, quoteNumber, statusAppearance } from '../../lib/quotations';
+import { displayStatus, inr2, quoteNumber, statusAppearance } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
+import { NewQuoteDialog } from './NewQuoteDialog';
 
 const t = labels.quotes;
 
@@ -27,13 +28,27 @@ interface Row {
   quoteDate: string;
   validUntil: string | null;
   total: number;
+  viewedAt: string | null;
+  referenceNumber: string | null;
+  area: number | null;
+  workType: string | null;
+  tier: string | null;
+  salesperson: string | null;
 }
+
+const statusLabel = (s: string) => t.status[s] ?? t.status2[s] ?? s;
+/** Zoho's status views across the top of the list. */
+const tabKeys = ['all', 'draft', 'sent', 'viewed', 'accepted', 'rejected', 'expired', 'superseded'] as const;
 
 export function QuotationsList() {
   const { can } = useSession();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = (tabKeys as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as (typeof tabKeys)[number]) : 'all';
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
+  const [creating, setCreating] = useState(params.get('new') === '1');
   const [error, setError] = useState<Error | null>(null);
   useEffect(() => {
     const h = setTimeout(() => setQ(search.trim()), 300);
@@ -41,26 +56,50 @@ export function QuotationsList() {
   }, [search]);
   const query = new URLSearchParams();
   if (q) query.set('q', q);
+  if (tab === 'superseded') query.set('status', 'superseded');
   const list = useQuery({ queryKey: ['quotations', query.toString()], queryFn: () => api<{ quotations: Row[] }>(`/api/quotations?${query}`), placeholderData: keepPreviousData });
-  const rows = list.data?.quotations ?? [];
+  const all = (list.data?.quotations ?? []).map((x) => ({ ...x, shown: displayStatus(x) }));
+  const counts = Object.fromEntries(tabKeys.map((k) => [k, k === 'all' || k === 'superseded' ? all.length : all.filter((x) => x.shown === k || (k === 'sent' && (x.shown === 'viewed' || x.shown === 'expired'))).length]));
+  const rows = tab === 'all' || tab === 'superseded' ? all : all.filter((x) => x.shown === tab || (tab === 'sent' && (x.shown === 'viewed' || x.shown === 'expired')));
   const isMobile = useIsMobile();
-  const navigate = useNavigate();
-  const statuses = ['draft', 'sent', 'accepted', 'rejected', 'superseded'].map((x) => ({ value: t.status[x] ?? x, label: t.status[x] ?? x }));
-  const create = async () => {
+  const statuses = ['draft', 'sent', 'viewed', 'expired', 'accepted', 'rejected', 'superseded'].map((x) => ({ value: statusLabel(x), label: statusLabel(x) }));
+  const clone = async (id: string) => {
     try {
-      const res = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: {} });
+      const res = await api<{ quotation: { id: string } }>(`/api/quotations/${id}/clone`, { method: 'POST' });
       await queryClient.invalidateQueries({ queryKey: ['quotations'] });
       navigate(`/app/quotations/${res.quotation.id}`);
     } catch (e) {
       setError(e as Error);
     }
   };
+  const tabs = (
+    <div className="stage-tabs quote-tabs" role="tablist" aria-label={t.title}>
+      {tabKeys.map((k) => (
+        <button
+          key={k}
+          type="button"
+          role="tab"
+          aria-selected={tab === k}
+          className={`stage-tab${tab === k ? ' is-active' : ''}`}
+          onClick={() => setParams((p) => {
+            const next = new URLSearchParams(p);
+            if (k === 'all') next.delete('view');
+            else next.set('view', k);
+            return next;
+          })}
+        >
+          {t.tabs[k]}
+          {k !== 'superseded' && tab !== 'superseded' && <span className="stage-tab-count">{counts[k]}</span>}
+        </button>
+      ))}
+    </div>
+  );
   const search_ = (
     <div className="toolbar-search">
       <Textfield aria-label={labels.top.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
     </div>
   );
-  const empty = <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('quotations.create') ? <Button appearance="primary" onClick={() => void create()}>{t.newQuote}</Button> : undefined} />;
+  const empty = <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('quotations.create') ? <Button appearance="primary" onClick={() => setCreating(true)}>{t.newQuote}</Button> : undefined} />;
   return (
     <>
       <PageHeader
@@ -68,9 +107,9 @@ export function QuotationsList() {
         title={t.title}
         actions={
           <span className="quick-actions">
-            <LinkButton href="/app/quotations/items">{t.library}</LinkButton>
+            <LinkButton href="/app/quotations/catalogue">{t.catalogue}</LinkButton>
             {can('quotations.create') && (
-              <Button appearance="primary" onClick={() => void create()}>
+              <Button appearance="primary" onClick={() => setCreating(true)}>
                 {t.newQuote}
               </Button>
             )}
@@ -78,6 +117,7 @@ export function QuotationsList() {
         }
       />
       <ErrorNotice error={error ?? list.error} />
+      {tabs}
       <div className="list-panel">
         {list.isPending && !list.data ? (
           <Loading />
@@ -93,11 +133,12 @@ export function QuotationsList() {
                     <Link to={`/app/quotations/${x.id}`} className="lead-card">
                       <span className="lead-card-top">
                         <span className="lead-card-name">{x.title}</span>
-                        <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{t.status[x.status]}</Lozenge>
+                        <Lozenge appearance={statusAppearance[x.shown] ?? 'default'}>{statusLabel(x.shown)}</Lozenge>
                       </span>
                       <span className="lead-card-sub">{`${x.clientName} · ${inr2(x.total)}`}</span>
                       <span className="lead-card-meta">
                         <span>{quoteNumber(x.number, x.version)}</span>
+                        {x.tier && <span>{[x.workType, x.tier].filter(Boolean).join(' · ')}</span>}
                         <span>{formatDate(x.quoteDate)}</span>
                       </span>
                     </Link>
@@ -119,20 +160,29 @@ export function QuotationsList() {
             columns={[
               { key: 'date', label: t.colDate, value: (x) => x.quoteDate, filter: 'date', render: (x) => formatDate(x.quoteDate) },
               { key: 'number', label: t.colNumber, fixed: true, value: (x) => quoteNumber(x.number, x.version), render: (x) => <Link to={`/app/quotations/${x.id}`} onClick={(e) => e.stopPropagation()}>{quoteNumber(x.number, x.version)}</Link> },
-              { key: 'title', label: t.colTitle, value: (x) => x.title, render: (x) => <span className="strong">{x.title}</span> },
-              { key: 'client', label: t.colClient, value: (x) => x.clientName, render: (x) => x.clientName },
+              { key: 'reference', label: t.colReference, value: (x) => x.referenceNumber, hidden: true, render: (x) => x.referenceNumber ?? '—' },
+              { key: 'client', label: t.colClient, value: (x) => x.clientName, render: (x) => <span className="strong">{x.clientName}</span> },
+              { key: 'title', label: t.colTitle, value: (x) => x.title, render: (x) => x.title },
+              { key: 'work', label: t.colWork, value: (x) => x.workType, filter: 'text', render: (x) => x.workType ?? '—' },
+              { key: 'tier', label: t.colTier, value: (x) => x.tier, filter: 'text', render: (x) => (x.tier ? <span className="tier-tag">{x.tier}</span> : '—') },
+              { key: 'salesperson', label: t.colSalesperson, value: (x) => x.salesperson, hidden: true, render: (x) => x.salesperson ?? '—' },
               { key: 'valid', label: t.validUntil, value: (x) => x.validUntil, filter: 'date', render: (x) => (x.validUntil ? formatDate(x.validUntil) : '—') },
-              { key: 'status', label: labels.leads.status, value: (x) => t.status[x.status] ?? x.status, filter: statuses, render: (x) => <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{t.status[x.status]}</Lozenge> },
-              { key: 'amount', label: t.colAmount, align: 'end', value: (x) => x.total, filter: 'number', render: (x) => inr2(x.total) },
+              { key: 'status', label: labels.leads.status, value: (x) => statusLabel(x.shown), filter: statuses, render: (x) => <Lozenge appearance={statusAppearance[x.shown] ?? 'default'}>{statusLabel(x.shown)}</Lozenge> },
+              { key: 'amount', label: t.colAmount, align: 'end', value: (x) => x.total, filter: 'number', render: (x) => <span className="num strong">{inr2(x.total)}</span> },
             ]}
-            rowActions={(x) => <LinkButton spacing="compact" appearance="subtle" href={`/app/quotations/${x.id}/print`}>{t.print}</LinkButton>}
+            rowActions={(x) => (
+              <>
+                <LinkButton spacing="compact" appearance="subtle" href={`/app/quotations/${x.id}/print`}>{t.print}</LinkButton>
+                {can('quotations.create') && <Button spacing="compact" appearance="subtle" onClick={() => void clone(x.id)}>{t.clone}</Button>}
+              </>
+            )}
             bulk={
               can('quotations.delete')
                 ? [
                     {
                       label: t.deleteDrafts,
                       confirm: t.deleteDraftsTitle,
-                      run: async (list: Row[]) => {
+                      run: async (list: Array<Row & { shown: string }>) => {
                         for (const x of list.filter((r) => r.status === 'draft')) await api(`/api/quotations/${x.id}`, { method: 'DELETE' });
                         await queryClient.invalidateQueries({ queryKey: ['quotations'] });
                       },
@@ -143,6 +193,7 @@ export function QuotationsList() {
           />
         )}
       </div>
+      {creating && <NewQuoteDialog onClose={() => setCreating(false)} />}
     </>
   );
 }

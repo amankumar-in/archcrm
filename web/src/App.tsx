@@ -42,7 +42,8 @@ const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage').then((m)
 const DocumentDetailPage = lazy(() => import('./pages/documents/DocumentsPages').then((m) => ({ default: m.DocumentDetailPage })));
 const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPages').then((m) => ({ default: m.DocumentsPage })));
 const SharedDocument = lazy(() => import('./pages/documents/SharedDocument').then((m) => ({ default: m.SharedDocument })));
-const ItemLibrary = lazy(() => import('./pages/quotations/ItemLibrary').then((m) => ({ default: m.ItemLibrary })));
+const QuoteCatalogue = lazy(() => import('./pages/quotations/Catalogue').then((m) => ({ default: m.Catalogue })));
+const QuoteTemplateEditor = lazy(() => import('./pages/quotations/TemplateEditor').then((m) => ({ default: m.TemplateEditor })));
 const QuotationEditor = lazy(() => import('./pages/quotations/QuotationEditor').then((m) => ({ default: m.QuotationEditor })));
 const QuotationPrint = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.QuotationPrint })));
 const SharedQuotation = lazy(() => import('./pages/quotations/QuotationPrint').then((m) => ({ default: m.SharedQuotation })));
@@ -183,7 +184,9 @@ const router = createBrowserRouter([
           { path: '/app/documents/:id', element: <RequirePermission permission="documents.view"><DocumentDetailPage /></RequirePermission> },
           { path: '/app/calendar', element: <RequirePermission permission="calendar.view"><CalendarPage /></RequirePermission> },
           { path: '/app/quotations', element: <RequirePermission permission="quotations.view"><QuotationsList /></RequirePermission> },
-          { path: '/app/quotations/items', element: <RequirePermission permission="quotations.view"><ItemLibrary /></RequirePermission> },
+          { path: '/app/quotations/items', element: <Navigate to="/app/quotations/catalogue" replace /> },
+          { path: '/app/quotations/catalogue', element: <RequirePermission permission="quotations.view"><QuoteCatalogue /></RequirePermission> },
+          { path: '/app/quotations/catalogue/templates/:id', element: <RequirePermission permission="quotations.view"><QuoteTemplateEditor /></RequirePermission> },
           { path: '/app/quotations/:id', element: <RequirePermission permission="quotations.view"><QuotationEditor /></RequirePermission> },
           { path: '/app/contacts', element: <RequirePermission permission="contacts.view"><ContactsList /></RequirePermission> },
           { path: '/app/contacts/new', element: <RequirePermission permission="contacts.create"><ContactFormPage /></RequirePermission> },
