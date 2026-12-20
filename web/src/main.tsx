@@ -30,6 +30,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
+import { toast } from './components/Toast';
+import { labels } from './labels';
 import { ApiError } from './lib/api';
 import { SessionProvider } from './session/SessionProvider';
 import { RouterLink } from './shell/RouterLink';
@@ -46,13 +48,33 @@ const queryClient = new QueryClient({
   },
 });
 
-// Check for a new release on load and every 30 minutes; autoUpdate reloads into it.
-registerSW({
+// Check for a new release on load and every 30 minutes. When one is ready, offer Reload (Atlassian and Linear do this)
+// instead of swapping files under an open page.
+const updateSW = registerSW({
   immediate: true,
+  onNeedRefresh() {
+    toast(labels.update.title, { kind: 'info', description: labels.update.body, persist: true, actions: [{ label: labels.update.reload, run: () => void updateSW(true) }] });
+  },
   onRegisteredSW(_url, registration) {
     if (registration) setInterval(() => void registration.update(), 30 * 60 * 1000);
   },
 });
+
+// A page piece that no longer exists after a release: reload once into the new version rather than show a blank page.
+const reloadOnce = () => {
+  if (sessionStorage.getItem('archcrm.chunk-reload')) return;
+  sessionStorage.setItem('archcrm.chunk-reload', String(Date.now()));
+  window.location.reload();
+};
+window.addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  reloadOnce();
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const msg = String((e.reason as Error | undefined)?.message ?? e.reason ?? '');
+  if (/dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(msg)) reloadOnce();
+});
+window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('archcrm.chunk-reload'), 10_000));
 
 // No <StrictMode>: in development its double mount leaves Atlassian modal portals empty.
 createRoot(document.getElementById('root')!).render(

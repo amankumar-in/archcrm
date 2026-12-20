@@ -1,4 +1,4 @@
-import { AutoDismissFlag, FlagGroup } from '@atlaskit/flag';
+import Flag, { AutoDismissFlag, FlagGroup } from '@atlaskit/flag';
 import StatusErrorIcon from '@atlaskit/icon/core/status-error';
 import StatusInformationIcon from '@atlaskit/icon/core/status-information';
 import StatusSuccessIcon from '@atlaskit/icon/core/status-success';
@@ -17,6 +17,7 @@ interface Toast {
   description?: string;
   kind: Kind;
   actions: ToastAction[];
+  persist: boolean;
 }
 let toasts: Toast[] = [];
 let seq = 0;
@@ -27,10 +28,10 @@ const emit = () => listeners.forEach((l) => l());
  * Jira's flags (ADS Flag): a title, an optional line under it and actions such as Undo, bottom left, dismissed
  * after eight seconds or with the close button. A toast with no text is never shown.
  */
-export function toast(title: string | undefined | null, opts: { description?: string; kind?: Kind; actions?: ToastAction[] } = {}) {
+export function toast(title: string | undefined | null, opts: { description?: string; kind?: Kind; actions?: ToastAction[]; persist?: boolean } = {}) {
   if (!title || !title.trim()) return;
   const id = ++seq;
-  toasts = [{ id, title, description: opts.description, kind: opts.kind ?? 'success', actions: opts.actions ?? [] }, ...toasts.slice(0, 2)];
+  toasts = [{ id, title, description: opts.description, kind: opts.kind ?? 'success', actions: opts.actions ?? [], persist: Boolean(opts.persist) }, ...toasts.slice(0, 2)];
   emit();
 }
 
@@ -55,8 +56,10 @@ export function Toaster() {
   const list = useSyncExternalStore(subscribe, () => toasts);
   return (
     <FlagGroup onDismissed={dismiss}>
-      {list.map((x) => (
-        <AutoDismissFlag
+      {list.map((x) => {
+        const FlagKind = x.persist ? Flag : AutoDismissFlag;
+        return (
+        <FlagKind
           key={x.id}
           id={x.id}
           icon={icons[x.kind]}
@@ -70,7 +73,8 @@ export function Toaster() {
             },
           }))}
         />
-      ))}
+        );
+      })}
     </FlagGroup>
   );
 }

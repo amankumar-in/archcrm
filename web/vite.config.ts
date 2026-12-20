@@ -10,7 +10,8 @@ export default defineConfig({
     compiled({ importReact: false, sortOnlyCompiledCss: true }),
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Ask before switching: a page left open keeps its own files until the person reloads (Atlassian, Linear).
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'logo.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'],
       manifest: {
         name: 'ArchCRM',
@@ -30,8 +31,8 @@ export default defineConfig({
       },
       injectRegister: false,
       workbox: {
-        // New releases replace the old cached app straight away.
-        skipWaiting: true,
+        // A new release waits until the person chooses Reload, so open pages never lose the files they were built with.
+        skipWaiting: false,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         navigateFallback: '/index.html',

@@ -2,6 +2,7 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  update: { title: 'New version available', body: 'Reload to get the latest ArchCRM. Your work is saved.', reload: 'Reload', errorTitle: 'This page didn’t load', errorBody: 'Something went wrong while opening this page. Reload to try again.' },
   notifySettings: {
     title: 'Notifications',
     intro: 'Choose what shows in your notifications. Changes apply to you only, in this firm.',

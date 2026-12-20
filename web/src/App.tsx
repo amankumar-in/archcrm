@@ -1,4 +1,6 @@
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
+import { useEffect, useState } from 'react';
+import { labels } from './labels';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useRouteError } from 'react-router';
 import { Loading } from './components/common';
 import { lazy, Suspense } from 'react';
 
@@ -123,6 +125,9 @@ function RequirePermission({ permission, children }: { permission?: string; chil
 
 const router = createBrowserRouter([
   {
+    errorElement: <RouteError />,
+    children: [
+  {
     element: <SiteLayout />,
     children: [
       { path: '/', element: <HomePage /> },
@@ -232,6 +237,8 @@ const router = createBrowserRouter([
       },
     ],
   },
+    ],
+  },
 ]);
 
 export function App() {
@@ -239,5 +246,27 @@ export function App() {
     <Suspense fallback={<Loading />}>
       <RouterProvider router={router} />
     </Suspense>
+  );
+}
+
+/** A page that fails to load: after a release, reload once into the new version; otherwise explain and offer Reload. */
+function RouteError() {
+  const error = useRouteError() as Error | undefined;
+  const chunk = /dynamically imported module|Importing a module script failed|error loading dynamically imported|Failed to fetch/i.test(String(error?.message ?? error));
+  const [retrying] = useState(() => chunk && !sessionStorage.getItem('archcrm.chunk-reload'));
+  useEffect(() => {
+    if (!retrying) return;
+    sessionStorage.setItem('archcrm.chunk-reload', '1');
+    window.location.reload();
+  }, [retrying]);
+  if (retrying) return null;
+  return (
+    <div className="route-error">
+      <h1>{labels.update.errorTitle}</h1>
+      <p>{chunk ? labels.update.body : labels.update.errorBody}</p>
+      <button type="button" className="route-error-btn" onClick={() => window.location.reload()}>
+        {labels.update.reload}
+      </button>
+    </div>
   );
 }
