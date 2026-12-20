@@ -1,3 +1,4 @@
+import { useRecent } from '../../lib/recent';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
@@ -214,6 +215,7 @@ export function DealDetail() {
   // Kind of work, tier, area and template are chosen in the dialog; the deal fills in the client.
   const [newQuote, setNewQuote] = useState(false);
   const createQuote = () => setNewQuote(true);
+  useRecent(query.data ? { to: `/app/pipeline/${id}`, title: query.data.deal.name, sub: dealNumber(query.data.deal.number), path: '/app/pipeline' } : null);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { deal, lead, activities, pipeline } = query.data;

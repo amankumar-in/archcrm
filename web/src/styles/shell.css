@@ -725,3 +725,9 @@ form,
   margin: 0;
   color: var(--ds-text-subtle);
 }
+
+.search-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}

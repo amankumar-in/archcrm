@@ -220,6 +220,9 @@ export const labels = {
     sectionFinance: 'Finance',
   },
   top: {
+    recent: 'Recently viewed',
+    searching: 'Searching…',
+    draftInvoice: 'Draft invoice',
     createGroupMoney: 'Money and files',
     createQuote: 'Quotation',
     createQuoteAbout: 'Price a job from your catalogue',

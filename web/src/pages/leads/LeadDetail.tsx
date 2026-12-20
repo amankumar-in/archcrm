@@ -31,6 +31,7 @@ import { labels } from '../../labels';
 import { PathBar, RecordTabs } from '../../components/Record';
 import { Initials } from '../../components/Initials';
 import { toast } from '../../components/Toast';
+import { useRecent } from '../../lib/recent';
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
 import CommentIcon from '@atlaskit/icon/core/comment';
@@ -122,6 +123,7 @@ export function LeadDetail() {
       ),
   });
 
+  useRecent(query.data ? { to: `/app/leads/${id}`, title: query.data.lead.name, sub: leadNumber(query.data.lead.number), path: '/app/leads' } : null);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { lead, activities, duplicates, deal, referredBy, client, following, visits, photos, photoCount, quotations, counts } = query.data;

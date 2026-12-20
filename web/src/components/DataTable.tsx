@@ -388,6 +388,58 @@ export function DataTable<R>({
         )}
       </div>
 
+      <div className="dt-toolbar-wrap">
+      {/* Selecting rows lays the bulk actions over the toolbar, as HubSpot does, so the table does not move. */}
+      {pickedRows.length > 0 && (
+        <div className="bulkbar" role="region" aria-label={t.selected(pickedRows.length)}>
+          <strong>{t.selected(pickedRows.length)}</strong>
+          {!allMatching && allOnPage && filtered.length > shown.length && (
+            <Button appearance="subtle" spacing="compact" onClick={() => setAllMatching(true)}>
+              {t.selectAll(noun(filtered.length))}
+            </Button>
+          )}
+          {bulk.map((b) =>
+            b.choices ? (
+              <DropdownMenu<HTMLButtonElement>
+                key={b.label}
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                  <Button {...props} ref={triggerRef} spacing="compact" isDisabled={busy}>
+                    {b.label}
+                  </Button>
+                )}
+              >
+                <DropdownItemGroup>
+                  {b.choices.map((c) => (
+                    <DropdownItem key={c.value} onClick={() => void runBulk(b, c.value)}>
+                      {c.label}
+                    </DropdownItem>
+                  ))}
+                </DropdownItemGroup>
+              </DropdownMenu>
+            ) : (
+              <Button key={b.label} spacing="compact" isDisabled={busy} onClick={() => void runBulk(b)}>
+                {b.label}
+              </Button>
+            ),
+          )}
+          <Button spacing="compact" onClick={exportCsv}>
+            {t.exportSelected}
+          </Button>
+          <span className="spacer" />
+          <Button
+            appearance="subtle"
+            spacing="compact"
+            onClick={() => {
+              setSelected(new Set());
+              setAllMatching(false);
+            }}
+          >
+            {t.clearSelection}
+          </Button>
+        </div>
+      )}
+
       <div className="toolbar dt-toolbar">
         {search && (
           <span className="dt-search">
@@ -432,6 +484,7 @@ export function DataTable<R>({
         </DropdownMenu>
         <span className="spacer" />
         {columnsMenu('icon')}
+      </div>
       </div>
 
       {quick.length > 0 && (
@@ -556,56 +609,6 @@ export function DataTable<R>({
               {t.addFilter}
             </Button>
           </div>
-        </div>
-      )}
-
-      {pickedRows.length > 0 && (
-        <div className="bulkbar" role="region" aria-label={t.selected(pickedRows.length)}>
-          <strong>{t.selected(pickedRows.length)}</strong>
-          {!allMatching && allOnPage && filtered.length > shown.length && (
-            <Button appearance="subtle" spacing="compact" onClick={() => setAllMatching(true)}>
-              {t.selectAll(noun(filtered.length))}
-            </Button>
-          )}
-          {bulk.map((b) =>
-            b.choices ? (
-              <DropdownMenu<HTMLButtonElement>
-                key={b.label}
-                shouldRenderToParent
-                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                  <Button {...props} ref={triggerRef} spacing="compact" isDisabled={busy}>
-                    {b.label}
-                  </Button>
-                )}
-              >
-                <DropdownItemGroup>
-                  {b.choices.map((c) => (
-                    <DropdownItem key={c.value} onClick={() => void runBulk(b, c.value)}>
-                      {c.label}
-                    </DropdownItem>
-                  ))}
-                </DropdownItemGroup>
-              </DropdownMenu>
-            ) : (
-              <Button key={b.label} spacing="compact" isDisabled={busy} onClick={() => void runBulk(b)}>
-                {b.label}
-              </Button>
-            ),
-          )}
-          <Button spacing="compact" onClick={exportCsv}>
-            {t.exportSelected}
-          </Button>
-          <span className="spacer" />
-          <Button
-            appearance="subtle"
-            spacing="compact"
-            onClick={() => {
-              setSelected(new Set());
-              setAllMatching(false);
-            }}
-          >
-            {t.clearSelection}
-          </Button>
         </div>
       )}
 
