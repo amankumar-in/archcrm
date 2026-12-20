@@ -225,6 +225,7 @@ export function PipelineBoard() {
               </Button>
             )
           }
+          secondaryAction={<Button onClick={() => navigate('/app/leads')}>{labels.emptyFlow.goLeads}</Button>}
         />
       ) : view === 'list' ? (
         <DealList deals={deals} pipeline={pipeline} />

@@ -255,7 +255,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         {VIEWS.map((v) => {
           const Icon = viewIcon[v];
           return (
-            <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'tb-tab is-active' : 'tb-tab'} onClick={() => set({ view: v === 'board' ? null : v })}>
+            <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'tb-tab is-active' : 'tb-tab'} onClick={() => set({ view: v === (scope === 'project' ? 'board' : 'list') ? null : v })}>
               <Icon label="" color="currentColor" />
               <span className="tb-tab-text">{b.viewNames[v]}</span>
             </button>

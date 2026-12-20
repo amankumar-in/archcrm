@@ -168,7 +168,7 @@ export function InvoiceList() {
             rowKey={(r) => r.id}
             rowHref={(r) => `/app/invoices/${r.id}`}
             exportName="invoices"
-            empty={<EmptyState header={t.empty} description={t.emptyBody} />}
+            empty={<EmptyState header={t.empty} description={t.emptyBody} primaryAction={<LinkButton href="/app/projects">{labels.emptyFlow.goProjects}</LinkButton>} />}
             toolbar={
               <>
           <span className="seg" role="group" aria-label={t.title}>

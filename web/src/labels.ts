@@ -2,6 +2,7 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  emptyFlow: { goLeads: 'Go to leads', goDeals: 'Go to deals', goProjects: 'Go to projects', connectSource: 'Connect a lead source' },
   lost: {
     notNow: 'Not now',
     notNowTitle: 'Not now: get back in touch later',
@@ -943,7 +944,7 @@ export const labels = {
     kpiReceived: 'Received this month',
     col: { number: 'Invoice', kind: 'Type', date: 'Date', client: 'Client', project: 'Project', due: 'Due', amount: 'Amount', balance: 'Balance', status: 'Status' },
     empty: 'No invoices here',
-    emptyBody: 'Raise an invoice from a project’s payment schedule, from an accepted quotation, or start a new one.',
+    emptyBody: 'Invoices are raised from a project when a milestone is reached, or from an accepted quotation.',
     exportRegister: 'Sales register (CSV)',
     exportTitle: 'Export sales register',
     exportBody: 'One row per issued tax invoice with taxable value, CGST, SGST and IGST, for your accountant or GSTR-1.',
@@ -1073,7 +1074,7 @@ export const labels = {
     mine: 'Assigned to me',
     everyone: 'Everyone',
     empty: 'No site visits here',
-    emptyBody: 'Schedule a visit from a lead, a deal, or here.',
+    emptyBody: 'Site visits are booked from a lead or deal. Open one and choose Schedule site visit.',
     who: 'Visiting',
     phone: 'Phone',
     purpose: 'Purpose',
