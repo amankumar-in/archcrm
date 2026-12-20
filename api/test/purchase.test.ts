@@ -84,4 +84,28 @@ describe('purchase orders', () => {
     expect(list.committed).toBe(40 * 3200 + 30 * 1450);
     expect((await call(app, owner, 'POST', `/api/purchase-orders/${poId}/status`, { status: 'cancelled' })).statusCode).toBe(400);
   });
+
+  it('bills what was received, takes part payments with TDS and keeps the vendor link', async () => {
+    const bill = await call(app, owner, 'POST', `/api/purchase-orders/${poId}/bill`);
+    expect(bill.statusCode).toBe(201);
+    const b = (await call(app, owner, 'GET', `/api/purchase-bills/${bill.json().bill.id}`)).json();
+    // Everything was received, so the whole order is billed.
+    expect(b.items.map((i: { quantity: number }) => i.quantity)).toEqual([40, 30]);
+    expect(b.bill.total).toBe(Math.round((40 * 3200 + 30 * 1450) * 1.18));
+    expect((await call(app, owner, 'POST', `/api/purchase-orders/${poId}/bill`)).statusCode).toBe(400);
+    expect((await call(app, supervisor, 'GET', '/api/purchase-bills')).statusCode).toBe(403);
+    const pay = await call(app, owner, 'POST', `/api/purchase-bills/${b.bill.id}/payments`, { amount: 50_000, tds: 800, paidOn: '2026-12-15', mode: 'neft', reference: 'UTR123' });
+    expect(pay.statusCode).toBe(201);
+    const after = (await call(app, owner, 'GET', `/api/purchase-bills/${b.bill.id}`)).json();
+    expect(after.bill).toMatchObject({ status: 'partially_paid', paid: 50_800 });
+    expect((await call(app, owner, 'POST', `/api/purchase-bills/${b.bill.id}/payments`, { amount: 10_000_000, paidOn: '2026-12-15', mode: 'neft' })).statusCode).toBe(400);
+    const list = (await call(app, owner, 'GET', '/api/purchase-bills')).json();
+    expect(list.owed).toBe(after.bill.total - 50_800);
+    const share = await call(app, owner, 'POST', `/api/purchase-orders/${poId}/share`);
+    expect(share.statusCode).toBe(200);
+    const vendorView = await app.inject({ method: 'GET', url: `/api/public/purchase-orders/${share.json().token}` });
+    expect(vendorView.statusCode).toBe(200);
+    expect(vendorView.json().items).toHaveLength(2);
+  });
 });
+

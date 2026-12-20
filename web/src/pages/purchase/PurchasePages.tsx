@@ -19,7 +19,9 @@ import { inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
 import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
+import { toast } from '../../components/Toast';
 import { BoqOrderDialog } from './BoqOrderDialog';
+import { PurchaseTabs } from './BillPages';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions, RecordLayout } from '../../components/Record';
 import { DataTable } from '../../components/DataTable';
@@ -83,6 +85,7 @@ export function PurchaseList() {
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.money }]} title={t.title} actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
+      <PurchaseTabs active="orders" />
       <div className="list-panel">
         <ErrorNotice error={error ?? query.error} />
         {query.isPending && !query.data ? (
@@ -287,9 +290,38 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       setConfirm(null);
     }
   };
-  const shareVendor = () => {
-    const text = t.vendorText(workspace?.legalName || workspace?.name || '', poNumber(o.number), o.total ? inr2(o.total) : '');
-    window.open(`https://wa.me/${o.vendorPhone ? o.vendorPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  /** WhatsApp or copy link to the vendor's view of the order; sharing a draft sends it (asked first). */
+  const shareVendor = async (how: 'whatsapp' | 'copy') => {
+    if (o.status === 'draft' && !(await askConfirm({ title: t.shareSendTitle, body: t.shareSendBody, action: how === 'whatsapp' ? t.shareVendor : t.copyLink }))) return;
+    const win = how === 'whatsapp' ? window.open('', '_blank') : null;
+    try {
+      if (editable && !(await save())) {
+        win?.close();
+        return;
+      }
+      const res = await api<{ token: string; phone: string | null }>(`/api/purchase-orders/${o.id}/share`, { method: 'POST' });
+      const url = `${window.location.origin}/po/${res.token}`;
+      if (how === 'whatsapp') {
+        const text = t.vendorLinkText(workspace?.legalName || workspace?.name || '', poNumber(o.number), url);
+        const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
+        if (win) win.location.href = target;
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast(t.linkCopied);
+      }
+      await queryClient.invalidateQueries({ queryKey: ['purchase-order'] });
+    } catch (e) {
+      win?.close();
+      setError(e as Error);
+    }
+  };
+  const convertToBill = async () => {
+    try {
+      const res = await api<{ bill: { id: string } }>(`/api/purchase-orders/${o.id}/bill`, { method: 'POST' });
+      navigate(`/app/purchase/bills/${res.bill.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
   };
 
   return (
@@ -306,7 +338,13 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         actions={
           <span className="quick-actions">
             {data.seeCosts && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
-            {data.seeCosts && o.status !== 'draft' && o.status !== 'cancelled' && <Button onClick={shareVendor}>{t.shareVendor}</Button>}
+            {data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && (
+              <>
+                <Button onClick={() => void shareVendor('whatsapp')}>{t.shareVendor}</Button>
+                <Button appearance="subtle" onClick={() => void shareVendor('copy')}>{t.copyLink}</Button>
+              </>
+            )}
+            {data.seeCosts && (o.status === 'sent' || o.status === 'partly_received' || o.status === 'received') && can('purchase.create') && <Button onClick={() => void convertToBill()}>{t.convertToBill}</Button>}
             {editable && <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.send}</Button>}
             {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receive}</Button>}
             <MoreActions label={labels.invoices.more} items={[(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && { label: t.cancel, onClick: () => setConfirm('cancelled') }]} />
@@ -833,4 +871,21 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
         </footer>
       </article>
   );
+}
+
+/** The vendor's view of a purchase order, opened from WhatsApp without signing in. */
+export function SharedPurchase() {
+  const { token = '' } = useParams();
+  const query = useQuery({
+    queryKey: ['shared-po', token],
+    queryFn: async () => {
+      const res = await fetch(`${API_URL}/api/public/purchase-orders/${encodeURIComponent(token)}`);
+      if (!res.ok) throw new Error(res.status === 404 ? labels.quotes.linkNotFound : labels.common.errorGeneric);
+      return (await res.json()) as Omit<PoDetail, 'receipts' | 'project' | 'seeCosts'>;
+    },
+    retry: false,
+  });
+  if (query.isPending) return <Loading />;
+  if (!query.data) return <ErrorNotice error={query.error} />;
+  return <PoSheet data={{ ...query.data, receipts: [], project: null, seeCosts: true }} />;
 }

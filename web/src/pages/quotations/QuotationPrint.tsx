@@ -327,19 +327,19 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                   .filter((i) => i.section === room.section)
                   .map((i) => (
                     <tr key={i.id ?? `${room.section}-${numbered.get(i)}`}>
-                      <td>{numbered.get(i)}</td>
-                      <td className="prewrap-inline">
+                      <td className="print-cell-sno">{numbered.get(i)}</td>
+                      <td className="prewrap-inline print-cell-desc">
                         {i.description}
                         {i.lengthFt && i.widthFt ? <span className="print-sub">{` (${i.lengthFt} × ${i.widthFt} ft)`}</span> : null}
                         {i.optional && <span className="print-sub">{` · ${i.selected === false ? t.optionalNotIncluded : t.optional}`}</span>}
                         {i.details && <span className="print-details">{i.details}</span>}
                       </td>
-                      <td>{i.hsnSac ?? ''}</td>
-                      <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
-                      <td className="num">{inr2(i.rate)}</td>
-                      <td className="num">{i.discountPercent ? `${i.discountPercent}%` : ''}</td>
-                      <td className="num">{`${Number(i.gstRate)}%`}</td>
-                      <td className={i.optional && i.selected === false ? 'num print-struck' : 'num'}>{inr2(lineAmount(i))}</td>
+                      <td className="print-cell-meta" data-label={i.hsnSac ? t.hsn : undefined}>{i.hsnSac ?? ''}</td>
+                      <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
+                      <td className="num print-cell-meta" data-label="×">{inr2(i.rate)}</td>
+                      <td className={i.discountPercent ? 'num print-cell-meta' : 'num print-cell-empty'} data-label={i.discountPercent ? t.discount : undefined}>{i.discountPercent ? `${i.discountPercent}%` : ''}</td>
+                      <td className="num" data-label={t.gst}>{`${Number(i.gstRate)}%`}</td>
+                      <td className={i.optional && i.selected === false ? 'num print-struck print-cell-amount' : 'num print-cell-amount'}>{inr2(lineAmount(i))}</td>
                     </tr>
                   ))}
                 <tr className="print-subtotal">

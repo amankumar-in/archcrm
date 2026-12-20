@@ -351,6 +351,13 @@
       "when": 1797754114426,
       "tag": "0049_po_boq_link",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797754533602,
+      "tag": "0050_purchase_bills",
+      "breakpoints": true
     }
   ]
 }
