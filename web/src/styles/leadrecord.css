@@ -627,3 +627,95 @@
   padding: var(--ds-space-100) 0;
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
 }
+
+/* Home (HubSpot's default dashboard): a few KPIs, clear report cards, a setup checklist for new firms. */
+@media (width >= 64rem) {
+  .kpi-grid.kpi-grid-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.kpi-sub.is-down {
+  color: var(--ds-text-danger);
+}
+
+.dash-range {
+  align-self: flex-start;
+  margin-block-end: var(--ds-space-150);
+}
+
+.setup {
+  margin-block-end: var(--ds-space-200);
+}
+
+.setup-meter {
+  inline-size: 100%;
+  block-size: 0.5rem;
+}
+
+.setup-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-steps li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: var(--ds-space-150);
+  align-items: center;
+  padding: var(--ds-space-100) 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.setup-steps li:last-child {
+  border-block-end: 0;
+}
+
+.setup-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: var(--ds-border-width-selected, 2px) solid var(--ds-border-bold);
+  border-radius: var(--ds-radius-full);
+  color: var(--ds-text-inverse);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.setup-steps li.is-done .setup-check {
+  border-color: var(--ds-background-success-bold);
+  background-color: var(--ds-background-success-bold);
+}
+
+.setup-steps li.is-done .setup-name {
+  color: var(--ds-text-subtle);
+  text-decoration: line-through;
+}
+
+.setup-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.setup-name {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.focus-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.focus-num {
+  min-inline-size: 2rem;
+  font: var(--ds-font-heading-medium);
+}
