@@ -29,6 +29,8 @@ const schema = z.object({
   META_APP_ID: z.string().optional(),
   META_APP_SECRET: z.string().optional(),
   META_VERIFY_TOKEN: z.string().optional(),
+  /** Facebook Login for Business configuration id (App > Facebook Login for Business > Configurations). When set, the login asks for that configuration's permissions instead of a scope list. */
+  META_CONFIG_ID: z.string().optional(),
   META_GRAPH_VERSION: z.string().default('v27.0'),
   /** Inbound lead emails: the domain firms forward portal emails to, and the secret the mail worker sends. */
   INBOUND_EMAIL_DOMAIN: z.string().optional(),
