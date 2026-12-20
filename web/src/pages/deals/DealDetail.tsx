@@ -72,8 +72,8 @@ export function DealForm() {
 
   return (
     <>
-      <Link to="/app/pipeline" className="back-link">{d.title}</Link>
-      <PageHeader title={d.newTitle} />
+      <PageHeader
+        crumbs={[{ label: d.title, to: '/app/pipeline' }]} title={d.newTitle} />
       <form
         className="stack"
         noValidate

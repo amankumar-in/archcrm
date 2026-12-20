@@ -293,8 +293,8 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
 
   return (
     <>
-      <Link to={data.project ? `/app/projects/${data.project.id}` : '/app/purchase'} className="back-link">{data.project?.name ?? t.title}</Link>
       <PageHeader
+        crumbs={[{ label: data.project?.name ?? t.title, to: data.project ? `/app/projects/${data.project.id}` : '/app/purchase' }]}
         title={`${poNumber(o.number)} · ${h.vendorName}`}
         description={
           <span className="lead-head-meta">

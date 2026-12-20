@@ -1,7 +1,7 @@
 import Button from '@atlaskit/button/new';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
@@ -67,8 +67,8 @@ export function VisitForm() {
 
   return (
     <>
-      <Link to="/app/site-visits" className="back-link">{v.title}</Link>
-      <PageHeader title={v.newTitle} description={fromName ? `${v.from} ${fromName}` : undefined} />
+      <PageHeader
+        crumbs={[{ label: v.title, to: '/app/site-visits' }]} title={v.newTitle} description={fromName ? `${v.from} ${fromName}` : undefined} />
       <form
         className="stack"
         noValidate

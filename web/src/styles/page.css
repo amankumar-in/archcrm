@@ -39,11 +39,6 @@
 }
 
 /* Back links read as the parent crumb above the title: "‹ Projects". */
-.back-link::before {
-  margin-inline-end: var(--ds-space-050);
-  content: '‹';
-}
-
 .back-link:hover {
   color: var(--ds-link);
 }
@@ -362,8 +357,10 @@
 }
 
 .bar-meter {
+  display: block;
   inline-size: 100%;
   block-size: var(--ds-space-100);
+  appearance: none;
 }
 
 .bar-value {
@@ -374,6 +371,8 @@
 /* Native meter bars in brand color (Chrome/Safari and Firefox). */
 .bar-meter::-webkit-meter-bar {
   /* Approved design: an 8px track on the sunken grey with a 1px border. */
+  box-sizing: border-box;
+  block-size: var(--ds-space-100);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
   border-radius: var(--ds-radius-small, 3px);
   background: var(--ds-surface-sunken);

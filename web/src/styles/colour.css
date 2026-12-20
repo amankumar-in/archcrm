@@ -304,3 +304,37 @@
     margin: var(--ds-space-150);
   }
 }
+
+/* Desktop board filters fit one row, like Jira's board filter bar. */
+@media (width >= 40rem) {
+  .taskboard-page .toolbar-scope {
+    inline-size: 12rem;
+  }
+
+  .taskboard-page .toolbar-search {
+    inline-size: 11rem;
+  }
+
+  .taskboard-page .toolbar-select:not(.toolbar-scope) {
+    inline-size: 8.5rem;
+  }
+}
+
+@media (width < 40rem) {
+  .toolbar > .spacer {
+    display: none;
+  }
+
+  .toolbar > .toolbar-note {
+    flex: 1 1 auto;
+  }
+}
+
+/* Avatars in table rows sit on the text's middle and keep rows at 32px. */
+.dtable .avatar-initials {
+  vertical-align: middle;
+}
+
+.dtable td .loz {
+  vertical-align: middle;
+}

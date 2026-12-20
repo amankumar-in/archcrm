@@ -222,8 +222,8 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
   };
   return (
     <>
-      <Link to={p ? `/app/projects/${p.id}` : '/app/projects'} className="back-link">{p ? p.name : t.title}</Link>
-      <PageHeader title={p ? t.edit : t.newTitle} />
+      <PageHeader
+        crumbs={[{ label: p ? p.name : t.title, to: p ? `/app/projects/${p.id}` : '/app/projects' }]} title={p ? t.edit : t.newTitle} />
       <form
         className="stack"
         noValidate
@@ -311,8 +311,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
 
   return (
     <>
-      <Link to="/app/projects" className="back-link">{t.title}</Link>
       <PageHeader
+        crumbs={[{ label: t.title, to: '/app/projects' }]}
         title={p.name}
         description={
           <span className="lead-head-meta">

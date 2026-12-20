@@ -319,10 +319,8 @@ function DocumentView({ data }: { data: Detail }) {
 
   return (
     <>
-      <Link to={doc.dealId ? `/app/pipeline/${doc.dealId}` : doc.leadId ? `/app/leads/${doc.leadId}` : '/app/documents'} className="back-link">
-        {data.dealName ?? data.leadName ?? t.title}
-      </Link>
       <PageHeader
+        crumbs={[{ label: data.dealName ?? data.leadName ?? t.title, to: doc.dealId ? `/app/pipeline/${doc.dealId}` : doc.leadId ? `/app/leads/${doc.leadId}` : '/app/documents' }]}
         title={doc.title}
         description={
           <span className="lead-head-meta">

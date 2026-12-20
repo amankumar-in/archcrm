@@ -262,10 +262,8 @@ function Editor({ data }: { data: QuoteDetail }) {
 
   return (
     <>
-      <Link to="/app/quotations" className="back-link">
-        {t.title}
-      </Link>
       <PageHeader
+        crumbs={[{ label: t.title, to: '/app/quotations' }]}
         title={h.title || t.title}
         description={
           <span className="lead-head-meta">

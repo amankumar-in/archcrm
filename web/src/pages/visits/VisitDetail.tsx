@@ -172,8 +172,8 @@ export function VisitDetail() {
 
   return (
     <>
-      <Link to="/app/site-visits" className="back-link">{v.title}</Link>
       <PageHeader
+        crumbs={[{ label: v.title, to: '/app/site-visits' }]}
         title={visit.contactName}
         description={
           <span className="lead-head-meta">

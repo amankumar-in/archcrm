@@ -4,7 +4,6 @@ import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@a
 import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
@@ -44,8 +43,8 @@ export function ItemLibrary() {
 
   return (
     <>
-      <Link to="/app/quotations" className="back-link">{t.title}</Link>
-      <PageHeader title={t.library} actions={can('quotations.create') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.libraryAdd}</Button>} />
+      <PageHeader
+        crumbs={[{ label: t.title, to: '/app/quotations' }]} title={t.library} actions={can('quotations.create') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.libraryAdd}</Button>} />
       <ErrorNotice error={error ?? query.error} />
       {query.isPending ? (
         <Loading />

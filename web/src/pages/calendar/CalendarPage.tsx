@@ -333,7 +333,6 @@ export function CalendarPage() {
                     update({ hide: [...next].join(',') || null });
                   }}
                 >
-                  <span className="cal-dot" aria-hidden="true" />
                   {t.kinds[k]}
                 </button>
               ))}

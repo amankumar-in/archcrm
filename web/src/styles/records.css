@@ -173,6 +173,7 @@
 
 .data-table td,
 .dtable td {
+  box-sizing: border-box;
   block-size: 2rem;
   padding: var(--ds-space-050) var(--ds-space-100);
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
@@ -237,13 +238,14 @@
 
   /* Fields start at the top: a neighbour's helper text must not stretch this field's box. */
   align-items: start;
-  gap: var(--ds-space-150) var(--ds-space-200);
+  gap: var(--ds-space-150);
   margin-block-end: var(--ds-space-150);
 }
 
 @media (width >= 48rem) {
+  /* As many 15rem columns as fit, at most four: two in a dialog, three or four on a page (approved design form). */
   .form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 3 * var(--ds-space-150)) / 4)), 1fr));
   }
 }
 
@@ -260,6 +262,9 @@
 
 /* Keep Save reachable on long forms on phones, above the tab bar. */
 .form-actions-sticky {
+  /* Primary on the far right, Cancel beside it (approved design form footer). */
+  flex-direction: row-reverse;
+  justify-content: flex-start;
   position: sticky;
   inset-block-end: calc(var(--ds-space-800, 4rem) + env(safe-area-inset-bottom));
   z-index: 1;
@@ -496,10 +501,10 @@
 /* Pipeline on phones: stage tabs that scroll sideways, then the stage's deals. */
 .stage-tabs {
   display: flex;
-  gap: var(--ds-space-100);
+  gap: var(--ds-space-050);
   overflow-x: auto;
   margin-block-end: var(--ds-space-150);
-  padding-block-end: var(--ds-space-050);
+  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border);
   scroll-snap-type: x proximity;
 }
 
@@ -509,20 +514,21 @@
   align-items: center;
   gap: var(--ds-space-075);
   min-block-size: var(--ds-space-500);
+  margin-block-end: calc(-1 * var(--ds-border-width-selected, 2px));
   padding: 0 var(--ds-space-150);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-full, 999px);
-  background-color: var(--ds-surface);
-  color: var(--ds-text);
+  border: 0;
+  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
+  background: none;
+  color: var(--ds-text-subtle);
   font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
   scroll-snap-align: start;
   cursor: pointer;
 }
 
 .stage-tab.is-active {
-  border-color: var(--ds-border-selected);
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
+  border-block-end-color: var(--ds-border-brand);
+  color: var(--ds-text-brand);
 }
 
 .stage-tab-count {

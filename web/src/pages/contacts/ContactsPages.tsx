@@ -211,8 +211,8 @@ function ContactForm({ existing }: { existing?: Contact }) {
   const showCommission = d.type === 'channel_partner' || d.type === 'referrer';
   return (
     <>
-      <Link to={existing ? `/app/contacts/${existing.id}` : '/app/contacts'} className="back-link">{existing ? existing.name : c.title}</Link>
-      <PageHeader title={existing ? c.edit : c.newTitle} />
+      <PageHeader
+        crumbs={[{ label: existing ? existing.name : c.title, to: existing ? `/app/contacts/${existing.id}` : '/app/contacts' }]} title={existing ? c.edit : c.newTitle} />
       <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <ErrorNotice error={error} />
         {duplicate && (
@@ -284,8 +284,8 @@ export function ContactDetail() {
 
   return (
     <>
-      <Link to="/app/contacts" className="back-link">{c.title}</Link>
       <PageHeader
+        crumbs={[{ label: c.title, to: '/app/contacts' }]}
         title={x.name}
         description={<span className="lead-head-meta"><span>{contactNumber(x.number)}</span><Lozenge>{labelOf(types, x.type)}</Lozenge>{x.company && <span>{x.company}</span>}</span>}
         actions={can('contacts.edit') && <Button onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}

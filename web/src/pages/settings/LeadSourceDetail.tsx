@@ -532,10 +532,8 @@ export function LeadSourceDetailPage() {
 
   return (
     <>
-      <Link to="/app/settings/lead-sources" className="back-link">
-        {c.title}
-      </Link>
       <PageHeader
+        crumbs={[{ label: c.title, to: '/app/settings/lead-sources' }]}
         title={source.name}
         description={
           <span className="lead-head-meta">

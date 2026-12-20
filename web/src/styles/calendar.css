@@ -1,33 +1,39 @@
-/* Calendar: month grid, week columns and agenda. Kind colours use ADS accent tokens (no purple). */
+/* Calendar: month grid, week columns and agenda. Items are tinted by kind as in the approved design (no purple). */
 
 .cal-kind-event {
-  --cal-accent: var(--ds-background-accent-blue-subtlest);
+  --cal-accent: var(--ds-background-accent-blue-subtler);
   --cal-accent-bold: var(--ds-background-accent-blue-bolder);
+  --cal-accent-text: var(--ds-text-accent-blue-bolder);
 }
 
 .cal-kind-visit {
-  --cal-accent: var(--ds-background-accent-teal-subtlest);
-  --cal-accent-bold: var(--ds-background-accent-teal-bolder);
+  --cal-accent: var(--ds-background-accent-green-subtler);
+  --cal-accent-bold: var(--ds-background-accent-green-bolder);
+  --cal-accent-text: var(--ds-text-accent-green-bolder);
 }
 
 .cal-kind-task {
-  --cal-accent: var(--ds-background-accent-orange-subtlest);
+  --cal-accent: var(--ds-background-accent-orange-subtler);
   --cal-accent-bold: var(--ds-background-accent-orange-bolder);
+  --cal-accent-text: var(--ds-text-accent-orange-bolder);
 }
 
 .cal-kind-follow_up {
-  --cal-accent: var(--ds-background-accent-lime-subtlest);
-  --cal-accent-bold: var(--ds-background-accent-lime-bolder);
+  --cal-accent: var(--ds-background-accent-teal-subtler);
+  --cal-accent-bold: var(--ds-background-accent-teal-bolder);
+  --cal-accent-text: var(--ds-text-accent-teal-bolder);
 }
 
 .cal-kind-stage {
-  --cal-accent: var(--ds-background-accent-gray-subtlest);
+  --cal-accent: var(--ds-background-accent-gray-subtler);
   --cal-accent-bold: var(--ds-background-accent-gray-bolder);
+  --cal-accent-text: var(--ds-text-accent-gray-bolder);
 }
 
 .cal-kind-delivery {
-  --cal-accent: var(--ds-background-accent-yellow-subtlest);
+  --cal-accent: var(--ds-background-accent-yellow-subtler);
   --cal-accent-bold: var(--ds-background-accent-yellow-bolder);
+  --cal-accent-text: var(--ds-text-accent-yellow-bolder);
 }
 
 .cal-toolbar {
@@ -73,17 +79,18 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ds-space-075);
-  min-block-size: var(--ds-space-400);
+  min-block-size: 1.5rem;
   padding: 0 var(--ds-space-100);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-full, 999px);
-  background-color: var(--ds-surface);
-  color: var(--ds-text);
+  border: 0;
+  border-radius: var(--ds-radius-xsmall, 2px);
+  background-color: var(--cal-accent);
+  color: var(--cal-accent-text);
   font: var(--ds-font-body-small);
   cursor: pointer;
 }
 
 .cal-legend-item.is-off {
+  background-color: var(--ds-background-neutral);
   color: var(--ds-text-subtlest);
   text-decoration: line-through;
 }
@@ -115,17 +122,19 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   overflow: hidden;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-large, 8px);
+  border-radius: var(--ds-radius-xsmall, 2px);
   background-color: var(--ds-border);
   gap: var(--ds-border-width, 1px);
 }
 
 .cal-weekday {
-  padding: var(--ds-space-075) var(--ds-space-050);
+  padding: var(--ds-space-075) var(--ds-space-100);
   background-color: var(--ds-surface-sunken);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
-  text-align: center;
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: start;
+  text-transform: uppercase;
 }
 
 .cal-day {
@@ -210,10 +219,9 @@
   overflow: hidden;
   padding: var(--ds-space-025) var(--ds-space-050);
   border: none;
-  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--cal-accent-bold);
-  border-radius: var(--ds-radius-small, 3px);
+  border-radius: var(--ds-radius-xsmall, 2px);
   background-color: var(--cal-accent);
-  color: var(--ds-text);
+  color: var(--cal-accent-text);
   font: var(--ds-font-body-small);
   text-align: start;
   text-overflow: ellipsis;

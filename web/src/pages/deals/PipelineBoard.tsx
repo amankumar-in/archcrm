@@ -129,13 +129,15 @@ export function PipelineBoard() {
         }
         actions={
           <span className="quick-actions">
-            <span className="seg" role="group" aria-label={t.views}>
-              {(['board', 'list', 'forecast'] as const).map((v) => (
-                <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} onClick={() => set({ view: v === 'board' ? null : v })}>
-                  {t[v]}
-                </button>
-              ))}
-            </span>
+            {!isMobile && (
+              <span className="seg" role="group" aria-label={t.views}>
+                {(['board', 'list', 'forecast'] as const).map((v) => (
+                  <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} onClick={() => set({ view: v === 'board' ? null : v })}>
+                    {t[v]}
+                  </button>
+                ))}
+              </span>
+            )}
             {can('deals.create') && (
               <Button appearance="primary" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}`)}>
                 {t.addDeal}
@@ -145,6 +147,15 @@ export function PipelineBoard() {
         }
       />
       <div className="toolbar">
+        {isMobile && (
+          <span className="seg" role="group" aria-label={t.views}>
+            {(['board', 'list', 'forecast'] as const).map((v) => (
+              <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} onClick={() => set({ view: v === 'board' ? null : v })}>
+                {t[v]}
+              </button>
+            ))}
+          </span>
+        )}
         <div className="toolbar-search">
           <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
         </div>
@@ -326,7 +337,7 @@ function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) 
       <span className="dcard-name">{deal.name}</span>
       <span className="dcard-sub">{[requirement || (deal.clientName !== deal.name ? deal.clientName : null), place].filter(Boolean).join(' · ') || dealNumber(deal.number)}</span>
       <span className="dcard-row">
-        <span className="dcard-value">{deal.value != null ? inrShort(deal.value) : d.noValue}</span>
+        <span className={deal.value != null ? 'dcard-value' : 'dcard-value is-empty'}>{deal.value != null ? inrShort(deal.value) : d.noValue}</span>
         <span className="spacer" />
         <span className={step?.late ? 'dcard-next text-danger' : 'dcard-next'}>{step?.text ?? d.daysInStage(daysInStage(deal.stageChangedAt))}</span>
         {deal.ownerName && (

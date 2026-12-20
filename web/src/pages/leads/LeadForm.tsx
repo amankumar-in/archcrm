@@ -160,10 +160,8 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
 
   return (
     <>
-      <Link to={lead ? `/app/leads/${lead.id}` : '/app/leads'} className="back-link">
-        {lead ? `${lead.name} (${leadNumber(lead.number)})` : l.title}
-      </Link>
-      <PageHeader title={lead ? l.edit : l.newTitle} />
+      <PageHeader
+        crumbs={[{ label: lead ? `${lead.name} (${leadNumber(lead.number)})` : l.title, to: lead ? `/app/leads/${lead.id}` : '/app/leads' }]} title={lead ? l.edit : l.newTitle} />
       <form
         className="stack"
         noValidate

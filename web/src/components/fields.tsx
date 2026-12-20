@@ -51,6 +51,7 @@ export function TextField({
         autoComplete={autoComplete}
         isInvalid={Boolean(common.error)}
         isRequired={common.required}
+        isCompact
         onChange={(e) => onChange(e.currentTarget.value)}
       />
     </Wrap>
@@ -91,6 +92,7 @@ export function SelectField({
         value={opts.find((o) => o.value === value) ?? null}
         onChange={(o) => onChange(o?.value ?? null)}
         isClearable={clearable}
+        spacing="compact"
         placeholder={placeholder}
         isInvalid={Boolean(common.error)}
         menuPlacement="auto"
@@ -118,6 +120,7 @@ export function MultiSelectField({
       <Select
         inputId={common.id}
         isMulti
+        spacing="compact"
         options={opts}
         value={opts.filter((o) => value.includes(o.value))}
         onChange={(list) => onChange(list.map((o) => o.value))}
