@@ -1,10 +1,11 @@
 // Purchase orders: what was ordered from which vendor for which project, at what rate and GST,
 // and what has reached site (goods received against each line).
-import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { costHeadFor } from './project-tools.js';
 import { db } from '../db/client.js';
-import { contact, project, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, user } from '../db/schema/index.js';
+import { contact, project, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, user } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -49,6 +50,7 @@ const itemBody = z.object({
   rate: z.number().min(0).max(1_000_000_000),
   discountPercent: z.number().min(0).max(100).default(0),
   gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.'),
+  quotationItemId: z.uuid().nullish().transform((v) => v || null),
 });
 const orderBody = z.object({
   projectId: z.uuid().nullish(),
@@ -139,7 +141,14 @@ export async function purchaseRoutes(app: FastifyInstance) {
     assertCan(ctx, 'purchase.create');
     // A purchase order is priced, so only people who can see cost prices raise one.
     if (!ctx.permissions.has('costs.view')) throw forbidden('Purchase orders are raised by people who can see cost prices. Ask the office to raise this one; you can record deliveries against it.');
-    const body = z.object({ projectId: z.uuid().optional(), vendorId: z.uuid().optional() }).parse(request.body ?? {});
+    const body = z
+      .object({
+        projectId: z.uuid().optional(),
+        vendorId: z.uuid().optional(),
+        /** Create PO from BOQ: lines of the accepted quotation to order, with the quantity still to order. */
+        fromQuote: z.array(z.object({ quotationItemId: z.uuid(), quantity: z.number().positive().max(10_000_000) })).max(300).optional(),
+      })
+      .parse(request.body ?? {});
     await checkLinks(ctx, body);
     const [p] = body.projectId ? await db.select().from(project).where(eq(project.id, body.projectId)) : [];
     const [v] = body.vendorId ? await db.select().from(contact).where(eq(contact.id, body.vendorId)) : [];
@@ -163,6 +172,27 @@ export async function purchaseRoutes(app: FastifyInstance) {
           createdBy: ctx.user.id,
         })
         .returning();
+      if (body.fromQuote?.length) {
+        const ids = body.fromQuote.map((x) => x.quotationItemId);
+        const lines = await tx
+          .select({ i: quotationItem, purchaseRate: quoteLibraryItem.purchaseRate, category: quoteLibraryItem.category })
+          .from(quotationItem)
+          .innerJoin(quotation, eq(quotation.id, quotationItem.quotationId))
+          .leftJoin(quoteLibraryItem, eq(quoteLibraryItem.id, quotationItem.libraryItemId))
+          .where(and(eq(quotation.workspaceId, ctx.workspace.id), inArray(quotationItem.id, ids)));
+        if (lines.length !== new Set(ids).size) throw badRequest('Some quotation lines were not found.');
+        const items = body.fromQuote.map((x, position) => {
+          const l = lines.find((r) => r.i.id === x.quotationItemId)!;
+          // What the firm pays: the catalogue purchase rate when known, else left for the buyer to fill in.
+          const item = { description: l.i.brand && !l.i.description.includes(l.i.brand) ? `${l.i.description}, ${l.i.brand}` : l.i.description, hsnSac: l.i.hsnSac, unit: l.i.unit, quantity: x.quantity, rate: Number(l.purchaseRate ?? 0), discountPercent: 0, gstRate: Number(l.i.gstRate), quotationItemId: l.i.id };
+          return { ...item, orderId: row!.id, position, amount: lineAmount(item) };
+        });
+        await tx.insert(purchaseOrderItem).values(items);
+        const totals = quoteTotals(items, ctx.workspace.state, row!.vendorState);
+        const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
+        const first = lines.find((r) => r.i.id === body.fromQuote![0]!.quotationItemId)!;
+        await tx.update(purchaseOrder).set({ ...stored, costCode: costHeadFor(first.category, first.i.section, first.i.description) }).where(eq(purchaseOrder.id, row!.id));
+      }
       return row!;
     });
     return reply.code(201).send({ order: created });
@@ -209,7 +239,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     await checkLinks(ctx, body);
     const { items, ...header } = body;
     const totals = quoteTotals(items, ctx.workspace.state, header.vendorState ?? null);
-    const { interState: _i, taxBreakup: _b, ...stored } = totals;
+    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
     await db.transaction(async (tx) => {
       await tx.update(purchaseOrder).set({ ...header, ...stored }).where(eq(purchaseOrder.id, o.id));
       await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));

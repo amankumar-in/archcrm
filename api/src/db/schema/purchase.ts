@@ -69,6 +69,8 @@ export const purchaseOrderItem = pgTable(
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
     amount: money('amount').notNull(),
     receivedQty: numeric('received_qty', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
+    /** The accepted quotation line this was ordered for (Create PO from BOQ). */
+    quotationItemId: uuid('quotation_item_id'),
   },
   (t) => [index('purchase_order_item_order_idx').on(t.orderId, t.position)],
 );
