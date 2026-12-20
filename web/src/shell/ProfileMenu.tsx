@@ -1,11 +1,11 @@
 import Avatar from '@atlaskit/avatar';
+import { Initials } from '../components/Initials';
 import { DropdownItem, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { useNavigate } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { useColorModePreference, type ColorModePreference } from '../theme/color-mode';
-import { initials } from './TopBar';
 
 export function ProfileMenu() {
   const { user, role, workspace, workspaces, switchWorkspace, signOut } = useSession();
@@ -19,7 +19,7 @@ export function ProfileMenu() {
       shouldRenderToParent
       trigger={({ triggerRef, isSelected: _isSelected, testId: _testId, ...props }) => (
         <button {...props} ref={triggerRef} type="button" className="profile-trigger" aria-label={labels.top.profile}>
-          {user?.image ? <Avatar name={user.name} src={user.image} size="small" /> : <span className="avatar-initials">{initials(user?.name)}</span>}
+          {user?.image ? <Avatar name={user.name} src={user.image} size="small" /> : <Initials name={user?.name} />}
         </button>
       )}
     >

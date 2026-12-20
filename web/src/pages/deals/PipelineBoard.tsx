@@ -1,4 +1,5 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
+import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -21,13 +22,14 @@ import { daysInStage, dealNumber, inrShort, type DealCard, type Pipeline, type S
 import { labelOf, useLeadOptions, useMembers } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { initials } from '../../shell/TopBar';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
 const d = labels.deals;
 const t = labels.pipelineView;
 const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
 const FILTERS = ['q', 'owner', 'source', 'close'] as const;
+/** Stage colours in board order, like HubSpot's coloured lanes. */
+const STAGE_TONES = ['blue', 'teal', 'yellow', 'orange', 'lime', 'green', 'red'];
 type View = 'board' | 'list' | 'forecast';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
@@ -249,11 +251,11 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
     <DndContext sensors={sensors} onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => setActiveId(null)}>
       <ErrorNotice error={error} />
       <div className="dboard">
-        {openStages.map((stage) => {
+        {openStages.map((stage, index) => {
           const list = byStage(stage.id);
           const sum = list.reduce((a, x) => a + (x.value ?? 0), 0);
           return (
-            <StageColumn key={stage.id} stage={stage}>
+            <StageColumn key={stage.id} stage={stage} tone={STAGE_TONES[index % STAGE_TONES.length]!}>
               <header className="dcol-head">
                 <span className="dcol-name">{stage.name}</span>
                 <span className="dcol-count">{list.length}</span>
@@ -262,6 +264,7 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
               </header>
               <meter className="dcol-bar" min={0} max={maxSum} value={sum} aria-label={`${stage.name} ${inrShort(sum)}`} />
               <div className="dcol-cards">
+                {list.length === 0 && <p className="dcol-empty">{t.noDeals}</p>}
                 {list.map((x) => (
                   <DraggableDeal key={x.id} deal={x} disabled={!canDrag} hidden={x.id === activeId} />
                 ))}
@@ -286,10 +289,10 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
   );
 }
 
-function StageColumn({ stage, children }: { stage: Stage; children: ReactNode }) {
+function StageColumn({ stage, tone, children }: { stage: Stage; tone: string; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
   return (
-    <section ref={setNodeRef} className={`dcol${isOver ? ' is-over' : ''}`} aria-label={stage.name}>
+    <section ref={setNodeRef} className={`dcol tone-${tone}${isOver ? ' is-over' : ''}`} aria-label={stage.name}>
       {children}
     </section>
   );
@@ -327,9 +330,7 @@ function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) 
         <span className="spacer" />
         <span className={step?.late ? 'dcard-next text-danger' : 'dcard-next'}>{step?.text ?? d.daysInStage(daysInStage(deal.stageChangedAt))}</span>
         {deal.ownerName && (
-          <span className="avatar-initials avatar-sm" title={deal.ownerName}>
-            {initials(deal.ownerName)}
-          </span>
+          <Initials name={deal.ownerName} small />
         )}
       </span>
     </>
@@ -417,9 +418,7 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
                   <td>{labelOf(options?.sources, x.source ?? null) || '—'}</td>
                   <td>
                     {x.ownerName ? (
-                      <span className="avatar-initials avatar-sm" title={x.ownerName}>
-                        {initials(x.ownerName)}
-                      </span>
+                      <Initials name={x.ownerName} small />
                     ) : (
                       '—'
                     )}

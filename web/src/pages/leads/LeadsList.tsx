@@ -1,4 +1,5 @@
 import Button, { LinkIconButton } from '@atlaskit/button/new';
+import { Initials } from '../../components/Initials';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -34,7 +35,6 @@ import {
 } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { initials } from '../../shell/TopBar';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
 const l = labels.leads;
@@ -494,9 +494,7 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
     case 'owner':
       return lead.ownerName ? (
         <span className="owner-cell">
-          <span className="avatar-initials avatar-sm" aria-hidden>
-            {initials(lead.ownerName)}
-          </span>
+          <Initials name={lead.ownerName} small title={false} />
           {lead.ownerName}
         </span>
       ) : (

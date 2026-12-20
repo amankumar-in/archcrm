@@ -1,4 +1,5 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
+import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '@atlaskit/button/new';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
@@ -37,7 +38,6 @@ import { useMembers } from '../../lib/leads';
 import { useVisitOptions } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { initials } from '../../shell/TopBar';
 import { EventModal } from './EventModal';
 
 const t = labels.calendar;
@@ -280,9 +280,7 @@ export function CalendarPage() {
     items: itemsOn(days[0]!).filter((i) => i.people.includes(m.userId)),
     head: (
       <span className="cal-team-head">
-        <span className="avatar-initials avatar-sm" aria-hidden>
-          {initials(m.name)}
-        </span>
+        <Initials name={m.name} small title={false} />
         <span className="cal-team-name">{m.name}</span>
       </span>
     ),

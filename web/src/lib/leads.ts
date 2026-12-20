@@ -154,7 +154,7 @@ export const fromLocalInput = (value: string) => (value ? new Date(value).toISOS
 
 // No purple (ADS "new") anywhere: Aman's rule.
 export const statusAppearance: Record<string, 'default' | 'inprogress' | 'moved' | 'removed' | 'success'> = {
-  new: 'default',
+  new: 'inprogress',
   attempting: 'moved',
   contacted: 'inprogress',
   qualified: 'success',
@@ -162,8 +162,8 @@ export const statusAppearance: Record<string, 'default' | 'inprogress' | 'moved'
   converted: 'success',
 };
 
-export const priorityAppearance: Record<string, 'removed' | 'moved' | 'default'> = {
+export const priorityAppearance: Record<string, 'removed' | 'moved' | 'default' | 'inprogress'> = {
   hot: 'removed',
   warm: 'moved',
-  cold: 'default',
+  cold: 'inprogress',
 };

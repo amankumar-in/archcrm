@@ -1,0 +1,250 @@
+/*
+ * Colour system, after Salesforce, HubSpot and Jira: each module has an icon colour, people have
+ * steady avatar colours, and stages and statuses are colour-coded. ADS accent tokens only (no purple).
+ */
+
+.tone-blue {
+  --tone-bg: var(--ds-background-accent-blue-bolder);
+  --tone-subtle: var(--ds-background-accent-blue-subtlest);
+  --tone-text: var(--ds-text-accent-blue);
+}
+
+.tone-teal {
+  --tone-bg: var(--ds-background-accent-teal-bolder);
+  --tone-subtle: var(--ds-background-accent-teal-subtlest);
+  --tone-text: var(--ds-text-accent-teal);
+}
+
+.tone-green {
+  --tone-bg: var(--ds-background-accent-green-bolder);
+  --tone-subtle: var(--ds-background-accent-green-subtlest);
+  --tone-text: var(--ds-text-accent-green);
+}
+
+.tone-lime {
+  --tone-bg: var(--ds-background-accent-lime-bolder);
+  --tone-subtle: var(--ds-background-accent-lime-subtlest);
+  --tone-text: var(--ds-text-accent-lime);
+}
+
+.tone-yellow {
+  --tone-bg: var(--ds-background-accent-yellow-bolder);
+  --tone-subtle: var(--ds-background-accent-yellow-subtlest);
+  --tone-text: var(--ds-text-accent-yellow);
+}
+
+.tone-orange {
+  --tone-bg: var(--ds-background-accent-orange-bolder);
+  --tone-subtle: var(--ds-background-accent-orange-subtlest);
+  --tone-text: var(--ds-text-accent-orange);
+}
+
+.tone-red {
+  --tone-bg: var(--ds-background-accent-red-bolder);
+  --tone-subtle: var(--ds-background-accent-red-subtlest);
+  --tone-text: var(--ds-text-accent-red);
+}
+
+.tone-gray {
+  --tone-bg: var(--ds-background-accent-gray-bolder);
+  --tone-subtle: var(--ds-background-accent-gray-subtlest);
+  --tone-text: var(--ds-text-accent-gray);
+}
+
+/* Module icon tile beside each page title (Salesforce object headers). */
+.page-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--ds-radius-medium, 6px);
+  background-color: var(--tone-bg);
+  color: var(--ds-text-inverse);
+}
+
+.page-header > .page-icon + .page-header-text {
+  flex: 1 1 auto;
+}
+
+/* Steady avatar colours per person. */
+.avatar-tone-0 {
+  background-color: var(--ds-background-accent-blue-subtle);
+  color: var(--ds-text-accent-blue-bolder);
+}
+
+.avatar-tone-1 {
+  background-color: var(--ds-background-accent-teal-subtle);
+  color: var(--ds-text-accent-teal-bolder);
+}
+
+.avatar-tone-2 {
+  background-color: var(--ds-background-accent-green-subtle);
+  color: var(--ds-text-accent-green-bolder);
+}
+
+.avatar-tone-3 {
+  background-color: var(--ds-background-accent-orange-subtle);
+  color: var(--ds-text-accent-orange-bolder);
+}
+
+.avatar-tone-4 {
+  background-color: var(--ds-background-accent-yellow-subtle);
+  color: var(--ds-text-accent-yellow-bolder);
+}
+
+.avatar-tone-5 {
+  background-color: var(--ds-background-accent-red-subtle);
+  color: var(--ds-text-accent-red-bolder);
+}
+
+.avatar-tone-6 {
+  background-color: var(--ds-background-accent-lime-subtle);
+  color: var(--ds-text-accent-lime-bolder);
+}
+
+.avatar-tone-7 {
+  background-color: var(--ds-background-accent-gray-subtle);
+  color: var(--ds-text-accent-gray-bolder);
+}
+
+/* Filter bars keep a gap above the content they filter (16px, as in HubSpot and Jira). */
+.toolbar {
+  margin-block-end: var(--ds-space-200);
+}
+
+.stack-sm > .toolbar,
+.surface > .toolbar:last-child,
+.cal-side .toolbar {
+  margin-block-end: 0;
+}
+
+/* Pipeline stages each get a colour on the column top and value bar, like HubSpot board lanes. */
+.dcol {
+  border-block-start: var(--ds-border-width-selected, 3px) solid var(--tone-bg, var(--ds-border-brand));
+}
+
+.dcol-bar::-webkit-meter-optimum-value {
+  background: var(--tone-bg, var(--ds-background-brand-bold));
+}
+
+.dcol-bar::-moz-meter-bar {
+  background: var(--tone-bg, var(--ds-background-brand-bold));
+}
+
+.dcol-empty {
+  margin: 0;
+  padding: var(--ds-space-200) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) dashed var(--ds-border);
+  border-radius: var(--ds-radius-small, 3px);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  text-align: center;
+}
+
+.dcard {
+  border-inline-start: var(--ds-border-width-selected, 3px) solid var(--tone-bg, transparent);
+}
+
+/* Dashboard tiles: a coloured icon chip and a coloured trend line. */
+.kpi-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.kpi-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--tone-subtle);
+  color: var(--tone-text);
+}
+
+.kpi-sub.is-up::before {
+  content: "▲ ";
+}
+
+.kpi-sub.is-down::before {
+  content: "▼ ";
+}
+
+.meter-row .bar-meter::-webkit-meter-optimum-value {
+  background: var(--tone-bg, var(--ds-background-brand-bold));
+}
+
+.meter-row .bar-meter::-moz-meter-bar {
+  background: var(--tone-bg, var(--ds-background-brand-bold));
+}
+
+/* Task columns: grey to do, blue in progress, green done, as Jira's status colours. */
+.tcol {
+  border-block-start: var(--ds-border-width-selected, 3px) solid var(--tone-bg, var(--ds-border));
+}
+
+.tcol-head {
+  color: var(--tone-text, var(--ds-text-subtle));
+}
+
+.tprio-icon {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+/* Record action buttons (HubSpot and Salesforce records): round brand-coloured icons with a label. */
+.record-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-150);
+  margin-block-end: var(--ds-space-200);
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium, 6px);
+  background-color: var(--ds-surface);
+}
+
+.ractions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-200);
+}
+
+.ract {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-inline-size: 3.5rem;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-decoration: none;
+}
+
+.ract-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--ds-radius-full, 50%);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.ract:hover {
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.ract:hover .ract-icon {
+  background-color: var(--ds-background-brand-bold-hovered);
+}
+
+.dcol-head .dcol-name {
+  color: var(--tone-text, var(--ds-text-subtle));
+}

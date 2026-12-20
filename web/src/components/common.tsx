@@ -4,7 +4,8 @@ import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@a
 import SectionMessage from '@atlaskit/section-message';
 import Spinner from '@atlaskit/spinner';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import { moduleFor } from '../shell/nav';
 import { ApiError } from '../lib/api';
 import { labels } from '../labels';
 
@@ -20,8 +21,15 @@ export function PageHeader({
   /** Breadcrumb trail above the title, as in the approved design ("Sales / Leads"). */
   crumbs?: Array<{ label: string; to?: string }>;
 }) {
+  const mod = moduleFor(useLocation().pathname);
+  const Icon = mod?.icon;
   return (
     <header className="page-header">
+      {Icon && (
+        <span className={`page-icon tone-${mod.tone ?? 'blue'}`} aria-hidden>
+          <Icon label="" color="currentColor" />
+        </span>
+      )}
       <div className="page-header-text">
         {crumbs && crumbs.length > 0 && (
           <nav className="breadcrumbs" aria-label="Breadcrumb">

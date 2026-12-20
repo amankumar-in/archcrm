@@ -27,6 +27,8 @@ export interface NavItem {
   permission?: string;
   /** One-line summary shown on the module's page until it is built. */
   summary?: string;
+  /** Colour of the module's icon tile in page headers (Salesforce-style object icons). */
+  tone?: string;
 }
 
 export interface NavSection {
@@ -37,30 +39,30 @@ export interface NavSection {
 const n = labels.nav;
 
 const item = {
-  dashboard: { key: 'home', label: n.dashboard, path: '/app', icon: HomeIcon },
-  leads: { key: 'leads', label: n.leads, path: '/app/leads', icon: PersonAddIcon, permission: 'leads.view',
+  dashboard: { tone: 'blue', key: 'home', label: n.dashboard, path: '/app', icon: HomeIcon },
+  leads: { tone: 'teal', key: 'leads', label: n.leads, path: '/app/leads', icon: PersonAddIcon, permission: 'leads.view',
     summary: 'Enquiries from ads, your website, WhatsApp, walk-ins and referrals, in one list.' },
-  pipeline: { key: 'pipeline', label: n.pipeline, path: '/app/pipeline', icon: BoardIcon, permission: 'deals.view',
+  pipeline: { tone: 'orange', key: 'pipeline', label: n.pipeline, path: '/app/pipeline', icon: BoardIcon, permission: 'deals.view',
     summary: 'Deals by stage, from first enquiry to booking advance.' },
-  contacts: { key: 'contacts', label: n.contacts, path: '/app/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
+  contacts: { tone: 'yellow', key: 'contacts', label: n.contacts, path: '/app/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
     summary: 'Clients, builders, channel partners, vendors and referrers.' },
-  projects: { key: 'projects', label: n.projects, path: '/app/projects', icon: OfficeBuildingIcon, permission: 'projects.view',
+  projects: { tone: 'green', key: 'projects', label: n.projects, path: '/app/projects', icon: OfficeBuildingIcon, permission: 'projects.view',
     summary: 'Booked projects from design to handover, with milestones and daily progress.' },
-  tasks: { key: 'tasks', label: n.tasks, path: '/app/tasks', icon: TaskIcon, permission: 'tasks.view',
+  tasks: { tone: 'blue', key: 'tasks', label: n.tasks, path: '/app/tasks', icon: TaskIcon, permission: 'tasks.view',
     summary: 'Your tasks and your team’s, with due dates and reminders.' },
-  calendar: { key: 'calendar', label: n.calendar, path: '/app/calendar', icon: CalendarIcon, permission: 'calendar.view',
+  calendar: { tone: 'red', key: 'calendar', label: n.calendar, path: '/app/calendar', icon: CalendarIcon, permission: 'calendar.view',
     summary: 'Meetings, site visits, installations and deliveries in one calendar.' },
-  siteVisits: { key: 'site-visits', label: n.siteVisits, path: '/app/site-visits', icon: LocationIcon, permission: 'site_visits.view',
+  siteVisits: { tone: 'teal', key: 'site-visits', label: n.siteVisits, path: '/app/site-visits', icon: LocationIcon, permission: 'site_visits.view',
     summary: 'Scheduled visits, check-ins, measurements, photos and videos.' },
-  quotations: { key: 'quotations', label: n.quotations, path: '/app/quotations', icon: FileIcon, permission: 'quotations.view',
+  quotations: { tone: 'lime', key: 'quotations', label: n.quotations, path: '/app/quotations', icon: FileIcon, permission: 'quotations.view',
     summary: 'Room-wise BOQ and quotations with GST, versions and online acceptance.' },
-  purchase: { key: 'purchase', label: n.purchase, path: '/app/purchase', icon: ClipboardIcon, permission: 'purchase.view',
+  purchase: { tone: 'orange', key: 'purchase', label: n.purchase, path: '/app/purchase', icon: ClipboardIcon, permission: 'purchase.view',
     summary: 'Vendors, purchase orders and deliveries.' },
-  documents: { key: 'documents', label: n.documents, path: '/app/documents', icon: FolderClosedIcon, permission: 'documents.view',
+  documents: { tone: 'gray', key: 'documents', label: n.documents, path: '/app/documents', icon: FolderClosedIcon, permission: 'documents.view',
     summary: 'Drawings, contracts and files for every lead and project.' },
-  invoices: { key: 'invoices', label: n.invoices, path: '/app/invoices', icon: PageIcon, permission: 'invoices.view',
+  invoices: { tone: 'green', key: 'invoices', label: n.invoices, path: '/app/invoices', icon: PageIcon, permission: 'invoices.view',
     summary: 'Proforma and tax invoices, receipts and payment links.' },
-  reports: { key: 'reports', label: n.reports, path: '/app/reports', icon: ChartBarIcon, permission: 'reports.view',
+  reports: { tone: 'blue', key: 'reports', label: n.reports, path: '/app/reports', icon: ChartBarIcon, permission: 'reports.view',
     summary: 'Lead sources, conversion, sales performance and collections.' },
 } satisfies Record<string, NavItem>;
 
@@ -91,3 +93,11 @@ export const allNavItems = navSections.flatMap((s) => s.items);
 
 /** The four main destinations on the phone tab bar; "More" opens the full menu. */
 export const mobileTabKeys = ['home', 'leads', 'site-visits', 'tasks'] as const;
+
+/** The module a page belongs to, for its header icon. Longest matching path wins. */
+export function moduleFor(pathname: string): NavItem | undefined {
+  const all = Object.values(item) as NavItem[];
+  return all
+    .filter((i) => (i.path === '/app' ? pathname === '/app' : pathname === i.path || pathname.startsWith(`${i.path}/`)))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+}

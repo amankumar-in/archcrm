@@ -1,4 +1,4 @@
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button from '@atlaskit/button/new';
 import Lozenge from '@atlaskit/lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import TextArea from '@atlaskit/textarea';
@@ -14,6 +14,7 @@ import { ErrorMessage, Label } from '@atlaskit/form';
 import { RadioGroup } from '@atlaskit/radio';
 import { AsyncSelect } from '@atlaskit/select';
 import { labels } from '../../labels';
+import { RecordActions } from '../../components/RecordActions';
 import { useSession } from '../../session/SessionProvider';
 import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
@@ -269,12 +270,15 @@ export function DealDetail() {
         }
       />
       {lead && (
-        <div className="quick-actions">
-          <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${labels.leads.call} ${formatPhone(lead.phone)}`}</LinkButton>
-          <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</LinkButton>
-          {can('site_visits.create') && (
-            <LinkButton href={`/app/site-visits/new?dealId=${deal.id}`}>{labels.visits.schedule}</LinkButton>
-          )}
+        <div className="record-bar">
+          <RecordActions
+            actions={[
+              { kind: 'call', href: `tel:${lead.phone}` },
+              { kind: 'whatsapp', href: whatsappUrl(lead.phone), external: true },
+              ...(can('site_visits.create') ? [{ kind: 'visit' as const, href: `/app/site-visits/new?dealId=${deal.id}` }] : []),
+              ...(can('calendar.create') ? [{ kind: 'meeting' as const, href: `/app/calendar?new=1&dealId=${deal.id}` }] : []),
+            ]}
+          />
         </div>
       )}
       {!edit && !booking && <ErrorNotice error={error} />}

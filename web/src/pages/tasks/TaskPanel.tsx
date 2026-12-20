@@ -1,4 +1,5 @@
 import CrossIcon from '@atlaskit/icon/core/cross';
+import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -17,7 +18,6 @@ import { taskKey, type BoardData, type BoardStatus, type TaskDetail } from '../.
 import { formatSize, uploadForm } from '../../lib/documents';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { initials } from '../../shell/TopBar';
 
 const t = labels.tasks;
 const b = t.board;
@@ -271,7 +271,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
               <ul className="tcomments">
                 {data.comments.map((c) => (
                   <li key={c.id} className="tcomment">
-                    <span className="avatar-initials avatar-sm">{initials(c.authorName)}</span>
+                    <Initials name={c.authorName} small />
                     <div className="grow">
                       <span className="tcomment-head">
                         <strong>{c.authorName ?? ''}</strong>

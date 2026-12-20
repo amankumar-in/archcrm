@@ -1,4 +1,9 @@
+import BoardIcon from '@atlaskit/icon/core/board';
+import FileIcon from '@atlaskit/icon/core/file';
+import LocationIcon from '@atlaskit/icon/core/location';
+import PersonAddIcon from '@atlaskit/icon/core/person-add';
 import { LinkButton } from '@atlaskit/button/new';
+import { Initials } from '../components/Initials';
 import Lozenge from '@atlaskit/lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -8,7 +13,6 @@ import { formatDate, labelOf, statusAppearance, useLeadOptions } from '../lib/le
 import { inrShort } from '../lib/money';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
-import { initials } from '../shell/TopBar';
 
 const h = labels.home;
 
@@ -33,12 +37,12 @@ export function Home() {
   const { kpis, pipelineStages, todayItems, newLeads, leads } = query.data;
   const maxValue = Math.max(1, ...(pipelineStages ?? []).map((s) => s.value || s.count));
 
-  type Card = { label: string; value: string; sub: string; to: string };
+  type Card = { label: string; value: string; sub: string; to: string; tone: string; Icon: typeof PersonAddIcon; up?: boolean };
   const cards: Card[] = ([
-    leads && { label: h.kpiOpen, value: String(leads.open), sub: h.kpiOpenSub(leads.last7Days), to: '/app/leads' },
-    kpis?.visitsWeek !== undefined && { label: h.kpiVisits, value: String(kpis.visitsWeek), sub: h.kpiVisitsSub(kpis.visitsToday ?? 0), to: '/app/site-visits' },
-    kpis?.quotesOutValue !== undefined && { label: h.kpiQuotes, value: inrShort(kpis.quotesOutValue), sub: h.kpiQuotesSub(kpis.quotesOutCount ?? 0), to: '/app/quotations?status=sent' },
-    kpis?.wonValue !== undefined && { label: h.kpiWon, value: inrShort(kpis.wonValue), sub: h.kpiWonSub(kpis.wonCount ?? 0), to: '/app/pipeline' },
+    leads && { label: h.kpiOpen, value: String(leads.open), sub: h.kpiOpenSub(leads.last7Days), to: '/app/leads', tone: 'teal', Icon: PersonAddIcon, up: leads.last7Days > 0 },
+    kpis?.visitsWeek !== undefined && { label: h.kpiVisits, value: String(kpis.visitsWeek), sub: h.kpiVisitsSub(kpis.visitsToday ?? 0), to: '/app/site-visits', tone: 'green', Icon: LocationIcon },
+    kpis?.quotesOutValue !== undefined && { label: h.kpiQuotes, value: inrShort(kpis.quotesOutValue), sub: h.kpiQuotesSub(kpis.quotesOutCount ?? 0), to: '/app/quotations?status=sent', tone: 'yellow', Icon: FileIcon },
+    kpis?.wonValue !== undefined && { label: h.kpiWon, value: inrShort(kpis.wonValue), sub: h.kpiWonSub(kpis.wonCount ?? 0), to: '/app/pipeline', tone: 'blue', Icon: BoardIcon, up: (kpis.wonCount ?? 0) > 0 },
   ] as Array<Card | null | false | undefined>).filter((c): c is Card => Boolean(c));
 
   return (
@@ -51,10 +55,15 @@ export function Home() {
       {cards.length > 0 && (
         <div className="kpi-grid">
           {cards.map((c) => (
-            <Link key={c.label} to={c.to} className="kpi">
-              <span className="kpi-label">{c.label}</span>
+            <Link key={c.label} to={c.to} className={`kpi tone-${c.tone}`}>
+              <span className="kpi-head">
+                <span className="kpi-chip" aria-hidden>
+                  <c.Icon label="" color="currentColor" />
+                </span>
+                <span className="kpi-label">{c.label}</span>
+              </span>
               <span className="kpi-value">{c.value}</span>
-              <span className="kpi-sub">{c.sub}</span>
+              <span className={c.up ? 'kpi-sub is-up' : 'kpi-sub is-flat'}>{c.sub}</span>
             </Link>
           ))}
         </div>
@@ -66,8 +75,8 @@ export function Home() {
               <h2 className="panel-title">{h.pipelineTitle}</h2>
               <Link to="/app/pipeline">{h.openPipeline}</Link>
             </div>
-            {pipelineStages.map((s) => (
-              <div key={s.id} className="meter-row">
+            {pipelineStages.map((s, i) => (
+              <div key={s.id} className={`meter-row tone-${['blue', 'teal', 'yellow', 'orange', 'lime', 'green', 'red'][i % 7]}`}>
                 <span>{s.name}</span>
                 <meter className="bar-meter" min={0} max={maxValue} value={s.value || s.count} aria-label={s.name} />
                 <span className="muted num">{s.count}</span>
@@ -137,7 +146,7 @@ export function Home() {
                       <td>
                         <Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{labelOf(options?.statuses, l.status)}</Lozenge>
                       </td>
-                      <td>{l.ownerName ? <span className="avatar-initials avatar-sm" title={l.ownerName}>{initials(l.ownerName)}</span> : '—'}</td>
+                      <td>{l.ownerName ? <Initials name={l.ownerName} small /> : '—'}</td>
                       <td>{formatDate(l.createdAt)}</td>
                     </tr>
                   ))}

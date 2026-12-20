@@ -1,4 +1,6 @@
 import Button from '@atlaskit/button/new';
+import { PriorityIcon } from '../../components/PriorityIcon';
+import { Initials } from '../../components/Initials';
 import AttachmentIcon from '@atlaskit/icon/core/attachment';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import CheckboxCheckedIcon from '@atlaskit/icon/core/checkbox-checked';
@@ -27,7 +29,6 @@ import { formatDate, useMembers } from '../../lib/leads';
 import { isOverdueTask, taskKey, type BoardData, type BoardTask } from '../../lib/taskboard';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { initials } from '../../shell/TopBar';
 import { ColumnsModal, TaskPanel } from './TaskPanel';
 
 const t = labels.tasks;
@@ -255,7 +256,7 @@ function Board({
       <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => (setActiveId(null), setOver(null))}>
         <div className="tboard">
           {columns.map(({ status, tasks }) => (
-            <Column key={status.id} statusId={status.id} isOver={over?.statusId === status.id && !over.beforeTaskId && Boolean(activeId)}>
+            <Column key={status.id} statusId={status.id} tone={status.category === 'done' ? 'green' : status.category === 'doing' ? 'blue' : 'gray'} isOver={over?.statusId === status.id && !over.beforeTaskId && Boolean(activeId)}>
               <div className="tcol-head">
                 <span className="tcol-name">{status.name}</span>
                 <span className="tcol-count">{tasks.length}</span>
@@ -276,10 +277,10 @@ function Board({
   );
 }
 
-function Column({ statusId, isOver, children }: { statusId: string; isOver: boolean; children: React.ReactNode }) {
+function Column({ statusId, tone, isOver, children }: { statusId: string; tone: string; isOver: boolean; children: React.ReactNode }) {
   const { setNodeRef } = useDroppable({ id: `col:${statusId}` });
   return (
-    <section ref={setNodeRef} className={`tcol${isOver ? ' is-over' : ''}`}>
+    <section ref={setNodeRef} className={`tcol tone-${tone}${isOver ? ' is-over' : ''}`}>
       {children}
     </section>
   );
@@ -326,7 +327,9 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
       {(task.projectName || task.leadName || task.dealName) && <div className="tcard-link">{task.projectName ?? task.dealName ?? task.leadName}</div>}
       <div className="tcard-foot">
         <span className="tcard-key">{taskKey(task.number)}</span>
-        <span className={`tprio tprio-${task.priority}`} title={t.priorities[task.priority]} aria-label={t.priorities[task.priority]} />
+        <span className="tprio-icon" title={t.priorities[task.priority]}>
+          <PriorityIcon priority={task.priority} label={t.priorities[task.priority] ?? task.priority} />
+        </span>
         {task.dueAt && <span className={`tcard-due${late ? ' is-late' : ''}`}>{formatDate(task.dueAt)}</span>}
         {task.checkTotal > 0 && (
           <span className={`tcard-meta${task.checkDone === task.checkTotal ? ' is-complete' : ''}`}>
@@ -348,9 +351,7 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
         )}
         <span className="spacer" />
         {task.assignedName && (
-          <span className="avatar-initials avatar-sm" title={task.assignedName}>
-            {initials(task.assignedName)}
-          </span>
+          <Initials name={task.assignedName} small />
         )}
       </div>
     </article>
@@ -440,7 +441,10 @@ function TaskList({ data, onOpen }: { data: BoardData; onOpen: (id: string) => v
               <td>{x.assignedName ?? '—'}</td>
               <td className={isOverdueTask(x) ? 'text-danger' : undefined}>{x.dueAt ? formatDate(x.dueAt) : '—'}</td>
               <td>
-                <span className={`tprio tprio-${x.priority}`} aria-hidden="true" /> {t.priorities[x.priority]}
+                <span className="tprio-icon" aria-hidden="true">
+                  <PriorityIcon priority={x.priority} label="" />
+                </span>{' '}
+                {t.priorities[x.priority]}
               </td>
               <td>
                 {x.labels.map((id) => {

@@ -104,6 +104,7 @@ export const labels = {
     inviteInvalid: 'This invitation link is no longer valid. Ask your admin for a new one.',
     wrongEmail: (email: string) => `This invitation is for ${email}. Log out and use that email.`,
   },
+  recordActions: { call: 'Call', whatsapp: 'WhatsApp', email: 'Email', visit: 'Site visit', task: 'Task', meeting: 'Meeting' } as Record<string, string>,
   common: {
     cannotUndo: 'This cannot be undone.',
     back: 'Back',

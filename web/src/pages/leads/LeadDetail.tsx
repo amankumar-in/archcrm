@@ -33,6 +33,7 @@ import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { labels } from '../../labels';
+import { RecordActions } from '../../components/RecordActions';
 import { useSession } from '../../session/SessionProvider';
 
 const l = labels.leads;
@@ -220,18 +221,27 @@ export function LeadDetail() {
         }
       />
 
-      <div className="quick-actions">
-        <LinkButton href={`tel:${lead.phone}`} appearance="primary">{`${l.call} ${formatPhone(lead.phone)}`}</LinkButton>
-        <LinkButton href={whatsappUrl(lead.phone)} target="_blank">{l.whatsapp}</LinkButton>
-        {can('site_visits.create') && (
-          <LinkButton href={`/app/site-visits/new?leadId=${lead.id}`}>{labels.visits.schedule}</LinkButton>
-        )}
+      <div className="record-bar">
+        <RecordActions
+          actions={[
+            { kind: 'call', href: `tel:${lead.phone}` },
+            { kind: 'whatsapp', href: whatsappUrl(lead.phone), external: true },
+            ...(lead.email ? [{ kind: 'email' as const, href: `mailto:${lead.email}` }] : []),
+            ...(can('site_visits.create') ? [{ kind: 'visit' as const, href: `/app/site-visits/new?leadId=${lead.id}` }] : []),
+            ...(can('calendar.create') ? [{ kind: 'meeting' as const, href: `/app/calendar?new=1&leadId=${lead.id}&client=${encodeURIComponent(lead.name)}` }] : []),
+          ]}
+        />
+        <span className="spacer" />
         {deal ? (
           <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>
         ) : (
           can('deals.create') &&
           canEdit &&
-          lead.status !== 'unqualified' && <Button onClick={() => setConverting(true)}>{labels.deals.convert}</Button>
+          lead.status !== 'unqualified' && (
+            <Button appearance="primary" onClick={() => setConverting(true)}>
+              {labels.deals.convert}
+            </Button>
+          )
         )}
       </div>
 
