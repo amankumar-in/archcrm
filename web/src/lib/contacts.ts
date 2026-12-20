@@ -8,13 +8,13 @@ export interface ContactSummary {
   name: string;
   company: string | null;
   phone: string | null;
+  email: string | null;
   city: string | null;
   ownerName: string | null;
 }
 
 export interface Contact extends ContactSummary {
   altPhone: string | null;
-  email: string | null;
   address: string | null;
   state: string | null;
   gstin: string | null;

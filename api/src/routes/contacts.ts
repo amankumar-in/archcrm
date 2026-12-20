@@ -109,7 +109,7 @@ export async function contactRoutes(app: FastifyInstance) {
       filters.push(or(ilike(contact.name, term), ilike(contact.company, term), ilike(contact.city, term), digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined));
     }
     const contacts = await db
-      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, city: contact.city, ownerName: user.name })
+      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerName: user.name })
       .from(contact)
       .leftJoin(user, eq(user.id, contact.ownerId))
       .where(and(...filters))

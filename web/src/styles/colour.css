@@ -251,3 +251,56 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* Phones: filter controls share the row edge to edge instead of leaving ragged gaps (Jira mobile filter bar). */
+@media (width < 40rem) {
+  .toolbar > .toolbar-search,
+  .surface .toolbar .toolbar-search {
+    flex: 1 1 100%;
+    inline-size: auto;
+  }
+
+  .toolbar > .toolbar-select,
+  .toolbar > .toolbar-view {
+    flex: 1 1 9rem;
+    inline-size: auto;
+  }
+
+  .kpi-grid > .kpi:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A progress meter with its percentage inside a table cell. */
+.cell-meter {
+  display: grid;
+  grid-template-columns: minmax(4rem, 1fr) 2.5rem;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.col-progress {
+  inline-size: 10rem;
+}
+
+/* A list page on desktop: filters and table in one white panel (approved design leads list, HubSpot index). */
+@media (width >= 40rem) {
+  .list-panel {
+    border: var(--ds-border-width, 1px) solid var(--ds-border);
+    border-radius: var(--ds-radius-small, 3px);
+    background-color: var(--ds-surface);
+  }
+
+  .list-panel > .toolbar {
+    margin: 0;
+    padding: var(--ds-space-150);
+  }
+
+  .list-panel > .list-table > .table-foot {
+    padding: var(--ds-space-100) var(--ds-space-150);
+  }
+
+  .list-panel > :is(.ads-empty, section, [role="alert"]) {
+    margin: var(--ds-space-150);
+  }
+}

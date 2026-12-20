@@ -24,6 +24,7 @@ import {
   type Stage,
 } from '../../lib/projects';
 import { labels } from '../../labels';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
@@ -56,26 +57,29 @@ export function ProjectsList() {
     { key: 'all', label: t.all },
   ];
   const projects = query.data?.projects ?? [];
+  const isMobile = useIsMobile();
+  const navigate = useNavigate();
   return (
     <>
-      <PageHeader title={t.title} description={t.intro} actions={can('projects.create') && <LinkButton appearance="primary" href="/app/projects/new">{t.add}</LinkButton>} />
-      <div className="seg seg-block" role="group">
-        {tabs.map((tab) => (
-          <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'active' ? '' : tab.key)}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <PageHeader crumbs={[{ label: labels.sections.work }]} title={t.title} actions={can('projects.create') && <LinkButton appearance="primary" href="/app/projects/new">{t.add}</LinkButton>} />
+      <div className="list-panel">
       <form
-        className="filters"
+        className="toolbar"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
           set('q', search.trim());
         }}
       >
-        <div className="filter-search">
-          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
+        <div className="seg" role="group">
+          {tabs.map((tab) => (
+            <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'active' ? '' : tab.key)}>
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <div className="toolbar-search">
+          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} isCompact />
         </div>
       </form>
       <ErrorNotice error={query.error} />
@@ -83,7 +87,7 @@ export function ProjectsList() {
         <Loading />
       ) : projects.length === 0 ? (
         <EmptyState header={t.empty} description={t.emptyBody} />
-      ) : (
+      ) : isMobile ? (
         <ul className="project-list">
           {projects.map((p) => (
             <li key={p.id}>
@@ -106,7 +110,53 @@ export function ProjectsList() {
             </li>
           ))}
         </ul>
+      ) : (
+        <div className="list-table">
+          <div className="table-wrap">
+            <table className="dtable">
+              <thead>
+                <tr>
+                  <th>{t.colProject}</th>
+                  <th>{t.colClient}</th>
+                  <th>{labels.leads.status}</th>
+                  <th>{t.colStage}</th>
+                  <th className="col-progress">{t.colProgress}</th>
+                  <th>{t.targetDate}</th>
+                  <th>{t.colReport}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projects.map((p) => (
+                  <tr key={p.id} className="is-clickable" onClick={() => navigate(`/app/projects/${p.id}`)}>
+                    <td>
+                      <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
+                      <span className="cell-sub">{projectNumber(p.number)}</span>
+                    </td>
+                    <td>{p.clientName ?? '—'}</td>
+                    <td>
+                      <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
+                    </td>
+                    <td>
+                      {p.status !== 'completed' ? (p.currentStage ?? '—') : '—'}
+                      {p.lateStages > 0 && <span className="cell-sub text-danger">{t.late(p.lateStages)}</span>}
+                    </td>
+                    <td>
+                      <span className="cell-meter">
+                        <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
+                        <span className="num">{`${p.progress}%`}</span>
+                      </span>
+                    </td>
+                    <td className={p.overdue ? 'nowrap text-danger' : 'nowrap'}>{p.targetDate ? formatDate(p.targetDate) : '—'}</td>
+                    <td className="nowrap">{p.lastReport ? formatDate(p.lastReport) : t.noReport}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="table-foot">{t.count(projects.length)}</div>
+        </div>
       )}
+      </div>
     </>
   );
 }

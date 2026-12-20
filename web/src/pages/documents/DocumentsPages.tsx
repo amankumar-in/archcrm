@@ -56,7 +56,7 @@ export function DocumentsPage() {
 
   return (
     <>
-      <PageHeader title={t.title} description={t.intro} actions={can('documents.create') && <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button>} />
+      <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button>} />
       <form
         className="filters"
         role="search"

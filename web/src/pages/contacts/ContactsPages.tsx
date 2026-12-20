@@ -20,6 +20,8 @@ import { formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappU
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
+import { Initials } from '../../components/Initials';
+import { useIsMobile } from '../../shell/use-is-mobile';
 
 const c = labels.contacts;
 
@@ -41,15 +43,17 @@ export function ContactsList() {
   const list = useQuery({ queryKey: ['contacts', query.toString()], queryFn: () => api<{ contacts: ContactSummary[] }>(`/api/contacts?${query}`), placeholderData: keepPreviousData });
   const typeOptions = [{ label: c.allTypes, value: '' }, ...types.map((t) => ({ label: t.label, value: t.key }))];
   const rows = list.data?.contacts ?? [];
+  const isMobile = useIsMobile();
 
   return (
     <>
-      <PageHeader title={c.title} actions={can('contacts.create') && <Button appearance="primary" onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>} />
-      <div className="filters filters-compact">
-        <div className="filter-search">
+      <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={can('contacts.create') && <Button appearance="primary" onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>} />
+      <div className="list-panel">
+      <div className="toolbar">
+        <div className="toolbar-search">
           <Textfield aria-label={labels.top.search} placeholder={c.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
         </div>
-        <div className="filter">
+        <div className="toolbar-select">
           <Select
             aria-label={c.type}
             spacing="compact"
@@ -70,30 +74,71 @@ export function ContactsList() {
       ) : rows.length === 0 ? (
         <EmptyState header={q || type ? c.noMatch : c.empty} description={q || type ? labels.leads.noMatchBody : c.emptyBody} />
       ) : (
-        <ul className="card-list">
-          {rows.map((x) => (
-            <li key={x.id} className="lead-card-item">
-              <Link to={`/app/contacts/${x.id}`} className="lead-card">
-                <span className="lead-card-top">
-                  <span className="lead-card-name">{x.name}</span>
-                  <Lozenge>{labelOf(types, x.type)}</Lozenge>
-                </span>
-                <span className="lead-card-sub">{[x.company, x.phone ? formatPhone(x.phone) : null, x.city].filter(Boolean).join(' · ')}</span>
-                <span className="lead-card-meta">
-                  <span>{contactNumber(x.number)}</span>
-                  {x.ownerName && <span>{x.ownerName}</span>}
-                </span>
-              </Link>
-              {x.phone && (
-                <span className="lead-card-actions">
-                  <LinkIconButton href={`tel:${x.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.name}`} appearance="subtle" />
-                  <LinkIconButton href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        isMobile ? (
+          <ul className="card-list">
+            {rows.map((x) => (
+              <li key={x.id} className="lead-card-item">
+                <Link to={`/app/contacts/${x.id}`} className="lead-card has-avatar">
+                  <Initials name={x.name} title={false} />
+                  <span className="lead-card-body">
+                    <span className="lead-card-top">
+                      <span className="lead-card-name">{x.name}</span>
+                      <Lozenge>{labelOf(types, x.type)}</Lozenge>
+                    </span>
+                    <span className="lead-card-sub">{[x.company, x.phone ? formatPhone(x.phone) : null, x.city].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </Link>
+                {x.phone && (
+                  <span className="lead-card-actions">
+                    <LinkIconButton href={`tel:${x.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.name}`} appearance="subtle" />
+                    <LinkIconButton href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="list-table">
+            <div className="table-wrap">
+              <table className="dtable">
+                <thead>
+                  <tr>
+                    <th>{c.colName}</th>
+                    <th>{c.type}</th>
+                    <th>{c.colCompany}</th>
+                    <th>{c.colPhone}</th>
+                    <th>{c.colEmail}</th>
+                    <th>{c.colCity}</th>
+                    <th>{c.colOwner}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((x) => (
+                    <tr key={x.id}>
+                      <td>
+                        <span className="cell-person">
+                          <Initials name={x.name} small title={false} />
+                          <Link to={`/app/contacts/${x.id}`} className="strong">{x.name}</Link>
+                        </span>
+                      </td>
+                      <td>
+                        <Lozenge>{labelOf(types, x.type)}</Lozenge>
+                      </td>
+                      <td>{x.company ?? '—'}</td>
+                      <td>{x.phone ? <a href={`tel:${x.phone}`}>{formatPhone(x.phone)}</a> : '—'}</td>
+                      <td>{x.email ? <a href={`mailto:${x.email}`}>{x.email}</a> : '—'}</td>
+                      <td>{x.city ?? '—'}</td>
+                      <td>{x.ownerName ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="table-foot">{c.count(rows.length)}</div>
+          </div>
+        )
       )}
+      </div>
     </>
   );
 }

@@ -89,9 +89,38 @@
 
 .lead-card-top {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--ds-space-100);
+}
+
+/* Avatar on the left, text beside it (HubSpot mobile contact row). */
+.lead-card.has-avatar {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.lead-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+}
+
+.cell-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.surface-flush {
+  padding: 0;
+}
+
+.surface-flush > .table-foot {
+  padding: var(--ds-space-100) var(--ds-space-150);
 }
 
 .lead-card-name {
@@ -145,7 +174,7 @@
 .data-table td,
 .dtable td {
   block-size: 2rem;
-  padding: 0 var(--ds-space-100);
+  padding: var(--ds-space-050) var(--ds-space-100);
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
   vertical-align: middle;
 }
@@ -348,9 +377,10 @@
 
 .lead-card-actions {
   position: absolute;
-  inset-block-end: var(--ds-space-100);
+  inset-block: 0;
   inset-inline-end: var(--ds-space-100);
   display: flex;
+  align-items: center;
   gap: var(--ds-space-050);
 }
 

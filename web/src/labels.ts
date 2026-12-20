@@ -2,6 +2,7 @@
 // Keeping strings here makes Hindi and regional languages a translation job later.
 
 export const labels = {
+  sections: { sales: 'Sales', work: 'Work', money: 'Money', files: 'Files', insights: 'Insights' },
   appName: 'ArchCRM',
   nav: {
     home: 'Home',
@@ -707,6 +708,12 @@ export const labels = {
     roomSuggestions: ['Living room', 'Dining', 'Kitchen', 'Master bedroom', 'Bedroom 2', 'Bedroom 3', 'Kids room', 'Pooja room', 'Study', 'Balcony', 'Utility', 'Foyer', 'Bathroom'],
   },
   quotes: {
+    colDate: 'Date',
+    colNumber: 'Quotation #',
+    colTitle: 'Title',
+    colClient: 'Client',
+    colAmount: 'Amount',
+    count: (n: number) => `${n} ${n === 1 ? 'quotation' : 'quotations'}`,
     title: 'Quotations',
     create: 'Create quotation',
     empty: 'No quotations yet',
@@ -911,6 +918,12 @@ export const labels = {
     upcoming: 'Upcoming',
   },
   projects: {
+    colProject: 'Project',
+    colClient: 'Client',
+    colStage: 'Current stage',
+    colProgress: 'Progress',
+    colReport: 'Last site report',
+    count: (n: number) => `${n} ${n === 1 ? 'project' : 'projects'}`,
     title: 'Projects',
     intro: 'Work on site after booking: stages, payment milestones and daily progress reports.',
     add: 'New project',
@@ -1022,6 +1035,12 @@ export const labels = {
     uploading: (n: number, total: number) => `Uploading photo ${n} of ${total}…`,
   },
   purchase: {
+    colDate: 'Date',
+    colNumber: 'Order #',
+    colVendor: 'Vendor',
+    colProject: 'Project',
+    colAmount: 'Amount',
+    count: (n: number) => `${n} ${n === 1 ? 'order' : 'orders'}`,
     title: 'Purchase orders',
     intro: 'Orders to vendors with GST, and what has reached site.',
     add: 'New purchase order',
@@ -1245,6 +1264,13 @@ export const labels = {
     draftAfter: (rev: string) => `${rev} draft`,
   },
   contacts: {
+    colName: 'Name',
+    colCompany: 'Company',
+    colPhone: 'Phone',
+    colEmail: 'Email',
+    colCity: 'City',
+    colOwner: 'Owner',
+    count: (n: number) => `${n} ${n === 1 ? 'contact' : 'contacts'}`,
     title: 'Contacts',
     add: 'Add contact',
     newTitle: 'New contact',

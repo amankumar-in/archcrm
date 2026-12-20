@@ -43,7 +43,7 @@ export function VisitsList() {
 
   return (
     <>
-      <PageHeader title={v.title} actions={can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>} />
+      <PageHeader crumbs={[{ label: labels.sections.work }]} title={v.title} actions={can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>} />
       <div className="visit-filters">
         <div className="seg" role="group" aria-label={v.title}>
           {tabs.map((t) => (

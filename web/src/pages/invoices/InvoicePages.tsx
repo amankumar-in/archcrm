@@ -78,7 +78,6 @@ export function InvoiceList() {
       <PageHeader
         crumbs={[{ label: t.crumbs }]}
         title={t.title}
-        description={t.intro}
         actions={
           <span className="quick-actions">
             {can('data.export') && <Button onClick={() => setExporting(true)}>{t.exportRegister}</Button>}

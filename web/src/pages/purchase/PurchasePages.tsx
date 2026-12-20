@@ -18,6 +18,7 @@ import { inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
 import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { rupeesInWords } from '../quotations/QuotationPrint';
@@ -53,6 +54,7 @@ export function PurchaseList() {
     }
   };
   const orders = query.data?.orders ?? [];
+  const isMobile = useIsMobile();
   const tabs = [
     { key: 'open', label: t.open },
     { key: 'received', label: t.status.received },
@@ -60,29 +62,72 @@ export function PurchaseList() {
   ];
   return (
     <>
-      <PageHeader title={t.title} description={t.intro} actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
-      <div className="seg seg-block" role="group">
-        {tabs.map((tab) => (
-          <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'open' ? '' : tab.key)}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <PageHeader crumbs={[{ label: labels.sections.money }]} title={t.title} actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
+      <div className="list-panel">
       <form
-        className="filters"
+        className="toolbar"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
           set('q', search.trim());
         }}
       >
-        <div className="filter-search">
-          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
+        <div className="seg" role="group">
+          {tabs.map((tab) => (
+            <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'open' ? '' : tab.key)}>
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <div className="toolbar-search">
+          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} isCompact />
         </div>
       </form>
       <ErrorNotice error={error ?? query.error} />
-      {query.isPending ? <Loading /> : orders.length === 0 ? <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} /> : <OrderList orders={orders} />}
+      {query.isPending ? <Loading /> : orders.length === 0 ? <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} /> : isMobile ? <OrderList orders={orders} /> : <OrderTable orders={orders} />}
+      </div>
     </>
+  );
+}
+
+function OrderTable({ orders }: { orders: PoRow[] }) {
+  const navigate = useNavigate();
+  return (
+    <div className="list-table">
+      <div className="table-wrap">
+        <table className="dtable">
+          <thead>
+            <tr>
+              <th>{t.colDate}</th>
+              <th>{t.colNumber}</th>
+              <th>{t.colVendor}</th>
+              <th>{t.colProject}</th>
+              <th>{t.expectedDate}</th>
+              <th>{labels.leads.status}</th>
+              <th className="r">{t.colAmount}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((o) => (
+              <tr key={o.id} className="is-clickable" onClick={() => navigate(`/app/purchase/${o.id}`)}>
+                <td className="nowrap">{formatDate(o.orderDate)}</td>
+                <td className="nowrap">
+                  <Link to={`/app/purchase/${o.id}`} onClick={(e) => e.stopPropagation()}>{poNumber(o.number)}</Link>
+                </td>
+                <td className="strong">{o.vendorName}</td>
+                <td>{o.projectName ?? '—'}</td>
+                <td className="nowrap">{o.expectedDate ? formatDate(o.expectedDate) : '—'}</td>
+                <td>
+                  <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
+                </td>
+                <td className="num">{o.total !== null ? inr2(o.total) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-foot">{t.count(orders.length)}</div>
+    </div>
   );
 }
 

@@ -302,7 +302,7 @@ export function LeadsList() {
               </DropdownItemCheckboxGroup>
             </DropdownMenu>
           )}
-          {can('data.export') && (
+          {can('data.export') && !isMobile && (
             <a className="btn-link" href={exportUrl}>
               {t.exportLeads}
             </a>
