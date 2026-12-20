@@ -393,6 +393,20 @@
       "when": 1797757147090,
       "tag": "0055_design_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797757715828,
+      "tag": "0056_project_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797757906294,
+      "tag": "0057_rename_trade_tasks",
+      "breakpoints": true
     }
   ]
 }

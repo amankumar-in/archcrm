@@ -105,10 +105,13 @@ export async function taskRoutes(app: FastifyInstance) {
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
         visitId: z.uuid().optional(),
+        projectId: z.uuid().optional(),
         q: z.string().trim().max(100).optional(),
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(task.workspaceId, ctx.workspace.id), scope(ctx)];
+    // A project's tasks (the project page's My tasks), combined with the assigned/view filters below.
+    if (q.projectId) filters.push(eq(task.projectId, q.projectId));
     // Search (the top bar): by title, notes or number, across everyone's open and done tasks the person can see.
     if (q.q) {
       const n = recordNumber(q.q, 'T');
