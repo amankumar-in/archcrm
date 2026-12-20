@@ -1,6 +1,6 @@
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import { Link } from 'react-router';
-import { site } from './content';
+import { company, home, site, whatsappLink } from './content';
 
 /** The closing call to action at the end of a page. */
 export function CtaBand() {
@@ -46,5 +46,29 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
         </details>
       ))}
     </div>
+  );
+}
+
+/** The closing band: HubSpot's call line with the firm's real phone, WhatsApp and email. */
+export function CallBand() {
+  const wa = whatsappLink();
+  if (!company.phone && !company.email) return null;
+  return (
+    <section className="home-call">
+      <div className="site-container home-call-inner">
+        <h2 className="home-call-title">{home.callTitle}</h2>
+        <div className="home-call-actions">
+          {company.phone && (
+            <a href={`tel:${company.phone.replace(/\s/g, '')}`} className="site-btn site-btn-primary site-btn-lg">{company.phone}</a>
+          )}
+          {wa && (
+            <a href={wa} target="_blank" rel="noreferrer" className="site-btn site-btn-lg">WhatsApp</a>
+          )}
+          {company.email && (
+            <a href={`mailto:${company.email}`} className="site-btn site-btn-lg">{company.email}</a>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }

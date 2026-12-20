@@ -52,10 +52,28 @@ const queryClient = new QueryClient({
 
 // Check for a new release on load and every 30 minutes. When one is ready, offer Reload (Atlassian and Linear do this)
 // instead of swapping files under an open page.
+let updateShown = false;
 const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
-    toast(labels.update.title, { kind: 'info', description: labels.update.body, persist: true, actions: [{ label: labels.update.reload, run: () => void updateSW(true) }] });
+    // Once per page load: the periodic check can report the same waiting version again.
+    if (updateShown) return;
+    updateShown = true;
+    toast(labels.update.title, {
+      kind: 'info',
+      description: labels.update.body,
+      persist: true,
+      actions: [
+        {
+          label: labels.update.reload,
+          run: () => {
+            void updateSW(true);
+            // If the new version cannot take over (an old service worker), reload anyway.
+            setTimeout(() => window.location.reload(), 1500);
+          },
+        },
+      ],
+    });
   },
   onRegisteredSW(_url, registration) {
     if (registration) setInterval(() => void registration.update(), 30 * 60 * 1000);

@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
  * Stage path across the top of a record (approved design `.path`, Salesforce path). As in Salesforce, clicking a step
  * selects it and the button beside the path moves the record there; with nothing selected it completes the current step.
  */
-export function PathBar({ steps, current, onSelect, label }: { steps: Array<{ key: string; label: string }>; current: string; onSelect?: (key: string) => void; label: string }) {
+export function PathBar({ steps, current, onSelect, label, visited }: { steps: Array<{ key: string; label: string }>; current: string; onSelect?: (key: string) => void; label: string; visited?: string[] }) {
   const [picked, setPicked] = useState<string | null>(null);
   const at = steps.findIndex((s) => s.key === current);
   const target = picked && picked !== current ? picked : null;
@@ -20,7 +20,8 @@ export function PathBar({ steps, current, onSelect, label }: { steps: Array<{ ke
     <div className="path-wrap">
       <ol className="path" aria-label={label}>
         {steps.map((s, i) => {
-          const state = i < at ? 'is-done' : i === at ? 'is-current' : '';
+          // Earlier steps are ticked only if the record really went through them; skipped ones stay plain.
+          const state = i < at ? (!visited || visited.includes(s.key) ? 'is-done' : 'is-skipped') : i === at ? 'is-current' : '';
           return (
             <li key={s.key} className={`path-step ${state}${s.key === target ? ' is-picked' : ''}`} aria-current={i === at ? 'step' : undefined}>
               {onSelect ? (

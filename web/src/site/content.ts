@@ -60,12 +60,15 @@ export const homeSections: { key: string; title: string; body?: string; screen?:
 ];
 
 /** Product page: the same approved lines, grouped by module. */
-export const modules: { key: string; name: string; lines: string[]; screen?: ScreenKey; narrow?: boolean }[] = [
-  { key: 'leads', name: 'Leads', lines: [homeSections[0]!.title], screen: 'leads' },
-  { key: 'pipeline', name: 'Deals', lines: [homeSections[1]!.body!, homeSections[1]!.title], screen: 'pipeline' },
-  { key: 'visits', name: 'Site visits', lines: [homeSections[2]!.title, homeSections[2]!.body!], screen: 'visit' },
-  { key: 'quotations', name: 'Quotations', lines: [homeSections[3]!.title], screen: 'quotePdf', narrow: true },
-  { key: 'documents', name: 'Documents', lines: [homeSections[4]!.title, homeSections[4]!.body!], screen: 'document' },
+export const modules: { key: string; name: string; lines: string[]; shot: { screen?: 'lead' | 'deals' | 'quotation' | 'project' | 'purchase' | 'calendar' | 'roles'; crop?: 'visitRooms' | 'clientDrawing' } }[] = [
+  { key: 'leads', name: 'Leads', lines: [homeSections[0]!.title], shot: { screen: 'lead' } },
+  // HubSpot mobile app: "Update deal stages, assign tasks, and log notes the moment a conversation ends."
+  { key: 'pipeline', name: 'Deals', lines: [homeSections[1]!.title, 'Update deal stages, assign tasks, and log notes the moment a conversation ends.'], shot: { screen: 'deals' } },
+  // HubSpot mobile app (same model as above)
+  { key: 'visits', name: 'Site visits', lines: [homeSections[2]!.title, 'Log measurements, take photos, and write notes the moment a site visit ends.'], shot: { crop: 'visitRooms' } },
+  // HubSpot quote software: "Build quote templates..." and "Close deals faster with single-page quotes buyers can sign instantly."
+  { key: 'quotations', name: 'Quotations', lines: [homeSections[3]!.title, 'Build quotation templates your team can use and your clients will love.', 'Close deals faster with single-page quotations clients can accept online.'], shot: { screen: 'quotation' } },
+  { key: 'documents', name: 'Documents', lines: [homeSections[4]!.body!], shot: { crop: 'clientDrawing' } },
   {
     key: 'projects',
     name: 'Projects',
@@ -74,6 +77,7 @@ export const modules: { key: string; name: string; lines: string[]; screen?: Scr
       'Daily site reports keep track of the progress you’ve made during an interior project.',
       'As work is being completed, upload photos into the daily report.',
     ],
+    shot: { screen: 'project' },
   },
   {
     key: 'purchase',
@@ -82,9 +86,11 @@ export const modules: { key: string; name: string; lines: string[]; screen?: Scr
       'Draft clear, professional purchase orders and send them to your vendors in a few clicks.',
       'Record partial receipts against your purchase orders when vendors deliver items in batches.',
     ],
+    shot: { screen: 'purchase' },
   },
-  { key: 'calendar', name: 'Tasks and calendar', lines: ['In ArchCRM, you can create recurring meetings and set reminders.'], screen: 'calendar' },
-  { key: 'roles', name: 'Roles', lines: [homeSections[5]!.title], screen: 'roles' },
+  { key: 'calendar', name: 'Tasks and calendar', lines: ['In ArchCRM, you can create recurring meetings and set reminders.'], shot: { screen: 'calendar' } },
+  // Zoho CRM homepage (Teamspaces): "Let teams work with the data they need and nothing else."
+  { key: 'roles', name: 'Roles', lines: [homeSections[5]!.title, 'Let teams work with the data they need and nothing else.'], shot: { screen: 'roles' } },
 ];
 
 /** Approved FAQ (copy/12). The GST-law-updates question is left out: nobody owns that promise yet. */
@@ -260,14 +266,32 @@ export const home = {
   approvalBody: 'Track every step of the drawing approval process.',
   // HubSpot lead management: "Stop wasting time tracking leads through disconnected tools and databases."
   sourcesTitle: 'Stop wasting time tracking leads through disconnected tools and databases.',
+  // HubSpot product pages: "Have questions? Give us a call and we'll walk you through it."
+  callTitle: 'Have questions? Give us a call and we’ll walk you through it.',
+  // HubSpot and Zoho: "Frequently Asked Questions"
+  faqTitle: 'Frequently asked questions',
 };
 
 /**
+ * Questions modelled on Zoho CRM's homepage FAQ. Answers state only what the app does today
+ * or what Aman has decided (14-day trial, prices before GST, monthly or yearly billing).
+ */
+export const homeFaq = [
+  pricingFaq[0]!,
+  // Zoho: "Does Zoho CRM have a free plan?"
+  { q: 'Does ArchCRM have a free plan?', a: 'No. Every plan starts with a 14-day free trial, and you can pay monthly or yearly after that. Prices are exclusive of GST.' },
+  // Zoho: "How do I migrate to Zoho CRM?"
+  { q: 'How do I move my leads to ArchCRM?', a: 'Export them from your spreadsheet or old CRM as a CSV file and import it on the Leads page. New enquiries from your ad forms, IndiaMART, website and portal emails then arrive on their own.' },
+  { q: 'Can my clients open quotations and drawings without an account?', a: 'Yes. Share the client link on WhatsApp. It opens in any browser without signing in, and the client can accept, approve or ask for changes. You see when they open it.' },
+  { q: 'Who in my team can see cost prices and payments?', a: 'Only roles you allow. Each role sets which modules people can use and whether they see their own records, their team’s or all of them. Cost prices, margins and client payments need their own permission.' },
+];
+
+/**
  * Where leads come from and how each connects, in the app's own words (api/src/modules/capture-kinds.ts).
- * Facebook and Instagram lead ads are left out until the Meta app passes review and any firm can connect.
+ * The Meta app is not yet approved by Meta, so the ad forms card says so instead of promising it today.
  */
 export const leadSources: { group: string; how: string; names: string[] }[] = [
-  { group: 'Ad forms', how: 'Official Google Ads lead form webhook. Works for Search, YouTube, Discovery and Performance Max lead forms.', names: ['Google Ads lead forms'] },
+  { group: 'Ad forms', how: 'Official Meta Lead Ads API and the official Google Ads lead form webhook. Leads arrive within seconds of the form being submitted. Connecting Facebook and Instagram opens to every firm once Meta approves the ArchCRM app.', names: ['Facebook and Instagram lead ads', 'Google Ads lead forms'] },
   { group: 'IndiaMART', how: 'Official IndiaMART Lead Manager Push API, with the Pull API as a backup. Needs a paid IndiaMART seller account.', names: ['IndiaMART'] },
   { group: 'Your website', how: 'A form hosted by ArchCRM: share its link, or embed it on your website or landing page. Or send leads from any tool that can make a web request.', names: ['Website form', 'Lead API'] },
   { group: 'Listing portals', how: 'These portals have no public lead API. Forward their lead emails to your ArchCRM address and the name, phone and email are read from the message.', names: ['Sulekha', '99acres', 'MagicBricks', 'Housing.com', 'NoBroker', 'Houzz', 'Other enquiry emails'] },

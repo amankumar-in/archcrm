@@ -917,3 +917,8 @@
 .assoc li {
   padding-block: var(--ds-space-025);
 }
+
+/* A stage the record skipped: not ticked, quieter text. */
+.path-step.is-skipped > * {
+  color: var(--ds-text-subtlest);
+}

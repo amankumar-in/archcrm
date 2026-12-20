@@ -782,3 +782,7 @@ form,
   color: var(--ds-text-selected);
   font-weight: var(--ds-font-weight-semibold);
 }
+
+.nav-recent-link.is-all {
+  color: var(--ds-link);
+}

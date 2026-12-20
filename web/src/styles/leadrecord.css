@@ -719,3 +719,10 @@
   min-inline-size: 2rem;
   font: var(--ds-font-heading-medium);
 }
+
+.dup-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}

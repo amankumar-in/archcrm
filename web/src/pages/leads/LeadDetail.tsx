@@ -251,11 +251,17 @@ export function LeadDetail() {
 
       <LeadKpis lead={lead} options={options} score={score} />
 
-      {options && lead.status !== 'unqualified' && (
+      {options && lead.status !== 'unqualified' && lead.status !== 'not_now' && (
         <PathBar
           label={l.status}
-          steps={options.statuses.filter((s) => s.key !== 'unqualified')}
+          steps={options.statuses.filter((s) => s.key !== 'unqualified' && s.key !== 'not_now')}
           current={lead.status}
+          visited={[
+            'new',
+            ...options.statuses
+              .filter((st) => activities.some((a) => a.type === 'status' && (a.body.includes(`from ${st.label} to`) || a.body.includes(`to ${st.label}`))))
+              .map((st) => st.key),
+          ]}
           onSelect={canEdit && lead.status !== 'converted' ? (k) => (k === 'converted' ? setConverting(true) : void update({ status: k })) : undefined}
         />
       )}
@@ -608,9 +614,16 @@ function ReasonModal({ options, onClose, onSave }: { options: { key: string; lab
 }
 
 /** Not now (spec step 7): the client is real but not ready; the lead reopens on the chosen day with a Call back task. */
+export const plusDays = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 function NotNowModal({ onClose, onSave }: { onClose: () => void; onSave: (date: string, note: string) => void }) {
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
+  const [why, setWhy] = useState<string | null>(null);
   return (
     <ModalDialog onClose={onClose} width="small">
       <ModalHeader>
@@ -619,13 +632,28 @@ function NotNowModal({ onClose, onSave }: { onClose: () => void; onSave: (date: 
       <ModalBody>
         <div className="form">
           <p className="muted">{labels.lost.notNowBody}</p>
+          <div className="lchips" role="group" aria-label={labels.lost.why}>
+            <span className="muted">{labels.lost.why}</span>
+            {labels.lost.notNowReasons.map((r) => (
+              <button key={r} type="button" aria-pressed={why === r} className={why === r ? 'lchip is-on' : 'lchip'} onClick={() => setWhy(why === r ? null : r)}>
+                {r}
+              </button>
+            ))}
+          </div>
           <TextField id="reengage" label={labels.lost.reengageOn} type="date" required value={date} onChange={setDate} />
+          <div className="lchips" role="group" aria-label={labels.lost.quick}>
+            {labels.lost.quickDates.map(([days, text]) => (
+              <button key={days} type="button" aria-pressed={date === plusDays(days)} className={date === plusDays(days) ? 'lchip is-on' : 'lchip'} onClick={() => setDate(plusDays(days))}>
+                {text}
+              </button>
+            ))}
+          </div>
           <TextAreaField id="notnow-note" label={labels.lost.note} value={note} onChange={setNote} rows={2} hint={labels.lost.noteHint} />
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isDisabled={!date} onClick={() => onSave(date, note)}>{labels.common.save}</Button>
+        <Button appearance="primary" isDisabled={!date} onClick={() => onSave(date, [why, note.trim()].filter(Boolean).join(': '))}>{labels.common.save}</Button>
       </ModalFooter>
     </ModalDialog>
   );
