@@ -1788,6 +1788,9 @@ export const labels = {
     starterNote: 'Rates are December 2026 market guides from dealer listings and builder packages. Set your own rates.',
   },
   calendar: {
+    calendars: 'Calendars and people',
+    itemsCount: (n: number) => (n === 1 ? '1 entry' : `${n} entries`),
+    nothingThisDay: 'Nothing on this day.',
     project: 'Project',
     allProjects: 'All projects',
     title: 'Calendar',

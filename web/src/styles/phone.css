@@ -555,3 +555,43 @@ body.ph-sheet-open {
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
 }
+
+/* Phone calendar (Google Calendar app): one compact bar, the month drops down from the title. */
+.gc-phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.gc-phone-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: 3rem;
+}
+
+.gc-phone-today {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: var(--ds-border-width-selected, 2px) solid var(--ds-border-bold);
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+  cursor: pointer;
+}
+
+.ph-month-name {
+  flex: 1 1 auto;
+  font: var(--ds-font-heading-xsmall);
+  text-align: center;
+}
+
+.gc-phone-month {
+  padding-block-end: var(--ds-space-100);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
