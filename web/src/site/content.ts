@@ -346,9 +346,9 @@ export type HomeScreen = keyof typeof homeScreens;
 export const homeCrops = {
   heroDeals: { file: 'hero-deals', w: 820, h: 442, alt: 'Deals board: Site visit, Design brief and Concept and 3D, with each deal’s home, value and next step' },
   visitRooms: { file: 'visit-rooms', w: 770, h: 326, alt: 'Rooms and measurements from a site visit: length, width, height and area of each room, 747 sq ft in all' },
-  clientQuote: { file: 'client-quote', w: 590, h: 440, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
+  clientQuote: { file: 'client-quote', w: 590, h: 400, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
   clientDrawing: { file: 'client-drawing', w: 600, h: 655, alt: 'The client’s view of a kitchen and bedroom layout with Approve and Ask for changes' },
-  report: { file: 'report', w: 560, h: 440, alt: 'A daily progress report: work done, workers on site, materials received, an issue, tomorrow’s plan and site photos' },
+  report: { file: 'report', w: 580, h: 312, alt: 'A daily progress report: work done, workers on site, materials received, an issue, tomorrow’s plan and site photos' },
 } as const;
 
 /** Photos for the homepage (Pexels licence: free for commercial use). Source kept for our records. */
