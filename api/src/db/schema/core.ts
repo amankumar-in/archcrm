@@ -15,6 +15,8 @@ export const workspace = pgTable('workspace', {
   /** GST rates offered on quotations. GST 2.0 (22 Sep 2025): 0, 5, 18 and 40%. */
   /** Deal value set from an accepted quotation: false = before GST (taxable value), true = including GST. */
   dealValueIncludesGst: boolean('deal_value_includes_gst').notNull().default(false),
+  /** When the starter quotation catalogue (work types, tiers, brands, templates) was added. */
+  quoteCatalogueSeededAt: timestamp('quote_catalogue_seeded_at', { withTimezone: true }),
   gstRates: numeric('gst_rates', { precision: 5, scale: 2, mode: 'number' }).array().notNull().default(sql`'{0,5,18,40}'::numeric[]`),
   pan: text('pan'),
   addressLine: text('address_line'),

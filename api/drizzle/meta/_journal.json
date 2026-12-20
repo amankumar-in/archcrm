@@ -281,6 +281,13 @@
       "when": 1797749398310,
       "tag": "0039_task_location",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797750116020,
+      "tag": "0040_quote_catalogue",
+      "breakpoints": true
     }
   ]
 }

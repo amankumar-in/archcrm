@@ -11,7 +11,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { quotation, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
-import { quoteView } from './quotations.js';
+import { applyStatus, quoteNumber, quoteView } from './quotations.js';
+import { notify } from '../lib/notify.js';
 import { env } from '../env.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -154,9 +155,26 @@ export async function mediaRoutes(app: FastifyInstance) {
     const { q, w } = await sharedQuote(request.params.token);
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
+    // The first open tells the team the client has seen it, as Zoho's "Viewed" does.
+    if (!q.viewedAt) {
+      await db.update(quotation).set({ viewedAt: now() }).where(eq(quotation.id, q.id));
+      await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, channel: 'watching', kind: 'viewed', action: 'opened by the client', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: q.clientName });
+    }
     const view = await quoteView(w, q);
-    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, ...quote } = view.quotation;
+    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, salespersonId: _s, templateId: _t, ...quote } = view.quotation;
     return { ...view, quotation: quote };
+  });
+
+  /** The client accepts or declines on the link. Only a sent quotation that is still valid can be decided. */
+  app.post<{ Params: { token: string } }>('/api/public/quotations/:token/decision', async (request) => {
+    const { q, w } = await sharedQuote(request.params.token);
+    const body = z
+      .object({ decision: z.enum(['accepted', 'rejected']), name: z.string().trim().min(1, 'Enter your name.').max(120), comment: z.string().trim().max(1000).optional() })
+      .parse(request.body);
+    if (q.status !== 'sent') throw badRequest(q.status === 'accepted' ? 'This quotation is already accepted.' : 'This quotation can no longer be accepted or declined.');
+    if (q.validUntil && q.validUntil < now().toISOString().slice(0, 10)) throw badRequest('This quotation has expired. Ask for a fresh one.');
+    const updated = await applyStatus(w, null, q, body.decision, body.decision === 'accepted', body.comment ? `${body.name}: “${body.comment}”` : body.name);
+    return { status: updated.status };
   });
 
   app.get<{ Params: { token: string } }>('/api/public/quotations/:token/logo', async (request, reply) => {

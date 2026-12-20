@@ -5,6 +5,9 @@ export interface QuoteItem {
   id?: string;
   section: string;
   description: string;
+  material?: string | null;
+  brand?: string | null;
+  libraryItemId?: string | null;
   hsnSac: string | null;
   unit: string;
   quantity: number;
@@ -32,6 +35,19 @@ export interface Quotation {
   notes: string | null;
   terms: string | null;
   paymentTerms: string | null;
+  workTypeId: string | null;
+  tierId: string | null;
+  area: number | null;
+  templateId: string | null;
+  referenceNumber: string | null;
+  salespersonId: string | null;
+  viewedAt: string | null;
+  sentAt: string | null;
+  decidedAt: string | null;
+  workTypeName?: string | null;
+  tierName?: string | null;
+  areaBasis?: 'built_up' | 'carpet' | 'plot' | null;
+  salespersonName?: string | null;
   subtotal: number;
   discountTotal: number;
   taxable: number;
@@ -77,12 +93,106 @@ export const inrSigned = (n: number) => (n < 0 ? `− ${inr2(-n)}` : inr2(n));
 export interface LibraryItem {
   id: string;
   category: string;
+  material: string | null;
+  brand: string | null;
+  tierId: string | null;
+  workTypeId: string | null;
+  preferred: boolean;
   description: string;
+  sku: string | null;
   hsnSac: string | null;
   unit: string;
   rate: number;
+  purchaseRate: number | null;
+  gstRate: number;
+  active: boolean;
+}
+
+export interface WorkType {
+  id: string;
+  name: string;
+  areaBasis: 'built_up' | 'carpet' | 'plot';
+  sac: string | null;
+  gstRate: number;
+  position: number;
+  active: boolean;
+}
+export interface Tier {
+  id: string;
+  name: string;
+  description: string | null;
+  position: number;
+  active: boolean;
+}
+export interface TierRate {
+  workTypeId: string;
+  tierId: string;
+  ratePerSqft: number;
+  inclusions: string | null;
+}
+export interface TemplateSummary {
+  id: string;
+  name: string;
+  workTypeId: string | null;
+  description: string | null;
+  title: string | null;
+  notes: string | null;
+  terms: string | null;
+  paymentTerms: string | null;
+  validDays: number;
+  active: boolean;
+  lineCount: number;
+  sections: string[];
+  updatedAt: string;
+}
+export interface TemplateLine {
+  section: string;
+  material: string | null;
+  description: string;
+  hsnSac: string | null;
+  unit: string;
+  quantityBasis: 'fixed' | 'per_sqft';
+  quantity: number;
+  rate: number;
   gstRate: number;
 }
+export interface Catalogue {
+  workTypes: WorkType[];
+  tiers: Tier[];
+  rates: TierRate[];
+  items: LibraryItem[];
+  templates: TemplateSummary[];
+}
+
+export function useQuoteCatalogue(enabled = true) {
+  return useQuery({ queryKey: ['quote-catalogue'], queryFn: () => api<Catalogue>('/api/quote-catalogue'), enabled, staleTime: 60_000 });
+}
+
+/** The catalogue item for a material at a tier: the tier's preferred brand, any brand of the tier, else an any-tier item. Same rule as the API. */
+export function pickForTier(items: LibraryItem[], material: string, tierId: string | null) {
+  const same = items.filter((i) => i.active && i.material === material);
+  const inTier = same.filter((i) => i.tierId === tierId);
+  return inTier.find((i) => i.preferred) ?? inTier[0] ?? same.find((i) => i.tierId === null) ?? (tierId ? undefined : same[0]);
+}
+
+/** Brands that can stand in for a material: the tier's first, then the rest. */
+export function brandsFor(items: LibraryItem[], material: string, tierId: string | null) {
+  return items
+    .filter((i) => i.active && i.material === material)
+    .sort((a, b) => Number(b.tierId === tierId) - Number(a.tierId === tierId) || Number(b.preferred) - Number(a.preferred) || a.rate - b.rate);
+}
+
+export const rateFor = (rates: TierRate[], workTypeId: string | null, tierId: string | null) =>
+  rates.find((r) => r.workTypeId === workTypeId && r.tierId === tierId);
+
+/** Effective status as Zoho shows it: a sent quotation past its date is Expired; one the client opened is Viewed. */
+export function displayStatus(q: { status: string; validUntil: string | null; viewedAt?: string | null }, today = new Date().toISOString().slice(0, 10)) {
+  if (q.status === 'sent' && q.validUntil && q.validUntil < today) return 'expired';
+  if (q.status === 'sent' && q.viewedAt) return 'viewed';
+  return q.status;
+}
+
+export const inr0 = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
 export function useQuoteLibrary(enabled = true) {
   return useQuery({ queryKey: ['quote-items'], queryFn: () => api<{ items: LibraryItem[] }>('/api/quote-items'), enabled });
@@ -104,6 +214,8 @@ export function useQuoteOptions() {
 export const statusAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'removed' | 'moved'> = {
   draft: 'default',
   sent: 'inprogress',
+  viewed: 'inprogress',
+  expired: 'moved',
   accepted: 'success',
   rejected: 'removed',
   superseded: 'moved',

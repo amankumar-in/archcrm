@@ -13,6 +13,7 @@ import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOp
 import { ErrorMessage, Label } from '@atlaskit/form';
 import { RadioGroup } from '@atlaskit/radio';
 import { AsyncSelect } from '@atlaskit/select';
+import { NewQuoteDialog } from '../quotations/NewQuoteDialog';
 import { labels } from '../../labels';
 import { PathBar, RecordLayout, RecordTabs } from '../../components/Record';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -210,15 +211,9 @@ export function DealDetail() {
   const leadOptions = useLeadOptions().data;
 
   const query = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealResponse>(`/api/deals/${id}`) });
-  const createQuote = async () => {
-    try {
-      const res = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: { dealId: id } });
-      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
-      navigate(`/app/quotations/${res.quotation.id}`);
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
+  // Kind of work, tier, area and template are chosen in the dialog; the deal fills in the client.
+  const [newQuote, setNewQuote] = useState(false);
+  const createQuote = () => setNewQuote(true);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { deal, lead, activities, pipeline } = query.data;
@@ -582,7 +577,8 @@ export function DealDetail() {
             </ModalFooter>
           </ModalDialog>
         )}
-        {confirmDelete && (
+        {newQuote && <NewQuoteDialog dealId={id} onClose={() => setNewQuote(false)} />}
+      {confirmDelete && (
           <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
             <ModalHeader>
               <ModalTitle appearance="danger">{d.deleteTitle}</ModalTitle>

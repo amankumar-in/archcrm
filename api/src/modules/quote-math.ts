@@ -13,6 +13,14 @@ export const units = [
   { key: 'day', label: 'day' },
   { key: 'visit', label: 'visit' },
   { key: 'kg', label: 'kg' },
+  { key: 'tonne', label: 'tonne' },
+  { key: 'bag', label: 'bag' },
+  { key: 'cft', label: 'cu ft' },
+  { key: 'cum', label: 'cu m' },
+  { key: 'ltr', label: 'litre' },
+  { key: 'sheet', label: 'sheet' },
+  { key: 'coil', label: 'coil' },
+  { key: 'month', label: 'month' },
   { key: 'lumpsum', label: 'lump sum' },
 ] as const;
 

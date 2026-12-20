@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Quotations (BOQ): room-wise items with units, rates, discounts and GST. Each revision is a new version.
-import { date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -32,6 +32,17 @@ export const quotation = pgTable(
     clientPhone: text('client_phone'),
     /** Secret for the client's view-only link (shared on WhatsApp). Null until shared. */
     shareToken: text('share_token').unique(),
+    /** Kind of work (construction, interiors, design…) and quality tier (economy, standard, premium…). */
+    workTypeId: uuid('work_type_id').references(() => quoteWorkType.id, { onDelete: 'set null' }),
+    tierId: uuid('tier_id').references(() => quoteTier.id, { onDelete: 'set null' }),
+    /** Built-up (construction) or carpet (interiors) area in sq ft that per-sq-ft quantities and package rates use. */
+    area: numeric('area', { precision: 12, scale: 2, mode: 'number' }),
+    templateId: uuid('template_id').references(() => quoteTemplate.id, { onDelete: 'set null' }),
+    /** Client's own reference, such as their enquiry or PO number. */
+    referenceNumber: text('reference_number'),
+    salespersonId: text('salesperson_id').references(() => user.id, { onDelete: 'set null' }),
+    /** First time the client opened the shared link. */
+    viewedAt: timestamp('viewed_at', { withTimezone: true }),
     notes: text('notes'),
     terms: text('terms'),
     paymentTerms: text('payment_terms'),
@@ -68,6 +79,10 @@ export const quotationItem = pgTable(
     section: text('section').notNull().default(''),
     position: integer('position').notNull(),
     description: text('description').notNull(),
+    /** Catalogue material (Cement OPC 53) and brand (UltraTech); lines with a material change brand when the tier changes. */
+    material: text('material'),
+    brand: text('brand'),
+    libraryItemId: uuid('library_item_id').references(() => quoteLibraryItem.id, { onDelete: 'set null' }),
     hsnSac: text('hsn_sac'),
     unit: text('unit').notNull().default('nos'),
     quantity: numeric('quantity', { precision: 12, scale: 3, mode: 'number' }).notNull(),
@@ -88,11 +103,23 @@ export const quoteLibraryItem = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     category: text('category').notNull().default(''),
+    /** Generic material the item is a brand of, such as "Cement, OPC 53 grade". Items sharing a material are alternatives. */
+    material: text('material'),
+    brand: text('brand'),
+    /** Tier this brand belongs to; null means it fits every tier. */
+    tierId: uuid('tier_id').references(() => quoteTier.id, { onDelete: 'set null' }),
+    workTypeId: uuid('work_type_id').references(() => quoteWorkType.id, { onDelete: 'set null' }),
+    /** The brand picked first for its material and tier. */
+    preferred: boolean('preferred').notNull().default(false),
     description: text('description').notNull(),
+    sku: text('sku'),
     hsnSac: text('hsn_sac'),
     unit: text('unit').notNull().default('nos'),
     rate: money('rate').notNull().default(0),
+    /** What the firm pays, for margin. */
+    purchaseRate: money('purchase_rate'),
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
+    active: boolean('active').notNull().default(true),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -102,4 +129,118 @@ export const quoteLibraryItem = pgTable(
       .$onUpdate(() => now()),
   },
   (t) => [index('quote_library_workspace_idx').on(t.workspaceId, t.category)],
+);
+
+const timestamps = () => ({
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(() => now())
+    .$onUpdate(() => now()),
+});
+
+/** Kinds of work a firm quotes for: construction, interiors, architecture design… */
+export const quoteWorkType = pgTable(
+  'quote_work_type',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** What the area means for this work: built-up or carpet. */
+    areaBasis: text('area_basis').$type<'built_up' | 'carpet' | 'plot'>().notNull().default('built_up'),
+    /** SAC or HSN printed on a package-rate line. */
+    sac: text('sac'),
+    gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
+    position: integer('position').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    ...timestamps(),
+  },
+  (t) => [index('quote_work_type_ws_idx').on(t.workspaceId, t.position)],
+);
+
+/** Quality tiers, such as Economy, Standard and Premium. */
+export const quoteTier = pgTable(
+  'quote_tier',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    position: integer('position').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    ...timestamps(),
+  },
+  (t) => [index('quote_tier_ws_idx').on(t.workspaceId, t.position)],
+);
+
+/** Package rate per sq ft for one work type at one tier, with what it includes. */
+export const quoteTierRate = pgTable(
+  'quote_tier_rate',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    workTypeId: uuid('work_type_id')
+      .notNull()
+      .references(() => quoteWorkType.id, { onDelete: 'cascade' }),
+    tierId: uuid('tier_id')
+      .notNull()
+      .references(() => quoteTier.id, { onDelete: 'cascade' }),
+    ratePerSqft: money('rate_per_sqft').notNull().default(0),
+    inclusions: text('inclusions'),
+    ...timestamps(),
+  },
+  (t) => [index('quote_tier_rate_idx').on(t.workspaceId, t.workTypeId, t.tierId)],
+);
+
+/** A base quotation a firm starts from: sections and lines, with quantities fixed or per sq ft of area. */
+export const quoteTemplate = pgTable(
+  'quote_template',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    workTypeId: uuid('work_type_id').references(() => quoteWorkType.id, { onDelete: 'set null' }),
+    description: text('description'),
+    title: text('title'),
+    notes: text('notes'),
+    terms: text('terms'),
+    paymentTerms: text('payment_terms'),
+    validDays: integer('valid_days').notNull().default(15),
+    active: boolean('active').notNull().default(true),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    ...timestamps(),
+  },
+  (t) => [index('quote_template_ws_idx').on(t.workspaceId)],
+);
+
+export const quoteTemplateItem = pgTable(
+  'quote_template_item',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    templateId: uuid('template_id')
+      .notNull()
+      .references(() => quoteTemplate.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    section: text('section').notNull().default(''),
+    /** When set, the line takes the tier's brand and rate for this material from the catalogue. */
+    material: text('material'),
+    description: text('description').notNull(),
+    hsnSac: text('hsn_sac'),
+    unit: text('unit').notNull().default('nos'),
+    /** fixed: quantity as written; per_sqft: quantity × the quotation's area. */
+    quantityBasis: text('quantity_basis').$type<'fixed' | 'per_sqft'>().notNull().default('fixed'),
+    quantity: numeric('quantity', { precision: 12, scale: 4, mode: 'number' }).notNull(),
+    rate: money('rate').notNull().default(0),
+    gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
+  },
+  (t) => [index('quote_template_item_idx').on(t.templateId, t.position)],
 );

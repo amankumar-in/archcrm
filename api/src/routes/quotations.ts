@@ -4,7 +4,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
-import { contact, deal, dealActivity, lead, pipelineStage, quotation, quotationItem, quoteLibraryItem, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
+import { contact, deal, dealActivity, lead, membership, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
+import { ensureCatalogue } from './quote-catalogue.js';
+import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
@@ -44,6 +46,9 @@ async function loadQuote(ctx: WorkspaceContext, id: string) {
 const itemBody = z.object({
   section: z.string().trim().max(80).default(''),
   description: z.string().trim().min(1, 'Describe the item.').max(500),
+  material: z.string().trim().max(120).nullish().transform((v) => v || null),
+  brand: z.string().trim().max(120).nullish().transform((v) => v || null),
+  libraryItemId: z.uuid().nullish().transform((v) => v || null),
   hsnSac: z.string().trim().max(10).nullish().transform((v) => v || null),
   unit: z.enum(units.map((u) => u.key) as [string, ...string[]]),
   quantity: z.number().positive('Quantity must be more than 0.').max(10_000_000),
@@ -67,7 +72,62 @@ const headerBody = z.object({
   notes: text(4000),
   terms: text(4000),
   paymentTerms: text(2000),
+  workTypeId: z.uuid().nullish().transform((v) => v || null),
+  tierId: z.uuid().nullish().transform((v) => v || null),
+  area: z.number().min(0).max(10_000_000).nullish().transform((v) => v || null),
+  referenceNumber: text(60),
+  salespersonId: text(64),
 });
+
+/** Work type, tier and salesperson must belong to the firm. */
+async function checkRefs(ctx: WorkspaceContext, refs: { workTypeId?: string | null; tierId?: string | null; salespersonId?: string | null }) {
+  if (refs.workTypeId) {
+    const [r] = await db.select({ id: quoteWorkType.id }).from(quoteWorkType).where(and(eq(quoteWorkType.id, refs.workTypeId), eq(quoteWorkType.workspaceId, ctx.workspace.id)));
+    if (!r) throw badRequest('That work type does not exist.');
+  }
+  if (refs.tierId) {
+    const [r] = await db.select({ id: quoteTier.id }).from(quoteTier).where(and(eq(quoteTier.id, refs.tierId), eq(quoteTier.workspaceId, ctx.workspace.id)));
+    if (!r) throw badRequest('That tier does not exist.');
+  }
+  if (refs.salespersonId) {
+    const [r] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.userId, refs.salespersonId), eq(membership.workspaceId, ctx.workspace.id)));
+    if (!r) throw badRequest('The salesperson is not in your firm.');
+  }
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Lines for a new quotation from a template: material lines take the tier's brand and rate from the
+ * catalogue; per-sq-ft quantities are multiplied by the area.
+ */
+async function templateLines(ctx: WorkspaceContext, templateId: string, tierId: string | null, area: number | null) {
+  const [tpl] = await db.select().from(quoteTemplate).where(and(eq(quoteTemplate.id, templateId), eq(quoteTemplate.workspaceId, ctx.workspace.id)));
+  if (!tpl) throw badRequest('That template does not exist.');
+  const [lines, catalogue] = await Promise.all([
+    db.select().from(quoteTemplateItem).where(eq(quoteTemplateItem.templateId, tpl.id)).orderBy(asc(quoteTemplateItem.position)),
+    db.select().from(quoteLibraryItem).where(eq(quoteLibraryItem.workspaceId, ctx.workspace.id)),
+  ]);
+  if (lines.some((l) => l.quantityBasis === 'per_sqft') && !(area && area > 0)) throw badRequest('This template works out quantities from the area. Enter the area in sq ft.');
+  const items = lines.map((l) => {
+    const pick = l.material ? pickForTier(catalogue, l.material, tierId) : undefined;
+    const quantity = l.quantityBasis === 'per_sqft' ? Math.max(r2((area ?? 0) * l.quantity), 0.01) : l.quantity;
+    return {
+      section: l.section,
+      description: pick?.description ?? l.description,
+      material: l.material,
+      brand: pick?.brand ?? null,
+      libraryItemId: pick?.id ?? null,
+      hsnSac: pick?.hsnSac ?? l.hsnSac,
+      unit: pick?.unit ?? l.unit,
+      quantity,
+      rate: pick ? pick.rate : l.rate,
+      discountPercent: 0,
+      gstRate: pick ? Number(pick.gstRate) : l.gstRate,
+    };
+  });
+  return { tpl, items };
+}
 
 async function saveItems(quoteId: string, items: z.infer<typeof itemBody>[], firmState: string | null, placeOfSupply: string | null) {
   const totals = quoteTotals(items, firmState, placeOfSupply);
@@ -94,11 +154,11 @@ export async function quotationRoutes(app: FastifyInstance) {
     const q = z
       .object({
         q: z.string().trim().max(100).optional(),
-        status: z.enum(['draft', 'sent', 'accepted', 'rejected']).optional(),
+        status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'superseded']).optional(),
         dealId: z.uuid().optional(),
       })
       .parse(request.query);
-    const filters: (SQL | undefined)[] = [eq(quotation.workspaceId, ctx.workspace.id), ne(quotation.status, 'superseded')];
+    const filters: (SQL | undefined)[] = [eq(quotation.workspaceId, ctx.workspace.id), q.status === 'superseded' ? undefined : ne(quotation.status, 'superseded')];
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(quotation.createdBy, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
     if (q.status) filters.push(eq(quotation.status, q.status));
     if (q.dealId) filters.push(eq(quotation.dealId, q.dealId));
@@ -115,12 +175,23 @@ export async function quotationRoutes(app: FastifyInstance) {
         validUntil: quotation.validUntil,
         total: quotation.total,
         dealId: quotation.dealId,
+        sentAt: quotation.sentAt,
+        viewedAt: quotation.viewedAt,
+        referenceNumber: quotation.referenceNumber,
+        area: quotation.area,
+        workType: quoteWorkType.name,
+        tier: quoteTier.name,
+        salesperson: user.name,
+        updatedAt: quotation.updatedAt,
       })
       .from(quotation)
       .leftJoin(deal, eq(deal.id, quotation.dealId))
+      .leftJoin(quoteWorkType, eq(quoteWorkType.id, quotation.workTypeId))
+      .leftJoin(quoteTier, eq(quoteTier.id, quotation.tierId))
+      .leftJoin(user, eq(user.id, quotation.salespersonId))
       .where(and(...filters))
       .orderBy(desc(quotation.number), desc(quotation.version))
-      .limit(200);
+      .limit(500);
     return { quotations };
   });
 
@@ -128,7 +199,54 @@ export async function quotationRoutes(app: FastifyInstance) {
   app.post('/api/quotations', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.create');
-    const body = z.object({ dealId: z.uuid().optional(), contactId: z.uuid().optional(), title: z.string().trim().max(160).optional() }).parse(request.body ?? {});
+    const body = z
+      .object({
+        dealId: z.uuid().optional(),
+        contactId: z.uuid().optional(),
+        title: z.string().trim().max(160).optional(),
+        workTypeId: z.uuid().nullish(),
+        tierId: z.uuid().nullish(),
+        area: z.number().positive().max(10_000_000).nullish(),
+        templateId: z.uuid().nullish(),
+        /** itemised: lines from the template; package: one line at the tier's rate per sq ft. */
+        pricing: z.enum(['itemised', 'package']).default('itemised'),
+      })
+      .parse(request.body ?? {});
+    await ensureCatalogue(ctx.workspace, ctx.user.id);
+    await checkRefs(ctx, body);
+    const area = body.area ?? null;
+    const tierId = body.tierId ?? null;
+    let workTypeId = body.workTypeId ?? null;
+    let fromTemplate: Awaited<ReturnType<typeof templateLines>> | null = null;
+    if (body.pricing === 'itemised' && body.templateId) {
+      fromTemplate = await templateLines(ctx, body.templateId, tierId, area);
+      workTypeId = workTypeId ?? fromTemplate.tpl.workTypeId;
+    }
+    let packageLine: Parameters<typeof saveItems>[1][number] | null = null;
+    let packageInclusions: string | null = null;
+    if (body.pricing === 'package') {
+      if (!workTypeId || !tierId) throw badRequest('Choose the kind of work and the tier for a package rate.');
+      if (!area) throw badRequest('Enter the area in sq ft for a package rate.');
+      const [wt] = await db.select().from(quoteWorkType).where(eq(quoteWorkType.id, workTypeId));
+      const [tier] = await db.select().from(quoteTier).where(eq(quoteTier.id, tierId));
+      const [rate] = await db.select().from(quoteTierRate).where(and(eq(quoteTierRate.workTypeId, workTypeId), eq(quoteTierRate.tierId, tierId)));
+      if (!rate?.ratePerSqft) throw badRequest(`Set a rate per sq ft for ${wt?.name} at ${tier?.name} in the catalogue first.`);
+      const basis = { built_up: 'built-up area', carpet: 'carpet area', plot: 'plot area' }[wt?.areaBasis ?? 'built_up'];
+      packageInclusions = rate.inclusions;
+      packageLine = {
+        section: '',
+        description: `${wt?.name}, ${tier?.name} package, on ${basis}`,
+        material: null,
+        brand: null,
+        libraryItemId: null,
+        hsnSac: wt?.sac ?? null,
+        unit: 'sqft',
+        quantity: area,
+        rate: rate.ratePerSqft,
+        discountPercent: 0,
+        gstRate: Number(wt?.gstRate ?? 18),
+      };
+    }
     let clientName = '';
     let clientAddress: string | null = null;
     let clientGstin: string | null = null;
@@ -178,21 +296,29 @@ export async function quotationRoutes(app: FastifyInstance) {
           number: (max?.value ?? 0) + 1,
           dealId: body.dealId ?? null,
           contactId,
-          title: title || 'Interior work',
+          title: title || fromTemplate?.tpl.title || 'Interior work',
+          workTypeId,
+          tierId,
+          area,
+          templateId: fromTemplate?.tpl.id ?? null,
+          salespersonId: ctx.user.id,
           clientName: clientName || 'Client',
           clientAddress,
           clientGstin,
           clientPhone,
           placeOfSupply,
           quoteDate: date,
-          validUntil: addDays(date, 15),
-          terms: defaultTerms,
-          paymentTerms: defaultPaymentTerms,
+          validUntil: addDays(date, fromTemplate?.tpl.validDays ?? 15),
+          terms: fromTemplate?.tpl.terms ?? defaultTerms,
+          paymentTerms: fromTemplate?.tpl.paymentTerms ?? defaultPaymentTerms,
+          notes: fromTemplate?.tpl.notes ?? (packageInclusions ? `Package includes: ${packageInclusions}` : null),
           createdBy: ctx.user.id,
         })
         .returning();
       return row!;
     });
+    const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : []);
+    if (lines.length) await saveItems(created.id, lines, ctx.workspace.state, created.placeOfSupply);
     if (body.dealId) {
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: body.dealId, type: 'note', body: `Quotation ${quoteNumber(created.number, 1)} started`, createdBy: ctx.user.id });
     }
@@ -222,10 +348,11 @@ export async function quotationRoutes(app: FastifyInstance) {
         : Promise.resolve([]),
       q.createdBy ? db.select({ name: user.name }).from(user).where(eq(user.id, q.createdBy)) : Promise.resolve([]),
     ]);
+    const [salesperson] = q.salespersonId ? await db.select({ name: user.name }).from(user).where(eq(user.id, q.salespersonId)) : [];
     // The latest visit wins when a room was measured twice.
     const seen = new Set<string>();
     const uniqueRooms = rooms.filter((r) => (seen.has(r.name.toLowerCase()) ? false : (seen.add(r.name.toLowerCase()), true)));
-    return { ...view, quotation: { ...view.quotation, createdByName: author?.name ?? null }, versions, rooms: uniqueRooms };
+    return { ...view, quotation: { ...view.quotation, createdByName: author?.name ?? null, salespersonName: salesperson?.name ?? null }, versions, rooms: uniqueRooms };
   });
 
   /** A view-only link for the client, shared on WhatsApp. The same link keeps working for this version. */
@@ -251,6 +378,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const body = headerBody.extend({ items: z.array(itemBody).max(500) }).parse(request.body);
     if (body.validUntil && body.validUntil < body.quoteDate) throw badRequest('Valid until must be on or after the quotation date.');
     const { items, ...header } = body;
+    await checkRefs(ctx, header);
     const rates = firmGstRates(ctx.workspace);
     const badRate = items.findIndex((i) => !rates.includes(i.gstRate));
     if (badRate >= 0) throw badRequest(`Item ${badRate + 1}: your firm uses GST rates ${rates.join(', ')}%. Change the rate, or turn the rate on in Firm settings.`);
@@ -272,43 +400,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sending the quotation.');
     }
-    const [updated] = await db
-      .update(quotation)
-      .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }) })
-      .where(eq(quotation.id, q.id))
-      .returning();
-    if (status === 'accepted' || status === 'rejected') {
-      const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
-      await notify([q.createdBy, d?.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
-    }
-    // Only one version can be the client's agreed price: accepting one supersedes the others.
-    if (status === 'accepted') {
-      await db
-        .update(quotation)
-        .set({ status: 'superseded' })
-        .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.number, q.number), ne(quotation.id, q.id), sql`${quotation.status} in ('draft','sent','accepted')`));
-    }
-    if (q.dealId && status !== 'draft') {
-      const label = { sent: 'sent to the client', accepted: 'accepted by the client', rejected: 'rejected by the client' }[status];
-      await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: ctx.user.id });
-      const [d] = await db.select().from(deal).where(eq(deal.id, q.dealId));
-      if (d) {
-        const stages = await db.select().from(pipelineStage).where(eq(pipelineStage.pipelineId, d.pipelineId)).orderBy(asc(pipelineStage.position));
-        const current = stages.find((st) => st.id === d.stageId);
-        const changes: Partial<typeof deal.$inferInsert> = {};
-        // Sending moves an open deal forward to "Quotation sent"; it never moves a deal back.
-        const sentStage = stages.find((st) => st.name.toLowerCase() === 'quotation sent');
-        if (status === 'sent' && sentStage && current?.kind === 'open' && current.position < sentStage.position) changes.stageId = sentStage.id;
-        // The client's yes sets the deal value to the accepted total (the booking advance can't exceed it).
-        // Firms choose once whether deal values include GST (Firm settings); the default is before GST.
-        if (status === 'accepted' && updateDealValue) {
-          const value = Math.round(ctx.workspace.dealValueIncludesGst ? q.total : q.taxable);
-          if (d.advanceAmount && d.advanceAmount > value) throw badRequest('The booking advance on the deal is more than this quotation. Change the advance first.');
-          changes.value = value;
-        }
-        if (Object.keys(changes).length) await db.update(deal).set(changes).where(eq(deal.id, d.id));
-      }
-    }
+    const updated = await applyStatus(ctx.workspace, ctx.user.id, q, status, updateDealValue);
     return { quotation: updated };
   });
 
@@ -339,6 +431,26 @@ export async function quotationRoutes(app: FastifyInstance) {
     return reply.code(201).send({ quotation: created });
   });
 
+  /** Clone: a new quotation (new number) with the same client, lines and terms, as Zoho's Clone. */
+  app.post<{ Params: { id: string } }>('/api/quotations/:id/clone', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'quotations.create');
+    const q = await loadQuote(ctx, request.params.id);
+    const items = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position));
+    const { id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, decidedAt: _d, shareToken: _t, viewedAt: _v, number: _n, version: _ver, ...rest } = q;
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`quotes:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ value: sql<number>`coalesce(max(${quotation.number}), 0)::int` }).from(quotation).where(eq(quotation.workspaceId, ctx.workspace.id));
+      const [row] = await tx
+        .insert(quotation)
+        .values({ ...rest, number: (max?.value ?? 0) + 1, version: 1, status: 'draft', quoteDate: today(), validUntil: addDays(today(), 15), createdBy: ctx.user.id })
+        .returning();
+      if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
+      return row!;
+    });
+    return reply.code(201).send({ quotation: created });
+  });
+
   app.delete<{ Params: { id: string } }>('/api/quotations/:id', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.delete');
@@ -349,12 +461,58 @@ export async function quotationRoutes(app: FastifyInstance) {
   });
 }
 
+/** Records a status change and its effects on the deal, other versions and notifications. Used by the team and by the client's link. */
+export async function applyStatus(w: Workspace, actorId: string | null, q: typeof quotation.$inferSelect, status: 'sent' | 'accepted' | 'rejected' | 'draft', updateDealValue: boolean, by?: string) {
+    const [updated] = await db
+      .update(quotation)
+      .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }) })
+      .where(eq(quotation.id, q.id))
+      .returning();
+    if (status === 'accepted' || status === 'rejected') {
+      const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
+      await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
+    }
+    // Only one version can be the client's agreed price: accepting one supersedes the others.
+    if (status === 'accepted') {
+      await db
+        .update(quotation)
+        .set({ status: 'superseded' })
+        .where(and(eq(quotation.workspaceId, w.id), eq(quotation.number, q.number), ne(quotation.id, q.id), sql`${quotation.status} in ('draft','sent','accepted')`));
+    }
+    if (q.dealId && status !== 'draft') {
+      const label = { sent: 'sent to the client', accepted: 'accepted by the client', rejected: 'rejected by the client' }[status] + (by ? ` (${by}, on the client link)` : '');
+      await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: actorId ?? q.createdBy });
+      const [d] = await db.select().from(deal).where(eq(deal.id, q.dealId));
+      if (d) {
+        const stages = await db.select().from(pipelineStage).where(eq(pipelineStage.pipelineId, d.pipelineId)).orderBy(asc(pipelineStage.position));
+        const current = stages.find((st) => st.id === d.stageId);
+        const changes: Partial<typeof deal.$inferInsert> = {};
+        // Sending moves an open deal forward to "Quotation sent"; it never moves a deal back.
+        const sentStage = stages.find((st) => st.name.toLowerCase() === 'quotation sent');
+        if (status === 'sent' && sentStage && current?.kind === 'open' && current.position < sentStage.position) changes.stageId = sentStage.id;
+        // The client's yes sets the deal value to the accepted total (the booking advance can't exceed it).
+        // Firms choose once whether deal values include GST (Firm settings); the default is before GST.
+        if (status === 'accepted' && updateDealValue) {
+          const value = Math.round(w.dealValueIncludesGst ? q.total : q.taxable);
+          if (d.advanceAmount && d.advanceAmount > value) throw badRequest('The booking advance on the deal is more than this quotation. Change the advance first.');
+          changes.value = value;
+        }
+        if (Object.keys(changes).length) await db.update(deal).set(changes).where(eq(deal.id, d.id));
+      }
+    }
+  return updated!;
+}
+
 /** Everything the quotation page, print page and client link show. */
 export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelect) {
-  const items = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position));
+  const [items, [wt], [tier]] = await Promise.all([
+    db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position)),
+    q.workTypeId ? db.select({ name: quoteWorkType.name, areaBasis: quoteWorkType.areaBasis }).from(quoteWorkType).where(eq(quoteWorkType.id, q.workTypeId)) : Promise.resolve([]),
+    q.tierId ? db.select({ name: quoteTier.name }).from(quoteTier).where(eq(quoteTier.id, q.tierId)) : Promise.resolve([]),
+  ]);
   const { shareToken: _t, ...quote } = q;
   return {
-    quotation: quote,
+    quotation: { ...quote, workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
     items,
     interState: Boolean(firm.state && q.placeOfSupply && firm.state !== q.placeOfSupply),
     firm: firmDetails(firm),
@@ -405,6 +563,14 @@ const starterItems: Array<{ category: string; description: string; unit: string;
 
 const libraryBody = z.object({
   category: z.string().trim().max(60).default(''),
+  material: z.string().trim().max(120).nullish().transform((v) => v || null),
+  brand: z.string().trim().max(120).nullish().transform((v) => v || null),
+  tierId: z.uuid().nullish().transform((v) => v || null),
+  workTypeId: z.uuid().nullish().transform((v) => v || null),
+  preferred: z.boolean().default(false),
+  sku: z.string().trim().max(40).nullish().transform((v) => v || null),
+  purchaseRate: z.number().min(0).max(1_000_000_000).nullish(),
+  active: z.boolean().default(true),
   description: z.string().trim().min(1, 'Describe the item.').max(500),
   hsnSac: z.string().trim().max(10).nullish().transform((v) => v || null),
   unit: z.enum(units.map((u) => u.key) as [string, ...string[]]),
@@ -417,12 +583,13 @@ export async function quoteLibraryRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.view');
     const q = z.object({ q: z.string().trim().max(100).optional() }).parse(request.query);
+    await ensureCatalogue(ctx.workspace, ctx.user.id);
     const items = await db
       .select()
       .from(quoteLibraryItem)
-      .where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), q.q ? or(ilike(quoteLibraryItem.description, `%${q.q}%`), ilike(quoteLibraryItem.category, `%${q.q}%`)) : undefined))
+      .where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), q.q ? or(ilike(quoteLibraryItem.description, `%${q.q}%`), ilike(quoteLibraryItem.category, `%${q.q}%`), ilike(quoteLibraryItem.brand, `%${q.q}%`), ilike(quoteLibraryItem.material, `%${q.q}%`)) : undefined))
       .orderBy(asc(quoteLibraryItem.category), asc(quoteLibraryItem.description))
-      .limit(500);
+      .limit(2000);
     return { items };
   });
 
@@ -430,6 +597,7 @@ export async function quoteLibraryRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.create');
     const body = libraryBody.parse(request.body);
+    await checkRefs(ctx, body);
     const [row] = await db.insert(quoteLibraryItem).values({ ...body, workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();
     return reply.code(201).send({ item: row });
   });
@@ -457,7 +625,9 @@ export async function quoteLibraryRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.edit');
     const item = await loadItem(ctx, request.params.id);
-    const [row] = await db.update(quoteLibraryItem).set(libraryBody.parse(request.body)).where(eq(quoteLibraryItem.id, item.id)).returning();
+    const body = libraryBody.parse(request.body);
+    await checkRefs(ctx, body);
+    const [row] = await db.update(quoteLibraryItem).set(body).where(eq(quoteLibraryItem.id, item.id)).returning();
     return { item: row };
   });
 
