@@ -24,10 +24,11 @@ export function LeadSourceGrid() {
                 ) : Glyph ? (
                   <Glyph label="" color="currentColor" />
                 ) : (
-                  s.logo && <img src={`/site/home/logos/${s.logo}`} alt="" loading="lazy" decoding="async" />
+                  s.logo && <img src={`/site/home/logos/${s.logo.file}`} width={s.logo.w} height={s.logo.h} alt="" loading="lazy" decoding="async" />
                 )}
               </span>
-              <span className="home-source-name">
+              {/* A wordmark already says the name; the name is kept for screen readers only. */}
+              <span className={s.logo?.wordmark ? 'visually-hidden' : 'home-source-name'}>
                 {s.name}
                 {s.meta && '*'}
               </span>
