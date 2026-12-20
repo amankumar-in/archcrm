@@ -47,3 +47,30 @@ export async function resolveLinks(workspaceId: string, input: { leadId?: string
   }
   return { leadId, dealId, projectId, project };
 }
+
+/**
+ * Every lead is a person in Contacts (spec step 8): link the lead to the contact with the same phone or email,
+ * or add one. Safe to call more than once.
+ */
+export async function linkLeadContact(workspaceId: string, leadId: string) {
+  const { db } = await import('../db/client.js');
+  try {
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${workspaceId}`}))`);
+      const r = await tx.execute(sql`select id, name, phone, email, city, owner_id as "ownerId", contact_id as "contactId" from lead where id = ${leadId} and workspace_id = ${workspaceId}`);
+      const l = ((r as unknown as { rows: Array<{ id: string; name: string; phone: string | null; email: string | null; city: string | null; ownerId: string | null; contactId: string | null }> }).rows ?? [])[0];
+      if (!l || l.contactId) return;
+      const m = await tx.execute(sql`select id from contact where workspace_id = ${workspaceId} and archived_at is null and (
+        (${l.phone}::text is not null and (phone = ${l.phone} or alt_phone = ${l.phone})) or (${l.email}::text is not null and lower(email) = lower(${l.email}))) limit 1`);
+      let cid = ((m as unknown as { rows: Array<{ id: string }> }).rows ?? [])[0]?.id;
+      if (!cid) {
+        const ins = await tx.execute(sql`insert into contact (workspace_id, number, type, name, phone, email, city, owner_id, created_by)
+          values (${workspaceId}, (select coalesce(max(number), 0) + 1 from contact where workspace_id = ${workspaceId}), 'client', ${l.name}, ${l.phone}, ${l.email}, ${l.city}, ${l.ownerId}, ${l.ownerId}) returning id`);
+        cid = ((ins as unknown as { rows: Array<{ id: string }> }).rows ?? [])[0]?.id;
+      }
+      if (cid) await tx.execute(sql`update lead set contact_id = ${cid} where id = ${leadId}`);
+    });
+  } catch (e) {
+    console.error('Could not link the lead to a contact', e);
+  }
+}

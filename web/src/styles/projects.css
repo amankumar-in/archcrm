@@ -154,7 +154,7 @@
 
 .crew-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: var(--ds-space-100);
 }
 
@@ -169,11 +169,18 @@
 }
 
 .crew-trade {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
   font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* The − count + control never shrinks, so its buttons stay inside the box. */
 .crew-stepper {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--ds-space-050);
 }

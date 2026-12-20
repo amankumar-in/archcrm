@@ -21,6 +21,7 @@ export const project = pgTable(
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     clientName: text('client_name').notNull(),
     clientPhone: text('client_phone'),
     siteAddress: text('site_address'),

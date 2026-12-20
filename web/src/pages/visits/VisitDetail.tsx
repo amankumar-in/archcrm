@@ -90,9 +90,9 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onD
         </div>
       )}
       <div className="room-dims">
-        <TextField id={`room-l-${room?.id ?? 'new'}`} label={v.length} value={r.lengthFt} onChange={set('lengthFt')} error={errors.lengthFt} hint={lengthHint(r.lengthFt)} autoComplete="off" />
-        <TextField id={`room-w-${room?.id ?? 'new'}`} label={v.width} value={r.widthFt} onChange={set('widthFt')} error={errors.widthFt} hint={lengthHint(r.widthFt)} autoComplete="off" />
-        <TextField id={`room-h-${room?.id ?? 'new'}`} label={v.height} value={r.heightFt} onChange={set('heightFt')} error={errors.heightFt} hint={lengthHint(r.heightFt)} autoComplete="off" />
+        <TextField id={`room-l-${room?.id ?? 'new'}`} label={v.length} value={r.lengthFt} onChange={set('lengthFt')} error={errors.lengthFt} hint={lengthHint(r.lengthFt)} autoComplete="off" inputMode="decimal" />
+        <TextField id={`room-w-${room?.id ?? 'new'}`} label={v.width} value={r.widthFt} onChange={set('widthFt')} error={errors.widthFt} hint={lengthHint(r.widthFt)} autoComplete="off" inputMode="decimal" />
+        <TextField id={`room-h-${room?.id ?? 'new'}`} label={v.height} value={r.heightFt} onChange={set('heightFt')} error={errors.heightFt} hint={lengthHint(r.heightFt)} autoComplete="off" inputMode="decimal" />
       </div>
       <p className="muted room-help">{v.lengthHelp}</p>
       <TextField id={`room-notes-${room?.id ?? 'new'}`} label={v.roomNotes} value={r.notes} onChange={set('notes')} />

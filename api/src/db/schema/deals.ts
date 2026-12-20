@@ -49,6 +49,7 @@ export const deal = pgTable(
     name: text('name').notNull(),
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     pipelineId: uuid('pipeline_id')
       .notNull()
       .references(() => pipeline.id, { onDelete: 'restrict' }),

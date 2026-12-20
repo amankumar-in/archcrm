@@ -1,4 +1,4 @@
-import { taskLabel, taskStatus } from '../db/schema/index.js';
+import { contactTag, taskLabel, taskStatus } from '../db/schema/index.js';
 import { defaultRoles, OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
 import { membership, role, workspace } from '../db/schema/index.js';
@@ -50,6 +50,8 @@ export async function createWorkspace(input: {
     // Task board columns and labels every firm starts with (editable in Settings).
     await tx.insert(taskStatus).values(defaultTaskStatuses.map((st, position) => ({ ...st, position, workspaceId: created.id })));
     await tx.insert(taskLabel).values(defaultTaskLabels.map((l) => ({ ...l, workspaceId: created.id })));
+    // Relationship tags for Contacts (editable in Settings).
+    await tx.insert(contactTag).values(defaultContactTags.map(([name, color], position) => ({ name, color, position, workspaceId: created.id })));
     return created;
   });
 }
@@ -70,4 +72,9 @@ export const defaultTaskLabels = [
   { name: 'Painting', color: 'lime' },
   { name: 'Purchase', color: 'gray' },
   { name: 'Client', color: 'green' },
+];
+
+export const defaultContactTags: Array<[string, string]> = [
+  ['Client', 'green'], ['Past client', 'teal'], ['Lead', 'blue'], ['Lost', 'red'], ['Vendor', 'orange'], ['Supplier', 'orange'],
+  ['Contractor', 'yellow'], ['Labour', 'yellow'], ['Architect or consultant', 'magenta'], ['Builder or developer', 'gray'], ['Channel partner', 'lime'], ['Referrer', 'teal'],
 ];
