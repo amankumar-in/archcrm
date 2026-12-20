@@ -41,7 +41,8 @@ export function loginUrl(state: string) {
     redirect_uri: redirectUri(),
     state,
     response_type: 'code',
-    scope: META_SCOPES.join(','),
+    // Facebook Login for Business apps name their permissions in a configuration; older apps pass a scope list.
+    ...(env.META_CONFIG_ID ? { config_id: env.META_CONFIG_ID } : { scope: META_SCOPES.join(',') }),
   });
   return `https://www.facebook.com/${env.META_GRAPH_VERSION}/dialog/oauth?${params}`;
 }
