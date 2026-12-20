@@ -26,6 +26,8 @@ export const task = pgTable(
     position: doublePrecision('position').notNull().default(0),
     /** Label ids. */
     labels: uuid('labels').array().notNull().default([]),
+    /** Where on site: the room or area (Master bedroom, Kitchen, First floor). */
+    location: text('location'),
     /** Flagged as needing attention (Jira flag). */
     flagged: boolean('flagged').notNull().default(false),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),

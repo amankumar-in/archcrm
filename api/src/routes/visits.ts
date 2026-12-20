@@ -1,6 +1,7 @@
+import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, nowMs, sqlStartOfTodayIst } from '../lib/clock.js';
-import { and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { ilike, or, and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -126,9 +127,14 @@ export async function visitRoutes(app: FastifyInstance) {
         assigned: z.enum(['me', 'all']).default('all'),
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
+        q: z.string().trim().max(100).optional(),
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(siteVisit.workspaceId, ctx.workspace.id), scope(ctx)];
+    if (q.q) {
+      const n = recordNumber(q.q, 'SV|V');
+      filters.push(or(ilike(siteVisit.contactName, likeTerm(q.q)), ilike(siteVisit.address, likeTerm(q.q)), n ? eq(siteVisit.number, n) : undefined));
+    }
     if (q.assigned === 'me') filters.push(eq(siteVisit.assignedTo, ctx.user.id));
     if (q.leadId) filters.push(eq(siteVisit.leadId, q.leadId));
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));

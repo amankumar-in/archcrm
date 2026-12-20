@@ -90,13 +90,13 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (can('deals.view')) {
       const scope = and(eq(deal.workspaceId, ws), recordScope(ctx, deal));
       const booked = (from: unknown, to?: unknown) =>
-        db.select({ v: sql<number>`coalesce(sum(${deal.value}),0)::float`, n: count() }).from(deal).where(and(scope, isNotNull(deal.bookedOn), sql`${deal.bookedOn} >= (${from})::date`, to ? sql`${deal.bookedOn} < (${to})::date` : undefined));
+        db.select({ v: sql<number>`coalesce(sum(${deal.value}),0)::float`, n: count() }).from(deal).where(and(scope, isNotNull(deal.bookedOn), sql`${deal.stageId} in (select id from pipeline_stage where kind = 'won')`, sql`${deal.bookedOn} >= (${from})::date`, to ? sql`${deal.bookedOn} < (${to})::date` : undefined));
       const [cur] = await booked(sql`date_trunc(${unit}, ${ist})`);
       const [prev] = await booked(sql`date_trunc(${unit}, ${ist}) - ${sql.raw(`interval '1 ${range}'`)}`, sql`date_trunc(${unit}, ${ist})`);
       const spark = await db
         .select({ w: sql<string>`(date_trunc('week', ${deal.bookedOn}::timestamp)::date)::text`, n: sql<number>`coalesce(sum(${deal.value}),0)::float` })
         .from(deal)
-        .where(and(scope, isNotNull(deal.bookedOn), sql`${deal.bookedOn} >= (date_trunc('week', ${ist}) - interval '7 weeks')::date`))
+        .where(and(scope, isNotNull(deal.bookedOn), sql`${deal.stageId} in (select id from pipeline_stage where kind = 'won')`, sql`${deal.bookedOn} >= (date_trunc('week', ${ist}) - interval '7 weeks')::date`))
         .groupBy(sql`1`);
       out.booked = { value: Number(cur?.v ?? 0), count: cur?.n ?? 0, prevValue: Number(prev?.v ?? 0), spark: weeks(spark) };
       // Funnel: deals that reached each stage or a later one, in the first pipeline.
@@ -113,8 +113,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
         .select({
           userId: deal.ownerId,
           name: user.name,
-          booked: sql<number>`coalesce(sum(${deal.value}) filter (where ${deal.bookedOn} >= (date_trunc(${unit}, ${ist}))::date), 0)::float`,
-          won: sql<number>`count(*) filter (where ${deal.bookedOn} >= (date_trunc(${unit}, ${ist}))::date)::int`,
+          booked: sql<number>`coalesce(sum(${deal.value}) filter (where ${deal.bookedOn} >= (date_trunc(${unit}, ${ist}))::date and ${deal.stageId} in (select id from pipeline_stage where kind = 'won')), 0)::float`,
+          won: sql<number>`count(*) filter (where ${deal.bookedOn} >= (date_trunc(${unit}, ${ist}))::date and ${deal.stageId} in (select id from pipeline_stage where kind = 'won'))::int`,
           open: sql<number>`coalesce(sum(${deal.value}) filter (where ${deal.closedAt} is null), 0)::float`,
         })
         .from(deal)
@@ -268,7 +268,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const [won] = await db
         .select({ n: count(), value: sql<number>`coalesce(sum(${deal.value}), 0)::bigint` })
         .from(deal)
-        .where(and(eq(deal.workspaceId, ctx.workspace.id), dealScope, sql`${deal.bookedOn} >= date_trunc('month', (now() at time zone 'Asia/Kolkata'))::date`));
+        .where(and(eq(deal.workspaceId, ctx.workspace.id), dealScope, sql`${deal.bookedOn} >= date_trunc('month', (now() at time zone 'Asia/Kolkata'))::date`, sql`${deal.stageId} in (select id from pipeline_stage where kind = 'won')`));
       kpis = { wonValue: Number(won?.value ?? 0), wonCount: won?.n ?? 0 };
     }
     if (ctx.permissions.has('quotations.view')) {

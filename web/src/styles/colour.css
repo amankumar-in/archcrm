@@ -598,60 +598,6 @@
 }
 
 /* Toasts: bottom left above the phone tab bar, dark surface like Jira flags. */
-.toaster {
-  position: fixed;
-  z-index: 600;
-  inset-block-end: calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
-  inset-inline-start: var(--ds-space-200);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
-  pointer-events: none;
-}
-
-@media (width >= 48rem) {
-  .toaster {
-    inset-block-end: var(--ds-space-300);
-  }
-}
-
-.toast {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-  min-inline-size: 16rem;
-  max-inline-size: calc(100vw - 2rem);
-  padding: var(--ds-space-100) var(--ds-space-100) var(--ds-space-100) var(--ds-space-150);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface-overlay);
-  box-shadow: var(--ds-shadow-overlay);
-  color: var(--ds-text);
-  pointer-events: auto;
-  animation: toast-in 160ms ease-out;
-}
-
-.toast-icon {
-  display: inline-flex;
-  color: var(--ds-icon-success);
-}
-
-.toast-text {
-  flex: 1 1 auto;
-  font-weight: var(--ds-font-weight-medium);
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-  }
-}
 
 /* ---------- Shared list table (HubSpot index, Zoho Books list) ---------- */
 .dt {
@@ -669,10 +615,13 @@
 }
 
 .dt-view {
-  margin-block-end: -1px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin-block-end: var(--ds-space-075);
   padding: var(--ds-space-075) var(--ds-space-150);
-  border: var(--ds-border-width, 1px) solid transparent;
-  border-radius: var(--ds-radius-medium) var(--ds-radius-medium) 0 0;
+  border: 0;
+  border-radius: var(--ds-radius-medium);
   background: none;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body);
@@ -681,14 +630,13 @@
 }
 
 .dt-view:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
   color: var(--ds-text);
 }
 
 .dt-view.is-active {
-  border-color: var(--ds-border);
-  border-block-end-color: var(--ds-surface);
-  background-color: var(--ds-surface);
-  color: var(--ds-text-brand);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
 }
 
 .dt-name {
@@ -741,20 +689,6 @@
   padding: var(--ds-space-300) var(--ds-space-150);
 }
 
-.dt .table-foot {
-  padding: var(--ds-space-100) var(--ds-space-150);
-}
-
-.dt-pager {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-}
-
-.dt-size {
-  inline-size: 9rem;
-}
-
 .dtable tr.is-selected td {
   background-color: var(--ds-background-selected);
 }
@@ -783,6 +717,7 @@
 
 .dt-row-actions .quick-actions {
   flex-wrap: nowrap;
+  margin: 0;
 }
 
 .dtable td .cell-clip {
@@ -791,4 +726,184 @@
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;
+}
+
+/* ---------- Table v2: HubSpot index layout ---------- */
+.dt-search {
+  inline-size: min(16rem, 100%);
+}
+
+.dt-search > div {
+  border-radius: var(--ds-radius-full);
+}
+
+.dt-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-050);
+  padding: 0 var(--ds-space-150) var(--ds-space-100);
+}
+
+.dt-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-100);
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+.dt-quick-btn:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.dt-quick-btn.is-on {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.dt-quick-sep {
+  inline-size: var(--ds-border-width, 1px);
+  block-size: 1.5rem;
+  margin-inline: var(--ds-space-050);
+  background-color: var(--ds-border);
+}
+
+.th-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+}
+
+.th-cell > :last-child {
+  opacity: 0;
+}
+
+.dtable th:hover .th-cell > :last-child,
+.th-cell:focus-within > :last-child {
+  opacity: 1;
+}
+
+.dtable .col-expand {
+  inline-size: 2rem;
+  padding-inline: 0;
+}
+
+.dtable .col-add {
+  inline-size: 2.5rem;
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  text-align: center;
+}
+
+.dtable tr.dt-expanded td {
+  padding: var(--ds-space-100) var(--ds-space-200) var(--ds-space-150) 4.5rem;
+  background-color: var(--ds-surface-sunken);
+}
+
+.dt-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-150);
+}
+
+.dt-page {
+  min-inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0 var(--ds-space-075);
+  border: var(--ds-border-width, 1px) solid transparent;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.dt-page:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.dt-page.is-current {
+  border-color: var(--ds-border-bold);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.dt-page-gap {
+  padding: 0 var(--ds-space-050);
+  color: var(--ds-text-subtlest);
+}
+
+/* The bar under the table: record count, Export, and Reset / Save view when the view has changed. */
+.dt-bottom {
+  position: sticky;
+  z-index: 2;
+  inset-block-end: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-end-start-radius: var(--ds-radius-medium);
+  border-end-end-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.dt-count {
+  padding: var(--ds-space-050) var(--ds-space-150);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.cell-email {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.cell-company {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.company-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-icon-subtle);
+}
+
+.assoc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-400);
+}
+
+.assoc h4 {
+  margin: 0 0 var(--ds-space-050);
+  font: var(--ds-font-heading-xxsmall);
+}
+
+.assoc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assoc li {
+  padding-block: var(--ds-space-025);
 }

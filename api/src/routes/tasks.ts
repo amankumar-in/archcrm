@@ -1,3 +1,4 @@
+import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
@@ -62,6 +63,7 @@ const fields = {
   statusId: z.uuid().nullish(),
   labels: z.array(z.uuid()).max(20).optional(),
   flagged: z.boolean().optional(),
+  location: z.string().trim().max(120).nullish().transform((v) => v || null),
 };
 
 const ATTACH_MAX = 25 * 1024 * 1024;
@@ -103,10 +105,15 @@ export async function taskRoutes(app: FastifyInstance) {
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
         visitId: z.uuid().optional(),
+        q: z.string().trim().max(100).optional(),
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(task.workspaceId, ctx.workspace.id), scope(ctx)];
-    if (q.leadId || q.dealId || q.visitId) {
+    // Search (the top bar): by title, notes or number, across everyone's open and done tasks the person can see.
+    if (q.q) {
+      const n = recordNumber(q.q, 'T');
+      filters.push(or(ilike(task.title, likeTerm(q.q)), ilike(task.notes, likeTerm(q.q)), n ? eq(task.number, n) : undefined));
+    } else if (q.leadId || q.dealId || q.visitId) {
       if (q.leadId) filters.push(eq(task.leadId, q.leadId));
       if (q.dealId) filters.push(eq(task.dealId, q.dealId));
       if (q.visitId) filters.push(eq(task.visitId, q.visitId));
@@ -315,6 +322,10 @@ export async function taskRoutes(app: FastifyInstance) {
         comments: sql<number>`(select count(*)::int from ${taskComment} where ${taskComment.taskId} = ${task.id})`,
         attachments: sql<number>`(select count(*)::int from ${taskAttachment} where ${taskAttachment.taskId} = ${task.id})`,
         flagged: task.flagged,
+        location: task.location,
+        assignedImage: user.image,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
         // The first image attached is the card cover, as on Trello.
         coverId: sql<string | null>`(select a.id from ${taskAttachment} a where a.task_id = ${task.id} and a.mime_type like 'image/%' order by a.created_at asc limit 1)`,
       })

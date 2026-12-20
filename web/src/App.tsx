@@ -162,6 +162,7 @@ const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { index: true, element: <Home /> },
+          { path: '/app/dashboard', element: <Home /> },
           { path: '/app/leads', element: <RequirePermission permission="leads.view"><LeadsList /></RequirePermission> },
           { path: '/app/leads/new', element: <RequirePermission permission="leads.create"><LeadFormPage /></RequirePermission> },
           { path: '/app/leads/:id', element: <RequirePermission permission="leads.view"><LeadDetail /></RequirePermission> },

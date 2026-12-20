@@ -21,13 +21,13 @@ describe('task board', () => {
   let b: string;
   let c: string;
 
-  it('starts every firm with four columns and trade labels, and numbers cards', async () => {
+  it('starts every firm with five columns (Blocked last) and trade labels, and numbers cards', async () => {
     ({ owner, member: designer } = await firmWithMember(app, 'designer'));
     const members = (await call(app, owner, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey: string }>;
     designerId = members.find((m) => m.roleKey === 'designer')!.userId;
     const board = (await call(app, owner, 'GET', '/api/task-board?scope=all')).json();
     statuses = board.statuses;
-    expect(statuses.map((s) => s.name)).toEqual(['To do', 'In progress', 'Client review', 'Done']);
+    expect(statuses.map((s) => s.name)).toEqual(['To do', 'In progress', 'Client review', 'Done', 'Blocked']);
     expect(board.labels.map((l: { name: string }) => l.name)).toContain('Carpentry');
     a = (await call(app, owner, 'POST', '/api/tasks', { title: 'Order laminates', assignedTo: designerId, labels: [board.labels[0].id] })).json().task.id;
     b = (await call(app, owner, 'POST', '/api/tasks', { title: 'Finalise ceiling layout', assignedTo: designerId })).json().task.id;

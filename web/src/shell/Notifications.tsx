@@ -22,6 +22,7 @@ import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 
 const t = labels.notify;
+const SEEN_KEY = 'archcrm.notifications.seen';
 
 interface Item {
   id: string;
@@ -70,9 +71,10 @@ export function NotificationsMenu() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'direct' | 'watching'>('direct');
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [seen, setSeen] = useState(() => localStorage.getItem(SEEN_KEY) ?? '');
   const list = useQuery({
-    queryKey: ['notifications', tab, unreadOnly],
-    queryFn: () => api<{ notifications: Item[]; unread: { direct: number; watching: number; total: number } }>(`/api/notifications?channel=${tab}&unread=${unreadOnly ? 'true' : ''}`),
+    queryKey: ['notifications', tab, unreadOnly, seen],
+    queryFn: () => api<{ notifications: Item[]; unread: { direct: number; watching: number; total: number; fresh: number } }>(`/api/notifications?channel=${tab}&unread=${unreadOnly ? 'true' : ''}${seen ? `&since=${encodeURIComponent(seen)}` : ''}`),
     refetchInterval: 30_000,
   });
   const due = useQuery({
@@ -80,7 +82,7 @@ export function NotificationsMenu() {
     queryFn: () => api<{ tasks: { overdue: number; today: number }; followUps: { overdue: number; today: number }; visitsToday: number }>('/api/dashboard/attention'),
     refetchInterval: 120_000,
   });
-  const unread = list.data?.unread ?? { direct: 0, watching: 0, total: 0 };
+  const unread = list.data?.unread ?? { direct: 0, watching: 0, total: 0, fresh: 0 };
   const items = list.data?.notifications ?? [];
   const d = due.data;
   const attention: Array<[string, string, number]> = d
@@ -235,9 +237,16 @@ export function NotificationsMenu() {
         </div>
       )}
       trigger={(props) => (
-        <button {...props} type="button" className="top-icon-btn" aria-label={unread.total ? `${t.title}: ${unread.total}` : t.title} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button {...props} type="button" className="top-icon-btn" aria-label={unread.fresh ? `${t.title}: ${t.newCount(unread.fresh)}` : t.title} title={t.title} aria-expanded={open} onClick={() => {
+            if (!open) {
+              const at = new Date().toISOString();
+              localStorage.setItem(SEEN_KEY, at);
+              setSeen(at);
+            }
+            setOpen(!open);
+          }}>
           <NotificationIcon label="" />
-          {unread.total + attention.length > 0 && <span className="top-badge">{unread.total > 99 ? '99+' : unread.total || attention.length}</span>}
+          {unread.fresh > 0 && <span className="top-badge">{unread.fresh > 9 ? '9+' : unread.fresh}</span>}
         </button>
       )}
     />

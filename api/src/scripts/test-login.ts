@@ -19,7 +19,8 @@ const { values } = parseArgs({
   options: {
     firm: { type: 'string' },
     email: { type: 'string' },
-    name: { type: 'string', default: 'Test Reviewer' },
+    /** Defaults to a name from the address (test.reviewer.supervisor@… → Test Supervisor), so two test users never share a name. */
+    name: { type: 'string' },
     redirect: { type: 'string' },
     /** Add the user to an existing test firm with this role key (for example site_supervisor). */
     role: { type: 'string' },
@@ -31,9 +32,14 @@ const email = values.email?.trim().toLowerCase();
 if (!firmName || !email) throw new Error('--firm and --email are required');
 if (!firmName.startsWith('TEST DATA')) throw new Error('Login links are only for firms named "TEST DATA ..."');
 
+function defaultName(address: string) {
+  const last = address.split('@')[0]!.split(/[._-]/).filter(Boolean).pop() ?? 'user';
+  return `Test ${last.charAt(0).toUpperCase()}${last.slice(1)}`;
+}
+
 let [existing] = await db.select().from(user).where(eq(user.email, email));
 if (!existing) {
-  await auth.api.signUpEmail({ body: { name: values.name!, email, password: randomBytes(24).toString('base64url') } });
+  await auth.api.signUpEmail({ body: { name: values.name ?? defaultName(email), email, password: randomBytes(24).toString('base64url') } });
   [existing] = await db.select().from(user).where(eq(user.email, email));
 }
 if (!existing) throw new Error('Could not create the user');

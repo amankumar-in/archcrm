@@ -27,10 +27,31 @@
 
 .profile-summary {
   display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-150) var(--ds-space-200);
+  min-inline-size: 17rem;
+}
+
+.profile-avatar .avatar-initials {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.profile-text {
+  display: flex;
   flex-direction: column;
   gap: var(--ds-space-025);
-  padding: var(--ds-space-100) var(--ds-space-200);
-  min-inline-size: 15rem;
+  min-inline-size: 0;
+}
+
+.profile-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin-block-start: var(--ds-space-025);
 }
 
 .profile-name {
@@ -664,4 +685,43 @@ form,
 
 .ntf-loading {
   padding: var(--ds-space-200);
+}
+
+.shortcuts-title {
+  margin: 0 0 var(--ds-space-200);
+  font: var(--ds-font-heading-medium);
+}
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--ds-space-300);
+}
+
+.shortcuts h3 {
+  margin: 0 0 var(--ds-space-100);
+  font: var(--ds-font-heading-xsmall);
+}
+
+.shortcuts dl {
+  margin: 0;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-050) 0;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.shortcut-row dt {
+  display: flex;
+  gap: var(--ds-space-050);
+}
+
+.shortcut-row dd {
+  margin: 0;
+  color: var(--ds-text-subtle);
 }
