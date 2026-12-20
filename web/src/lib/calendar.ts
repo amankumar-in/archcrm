@@ -76,6 +76,10 @@ export function rangeFor(view: string, anchor: Date): { from: Date; to: Date; da
     const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
     return { from: start, to: addDays(start, 1), days: [start] };
   }
+  if (view === '3day') {
+    const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+    return { from: start, to: addDays(start, 3), days: [0, 1, 2].map((i) => addDays(start, i)) };
+  }
   if (view === '4day') {
     const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
     const days = Array.from({ length: 4 }, (_, i) => addDays(start, i));
@@ -99,6 +103,7 @@ export function shift(view: string, anchor: Date, step: number) {
   if (view === 'day' || view === 'team') return addDays(anchor, step);
   if (view === 'week') return addDays(anchor, 7 * step);
   if (view === '4day') return addDays(anchor, 4 * step);
+  if (view === '3day') return addDays(anchor, 3 * step);
   if (view === 'agenda') return addDays(anchor, 30 * step);
   return new Date(anchor.getFullYear(), anchor.getMonth() + step, 1);
 }

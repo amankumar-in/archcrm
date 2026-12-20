@@ -50,7 +50,8 @@ export function ChipRow({ chips, onClearAll }: { chips: Array<{ key: string; lab
 }
 
 /** A sheet that slides up from the bottom (filters, sort, choices), as on Jira and HubSpot mobile. */
-export function BottomSheet({ open, title, onClose, onClear, children }: { open: boolean; title: string; onClose: () => void; onClear?: () => void; children: ReactNode }) {
+/** footer: 'results' for filters (Show results), 'done' for settings applied as you tap, 'none' for a menu of actions. */
+export function BottomSheet({ open, title, onClose, onClear, footer = 'results', children }: { open: boolean; title: string; onClose: () => void; onClear?: () => void; footer?: 'results' | 'done' | 'none'; children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -76,11 +77,13 @@ export function BottomSheet({ open, title, onClose, onClear, children }: { open:
           <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
         </header>
         <div className="ph-sheet-body">{children}</div>
-        <footer className="ph-sheet-foot">
-          <button type="button" className="ph-sheet-done" onClick={onClose}>
-            {p.done}
-          </button>
-        </footer>
+        {footer !== 'none' && (
+          <footer className="ph-sheet-foot">
+            <button type="button" className="ph-sheet-done" onClick={onClose}>
+              {footer === 'done' ? p.doneShort : p.done}
+            </button>
+          </footer>
+        )}
       </section>
     </div>,
     document.body,
