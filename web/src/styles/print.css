@@ -309,3 +309,27 @@
     display: table-header-group;
   }
 }
+
+/* Quote document extras: size, optional lines, item description and the client's signature. */
+.print-sub {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.print-details {
+  display: block;
+  margin-block-start: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.print-struck {
+  color: var(--ds-text-subtlest);
+  text-decoration: line-through;
+}
+
+.print-signature {
+  display: block;
+  max-inline-size: 14rem;
+  block-size: auto;
+}

@@ -140,4 +140,37 @@ describe('quotation catalogue', () => {
     expect(d.items.map((i: { section: string; quantity: number }) => [i.section, i.quantity])).toEqual([['Kitchen', 80], ['Master bedroom', 168]]);
     expect(d.items[0].description).toContain('18.5 rft');
   });
+
+  it('applies a quote discount and adjustment, keeps unpicked optional lines out, and takes a signature on the link', async () => {
+    const owner = await signUp(app, 'Doc Owner', 'doc-owner@example.com');
+    owner.workspaceId = (await call(app, owner, 'POST', '/api/workspaces', { name: 'Doc Studio', firmType: 'interior_design' })).json().workspace.id;
+    await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH' });
+    const q = (await call(app, owner, 'POST', '/api/quotations', {})).json().quotation;
+    const save = await call(app, owner, 'PUT', `/api/quotations/${q.id}`, {
+      title: 'Kitchen',
+      quoteDate: q.quoteDate,
+      clientName: 'Meera',
+      clientPhone: '9876566666',
+      placeOfSupply: 'MH',
+      discountType: 'percent',
+      discountValue: 10,
+      adjustment: -0.5,
+      items: [
+        { description: 'Base units', unit: 'rft', quantity: 10, rate: 10000, gstRate: 18, lengthFt: null },
+        { description: 'Wall tiles', unit: 'sqft', quantity: 168, lengthFt: 12, widthFt: 14, rate: 100, gstRate: 18 },
+        { description: 'Chimney', unit: 'nos', quantity: 1, rate: 20000, gstRate: 18, optional: true, selected: false },
+      ],
+    });
+    expect(save.statusCode).toBe(200);
+    // (100000 + 16800) × 0.9 = 105120 taxable; GST 18% = 18921.6; −0.5 adjustment.
+    expect(save.json().totals).toMatchObject({ taxable: 105120, docDiscount: 11680, adjustment: -0.5, total: Math.round(105120 * 1.18 - 0.5) });
+    const share = (await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).json();
+    const pub = (await app.inject({ method: 'GET', url: `/api/public/quotations/${share.token}` })).json();
+    const chimney = pub.items.find((i: { description: string }) => i.description === 'Chimney');
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    const res = await app.inject({ method: 'POST', url: `/api/public/quotations/${share.token}/decision`, payload: { decision: 'accepted', name: 'Meera', signature: png, optionalIds: [chimney.id] } });
+    expect(res.statusCode).toBe(200);
+    const d = (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json();
+    expect(d.quotation).toMatchObject({ status: 'accepted', signedName: 'Meera', signature: png, taxable: (116800 + 20000) * 0.9 });
+  });
 });

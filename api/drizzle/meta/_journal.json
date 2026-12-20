@@ -337,6 +337,13 @@
       "when": 1797752583079,
       "tag": "0047_all_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797753357072,
+      "tag": "0048_quote_document",
+      "breakpoints": true
     }
   ]
 }

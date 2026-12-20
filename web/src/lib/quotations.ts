@@ -9,6 +9,11 @@ export interface QuoteItem {
   material?: string | null;
   brand?: string | null;
   libraryItemId?: string | null;
+  details?: string | null;
+  lengthFt?: number | null;
+  widthFt?: number | null;
+  optional?: boolean;
+  selected?: boolean;
   hsnSac: string | null;
   unit: string;
   quantity: number;
@@ -33,6 +38,16 @@ export interface Quotation {
   clientAddress: string | null;
   clientGstin: string | null;
   clientPhone: string | null;
+  clientEmail?: string | null;
+  siteAddress?: string | null;
+  scope?: string | null;
+  discountType?: 'percent' | 'amount';
+  discountValue?: number;
+  adjustment?: number;
+  signedName?: string | null;
+  signature?: string | null;
+  signedAt?: string | null;
+  updatedAt?: string;
   notes: string | null;
   terms: string | null;
   paymentTerms: string | null;

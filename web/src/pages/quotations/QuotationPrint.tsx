@@ -1,7 +1,8 @@
 import Button, { LinkButton } from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { TextAreaField, TextField } from '../../components/fields';
 import { useParams } from 'react-router';
@@ -84,14 +85,77 @@ export function SharedQuotation() {
       data={query.data}
       logoUrl={`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/logo`}
       notice={q.status === 'superseded' ? t.newerVersion : null}
-      toolbar={q.status === 'sent' && !expired ? <ClientDecision token={token} total={inr2(q.total)} onDone={() => void query.refetch()} /> : q.status === 'accepted' ? <span className="print-decided">{t.clientThanksAccepted}</span> : q.status === 'rejected' ? <span className="print-decided">{t.clientThanksRejected}</span> : undefined}
+      toolbar={q.status === 'sent' && !expired ? <ClientDecision token={token} total={inr2(q.total)} optional={query.data.items.filter((i) => i.optional)} onDone={() => void query.refetch()} /> : q.status === 'accepted' ? <span className="print-decided">{t.clientThanksAccepted}</span> : q.status === 'rejected' ? <span className="print-decided">{t.clientThanksRejected}</span> : undefined}
     />
   );
 }
 
+/** Draw a signature with finger or mouse (PandaDoc's e-signature); gives a PNG data URL. */
+function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const drawing = useRef(false);
+  const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const c = ref.current!;
+    const r = c.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * c.width, y: ((e.clientY - r.top) / r.height) * c.height };
+  };
+  const ctx = () => {
+    const c = ref.current!.getContext('2d')!;
+    c.lineWidth = 3;
+    c.lineCap = 'round';
+    c.strokeStyle = getComputedStyle(ref.current!).color;
+    return c;
+  };
+  return (
+    <div className="field">
+      <span className="field-label">{t.signHere}</span>
+      <canvas
+        ref={ref}
+        className="signature-pad"
+        width={600}
+        height={180}
+        aria-label={t.signHere}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drawing.current = true;
+          const p = point(e);
+          const c = ctx();
+          c.beginPath();
+          c.moveTo(p.x, p.y);
+        }}
+        onPointerMove={(e) => {
+          if (!drawing.current) return;
+          const p = point(e);
+          const c = ctx();
+          c.lineTo(p.x, p.y);
+          c.stroke();
+        }}
+        onPointerUp={() => {
+          drawing.current = false;
+          onChange(ref.current!.toDataURL('image/png'));
+        }}
+      />
+      <span>
+        <Button
+          appearance="subtle"
+          spacing="compact"
+          onClick={() => {
+            ref.current!.getContext('2d')!.clearRect(0, 0, 600, 180);
+            onChange(null);
+          }}
+        >
+          {t.clearSignature}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 /** Accept or decline from the client's link (Zoho's customer portal). */
-function ClientDecision({ token, total, onDone }: { token: string; total: string; onDone: () => void }) {
+function ClientDecision({ token, total, optional, onDone }: { token: string; total: string; optional: QuoteDetail['items']; onDone: () => void }) {
   const [open, setOpen] = useState<'accepted' | 'rejected' | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(optional.filter((o) => o.selected !== false && o.id).map((o) => o.id!)));
+  const [signature, setSignature] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,7 +167,7 @@ function ClientDecision({ token, total, onDone }: { token: string; total: string
       const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/decision`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ decision: open, name, comment: comment || undefined }),
+        body: JSON.stringify({ decision: open, name, comment: comment || undefined, ...(open === 'accepted' ? { signature: signature ?? undefined, optionalIds: [...picked] } : {}) }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
       setOpen(null);
@@ -127,13 +191,32 @@ function ClientDecision({ token, total, onDone }: { token: string; total: string
             <div className="form">
               <p>{open === 'accepted' ? t.clientAcceptBody(total) : t.clientDeclineBody}</p>
               <ErrorNotice error={error} />
+              {open === 'accepted' && optional.length > 0 && (
+                <fieldset className="fieldset stack-sm">
+                  <legend className="field-label">{t.pickOptional}</legend>
+                  {optional.map((o) => (
+                    <Checkbox
+                      key={o.id}
+                      label={`${o.description} · ${inr2(lineAmount(o))}`}
+                      isChecked={picked.has(o.id!)}
+                      onChange={(e) => {
+                        const next = new Set(picked);
+                        if (e.currentTarget.checked) next.add(o.id!);
+                        else next.delete(o.id!);
+                        setPicked(next);
+                      }}
+                    />
+                  ))}
+                </fieldset>
+              )}
               <TextField id="cd-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" />
+              {open === 'accepted' && <SignaturePad onChange={setSignature} />}
               <TextAreaField id="cd-comment" label={t.clientComment} value={comment} onChange={setComment} />
             </div>
           </ModalBody>
           <ModalFooter>
             <Button appearance="subtle" onClick={() => setOpen(null)}>{labels.common.cancel}</Button>
-            <Button appearance={open === 'accepted' ? 'primary' : 'danger'} isLoading={busy} isDisabled={!name.trim()} onClick={() => void submit()}>
+            <Button appearance={open === 'accepted' ? 'primary' : 'danger'} isLoading={busy} isDisabled={!name.trim() || (open === 'accepted' && !signature)} onClick={() => void submit()}>
               {open === 'accepted' ? t.clientAccept : t.clientDecline}
             </Button>
           </ModalFooter>
@@ -147,7 +230,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   usePaperTheme();
   const states = useFirmTypes().data?.states ?? [];
   const { quotation: q, items, firm } = data;
-  const totals = quoteTotals(items, firm.state, q.placeOfSupply);
+  const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment });
   const rooms = sectionTotals(items);
   const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
   const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
@@ -185,6 +268,8 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           <p className="print-strong">{q.clientName}</p>
           {q.clientAddress && <p>{q.clientAddress}</p>}
           {q.clientPhone && <p>{formatPhone(q.clientPhone)}</p>}
+          {q.clientEmail && <p>{q.clientEmail}</p>}
+          {q.siteAddress && <p>{`${t.siteAddress}: ${q.siteAddress}`}</p>}
           {q.clientGstin && <p>{`GSTIN ${q.clientGstin}`}</p>}
           {q.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(q.placeOfSupply)}`}</p>}
           <p className="print-title">
@@ -192,6 +277,12 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
             <span className="print-strong">{q.title}</span>
           </p>
         </section>
+        {q.scope && (
+          <section className="print-terms">
+            <h3>{t.scope}</h3>
+            <p className="prewrap-inline">{q.scope}</p>
+          </section>
+        )}
 
         {rooms.length > 1 && (
           <section className="print-summary">
@@ -237,13 +328,18 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                   .map((i) => (
                     <tr key={i.id ?? `${room.section}-${numbered.get(i)}`}>
                       <td>{numbered.get(i)}</td>
-                      <td className="prewrap-inline">{i.description}</td>
+                      <td className="prewrap-inline">
+                        {i.description}
+                        {i.lengthFt && i.widthFt ? <span className="print-sub">{` (${i.lengthFt} × ${i.widthFt} ft)`}</span> : null}
+                        {i.optional && <span className="print-sub">{` · ${i.selected === false ? t.optionalNotIncluded : t.optional}`}</span>}
+                        {i.details && <span className="print-details">{i.details}</span>}
+                      </td>
                       <td>{i.hsnSac ?? ''}</td>
                       <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
                       <td className="num">{inr2(i.rate)}</td>
                       <td className="num">{i.discountPercent ? `${i.discountPercent}%` : ''}</td>
                       <td className="num">{`${Number(i.gstRate)}%`}</td>
-                      <td className="num">{inr2(lineAmount(i))}</td>
+                      <td className={i.optional && i.selected === false ? 'num print-struck' : 'num'}>{inr2(lineAmount(i))}</td>
                     </tr>
                   ))}
                 <tr className="print-subtotal">
@@ -342,6 +438,12 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                   </tr>
                 </>
               )}
+              {totals.adjustment !== 0 && (
+                <tr>
+                  <td>{t.adjustment}</td>
+                  <td className="num">{inrSigned(totals.adjustment)}</td>
+                </tr>
+              )}
               <tr>
                 <td>{t.roundOff}</td>
                 <td className="num">{inrSigned(totals.roundOff)}</td>
@@ -373,7 +475,8 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
         <footer className="print-signs">
           <div className="print-sign">
             <p>{t.clientAcceptance}</p>
-            <p className="print-sign-line">{t.clientSignature}</p>
+            {q.signature && <img className="print-signature" src={q.signature} alt={t.signedBy(q.signedName ?? '')} />}
+            <p className="print-sign-line">{q.signedName && q.signedAt ? t.signedBy(`${q.signedName}, ${formatFullDate(q.signedAt.slice(0, 10))}`) : t.clientSignature}</p>
           </div>
           <div className="print-sign">
             <p>{`For ${firm.legalName || firm.name}`}</p>
