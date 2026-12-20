@@ -114,9 +114,15 @@ function templateFor(service: string | null | undefined) {
 
 const PHOTO_MAX = 20 * 1024 * 1024;
 const photoTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
+/** 3D models exported from SketchUp, 3ds Max, Blender and others as glTF binary. */
+const modelTypes: Record<string, string> = { 'model/gltf-binary': 'glb', 'application/octet-stream': 'glb' };
+const MODEL_MAX = 60 * 1024 * 1024;
 
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+/** The cover picture: the one chosen, else the latest photo or render of the job. */
+const coverOf = sql<string | null>`coalesce(${project.coverPhotoId}, (select id from project_photo where project_id = ${project.id} and kind in ('photo','render') order by created_at desc limit 1))`;
+
 /** Adds the firm's "Past client" tag to a contact, creating the tag the first time. */
 async function tagPastClient(workspaceId: string, contactId: string) {
   let [tag] = await db.select().from(contactTag).where(and(eq(contactTag.workspaceId, workspaceId), ilike(contactTag.name, 'past client')));
@@ -245,7 +251,7 @@ function assertMoney(ctx: WorkspaceContext) {
 }
 
 export async function projectRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: PHOTO_MAX, files: 1, fields: 4 } });
+  await app.register(multipart, { limits: { fileSize: MODEL_MAX, files: 1, fields: 8 } });
 
   app.get('/api/projects/options', async (request) => {
     await requireMember(request);
@@ -264,7 +270,7 @@ export async function projectRoutes(app: FastifyInstance) {
     if (q.leadId) filters.push(eq(project.leadId, q.leadId));
     if (q.q) filters.push(or(ilike(project.name, `%${q.q}%`), ilike(project.clientName, `%${q.q}%`), ilike(project.siteAddress, `%${q.q}%`)));
     const rows = await db
-      .select({ p: project, managerName: user.name })
+      .select({ p: project, managerName: user.name, cover: coverOf })
       .from(project)
       .leftJoin(user, eq(user.id, project.managerId))
       .where(and(...filters))
@@ -281,8 +287,9 @@ export async function projectRoutes(app: FastifyInstance) {
       : [];
     const today = istToday();
     return {
-      projects: rows.map(({ p, managerName }) => ({
+      projects: rows.map(({ p, managerName, cover }) => ({
         id: p.id,
+        coverUrl: cover ? `/api/projects/${p.id}/photos/${cover}` : null,
         number: p.number,
         name: p.name,
         clientName: p.clientName,
@@ -483,6 +490,10 @@ export async function projectRoutes(app: FastifyInstance) {
       deliveries,
       project: { ...p, contractValue: money ? p.contractValue : null, managerName: nameOf(p.managerId), supervisorName: nameOf(p.supervisorId) },
       deal: assoc ? { ...assoc, value: money ? assoc.value : null } : null,
+      coverUrl: await (async () => {
+        const [c] = await db.select({ cover: coverOf }).from(project).where(eq(project.id, p.id));
+        return c?.cover ? `/api/projects/${p.id}/photos/${c.cover}` : null;
+      })(),
       lead: assocLead ?? null,
       stages,
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
@@ -721,12 +732,17 @@ export async function projectRoutes(app: FastifyInstance) {
     const p = await loadProject(ctx, request.params.id);
     const file = await request.file();
     if (!file) throw badRequest('Choose a photo.');
-    const ext = photoTypes[file.mimetype];
+    const fields = file.fields as Record<string, { value?: string } | undefined>;
+    const isModel = /\.glb$/i.test(file.filename) && Boolean(modelTypes[file.mimetype]);
+    const ext = isModel ? 'glb' : photoTypes[file.mimetype];
     if (!ext) {
       file.file.resume();
-      throw badRequest('Only photos (JPG, PNG, WebP, HEIC) can be added here.');
+      throw badRequest('Add photos (JPG, PNG, WebP, HEIC) or a 3D model (.glb).');
     }
-    const fields = file.fields as Record<string, { value?: string } | undefined>;
+    const kindField = fields.kind?.value;
+    const kind = isModel ? 'model' : kindField === 'render' || kindField === 'pano' ? kindField : 'photo';
+    const phase = fields.phase?.value === 'before' || fields.phase?.value === 'after' ? fields.phase.value : null;
+    const room = fields.room?.value?.trim().slice(0, 80) || null;
     const reportId = fields.reportId?.value || null;
     const receiptId = fields.receiptId?.value || null;
     if (receiptId) {
@@ -749,13 +765,13 @@ export async function projectRoutes(app: FastifyInstance) {
     await mkdir(path.dirname(target), { recursive: true });
     await pipeline(file.file, createWriteStream(target));
     const { size } = await stat(target);
-    if (file.file.truncated || size > PHOTO_MAX) {
+    if (file.file.truncated || size > (isModel ? MODEL_MAX : PHOTO_MAX)) {
       await rm(target, { force: true });
-      throw new HttpError(413, 'too_large', 'Photos can be up to 20 MB.');
+      throw new HttpError(413, 'too_large', isModel ? '3D models can be up to 60 MB.' : 'Photos can be up to 20 MB.');
     }
     const [row] = await db
       .insert(projectPhoto)
-      .values({ workspaceId: ctx.workspace.id, projectId: p.id, reportId, receiptId, fileName: file.filename.slice(0, 200) || `photo.${ext}`, mimeType: file.mimetype, sizeBytes: size, storageKey: key, caption: fields.caption?.value?.slice(0, 300) || null, createdBy: ctx.user.id })
+      .values({ workspaceId: ctx.workspace.id, projectId: p.id, reportId, receiptId, fileName: file.filename.slice(0, 200) || `photo.${ext}`, mimeType: isModel ? 'model/gltf-binary' : file.mimetype, sizeBytes: size, storageKey: key, caption: fields.caption?.value?.slice(0, 300) || null, kind, room, phase, createdBy: ctx.user.id })
       .returning();
     return reply.code(201).send({ photo: row });
   });

@@ -10,6 +10,10 @@ import {
   membership,
   project,
   projectBudgetLine,
+  projectPhoto,
+  projectReport,
+  document,
+  documentRevision,
   projectMilestone,
   projectPayment,
   projectSelection,
@@ -653,6 +657,124 @@ export async function projectToolRoutes(app: FastifyInstance) {
         ])
       : [[], []];
     return { visits: visits.map((v) => ({ ...v, rooms: rooms.filter((r) => r.visitId === v.id), mediaCount: media.find((m) => m.visitId === v.id)?.n ?? 0 })) };
+  });
+
+  // ---------- Photos and 3D (Houzz Pro / Buildertrend / Procore photos) ----------
+  /** Every picture of the job in one place: project uploads, daily-report and delivery photos, site-visit photos
+   *  and videos (with their room), and image or 3D documents. Each item says where it came from. */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/media', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const p = await loadProject(ctx, request.params.id);
+    const linked = or(eq(siteVisit.projectId, p.id), p.dealId ? eq(siteVisit.dealId, p.dealId) : undefined, p.leadId ? eq(siteVisit.leadId, p.leadId) : undefined);
+    const [photos, visitMedia, docs, stages] = await Promise.all([
+      db
+        .select({ ph: projectPhoto, reportDate: projectReport.reportDate, byName: user.name })
+        .from(projectPhoto)
+        .leftJoin(projectReport, eq(projectReport.id, projectPhoto.reportId))
+        .leftJoin(user, eq(user.id, projectPhoto.createdBy))
+        .where(eq(projectPhoto.projectId, p.id))
+        .orderBy(desc(projectPhoto.createdAt)),
+      db
+        .select({ m: siteMedia, room: siteRoom.name, visitAt: siteVisit.scheduledAt, purpose: siteVisit.purpose })
+        .from(siteMedia)
+        .innerJoin(siteVisit, eq(siteVisit.id, siteMedia.visitId))
+        .leftJoin(siteRoom, eq(siteRoom.id, siteMedia.roomId))
+        .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), linked))
+        .orderBy(desc(siteMedia.createdAt)),
+      db
+        .select({ d: document, rev: documentRevision })
+        .from(document)
+        .innerJoin(documentRevision, and(eq(documentRevision.documentId, document.id), eq(documentRevision.revision, document.currentRevision)))
+        .where(
+          and(
+            eq(document.workspaceId, ctx.workspace.id),
+            or(eq(document.projectId, p.id), p.dealId ? eq(document.dealId, p.dealId) : undefined, p.leadId ? eq(document.leadId, p.leadId) : undefined),
+            or(sql`${documentRevision.mimeType} like 'image/%'`, eq(documentRevision.mimeType, 'model/gltf-binary')),
+          ),
+        ),
+      db.select({ id: projectStage.id, name: projectStage.name }).from(projectStage).where(eq(projectStage.projectId, p.id)),
+    ]);
+    const items = [
+      ...photos.map(({ ph, reportDate, byName }) => ({
+        id: `photo:${ph.id}`,
+        photoId: ph.id,
+        url: `/api/projects/${p.id}/photos/${ph.id}`,
+        kind: ph.kind,
+        source: ph.receiptId ? 'delivery' : ph.reportId ? 'report' : 'upload',
+        room: ph.room,
+        stage: stages.find((st) => st.id === ph.stageId)?.name ?? null,
+        stageId: ph.stageId,
+        phase: ph.phase,
+        caption: ph.caption,
+        fileName: ph.fileName,
+        takenAt: reportDate ? `${reportDate}T12:00:00.000Z` : ph.createdAt.toISOString(),
+        byName,
+        editable: true,
+      })),
+      ...visitMedia.map(({ m, room, visitAt }) => ({
+        id: `visit:${m.id}`,
+        photoId: null,
+        url: `/api/media/${m.id}`,
+        kind: m.kind,
+        source: 'visit',
+        room,
+        stage: null,
+        stageId: null,
+        phase: 'before' as const,
+        caption: m.caption,
+        fileName: m.fileName,
+        takenAt: (visitAt ?? m.createdAt).toISOString(),
+        byName: null,
+        editable: false,
+      })),
+      ...docs.map(({ d, rev }) => ({
+        id: `doc:${d.id}`,
+        photoId: null,
+        url: `/api/documents/${d.id}/revisions/${rev.revision}/file`,
+        kind: rev.mimeType === 'model/gltf-binary' ? 'model' : d.category === 'render' || d.category === '3d_view' ? 'render' : 'photo',
+        source: 'document',
+        room: null,
+        stage: null,
+        stageId: null,
+        phase: null,
+        caption: d.title,
+        fileName: rev.fileName,
+        takenAt: rev.createdAt.toISOString(),
+        byName: null,
+        editable: false,
+      })),
+    ].sort((a, b) => b.takenAt.localeCompare(a.takenAt));
+    const cover = p.coverPhotoId ? items.find((i) => i.photoId === p.coverPhotoId) : items.find((i) => i.kind === 'photo' || i.kind === 'render');
+    return { items, coverId: cover?.id ?? null, stages };
+  });
+
+  /** Sort a picture into an album: room, stage, before/after, kind and caption. */
+  app.patch<{ Params: { id: string; photoId: string } }>('/api/projects/:id/photos/:photoId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const photoId = uuidOr404(request.params.photoId, 'Photo');
+    const body = z
+      .object({ room: optText(80), stageId: z.uuid().nullish(), phase: z.enum(['before', 'after']).nullish(), kind: z.enum(['photo', 'render', 'pano']).optional(), caption: optText(300) })
+      .parse(request.body);
+    const [row] = await db.update(projectPhoto).set({ ...body, stageId: body.stageId ?? null, phase: body.phase ?? null }).where(and(eq(projectPhoto.id, photoId), eq(projectPhoto.projectId, p.id))).returning();
+    if (!row) throw notFound('Photo');
+    return { photo: row };
+  });
+
+  /** The project's cover picture, shown on cards and the header. Null goes back to the latest photo. */
+  app.put<{ Params: { id: string } }>('/api/projects/:id/cover', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const { photoId } = z.object({ photoId: z.uuid().nullable() }).parse(request.body);
+    if (photoId) {
+      const [ph] = await db.select({ id: projectPhoto.id }).from(projectPhoto).where(and(eq(projectPhoto.id, photoId), eq(projectPhoto.projectId, p.id)));
+      if (!ph) throw badRequest('Choose a photo of this project.');
+    }
+    await db.update(project).set({ coverPhotoId: photoId }).where(eq(project.id, p.id));
+    return { ok: true };
   });
 
   // ---------- Client project page ----------
