@@ -300,7 +300,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
   type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'money' | 'documents' | 'team' | 'activity';
   const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'money', 'documents', 'team', 'activity'];
-  const legacy: Record<string, Tab> = { stages: 'schedule', payments: 'money', budget: 'money' };
+  // Older and natural names for tabs still open the right one (/quotations, /payments, /snags…).
+  const legacy: Record<string, Tab> = { stages: 'schedule', timeline: 'schedule', payments: 'money', budget: 'money', invoices: 'money', quotations: 'quotes', tasks: 'board', gallery: 'photos', media: 'photos', snags: 'punch', 'change-orders': 'changes', reports: 'reports' };
   const { tab: tabParam } = useParams();
   const [params] = useSearchParams();
   const wanted = tabParam ?? params.get('tab') ?? 'overview';
@@ -308,6 +309,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const base = `/app/projects/${p.id}`;
   const setTab = (k: Tab) => navigate(k === 'overview' ? base : `${base}/${k}`);
   const tools = useProjectTools(p.id).data;
+  const isPhone = useIsMobile();
   const clientLink = useClientLink(p.id);
   const newQuote = useNewQuote();
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
@@ -419,11 +421,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           <p>{[data.lateStages > 0 ? t.late(data.lateStages) : null, data.overdue ? t.overdue : null].filter(Boolean).join(' · ')}</p>
         </SectionMessage>
       )}
-      <RecordTabs
-        label={p.name}
-        active={tab}
-        onChange={setTab}
-        tabs={[
+      {(() => {
+        const allTabs: Array<{ key: Tab; label: string; count?: number }> = [
           { key: 'overview', label: labels.hub.tabs.overview },
           { key: 'photos', label: labels.hub.tabs.photos },
           ...(can('tasks.view') ? [{ key: 'board' as const, label: labels.hub.tabs.board }] : []),
@@ -441,8 +440,18 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.hub.tabs.documents }] : []),
           { key: 'team', label: labels.hub.tabs.team },
           { key: 'activity', label: labels.hub.tabs.activity },
-        ]}
-      />
+        ];
+        // On phones only the main tabs fit; the rest go in a More menu instead of hiding off the right edge.
+        const primary: Tab[] = ['overview', 'photos', 'schedule', 'reports', tab];
+        const shownTabs = isPhone ? allTabs.filter((x) => primary.includes(x.key)) : allTabs;
+        const moreTabs = isPhone ? allTabs.filter((x) => !primary.includes(x.key)) : [];
+        return (
+          <div className="rtabs-wrap">
+            <RecordTabs label={p.name} active={tab} onChange={setTab} tabs={shownTabs} />
+            {moreTabs.length > 0 && <MoreActions label={labels.hub.moreTabs} items={moreTabs.map((x) => ({ label: x.count !== undefined ? `${x.label} (${x.count})` : x.label, onClick: () => setTab(x.key) }))} />}
+          </div>
+        );
+      })()}
       {tab === 'board' ? (
         <TaskBoardPage projectId={p.id} embedded />
       ) : (

@@ -550,12 +550,12 @@
   block-size: 2rem;
 }
 
-/* Portals with no public mark: their name, set as a wordmark. */
-.home-source-mark.is-word {
-  color: var(--ds-text);
-  font-size: 1.25rem;
-  font-weight: var(--ds-font-weight-bold);
-  letter-spacing: -0.01em;
+/* Portal logos are wordmarks: the same height as the square marks, as wide as they need. */
+.home-source-mark img {
+  block-size: 1.625rem;
+  inline-size: auto;
+  max-inline-size: 7rem;
+  object-fit: contain;
 }
 
 .home-source-name {

@@ -16,7 +16,7 @@ export function LeadSourceGrid() {
           const brand = s.icon ? brandIcons[s.icon] : null;
           return (
             <li key={s.name} className="home-source">
-              <span className={brand || Glyph ? 'home-source-mark' : 'home-source-mark is-word'} aria-hidden="true">
+              <span className="home-source-mark" aria-hidden="true">
                 {brand ? (
                   <svg viewBox="0 0 24 24" focusable="false">
                     <path d={brand.path} fill={brand.hex} />
@@ -24,16 +24,13 @@ export function LeadSourceGrid() {
                 ) : Glyph ? (
                   <Glyph label="" color="currentColor" />
                 ) : (
-                  s.name
+                  s.logo && <img src={`/site/home/logos/${s.logo}`} alt="" loading="lazy" decoding="async" />
                 )}
               </span>
-              {!brand && !Glyph && <span className="visually-hidden">{s.name}</span>}
-              {(brand || Glyph) && (
-                <span className="home-source-name">
-                  {s.name}
-                  {s.meta && '*'}
-                </span>
-              )}
+              <span className="home-source-name">
+                {s.name}
+                {s.meta && '*'}
+              </span>
               <span className="home-source-how">{s.how}</span>
             </li>
           );

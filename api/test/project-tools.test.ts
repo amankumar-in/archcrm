@@ -126,10 +126,11 @@ describe('project tools', () => {
     expect((await call(app, owner, 'POST', `/api/projects/${projectId}/budget/from-quote`)).statusCode).toBe(200);
     const tools = (await call(app, owner, 'GET', `/api/projects/${projectId}/tools`)).json();
     expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'Carpentry').budget).toBe(18000);
-    expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'False ceiling').budget).toBe(33000);
+    // No purchase rate on the ceiling line: cost estimated at 75% of the quoted 33,000, and the margin shown.
+    expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'False ceiling')).toMatchObject({ budget: 24750, quoted: 33000, margin: 8250 });
     const boq = (await call(app, owner, 'GET', `/api/projects/${projectId}/boq`)).json().lines;
     expect(boq).toHaveLength(2);
-    const po = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, fromQuote: [{ quotationItemId: boq[0].id, quantity: 200 }] });
+    const po = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, newVendor: { name: 'Century Ply Depot', phone: '9876588888' }, fromQuote: [{ quotationItemId: boq[0].id, quantity: 200 }] });
     expect(po.statusCode).toBe(201);
     const order = (await call(app, owner, 'GET', `/api/purchase-orders/${po.json().order.id}`)).json();
     expect(order.items[0]).toMatchObject({ quantity: 200, rate: 90, quotationItemId: boq[0].id });

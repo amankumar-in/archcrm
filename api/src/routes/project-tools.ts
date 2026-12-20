@@ -27,6 +27,7 @@ import {
   quoteLibraryItem,
   rfi,
   task,
+  taskCheckItem,
   siteMedia,
   siteRoom,
   siteVisit,
@@ -38,7 +39,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { allGstRates } from '../modules/quote-math.js';
-import { loadProject, projectNumber } from './projects.js';
+import { loadProject, projectNumber, tagPastClient } from './projects.js';
 import { boardStatuses } from './tasks.js';
 
 const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -53,23 +54,42 @@ const uuidOr404 = (id: string, what: string) => {
 /** Default budget heads for Indian construction and interiors. */
 export const costCodes = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Design fees', 'Other'] as const;
 
-/** Budget head for a quotation line, from its catalogue category or section (Procore cost codes, Indian trades). */
+/** Budget head for a quotation line (Procore cost codes, Indian trades). The catalogue category decides first;
+ *  only lines without one fall back to words in the line, with joinery checked before plumbing so "Blum fittings"
+ *  on a kitchen never lands under Plumbing. */
 export function costHeadFor(category: string | null | undefined, section: string | null | undefined, description = '') {
-  const text = `${category ?? ''} ${section ?? ''} ${description}`.toLowerCase();
-  const rules: Array<[RegExp, (typeof costCodes)[number]]> = [
-    [/design fee|architect|structural design|approval|3d/, 'Design fees'],
+  const cat = (category ?? '').toLowerCase();
+  const byCategory: Array<[RegExp, (typeof costCodes)[number]]> = [
+    [/^services/, 'Design fees'],
     [/labour/, 'Labour'],
-    [/ceiling|gypsum|cove/, 'False ceiling'],
-    [/paint|putty|emulsion/, 'Painting'],
-    [/electric|wire|switch|light|point/, 'Electrical'],
-    [/plumb|cpvc|sanitary|bath|wc\b|fitting/, 'Plumbing'],
-    [/floor|tile|granite|marble|counter/, 'Flooring and tiling'],
-    [/kitchen|wardrobe|furniture|ply|laminate|carpentry|tv unit|bed|interiors: boards/, 'Carpentry'],
-    [/hinge|channel|hardware|handle/, 'Hardware and fittings'],
-    [/window|glass|aluminium|upvc/, 'Glass and aluminium'],
-    [/door/, 'Carpentry'],
+    [/structure|waterproof/, 'Civil'],
+    [/masonry/, 'Masonry and plaster'],
+    [/electrical/, 'Electrical'],
+    [/plumbing/, 'Plumbing'],
+    [/flooring/, 'Flooring and tiling'],
+    [/painting/, 'Painting'],
+    [/doors and windows/, 'Glass and aluminium'],
+    [/interiors: ceiling/, 'False ceiling'],
+    [/interiors: hardware/, 'Hardware and fittings'],
+    [/interiors: (furniture|boards)/, 'Carpentry'],
+  ];
+  const hit = byCategory.find(([re]) => re.test(cat));
+  if (hit) return hit[1];
+  const text = `${description} ${section ?? ''}`.toLowerCase();
+  const rules: Array<[RegExp, (typeof costCodes)[number]]> = [
+    [/design fee|architect|structural design|approval drawing|3d view/, 'Design fees'],
+    [/labour/, 'Labour'],
+    [/kitchen|wardrobe|furniture|plywood|\bply\b|laminate|carpentry|tv unit|\bbed\b|shutter|vanity|cabinet|loft|study table|crockery/, 'Carpentry'],
+    [/false ceiling|gypsum|\bcove\b|pop ceiling/, 'False ceiling'],
+    [/paint|putty|emulsion|polish/, 'Painting'],
+    [/hinge|drawer channel|tandem|handle|hardware/, 'Hardware and fittings'],
+    [/electric|wiring|\bwire\b|switch|light|\bpoint\b|\bfan\b/, 'Electrical'],
+    [/plumb|cpvc|upvc pipe|sanitary|\bwc\b|commode|bath fitting|cp fitting|basin|shower|diverter|geyser/, 'Plumbing'],
+    [/floor|tile|granite|marble|countertop|skirting/, 'Flooring and tiling'],
+    [/window|glass|aluminium|mirror/, 'Glass and aluminium'],
+    [/\bdoor\b/, 'Carpentry'],
     [/brick|block|masonry|plaster/, 'Masonry and plaster'],
-    [/cement|steel|tmt|sand|aggregate|concrete|structure|waterproof|civil|foundation/, 'Civil'],
+    [/cement|steel|tmt|sand|aggregate|concrete|waterproof|civil|foundation|demolition|debris/, 'Civil'],
   ];
   return rules.find(([re]) => re.test(text))?.[1] ?? 'Other';
 }
@@ -143,13 +163,20 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
       where o.project_id = ${p.id} and o.status <> 'cancelled'
       group by o.cost_code`)
   ).rows as Array<{ costCode: string | null; spent: number }>;
+  // What the client is paying for each head (the accepted quotation at selling price), for margin.
+  const quotedByHead = new Map<string, number>();
+  if (money) for (const l of await acceptedLines(p)) {
+    const head = costHeadFor(l.category, l.i.section, l.i.description);
+    quotedByHead.set(head, (quotedByHead.get(head) ?? 0) + Number(l.i.amount));
+  }
   const heads = [...new Set([...budget.map((b) => b.costCode), ...orders.map((o) => o.costCode ?? 'Other')])];
   const budgetRows = heads.map((code) => {
     const line = budget.find((b) => b.costCode === code);
     const committed = r2(orders.filter((o) => (o.costCode ?? 'Other') === code).reduce((s, o) => s + Number(o.taxable), 0));
     const spent = r2(spentRows.filter((r) => (r.costCode ?? 'Other') === code).reduce((s, r) => s + Number(r.spent), 0));
     const amount = line?.budget ?? 0;
-    return { id: line?.id ?? null, costCode: code, description: line?.description ?? null, budget: amount, committed, spent, remaining: r2(amount - committed), position: line?.position ?? 999 };
+    const quoted = r2(quotedByHead.get(code) ?? 0);
+    return { id: line?.id ?? null, costCode: code, description: line?.description ?? null, budget: amount, committed, spent, remaining: r2(amount - committed), quoted, margin: quoted ? r2(quoted - amount) : null, position: line?.position ?? 999 };
   });
   const withGst = (c: typeof changeOrder.$inferSelect) => Math.round(c.amount * (1 + c.gstRate / 100));
   const approved = cos.filter((c) => c.status === 'approved').reduce((s, c) => s + withGst(c), 0);
@@ -467,14 +494,18 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const lines = await acceptedLines(p);
     if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
     const heads = new Map<string, number>();
+    const estimated = new Set<string>();
     for (const l of lines) {
       const head = costHeadFor(l.category, l.i.section, l.i.description);
-      const cost = l.purchaseRate ? Number(l.purchaseRate) * Number(l.i.quantity) : Number(l.i.amount);
+      // At cost: the catalogue purchase rate when known; otherwise the selling price less the firm's usual 25% margin,
+      // marked as an estimate in the description so it gets corrected.
+      const cost = l.purchaseRate ? Number(l.purchaseRate) * Number(l.i.quantity) : Number(l.i.amount) * 0.75;
+      if (!l.purchaseRate) estimated.add(costHeadFor(l.category, l.i.section, l.i.description));
       heads.set(head, r2((heads.get(head) ?? 0) + cost));
     }
     await db.transaction(async (tx) => {
       await tx.delete(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id));
-      await tx.insert(projectBudgetLine).values([...heads.entries()].map(([costCode, budget], position) => ({ workspaceId: ctx.workspace.id, projectId: p.id, costCode, budget: Math.round(budget), position, createdBy: ctx.user.id })));
+      await tx.insert(projectBudgetLine).values([...heads.entries()].map(([costCode, budget], position) => ({ workspaceId: ctx.workspace.id, projectId: p.id, costCode, budget: Math.round(budget), description: estimated.has(costCode) ? 'Estimated at 25% margin: set purchase rates in the catalogue' : null, position, createdBy: ctx.user.id })));
     });
     return { heads: heads.size };
   });
@@ -556,7 +587,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
         if (titles.has(title)) continue;
         const stage = stages.find((st) => words[head]?.test(st.name));
         const rooms = [...new Set(ls.map((l) => l.i.section).filter(Boolean))];
-        await tx.insert(task).values({
+        const [made] = await tx.insert(task).values({
           workspaceId: ctx.workspace.id,
           number: ++n,
           title,
@@ -569,10 +600,13 @@ export async function projectToolRoutes(app: FastifyInstance) {
           dealId: p.dealId,
           leadId: p.leadId,
           stageId: stage?.id ?? null,
-          dueAt: stage?.plannedEnd ? new Date(`${stage.plannedEnd}T12:30:00.000Z`) : null,
+          // Due on the stage's last day, with no made-up time of day (midnight IST, shown as a date).
+          dueAt: stage?.plannedEnd ? new Date(`${stage.plannedEnd}T00:00:00+05:30`) : null,
           assignedTo: p.supervisorId ?? p.managerId ?? null,
           createdBy: ctx.user.id,
-        });
+        }).returning({ id: task.id });
+        // The checklist is the quoted lines this trade has to deliver.
+        await tx.insert(taskCheckItem).values(ls.slice(0, 50).map((l, position) => ({ taskId: made!.id, position, text: `${l.i.section ? `${l.i.section}: ` : ''}${l.i.description} (${Number(l.i.quantity).toLocaleString('en-IN')} ${l.i.unit})`.slice(0, 300) })));
         created += 1;
       }
     });
@@ -774,6 +808,43 @@ export async function projectToolRoutes(app: FastifyInstance) {
       if (!ph) throw badRequest('Choose a photo of this project.');
     }
     await db.update(project).set({ coverPhotoId: photoId }).where(eq(project.id, p.id));
+    return { ok: true };
+  });
+
+  // ---------- Close-out (Procore and Buildertrend project close-out) ----------
+  /** What still stands between this project and handover: unfinished stages, open snags and tasks, money due. */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/closeout', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const p = await loadProject(ctx, request.params.id);
+    const money = ctx.permissions.has('costs.view');
+    const [[stages], [snags], [tasks], [paid], approved] = await Promise.all([
+      db.select({ n: sql<number>`count(*)::int` }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'done'`)),
+      db.select({ n: sql<number>`count(*)::int` }).from(punchItem).where(and(eq(punchItem.projectId, p.id), sql`${punchItem.status} <> 'closed'`)),
+      db.select({ n: sql<number>`count(*)::int` }).from(task).where(and(eq(task.projectId, p.id), eq(task.status, 'open'))),
+      db.select({ sum: sql<number>`coalesce(sum(${projectPayment.amount} + ${projectPayment.tds}), 0)::float` }).from(projectPayment).where(eq(projectPayment.projectId, p.id)),
+      approvedChanges(p.id),
+    ]);
+    const contract = p.contractValue === null ? null : p.contractValue + approved;
+    return {
+      openStages: stages?.n ?? 0,
+      openSnags: snags?.n ?? 0,
+      openTasks: tasks?.n ?? 0,
+      balance: money && contract !== null ? Math.max(0, Math.round(contract - Number(paid?.sum ?? 0))) : null,
+      reviewUrl: ctx.workspace.googleReviewUrl,
+    };
+  });
+
+  /** Mark the project complete after the handover checklist; the client becomes a past client. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/complete', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const { checklist } = z.object({ checklist: z.array(z.string().trim().max(120)).max(20).default([]) }).parse(request.body ?? {});
+    if (p.status === 'completed') return { ok: true };
+    const today = new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    await db.update(project).set({ status: 'completed', completedOn: today, notes: [p.notes, checklist.length ? `Handover checklist (${today}): ${checklist.join('; ')}` : null].filter(Boolean).join('\n') || null }).where(eq(project.id, p.id));
+    if (p.contactId) await tagPastClient(ctx.workspace.id, p.contactId);
     return { ok: true };
   });
 

@@ -236,6 +236,10 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
       return {
         section: r.name,
         description: [`${r.name}${size ? `, measured ${size}` : ''}`, r.notes].filter(Boolean).join('. '),
+        // The room's sizes travel with the line, so picking an item can take the measurement that fits its unit.
+        lengthFt: r.lengthFt ?? null,
+        widthFt: r.widthFt ?? null,
+        details: r.heightFt ? `Room height ${r.heightFt} ft` : null,
         material: null,
         brand: null,
         libraryItemId: null,
@@ -355,6 +359,8 @@ export async function quotationRoutes(app: FastifyInstance) {
     let clientAddress: string | null = null;
     let clientGstin: string | null = null;
     let clientPhone: string | null = null;
+    let clientEmail: string | null = null;
+    let siteAddress: string | null = null;
     let placeOfSupply: string | null = ctx.workspace.state;
     let contactId = body.contactId ?? null;
     let title = body.title ?? '';
@@ -369,6 +375,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       clientName = visitRow.contactName;
       clientPhone = visitRow.contactPhone;
       clientAddress = visitRow.address;
+      siteAddress = visitRow.address;
     }
     // From a project: its deal (or client) fills the quotation, as a quote for extra work.
     if (body.projectId) {
@@ -389,6 +396,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       title = title || [service, l.locality].filter(Boolean).join(', ');
       clientName = l.name;
       clientPhone = l.phone;
+      clientEmail = l.email;
       clientAddress = [l.locality, l.city].filter(Boolean).join(', ') || null;
       const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.leadId, l.id), eq(deal.workspaceId, ctx.workspace.id))).orderBy(desc(deal.createdAt)).limit(1);
       dealId = d?.id ?? null;
@@ -404,6 +412,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       if (l) {
         clientName = l.name;
         clientPhone = l.phone;
+        clientEmail = l.email;
         clientAddress = [l.locality, l.city].filter(Boolean).join(', ') || null;
       }
       // The site visit has the full flat address; prefer it.
@@ -413,13 +422,17 @@ export async function quotationRoutes(app: FastifyInstance) {
         .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), sql`${siteVisit.address} is not null and ${siteVisit.address} <> ''`, or(eq(siteVisit.dealId, d.id), d.leadId ? eq(siteVisit.leadId, d.leadId) : undefined)))
         .orderBy(desc(siteVisit.scheduledAt))
         .limit(1);
-      if (visit?.address) clientAddress = visit.address;
+      if (visit?.address) {
+        clientAddress = visit.address;
+        siteAddress = visit.address;
+      }
     }
     if (contactId) {
       const [c] = await db.select().from(contact).where(and(eq(contact.id, contactId), eq(contact.workspaceId, ctx.workspace.id)));
       if (!c) throw badRequest('That contact does not exist.');
       clientName = c.company ? `${c.name}, ${c.company}` : c.name;
       clientPhone = c.phone ?? clientPhone;
+      clientEmail = c.email ?? clientEmail;
       clientAddress = clientAddress ?? ([c.address, c.city].filter(Boolean).join(', ') || null);
       clientGstin = c.gstin;
       placeOfSupply = c.state ?? placeOfSupply;
@@ -451,6 +464,8 @@ export async function quotationRoutes(app: FastifyInstance) {
           clientAddress,
           clientGstin,
           clientPhone,
+          clientEmail,
+          siteAddress,
           placeOfSupply,
           quoteDate: date,
           validUntil: addDays(date, fromTemplate?.tpl.validDays ?? 15),
@@ -472,8 +487,9 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (body.changeOrderId) {
       const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, body.changeOrderId), eq(changeOrder.workspaceId, ctx.workspace.id)));
       if (!co || (body.projectId && co.projectId !== body.projectId)) throw badRequest('That change order does not exist.');
-      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), material: null, brand: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
-      await db.update(quotation).set({ title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160) }).where(eq(quotation.id, created.id));
+      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
+      // A change is paid on its own terms, not the original booking plan.
+      await db.update(quotation).set({ title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160), paymentTerms: '100% on approval of this change', notes: co.scheduleDays ? `Adds ${co.scheduleDays} days to the schedule.` : null }).where(eq(quotation.id, created.id));
     }
     const roomLines = coLines.length ? coLines : !fromTemplate && !packageLine ? ctxInfo.rooms : [];
     const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : roomLines);

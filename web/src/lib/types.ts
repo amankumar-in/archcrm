@@ -33,6 +33,7 @@ export interface Workspace {
   upiId: string | null;
   gstRates?: number[];
   dealValueIncludesGst?: boolean;
+  googleReviewUrl?: string | null;
   logoKey: string | null;
 }
 

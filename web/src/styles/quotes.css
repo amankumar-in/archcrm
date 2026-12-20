@@ -980,7 +980,7 @@
 
 @media (width >= 64rem) {
   .qt {
-    --qt-columns: minmax(16rem, 1fr) 5.5rem 7rem 7.5rem 4.5rem 6rem 8rem var(--ds-space-400);
+    --qt-columns: minmax(16rem, 1fr) 5.5rem 8.5rem 7.5rem 4.5rem 6rem 8rem var(--ds-space-400);
 
     gap: 0;
     border: var(--ds-border-width) solid var(--ds-border);
@@ -1247,4 +1247,11 @@
   background: var(--ds-surface);
   color: var(--ds-text);
   touch-action: none;
+}
+
+.qt-note {
+  display: block;
+  margin-block-end: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
 }

@@ -263,7 +263,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                       <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
                       <td className="num print-cell-meta" data-label="×">{inr2(i.rate)}</td>
                       <td className={i.discountPercent ? 'num print-cell-meta' : 'num print-cell-empty'} data-label={i.discountPercent ? t.discount : undefined}>{i.discountPercent ? `${i.discountPercent}%` : ''}</td>
-                      <td className="num" data-label={t.gst}>{`${Number(i.gstRate)}%`}</td>
+                      <td className="num" data-label="GST">{`${Number(i.gstRate)}%`}</td>
                       <td className={i.optional && i.selected === false ? 'num print-struck print-cell-amount' : 'num print-cell-amount'}>{inr2(lineAmount(i))}</td>
                     </tr>
                   ))}

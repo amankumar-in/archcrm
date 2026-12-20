@@ -32,6 +32,25 @@ async function canSee(ctx: WorkspaceContext, o: Order) {
   return p?.m === ctx.user.id || p?.s === ctx.user.id;
 }
 
+/** The vendor contact with this phone (or name), or a new vendor contact. */
+async function vendorContact(ctx: WorkspaceContext, v: { name: string; phone: string | null; gstin: string | null; state: string | null }) {
+  const [found] = await db
+    .select({ id: contact.id })
+    .from(contact)
+    .where(and(eq(contact.workspaceId, ctx.workspace.id), v.phone ? or(eq(contact.phone, v.phone), ilike(contact.name, v.name)) : ilike(contact.name, v.name)))
+    .limit(1);
+  if (found) return found.id;
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${ctx.workspace.id}`}))`);
+    const [max] = await tx.select({ n: sql<number>`coalesce(max(${contact.number}), 0)::int` }).from(contact).where(eq(contact.workspaceId, ctx.workspace.id));
+    const [row] = await tx
+      .insert(contact)
+      .values({ workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, type: 'vendor', name: v.name, phone: v.phone, gstin: v.gstin, state: v.state, ownerId: ctx.user.id, createdBy: ctx.user.id })
+      .returning({ id: contact.id });
+    return row!.id;
+  });
+}
+
 async function loadOrder(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Purchase order');
@@ -147,8 +166,13 @@ export async function purchaseRoutes(app: FastifyInstance) {
         vendorId: z.uuid().optional(),
         /** Create PO from BOQ: lines of the accepted quotation to order, with the quantity still to order. */
         fromQuote: z.array(z.object({ quotationItemId: z.uuid(), quantity: z.number().positive().max(10_000_000) })).max(300).optional(),
+        /** A new vendor typed in the picker ("Add vendor"): saved to Contacts and used on the order. */
+        newVendor: z.object({ name: z.string().trim().min(1, 'Enter the vendor name.').max(160), phone: z.string().trim().max(20).nullish() }).optional(),
       })
       .parse(request.body ?? {});
+    if (body.newVendor) body.vendorId = await vendorContact(ctx, { name: body.newVendor.name, phone: body.newVendor.phone ? normalizePhone(body.newVendor.phone) : null, gstin: null, state: null });
+    // An order from the BOQ needs its vendor: never a "Vendor" order at ₹0.
+    if (body.fromQuote?.length && !body.vendorId) throw badRequest('Choose the vendor for this order.');
     await checkLinks(ctx, body);
     const [p] = body.projectId ? await db.select().from(project).where(eq(project.id, body.projectId)) : [];
     const [v] = body.vendorId ? await db.select().from(contact).where(eq(contact.id, body.vendorId)) : [];
@@ -238,6 +262,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
     if (body.expectedDate && body.expectedDate < body.orderDate) throw badRequest('Expected delivery must be on or after the order date.');
     await checkLinks(ctx, body);
     const { items, ...header } = body;
+    // A vendor typed on the order is saved to Contacts (Zoho adds the vendor), so the next order can pick them.
+    if (!header.vendorId && header.vendorName && header.vendorName.trim().toLowerCase() !== 'vendor') {
+      header.vendorId = await vendorContact(ctx, { name: header.vendorName.trim(), phone: header.vendorPhone ?? null, gstin: header.vendorGstin ?? null, state: header.vendorState ?? null });
+    }
     const totals = quoteTotals(items, ctx.workspace.state, header.vendorState ?? null);
     const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
     await db.transaction(async (tx) => {

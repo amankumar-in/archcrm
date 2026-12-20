@@ -97,7 +97,7 @@ export const modules: { key: string; name: string; lines: string[]; shot: { scre
 export const pricingFaq = [
   {
     q: 'Does ArchCRM support GST quotations in India?',
-    a: 'ArchCRM is a CRM for design firms in India, helping businesses manage GSTINs, apply HSN codes, and automatically calculate CGST, SGST, and IGST based on the place of supply.',
+    a: 'Yes. Quotations and invoices carry your GSTIN and HSN or SAC codes, and ArchCRM works out CGST and SGST, or IGST, from the place of supply. The GST 2.0 rates of 0, 5, 18 and 40% are on by default, and older rates can be switched on in Firm settings.',
   },
 ];
 
@@ -270,10 +270,9 @@ export const home = {
   callTitle: 'Have questions? Give us a call and we’ll walk you through it.',
   // HubSpot and Zoho: "Frequently Asked Questions"
   faqTitle: 'Frequently asked questions',
-  // Zoho CRM homepage: "Everything your business needs, with a neat 360° view."
-  productTitle: 'Everything your firm needs, with a neat 360° view.',
-  // HubSpot homepage ("What is HubSpot?"): "HubSpot connects your teams, tools, and data on the same platform, so every customer interaction drives growth."
-  productLead: 'ArchCRM connects your teams, tools, and data on the same platform, so every client interaction drives growth.',
+  // HubSpot: "All Products and Features"
+  productTitle: 'All features',
+  productLead: 'Leads, deals, site visits, quotations, drawings, projects, purchase orders and the calendar, in one app for the office and the site.',
 };
 
 /**
@@ -281,7 +280,7 @@ export const home = {
  * or what Aman has decided (14-day trial, prices before GST, monthly or yearly billing).
  */
 export const homeFaq = [
-  { q: pricingFaq[0]!.q, a: `Yes. ${pricingFaq[0]!.a}` },
+  pricingFaq[0]!,
   // Zoho: "Does Zoho CRM have a free plan?"
   { q: 'Does ArchCRM have a free plan?', a: 'No. Every plan starts with a 14-day free trial, and you can pay monthly or yearly after that. Prices are exclusive of GST.' },
   // Zoho: "How do I migrate to Zoho CRM?"
@@ -292,22 +291,22 @@ export const homeFaq = [
 
 /**
  * Where leads come from and how each one reaches ArchCRM, from the app's lead source settings
- * (api/src/modules/capture-kinds.ts). Marks come from Simple Icons where the brand is there; the
- * Indian portals have no public mark there, so their tiles show the name only.
+ * (api/src/modules/capture-kinds.ts). Marks come from Simple Icons where the brand is there; the Indian
+ * portals' logos are their own, from their websites (99acres from Wikimedia Commons), in web/public/site/home/logos.
  */
-export const leadSources: { name: string; how: string; icon?: 'facebook' | 'instagram' | 'googleads' | 'houzz' | 'whatsapp'; glyph?: 'web' | 'api' | 'email'; meta?: boolean }[] = [
+export const leadSources: { name: string; how: string; icon?: 'facebook' | 'instagram' | 'googleads' | 'houzz' | 'whatsapp'; glyph?: 'web' | 'api' | 'email'; logo?: string; meta?: boolean }[] = [
   { name: 'Facebook lead ads', how: 'Official Meta Lead Ads API', icon: 'facebook', meta: true },
   { name: 'Instagram lead ads', how: 'Official Meta Lead Ads API', icon: 'instagram', meta: true },
   { name: 'Google Ads lead forms', how: 'Official lead form webhook', icon: 'googleads' },
-  { name: 'IndiaMART', how: 'Official Push API, Pull API as backup' },
-  { name: 'JustDial', how: 'CRM link set up by your JustDial account manager' },
+  { name: 'IndiaMART', how: 'Official Push API, Pull API as backup', logo: 'indiamart.png' },
+  { name: 'JustDial', how: 'CRM link set up by your JustDial account manager', logo: 'justdial.svg' },
   { name: 'Website form', how: 'A hosted form: share the link or embed it', glyph: 'web' },
   { name: 'Lead API', how: 'Any tool that can make a web request', glyph: 'api' },
-  { name: '99acres', how: 'Forward lead emails' },
-  { name: 'MagicBricks', how: 'Forward lead emails' },
-  { name: 'Housing.com', how: 'Forward lead emails' },
-  { name: 'NoBroker', how: 'Forward lead emails' },
-  { name: 'Sulekha', how: 'Forward lead emails' },
+  { name: '99acres', how: 'Forward lead emails', logo: '99acres.png' },
+  { name: 'MagicBricks', how: 'Forward lead emails', logo: 'magicbricks.png' },
+  { name: 'Housing.com', how: 'Forward lead emails', logo: 'housing.png' },
+  { name: 'NoBroker', how: 'Forward lead emails', logo: 'nobroker.svg' },
+  { name: 'Sulekha', how: 'Forward lead emails', logo: 'sulekha.svg' },
   { name: 'Houzz', how: 'Forward lead and message emails', icon: 'houzz' },
   { name: 'Other enquiry emails', how: 'Name, phone and email read from the message', glyph: 'email' },
   { name: 'WhatsApp', how: 'Call, chat and share buttons on every record', icon: 'whatsapp' },
