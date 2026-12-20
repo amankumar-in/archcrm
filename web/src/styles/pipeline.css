@@ -56,10 +56,30 @@
 
 .dcol-sum {
   color: var(--ds-text);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
+/* Count in a grey pill, as on HubSpot and Jira column headers. */
 .dcol-count {
-  color: var(--ds-text-subtlest);
+  min-inline-size: 1.5rem;
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-full, 999px);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: center;
+}
+
+.dcol-sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+  padding: 0 var(--ds-space-050);
+  font: var(--ds-font-body-small);
+}
+
+.dcol-weighted {
+  color: var(--ds-text-subtle);
 }
 
 .dcol-bar {
@@ -94,8 +114,15 @@
   touch-action: manipulation;
 }
 
+/* While a card is dragged, its place shows as a dashed slot (Trello, Jira). */
 .dcard-slot.is-dragging {
-  opacity: 0.35;
+  border: var(--ds-border-width-selected, 2px) dashed var(--ds-border-brand);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-selected);
+}
+
+.dcard-slot.is-dragging > * {
+  visibility: hidden;
 }
 
 .dcard {
@@ -118,6 +145,7 @@
 .dcard.is-overlay {
   box-shadow: var(--ds-shadow-overlay);
   cursor: grabbing;
+  transform: rotate(3deg);
 }
 
 .dcard-name {
@@ -130,11 +158,125 @@
 }
 
 .dcard-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
   overflow: hidden;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.dcard-sub > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dcard-cover {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  margin-block: var(--ds-space-050);
+  border-radius: var(--ds-radius-small, 3px);
+  object-fit: cover;
+}
+
+.dcard-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+/* Next activity chip: blue when planned, red when overdue, amber when there is nothing planned (Pipedrive). */
+.dchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-small, 3px);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-medium);
+  white-space: nowrap;
+}
+
+.dchip.is-next {
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+}
+
+.dchip.is-late {
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+}
+
+.dchip.is-none {
+  background-color: var(--ds-background-warning);
+  color: var(--ds-text-warning);
+}
+
+.dchip-age {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  white-space: nowrap;
+}
+
+.dchip-age.is-stale {
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-background-warning);
+  color: var(--ds-text-warning);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.dcard-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.dcard-labels .tlabel + .tlabel {
+  margin: 0;
+}
+
+.dcard-check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.dcard-check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.dcard-meter {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.25rem;
+  appearance: none;
+}
+
+.dcard-meter::-webkit-meter-bar {
+  block-size: 0.25rem;
+  border: 0;
+  border-radius: var(--ds-radius-full, 999px);
+  background: var(--ds-background-neutral);
+}
+
+.dcard-meter::-webkit-meter-optimum-value {
+  border-radius: var(--ds-radius-full, 999px);
+  background: var(--ds-background-brand-bold);
+}
+
+.dcard-meter.is-full::-webkit-meter-optimum-value {
+  background: var(--ds-background-success-bold);
+}
+
+.dcard-meter::-moz-meter-bar {
+  background: var(--ds-background-brand-bold);
 }
 
 .dcard-row {
@@ -174,19 +316,31 @@
   position: fixed;
   z-index: 10;
   inset-block-end: var(--ds-space-200);
-  inset-inline: 0;
+  inset-inline-start: 50%;
   display: flex;
-  justify-content: center;
-  gap: var(--ds-space-200);
-  pointer-events: none;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-large, 8px);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+  transform: translateX(-50%);
+}
+
+.dclose-what {
+  margin-inline-end: var(--ds-space-200);
+  white-space: nowrap;
 }
 
 .dclose {
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 16rem;
-  block-size: 4rem;
+  min-inline-size: 8rem;
+  block-size: 2.5rem;
+  padding: 0 var(--ds-space-200);
+  white-space: nowrap;
   border: var(--ds-border-width-selected, 2px) dashed;
   border-radius: var(--ds-radius-medium, 6px);
   background-color: var(--ds-surface-overlay);
@@ -211,6 +365,68 @@
 
 .dclose-lost.is-over {
   background-color: var(--ds-background-danger);
+}
+
+.dclose-move {
+  border-color: var(--ds-border-bold);
+  color: var(--ds-text);
+}
+
+.dclose-move.is-over {
+  background-color: var(--ds-background-selected);
+}
+
+.dcol-add.is-top {
+  inline-size: 100%;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+  text-align: center;
+}
+
+.dcol-add.is-top:hover {
+  background-color: var(--ds-surface-hovered);
+}
+
+/* Owner avatars as quick filters (Jira board, HubSpot board). */
+.avatar-filter {
+  display: inline-flex;
+  align-items: center;
+}
+
+.avatar-filter-item {
+  margin-inline-start: -0.375rem;
+  padding: 0;
+  border: var(--ds-border-width-selected, 2px) solid var(--ds-surface);
+  border-radius: var(--ds-radius-full, 50%);
+  background: none;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.avatar-filter-item:first-child {
+  margin-inline-start: 0;
+}
+
+.avatar-filter-item:hover {
+  z-index: 1;
+  transform: translateY(-2px);
+}
+
+.avatar-filter-item.is-on {
+  z-index: 1;
+  border-color: var(--ds-border-brand);
+}
+
+.avatar-filter-item .avatar-sm {
+  inline-size: 2rem;
+  block-size: 2rem;
+  font-size: 0.75rem;
+}
+
+.avatar-filter-more {
+  margin-inline-start: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
 }
 
 .forecast {

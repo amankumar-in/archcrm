@@ -9,6 +9,12 @@ import EmptyState from '@atlaskit/empty-state';
 import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
 import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import CalendarIcon from '@atlaskit/icon/core/calendar';
+import CheckboxCheckedIcon from '@atlaskit/icon/core/checkbox-checked';
+import HomeIcon from '@atlaskit/icon/core/home';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import WarningIcon from '@atlaskit/icon/core/warning';
+import Toggle from '@atlaskit/toggle';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';
@@ -19,7 +25,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { TextField } from '../../components/fields';
 import { api } from '../../lib/api';
-import { daysInStage, dealNumber, inrShort, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
+import { daysInStage, dealNumber, inrShort, usePipelines, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
+import { API_URL } from '../../config';
+import { activeWorkspace } from '../../lib/api';
 import { labelOf, useLeadOptions, useMembers } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -39,9 +47,9 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { d
 function nextStep(x: DealCard) {
   const visit = x.nextVisitAt ? new Date(x.nextVisitAt).getTime() : Infinity;
   const task = x.nextTaskAt ? new Date(x.nextTaskAt).getTime() : Infinity;
-  if (visit !== Infinity && visit <= task) return { text: t.visit(shortDate(x.nextVisitAt!)), late: false };
-  if (task !== Infinity) return { text: t.task(shortDate(x.nextTaskAt!)), late: task < Date.now() };
-  if (x.expectedCloseDate) return { text: t.closeBy(shortDate(x.expectedCloseDate)), late: new Date(`${x.expectedCloseDate}T23:59:59+05:30`).getTime() < Date.now() };
+  if (visit !== Infinity && visit <= task) return { text: t.visit(shortDate(x.nextVisitAt!)), late: false, call: false };
+  if (task !== Infinity) return { text: t.task(shortDate(x.nextTaskAt!)), late: task < Date.now(), call: true };
+  if (x.expectedCloseDate) return { text: t.closeBy(shortDate(x.expectedCloseDate)), late: new Date(`${x.expectedCloseDate}T23:59:59+05:30`).getTime() < Date.now(), call: false };
   return null;
 }
 
@@ -160,15 +168,31 @@ export function PipelineBoard() {
         <div className="toolbar-search">
           <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
         </div>
+        {!isMobile && members.length > 1 && (
+          <span className="avatar-filter" role="group" aria-label={t.owner}>
+            {members.slice(0, 6).map((m) => (
+              <button key={m.userId} type="button" className={params.get('owner') === m.userId ? 'avatar-filter-item is-on' : 'avatar-filter-item'} aria-pressed={params.get('owner') === m.userId} title={m.name} onClick={() => set({ owner: params.get('owner') === m.userId ? null : m.userId })}>
+                <Initials name={m.name} small title={false} />
+              </button>
+            ))}
+            {members.length > 6 && <span className="avatar-filter-more">{`+${members.length - 6}`}</span>}
+          </span>
+        )}
         {!isMobile &&
           chips.map(([key, opts, label]) => (
             <div key={key} className={`toolbar-select${params.get(key) ? ' is-on' : ''}`}>
               <Select aria-label={label} options={opts} value={opts.find((o) => o.value === (params.get(key) ?? '')) ?? opts[0]} onChange={(o) => set({ [key]: o?.value ?? null })} isSearchable={opts.length > 8} {...sel} />
             </div>
           ))}
+        {!isMobile && (
+          <label className="gc-toggle">
+            <Toggle isChecked={params.get('stale') === '1'} onChange={() => set({ stale: params.get('stale') === '1' ? null : '1' })} label={t.staleOnly} />
+            <span>{t.staleOnly}</span>
+          </label>
+        )}
         <span className="spacer" />
         <span className="toolbar-note">
-          {t.summary(open.length, inrShort(openSum))} · {t.weightedSummary(inrShort(weighted))}
+          <strong>{open.length}</strong> {t.openDeals} · <strong>{inrShort(openSum)}</strong> · {t.weightedLabel} <strong>{inrShort(weighted)}</strong>
         </span>
         {can('settings.workspace') && (
           <Button appearance="subtle" onClick={() => setEditing(true)}>
@@ -194,7 +218,7 @@ export function PipelineBoard() {
       ) : view === 'list' ? (
         <DealList deals={deals} pipeline={pipeline} />
       ) : (
-        <Board deals={deals} pipeline={pipeline} queryKey={['deals', query.toString()]} />
+        <Board deals={params.get('stale') === '1' ? deals.filter((x) => daysInStage(x.stageChangedAt) >= STALE_DAYS) : deals} pipeline={pipeline} pipelines={board.data?.pipelines ?? []} queryKey={['deals', query.toString()]} />
       )}
       {editing && <EditStages pipeline={pipeline} onClose={() => setEditing(false)} />}
       {creating && <NewPipeline onClose={() => setCreating(false)} onCreated={(id) => set({ pipeline: id })} />}
@@ -202,7 +226,7 @@ export function PipelineBoard() {
   );
 }
 
-function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pipeline; queryKey: string[] }) {
+function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pipeline: Pipeline; pipelines: Array<{ id: string; name: string }>; queryKey: string[] }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
@@ -210,6 +234,7 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [phoneStage, setPhoneStage] = useState<string | null>(null);
+  const [moving, setMoving] = useState<DealCard | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const openStages = pipeline.stages.filter((s) => s.kind === 'open');
   const won = pipeline.stages.find((s) => s.kind === 'won');
@@ -223,8 +248,9 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
     setActiveId(null);
     const id = String(e.active.id);
     const target = e.over ? String(e.over.id) : null;
-    const stage = pipeline.stages.find((s) => s.id === target);
     const current = deals.find((x) => x.id === id);
+    if (target === 'other-pipeline' && current) return setMoving(current);
+    const stage = pipeline.stages.find((s) => s.id === target);
     if (!stage || !current || current.stageId === stage.id) return;
     // Booking and losing ask for details (advance, reason) on the deal page.
     if (stage.kind === 'won') return navigate(`/app/pipeline/${id}?book=1`);
@@ -281,32 +307,41 @@ function Board({ deals, pipeline, queryKey }: { deals: DealCard[]; pipeline: Pip
               <header className="dcol-head">
                 <span className={`series-dot ${seriesClass(index)}`} aria-hidden="true" />
                 <span className="dcol-name">{stage.name}</span>
-                <span className="dcol-count">{list.length}</span>
                 <span className="spacer" />
-                <span className="dcol-sum">{inrShort(sum)}</span>
+                <span className="dcol-count">{list.length}</span>
               </header>
+              <div className="dcol-sums">
+                <span className="dcol-sum">{inrShort(sum)}</span>
+                <span className="dcol-weighted">{`${t.weightedLabel} ${inrShort(Math.round((sum * stage.probability) / 100))}`}</span>
+              </div>
               <meter className={`dcol-bar ${seriesClass(index)}`} min={0} max={maxSum} value={sum} aria-label={`${stage.name} ${inrShort(sum)}`} />
+              {can('deals.create') && (
+                <button type="button" className="dcol-add is-top" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${stage.id}`)}>
+                  + {t.addDeal}
+                </button>
+              )}
               <div className="dcol-cards">
                 {list.length === 0 && <p className="dcol-empty">{t.noDeals}</p>}
                 {list.map((x) => (
                   <DraggableDeal key={x.id} deal={x} disabled={!canDrag} hidden={x.id === activeId} />
                 ))}
               </div>
-              {can('deals.create') && (
-                <button type="button" className="dcol-add" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${stage.id}`)}>
-                  + {t.addDeal}
-                </button>
-              )}
             </StageColumn>
           );
         })}
       </div>
-      {activeId && (
-        <div className="dclose-zones">
-          {won && <CloseZone stage={won} text={t.dropBooked} />}
+      {activeId && active && (
+        <div className="dclose-zones" role="region" aria-label={t.dragging}>
+          <span className="dclose-what">
+            {t.dragging}: <strong>{active.name}</strong>
+            {active.value != null && ` (${inrShort(active.value)})`}
+          </span>
           {lost && <CloseZone stage={lost} text={t.dropLost} />}
+          {won && <CloseZone stage={won} text={t.dropBooked} />}
+          {pipelines.length > 1 && <MoveZone text={t.dropOtherPipeline} />}
         </div>
       )}
+      {moving && <MovePipelineModal deal={moving} current={pipeline.id} onClose={() => setMoving(null)} />}
       <DragOverlay dropAnimation={null}>{active ? <DealCardView deal={active} overlay /> : null}</DragOverlay>
     </DndContext>
   );
@@ -330,6 +365,60 @@ function CloseZone({ stage, text }: { stage: Stage; text: string }) {
   );
 }
 
+function MoveZone({ text }: { text: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'other-pipeline' });
+  return (
+    <div ref={setNodeRef} className={`dclose dclose-move${isOver ? ' is-over' : ''}`}>
+      {text}
+    </div>
+  );
+}
+
+/** Dropped on "Move to another pipeline": pick the pipeline; the deal goes to its first open stage. */
+function MovePipelineModal({ deal, current, onClose }: { deal: DealCard; current: string; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const all = (usePipelines().data?.pipelines ?? []).filter((p) => p.id !== current);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{t.movePipelineTitle(deal.name)}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <ErrorNotice error={error} />
+        <div className="stack-sm">
+          {all.map((p) => {
+            const first = p.stages.find((st) => st.kind === 'open');
+            return (
+              <Button
+                key={p.id}
+                shouldFitContainer
+                isDisabled={!first}
+                onClick={async () => {
+                  try {
+                    await api(`/api/deals/${deal.id}`, { method: 'PATCH', json: { stageId: first!.id } });
+                    await queryClient.invalidateQueries({ queryKey: ['deals'] });
+                    onClose();
+                  } catch (e) {
+                    setError(e as Error);
+                  }
+                }}
+              >
+                {first ? `${p.name} · ${first.name}` : p.name}
+              </Button>
+            );
+          })}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
 function DraggableDeal({ deal, disabled, hidden }: { deal: DealCard; disabled: boolean; hidden: boolean }) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id: deal.id, disabled });
   return (
@@ -344,25 +433,59 @@ const STALE_DAYS = 14;
 
 function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) {
   const options = useLeadOptions().data;
-  const requirement = [labelOf(options?.configurations, deal.configuration ?? null), labelOf(options?.services, deal.service ?? null)].filter(Boolean).join(' ');
+  const config = labelOf(options?.configurations, deal.configuration ?? null);
+  const service = labelOf(options?.services, deal.service ?? null);
   const place = deal.locality || deal.city;
   const step = nextStep(deal);
   const age = daysInStage(deal.stageChangedAt);
+  const total = deal.tasksTotal ?? 0;
+  const done = deal.tasksDone ?? 0;
+  const pct = total ? Math.round((done / total) * 100) : 0;
   const body = (
     <>
       <span className="dcard-name">{deal.name}</span>
-      <span className="dcard-sub">{[requirement || (deal.clientName !== deal.name ? deal.clientName : null), place].filter(Boolean).join(' · ') || dealNumber(deal.number)}</span>
+      <span className="dcard-sub">
+        <HomeIcon label="" size="small" color="currentColor" />
+        <span>{[config && service ? `${config} ${service}` : config || service || (deal.clientName !== deal.name ? deal.clientName : null), place].filter(Boolean).join(' · ') || dealNumber(deal.number)}</span>
+      </span>
+      {deal.coverId && <img className="dcard-cover" src={`${API_URL}/api/media/${deal.coverId}?ws=${activeWorkspace.get() ?? ''}`} alt="" loading="lazy" />}
       <span className="dcard-row">
         <span className={deal.value != null ? 'dcard-value' : 'dcard-value is-empty'}>{deal.value != null ? inrShort(deal.value) : d.noValue}</span>
         <span className="spacer" />
-        {deal.ownerName && (
-          <Initials name={deal.ownerName} small />
+        {deal.ownerName && <Initials name={deal.ownerName} small />}
+      </span>
+      <span className="dcard-chips">
+        {step ? (
+          <span className={`dchip${step.late ? ' is-late' : ' is-next'}`}>
+            {step.call ? <PhoneIcon label="" size="small" color="currentColor" /> : <CalendarIcon label="" size="small" color="currentColor" />}
+            {step.text}
+          </span>
+        ) : (
+          <span className="dchip is-none">
+            <WarningIcon label="" size="small" color="currentColor" />
+            {t.noActivity}
+          </span>
         )}
+        <span className="spacer" />
+        <span className={age >= STALE_DAYS ? 'dchip-age is-stale' : 'dchip-age'}>{t.daysShort(age)}</span>
       </span>
-      <span className="dcard-meta">
-        {step && <span className={step.late ? 'text-danger' : undefined}>{step.text}</span>}
-        <span className={age >= STALE_DAYS ? 'dcard-age is-stale' : 'dcard-age'}>{d.daysInStage(age)}</span>
-      </span>
+      {(service || config) && (
+        <span className="dcard-labels">
+          {service && <span className="tlabel tlabel-blue">{service}</span>}
+          {config && <span className="tlabel tlabel-teal">{config}</span>}
+        </span>
+      )}
+      {total > 0 && (
+        <span className="dcard-check">
+          <span className="dcard-check-row">
+            <CheckboxCheckedIcon label="" size="small" color="currentColor" />
+            <span>{t.checklist(done, total)}</span>
+            <span className="spacer" />
+            <span>{`${pct}%`}</span>
+          </span>
+          <meter className={`dcard-meter${pct === 100 ? ' is-full' : ''}`} min={0} max={100} value={pct} aria-label={t.checklist(done, total)} />
+        </span>
+      )}
     </>
   );
   if (overlay) return <div className="dcard is-overlay">{body}</div>;

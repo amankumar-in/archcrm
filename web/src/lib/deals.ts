@@ -38,6 +38,9 @@ export interface DealCard {
   configuration?: string | null;
   nextTaskAt?: string | null;
   nextVisitAt?: string | null;
+  tasksTotal?: number;
+  tasksDone?: number;
+  coverId?: string | null;
 }
 
 export interface Deal extends DealCard {

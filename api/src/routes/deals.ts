@@ -216,6 +216,10 @@ export async function dealRoutes(app: FastifyInstance) {
         // The next thing planned: the earliest open task or upcoming site visit.
         nextTaskAt: sql<string | null>`(select min(t.due_at) from task t where t.status = 'open' and (t.deal_id = ${deal.id} or (${deal.leadId} is not null and t.lead_id = ${deal.leadId})))`,
         nextVisitAt: sql<string | null>`(select min(v.scheduled_at) from site_visit v where v.status = 'scheduled' and v.scheduled_at > ${sqlNow()} and (v.deal_id = ${deal.id} or (${deal.leadId} is not null and v.lead_id = ${deal.leadId})))`,
+        // Card details, as on Trello and Pipedrive cards: task progress and a cover photo from the latest site visit.
+        tasksTotal: sql<number>`(select count(*)::int from task t where t.deal_id = ${deal.id} or (${deal.leadId} is not null and t.lead_id = ${deal.leadId}))`,
+        tasksDone: sql<number>`(select count(*)::int from task t where t.status = 'done' and (t.deal_id = ${deal.id} or (${deal.leadId} is not null and t.lead_id = ${deal.leadId})))`,
+        coverId: sql<string | null>`(select m.id from site_media m join site_visit v on v.id = m.visit_id where m.kind = 'photo' and (v.deal_id = ${deal.id} or (${deal.leadId} is not null and v.lead_id = ${deal.leadId})) order by m.created_at desc limit 1)`,
       })
       .from(deal)
       .leftJoin(user, eq(user.id, deal.ownerId))
