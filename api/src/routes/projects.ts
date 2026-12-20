@@ -7,7 +7,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, isNull, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -246,7 +246,8 @@ export async function projectRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.view');
     const q = z.object({ q: z.string().trim().max(100).optional(), status: z.string().optional(), dealId: z.uuid().optional(), leadId: z.uuid().optional() }).parse(request.query);
-    const filters: (SQL | undefined)[] = [eq(project.workspaceId, ctx.workspace.id), scope(ctx)];
+    // Archived projects stay out of lists (they open from their own link).
+    const filters: (SQL | undefined)[] = [eq(project.workspaceId, ctx.workspace.id), scope(ctx), isNull(project.archivedAt)];
     if (q.status === 'active') filters.push(inArray(project.status, ['planning', 'in_progress', 'on_hold']));
     else if (q.status) filters.push(eq(project.status, q.status as Project['status']));
     if (q.dealId) filters.push(eq(project.dealId, q.dealId));
