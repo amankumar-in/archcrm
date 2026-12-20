@@ -1115,6 +1115,7 @@ export const labels = {
     duration: 'Duration (minutes)',
     address: 'Site address',
     mapsUrl: 'Google Maps link',
+    addressFromLead: (area: string) => `Left blank, the visit uses the lead's area: ${area}.`,
     mapsHint: 'Open the place in Google Maps, tap Share, and paste the link here.',
     assignedTo: 'Assigned to',
     instructions: 'Instructions for the visit',
