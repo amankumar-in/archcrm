@@ -550,11 +550,9 @@
   block-size: 2rem;
 }
 
-/* Portal logos are wordmarks: the same height as the square marks, as wide as they need. */
+/* Portal logos are sized one by one (width and height on the image) so they read at the same weight. */
 .home-source-mark img {
-  block-size: 1.625rem;
-  inline-size: auto;
-  max-inline-size: 7rem;
+  max-inline-size: 100%;
   object-fit: contain;
 }
 
