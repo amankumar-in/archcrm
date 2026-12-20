@@ -1248,3 +1248,10 @@
   color: var(--ds-text);
   touch-action: none;
 }
+
+.qt-note {
+  display: block;
+  margin-block-end: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}

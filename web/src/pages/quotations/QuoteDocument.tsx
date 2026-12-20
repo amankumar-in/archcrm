@@ -45,6 +45,8 @@ interface Item {
   details: string;
   showDetails: boolean;
   showSize: boolean;
+  /** Where the quantity came from (shown under it), for example "Floor 13 × 11 ft". */
+  qtyNote?: string;
   lengthFt: string;
   widthFt: string;
   optional: boolean;
@@ -266,6 +268,29 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       return { unit, quantity: '', lengthFt: '', widthFt: '', showSize: false };
     }
     return { unit };
+  };
+  /**
+   * Quantity for a catalogue item picked on a line: from the measurement that fits its unit, never the room's floor
+   * area for everything. Floor and ceiling work take L × B; painting takes the walls (2 × (L + B) × height);
+   * counts start at 1; running feet and front areas (wardrobes, TV units) are left for the designer, with a note.
+   */
+  const quantityFor = (l: Item, item: LibraryItem): Partial<Item> => {
+    const L = num(l.lengthFt);
+    const B = num(l.widthFt);
+    const H = num(/Room height ([\d.]+)/.exec(l.details)?.[1] ?? '');
+    const text = `${item.category} ${item.material ?? ''} ${item.description}`.toLowerCase();
+    if (['nos', 'set', 'pair', 'lumpsum', 'lot', 'point'].includes(item.unit)) return { quantity: l.quantity && !L ? l.quantity : '1', showSize: false, lengthFt: '', widthFt: '', qtyNote: '' };
+    if (!L || !B) return { quantity: l.quantity || '', ...(l.unit !== item.unit ? unitChange(l, item.unit) : {}) };
+    if (item.unit === 'sqft' && /floor|tile|ceiling|gypsum|false ceiling|rug|carpet|waterproof/.test(text)) {
+      return { quantity: product(l.lengthFt, l.widthFt), showSize: true, qtyNote: t.qtyFromFloor(l.lengthFt, l.widthFt) };
+    }
+    if (item.unit === 'sqft' && /paint|putty|emulsion|wallpaper|wall/.test(text) && H) {
+      const walls = Math.round(2 * (L + B) * H * 100) / 100;
+      return { quantity: String(walls), showSize: false, lengthFt: '', widthFt: '', qtyNote: t.qtyFromWalls(String(L), String(B), String(H)) };
+    }
+    const hint = item.unit === 'rft' ? t.qtyRftHint(String(Math.round(2 * (L + B) * 10) / 10)) : t.qtyFrontHint(product(l.lengthFt, l.widthFt));
+    toast(hint);
+    return { quantity: '', showSize: false, lengthFt: '', widthFt: '', qtyNote: hint };
   };
   const fromCatalogue = (item: LibraryItem): Partial<Item> => ({
     description: item.description,
@@ -593,7 +618,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         error={itemError(l, 'description')}
                         placeholder={l.showSize ? t.areaPlaceholder : t.typeOrSearch}
                         onChange={(description) => setLine(l.key, { description })}
-                        onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity || '1', ...unitChange(l, item.unit) })}
+                        onPick={(item) => setLine(l.key, { ...fromCatalogue(item), ...quantityFor(l, item) })}
                         onEnter={() => insertAfter(l.key, blankItem())}
                       />
                     </div>
@@ -620,6 +645,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         <Textfield aria-label={t.widthFt} placeholder={t.bShort} inputMode="decimal" value={l.widthFt} onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => { const widthFt = e.currentTarget.value; setLine(l.key, { widthFt, ...(l.lengthFt && widthFt ? { quantity: product(l.lengthFt, widthFt) } : {}) }); }} />
                       </span>
                     )}
+                    {l.qtyNote && <span className="qt-note">{l.qtyNote}</span>}
                     <Textfield
                       aria-label={t.qty}
                       inputMode="decimal"

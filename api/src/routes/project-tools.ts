@@ -53,23 +53,42 @@ const uuidOr404 = (id: string, what: string) => {
 /** Default budget heads for Indian construction and interiors. */
 export const costCodes = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Design fees', 'Other'] as const;
 
-/** Budget head for a quotation line, from its catalogue category or section (Procore cost codes, Indian trades). */
+/** Budget head for a quotation line (Procore cost codes, Indian trades). The catalogue category decides first;
+ *  only lines without one fall back to words in the line, with joinery checked before plumbing so "Blum fittings"
+ *  on a kitchen never lands under Plumbing. */
 export function costHeadFor(category: string | null | undefined, section: string | null | undefined, description = '') {
-  const text = `${category ?? ''} ${section ?? ''} ${description}`.toLowerCase();
-  const rules: Array<[RegExp, (typeof costCodes)[number]]> = [
-    [/design fee|architect|structural design|approval|3d/, 'Design fees'],
+  const cat = (category ?? '').toLowerCase();
+  const byCategory: Array<[RegExp, (typeof costCodes)[number]]> = [
+    [/^services/, 'Design fees'],
     [/labour/, 'Labour'],
-    [/ceiling|gypsum|cove/, 'False ceiling'],
-    [/paint|putty|emulsion/, 'Painting'],
-    [/electric|wire|switch|light|point/, 'Electrical'],
-    [/plumb|cpvc|sanitary|bath|wc\b|fitting/, 'Plumbing'],
-    [/floor|tile|granite|marble|counter/, 'Flooring and tiling'],
-    [/kitchen|wardrobe|furniture|ply|laminate|carpentry|tv unit|bed|interiors: boards/, 'Carpentry'],
-    [/hinge|channel|hardware|handle/, 'Hardware and fittings'],
-    [/window|glass|aluminium|upvc/, 'Glass and aluminium'],
-    [/door/, 'Carpentry'],
+    [/structure|waterproof/, 'Civil'],
+    [/masonry/, 'Masonry and plaster'],
+    [/electrical/, 'Electrical'],
+    [/plumbing/, 'Plumbing'],
+    [/flooring/, 'Flooring and tiling'],
+    [/painting/, 'Painting'],
+    [/doors and windows/, 'Glass and aluminium'],
+    [/interiors: ceiling/, 'False ceiling'],
+    [/interiors: hardware/, 'Hardware and fittings'],
+    [/interiors: (furniture|boards)/, 'Carpentry'],
+  ];
+  const hit = byCategory.find(([re]) => re.test(cat));
+  if (hit) return hit[1];
+  const text = `${description} ${section ?? ''}`.toLowerCase();
+  const rules: Array<[RegExp, (typeof costCodes)[number]]> = [
+    [/design fee|architect|structural design|approval drawing|3d view/, 'Design fees'],
+    [/labour/, 'Labour'],
+    [/kitchen|wardrobe|furniture|plywood|\bply\b|laminate|carpentry|tv unit|\bbed\b|shutter|vanity|cabinet|loft|study table|crockery/, 'Carpentry'],
+    [/false ceiling|gypsum|\bcove\b|pop ceiling/, 'False ceiling'],
+    [/paint|putty|emulsion|polish/, 'Painting'],
+    [/hinge|drawer channel|tandem|handle|hardware/, 'Hardware and fittings'],
+    [/electric|wiring|\bwire\b|switch|light|\bpoint\b|\bfan\b/, 'Electrical'],
+    [/plumb|cpvc|upvc pipe|sanitary|\bwc\b|commode|bath fitting|cp fitting|basin|shower|diverter|geyser/, 'Plumbing'],
+    [/floor|tile|granite|marble|countertop|skirting/, 'Flooring and tiling'],
+    [/window|glass|aluminium|mirror/, 'Glass and aluminium'],
+    [/\bdoor\b/, 'Carpentry'],
     [/brick|block|masonry|plaster/, 'Masonry and plaster'],
-    [/cement|steel|tmt|sand|aggregate|concrete|structure|waterproof|civil|foundation/, 'Civil'],
+    [/cement|steel|tmt|sand|aggregate|concrete|waterproof|civil|foundation|demolition|debris/, 'Civil'],
   ];
   return rules.find(([re]) => re.test(text))?.[1] ?? 'Other';
 }

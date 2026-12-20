@@ -803,13 +803,13 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
           <tbody>
             {items.map((i, n) => (
               <tr key={i.id}>
-                <td>{n + 1}</td>
-                <td className="prewrap-inline">{i.description}</td>
-                <td>{i.hsnSac ?? ''}</td>
-                <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}`}</td>
-                <td className="num">{inr2(Number(i.rate ?? 0))}</td>
-                <td className="num">{`${Number(i.gstRate)}%`}</td>
-                <td className="num">{inr2(Number(i.amount ?? 0))}</td>
+                <td className="print-cell-sno">{n + 1}</td>
+                <td className="prewrap-inline print-cell-desc">{i.description}</td>
+                <td className="print-cell-meta" data-label={i.hsnSac ? labels.quotes.hsn : undefined}>{i.hsnSac ?? ''}</td>
+                <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}`}</td>
+                <td className="num print-cell-meta" data-label="×">{inr2(Number(i.rate ?? 0))}</td>
+                <td className="num" data-label="GST">{`${Number(i.gstRate)}%`}</td>
+                <td className="num print-cell-amount">{inr2(Number(i.amount ?? 0))}</td>
               </tr>
             ))}
           </tbody>

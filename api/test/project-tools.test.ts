@@ -129,7 +129,7 @@ describe('project tools', () => {
     expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'False ceiling').budget).toBe(33000);
     const boq = (await call(app, owner, 'GET', `/api/projects/${projectId}/boq`)).json().lines;
     expect(boq).toHaveLength(2);
-    const po = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, fromQuote: [{ quotationItemId: boq[0].id, quantity: 200 }] });
+    const po = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, newVendor: { name: 'Century Ply Depot', phone: '9876588888' }, fromQuote: [{ quotationItemId: boq[0].id, quantity: 200 }] });
     expect(po.statusCode).toBe(201);
     const order = (await call(app, owner, 'GET', `/api/purchase-orders/${po.json().order.id}`)).json();
     expect(order.items[0]).toMatchObject({ quantity: 200, rate: 90, quotationItemId: boq[0].id });
