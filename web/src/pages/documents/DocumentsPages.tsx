@@ -203,12 +203,12 @@ export function RecordDocuments({ leadId, dealId, projectId, clientName }: { lea
   );
 }
 
-export function UploadModal({ leadId, dealId, projectId, clientName, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; onClose: () => void }) {
+export function UploadModal({ leadId, dealId, projectId, clientName, category, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; category?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [v, setV] = useState({ title: '', category: 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
+  const [v, setV] = useState({ title: '', category: category ?? 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
