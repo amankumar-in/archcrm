@@ -46,7 +46,7 @@ export const labels = {
     none: 'Nothing found. Try a client name or number.',
     skip: 'Not linked to any',
   },
-  navGroups: { sales: 'Sales', projects: 'Projects', money: 'Money' },
+  navGroups: { sales: 'Sales', projects: 'Projects', money: 'Money', allProjects: 'View all projects' },
   contactRecord: {
     lifecycles: { enquiry: 'Enquiry', prospect: 'Prospect', client: 'Client', past_client: 'Past client', lost: 'Lost', vendor: 'Vendor', other: 'Contact' } as Record<string, string>,
     tags: 'Tags',
