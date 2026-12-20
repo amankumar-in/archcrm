@@ -12,6 +12,7 @@ import { dealNumber } from '../../lib/deals';
 import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, whatsappUrl } from '../../lib/leads';
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room, type Visit } from '../../lib/visits';
 import { labels } from '../../labels';
+import { useNewQuote } from '../../lib/quotations';
 import { MoreActions } from '../../components/Record';
 import { VisitMedia } from './VisitMedia';
 import { useSession } from '../../session/SessionProvider';
@@ -109,6 +110,7 @@ export function VisitDetail() {
   const queryClient = useQueryClient();
   const { can } = useSession();
   const purposes = useVisitOptions().data?.purposes ?? [];
+  const newQuote = useNewQuote();
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -174,6 +176,11 @@ export function VisitDetail() {
         description={[visitNumber(visit.number), formatDateTime(visit.scheduledAt), visit.address?.split('\n')[0]].filter(Boolean).join(' · ')}
         actions={
           <span className="quick-actions">
+            {can('quotations.create') && visit.status === 'completed' && (
+              <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>
+                {labels.quotes.fromVisit}
+              </Button>
+            )}
             {visit.contactPhone && <LinkButton href={`tel:${visit.contactPhone}`}>{`${labels.leads.call} ${formatPhone(visit.contactPhone)}`}</LinkButton>}
             {visit.contactPhone && (
               <LinkButton href={whatsappUrl(visit.contactPhone)} target="_blank">

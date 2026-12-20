@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
-import { call, firmWithMember, freshApp } from './helpers.js';
+import { call, firmWithMember, freshApp, signUp } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -123,5 +123,21 @@ describe('quotation catalogue', () => {
     const fromLead = await call(app, owner, 'POST', '/api/quotations', { leadId: l.json().lead.id });
     expect(fromLead.statusCode).toBe(201);
     expect(fromLead.json().quotation).toMatchObject({ clientName: 'Kavya Iyer', clientPhone: '+919876544444' });
+  });
+
+  it('starts a quotation from a site visit with its measured rooms and the lead\'s area', async () => {
+    const owner = await signUp(app, 'Visit Owner', 'visit-owner@example.com');
+    owner.workspaceId = (await call(app, owner, 'POST', '/api/workspaces', { name: 'Rao Studio', firmType: 'interior_design' })).json().workspace.id;
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Arjun Rao', phone: '9876555555', source: 'walk_in', service: 'full_home', carpetArea: 1250 })).json().lead;
+    const v = await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, scheduledAt: '2026-12-21T05:00:00.000Z' });
+    expect(v.statusCode).toBe(201);
+    const visitId = v.json().visit.id;
+    expect((await call(app, owner, 'POST', `/api/site-visits/${visitId}/rooms`, { name: 'Kitchen', lengthFt: 10, widthFt: 8, notes: 'Counter 18.5 rft' })).statusCode).toBe(201);
+    expect((await call(app, owner, 'POST', `/api/site-visits/${visitId}/rooms`, { name: 'Master bedroom', lengthFt: 14, widthFt: 12 })).statusCode).toBe(201);
+    const q = (await call(app, owner, 'POST', '/api/quotations', { visitId })).json().quotation;
+    const d = (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json();
+    expect(d.quotation).toMatchObject({ clientName: 'Arjun Rao', area: 1250, workTypeName: 'Interiors (turnkey)' });
+    expect(d.items.map((i: { section: string; quantity: number }) => [i.section, i.quantity])).toEqual([['Kitchen', 80], ['Master bedroom', 168]]);
+    expect(d.items[0].description).toContain('18.5 rft');
   });
 });

@@ -260,6 +260,30 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       setSending(false);
     }
   };
+  /** WhatsApp or copy link: saves, sends (the API marks a shared draft as sent) and opens the share. */
+  const share = async (how: 'whatsapp' | 'copy') => {
+    const win = how === 'whatsapp' ? window.open('', '_blank') : null;
+    try {
+      if (!(await save(true))) {
+        win?.close();
+        return;
+      }
+      const res = await api<{ token: string; phone: string | null }>(`/api/quotations/${q.id}/share`, { method: 'POST' });
+      const url = `${window.location.origin}/q/${res.token}`;
+      if (how === 'whatsapp') {
+        const text = t.shareText(data.firm.legalName || data.firm.name, quoteNumber(q.number, q.version), inr2(totals.total), url);
+        const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
+        if (win) win.location.href = target;
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast(t.linkCopied);
+      }
+      await onReload();
+    } catch (e) {
+      win?.close();
+      setError(e as Error);
+    }
+  };
   const clone = async () => {
     await save(false);
     try {
@@ -334,6 +358,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         actions={
           <span className="quick-actions">
             {can('quotations.edit') && <Button onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>}
+            <Button onClick={() => void share('whatsapp')}>{t.share}</Button>
+            <Button appearance="subtle" onClick={() => void share('copy')}>{t.copyLink}</Button>
             <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
             <DropdownMenu<HTMLButtonElement>
               placement="bottom-end"

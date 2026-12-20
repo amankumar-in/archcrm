@@ -11,6 +11,7 @@ import { RecordLayout } from '../../components/Record';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
+import { BookingDialog } from './BookingDialog';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
@@ -141,6 +142,7 @@ function Editor({ data }: { data: QuoteDetail }) {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [booking, setBooking] = useState<'accept' | 'start' | null>(null);
   const [savedToLibrary, setSavedToLibrary] = useState<Record<string, boolean>>({});
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -384,6 +386,11 @@ function Editor({ data }: { data: QuoteDetail }) {
             {q.status === 'draft' && can('quotations.edit') && (
               <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.markSent}</Button>
             )}
+            {q.status === 'accepted' && (q.projectId ? (
+              <LinkButton appearance="primary" href={`/app/projects/${q.projectId}`}>{t.openProject}</LinkButton>
+            ) : (
+              can('projects.create') && <Button appearance="primary" onClick={() => setBooking('start')}>{t.startProjectBtn}</Button>
+            ))}
             {q.status === 'accepted' && can('invoices.create') && (
               <Button onClick={() => void createInvoice({ quotationId: q.id }).catch((e: Error) => setError(e))}>{labels.invoices.fromQuote}</Button>
             )}
@@ -676,7 +683,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                 <Panel title={t.decisionTitle} className="quote-decision">
                   <p className="muted">{t.decisionBody}</p>
                   <div className="quick-actions">
-                    <Button appearance="primary" onClick={() => setConfirm('accepted')}>{t.markAccepted}</Button>
+                    <Button appearance="primary" onClick={() => setBooking('accept')}>{t.markAccepted}</Button>
                     <Button appearance="subtle" onClick={() => setConfirm('rejected')}>{t.markRejected}</Button>
                   </div>
                 </Panel>
@@ -763,6 +770,7 @@ function Editor({ data }: { data: QuoteDetail }) {
           }}
         />
       )}
+      {booking && <BookingDialog q={q} accept={booking === 'accept'} onClose={() => setBooking(null)} />}
       {confirmDialog}
     </>
   );
