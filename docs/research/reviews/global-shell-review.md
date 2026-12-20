@@ -231,3 +231,33 @@ All of these are publicly hosted and can be saved as evidence with attribution. 
 6. Add the post-rename "More spaces ›" flyout (search, Recent, View all spaces) as unevidenced in English. Save the German screenshot and the Atlassian before/after graphic as evidence for the Spaces label, icon and "View all spaces".
 7. In §3.10, note that Appearance is rolling out gradually and the older Theme entry (img 24) can still appear.
 8. Optional: label the img 01 and img 15 captions "pre-rename".
+
+---
+
+## Final check, 20 December 2026 (176 items, 73 screenshots)
+
+I checked only the eight re-check fixes and the three new images.
+
+| Re-check fix | Status |
+|---|---|
+| 1. §8a U-references | **Fixed.** I checked all 17 entries against the U list (U-11, U-12, U-16, U-17, U-33 to U-41, U-43). |
+| 2. Vendor sources instead of "R1" | **Fixed.** New sources S23 (Atlaskit npm, for the chat-panel slot in SHL-007) and S24 (JRACLOUD-85017/-85043, for U-39). §3.18 now cites H1. R1 remains only as a pointer row in §1, which is fine. |
+| 3. H3 row "three per day" | **Fixed.** It now says "up to three per rolling 24 hours (beta)" and mentions the beta sidebar panel. |
+| 4. §5 Theme row | **Fixed.** It says HubSpot's phone app has a dark appearance and that following the phone's setting is not confirmed. |
+| 5. JSM variant and SHL-003 | **Fixed.** SHL-003 is limited to software and business spaces, and the new SHL-004 is backed by image 72. |
+| 6. "More spaces ›" flyout | **Fixed.** SHL-060 is backed by image 73, and U-43 keeps the English wording as unconfirmed. |
+| 7. Appearance rollout | **Fixed.** §3.10, §5 and §8 say the rollout is gradual and that "Theme ›" (image 24) can still appear. |
+| 8. Pre-rename captions | **Fixed.** The image 01 and image 15 captions are labelled "Pre-rename". |
+
+**New images.** All three match their captions and the items that cite them. I compared them with the copies I fetched from the Atlassian Community post; they are the same pictures, with image 71 scaled to 1600 px.
+- **Image 71** is Atlassian's stylised before/after graphic: Projects (rocket icon) and "View all projects" become Spaces (planet icon) and "View all spaces". It is captioned as a marketing mock. It still shows the older "Your work" item, so use it for the label and icon only, as SHL-059 does.
+- **Image 72** is a real Jira Service Management site after the rename. It shows Spaces with + and •••, the service space expanded in the sidebar (Queues … Customer notification logs, with "AI agents" tagged NEW), the "Spaces / … / Knowledge base" breadcrumb and a "Space" field in the right panel. It supports SHL-004 and SHL-059.
+- **Image 73** is a real German-language site showing Bereiche, "Weitere Bereiche ›", a flyout with "Alle Spaces suchen", Letzte and "Alle Bereiche anzeigen". It supports SHL-060. The red boxes and arrow were added by the person who posted it.
+
+I found no new errors.
+
+**Verdict: ready to build from.**
+
+These items stay open and are already listed in the file's §8 and the unevidenced list:
+- Confirm on a signed-in English site: "Space settings", the Create dialog's "Space" field and the English wording of the "More spaces" flyout.
+- No picture yet of the Appearance screen, of the HubSpot bell panel, or of the HubSpot quick-create menu.
