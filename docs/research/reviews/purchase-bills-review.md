@@ -283,3 +283,59 @@ Also recommended:
 - Add connected-banking vendor payments and payables reports.
 - Add Procore PO "Assigned To".
 - Re-label the Procore and phone images as help-article or marketing renders rather than live screens.
+
+---
+
+## Re-check, 21 December 2026
+
+**Scope.** One pass over the revised file: 232 items, 134 screenshots, new images 142–146. I did no new web research and used no browser. I opened the five new images, checked every fix from the first review against the revised text, and grepped for leftovers.
+
+### Status of the first review's fixes
+
+| # | Fix | Status | Notes |
+|---|---|---|---|
+| 1 | Retire or relabel old-UI items | **Fixed** | PUR-026/027, 038–042, 079, 084 and 085 now carry "Old UI, superseded: test against …" notes pointing at the current items. |
+| 2 | PUR-078 | **Fixed** | Lists the real views from S3 and calls the "PendingApproval", second "Draft" and "Pending" labels demo artefacts. |
+| 3 | PUR-122 | **Fixed** | States that Invoice#\* is required whether or not reverse charge is ticked. |
+| 4 | Attachment limit | **Partly** | PUR-097 and §3.10 "Attach" now give the current limits (5 × 10 MB on bills and payments, 10 × 10 MB on POs). Line 267 ("Below the totals") still quotes "5 files, 5MB each" as current, and the S4 source row says 5 × 5 MB without marking it outdated. |
+| 5 | Approval evidence | **Partly** | PUR-133–140 are tagged "Invoices screen". PUR-232 adds bill-module evidence (image 107). §3.15 now marks both "Final Approve bypasses levels" and "rejection at any level rejects all" as unverified. Still open: no Bills or PO approval settings page was captured (U-56), and **U-26 still says "any level rejecting rejects all (S13)"**, attributing it to S13, which contradicts §3.15. |
+| 6 | GSTR-2B and IMS | **Partly (acceptable)** | §3.26 now describes both from help text, flagged U-46 and U-47. There is no screenshot or main checklist item, but this is honestly labelled. |
+| 7 | Procore invoicing experience | **Partly** | §3.28 says the experience is unconfirmed and adds billing periods, statuses and the amount lock. **New error:** it gives invoice statuses "Draft, Under Review, Revise and Resubmit, Approved" as from "reviewer's source". The first review said the opposite: the opened pages did *not* confirm these statuses (only "Under Review" was confirmed, plus "Not Invited"/"Invited" invite counts). Re-label them as unverified. |
+| 8 | CCOs and Payments Issued | **Partly (acceptable)** | Covered in §3.28 and U-52/U-53 from text. No screenshots. |
+| 9 | Autoscan (U-14) | **Fixed** | §3.24 plus PUR-224–227 with live-demo images 142 and 143. U-14 now covers only the remaining Upload-Bill prerequisite. |
+| 10 | MSME, the §3.16 note, flags | **Fixed** | §7 #7 now states the leader fact (MSME checkbox; Zoho records MSME details) and keeps Udyam fields and the 40+ day view unverified (U-49). The §3.16 judgement now points to §7 #11. Vendor items on customer screens and receive items on Zoho Inventory screens are flagged inline. Section numbering is fixed (6.18 before 6.19, 3.24–3.28 added). |
+
+Also added: connected-bank payments (§3.27, U-48), payables reports (§3.25, PUR-228–231), Procore "Assigned To" and settings omissions (§3.28, U-55), and image-status notes for the Procore help illustrations and the Zoho phone marketing renders. All of these address first-review gaps.
+
+### New images and items
+
+| Item | Image | Mark | Note |
+|---|---|---|---|
+| PUR-224 | 142 | Supported | "Scan in progress", "Unreadable" and "Processed" chips are visible. The Processed row shows amount, vendor, date and Ref #; the amount reads "₹undefined", which is demo data. |
+| PUR-225 | 142 | Supported | Configure, Upload File split button, Status filter, INBOXES (Bank Statements), FOLDERS with search and +, and Trash are all visible. |
+| PUR-226 | 143 | Supported | File on the left, form on the right, and "Add to ▾" are visible. The form shown is **Record Expense**; no Bill variant is captured. The XLSX icon shown for a .png file is a demo artefact. |
+| PUR-227 | 143 | Supported | "Save (alt+s)", "Save and Next (alt+n)", "Skip for Now", Cancel and the "1 of 1" pager are visible. |
+| PUR-228 | 144 | Supported | Payables (9) with exactly the nine listed reports. |
+| PUR-229 | 145 | Supported | Filters, the five buckets, "Aging Intervals: 4 X 15 Days" and underlined amount links are visible. The Total row is empty, which is a demo artefact. |
+| PUR-230 | 145, 146 | Supported | Indian grouping (₹6,19,27,481.00), Export ▾, refresh and "Customize Report Columns" are visible. The TOTAL (FCY) column mixes in a $ amount, which is demo data. |
+| PUR-231 | 146 | Supported | Billed Amount, Amount Paid, Closing and Opening Balance, Debit, Credit and a Total row for the date range are visible. |
+| PUR-232 | 107 | Supported | Already verified in the first review. |
+
+Nothing new is wrong in the images. The reports pages show "Search in Customers" in the search box, which is a demo quirk; it does not affect the items.
+
+### Counts after revision (232 items)
+
+These counts are estimated, not a fresh full audit:
+- **Supported: 189**: the first review's 180 plus the 9 new items.
+- **Partly supported: 42**: unchanged. The old-UI items now carry supersession notes instead of being corrected.
+- **Wrong: 0**: PUR-078 is fixed.
+
+### Verdict: usable with corrections (minor)
+
+The file is now close to ready to build from. The Zoho side is evidenced by current-UI captures for every main flow, including Documents/Autoscan and payables reports. The Procore and India-statutory additions are honestly marked as text-only.
+
+**Remaining fixes:**
+1. §3.28: re-label the Procore invoice statuses (Draft, Under Review, Revise and Resubmit, Approved) as unverified. They were not confirmed by the reviewer's sources, so do not attribute them to them.
+2. U-26: drop "any level rejecting rejects all (S13)" or mark it unverified, to match §3.15.
+3. Line 267 and the S4 source row: replace "5 files, 5MB each" with the current limit, or mark it as old help text.
+4. Before building approvals, GSTR-2B/IMS and Procore CCO/billing-period screens, capture at least one real screen of each (Bills > Settings > Approvals; GST Filing > IMS; a Procore commitment change order). Until then those parts rest on help text only.
