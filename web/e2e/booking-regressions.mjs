@@ -23,13 +23,16 @@ const stamp = Date.now().toString().slice(-5);
 const name = `E2E consult ${stamp}`;
 const client = `E2E Client ${stamp}`;
 let page = null;
+// Leftovers from an earlier run that stopped half way.
+await p.goto(`${APP}/app`, { waitUntil: 'networkidle' });
+for (const old of (await call('GET', '/api/booking-pages')).json?.pages ?? []) if (old.name.startsWith('E2E consult ')) await call('DELETE', `/api/booking-pages/${old.id}`);
 try {
   await p.goto(`${APP}/app/calendar`, { waitUntil: 'networkidle' });
   await p.getByRole('button', { name: 'Booking links' }).first().click();
   await p.getByRole('button', { name: 'New booking link' }).click();
   await p.locator('#bl-name').fill(name);
   await p.getByRole('button', { name: 'Save', exact: true }).click();
-  await p.getByText(name).waitFor({ timeout: 8000 });
+  await p.getByText(name, { exact: true }).first().waitFor({ timeout: 8000 });
   page = (await call('GET', '/api/booking-pages')).json.pages.find((x) => x.name === name);
   check('a booking link is made from the calendar', Boolean(page));
   const pub = await ctx.newPage();
