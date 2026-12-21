@@ -253,8 +253,10 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
   if (rooms.length) await ensureCatalogue(ctx.workspace, ctx.user.id);
   const library = rooms.length ? await db.select().from(quoteLibraryItem).where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), eq(quoteLibraryItem.active, true))).orderBy(desc(quoteLibraryItem.preferred), asc(quoteLibraryItem.rate)) : [];
   const service = l?.service ?? null;
+  // The carpet area the enquiry gave, else the one measured at the site visit.
+  const measured = Math.round(rooms.filter((r) => r.inCarpet).reduce((x, r) => x + (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0), 0));
   return {
-    area: l?.carpetArea ?? null,
+    area: l?.carpetArea ?? (measured || null),
     workTypeId,
     rooms: rooms.flatMap((r) => roomLines(r, library, service, rate18)),
   };
@@ -450,7 +452,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       clientName = visitRow.contactName;
       clientPhone = visitRow.contactPhone;
       clientAddress = visitRow.address;
-      siteAddress = visitRow.address;
+      siteAddress = [visitRow.address, visitRow.landmark ? `Landmark: ${visitRow.landmark}` : null].filter(Boolean).join('\n') || null;
     }
     // From a project: its deal (or client) fills the quotation, as a quote for extra work.
     if (body.projectId) {

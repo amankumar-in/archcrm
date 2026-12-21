@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 import { contact } from './contacts.js';
 // Site visits: scheduled visits to a client's property, check-in/out, and room measurements.
-import { doublePrecision, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { doublePrecision, index, integer, numeric, pgTable, text, timestamp, uuid, boolean } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { deal } from './deals.js';
@@ -36,6 +36,14 @@ export const siteVisit = pgTable(
     checkInLng: doublePrecision('check_in_lng'),
     checkOutAt: timestamp('check_out_at', { withTimezone: true }),
     outcome: text('outcome'),
+    /** What the visit achieved (research §9): measured, partly measured, client away, rescheduled, site not ready. */
+    result: text('result').$type<'measured' | 'partly_measured' | 'client_absent' | 'rescheduled' | 'site_not_ready' | 'cancelled'>(),
+    /** Indian addresses: a landmark, and the society gate or security contact. */
+    landmark: text('landmark'),
+    gateNote: text('gate_note'),
+    /** Flat type (1RK to 4BHK+, villa, row house) and the builder's super built-up area, typed from their documents. */
+    bhk: text('bhk'),
+    superBuiltUpSqft: numeric('super_built_up_sqft', { precision: 10, scale: 2, mode: 'number' }),
     nextStep: text('next_step'),
     instructions: text('instructions'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -65,6 +73,8 @@ export const siteRoom = pgTable(
     lengthFt: numeric('length_ft', { precision: 8, scale: 2, mode: 'number' }),
     widthFt: numeric('width_ft', { precision: 8, scale: 2, mode: 'number' }),
     heightFt: numeric('height_ft', { precision: 8, scale: 2, mode: 'number' }),
+    /** Counts towards carpet area (balconies, utility and dry balcony do not, as RERA defines it). */
+    inCarpet: boolean('in_carpet').notNull().default(true),
     notes: text('notes'),
     position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()

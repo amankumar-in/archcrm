@@ -107,3 +107,22 @@ describe('site visit photos', () => {
     expect((await call(app, owner, 'DELETE', `/api/media/${id}`)).statusCode).toBe(204);
   });
 });
+
+describe('visit results and carpet area', () => {
+  it('books the next visit when one is rescheduled, and counts only carpet rooms in carpet area', async () => {
+    const { owner: o } = await firmWithMember(app, 'sales');
+    const start = new Date(Date.now() - 60 * 60_000).toISOString();
+    const visit = (await call(app, o, 'POST', '/api/site-visits', { contactName: 'Mrs. Rao', contactPhone: '9822088888', purpose: 'measurement', scheduledAt: start, durationMinutes: 60, address: 'Baner, Pune 411045', landmark: 'Opposite the petrol pump', bhk: '2bhk' })).json().visit;
+    expect(visit).toMatchObject({ landmark: 'Opposite the petrol pump', bhk: '2bhk' });
+    await call(app, o, 'POST', `/api/site-visits/${visit.id}/rooms`, { name: 'Living room', lengthFt: 15, widthFt: 12 });
+    await call(app, o, 'POST', `/api/site-visits/${visit.id}/rooms`, { name: 'Balcony', lengthFt: 10, widthFt: 4, inCarpet: false });
+    const d = (await call(app, o, 'GET', `/api/site-visits/${visit.id}`)).json();
+    expect(d.areas).toEqual({ carpetSqft: 180, floorSqft: 220 });
+    expect((await call(app, o, 'POST', `/api/site-visits/${visit.id}/complete`, { result: 'rescheduled', outcome: 'Society lift under repair' })).statusCode).toBe(400);
+    const later = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const res = (await call(app, o, 'POST', `/api/site-visits/${visit.id}/complete`, { result: 'rescheduled', outcome: 'Society lift under repair', rescheduleAt: later })).json();
+    expect(res.visit).toMatchObject({ status: 'completed', result: 'rescheduled' });
+    expect(res.next).toMatchObject({ status: 'scheduled', contactName: 'Mrs. Rao', landmark: 'Opposite the petrol pump' });
+    expect(new Date(res.next.scheduledAt).toISOString()).toBe(later);
+  });
+});

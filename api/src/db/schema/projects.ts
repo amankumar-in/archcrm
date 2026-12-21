@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Projects: execution after a deal is booked. Stages (with planned and actual dates and payment
 // milestones), and daily progress reports (DPR) from site with manpower, work done, materials and photos.
-import { bigint, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, boolean } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -77,6 +77,12 @@ export const projectStage = pgTable(
   (t) => [index('project_stage_project_idx').on(t.projectId, t.position)],
 );
 
+export interface ReportDelay {
+  reason: 'rain' | 'material' | 'labour' | 'client' | 'power' | 'other';
+  hours: number;
+  note?: string | null;
+}
+
 export interface Manpower {
   trade: string;
   count: number;
@@ -96,6 +102,17 @@ export const projectReport = pgTable(
     materials: text('materials'),
     issues: text('issues'),
     nextPlan: text('next_plan'),
+    /** Weather on site that day (Procore's weather snapshot, kept simple). */
+    weather: text('weather').$type<'sunny' | 'cloudy' | 'rain' | 'heavy_rain' | 'very_hot'>(),
+    /** Time lost on site, with the reason (Procore's Delays log). */
+    delays: jsonb('delays').$type<ReportDelay[]>().notNull().default([]),
+    /** Who came to site: client, architect, society, inspector. */
+    visitors: text('visitors'),
+    /** Shown on the client's project page (Buildertrend's visibility). */
+    sharedWithClient: boolean('shared_with_client').notNull().default(false),
+    /** A completed day is locked until reopened (Procore's Complete Day). */
+    completedBy: text('completed_by').references(() => user.id, { onDelete: 'set null' }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
