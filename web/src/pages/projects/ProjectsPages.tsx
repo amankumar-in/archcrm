@@ -1,3 +1,4 @@
+import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LabourTab, MaterialsTab } from './SiteOps';
 import { CustomFieldsCard } from '../../components/CustomFields';
@@ -303,6 +304,7 @@ export function ProjectDetailPage() {
 }
 
 function ProjectView({ data }: { data: ProjectDetail }) {
+  const shown = useLayout('project');
   const { can, workspace } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -454,31 +456,43 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           <>
             <HsCard title={t.details}>
               <dl className="details">
-                <dt>{t.client}</dt>
-                <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
-                {p.siteAddress && (
+                {shown('client') && (
+                  <>
+                    <dt>{t.client}</dt>
+                    <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
+                  </>
+                )}
+                {p.siteAddress && shown('siteAddress') && (
                   <>
                     <dt>{t.siteAddress}</dt>
                     <dd className="prewrap-inline">{p.siteAddress}</dd>
                   </>
                 )}
-                <dt>{t.manager}</dt>
-                <dd>{p.managerName ?? '—'}</dd>
-                <dt>{t.supervisor}</dt>
-                <dd>{p.supervisorName ?? '—'}</dd>
-                {p.startDate && (
+                {shown('manager') && (
+                  <>
+                    <dt>{t.manager}</dt>
+                    <dd>{p.managerName ?? '—'}</dd>
+                  </>
+                )}
+                {shown('supervisor') && (
+                  <>
+                    <dt>{t.supervisor}</dt>
+                    <dd>{p.supervisorName ?? '—'}</dd>
+                  </>
+                )}
+                {p.startDate && shown('startDate') && (
                   <>
                     <dt>{t.startDate}</dt>
                     <dd>{formatFullDate(p.startDate)}</dd>
                   </>
                 )}
-                {p.targetDate && (
+                {p.targetDate && shown('targetDate') && (
                   <>
                     <dt>{t.targetDate}</dt>
                     <dd>{formatFullDate(p.targetDate)}</dd>
                   </>
                 )}
-                {p.contractValue ? (
+                {p.contractValue && shown('contractValue') ? (
                   <>
                     <dt>{t.contractValue}</dt>
                     <dd>{inr(p.contractValue)}</dd>

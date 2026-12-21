@@ -1058,6 +1058,21 @@ export const labels = {
     remove: 'Remove',
     removeTitle: (name: string) => `Remove ${name}?`,
   },
+  layouts: {
+    title: 'Page layouts',
+    intro: 'Choose, for each role, which fields show on lead, contact, deal and project pages, so each person sees what their work needs. Hidden fields are only taken off the page; to keep a value from a role, use Hide from roles on the field.',
+    objects: { lead: 'Lead', contact: 'Contact', deal: 'Deal', project: 'Project' } as Record<string, string>,
+    role: 'Role',
+    standard: 'Standard fields',
+    custom: 'Your fields',
+    saved: (role: string) => `Layout saved for ${role}.`,
+    fields: {
+      lead: { requirement: 'Requirement', propertyType: 'Property type', location: 'Location', source: 'Source', budget: 'Budget', carpetArea: 'Carpet area', possessionDate: 'Possession date', score: 'Score' },
+      contact: { phone: 'Phone', altPhone: 'Other phone', email: 'E-mail', company: 'Company', city: 'City', address: 'Address', gstin: 'GSTIN', owner: 'Owner', since: 'Contact since' },
+      deal: { value: 'Deal value', money: 'Quoted, billed and received', expectedClose: 'Expected close', advance: 'Booking advance' },
+      project: { client: 'Client', siteAddress: 'Site address', manager: 'Project manager', supervisor: 'Site supervisor', startDate: 'Start date', targetDate: 'Handover date', contractValue: 'Contract value' },
+    } as Record<string, Record<string, string>>,
+  },
   customObjects: {
     settingsTitle: 'Custom objects',
     settingsIntro: 'Add your own kinds of records, such as material samples, site inspections or warranty claims. Each gets its own list in the menu, its own fields, and a list on the projects or contacts it links to.',

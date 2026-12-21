@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { showValue, useFields, type CustomField, type FieldObject } from '../lib/fields';
+import { useLayout, type LayoutObject } from '../lib/layouts';
 import { useMembers } from '../lib/leads';
 import { labels } from '../labels';
 import { HsCard } from './HsRecord';
@@ -107,7 +108,9 @@ export function CustomFieldInputs({ object, value, onChange, error }: { object: 
  * About card). Used by every record shell, so a custom field looks and edits the same on a lead, deal or project.
  */
 export function CustomFieldsCard({ object, custom, endpoint, canEdit, queryKey }: { object: FieldObject; custom: Record<string, unknown> | null | undefined; endpoint: string; canEdit: boolean; queryKey: unknown[] }) {
-  const fields = useFields(object);
+  // The role's page layout can leave some of the firm's fields off this page.
+  const shown = useLayout(object as LayoutObject);
+  const fields = useFields(object).filter((f) => shown(f.key));
   const members = useMembers().data?.members ?? [];
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);

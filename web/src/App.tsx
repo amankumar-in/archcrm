@@ -116,6 +116,7 @@ const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetai
 const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
 const BookingPage = lazy(() => import('./pages/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
 const SnagFixPage = lazy(() => import('./pages/snags/SnagFixPage').then((m) => ({ default: m.SnagFixPage })));
+const LayoutsSettings = lazy(() => import('./pages/settings/LayoutsSettings').then((m) => ({ default: m.LayoutsSettings })));
 const CustomObjectsSettings = lazy(() => import('./pages/custom/CustomObjectsSettings').then((m) => ({ default: m.CustomObjectsSettings })));
 const CustomRecordsList = lazy(() => import('./pages/custom/CustomRecords').then((m) => ({ default: m.CustomRecordsList })));
 const CustomRecordPage = lazy(() => import('./pages/custom/CustomRecords').then((m) => ({ default: m.CustomRecordPage })));
@@ -315,6 +316,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/audit', element: <RequirePermission permission="settings.workspace"><AuditLog /></RequirePermission> },
               { path: '/app/settings/privacy', element: <RequirePermission permission="data.export"><DataPrivacy /></RequirePermission> },
               { path: '/app/settings/billing', element: <RequirePermission permission="settings.workspace"><BillingSettings /></RequirePermission> },
+              { path: '/app/settings/layouts', element: <RequirePermission permission="settings.workspace">{withSuspense(<LayoutsSettings />)}</RequirePermission> },
               { path: '/app/settings/objects', element: <RequirePermission permission="settings.workspace">{withSuspense(<CustomObjectsSettings />)}</RequirePermission> },
               { path: '/app/settings/setup', element: <RequirePermission permission="settings.workspace"><SetupTemplates /></RequirePermission> },
               { path: '/app/settings/developer', element: <RequirePermission permission="settings.workspace"><DeveloperSettings /></RequirePermission> },

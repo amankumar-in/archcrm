@@ -1,3 +1,4 @@
+import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { MessageComposer } from '../../components/MessageComposer';
 import { CustomFieldsCard } from '../../components/CustomFields';
@@ -95,6 +96,7 @@ export function DealDetail() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const shown = useLayout('deal');
   const queryClient = useQueryClient();
   const { can } = useSession();
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
@@ -301,16 +303,20 @@ export function DealDetail() {
                     </form>
                   ) : (
                     <dl className="details">
-                      <dt>{d.value}</dt>
-                      <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
+                      {shown('value') && (
+                        <>
+                          <dt>{d.value}</dt>
+                          <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
+                        </>
+                      )}
                       {/* The deal's money as the project and invoices see it, from the one source of figures. */}
-                      {fig && (fig.acceptedQuote ?? fig.latestQuote) != null && (
+                      {fig && shown('money') && (fig.acceptedQuote ?? fig.latestQuote) != null && (
                         <>
                           <dt>{fig.acceptedQuote != null ? d.figAccepted : d.figQuoted}</dt>
                           <dd>{`₹${Math.round(fig.acceptedQuote ?? fig.latestQuote ?? 0).toLocaleString('en-IN')}`}</dd>
                         </>
                       )}
-                      {fig && (fig.billed > 0 || fig.received > 0) && (
+                      {fig && shown('money') && (fig.billed > 0 || fig.received > 0) && (
                         <>
                           <dt>{d.figBilled}</dt>
                           <dd>{`₹${Math.round(fig.billed).toLocaleString('en-IN')}`}</dd>
@@ -320,7 +326,7 @@ export function DealDetail() {
                           <dd className={fig.due > 0 ? 'text-danger' : undefined}>{`₹${Math.round(fig.due).toLocaleString('en-IN')}`}</dd>
                         </>
                       )}
-                      {!deal.bookedOn && (
+                      {!deal.bookedOn && shown('expectedClose') && (
                         <>
                           <dt>{d.expectedClose}</dt>
                           <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
@@ -332,7 +338,7 @@ export function DealDetail() {
                           <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
                         </>
                       )}
-                      {deal.advanceAmount != null && (
+                      {deal.advanceAmount != null && shown('advance') && (
                         <>
                           <dt>{d.advance}</dt>
                           <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>

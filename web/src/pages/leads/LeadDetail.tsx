@@ -1,3 +1,4 @@
+import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LeadSequenceCard } from './LeadSequence';
 import { MessageComposer } from '../../components/MessageComposer';
@@ -117,6 +118,7 @@ export function LeadDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const newQuote = useNewQuote();
+  const shown = useLayout('lead');
   const queryClient = useQueryClient();
   const { can, workspace } = useSession();
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
@@ -361,14 +363,14 @@ export function LeadDetail() {
             </HsCard>
             <HsCard title={labels.leadRecord.about} action={canEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/leads/${lead.id}/edit`)} />}>
               <dl className="details hs-props">
-                <Detail label={labels.leadRecord.requirement}>{[labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ')}</Detail>
-                <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
-                <Detail label={labels.leadRecord.location}>{place}</Detail>
-                <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>
-                <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>
-                <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
-                <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
-                <Detail label={labels.leadRecord.score}>{String(score)}</Detail>
+                {shown('requirement') && <Detail label={labels.leadRecord.requirement}>{[labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ')}</Detail>}
+                {shown('propertyType') && <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>}
+                {shown('location') && <Detail label={labels.leadRecord.location}>{place}</Detail>}
+                {shown('source') && <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>}
+                {shown('budget') && <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>}
+                {shown('carpetArea') && <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>}
+                {shown('possessionDate') && <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>}
+                {shown('score') && <Detail label={labels.leadRecord.score}>{String(score)}</Detail>}
                 {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
                 {referredBy && (
                   <Detail label={labels.contacts.referredBy}>

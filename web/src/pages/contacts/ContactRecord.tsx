@@ -1,3 +1,4 @@
+import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { ClientStatement } from './ClientStatement';
 import { ContactRelationsCard } from './ContactRelations';
@@ -135,6 +136,7 @@ export function ContactRecord() {
     requestAnimationFrame(() => document.getElementById('contact-composer')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
   const query = useQuery({ queryKey: ['contact', id], queryFn: () => api<Detail>(`/api/contacts/${id}`) });
+  const layoutShown = useLayout('contact');
   const allTags = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
   useRecent(query.data ? { to: `/app/contacts/${id}`, title: query.data.contact.name, sub: contactNumber(query.data.contact.number), path: '/app/contacts' } : null);
   const loaded = Boolean(query.data);
@@ -147,6 +149,7 @@ export function ContactRecord() {
   if (!query.data) return <ErrorNotice error={query.error} />;
   const d = query.data;
   const x = d.contact;
+  const shown = layoutShown;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['contact', id] });
   const setTags = async (ids: string[]) => {
     await api(`/api/contacts/${x.id}/tags`, { method: 'PUT', json: { tagIds: ids } });
@@ -246,18 +249,20 @@ export function ContactRecord() {
               <dl className="details hs-props">
                 {(
                   [
-                    [c.phone, x.phone ? formatPhone(x.phone) : ''],
-                    [c.altPhone, x.altPhone ? formatPhone(x.altPhone) : ''],
-                    [c.email, x.email ?? ''],
-                    [r.company, d.company?.name ?? x.company ?? ''],
-                    [c.city, x.city ?? ''],
-                    [c.address, x.address ?? ''],
-                    [c.gstin, x.gstin ?? ''],
-                    [c.owner, x.ownerName ?? ''],
-                    [r.since, formatDate(x.createdAt)],
-                    [labels.duplicates.mergedIds, (x.mergedNumbers ?? []).map(contactNumber).join(', ')],
-                  ] as Array<[string, string]>
-                ).map(([k, v]) => (
+                    ['phone', c.phone, x.phone ? formatPhone(x.phone) : ''],
+                    ['altPhone', c.altPhone, x.altPhone ? formatPhone(x.altPhone) : ''],
+                    ['email', c.email, x.email ?? ''],
+                    ['company', r.company, d.company?.name ?? x.company ?? ''],
+                    ['city', c.city, x.city ?? ''],
+                    ['address', c.address, x.address ?? ''],
+                    ['gstin', c.gstin, x.gstin ?? ''],
+                    ['owner', c.owner, x.ownerName ?? ''],
+                    ['since', r.since, formatDate(x.createdAt)],
+                    ['merged', labels.duplicates.mergedIds, (x.mergedNumbers ?? []).map(contactNumber).join(', ')],
+                  ] as Array<[string, string, string]>
+                )
+                  .filter(([key]) => shown(key))
+                  .map(([, k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>
                     <dd>{v || <span className="muted">—</span>}</dd>

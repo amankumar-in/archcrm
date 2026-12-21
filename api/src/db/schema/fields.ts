@@ -120,3 +120,23 @@ export const customRecord = pgTable(
   },
   (t) => [index('custom_record_object_idx').on(t.objectId, t.number), index('custom_record_project_idx').on(t.projectId), index('custom_record_contact_idx').on(t.contactId)],
 );
+
+/**
+ * A page layout per role (Salesforce page layouts): on one kind of record, the fields a role doesn't need on its page.
+ * Display only: field-level access (hiddenFromRoles) is what keeps a value from a role.
+ */
+export const recordLayout = pgTable(
+  'record_layout',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    object: text('object').$type<'lead' | 'contact' | 'deal' | 'project'>().notNull(),
+    roleKey: text('role_key').notNull(),
+    /** Standard field keys ("budget") and custom field keys left off the page. */
+    hidden: text('hidden').array().notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('record_layout_idx').on(t.workspaceId, t.object, t.roleKey)],
+);

@@ -44,6 +44,7 @@ import { invoiceMoreRoutes } from './routes/invoices-more.js';
 import { moneyFileRoutes } from './routes/money-files.js';
 import { snagShareRoutes } from './routes/snag-share.js';
 import { customObjectRoutes } from './routes/custom-objects.js';
+import { layoutRoutes } from './routes/layouts.js';
 import { quotationMoreRoutes } from './routes/quotations-more.js';
 import { paymentRoutes } from './routes/payments.js';
 import { quoteMediaRoutes } from './routes/quote-media.js';
@@ -196,6 +197,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(moneyFileRoutes);
   await app.register(snagShareRoutes);
   await app.register(customObjectRoutes);
+  await app.register(layoutRoutes);
   await app.register(paymentRoutes);
   await app.register(quoteMediaRoutes);
   await app.register(fileRoutes);
