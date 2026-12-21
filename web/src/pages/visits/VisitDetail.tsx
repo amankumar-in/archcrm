@@ -1,3 +1,4 @@
+import { Checkbox } from '@atlaskit/checkbox';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
@@ -5,11 +6,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { TextAreaField, TextField } from '../../components/fields';
+import { TextAreaField, TextField, SelectField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
 import { dealNumber } from '../../lib/deals';
-import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, whatsappUrl } from '../../lib/leads';
+import { MenuButton } from '../../components/MenuButton';
+import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, useLeadOptions, whatsappUrl } from '../../lib/leads';
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room, type Visit } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
@@ -28,12 +30,16 @@ function startsSoon(when: string) {
 /** Live read-back under a length field: shows how we understood it. */
 function lengthHint(value: string) {
   const n = parseLength(value);
-  return n != null && !Number.isNaN(n) ? `= ${formatFeetInches(n)}` : undefined;
+  // Feet and inches for the site team, millimetres for drawings and vendors (research §9).
+  return n != null && !Number.isNaN(n) ? `= ${formatFeetInches(n)} (${Math.round(n * 304.8).toLocaleString('en-IN')} mm)` : undefined;
 }
+// Rooms that do not count in carpet area (RERA): balconies, terraces, utility and dry balcony.
+const outsideCarpet = /balcony|terrace|utility/i;
 
 interface VisitResponse {
   visit: Visit;
   rooms: Room[];
+  areas?: { carpetSqft: number; floorSqft: number };
   lead: { id: string; number: number; name: string } | null;
   deal: { id: string; number: number; name: string } | null;
 }
@@ -50,10 +56,11 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onD
     widthFt: feetInchesInput(room?.widthFt),
     heightFt: feetInchesInput(room?.heightFt),
     notes: room?.notes ?? '',
+    inCarpet: room?.inCarpet ?? true,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const set = (k: keyof typeof r) => (value: string) => setR((s) => ({ ...s, [k]: value }));
+  const set = (k: 'name' | 'lengthFt' | 'widthFt' | 'heightFt' | 'notes') => (value: string) => setR((s) => ({ ...s, [k]: value, ...(k === 'name' && !room ? { inCarpet: !outsideCarpet.test(value) } : {}) }));
   return (
     <form
       className="room-form"
@@ -67,7 +74,7 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onD
         if (Object.keys(bad).length) return setErrors(bad);
         setSaving(true);
         setErrors({});
-        const body = { name: r.name, ...parsed, notes: r.notes || null };
+        const body = { name: r.name, ...parsed, notes: r.notes || null, inCarpet: r.inCarpet };
         try {
           await api(room ? `/api/site-visits/${visitId}/rooms/${room.id}` : `/api/site-visits/${visitId}/rooms`, { method: room ? 'PATCH' : 'POST', json: body });
           await queryClient.invalidateQueries({ queryKey: ['visit', visitId] });
@@ -97,6 +104,7 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onD
       </div>
       <p className="muted room-help">{v.lengthHelp}</p>
       <TextField id={`room-notes-${room?.id ?? 'new'}`} label={v.roomNotes} value={r.notes} onChange={set('notes')} />
+      <Checkbox label={v.inCarpet} isChecked={r.inCarpet} onChange={(e) => setR((x) => ({ ...x, inCarpet: e.currentTarget.checked }))} />
       <div className="form-actions">
         <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
         <Button appearance="subtle" onClick={onDone}>{labels.common.cancel}</Button>
@@ -109,21 +117,22 @@ export function VisitDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { can } = useSession();
+  const { can, workspace } = useSession();
+  const leadOptions = useLeadOptions();
   const purposes = useVisitOptions().data?.purposes ?? [];
   const newQuote = useNewQuote();
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingRoom, setEditingRoom] = useState<string | null>(null);
-  const [completing, setCompleting] = useState<{ outcome: string; nextStep: string } | null>(null);
+  const [completing, setCompleting] = useState<{ outcome: string; nextStep: string; result: string; rescheduleAt: string } | null>(null);
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const query = useQuery({ queryKey: ['visit', id], queryFn: () => api<VisitResponse>(`/api/site-visits/${id}`) });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { visit, rooms, lead, deal } = query.data;
+  const { visit, rooms, lead, deal, areas } = query.data;
   const canEdit = can('site_visits.edit');
   const open = visit.status === 'scheduled' || visit.status === 'checked_in';
   // Same rule as the server: complete once checked in, or from 30 minutes before the visit time.
@@ -176,17 +185,25 @@ export function VisitDetail() {
         }
         description={[visitNumber(visit.number), formatDateTime(visit.scheduledAt), oneLineAddress(visit.address)].filter(Boolean).join(' · ')}
         actions={
+          // One primary for the next step (check in, complete, quote), Send ▾ and Directions, the rest in More.
           <span className="quick-actions">
-            {can('quotations.create') && visit.status === 'completed' && (
-              <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>
-                {labels.quotes.fromVisit}
-              </Button>
-            )}
-            {visit.contactPhone && <LinkButton href={`tel:${visit.contactPhone}`}>{`${labels.leads.call} ${formatPhone(visit.contactPhone)}`}</LinkButton>}
-            {visit.contactPhone && (
-              <LinkButton href={whatsappUrl(visit.contactPhone)} target="_blank">
-                {labels.leads.whatsapp}
-              </LinkButton>
+            {(visit.contactPhone || dir) && (
+              <MenuButton
+                label={v.contact}
+                items={[
+                  visit.contactPhone && open && {
+                    label: v.sendInvite,
+                    onClick: () =>
+                      window.open(
+                        `${whatsappUrl(visit.contactPhone!)}?text=${encodeURIComponent(v.inviteText(visit.contactName, formatDateTime(visit.scheduledAt), oneLineAddress(visit.address) ?? '', visit.landmark, dir, workspace?.name ?? ''))}`,
+                        '_blank',
+                        'noopener',
+                      ),
+                  },
+                  visit.contactPhone && { label: labels.leads.whatsapp, onClick: () => window.open(whatsappUrl(visit.contactPhone!), '_blank', 'noopener') },
+                  visit.contactPhone && { label: `${v.call} ${formatPhone(visit.contactPhone)}`, onClick: () => window.location.assign(`tel:${visit.contactPhone}`) },
+                ]}
+              />
             )}
             {dir && (
               <LinkButton href={dir} target="_blank">
@@ -199,8 +216,13 @@ export function VisitDetail() {
               </Button>
             )}
             {canEdit && open && canComplete && (
-              <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} onClick={() => setCompleting({ outcome: visit.outcome ?? '', nextStep: visit.nextStep ?? '' })}>
+              <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} onClick={() => setCompleting({ outcome: visit.outcome ?? '', nextStep: visit.nextStep ?? '', result: 'measured', rescheduleAt: '' })}>
                 {v.complete}
+              </Button>
+            )}
+            {can('quotations.create') && visit.status === 'completed' && (
+              <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>
+                {labels.quotes.fromVisit}
               </Button>
             )}
             <MoreActions label={labels.invoices.more} items={[can('site_visits.delete') && { label: v.deleteVisit, onClick: () => setConfirmDelete(true) }]} />
@@ -270,6 +292,44 @@ export function VisitDetail() {
         <aside className="stack-sm record-side">
           <Panel title={v.details}>
             <dl className="details">
+              {visit.result && (
+                <>
+                  <dt>{v.result}</dt>
+                  <dd>{v.results[visit.result] ?? visit.result}</dd>
+                </>
+              )}
+              {visit.landmark && (
+                <>
+                  <dt>{v.landmark}</dt>
+                  <dd>{visit.landmark}</dd>
+                </>
+              )}
+              {visit.gateNote && (
+                <>
+                  <dt>{v.gateNote}</dt>
+                  <dd>{visit.gateNote}</dd>
+                </>
+              )}
+              {visit.bhk && (
+                <>
+                  <dt>{v.bhk}</dt>
+                  <dd>{leadOptions.data?.configurations.find((c) => c.key === visit.bhk)?.label ?? visit.bhk}</dd>
+                </>
+              )}
+              {areas && areas.floorSqft > 0 && (
+                <>
+                  <dt>{v.carpetArea}</dt>
+                  <dd className="strong">{v.sqft(areas.carpetSqft)}</dd>
+                  <dt>{v.floorArea}</dt>
+                  <dd>{v.sqft(areas.floorSqft)}</dd>
+                </>
+              )}
+              {visit.superBuiltUpSqft != null && (
+                <>
+                  <dt>{v.superBuiltUp}</dt>
+                  <dd>{v.sqft(visit.superBuiltUpSqft)}</dd>
+                </>
+              )}
               <dt>{v.purpose}</dt>
               <dd>{purposes.find((p) => p.key === visit.purpose)?.label ?? visit.purpose}</dd>
               <dt>{v.when}</dt>
@@ -334,6 +394,8 @@ export function VisitDetail() {
             </ModalHeader>
             <ModalBody>
               <div className="form">
+                <SelectField id="c-result" label={v.result} required options={Object.entries(v.results).map(([key, label]) => ({ key, label }))} value={completing.result} onChange={(result) => setCompleting({ ...completing, result: result ?? 'measured' })} />
+                {completing.result === 'rescheduled' && <TextField id="c-new" label={v.newTime} type="datetime-local" required value={completing.rescheduleAt} onChange={(rescheduleAt) => setCompleting({ ...completing, rescheduleAt })} />}
                 <TextAreaField id="c-outcome" label={v.outcome} required value={completing.outcome} onChange={(outcome) => setCompleting({ ...completing, outcome })} />
                 <TextField id="c-next" label={v.nextStep} value={completing.nextStep} onChange={(nextStep) => setCompleting({ ...completing, nextStep })} />
               </div>
@@ -343,10 +405,18 @@ export function VisitDetail() {
               <Button
                 appearance="primary"
                 isLoading={busy}
-                isDisabled={!completing.outcome.trim()}
+                isDisabled={!completing.outcome.trim() || (completing.result === 'rescheduled' && !completing.rescheduleAt)}
                 onClick={async () => {
-                  const ok = await run(() => api(`/api/site-visits/${visit.id}/complete`, { method: 'POST', json: { outcome: completing.outcome || null, nextStep: completing.nextStep || null } }));
+                  let next: { id: string } | null = null;
+                  const ok = await run(async () => {
+                    const res = await api<{ next: { id: string } | null }>(`/api/site-visits/${visit.id}/complete`, {
+                      method: 'POST',
+                      json: { result: completing.result, outcome: completing.outcome || null, nextStep: completing.nextStep || null, rescheduleAt: completing.result === 'rescheduled' ? fromLocalInput(completing.rescheduleAt) : null },
+                    });
+                    next = res.next;
+                  });
                   if (ok) setCompleting(null);
+                  if (next) navigate(`/app/site-visits/${(next as { id: string }).id}`);
                 }}
               >
                 {v.complete}

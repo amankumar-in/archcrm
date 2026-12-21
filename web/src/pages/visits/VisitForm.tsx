@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { fromLocalInput, toLocalInput, useMembers } from '../../lib/leads';
+import { fromLocalInput, toLocalInput, useMembers, useLeadOptions } from '../../lib/leads';
 import { useVisitOptions, type Visit } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -48,6 +48,7 @@ export function VisitForm() {
   const fromName = linkedLead.data?.lead.name ?? linkedDeal.data?.deal.name ?? null;
   const area = linkedLead.data?.lead ?? linkedDeal.data?.lead ?? null;
   const suggestedAddress = area ? [area.locality, area.city].filter(Boolean).join(', ') : '';
+  const leadOptions = useLeadOptions();
   const [f, setF] = useState({
     contactName: '',
     contactPhone: '',
@@ -58,6 +59,9 @@ export function VisitForm() {
     mapsUrl: '',
     assignedTo: user?.id ?? '',
     instructions: '',
+    landmark: '',
+    gateNote: '',
+    bhk: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -97,6 +101,9 @@ export function VisitForm() {
                 mapsUrl: f.mapsUrl || undefined,
                 assignedTo: f.assignedTo || null,
                 instructions: f.instructions || undefined,
+                landmark: f.landmark || undefined,
+                gateNote: f.gateNote || undefined,
+                bhk: f.bhk || undefined,
               },
             });
             await queryClient.invalidateQueries({ queryKey: ['visits'] });
@@ -128,6 +135,11 @@ export function VisitForm() {
             hint={suggestedAddress && !f.address.trim() ? v.addressFromLead(suggestedAddress) : undefined}
             error={errors.address}
           />
+          <div className="form-grid">
+            <TextField id="v-landmark" label={v.landmark} value={f.landmark} onChange={set('landmark')} hint={v.landmarkHint} />
+            <SelectField id="v-bhk" label={v.bhk} options={(leadOptions.data?.configurations ?? []).map((c) => ({ key: c.key, label: c.label }))} value={f.bhk || null} onChange={set('bhk')} clearable />
+          </div>
+          <TextField id="v-gate" label={v.gateNote} value={f.gateNote} onChange={set('gateNote')} hint={v.gateNoteHint} />
           <TextField id="v-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
           <TextAreaField id="v-instructions" label={v.instructions} value={f.instructions} onChange={set('instructions')} />
         </Panel>

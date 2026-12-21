@@ -26,6 +26,11 @@ export interface Visit extends VisitSummary {
   outcome: string | null;
   nextStep: string | null;
   instructions: string | null;
+  result: string | null;
+  landmark: string | null;
+  gateNote: string | null;
+  bhk: string | null;
+  superBuiltUpSqft: number | null;
 }
 
 export interface Room {
@@ -35,6 +40,7 @@ export interface Room {
   widthFt: number | null;
   heightFt: number | null;
   notes: string | null;
+  inCarpet: boolean;
 }
 
 export const visitNumber = (n: number) => `SV-${String(n).padStart(4, '0')}`;

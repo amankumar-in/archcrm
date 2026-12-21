@@ -6,6 +6,7 @@ import { now, nowMs, sqlStartOfTodayIst } from '../lib/clock.js';
 import { ilike, or, and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { configurations } from '../modules/lead-options.js';
 import { db } from '../db/client.js';
 import { deal, lead, leadActivity, membership, siteRoom, siteVisit, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -101,6 +102,11 @@ const visitFields = {
   assignedTo: z.string().nullish(),
   instructions: text(2000),
   outcome: text(4000),
+  landmark: text(200),
+  gateNote: text(300),
+  // Same flat-type list as the enquiry (lead configuration), so the two never disagree.
+  bhk: z.enum(configurations.map((c) => c.key) as [string, ...string[]]).nullish(),
+  superBuiltUpSqft: z.number().positive().max(1_000_000).nullish(),
   nextStep: text(1000),
   status: z.enum(['scheduled', 'cancelled', 'no_show']),
 };
@@ -111,7 +117,10 @@ const roomBody = z.object({
   widthFt: z.number().positive().max(1000).nullish(),
   heightFt: z.number().positive().max(100).nullish(),
   notes: text(1000),
+  inCarpet: z.boolean().optional(),
 });
+
+const resultText: Record<string, string> = { measured: 'measured', partly_measured: 'partly measured', client_absent: 'client not available', rescheduled: 'rescheduled', site_not_ready: 'site not ready', cancelled: 'cancelled' };
 
 async function logOnLead(ctx: WorkspaceContext, leadId: string | null, body: string) {
   if (!leadId) return;
@@ -216,6 +225,8 @@ export async function visitRoutes(app: FastifyInstance) {
       contactName = contactName || l.name;
       contactPhone = contactPhone ?? l.phone;
       address = address ?? ([l.locality, l.city].filter(Boolean).join(', ') || null);
+      // The enquiry's flat type carries onto the visit.
+      if (!body.bhk && l.configuration) body.bhk = l.configuration;
     }
     if (!contactName) throw badRequest('Enter who you are visiting.');
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
@@ -259,7 +270,10 @@ export async function visitRoutes(app: FastifyInstance) {
       visit.leadId ? db.select({ id: lead.id, number: lead.number, name: lead.name }).from(lead).where(eq(lead.id, visit.leadId)) : Promise.resolve([]),
       visit.dealId ? db.select({ id: deal.id, number: deal.number, name: deal.name }).from(deal).where(eq(deal.id, visit.dealId)) : Promise.resolve([]),
     ]);
-    return { visit: { ...visit, address: cleanAddress(visit.address), assignedName: assigned?.name ?? null }, rooms, lead: linkedLead ?? null, deal: linkedDeal ?? null };
+    // Areas from the measured rooms: carpet area (rooms that count under RERA) and the total measured floor.
+    const area = (r: typeof siteRoom.$inferSelect) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0);
+    const areas = { carpetSqft: Math.round(rooms.filter((r) => r.inCarpet).reduce((x, r) => x + area(r), 0)), floorSqft: Math.round(rooms.reduce((x, r) => x + area(r), 0)) };
+    return { visit: { ...visit, address: cleanAddress(visit.address), assignedName: assigned?.name ?? null }, rooms, areas, lead: linkedLead ?? null, deal: linkedDeal ?? null };
   });
 
   app.patch<{ Params: { id: string } }>('/api/site-visits/:id', async (request) => {
@@ -308,20 +322,42 @@ export async function visitRoutes(app: FastifyInstance) {
       throw badRequest('This visit is in the future. Check in when you reach the site, or reschedule it.');
     }
     const body = z
-      .object({ outcome: z.string().trim().min(1, 'Write what happened at the visit.').max(4000), nextStep: text(1000) })
+      .object({
+        result: z.enum(['measured', 'partly_measured', 'client_absent', 'rescheduled', 'site_not_ready', 'cancelled']).default('measured'),
+        outcome: z.string().trim().min(1, 'Write what happened at the visit.').max(4000),
+        nextStep: text(1000),
+        rescheduleAt: z.iso.datetime({ offset: true }).nullish(),
+      })
       .parse(request.body ?? {});
+    if (body.result === 'rescheduled' && !body.rescheduleAt) throw badRequest('Pick the new date and time for the visit.');
     const [updated] = await db
       .update(siteVisit)
-      .set({ status: 'completed', checkOutAt: now(), checkInAt: current.checkInAt ?? now(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
+      .set({ status: body.result === 'cancelled' ? 'cancelled' : body.result === 'client_absent' ? 'no_show' : 'completed', result: body.result, checkOutAt: now(), checkInAt: current.checkInAt ?? now(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
       .where(eq(siteVisit.id, current.id))
       .returning();
     const rooms = await db.select({ id: siteRoom.id }).from(siteRoom).where(eq(siteRoom.visitId, current.id));
     await logOnLead(
       ctx,
       current.leadId,
-      [`Site visit ${visitNumber(current.number)} completed`, rooms.length ? `${rooms.length} rooms measured` : null, body.outcome].filter(Boolean).join('. '),
+      [body.result === 'measured' ? `Site visit ${visitNumber(current.number)} completed` : `Site visit ${visitNumber(current.number)}: ${resultText[body.result]}`, rooms.length ? `${rooms.length} rooms measured` : null, body.outcome].filter(Boolean).join('. '),
     );
-    return { visit: updated };
+    // Measuring fills the enquiry: carpet area and flat type, where the lead has none yet, so quotes and the deal use them.
+    if ((body.result === 'measured' || body.result === 'partly_measured') && current.leadId) {
+      const all = await db.select().from(siteRoom).where(eq(siteRoom.visitId, current.id));
+      const carpet = Math.round(all.filter((r) => r.inCarpet).reduce((x, r) => x + (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0), 0));
+      const [l] = await db.select({ carpetArea: lead.carpetArea, configuration: lead.configuration }).from(lead).where(eq(lead.id, current.leadId));
+      const patch = { ...(l?.carpetArea == null && carpet ? { carpetArea: carpet } : {}), ...(l && !l.configuration && current.bhk ? { configuration: current.bhk } : {}) };
+      if (l && Object.keys(patch).length) await db.update(lead).set(patch).where(eq(lead.id, current.leadId));
+    }
+    // A rescheduled visit books the next one at once, with the same people, site and notes, so it shows on the calendar.
+    let next: typeof siteVisit.$inferSelect | null = null;
+    if (body.result === 'rescheduled' && body.rescheduleAt) {
+      const [max] = await db.select({ n: sql<number>`coalesce(max(${siteVisit.number}), 0)::int` }).from(siteVisit).where(eq(siteVisit.workspaceId, ctx.workspace.id));
+      const { id: _i, number: _n, createdAt: _c, updatedAt: _u, checkInAt: _ci, checkOutAt: _co, checkInLat: _la, checkInLng: _lo, outcome: _o, result: _r, status: _s, ...copy } = current;
+      const [row] = await db.insert(siteVisit).values({ ...copy, number: (max?.n ?? 0) + 1, scheduledAt: new Date(body.rescheduleAt), status: 'scheduled', createdBy: ctx.user.id }).returning();
+      next = row ?? null;
+    }
+    return { visit: updated, next };
   });
 
   app.delete<{ Params: { id: string } }>('/api/site-visits/:id', async (request, reply) => {
