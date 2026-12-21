@@ -1,8 +1,8 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { messageTemplate } from '../db/schema/index.js';
+import { messageTemplate, sequence, sequenceEnrollment } from '../db/schema/index.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { notFound } from '../lib/errors.js';
 
@@ -26,7 +26,63 @@ const fields = z.object({
   body: z.string().trim().min(1, 'Write the message.').max(4000),
 });
 
+const stepSchema = z.object({
+  day: z.number().int().min(0).max(365),
+  kind: z.enum(['email', 'whatsapp', 'call', 'task']),
+  templateId: z.string().max(60).nullish(),
+  subject: z.string().trim().max(200).nullish(),
+  body: z.string().trim().max(4000).nullish(),
+});
+const sequenceFields = z.object({
+  name: z.string().trim().min(1, 'Give the sequence a name.').max(80),
+  steps: z
+    .array(stepSchema)
+    .min(1, 'Add at least one step.')
+    .max(20)
+    .refine((steps) => steps.every((x) => x.templateId || x.body?.trim() || x.kind === 'call'), 'Each step needs a saved message or its own text.'),
+});
+
 export async function messageRoutes(app: FastifyInstance) {
+  // ---------- Sequences ----------
+  app.get('/api/sequences', async (request) => {
+    const ctx = await requireMember(request);
+    const rows = await db.select().from(sequence).where(eq(sequence.workspaceId, ctx.workspace.id)).orderBy(asc(sequence.name));
+    const counts = await db
+      .select({ sequenceId: sequenceEnrollment.sequenceId, active: sql<number>`count(*) filter (where ${sequenceEnrollment.status} = 'active')::int`, total: sql<number>`count(*)::int` })
+      .from(sequenceEnrollment)
+      .where(eq(sequenceEnrollment.workspaceId, ctx.workspace.id))
+      .groupBy(sequenceEnrollment.sequenceId);
+    return { sequences: rows.map((r) => ({ ...r, active: counts.find((c) => c.sequenceId === r.id)?.active ?? 0, enrolled: counts.find((c) => c.sequenceId === r.id)?.total ?? 0 })) };
+  });
+
+  app.post('/api/sequences', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const b = sequenceFields.parse(request.body);
+    const [row] = await db.insert(sequence).values({ ...b, workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();
+    return reply.code(201).send({ sequence: row });
+  });
+
+  app.put<{ Params: { id: string } }>('/api/sequences/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Sequence');
+    const b = sequenceFields.parse(request.body);
+    const [row] = await db.update(sequence).set(b).where(and(eq(sequence.id, id.data), eq(sequence.workspaceId, ctx.workspace.id))).returning();
+    if (!row) throw notFound('Sequence');
+    return { sequence: row };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/sequences/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Sequence');
+    await db.delete(sequence).where(and(eq(sequence.id, id.data), eq(sequence.workspaceId, ctx.workspace.id)));
+    return reply.code(204).send();
+  });
+
   app.get('/api/message-templates', async (request) => {
     const ctx = await requireMember(request);
     const own = await db.select().from(messageTemplate).where(eq(messageTemplate.workspaceId, ctx.workspace.id)).orderBy(asc(messageTemplate.name));

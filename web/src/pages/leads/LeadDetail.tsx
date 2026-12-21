@@ -1,3 +1,4 @@
+import { LeadSequenceCard } from './LeadSequence';
 import { MessageComposer } from '../../components/MessageComposer';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
@@ -474,6 +475,7 @@ export function LeadDetail() {
             <HsCard title={labels.hsLead.deals} count={deal ? 1 : 0} empty={labels.hsLead.noDeal} action={!deal && can('deals.create') && canEdit ? <HsAdd label={labels.hsLead.add} onClick={() => setConverting(true)} /> : undefined}>
               {deal && <Associated deal={deal} client={null} />}
             </HsCard>
+            <LeadSequenceCard leadId={lead.id} canEdit={canEdit} />
             <HsCard title={labels.hsLead.visits} count={visits.length} empty={labels.leadRecord.noVisits} action={can('site_visits.create') ? <HsAdd label={labels.hsLead.add} onClick={() => navigate(`/app/site-visits/new?leadId=${lead.id}`)} /> : undefined}>
               <ul className="hs-assoc-list">
                 {visits.slice(0, 5).map((v) => (

@@ -1,5 +1,6 @@
 // Checks for messages from records (HubSpot's record e-mail, Interakt's WhatsApp templates): pick a saved message on a
 // lead, WhatsApp opens with it filled in, it is logged, and a merge field with nothing to fill drops its sentence.
+// Then a follow-up sequence is started and stopped from the lead's record.
 // Usage: node e2e/messages-regressions.mjs <app-url> <api-url> <storage-state.json>
 import { chromium } from 'playwright-core';
 
@@ -22,6 +23,7 @@ const call = (method, path, body) =>
 await p.goto(`${APP}/app`, { waitUntil: 'networkidle' });
 const made = await call('POST', '/api/leads', { name: 'E2E Message Check', phone: `98765${Date.now().toString().slice(-5)}`, source: 'referral' });
 const lead = made.json?.lead;
+let seq = null;
 try {
   await p.goto(`${APP}/app/leads/${lead.id}`, { waitUntil: 'networkidle' });
   await p.getByRole('button', { name: /^WhatsApp$/ }).first().click();
@@ -43,7 +45,24 @@ try {
   check('a new lead moves to Attempting', d.lead.status === 'attempting', d.lead.status);
   await p.goto(`${APP}/app/settings/messages`, { waitUntil: 'networkidle' });
   check('Settings lists the ready-made messages', (await p.getByText('Site visit confirmation').count()) > 0);
+
+  // Sequences: put the lead in one from its record, see it running, stop it.
+  seq = (await call('POST', '/api/sequences', { name: `E2E sequence ${Date.now().toString().slice(-5)}`, steps: [{ day: 2, kind: 'call' }] })).json?.sequence;
+  await p.goto(`${APP}/app/leads/${lead.id}`, { waitUntil: 'networkidle' });
+  await p.getByRole('button', { name: '+ Add to sequence' }).click();
+  await p.getByRole('dialog').waitFor();
+  await p.waitForTimeout(600);
+  await p.locator('#seq-pick').focus();
+  await p.keyboard.press('ArrowDown');
+  await p.getByRole('option', { name: seq.name }).click();
+  await p.getByRole('button', { name: 'Start' }).click();
+  await p.getByText('Running').first().waitFor({ timeout: 8000 });
+  check('the lead shows its sequence running with the next step', (await p.getByText(/Step 1 of 1\. Next: Call task/).count()) > 0);
+  await p.getByRole('button', { name: 'Stop', exact: true }).click();
+  await p.getByText('Stopped', { exact: true }).first().waitFor({ timeout: 8000 });
+  check('stopping it from the record works', true);
 } finally {
+  if (seq) await call('DELETE', `/api/sequences/${seq.id}`);
   if (lead) await call('DELETE', `/api/leads/${lead.id}`);
   await b.close();
 }

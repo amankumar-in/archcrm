@@ -1,3 +1,4 @@
+import { activeEnrollments, dueAt, runEnrollment } from '../lib/sequences.js';
 import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { LEAD_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
 import { reasonLabel, reasonsFor } from '../lib/reasons.js';
@@ -11,7 +12,7 @@ import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { leadBase, openLead } from '../lib/counts.js';
-import { contact, deal, lead, leadActivity, membership, user } from '../db/schema/index.js';
+import { contact, deal, lead, leadActivity, membership, sequence, sequenceEnrollment, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -669,6 +670,42 @@ export async function leadRoutes(app: FastifyInstance) {
       message: 'Write a note, or choose how the call went.',
       path: ['body'],
     });
+
+  // ---------- Sequences on a lead ----------
+  app.get<{ Params: { id: string } }>('/api/leads/:id/sequences', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.view');
+    const current = await loadLead(ctx, request.params.id);
+    return { enrollments: await activeEnrollments([current.id]) };
+  });
+
+  /** Put the lead in a sequence. Its e-mails go out as the person who enrolled it. One active sequence at a time. */
+  app.post<{ Params: { id: string } }>('/api/leads/:id/sequences', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.edit');
+    const current = await loadLead(ctx, request.params.id);
+    const { sequenceId } = z.object({ sequenceId: z.uuid() }).parse(request.body);
+    const [s] = await db.select().from(sequence).where(and(eq(sequence.id, sequenceId), eq(sequence.workspaceId, ctx.workspace.id)));
+    if (!s) throw notFound('Sequence');
+    const [already] = await db.select({ id: sequenceEnrollment.id }).from(sequenceEnrollment).where(and(eq(sequenceEnrollment.leadId, current.id), eq(sequenceEnrollment.status, 'active')));
+    if (already) throw badRequest('This lead is already in a sequence. Stop it first.');
+    const startedAt = now();
+    const [row] = await db.insert(sequenceEnrollment).values({ workspaceId: ctx.workspace.id, sequenceId: s.id, leadId: current.id, senderId: ctx.user.id, startedAt, nextAt: dueAt(startedAt, s.steps[0]) }).returning();
+    await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: current.id, type: 'note', body: `Added to the sequence “${s.name}”`, createdBy: ctx.user.id });
+    // A day-0 step runs straight away, as HubSpot sends the first e-mail on enrolling.
+    if (row && s.steps[0]?.day === 0) await runEnrollment(row, request.log);
+    return reply.code(201).send({ enrollments: await activeEnrollments([current.id]) });
+  });
+
+  app.delete<{ Params: { id: string; enrollmentId: string } }>('/api/leads/:id/sequences/:enrollmentId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.edit');
+    const current = await loadLead(ctx, request.params.id);
+    const eid = z.uuid().safeParse(request.params.enrollmentId);
+    if (!eid.success) throw notFound('Sequence');
+    await db.update(sequenceEnrollment).set({ status: 'stopped', stopReason: `Stopped by ${ctx.user.name}`, nextAt: null }).where(and(eq(sequenceEnrollment.id, eid.data), eq(sequenceEnrollment.leadId, current.id), eq(sequenceEnrollment.status, 'active')));
+    return { enrollments: await activeEnrollments([current.id]) };
+  });
 
   app.post<{ Params: { id: string } }>('/api/leads/:id/activities', async (request, reply) => {
     const ctx = await requireMember(request);

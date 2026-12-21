@@ -81,6 +81,7 @@ const AutomationBuilder = lazy(() => import('./pages/settings/Automations').then
 const AuditLog = lazy(() => import('./pages/settings/AuditLog').then((m) => ({ default: m.AuditLog })));
 const DataPrivacy = lazy(() => import('./pages/settings/AuditLog').then((m) => ({ default: m.DataPrivacy })));
 const BillingSettings = lazy(() => import('./pages/settings/BillingSettings').then((m) => ({ default: m.BillingSettings })));
+const SequencesSettings = lazy(() => import('./pages/settings/SequencesSettings').then((m) => ({ default: m.SequencesSettings })));
 const MessageTemplatesSettings = lazy(() => import('./pages/settings/MessageTemplates').then((m) => ({ default: m.MessageTemplatesSettings })));
 const ChecklistsSettings = lazy(() => import('./pages/settings/ChecklistsSettings').then((m) => ({ default: m.ChecklistsSettings })));
 const TeamsSettings = lazy(() => import('./pages/settings/TeamsSettings').then((m) => ({ default: m.TeamsSettings })));
@@ -296,6 +297,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/audit', element: <RequirePermission permission="settings.workspace"><AuditLog /></RequirePermission> },
               { path: '/app/settings/privacy', element: <RequirePermission permission="data.export"><DataPrivacy /></RequirePermission> },
               { path: '/app/settings/billing', element: <RequirePermission permission="settings.workspace"><BillingSettings /></RequirePermission> },
+              { path: '/app/settings/sequences', element: <RequirePermission permission="settings.workspace"><SequencesSettings /></RequirePermission> },
               { path: '/app/settings/messages', element: <RequirePermission permission="settings.workspace"><MessageTemplatesSettings /></RequirePermission> },
               { path: '/app/settings/checklists', element: <RequirePermission permission="settings.workspace"><ChecklistsSettings /></RequirePermission> },
               { path: '/app/settings/teams', element: <RequirePermission permission="settings.users"><TeamsSettings /></RequirePermission> },
