@@ -23,6 +23,8 @@ export interface CustomField {
   dependsOn?: { field: string; map: Record<string, string[]> } | null;
   formula?: string | null;
   formulaFormat?: 'number' | 'currency' | null;
+  /** Roles (by key) that don't see this field. */
+  hiddenFromRoles?: string[];
 }
 export const fieldObjects: FieldObject[] = ['lead', 'contact', 'deal', 'project', 'task', 'site_visit'];
 export const fieldTypes: FieldType[] = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user', 'formula'];

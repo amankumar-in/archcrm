@@ -130,3 +130,34 @@ export const keyFromLabel = (label: string) =>
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 60) || 'field';
+
+// ---------- Field-level access ----------
+const hiddenCache = new Map<string, { at: number; keys: Map<string, Set<string>> }>();
+
+/** For each role key, the custom field keys it may not see in this firm (cached for 30 seconds). */
+export async function hiddenFieldKeys(workspaceId: string, roleKey: string): Promise<Set<string>> {
+  const hit = hiddenCache.get(workspaceId);
+  let keys = hit && Date.now() - hit.at < 30_000 ? hit.keys : null;
+  if (!keys) {
+    keys = new Map();
+    const rows = await db.select({ key: customField.key, roles: customField.hiddenFromRoles }).from(customField).where(eq(customField.workspaceId, workspaceId));
+    for (const r of rows) for (const role of r.roles) keys.set(role, (keys.get(role) ?? new Set()).add(r.key));
+    hiddenCache.set(workspaceId, { at: Date.now(), keys });
+  }
+  return keys.get(roleKey) ?? new Set();
+}
+export const forgetHiddenFields = (workspaceId: string) => hiddenCache.delete(workspaceId);
+
+/** Take hidden fields out of every "custom" object in a response. */
+export function stripHidden(value: unknown, hidden: Set<string>): unknown {
+  if (Array.isArray(value)) return value.map((v) => stripHidden(v, hidden));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === 'custom' && v && typeof v === 'object' && !Array.isArray(v)) out[k] = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([ck]) => !hidden.has(ck)));
+      else out[k] = stripHidden(v, hidden);
+    }
+    return out;
+  }
+  return value;
+}

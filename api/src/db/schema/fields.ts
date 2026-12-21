@@ -37,6 +37,8 @@ export const customField = pgTable(
     formula: text('formula'),
     /** How a formula's result shows: a number or money. */
     formulaFormat: text('formula_format').$type<'number' | 'currency'>(),
+    /** Roles (by key) that don't see this field or its values (Salesforce field-level security). Owners always see it. */
+    hiddenFromRoles: text('hidden_from_roles').array().notNull().default([]),
     position: integer('position').notNull().default(0),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),

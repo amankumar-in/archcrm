@@ -1,3 +1,4 @@
+import { useRoles } from './RolesSettings';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
@@ -110,6 +111,8 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
   const [showOnCreate, setShowOnCreate] = useState(field?.showOnCreate ?? false);
   const [formula, setFormula] = useState(field?.formula ?? '');
   const [formulaFormat, setFormulaFormat] = useState<'number' | 'currency'>(field?.formulaFormat ?? 'number');
+  const [hiddenFrom, setHiddenFrom] = useState<string[]>(field?.hiddenFromRoles ?? []);
+  const roles = (useRoles().data?.roles ?? []).filter((r) => r.key !== 'owner');
   const [dependsOn, setDependsOn] = useState<{ field: string; map: Record<string, string[]> } | null>(field?.dependsOn ?? null);
   const siblings = useFields(object).filter((x) => x.key !== field?.key);
   const numberFields = siblings.filter((x) => x.type === 'number' || x.type === 'currency' || x.type === 'formula');
@@ -133,6 +136,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
         formula: type === 'formula' ? formula : null,
         formulaFormat: type === 'formula' ? formulaFormat : null,
         dependsOn: type === 'select' ? dependsOn : null,
+        hiddenFromRoles: hiddenFrom,
       };
       if (field) await api(`/api/custom-fields/${field.id}`, { method: 'PATCH', json });
       else await api('/api/custom-fields', { method: 'POST', json: { ...json, object } });
@@ -230,6 +234,18 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
               ))}
             </datalist>
             <HelperMessage>{t.groupHelp}</HelperMessage>
+          </div>
+          <div className="field">
+            <Label htmlFor="cf-hidden">{t.hiddenFrom}</Label>
+            <Select
+              inputId="cf-hidden"
+              isMulti
+              placeholder={t.hiddenNone}
+              options={roles.map((r) => ({ value: r.key, label: r.name }))}
+              value={roles.filter((r) => hiddenFrom.includes(r.key)).map((r) => ({ value: r.key, label: r.name }))}
+              onChange={(list) => setHiddenFrom(list.map((x) => x.value))}
+            />
+            <HelperMessage>{t.hiddenFromHelp}</HelperMessage>
           </div>
           <div className="field">
             <Label htmlFor="cf-desc">{t.description}</Label>

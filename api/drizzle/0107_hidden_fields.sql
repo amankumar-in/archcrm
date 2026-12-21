@@ -1,0 +1,1 @@
+ALTER TABLE "custom_field" ADD COLUMN "hidden_from_roles" text[] DEFAULT '{}' NOT NULL;

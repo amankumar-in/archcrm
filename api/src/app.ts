@@ -19,7 +19,7 @@ import { recordRoutes } from './routes/records.js';
 import { contactRoutes } from './routes/contacts.js';
 import { searchRoutes } from './routes/search.js';
 import { figureRoutes } from './routes/figures.js';
-import { customFieldRoutes } from './routes/custom-fields.js';
+import { customFieldRoutes, fieldAccessHooks } from './routes/custom-fields.js';
 import { teamRoutes } from './routes/teams.js';
 import { checklistRoutes } from './routes/checklists.js';
 import { billingRoutes } from './routes/billing.js';
@@ -145,6 +145,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(accountRoutes);
   await app.register(settingsRoutes);
   automationHooks(app);
+  fieldAccessHooks(app);
   auditHooks(app);
   await app.register(auditRoutes);
   await app.register(privacyRoutes);

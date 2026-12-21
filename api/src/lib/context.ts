@@ -36,6 +36,13 @@ export async function requireUser(request: FastifyRequest): Promise<SessionUser>
  * x-workspace-id header; without it, the user's first workspace is used.
  */
 export async function requireMember(request: FastifyRequest): Promise<WorkspaceContext> {
+  // Worked out once per request: hooks that need it again (field access) reuse it.
+  const memo = request as FastifyRequest & { memberCtx?: Promise<WorkspaceContext> };
+  if (!memo.memberCtx) memo.memberCtx = resolveMember(request);
+  return memo.memberCtx;
+}
+
+async function resolveMember(request: FastifyRequest): Promise<WorkspaceContext> {
   // Another system with an API key works as the person who made the key (Settings > API and webhooks).
   const bearer = String(request.headers.authorization ?? '');
   if (bearer.startsWith('Bearer ak_')) return keyContext(request, bearer.slice(7));

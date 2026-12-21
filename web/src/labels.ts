@@ -1215,6 +1215,9 @@ export const labels = {
   },
   /** Custom fields (HubSpot's Properties): Settings > Fields, the record card and create forms. */
   fields: {
+    hiddenFrom: 'Hidden from',
+    hiddenFromHelp: 'People in these roles don’t see this field or its values anywhere, and can’t change it. Owners always see it.',
+    hiddenNone: 'Everyone sees it',
     formula: 'Formula',
     formulaHelp: (fields: string) => (fields ? `Use + - * / and brackets with these fields: ${fields}. For example {carpet_area} * {rate_per_sq_ft}.` : 'Add a number or amount field first; a formula works with those.'),
     formulaFormat: 'Show the result as',
