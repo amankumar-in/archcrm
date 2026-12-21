@@ -70,7 +70,7 @@ Not used: the help centre's own animations (they are grey wireframes without rea
 *Screen 21. Current web UI (Google Play Chromebook screenshot, S3). Proves the whole frame: top bar, left side panel, week grid, right rail.*
 
 ![Top bar crop](img/calendar-69-crop-web-top-bar.png)
-*Screen 69. Crop of screen 21 (Google Play mock): the top bar, including a circled-check icon that newer screens no longer show.*
+*Screen 69. Crop of screen 21 (Google Play mock): the top bar, including a circled-check icon whose purpose is unconfirmed; it still appears in some 2026 frames (screens 100–103) and not in others.*
 
 ![Top bar, December 2026, with the Gemini button](img/calendar-120-crop-web-topbar-dec-2026-gemini.png)
 *Screen 120. Crop of screen 75 (Workspace Updates, 14 Dec 2026): Search, Help, Settings, "Week ▾", Calendar | Tasks toggle, the four-colour Gemini sparkle, apps grid, account badge.*
@@ -84,7 +84,7 @@ Not used: the help centre's own animations (they are grey wireframes without rea
 3. **Today**: outlined pill button. Returns the grid to the range that contains today.
 4. **‹ ›**: previous and next range (day, week, month or year depending on the view).
 5. **Range title**: "January" when the visible week sits inside one month; when the range crosses months the title becomes a span such as "Nov – Dec 2026" (screen 50) or "Aug – Sep 2025" (screen 67).
-6. Right side (current, December 2026, screen 120): Search (magnifier), Help (?), Settings (gear), the **view switcher** pill, a two-segment Calendar | Tasks toggle, a **Gemini** sparkle button, the Google apps grid, and the account badge. The circled-check icon between Search and Help in screen 21 (Google Play mock) and in 2023 posts does not appear in the 2025–2026 frames (screens 67, 98, 111, 120); treat it as removed. Personal (non-Workspace) accounts show a filled **Upgrade** button before the apps grid (screens 98, 100, 103). Workspace accounts can show a week-number badge beside the title ("August 2026 Week 32", screen 111). Description of screen 21 for reference: the **view switcher** pill ("Week ▾", "Day ▾", "3 days ▾"), a two-segment toggle (calendar icon | check icon) that switches between the Calendar grid and the full-screen Tasks view (screen 64 shows the check segment selected and the Tasks layout), the Google apps grid, and the account or organisation badge with avatar.
+6. Right side (current, December 2026, screen 120): Search (magnifier), Help (?), Settings (gear), the **view switcher** pill, a two-segment Calendar | Tasks toggle, a **Gemini** sparkle button, the Google apps grid, and the account badge. A circled-check icon sits between Search and Help in some accounts or states (screen 21; 2023 posts; screens 100–103, Jul–Oct 2026) and is absent in others (screens 67, 82–98, 110–111, 120); its purpose is not confirmed. The **Gemini** button appears only in the December 2026 Workspace frames (screens 50, 75, 120), so treat it as present where Gemini in Calendar is available (Workspace, rolling out late 2026). In tutorial frames, the "Ask Gemini" and "Ask Google" buttons at the far top right belong to the Chrome browser, not to Calendar, and the numbered captions burned into some videos are not Calendar UI. Personal (non-Workspace) accounts show a filled **Upgrade** button before the apps grid (screens 98, 100, 103). Workspace accounts can show a week-number badge beside the title ("August 2026 Week 32", screen 111). Description of screen 21 for reference: the **view switcher** pill ("Week ▾", "Day ▾", "3 days ▾"), a two-segment toggle (calendar icon | check icon) that switches between the Calendar grid and the full-screen Tasks view (screen 64 shows the check segment selected and the Tasks layout), the Google apps grid, and the account or organisation badge with avatar.
 
 ![Side panel crop](img/calendar-70-crop-web-side-panel.png)
 *Screen 70. Crop of screen 21: the left side panel.*
@@ -281,7 +281,7 @@ Controls in order (screen 71):
 *Screen 60. Workspace Updates, 27 Feb 2023 (S19). Working location tab: "Wed, Jan 22 - Wed, Jan 22", "Set repeating locations in settings" (link), "Choose a location" chips Home, Building A, Building B, and "Other locations ▾" opening Another office / Somewhere else.*
 
 ![Send invitation emails prompt](img/calendar-85-web-send-invitation-emails-dialog.png)
-*Screen 85. S23 frame at 4:05: saving a new event with guests opens "Would you like to send invitation emails to Google Calendar guests?" with Back to editing / Don't send / Send.*
+*Screen 85. S23 frame at 4:05: saving a new event with guests opens "Would you like to send invitation emails to Google Calendar guests?" with Back to editing / Do not send / Send (note: the update prompt in screen 83 says "Don't send"; copy each exactly).*
 
 ![Quick create, personal account, dark](img/calendar-103-web-quick-create-personal-dark.png)
 *Screen 103. S31 frame at 0:30 (Nov 2026, personal account, dark theme): the tabs are only Event, Task and Appointment schedule (with a "New" badge). The week header shows an alternate (Chinese lunar) calendar date under each day.*
@@ -338,7 +338,7 @@ Find a time grid, "Suggested times" content, the "Send update emails to guests?"
 ![More popover](img/calendar-30-embed-month-more-popover.png)
 *Screen 30. Live embed after clicking "2 more" (S2): a card anchored on the day, headed "THU 24" with ×, listing every item for that day as chips.*
 
-- Six-row month grid; day names "SUN" … "SAT" in the first row's cells, each cell headed by its date; the first day of a month reads "Aug 1" and "Sep 1" (screen 01), "Oct 1" (screen 04), "Dec 1" and "Jan 1" (screen 29).
+- Month grid with as many week rows as the month spans (five or six; screens 05 and 98 show five); day names "SUN" … "SAT" in the first row's cells, each cell headed by its date; the first day of a month reads "Aug 1" and "Sep 1" (screen 01), "Oct 1" (screen 04), "Dec 1" and "Jan 1" (screen 29).
 - Today is a filled blue circle on the date (screen 29: "20").
 - All-day items are full-width coloured chips; text that does not fit is cut at the cell edge without ellipsis (screen 04 "Mahatm…", screen 01).
 - In the signed-in web app, timed events in Month view are a coloured dot, the start time and the title on one line ("● 11:45am Check up"), while all-day events are filled bars (screen 98). Overflow shows "2 more" (screen 102).
@@ -397,7 +397,7 @@ Settings page layout (screen 34):
 *Screen 44. Workspace Updates, 29 Jul 2026 (S19). "Appearance": three thumbnails with radios Light / Dark / Device default; "Color set: Modern (with white text)"; "Information density" open with Responsive to your screen, Comfortable, Compact.*
 
 ![Settings > General: event settings](img/calendar-93-web-settings-general-event-settings.png)
-*Screen 93. S27 frame at 3:04 (Nov 2026): Settings left nav General (Language and region, Time zone, World clock, Event settings, Notification settings, View options, Google Workspace smart features, Keyboard shortcuts, Offline), Add calendar ▾, Import & export; Event settings: "Default duration 60 minutes ▾", "Speedy meetings — End 30 minute meetings 5 minutes early and longer meetings 10 minutes early", default guest permissions (Modify event, Invite others, See guest list), "Add invitations to my calendar: Only if the sender is known ▾", "Let others see all invitations if they have permission to view or edit my events", "Automatically add Google Meet video conferences to events I create"; Notification settings with "Notifications ▾" and "Play notification sounds".*
+*Screen 93. S27 frame at 3:04 (Nov 2026): Settings left nav General (Language and region, Time zone, World clock, Event settings, Notification settings, View options, Google Workspace smart features, Keyboard shortcuts, Offline), Add calendar ▾, Import & export; Event settings: "Default duration 60 minutes ▾", "Speedy meetings — End 30 minute meetings 5 minutes early and longer meetings 10 minutes early", default guest permissions (Modify event, Invite others, See guest list), "Add invitations to my calendar: Only if the sender is known ▾", "Let others see all invitations if they have permission to view or edit my events", "Automatically add Google Meet video conferences to events I create"; Notification settings with "Notifications ▾" and "Play notification sounds". Per help 19029742 and the 16 Nov 2026 post, Default duration and Speedy meetings move from here into each calendar's "Event duration & buffer" (screen 47), rolling out from 11 Dec 2026.*
 
 ![Settings > Time zone](img/calendar-94-web-settings-time-zone.png)
 *Screen 94. S27 frame at 3:14: Language and region (Language, Country, Date format 12/31/2026, Time format 1:00pm); Time zone: "Ask to update my primary time zone to current location", primary zone "(GMT-05:00) Eastern Time - New York" with × and a "Label" field, "Show additional time zones"; World clock below.*
@@ -507,7 +507,7 @@ Help S16 adds that results are capped at 200 events.
 
 ### 3.21 Gemini
 
-- **Top-bar button**: a four-colour sparkle between the Calendar | Tasks toggle and the apps grid (screen 120, Dec 2026). The side panel it opens ("Ask Gemini") was not captured; see U-25.
+- **Top-bar button** (where Gemini in Calendar is available: Workspace, rolling out late 2026; absent in the Aug 2026 Workspace and Oct–Nov 2026 personal frames): a four-colour sparkle between the Calendar | Tasks toggle and the apps grid (screen 120, Dec 2026). The side panel it opens ("Ask Gemini") was not captured; see U-25.
 - **Meeting notes**: the editor shows "Use Gemini to take meeting notes" with a toggle (screen 35) or, once on, "Gemini will take meeting notes — Notes and transcript will be shared based on your settings. Manage settings" (screen 105).
 - **Gemini app with the Calendar connector** (outside Calendar):
 
@@ -643,7 +643,7 @@ Each item is one behaviour a tester can perform in a running product and mark Pa
 - [ ] **CAL-005** The range title shows one month name when the range is inside a month and a span ("Nov – Dec 2026") when it crosses months. Evidence: img/calendar-69-crop-web-top-bar.png, img/calendar-50-web-view-in-another-time-zone.png
 - [ ] **CAL-006** The view switcher is a pill showing the current view name with ▾ ("Week", "Day", "3 days"). Evidence: img/calendar-21-web-week-light.png, img/calendar-20-web-day-side-by-side.png, img/calendar-19-web-3day-dark.png
 - [ ] **CAL-007** A two-segment toggle in the top bar switches between the calendar grid and a full-screen Tasks view. Evidence: img/calendar-69-crop-web-top-bar.png, img/calendar-64-web-tasks-fullscreen-empty-list.png
-- [ ] **CAL-008** The current top bar right side holds Search, Help, Settings, the view pill, the Calendar | Tasks toggle, a Gemini button, the apps grid and the account badge. Evidence: img/calendar-120-crop-web-topbar-dec-2026-gemini.png
+- [ ] **CAL-008** The current top bar right side holds Search, Help, Settings, the view pill, the Calendar | Tasks toggle, the apps grid and the account badge, plus a Gemini button where Gemini in Calendar is available (Workspace, rolling out late 2026). Evidence: img/calendar-120-crop-web-topbar-dec-2026-gemini.png
 - [ ] **CAL-009** A right rail shows companion app icons, a "+" for add-ons and a › to hide the rail. Evidence: img/calendar-21-web-week-light.png
 
 **Left side panel**
@@ -698,7 +698,7 @@ Each item is one behaviour a tester can perform in a running product and mark Pa
 - [ ] **CAL-052** All-day items appear as coloured chips cut off at the cell edge. Evidence: img/calendar-04-embed-phone-month.png, img/calendar-01-embed-month-holidays.png
 - [ ] **CAL-053** A day with more items than fit shows "N more". Evidence: img/calendar-29-embed-month-n-more.png
 - [ ] **CAL-054** Clicking "N more" opens a card for that day headed by weekday and date with × that lists all items. Evidence: img/calendar-30-embed-month-more-popover.png
-- [ ] **CAL-055** Month view shows days of the previous and next month to fill six weeks. Evidence: img/calendar-01-embed-month-holidays.png
+- [ ] **CAL-055** Month view shows as many week rows as the month spans (five or six), filling the first and last rows with days of the adjacent months. Evidence: img/calendar-01-embed-month-holidays.png, img/calendar-98-web-month-view-timed-events.png
 
 **Schedule view**
 - [ ] **CAL-056** Schedule view lists each date that has items, with the day number large and "DEC, SUN" beside it. Evidence: img/calendar-03-embed-agenda.png
@@ -821,7 +821,7 @@ Each item is one behaviour a tester can perform in a running product and mark Pa
 - [ ] **CAL-151** Sharing with a person offers five levels from "See only free/busy (hide details)" to "Make changes and manage sharing". Evidence: img/calendar-34-web-settings-share-permissions.png
 - [ ] **CAL-152** "Shared with" lists each person with avatar, name, email and their level in a drop-down. Evidence: img/calendar-76-web-settings-access-permissions.png
 - [ ] **CAL-153** A user without rights sees "You do not have permission to edit access for this calendar" and disabled controls. Evidence: img/calendar-76-web-settings-access-permissions.png
-- [ ] **CAL-154** A calendar setting "Event duration & buffer" sets default duration and a buffer ("Start 5 minutes later"). Evidence: img/calendar-47-web-settings-duration-buffer.png
+- [ ] **CAL-154** Each calendar's settings have "Event duration & buffer": default duration and a buffer ("Start 5 minutes later"); from 11 Dec 2026 this replaces the General default duration and Speedy meetings. Evidence: img/calendar-47-web-settings-duration-buffer.png
 - [ ] **CAL-155** Appearance offers Light, Dark and Device default with thumbnails and radios. Evidence: img/calendar-44-web-appearance-density.png
 - [ ] **CAL-156** Appearance offers Color set and Information density (Responsive to your screen, Comfortable, Compact). Evidence: img/calendar-44-web-appearance-density.png
 - [ ] **CAL-157** Dark theme applies to the whole grid and side panel. Evidence: img/calendar-19-web-3day-dark.png
@@ -856,7 +856,7 @@ Each item is one behaviour a tester can perform in a running product and mark Pa
 - [ ] **CAL-178** Dragging the bottom edge of an event block shows a vertical resize cursor and changes the end time. Evidence: img/calendar-79-web-drag-resize-new-event.png
 - [ ] **CAL-179** Dragging an event block shows a four-way move cursor and moves it to a new time or day. Evidence: img/calendar-80-web-drag-move-new-event.png, img/calendar-82-web-drag-existing-event.png
 - [ ] **CAL-180** Moving an event that has guests asks "Would you like to send update emails to existing Google Calendar guests?" with an optional message, Cancel, Don't send and Send. Evidence: img/calendar-83-web-send-update-emails-dialog.png
-- [ ] **CAL-181** Saving a new event with guests asks "Would you like to send invitation emails to Google Calendar guests?" with Back to editing, Don't send and Send. Evidence: img/calendar-85-web-send-invitation-emails-dialog.png
+- [ ] **CAL-181** Saving a new event with guests asks "Would you like to send invitation emails to Google Calendar guests?" with Back to editing, Do not send and Send. Evidence: img/calendar-85-web-send-invitation-emails-dialog.png
 - [ ] **CAL-182** After a move, a snackbar "Event rescheduled to <date, time>" offers Undo and ×. Evidence: img/calendar-84-web-rescheduled-undo-snackbar.png
 - [ ] **CAL-183** After a save, a snackbar "Event saved" offers Undo and ×. Evidence: img/calendar-91-web-event-saved-undo-snackbar.png
 - [ ] **CAL-184** After a delete, a snackbar "Event deleted" offers Undo and ×. Evidence: img/calendar-87-web-event-deleted-undo-snackbar.png
@@ -867,7 +867,7 @@ Each item is one behaviour a tester can perform in a running product and mark Pa
 - [ ] **CAL-189** Quick create offers "Find a time" and "Suggested times" buttons once guests are added. Evidence: img/calendar-81-web-guest-busy-overlay-suggested-times.png
 - [ ] **CAL-190** The full editor header has "More actions ▾" beside Save and, for events with guests, an "RSVP: Yes ▾" chip with "Add note/guests". Evidence: img/calendar-105-web-full-editor-aug-2026.png
 - [ ] **CAL-191** The editor's Guests tab summarises responses ("2 guests · 1 yes in a meeting room · 1 awaiting") above Guest permissions checkboxes. Evidence: img/calendar-105-web-full-editor-aug-2026.png
-- [ ] **CAL-192** With Gemini notes on, the editor shows "Gemini will take meeting notes" with "Manage settings". Evidence: img/calendar-105-web-full-editor-aug-2026.png
+- [ ] **CAL-192** Where Gemini meeting notes are available and turned on, the editor shows "Gemini will take meeting notes" with "Manage settings". Evidence: img/calendar-105-web-full-editor-aug-2026.png
 - [ ] **CAL-193** Year view shows twelve small month grids in a 4 × 3 layout with today circled and the year as the title. Evidence: img/calendar-99-web-year-view-dark.png
 - [ ] **CAL-194** In web Month view, timed events show a dot, start time and title on one line; all-day events are filled bars. Evidence: img/calendar-98-web-month-view-timed-events.png
 - [ ] **CAL-195** With "Show completed tasks" on, completed tasks stay on the grid in a faded style. Evidence: img/calendar-102-web-month-view-menu-2more.png
@@ -880,7 +880,7 @@ Each item is one behaviour a tester can perform in a running product and mark Pa
 - [ ] **CAL-202** The Settings gear menu offers Settings, Trash, Appearance, Print and Get add-ons. Evidence: img/calendar-100-web-settings-gear-menu.png
 - [ ] **CAL-203** Print opens "Print preview" with print range, font size, orientation, declined events, black and white, descriptions, end times, attendees, your response, a live preview, Cancel and Print. Evidence: img/calendar-101-web-print-preview.png
 - [ ] **CAL-204** Settings > General lists Language and region, Time zone, World clock, Event settings, Notification settings, View options, Workspace smart features, Keyboard shortcuts and Offline, plus Add calendar and Import & export. Evidence: img/calendar-93-web-settings-general-event-settings.png
-- [ ] **CAL-205** Event settings set default duration, "Speedy meetings", default guest permissions, who may add invitations ("Only if the sender is known") and automatic Meet links. Evidence: img/calendar-93-web-settings-general-event-settings.png
+- [ ] **CAL-205** General > Event settings sets default guest permissions, who may add invitations ("Only if the sender is known") and automatic Meet links; screen 93 (Nov 2026) also shows Default duration and "Speedy meetings" there, but from 11 Dec 2026 those two move into each calendar's "Event duration & buffer" (CAL-154, help 19029742), which is the current place. Evidence: img/calendar-93-web-settings-general-event-settings.png, img/calendar-47-web-settings-duration-buffer.png
 - [ ] **CAL-206** Time zone settings offer "Ask to update my primary time zone to current location", a primary zone with a label, and "Show additional time zones". Evidence: img/calendar-94-web-settings-time-zone.png
 - [ ] **CAL-207** A world clock in the side panel lists named zones with current time and a day/night icon. Evidence: img/calendar-111-web-aug-2026-week-world-clock.png
 - [ ] **CAL-208** Workspace accounts can show a week-number badge beside the range title ("Week 32"). Evidence: img/calendar-111-web-aug-2026-week-world-clock.png
@@ -898,7 +898,7 @@ Each item is one behaviour a tester can perform in a running product and mark Pa
 - [ ] **CAL-220** Android full-screen create has type chips Event, Task, Birthday, an All-day switch, time zone, repeat, "Add people" with "View schedules", and Meet. Evidence: img/calendar-115-android-full-create-2026.png
 - [ ] **CAL-221** Android create lower fields: location, notification with ×, Add notification, Default color, description, Drive attachment, Default visibility, Busy. Evidence: img/calendar-116-android-full-create-lower-2026.png
 - [ ] **CAL-222** Events created from Gmail reservations show reservation details and "View source email". Evidence: img/calendar-118-android-event-detail-gmail-2026.png
-- [ ] **CAL-223** The top bar has a Gemini sparkle button between the Calendar | Tasks toggle and the apps grid. Evidence: img/calendar-120-crop-web-topbar-dec-2026-gemini.png
+- [ ] **CAL-223** Where Gemini in Calendar is available (Workspace, rolling out late 2026), the top bar has a Gemini sparkle button between the Calendar | Tasks toggle and the apps grid. Evidence: img/calendar-120-crop-web-topbar-dec-2026-gemini.png
 
 Item count in 6.1: **222** active items (CAL-001 to CAL-223; CAL-033 withdrawn). Items whose only evidence is pre-October-2024 UI say "old-UI evidence".
 
@@ -906,14 +906,14 @@ Item count in 6.1: **222** active items (CAL-001 to CAL-223; CAL-033 withdrawn).
 
 These come from Google's help text (source in brackets). No screenshot in this file shows them, so they are not in the main checklist. A reviewer with a Google account should capture each before building relies on it.
 
-- U-01 (moved to main as CAL-178, CAL-179; drag across empty slots to create a longer event is still unevidenced) Drag an event to a new time or day; drag its bottom edge to change the end time; drag across empty slots to create a longer event. (S7 says "drag and drop it to a new time" for phones; desktop drag is from memory.)
-- U-02 (the delete version is in CAL-185; the edit version is still unevidenced) Editing a repeating event asks "This event / This and following events / All events"; "This and following" appears only from the second occurrence. (S8)
+- U-01 **Build note:** drag-to-create comes from help text and common behaviour only; build it, but capture it signed in before final UI polish. (moved to main as CAL-178, CAL-179; drag across empty slots to create a longer event is still unevidenced) Drag an event to a new time or day; drag its bottom edge to change the end time; drag across empty slots to create a longer event. (S7 says "drag and drop it to a new time" for phones; desktop drag is from memory.)
+- U-02 **Build note:** build the edit-scope dialog from help text (37115), using the delete dialog (screen 86) as the visual stand-in; its title and wording may differ, so capture it signed in before final UI polish. (the delete version is in CAL-185; the edit version is still unevidenced) Editing a repeating event asks "This event / This and following events / All events"; "This and following" appears only from the second occurrence. (S8)
 - U-03 (dialog moved to main as CAL-185) Deleting a repeating event asks the same three choices; "This and following" deletions skip the trash. (S9)
 - U-04 (moved to main as CAL-182 to CAL-184) After delete or move, a snackbar with **Undo** appears; **z** undoes (S5).
 - U-05 Trash page (the gear-menu entry is in CAL-202; the page itself is not captured): per calendar, 30 days, with Restore, Delete forever, Empty trash. (S9)
 - U-06 Repeating events stop at 730 occurrences. (S8)
 - U-07 (moved to main as CAL-193) Year view. Help 41067 says Year cannot be printed.
-- U-08 (inline busy overlay and buttons moved to main as CAL-188, CAL-189; the Find a time tab grid and the Suggested times list are still unevidenced) Find a time: side-by-side columns of guests' busy time for up to 50 guests, with Filter and view (Show rooms; No/Required/All guests). (S12)
+- U-08 **Build note:** the Find a time tab grid is built from help text (6294878); capture it signed in before final UI polish. (inline busy overlay and buttons moved to main as CAL-188, CAL-189; the Find a time tab grid and the Suggested times list are still unevidenced) Find a time: side-by-side columns of guests' busy time for up to 50 guests, with Filter and view (Show rooms; No/Required/All guests). (S12)
 - U-09 (moved to main as CAL-196 to CAL-200; the 200-result cap and the no-results state remain unevidenced) Search: live results while typing, filter drop-down (calendars, What, Who, Where, Doesn't have, Date range), 200-result cap. (S16)
 - U-10 Keyboard shortcuts beyond the view letters: j/n next, k/p previous (in the product dialog, screen 92, but not on help 37034), r refresh, t today, + add calendar, / search, s settings, g go to date, c create, e details, Backspace/Delete delete, Ctrl/⌘+s save, Esc back, ? shortcut list; shortcuts must be enabled in settings. (S5)
 - U-11 Propose a new time and Add note from the RSVP ▾; organiser sees "Review proposed time". (S11, S10)
@@ -931,7 +931,7 @@ These come from Google's help text (source in brackets). No screenshot in this f
 - U-23 The white-fill, coloured-outline event style (screens 22, 50, 75) means an unanswered invitation. (From memory)
 - U-24 Custom event colours: up to 200 custom colours with a colour picker (Workspace Updates, 17 Jun 2026). No image of the picker.
 - U-25 "Ask Gemini" side panel in Calendar: suggested prompts; asks for approval before changing events (help 15985129). Only the button is evidenced (screen 120).
-- U-26 Gemini "Suggested times" list and the reschedule banner when guests decline (help 16690875; Workspace Updates 26 Jan 2026).
+- U-26 **Build note:** the Suggested times list is built from help text (16690875); capture it signed in before final UI polish. Gemini "Suggested times" list and the reschedule banner when guests decline (help 16690875; Workspace Updates 26 Jan 2026).
 - U-27 Import & export: import .ics/.csv into a chosen calendar; export a zip of .ics files (help 37118, 37111). Only the nav entries (screen 93) and "Export calendar" (screen 113) are evidenced.
 - U-28 Subscribe by URL: Other calendars "+" > From URL (help 37100).
 - U-29 Event visibility semantics (Default / Public / Private) and recurring visibility applying to the whole series (help 34580; Workspace Updates 7 Jul 2026). The "Default visibility ▾" control is evidenced (screens 35, 105, 116).
@@ -958,7 +958,7 @@ These are changes needed for Indian interior and architecture firms. They are ke
 
 ## 8. Open questions and unverified items
 
-1. The circled-check icon between Search and Help in screen 69 (Google Play mock) is absent from all 2025–2026 frames; treat it as removed.
+1. The circled-check icon between Search and Help: present in some accounts or states (screens 21, 69, 100–103), absent in others (67, 82–98, 110–111, 120); purpose unknown.
 2. That a white-filled, outlined event means "not yet responded" (screen 22) is from memory.
 3. The grey text-less blocks in side-by-side Day view (screen 20) are probably busy time without details; unconfirmed.
 4. Items still in 6.2 need a signed-in capture, most importantly the edit-scope dialog (the delete version is captured), drag-to-create, the Find a time tab grid, Suggested times, the Trash page, the Out of office form and the Ask Gemini panel.
