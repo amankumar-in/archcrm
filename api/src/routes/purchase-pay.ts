@@ -165,6 +165,35 @@ export async function purchasePayRoutes(app: FastifyInstance) {
   });
 
   /** Statement of account for a period (Zoho's Statement tab): opening balance, bills and payments, running balance. */
+  /**
+   * Payables ageing by vendor (Zoho Books' AP Aging Summary): what the firm owes each vendor, split by how late it is,
+   * from the one source of figures (figures_bill). MSME vendors are marked: the law gives them 45 days at most.
+   */
+  app.get('/api/purchase-bills/ageing', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    money(ctx);
+    const today = istToday();
+    const rows = (
+      await db.execute(sql`
+        with b as (
+          select f.vendor_id, f.due::float as due, greatest(0, ${today}::date - coalesce(f.due_date, pb.bill_date)) as late, ${today}::date - pb.bill_date as age
+          from figures_bill f join purchase_bill pb on pb.id = f.id where f.workspace_id = ${ctx.workspace.id} and f.due > 0.005
+        )
+        select c.id as "vendorId", coalesce(c.company, c.name) as "vendorName", coalesce(vp.msme, false) as msme,
+          coalesce(sum(due) filter (where late = 0), 0)::float as current,
+          coalesce(sum(due) filter (where late between 1 and 15), 0)::float as d15,
+          coalesce(sum(due) filter (where late between 16 and 30), 0)::float as d30,
+          coalesce(sum(due) filter (where late between 31 and 45), 0)::float as d45,
+          coalesce(sum(due) filter (where late > 45), 0)::float as over45,
+          coalesce(sum(due), 0)::float as total,
+          max(age)::int as "oldestDays"
+        from b join contact c on c.id = b.vendor_id left join vendor_profile vp on vp.contact_id = c.id
+        group by c.id, c.company, c.name, vp.msme order by total desc`)
+    ).rows as Array<{ vendorId: string; vendorName: string; msme: boolean; current: number; d15: number; d30: number; d45: number; over45: number; total: number; oldestDays: number }>;
+    return { rows };
+  });
+
   app.get<{ Params: { id: string } }>('/api/vendors/:id/statement', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.view');

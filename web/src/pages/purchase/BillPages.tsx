@@ -67,13 +67,13 @@ interface BillRow {
   msmeDaysLeft: number | null;
 }
 
-type TabKey = 'vendors' | 'orders' | 'bills' | 'payments' | 'expenses' | 'credits';
-const tabPath: Record<TabKey, string> = { vendors: '/app/purchase/vendors', orders: '/app/purchase', bills: '/app/purchase/bills', payments: '/app/purchase/payments', expenses: '/app/purchase/expenses', credits: '/app/purchase/credits' };
+type TabKey = 'vendors' | 'orders' | 'bills' | 'payments' | 'expenses' | 'credits' | 'ageing';
+const tabPath: Record<TabKey, string> = { vendors: '/app/purchase/vendors', orders: '/app/purchase', bills: '/app/purchase/bills', payments: '/app/purchase/payments', expenses: '/app/purchase/expenses', credits: '/app/purchase/credits', ageing: '/app/purchase/ageing' };
 
 /** Tabs above the purchase lists (Zoho's Purchases group). Site staff see orders and their own expenses. */
 export function PurchaseTabs({ active }: { active: TabKey }) {
   const { can } = useSession();
-  const keys: TabKey[] = can('costs.view') ? ['vendors', 'orders', 'bills', 'payments', 'expenses', 'credits'] : ['orders', 'expenses'];
+  const keys: TabKey[] = can('costs.view') ? ['vendors', 'orders', 'bills', 'payments', 'expenses', 'credits', 'ageing'] : ['orders', 'expenses'];
   return (
     <nav className="stage-tabs" aria-label={labels.purchase.title}>
       {keys.map((k) => (
@@ -82,6 +82,85 @@ export function PurchaseTabs({ active }: { active: TabKey }) {
         </Link>
       ))}
     </nav>
+  );
+}
+
+interface PayablesRow {
+  vendorId: string;
+  vendorName: string;
+  msme: boolean;
+  current: number;
+  d15: number;
+  d30: number;
+  d45: number;
+  over45: number;
+  total: number;
+  oldestDays: number;
+}
+
+/** Payables ageing by vendor (Zoho Books' AP Aging Summary), with MSME vendors marked for the 45-day rule. */
+export function PayablesAgeing() {
+  const q = useQuery({ queryKey: ['payables-ageing'], queryFn: () => api<{ rows: PayablesRow[] }>('/api/purchase-bills/ageing') });
+  const rows = q.data?.rows ?? [];
+  const cols = ['current', 'd15', 'd30', 'd45', 'over45', 'total'] as const;
+  return (
+    <>
+      <PageHeader crumbs={[{ label: labels.purchase.title, to: '/app/purchase' }]} title={t.payablesTitle} description={t.payablesIntro} />
+      <PurchaseTabs active="ageing" />
+      <ErrorNotice error={q.error} />
+      <Panel>
+        {q.isPending ? (
+          <Loading />
+        ) : rows.length === 0 ? (
+          <p className="muted">{t.payablesNone}</p>
+        ) : (
+          <div className="rate-matrix-wrap">
+            <table className="budget-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t.payablesVendor}</th>
+                  {cols.map((c) => (
+                    <th key={c} scope="col" className="num">
+                      {t.payablesCols[c]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.vendorId}>
+                    <th scope="row">
+                      <span className="stack-sm">
+                        <Link to={`/app/purchase/vendors/${r.vendorId}`}>{r.vendorName}</Link>
+                        {r.msme && (
+                          <span className="quick-actions">
+                            <Lozenge appearance={r.oldestDays > 45 ? 'removed' : 'default'}>{t.payablesMsme}</Lozenge>
+                            {r.oldestDays > 45 && <span className="muted">{t.payablesMsmeLate(r.oldestDays)}</span>}
+                          </span>
+                        )}
+                      </span>
+                    </th>
+                    {cols.map((c) => (
+                      <td key={c} className={`num${c === 'total' ? ' strong' : ''}${(c === 'd45' || c === 'over45') && r[c] > 0 ? ' text-danger' : ''}`}>
+                        {r[c] ? inr2(r[c]) : '—'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr>
+                  <th scope="row" className="strong">{t.payablesCols.total}</th>
+                  {cols.map((c) => (
+                    <td key={c} className="num strong">
+                      {inr2(rows.reduce((x, r) => x + r[c], 0))}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }
 

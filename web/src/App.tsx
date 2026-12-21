@@ -30,6 +30,7 @@ const PurchaseList = lazy(() => import('./pages/purchase/PurchasePages').then((m
 const PurchaseDetail = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchaseDetail })));
 const SharedPurchase = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.SharedPurchase })));
 const BillsList = lazy(() => import('./pages/purchase/BillPages').then((m) => ({ default: m.BillsList })));
+const PayablesAgeing = lazy(() => import('./pages/purchase/BillPages').then((m) => ({ default: m.PayablesAgeing })));
 const BillPage = lazy(() => import('./pages/purchase/BillPages').then((m) => ({ default: m.BillPage })));
 const BillFormPage = lazy(() => import('./pages/purchase/BillPages').then((m) => ({ default: m.BillFormPage })));
 const VendorsList = lazy(() => import('./pages/purchase/VendorPages').then((m) => ({ default: m.VendorsList })));
@@ -237,6 +238,7 @@ const router = createBrowserRouter([
           { path: '/app/projects/:id/edit', element: <RequirePermission permission="projects.edit">{withSuspense(<ProjectForm />)}</RequirePermission> },
           { path: '/app/projects/:id/:tab', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectDetailPage />)}</RequirePermission> },
           { path: '/app/purchase', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseList />)}</RequirePermission> },
+          { path: '/app/purchase/ageing', element: <RequirePermission permission="costs.view">{withSuspense(<PayablesAgeing />)}</RequirePermission> },
           { path: '/app/purchase/bills', element: <RequirePermission permission="purchase.view">{withSuspense(<BillsList />)}</RequirePermission> },
           { path: '/app/purchase/bills/new', element: <RequirePermission permission="purchase.create">{withSuspense(<BillFormPage />)}</RequirePermission> },
           { path: '/app/purchase/bills/:id/edit', element: <RequirePermission permission="purchase.edit">{withSuspense(<BillFormPage />)}</RequirePermission> },
