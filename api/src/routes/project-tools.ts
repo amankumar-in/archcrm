@@ -993,6 +993,13 @@ export async function projectToolRoutes(app: FastifyInstance) {
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),
       selections: tools.selections.map(({ createdBy: _c, workspaceId: _w, ...s }) => s),
+      // Daily reports the team chose to share (Buildertrend's client-visible daily logs).
+      updates: await db
+        .select({ date: projectReport.reportDate, workDone: projectReport.workDone, weather: projectReport.weather, nextPlan: projectReport.nextPlan })
+        .from(projectReport)
+        .where(and(eq(projectReport.projectId, p.id), eq(projectReport.sharedWithClient, true)))
+        .orderBy(desc(projectReport.reportDate))
+        .limit(20),
     };
   });
 

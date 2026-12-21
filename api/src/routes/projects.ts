@@ -254,6 +254,13 @@ const reportBody = z.object({
   materials: text(2000),
   issues: text(2000),
   nextPlan: text(2000),
+  weather: z.enum(['sunny', 'cloudy', 'rain', 'heavy_rain', 'very_hot']).nullish().transform((v) => v ?? null),
+  delays: z
+    .array(z.object({ reason: z.enum(['rain', 'material', 'labour', 'client', 'power', 'other']), hours: z.number().min(0.25).max(24), note: text(200) }))
+    .max(10)
+    .default([]),
+  visitors: text(500),
+  sharedWithClient: z.boolean().default(false),
 });
 
 /** Progress: share of stages done, and whether any stage or the handover is late. */
@@ -740,12 +747,30 @@ export async function projectRoutes(app: FastifyInstance) {
       if (s.status === 'not_started') await db.update(projectStage).set({ status: 'in_progress', actualStart: body.reportDate }).where(eq(projectStage.id, s.id));
     }
     const [existing] = await db.select().from(projectReport).where(and(eq(projectReport.projectId, p.id), eq(projectReport.reportDate, body.reportDate)));
+    if (existing?.completedAt) throw badRequest('This day is marked complete. Reopen it to make changes.');
     const [row] = existing
       ? await db.update(projectReport).set(body).where(eq(projectReport.id, existing.id)).returning()
       : await db.insert(projectReport).values({ ...body, projectId: p.id, createdBy: ctx.user.id }).returning();
     // The first report moves a planned project to In progress.
     await db.update(project).set(p.status === 'planning' ? { status: 'in_progress' } : { updatedAt: now() }).where(eq(project.id, p.id));
     return reply.code(existing ? 200 : 201).send({ report: row, updated: Boolean(existing) });
+  });
+
+  /** Complete a day (locks the report, as Procore's Complete Day) or reopen it. */
+  app.post<{ Params: { id: string; reportId: string } }>('/api/projects/:id/reports/:reportId/complete', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const parsed = z.uuid().safeParse(request.params.reportId);
+    if (!parsed.success) throw notFound('Report');
+    const { reopen } = z.object({ reopen: z.boolean().default(false) }).parse(request.body ?? {});
+    const [row] = await db
+      .update(projectReport)
+      .set(reopen ? { completedAt: null, completedBy: null } : { completedAt: now(), completedBy: ctx.user.id })
+      .where(and(eq(projectReport.id, parsed.data), eq(projectReport.projectId, p.id)))
+      .returning();
+    if (!row) throw notFound('Report');
+    return { report: row };
   });
 
   app.delete<{ Params: { id: string; reportId: string } }>('/api/projects/:id/reports/:reportId', async (request, reply) => {

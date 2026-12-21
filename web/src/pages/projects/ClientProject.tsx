@@ -9,7 +9,7 @@ import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
-import { formatDate } from '../../lib/leads';
+import { formatDate, formatFullDate } from '../../lib/leads';
 import { inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
 
@@ -22,6 +22,7 @@ interface Portal {
   payments: { contract: number | null; received: number; schedule: Array<{ label: string; percent: number; amount: number | null }> };
   changeOrders: Array<{ id: string; number: number; title: string; description: string | null; amount: number; gstRate: number; scheduleDays: number; status: string; decidedBy: string | null }>;
   selections: Array<{ id: string; title: string; room: string | null; allowance: number; dueDate: string | null; status: string; chosenOptionId: string | null; options: Array<{ id: string; name: string; brand: string | null; description: string | null; price: number }> }>;
+  updates?: Array<{ date: string; workDone: string; weather: string | null; nextPlan: string | null }>;
 }
 
 type Pending = { kind: 'approve' | 'decline'; id: string; title: string } | { kind: 'choose'; id: string; optionId: string; title: string } | null;
@@ -128,6 +129,21 @@ export function ClientProject() {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {(d.updates ?? []).length > 0 && (
+        <section className="portal-card" aria-labelledby="pp-updates">
+          <h2 id="pp-updates" className="portal-h2">{labels.projects.siteUpdates}</h2>
+          <ol className="plain-list stack-sm">
+            {d.updates!.map((u) => (
+              <li key={u.date}>
+                <span className="strong">{[formatFullDate(u.date), u.weather ? labels.projects.weathers[u.weather] : null].filter(Boolean).join(' · ')}</span>
+                <p className="prewrap-inline">{u.workDone}</p>
+                {u.nextPlan && <p className="muted">{`${labels.projects.nextPlan}: ${u.nextPlan}`}</p>}
+              </li>
+            ))}
+          </ol>
         </section>
       )}
 

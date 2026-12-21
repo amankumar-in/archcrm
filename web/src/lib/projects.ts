@@ -47,6 +47,11 @@ export interface Report {
   materials: string | null;
   issues: string | null;
   nextPlan: string | null;
+  weather: 'sunny' | 'cloudy' | 'rain' | 'heavy_rain' | 'very_hot' | null;
+  delays: Array<{ reason: string; hours: number; note?: string | null }>;
+  visitors: string | null;
+  sharedWithClient: boolean;
+  completedAt: string | null;
   byName: string | null;
   photos: string[];
 }

@@ -1,3 +1,4 @@
+import { Checkbox } from '@atlaskit/checkbox';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
@@ -515,7 +516,37 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                   {dl.lines.map((l) => `${l.description} ${l.quantity} ${l.unit}${l.rejected ? ` (${labels.purchase.rejectedShort(l.rejected)})` : ''}`).join(', ')}
                                 </p>
                               ))}
-                            {r.issues && <p className="text-danger"><strong>{`${t.issues}: `}</strong>{r.issues}</p>}
+                            {(r.weather || r.delays.length > 0 || r.visitors) && (
+                              <p className="muted">
+                                {[
+                                  r.weather ? t.weathers[r.weather] : null,
+                                  r.delays.length ? t.delaysLine(r.delays.map((d) => `${t.delayReasons[d.reason] ?? d.reason} ${d.hours} h`).join(', ')) : null,
+                                  r.visitors ? `${t.visitors}: ${r.visitors}` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                            )}
+                            {r.issues && (
+                              <p className="text-danger">
+                                <strong>{`${t.issues}: `}</strong>
+                                {r.issues}{' '}
+                                {can('tasks.create') && (
+                                  <Button
+                                    spacing="compact"
+                                    appearance="subtle"
+                                    onClick={async () => {
+                                      // A problem found on site goes onto the project's task board, linked back to this project.
+                                      await api('/api/tasks', { method: 'POST', json: { title: r.issues!.slice(0, 200), notes: t.fromReport(formatFullDate(r.reportDate)), projectId: p.id, priority: 'high' } });
+                                      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+                                      toast(t.taskMade);
+                                    }}
+                                  >
+                                    {t.makeTask}
+                                  </Button>
+                                )}
+                              </p>
+                            )}
                             {r.nextPlan && <p><strong>{`${t.nextPlan}: `}</strong>{r.nextPlan}</p>}
                             {r.photos.length > 0 && (
                               <div className="dpr-photos">
@@ -529,7 +560,21 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                             <div className="quick-actions">
                               <Button appearance="subtle" spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
                               <Button appearance="subtle" spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
-                              {can('projects.edit') && <Button appearance="subtle" spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
+                              {can('projects.edit') && !r.completedAt && <Button appearance="subtle" spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
+                              {can('projects.edit') && (
+                                <Button
+                                  appearance="subtle"
+                                  spacing="compact"
+                                  onClick={async () => {
+                                    await api(`/api/projects/${p.id}/reports/${r.id}/complete`, { method: 'POST', json: { reopen: Boolean(r.completedAt) } });
+                                    await queryClient.invalidateQueries({ queryKey: ['project'] });
+                                  }}
+                                >
+                                  {r.completedAt ? t.reopenDay : t.completeDay}
+                                </Button>
+                              )}
+                              {r.completedAt && <span className="muted">{t.completedOn(formatFullDate(r.completedAt.slice(0, 10)))}</span>}
+                              {r.sharedWithClient && <span className="muted">{t.sharedWithClient}</span>}
                             </div>
                           </li>
                         );
@@ -846,7 +891,13 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
     materials: report?.materials ?? '',
     issues: report?.issues ?? '',
     nextPlan: report?.nextPlan ?? '',
+    weather: report?.weather ?? null,
+    visitors: report?.visitors ?? '',
+    sharedWithClient: report?.sharedWithClient ?? false,
   });
+  const [delays, setDelays] = useState<Array<{ reason: string; hours: string; note: string }>>(() => (report?.delays ?? []).map((d) => ({ reason: d.reason, hours: String(d.hours), note: d.note ?? '' })));
+  // The last report before this day, to repeat its crew and stage (Procore's Copy Daily Log, crew only).
+  const previous = data.reports.find((r) => r.reportDate < v.reportDate);
   const [crew, setCrew] = useState<Record<string, number>>(() => Object.fromEntries((report?.manpower ?? []).map((m) => [m.trade, m.count])));
   const [files, setFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
@@ -859,7 +910,15 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
     try {
       const res = await api<{ report: { id: string } }>(`/api/projects/${data.project.id}/reports`, {
         method: 'POST',
-        json: { ...v, materials: v.materials || null, issues: v.issues || null, nextPlan: v.nextPlan || null, manpower: Object.entries(crew).map(([trade, count]) => ({ trade, count })) },
+        json: {
+          ...v,
+          materials: v.materials || null,
+          issues: v.issues || null,
+          nextPlan: v.nextPlan || null,
+          visitors: v.visitors || null,
+          delays: delays.filter((d) => Number(d.hours) > 0).map((d) => ({ reason: d.reason, hours: Number(d.hours), note: d.note || null })),
+          manpower: Object.entries(crew).map(([trade, count]) => ({ trade, count })),
+        },
       });
       for (const [i, f] of files.entries()) {
         setProgress(t.uploading(i + 1, files.length));
@@ -900,17 +959,24 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
               onChange={(reportDate) => {
                 // A different day shows that day's report, or a blank one: never copy one day's data to another.
                 const other = data.reports.find((r) => r.reportDate === reportDate);
-                setV({ reportDate, stageId: other?.stageId ?? v.stageId, workDone: other?.workDone ?? '', materials: other?.materials ?? '', issues: other?.issues ?? '', nextPlan: other?.nextPlan ?? '' });
+                setV({ reportDate, stageId: other?.stageId ?? v.stageId, workDone: other?.workDone ?? '', materials: other?.materials ?? '', issues: other?.issues ?? '', nextPlan: other?.nextPlan ?? '', weather: other?.weather ?? null, visitors: other?.visitors ?? '', sharedWithClient: other?.sharedWithClient ?? false });
+                setDelays((other?.delays ?? []).map((d) => ({ reason: d.reason, hours: String(d.hours), note: d.note ?? '' })));
                 setCrew(Object.fromEntries((other?.manpower ?? []).map((m) => [m.trade, m.count])));
                 setFiles([]);
               }}
               error={errors.reportDate}
             />
             <SelectField id="dpr-stage" label={t.reportStage} options={stageOptions} value={v.stageId} onChange={(stageId) => setV({ ...v, stageId })} clearable />
+            <SelectField id="dpr-weather" label={t.weather} options={Object.entries(t.weathers).map(([key, label]) => ({ key, label }))} value={v.weather} onChange={(weather) => setV({ ...v, weather: weather as typeof v.weather })} clearable />
           </div>
           <TextAreaField id="dpr-work" label={t.workDone} required value={v.workDone} onChange={(workDone) => setV({ ...v, workDone })} error={errors.workDone} hint={t.workDoneHint} />
           <fieldset className="fieldset crew">
             <legend className="field-legend">{t.manpower}</legend>
+            {previous && previous.manpower.length > 0 && Object.values(crew).every((n) => !n) && (
+              <span>
+                <Button spacing="compact" onClick={() => setCrew(Object.fromEntries(previous.manpower.map((m) => [m.trade, m.count])))}>{t.sameCrew(formatFullDate(previous.reportDate))}</Button>
+              </span>
+            )}
             <div className="crew-grid">
               {trades.map((trade) => (
                 <div key={trade} className="crew-item">
@@ -941,6 +1007,20 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
           )}
           <TextAreaField id="dpr-materials" label={t.materialsOther} value={v.materials} onChange={(materials) => setV({ ...v, materials })} rows={2} />
           <TextAreaField id="dpr-issues" label={t.issues} value={v.issues} onChange={(issues) => setV({ ...v, issues })} rows={2} />
+          <fieldset className="fieldset">
+            <legend className="field-legend">{t.delays}</legend>
+            {delays.map((d, i) => (
+              <div key={i} className="form-grid delay-row">
+                <SelectField id={`dl-r-${i}`} label={t.delayReason} options={Object.entries(t.delayReasons).map(([key, label]) => ({ key, label }))} value={d.reason} onChange={(reason) => setDelays(delays.map((x, j) => (j === i ? { ...x, reason: reason ?? 'other' } : x)))} />
+                <TextField id={`dl-h-${i}`} label={t.delayHours} inputMode="decimal" value={d.hours} onChange={(hours) => setDelays(delays.map((x, j) => (j === i ? { ...x, hours } : x)))} />
+                <TextField id={`dl-n-${i}`} label={t.delayNote} value={d.note} onChange={(note) => setDelays(delays.map((x, j) => (j === i ? { ...x, note } : x)))} />
+              </div>
+            ))}
+            <span>
+              <Button spacing="compact" onClick={() => setDelays([...delays, { reason: 'rain', hours: '', note: '' }])}>{t.addDelay}</Button>
+            </span>
+          </fieldset>
+          <TextField id="dpr-visitors" label={t.visitors} value={v.visitors} onChange={(visitors) => setV({ ...v, visitors })} hint={t.visitorsHint} />
           <TextAreaField id="dpr-next" label={t.nextPlan} value={v.nextPlan} onChange={(nextPlan) => setV({ ...v, nextPlan })} rows={2} />
           <div className="field">
             <span className="field-legend">{t.photos}</span>
@@ -950,6 +1030,7 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
               <span className="muted">{files.length ? files.map((f) => f.name).join(', ') : ''}</span>
             </div>
           </div>
+          <Checkbox label={t.shareWithClient} isChecked={v.sharedWithClient} onChange={(e) => setV({ ...v, sharedWithClient: e.currentTarget.checked })} />
           {progress && <p className="muted" role="status">{progress}</p>}
         </form>
       </ModalBody>
