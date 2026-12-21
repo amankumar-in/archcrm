@@ -1,5 +1,7 @@
 import { carryToProject } from '../lib/spine.js';
 import { notify } from '../lib/notify.js';
+import { nextReceiptNumber } from '../lib/purchase-log.js';
+import { applyProjectCredits } from './invoices.js';
 // Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -423,6 +425,7 @@ export async function projectRoutes(app: FastifyInstance) {
         const advance = Number(defaults.advance ?? 0);
         if (advance > 0) {
           await tx.insert(projectPayment).values({
+            number: await nextReceiptNumber(ctx.workspace.id),
             projectId: row!.id,
             milestoneId: milestones[0]!.id,
             amount: advance,
@@ -686,7 +689,9 @@ export async function projectRoutes(app: FastifyInstance) {
     const p = await loadProject(ctx, request.params.id);
     const body = paymentBody.parse(request.body);
     await checkPayment(p, body);
-    const [row] = await db.insert(projectPayment).values({ ...body, projectId: p.id, createdBy: ctx.user.id }).returning();
+    const [row] = await db.insert(projectPayment).values({ ...body, number: await nextReceiptNumber(ctx.workspace.id), projectId: p.id, createdBy: ctx.user.id }).returning();
+    // Money received on the project settles its open invoices straight away (oldest first).
+    await applyProjectCredits(p.id);
     if (p.dealId) {
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: p.dealId, type: 'note', body: `Payment received ₹${body.amount.toLocaleString('en-IN')} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`, createdBy: ctx.user.id });
     }

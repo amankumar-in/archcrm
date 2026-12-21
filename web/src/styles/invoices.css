@@ -140,3 +140,85 @@
   align-items: center;
   gap: var(--ds-space-200);
 }
+
+/* What a payment puts on the invoice, under the amount fields. */
+.pay-summary {
+  margin: 0;
+  font: var(--ds-font-body-small);
+  color: var(--ds-text-subtle);
+}
+.pay-summary-over {
+  color: var(--ds-text-danger);
+}
+
+/* Notes keep the line breaks they were typed with. */
+.pre-line {
+  white-space: pre-line;
+}
+
+/* One-line "what's next" strip with its action (Zoho's What's Next bar), instead of a tall banner, so the document
+   stays above the fold on a phone. */
+.next-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-radius: var(--ds-radius-medium, 6px);
+  background: var(--ds-background-information);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}
+.next-strip-warn {
+  background: var(--ds-background-warning);
+}
+.next-strip-good {
+  background: var(--ds-background-success);
+}
+.next-strip-text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .next-strip {
+    font: var(--ds-font-body-small);
+    padding: var(--ds-space-075) var(--ds-space-100);
+  }
+}
+
+/* The list view picker: the current view and its count; the menu shows each view with its count on the right. */
+.view-picker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  font: var(--ds-font-heading-xsmall);
+}
+.view-picker-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-300);
+  min-width: 12rem;
+}
+
+/* Summary tiles above a money list. On a phone they scroll sideways in one row instead of filling the first screen. */
+@media (max-width: 767px) {
+  .kpi-grid.money-kpis {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: var(--ds-space-100);
+    padding-bottom: var(--ds-space-050);
+  }
+  .kpi-grid.money-kpis > .kpi {
+    flex: 0 0 auto;
+    min-width: 9.5rem;
+    scroll-snap-align: start;
+  }
+}
+/* On a tablet three tiles sit in one row rather than two plus an orphan. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .kpi-grid.money-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  }
+}

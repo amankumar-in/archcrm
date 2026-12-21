@@ -100,6 +100,21 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('archcrm.chunk-reload'), 10_000));
 
+// Esc on an open dropdown closes only the dropdown, not the dialog around it (which would throw away what was typed).
+// The dialog listens on the document, so the key stops here and the field is refocused, which closes its menu.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.key !== 'Escape' || !document.querySelector('.modal-select__menu')) return;
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement)) return;
+    e.stopPropagation();
+    el.blur();
+    el.focus();
+  },
+  true,
+);
+
 // No <StrictMode>: in development its double mount leaves Atlassian modal portals empty.
 createRoot(document.getElementById('root')!).render(
     <AppProvider defaultColorMode={storedColorMode()} defaultTheme={brandTheme} routerLinkComponent={RouterLink}>

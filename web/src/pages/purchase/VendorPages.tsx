@@ -10,6 +10,7 @@ import { type ReactNode, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
+import { ViewPicker } from '../../components/ViewPicker';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { MoreActions, RecordLayout, RecordTabs } from '../../components/Record';
@@ -46,15 +47,8 @@ export function VendorsList() {
   const q = useQuery({ queryKey: ['vendors', view], queryFn: () => api<{ vendors: VendorRow[]; owed: number }>(`/api/vendors?view=${view}`) });
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.money }, { label: labels.purchase.title, to: '/app/purchase' }]} title={t.vendors} description={t.vendorsIntro} actions={<LinkButton href="/app/contacts">{t.addVendor}</LinkButton>} />
+      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.vendors} description={t.vendorsIntro} actions={<LinkButton href="/app/contacts">{t.addVendor}</LinkButton>} />
       <PurchaseTabs active="vendors" />
-      <div className="stage-tabs quote-tabs" role="tablist" aria-label={t.vendors}>
-        {Object.keys(t.vendorViews).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={`stage-tab${view === k ? ' is-active' : ''}`} onClick={() => setParams(k === 'all' ? {} : { view: k })}>
-            {t.vendorViews[k]}
-          </button>
-        ))}
-      </div>
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
@@ -67,6 +61,7 @@ export function VendorsList() {
             rowKey={(v) => v.id}
             rowHref={(v) => `/app/purchase/vendors/${v.id}`}
             exportName="vendors"
+            toolbar={<ViewPicker label={t.vendors} views={Object.keys(t.vendorViews).map((key) => ({ key, label: t.vendorViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />}
             empty={<EmptyState header={t.noVendors} description={t.noVendorsBody} />}
             columns={[
               {
@@ -81,12 +76,12 @@ export function VendorsList() {
                   </span>
                 ),
               },
-              { key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => v.phone ?? '—' },
-              { key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '—' },
+              { secondary: true, key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => v.phone ?? '—' },
+              { secondary: true, key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '—' },
               { key: 'msme', label: t.msmeShort, value: (v) => (v.msme ? t.yes : ''), render: (v) => (v.msme ? <Lozenge appearance="inprogress">{t.msmeShort}</Lozenge> : '') },
-              { key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => t.termsDays(v.paymentTermsDays) },
+              { secondary: true, key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => t.termsDays(v.paymentTermsDays) },
               { key: 'orders', label: t.colOpenOrders, align: 'end', value: (v) => v.openOrders, render: (v) => v.openOrders },
-              { key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr2(v.credits) : '—') },
+              { secondary: true, key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr2(v.credits) : '—') },
               { key: 'overdue', label: t.colOverdue, align: 'end', value: (v) => v.overdue, filter: 'number', render: (v) => (v.overdue ? <span className="text-danger">{inr2(v.overdue)}</span> : '—') },
               { key: 'payables', label: t.colPayables, align: 'end', value: (v) => v.payables, filter: 'number', render: (v) => <span className="strong">{inr2(v.payables)}</span> },
             ]}
@@ -159,7 +154,7 @@ export function VendorPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }, { label: t.vendors, to: '/app/purchase/vendors' }]}
+        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.vendors, to: '/app/purchase/vendors' }]}
         title={
           <span className="title-with-tag">
             {v.company ?? v.name}
@@ -656,7 +651,7 @@ export function CreditsList() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }, { label: labels.purchase.title, to: '/app/purchase' }]}
+        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]}
         title={t.credits}
         description={t.creditsIntro}
         actions={

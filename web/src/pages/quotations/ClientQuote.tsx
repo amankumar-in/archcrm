@@ -1,6 +1,7 @@
 // The client's quotation page (PandaDoc's recipient view, Zoho's customer portal): branded header, a clear
 // summary with the total, readable room sections, optional items the client can include, the price summary,
 // payment plan and terms, and a sticky Accept / Decline bar. The PDF view (QuoteSheet) stays for printing.
+import { ClientQuoteVisuals } from './QuoteVisuals';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import PhoneIcon from '@atlaskit/icon/core/phone';
@@ -31,10 +32,16 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
   const deciding = q.status === 'sent';
   const today = todayIso();
   const expired = Boolean(q.validUntil && q.validUntil < today);
-  const canDecide = deciding && !expired;
+  const extra = data as QuoteDetail & { attachments?: Array<{ id: string; fileName: string; sizeBytes: number }>; comments?: Array<{ text: string; at: string }>; canDecide?: boolean };
+  const canDecide = deciding && !expired && extra.canDecide !== false;
+  // Lines the firm lets the client size (PandaDoc's editable quantity), with a − / + stepper.
+  const [qty, setQty] = useState<Record<string, number>>({});
   // While deciding, ticked optional items count; afterwards the saved choice does.
-  const items = data.items.map((i) => (i.optional ? { ...i, selected: canDecide ? picked.has(i.id!) : i.selected !== false } : i));
-  const opts = { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment };
+  const items = data.items.map((i) => {
+    const sized = canDecide && i.clientQty && i.id && qty[i.id] ? { ...i, quantity: qty[i.id] ?? i.quantity } : i;
+    return sized.optional ? { ...sized, selected: canDecide ? picked.has(i.id!) : i.selected !== false } : sized;
+  });
+  const opts = { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment, shipping: { amount: Number(q.shipping ?? 0), gstRate: Number(q.shippingGstRate ?? 18) } };
   const totals = quoteTotals(items, firm.state, q.placeOfSupply, opts);
   const rooms = sectionTotals(items);
   const status = q.status === 'accepted' ? 'accepted' : q.status === 'rejected' ? 'declined' : q.status === 'superseded' ? 'older' : expired ? 'expired' : 'awaiting';
@@ -97,6 +104,8 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
           </div>
         </section>
 
+        <ClientQuoteVisuals token={token} />
+
         {q.status === 'accepted' && (
           <section className="cq-card cq-next" aria-labelledby="cq-next">
             <h2 id="cq-next" className="cq-h2">{c.nextTitle}</h2>
@@ -148,6 +157,13 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                               .filter(Boolean)
                               .join(' · ')}
                           </span>
+                          {i.clientQty && canDecide && i.id && (
+                            <span className="cq-qty" role="group" aria-label={c.changeQty}>
+                              <Button spacing="compact" aria-label={c.less} onClick={() => setQty({ ...qty, [i.id!]: Math.max(1, Number(i.quantity) - 1) })}>−</Button>
+                              <span className="cq-qty-value">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</span>
+                              <Button spacing="compact" aria-label={c.more} onClick={() => setQty({ ...qty, [i.id!]: Number(i.quantity) + 1 })}>+</Button>
+                            </span>
+                          )}
                           {i.optional && canDecide && (
                             <Checkbox
                               label={c.include}
@@ -190,6 +206,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                 .map((b) => (
                   <Pair key={b.rate} label={totals.interState ? t.igstAt(b.rate) : `${t.cgstAt(b.rate)} + ${t.sgstAt(b.rate)}`} value={inr2(b.tax)} />
                 ))}
+              {totals.shipping > 0 && <Pair label={c.transport} value={inr2(totals.shipping)} />}
               {totals.adjustment !== 0 && <Pair label={t.adjustment} value={inrSigned(totals.adjustment)} />}
               {totals.roundOff !== 0 && <Pair label={t.roundOff} value={inrSigned(totals.roundOff)} />}
               <dt className="cq-grand">{t.total}</dt>
@@ -238,6 +255,28 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
           </details>
         )}
 
+        {(extra.attachments ?? []).length > 0 && (
+          <section className="cq-card" aria-labelledby="cq-files">
+            <h2 id="cq-files" className="cq-h2">{c.files}</h2>
+            <ul className="cq-files">
+              {extra.attachments!.map((f) => (
+                <li key={f.id}>
+                  <a href={`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/files/${f.id}`} target="_blank" rel="noopener noreferrer">{f.fileName}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {(extra.comments ?? []).length > 0 && (
+          <section className="cq-card" aria-labelledby="cq-notes">
+            <h2 id="cq-notes" className="cq-h2">{c.yourQuestions}</h2>
+            <ul className="cq-files">
+              {extra.comments!.map((m) => (
+                <li key={m.at}>{`${formatFullDate(m.at.slice(0, 10))}: ${m.text}`}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <footer className="cq-foot">
           <span>{firmName}</span>
           {firm.phone && <a href={`tel:${firm.phone}`}>{`${c.questions} ${contactPhone}`}</a>}
@@ -262,7 +301,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
       )}
 
       {asking && <QuestionModal token={token} onClose={() => setAsking(false)} />}
-      {open && <DecisionModal token={token} kind={open} total={inr2(totals.total)} picked={[...picked]} onClose={() => setOpen(null)} onDone={onChanged} />}
+      {open && <DecisionModal token={token} kind={open} total={inr2(totals.total)} picked={[...picked]} quantities={qty} onClose={() => setOpen(null)} onDone={onChanged} />}
     </div>
   );
 }
@@ -326,7 +365,7 @@ function QuestionModal({ token, onClose }: { token: string; onClose: () => void 
   );
 }
 
-function DecisionModal({ token, kind, total, picked, onClose, onDone }: { token: string; kind: 'accepted' | 'rejected'; total: string; picked: string[]; onClose: () => void; onDone: () => void }) {
+function DecisionModal({ token, kind, total, picked, quantities, onClose, onDone }: { token: string; kind: 'accepted' | 'rejected'; total: string; picked: string[]; quantities: Record<string, number>; onClose: () => void; onDone: () => void }) {
   const [name, setName] = useState('');
   const [comment, setComment] = useState('');
   const [signature, setSignature] = useState<string | null>(null);
@@ -339,7 +378,7 @@ function DecisionModal({ token, kind, total, picked, onClose, onDone }: { token:
       const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}/decision`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ decision: kind, name, comment: comment || undefined, ...(kind === 'accepted' ? { signature: signature ?? undefined, optionalIds: picked } : {}) }),
+        body: JSON.stringify({ decision: kind, name, comment: comment || undefined, ...(kind === 'accepted' ? { signature: signature ?? undefined, optionalIds: picked, quantities } : {}) }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
       onClose();

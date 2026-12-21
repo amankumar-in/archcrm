@@ -84,7 +84,7 @@ export interface InvoiceDetail {
   history?: import('../pages/purchase/pickers').HistoryItem[];
   unbilledExpenses?: Array<{ id: string; number: number; date: string; description: string; costCode: string; amount: number; taxable: number; gstRate: number }>;
   items: InvoiceItem[];
-  payments: Array<{ id: string; amount: number; tds?: number; bankCharges?: number; depositTo?: string | null; receivedOn: string; mode: string; reference: string | null; byName?: string | null }>;
+  payments: Array<{ id: string; src?: 'p' | 'i'; number?: number | null; amount: number; tds?: number; bankCharges?: number; depositTo?: string | null; receivedOn: string; mode: string; reference: string | null; byName?: string | null }>;
   credits?: Array<{ id: string; number: string | null; total: number; status: InvoiceStatus; invoiceDate: string }>;
   related?: Array<{ id: string; number: string | null; kind: InvoiceKind; status: InvoiceStatus }>;
   projectBilling?: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null;

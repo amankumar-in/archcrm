@@ -13,6 +13,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
+import { ViewPicker } from '../../components/ViewPicker';
+import { ItemTable } from '../../components/ItemTable';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { MoreActions, RecordLayout } from '../../components/Record';
@@ -20,7 +22,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import type { InvoiceDetail } from '../../lib/invoices';
 import { formatDate, formatFullDate } from '../../lib/leads';
-import { allGstRates, units } from '../../lib/quote-math';
+import { allGstRates } from '../../lib/quote-math';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
@@ -53,6 +55,8 @@ export function InvoiceSections({ active }: { active: Section }) {
 
 interface PaymentRow {
   id: string;
+  src: 'p' | 'i' | 'a';
+  number: string | null;
   type: string;
   date: string;
   reference: string | null;
@@ -73,15 +77,8 @@ export function PaymentsReceived() {
   const q = useQuery({ queryKey: ['payments-received', view], queryFn: () => api<{ payments: PaymentRow[]; total: number }>(`/api/payments-received?view=${view}`) });
   return (
     <>
-      <PageHeader crumbs={[{ label: t.crumbs }, { label: t.title, to: '/app/invoices' }]} title={t.sections.payments} description={t.paymentsIntro} actions={can('invoices.edit') && <Button appearance="primary" onClick={() => setAdding(true)}>{t.recordAdvance}</Button>} />
+      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.sections.payments} description={t.paymentsIntro} actions={can('invoices.edit') && <Button appearance="primary" onClick={() => setAdding(true)}>{t.recordAdvance}</Button>} />
       <InvoiceSections active="payments" />
-      <div className="stage-tabs quote-tabs" role="tablist" aria-label={t.sections.payments}>
-        {Object.keys(t.paymentViews).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={`stage-tab${view === k ? ' is-active' : ''}`} onClick={() => setParams(k === 'all' ? {} : { view: k })}>
-            {t.paymentViews[k]}
-          </button>
-        ))}
-      </div>
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
@@ -92,18 +89,20 @@ export function PaymentsReceived() {
             noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
             rows={q.data?.payments ?? []}
             rowKey={(p) => `${p.type}-${p.id}`}
-            rowHref={(p) => (p.type === 'invoice' ? (p.invoiceId ? `/app/invoices/${p.invoiceId}` : '/app/invoices/payments') : `/app/invoices/advances/${p.id}`)}
+            rowHref={(p) => (p.src === 'a' ? `/app/invoices/advances/${p.id}` : `/app/invoices/payments/${p.src}/${p.id}`)}
             exportName="payments-received"
+            toolbar={<ViewPicker label={t.sections.payments} views={Object.keys(t.paymentViews).map((key) => ({ key, label: t.paymentViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />}
             empty={<EmptyState header={t.noPaymentsYet} description={t.paymentsIntro} />}
             columns={[
               { key: 'date', label: t.col.date, value: (p) => p.date, filter: 'date', render: (p) => formatDate(p.date) },
+              { key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => <span className="strong">{p.number ?? '—'}</span> },
               { key: 'type', label: t.colType, value: (p) => t.paymentTypes[p.type], render: (p) => t.paymentTypes[p.type] ?? p.type },
               { key: 'client', label: t.col.client, value: (p) => p.clientName, render: (p) => <span className="strong">{p.clientName}</span> },
               { key: 'invoice', label: t.col.number, value: (p) => p.invoiceNumber, render: (p) => (p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`}>{p.invoiceNumber ?? t.draftNumber}</Link> : '—') },
-              { key: 'reference', label: t.colReference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
-              { key: 'mode', label: t.mode, value: (p) => t.modes[p.mode] ?? p.mode, render: (p) => t.modes[p.mode] ?? p.mode },
+              { secondary: true, key: 'reference', label: t.colReference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
+              { secondary: true, key: 'mode', label: t.mode, value: (p) => t.modes[p.mode] ?? p.mode, render: (p) => t.modes[p.mode] ?? p.mode },
               { key: 'amount', label: t.col.amount, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },
-              { key: 'unused', label: t.colUnused, align: 'end', value: (p) => p.unused, filter: 'number', render: (p) => (p.type === 'invoice' ? '—' : inr2(p.unused)) },
+              { key: 'unused', label: t.colUnused, align: 'end', value: (p) => p.unused, filter: 'number', render: (p) => (p.unused > 0.005 ? <span className="strong">{inr2(p.unused)}</span> : '—') },
             ]}
           />
         )}
@@ -195,7 +194,7 @@ export function AdvancePage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: t.crumbs }, { label: t.sections.payments, to: '/app/invoices/payments' }]}
+        crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.payments, to: '/app/invoices/payments' }]}
         title={`${d.advance.number} · ${d.advance.clientName}`}
         description={[formatFullDate(d.advance.receivedOn), inr2(d.advance.amount), t.modes[d.advance.mode] ?? d.advance.mode].join(' · ')}
         actions={
@@ -253,7 +252,7 @@ export function AdvancePage() {
   );
 }
 
-function RefundModal({ id, left, onClose, onDone }: { id: string; left: number; onClose: () => void; onDone: () => Promise<unknown> }) {
+export function RefundModal({ id, url, left, onClose, onDone }: { id: string; url?: string; left: number; onClose: () => void; onDone: () => Promise<unknown> }) {
   const [v, setV] = useState({ amount: String(left), refundedOn: todayIst(), mode: 'neft', reference: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -280,7 +279,7 @@ function RefundModal({ id, left, onClose, onDone }: { id: string; left: number; 
             setBusy(true);
             setError(null);
             try {
-              await api(`/api/customer-advances/${id}/refund`, { method: 'POST', json: { amount: num(v.amount), refundedOn: v.refundedOn, mode: v.mode, reference: v.reference || null } });
+              await api(url ?? `/api/customer-advances/${id}/refund`, { method: 'POST', json: { amount: num(v.amount), refundedOn: v.refundedOn, mode: v.mode, reference: v.reference || null } });
               await onDone();
               onClose();
             } catch (e) {
@@ -640,7 +639,7 @@ export function RecurringList() {
   const q = useQuery({ queryKey: ['recurring-invoices'], queryFn: () => api<{ profiles: Profile[] }>('/api/recurring-invoices') });
   return (
     <>
-      <PageHeader crumbs={[{ label: t.crumbs }, { label: t.title, to: '/app/invoices' }]} title={t.sections.recurring} description={t.recurringIntro} actions={can('invoices.create') && <LinkButton appearance="primary" href="/app/invoices/recurring/new">{t.newRecurring}</LinkButton>} />
+      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.sections.recurring} description={t.recurringIntro} actions={can('invoices.create') && <LinkButton appearance="primary" href="/app/invoices/recurring/new">{t.newRecurring}</LinkButton>} />
       <InvoiceSections active="recurring" />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
@@ -694,7 +693,7 @@ export function RecurringPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: t.crumbs }, { label: t.sections.recurring, to: '/app/invoices/recurring' }]}
+        crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.recurring, to: '/app/invoices/recurring' }]}
         title={
           <span className="title-with-tag">
             {p.profileName}
@@ -811,11 +810,10 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
   const [lines, setLines] = useState<Line[]>(p?.items.map((i) => ({ key: `r${++lineSeq}`, description: i.description, hsnSac: i.hsnSac ?? '', unit: i.unit, quantity: String(i.quantity), rate: String(i.rate), gstRate: String(i.gstRate) })) ?? [blank()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const set = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
   const gstOptions = (workspace?.gstRates ?? [...allGstRates]).map((g) => ({ key: String(g), label: `${g}%` }));
   return (
     <>
-      <PageHeader crumbs={[{ label: t.crumbs }, { label: t.sections.recurring, to: '/app/invoices/recurring' }]} title={p ? p.profileName : t.newRecurring} />
+      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.recurring, to: '/app/invoices/recurring' }]} title={p ? p.profileName : t.newRecurring} />
       <ErrorNotice error={error} />
       <div className="stack">
         <Panel>
@@ -850,55 +848,7 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
           <Checkbox label={t.autoIssue} isChecked={h.autoIssue} onChange={(e) => setH({ ...h, autoIssue: e.currentTarget.checked })} />
         </Panel>
         <Panel title={t.lines}>
-          <div className="rate-matrix-wrap">
-            <table className="budget-table bill-lines">
-              <thead>
-                <tr>
-                  <th scope="col">{labels.quotes.description}</th>
-                  <th scope="col">{labels.quotes.hsn}</th>
-                  <th scope="col" className="num">{labels.quotes.qty}</th>
-                  <th scope="col">{labels.quotes.unit}</th>
-                  <th scope="col" className="num">{labels.quotes.rate}</th>
-                  <th scope="col">{labels.quotes.gst}</th>
-                  <th scope="col">
-                    <span className="visually-hidden">{labels.common.delete}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l, i) => (
-                  <tr key={l.key}>
-                    <td className="bill-line-item">
-                      <Textfield aria-label={`${labels.quotes.description} ${i + 1}`} value={l.description} onChange={(e) => set(l.key, { description: e.currentTarget.value })} isCompact />
-                    </td>
-                    <td className="bill-line-num">
-                      <Textfield aria-label={`${labels.quotes.hsn} ${i + 1}`} value={l.hsnSac} onChange={(e) => set(l.key, { hsnSac: e.currentTarget.value.replace(/\D/g, '').slice(0, 8) })} isCompact />
-                    </td>
-                    <td className="bill-line-num">
-                      <Textfield aria-label={`${labels.quotes.qty} ${i + 1}`} inputMode="decimal" value={l.quantity} onChange={(e) => set(l.key, { quantity: e.currentTarget.value })} isCompact />
-                    </td>
-                    <td className="bill-line-select">
-                      <SelectField id={`rp-u-${l.key}`} label={`${labels.quotes.unit} ${i + 1}`} options={units.map((u) => ({ key: u.key, label: u.label }))} value={l.unit} onChange={(v) => set(l.key, { unit: v ?? 'lumpsum' })} />
-                    </td>
-                    <td className="bill-line-num">
-                      <Textfield aria-label={`${labels.quotes.rate} ${i + 1}`} inputMode="decimal" value={l.rate} onChange={(e) => set(l.key, { rate: e.currentTarget.value })} isCompact />
-                    </td>
-                    <td className="bill-line-select">
-                      <SelectField id={`rp-g-${l.key}`} label={`${labels.quotes.gst} ${i + 1}`} options={gstOptions} value={l.gstRate} onChange={(v) => set(l.key, { gstRate: v ?? '18' })} />
-                    </td>
-                    <td>
-                      <Button appearance="subtle" spacing="compact" isDisabled={lines.length === 1} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} aria-label={`${labels.common.delete} ${i + 1}`}>
-                        ×
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <span>
-            <Button onClick={() => setLines([...lines, blank()])}>{t.addLine}</Button>
-          </span>
+          <ItemTable id="rp-items" rows={lines} onChange={setLines} catalogue="sale" gstOptions={gstOptions} newRow={(patch) => ({ ...blank(), ...patch })} />
           <TextAreaField id="rp-notes" label={labels.quotes.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
         </Panel>
         <div className="form-actions form-actions-sticky">
@@ -995,6 +945,8 @@ interface Portal {
   firm: InvoiceDetail['firm'];
   client: { name: string };
   payable: number;
+  credit: number;
+  payments: Array<{ number: string | null; date: string; mode: string; amount: number }>;
   invoices: Array<{ number: string | null; kind: string; invoiceDate: string; dueDate: string | null; status: string; total: number; balance: number; token: string }>;
   projects: Array<{ name: string; status: string; token: string | null }>;
   online: boolean;
@@ -1026,11 +978,35 @@ export function ClientPortal() {
           <span className="kpi-label">{t.portalPayable}</span>
           <span className="kpi-value">{inr2(d.payable)}</span>
         </div>
+        {d.credit > 0 && (
+          <div className="kpi">
+            <span className="kpi-label">{t.portalCredit}</span>
+            <span className="kpi-value">{inr2(d.credit)}</span>
+          </div>
+        )}
         <div className="kpi">
           <span className="kpi-label">{t.portalInvoices}</span>
-          <span className="kpi-value">{d.invoices.length}</span>
+          <span className="kpi-value">{d.invoices.filter((i) => i.kind !== 'credit_note').length}</span>
         </div>
       </section>
+      {d.payable > 0 && (d.firm.bank.upi || d.firm.bank.number) && (
+        <Panel title={t.portalHowToPay}>
+          <dl className="details">
+            {d.firm.bank.upi && (
+              <>
+                <dt>UPI</dt>
+                <dd className="strong">{d.firm.bank.upi}</dd>
+              </>
+            )}
+            {d.firm.bank.number && (
+              <>
+                <dt>{t.portalBank}</dt>
+                <dd>{[d.firm.bank.name, d.firm.bank.number, d.firm.bank.ifsc ? `IFSC ${d.firm.bank.ifsc}` : null].filter(Boolean).join(' · ')}</dd>
+              </>
+            )}
+          </dl>
+        </Panel>
+      )}
       <Panel title={t.portalInvoices}>
         {d.invoices.length === 0 ? (
           <p className="muted">{t.empty}</p>
@@ -1038,17 +1014,18 @@ export function ClientPortal() {
           <ul className="card-list">
             {d.invoices.map((i) => {
               const late = i.balance > 0 && i.dueDate && i.dueDate < today;
+              const credit = i.kind === 'credit_note';
               return (
                 <li key={i.token} className="lead-card-item">
                   <a href={`/inv/${i.token}`} className="lead-card">
                     <span className="lead-card-top">
                       <span className="lead-card-name">{i.number ?? ''}</span>
-                      <Lozenge appearance={late ? 'removed' : i.balance > 0 ? 'inprogress' : 'success'}>{late ? t.overdue : i.balance > 0 ? t.portalDue : t.status[i.status] ?? i.status}</Lozenge>
+                      {credit ? <Lozenge appearance="default">{t.portalCreditNote}</Lozenge> : <Lozenge appearance={late ? 'removed' : i.balance > 0 ? 'inprogress' : 'success'}>{late ? t.overdue : i.balance > 0 ? t.portalDue : t.status[i.status] ?? i.status}</Lozenge>}
                     </span>
                     <span className="lead-card-sub">{[formatDate(i.invoiceDate), i.dueDate && i.balance > 0 ? `${t.col.due} ${formatDate(i.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
                     <span className="lead-card-meta">
-                      <span className="print-strong">{inr2(i.total)}</span>
-                      {i.balance > 0 && <span className={late ? 'text-danger' : undefined}>{`${t.balance} ${inr2(i.balance)} · ${t.portalPay}`}</span>}
+                      <span className="print-strong">{credit ? `− ${inr2(i.total)}` : inr2(i.total)}</span>
+                      {!credit && i.balance > 0 && <span className={late ? 'text-danger' : undefined}>{`${t.balance} ${inr2(i.balance)} · ${t.portalPay}`}</span>}
                     </span>
                   </a>
                 </li>
@@ -1057,6 +1034,21 @@ export function ClientPortal() {
           </ul>
         )}
       </Panel>
+      {d.payments.length > 0 && (
+        <Panel title={t.portalPayments}>
+          <ul className="tool-list">
+            {d.payments.map((p, n) => (
+              <li key={`${p.number ?? n}-${p.date}-${p.amount}`} className="tool-row">
+                <span className="tool-main">
+                  <span className="strong">{p.number ?? t.paymentTypes.advance}</span>
+                  <span className="muted">{[formatDate(p.date), t.modes[p.mode] ?? p.mode].join(' · ')}</span>
+                </span>
+                <span>{inr2(p.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       {d.projects.some((p) => p.token) && (
         <Panel title={t.portalProjects}>
           <ul className="tool-list">

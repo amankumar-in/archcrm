@@ -37,6 +37,19 @@ export interface Workspace {
   poApprovalLimit?: number | null;
   invoiceApprovalLimit?: number | null;
   invoiceTemplate?: 'standard' | 'compact' | 'detailed';
+  quotePrefix?: string;
+  quoteNextNumber?: number | null;
+  quoteValidityDays?: number;
+  quoteClientAccept?: boolean;
+  quoteEditAccepted?: boolean;
+  quoteAutoInvoice?: 'none' | 'draft' | 'issue';
+  quoteHideZero?: boolean;
+  quoteTemplate?: 'standard' | 'compact' | 'detailed';
+  quoteAccent?: string;
+  quoteApprovalLimit?: number | null;
+  quoteMaxDiscount?: number | null;
+  defaultQuoteNotes?: string | null;
+  defaultQuoteTerms?: string | null;
   logoKey: string | null;
 }
 

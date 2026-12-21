@@ -11,10 +11,12 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { contact, project, purchaseBill, purchaseBillItem, purchaseBillPayment, purchaseOrder, purchaseOrderItem, user, vendorCredit, vendorProfile, workspace } from '../db/schema/index.js';
-import { logPurchase, purchaseHistory, rupees } from '../lib/purchase-log.js';
+import { logPurchase, nextPaymentMadeNumber, purchaseHistory, rupees } from '../lib/purchase-log.js';
+import { emailEnabled, sendMail } from '../lib/mail.js';
 import { addCredit, creditNumber, openCredits, paidThroughOptions } from '../lib/purchase-credits.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { costCodes } from './project-tools.js';
+import { vendorContact } from './purchase.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
@@ -43,7 +45,7 @@ async function loadBill(ctx: WorkspaceContext, id: string) {
 }
 
 /** Recompute paid and status from the payments on a bill. */
-async function settle(billId: string) {
+export async function settle(billId: string) {
   const [b] = await db.select().from(purchaseBill).where(eq(purchaseBill.id, billId));
   if (!b || b.status === 'void') return b;
   const [p] = await db.select({ sum: sql<number>`coalesce(sum(${purchaseBillPayment.amount} + ${purchaseBillPayment.tds}), 0)::float` }).from(purchaseBillPayment).where(eq(purchaseBillPayment.billId, billId));
@@ -106,7 +108,7 @@ function dueFor(h: { billDate: string; paymentTermsDays: number | null; dueDate?
 /** Totals for a bill, and the TDS on its value before GST (how TDS is worked out when GST is shown separately). */
 function billTotals(items: BillBody['items'], firmState: string | null, vendorState: string | null, h: Pick<BillBody, 'tdsRate' | 'tdsAmount'>) {
   const totals = quoteTotals(items, firmState, vendorState);
-  const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
+  const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
   const tdsAmount = h.tdsAmount !== null && h.tdsAmount !== undefined ? r2(h.tdsAmount) : h.tdsRate ? Math.round((stored.taxable * h.tdsRate) / 100) : 0;
   if (tdsAmount > stored.total) throw badRequest('TDS cannot be more than the bill.');
   return { totals, stored: { ...stored, tdsAmount } };
@@ -263,6 +265,8 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       const [pr] = await db.select({ id: project.id }).from(project).where(and(eq(project.id, extra.projectId), eq(project.workspaceId, ctx.workspace.id)));
       if (!pr) throw badRequest('That project does not exist.');
     }
+    // A bill typed with a vendor name still hangs off a vendor record (Zoho adds the vendor), so lists and statements add up.
+    if (!extra.vendorId && body.vendorName.trim()) extra.vendorId = await vendorContact(ctx, { name: body.vendorName.trim(), phone: null, gstin: body.vendorGstin ?? null, state: body.vendorState ?? null });
     const terms = await vendorTerms(extra.vendorId ?? null);
     const header = { ...body, paymentTermsDays: body.paymentTermsDays ?? (body.dueDate ? null : (terms?.paymentTermsDays ?? null)), tdsSection: body.tdsSection ?? terms?.tdsSection ?? null, tdsRate: body.tdsRate ?? terms?.tdsRate ?? null };
     const dueDate = dueFor(header);
@@ -360,6 +364,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       paymentModes,
       history,
       vendor: { msme: Boolean(profile?.msme), gstTreatment: profile?.gstTreatment ?? null },
+      vendorEmail: b.vendorId ? ((await db.select({ email: contact.email }).from(contact).where(eq(contact.id, b.vendorId)))[0]?.email ?? null) : null,
       credits: credits.map((c) => ({ id: c.id, number: c.number, kind: c.kind, date: c.date, balance: c.balance })),
       itc: { claimable: r2(b.cgst + b.sgst + b.igst - blockedItc), blocked: blockedItc },
       ...ageing(b, Boolean(profile?.msme), today),
@@ -372,19 +377,22 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     assertCan(ctx, 'purchase.edit');
     money(ctx);
     const b = await loadBill(ctx, request.params.id);
-    if (b.status !== 'open') throw badRequest('A bill with payments, or a void bill, cannot be changed.');
+    if (b.status === 'void') throw badRequest('A void bill cannot be changed.');
     const body = billBody.parse(request.body);
     const dueDate = dueFor(body);
     if (dueDate && dueDate < body.billDate) throw badRequest('The due date must be on or after the bill date.');
     const { items, tdsAmount: _t, ...header } = body;
     const { totals, stored } = billTotals(items, ctx.workspace.state, header.vendorState, body);
+    // A bill with payments can still be corrected, but not below what has been paid on it.
+    if (b.paid > 0 && stored.total - stored.tdsAmount + 0.5 < b.paid) throw badRequest(`The bill cannot be less than the ${rupees(b.paid)} already paid. Delete a payment first.`);
     await db.transaction(async (tx) => {
       await tx.update(purchaseBill).set({ ...header, dueDate, ...stored }).where(eq(purchaseBill.id, b.id));
       await tx.delete(purchaseBillItem).where(eq(purchaseBillItem.billId, b.id));
       await tx.insert(purchaseBillItem).values(items.map((i, position) => ({ ...i, billId: b.id, position, amount: lineAmount(i) })));
     });
     if (b.orderId) await syncBilled(b.orderId);
-    if (Math.abs(totals.total - b.total) > 0.005) await logPurchase(ctx.workspace.id, 'bill', b.id, `Bill changed: total ${rupees(b.total)} → ${rupees(totals.total)}`, ctx.user.id);
+    await settle(b.id);
+    await logPurchase(ctx.workspace.id, 'bill', b.id, Math.abs(totals.total - b.total) > 0.005 ? `Bill edited: total ${rupees(b.total)} → ${rupees(totals.total)}` : 'Bill edited', ctx.user.id);
     return { totals, tdsAmount: stored.tdsAmount };
   });
 
@@ -405,7 +413,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     if (excess > 0.5 && !body.keepExcess) throw new HttpError(409, 'excess_payment', `Only ${rupees(balance)} is due on this bill. The extra ${rupees(excess)} can be kept as an advance with the vendor.`);
     if (excess <= 0.5) excess = 0;
     const { keepExcess: _k, ...pay } = body;
-    const [row] = await db.insert(purchaseBillPayment).values({ ...pay, amount: r2(body.amount - excess), billId: b.id, createdBy: ctx.user.id }).returning();
+    const [row] = await db.insert(purchaseBillPayment).values({ ...pay, number: await nextPaymentMadeNumber(ctx.workspace.id), amount: r2(body.amount - excess), billId: b.id, createdBy: ctx.user.id }).returning();
     await settle(b.id);
     await logPurchase(ctx.workspace.id, 'bill', b.id, `Payment of ${rupees(row!.amount)} recorded (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`, ctx.user.id);
     if (excess > 0) {
@@ -434,7 +442,8 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       if (l.amount > balance + 0.5) throw badRequest(`Only ${rupees(balance)} is due on ${billNumber(b.number)} (${b.vendorName}).`);
     });
     await db.transaction(async (tx) => {
-      for (const l of lines) await tx.insert(purchaseBillPayment).values({ billId: l.billId, amount: r2(l.amount), tds: 0, paidOn: body.paidOn, mode: body.mode, paidThrough: body.paidThrough, reference: l.reference, createdBy: ctx.user.id });
+      let n = await nextPaymentMadeNumber(ctx.workspace.id);
+      for (const l of lines) await tx.insert(purchaseBillPayment).values({ number: n++, billId: l.billId, amount: r2(l.amount), tds: 0, paidOn: body.paidOn, mode: body.mode, paidThrough: body.paidThrough, reference: l.reference, createdBy: ctx.user.id });
     });
     for (const [i, l] of lines.entries()) {
       await settle(l.billId);
@@ -516,6 +525,38 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     });
     await logPurchase(ctx.workspace.id, 'bill', created.id, `Copied from ${billNumber(b.number)}`, ctx.user.id);
     return reply.code(201).send({ bill: created });
+  });
+
+  /** Delete a bill with no payments (Zoho's Delete). Its order's lines count as unbilled again. */
+  app.delete<{ Params: { id: string } }>('/api/purchase-bills/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.delete');
+    money(ctx);
+    const b = await loadBill(ctx, request.params.id);
+    if (b.paid > 0) throw badRequest('Delete the payments and credits on this bill before deleting it.');
+    await db.delete(purchaseBill).where(eq(purchaseBill.id, b.id));
+    if (b.attachmentKey) await rm(filePath(b.attachmentKey), { force: true });
+    if (b.orderId) {
+      await syncBilled(b.orderId);
+      await logPurchase(ctx.workspace.id, 'order', b.orderId, `${billNumber(b.number)} deleted`, ctx.user.id);
+    }
+    return reply.code(204).send();
+  });
+
+  /** Email the bill's details (to the vendor to confirm, or to the accountant). */
+  app.post<{ Params: { id: string } }>('/api/purchase-bills/:id/email', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    money(ctx);
+    if (!emailEnabled()) throw new HttpError(503, 'no_email', 'Email is not set up for ArchCRM yet.');
+    const b = await loadBill(ctx, request.params.id);
+    const body = z.object({ to: z.array(z.email()).min(1).max(10), subject: z.string().trim().min(1).max(200), message: z.string().trim().min(1).max(5000) }).parse(request.body);
+    const items = await db.select().from(purchaseBillItem).where(eq(purchaseBillItem.billId, b.id)).orderBy(asc(purchaseBillItem.position));
+    const lines = items.map((i) => `• ${i.description}: ${Number(i.quantity)} ${i.unit} × ${rupees(i.rate)} = ${rupees(i.amount)} (GST ${Number(i.gstRate)}%)`);
+    const text = [body.message, '', `${billNumber(b.number)}${b.vendorBillNumber ? ` (vendor invoice ${b.vendorBillNumber})` : ''}, dated ${b.billDate}`, ...lines, '', `Taxable ${rupees(b.taxable)} · GST ${rupees(b.cgst + b.sgst + b.igst)} · Total ${rupees(b.total)}${b.tdsAmount ? ` · TDS ${rupees(b.tdsAmount)}` : ''} · Balance due ${rupees(b.total - b.tdsAmount - b.paid)}`, '', ctx.workspace.legalName || ctx.workspace.name].join('\n');
+    for (const to of body.to) await sendMail({ to, subject: body.subject, text });
+    await logPurchase(ctx.workspace.id, 'bill', b.id, `Emailed to ${body.to.join(', ')}`, ctx.user.id);
+    return { ok: true };
   });
 
   app.post<{ Params: { id: string } }>('/api/purchase-bills/:id/void', async (request) => {

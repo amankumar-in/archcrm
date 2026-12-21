@@ -202,6 +202,8 @@ export const purchaseBillPayment = pgTable(
     billId: uuid('bill_id')
       .notNull()
       .references(() => purchaseBill.id, { onDelete: 'cascade' }),
+    /** Payment made number (PM-0001). */
+    number: integer('number'),
     amount: money('amount').notNull(),
     tds: money('tds').notNull().default(0),
     paidOn: date('paid_on').notNull(),

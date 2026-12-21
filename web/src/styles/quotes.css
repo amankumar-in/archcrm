@@ -1280,3 +1280,68 @@
   box-shadow: inset var(--ds-border-width-selected, 2px) 0 0 var(--ds-border-warning);
   background: var(--ds-background-warning);
 }
+
+/* List: the quote number with the client-viewed eye and the files clip (Zoho's markers). */
+.quote-number-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.quote-mark {
+  display: inline-flex;
+  color: var(--ds-icon-subtle);
+}
+
+/* Line discount with its % / ₹ switch. */
+.qt-discount {
+  display: grid;
+  grid-template-columns: minmax(3.5rem, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-025);
+}
+
+.qt-discount-unit {
+  min-inline-size: var(--ds-space-300);
+  block-size: var(--ds-space-400);
+  padding: 0 var(--ds-space-050);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-background-neutral-subtle);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.qt-discount-unit:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+}
+
+/* Under the totals: booking advance on acceptance, reverse charge. */
+.qdoc-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ds-space-200);
+  margin-block-start: var(--ds-space-200);
+}
+
+.qdoc-extras .field {
+  min-inline-size: 14rem;
+}
+
+/* Pictures on a quotation: a compact strip of renders and site photos above the document. */
+.quote-visuals {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+.quote-visuals-pick .gallery-cell {
+  display: grid;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-050);
+  border: var(--ds-border-width) solid transparent;
+  border-radius: var(--ds-radius-medium, 6px);
+}
+.quote-visuals-pick .gallery-cell.is-picked {
+  border-color: var(--ds-border-selected);
+  background: var(--ds-background-selected);
+}

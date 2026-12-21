@@ -51,6 +51,8 @@ export interface Column<R> {
   hidden?: boolean;
   /** Always shown (the name column). */
   fixed?: boolean;
+  /** Left out below a wide laptop screen, so the money columns at the end stay in view on a tablet. */
+  secondary?: boolean;
 }
 
 export interface BulkAction<R> {
@@ -691,7 +693,7 @@ export function DataTable<R>({
                 </th>
                 {expand && <th className="col-expand" aria-label={t.expand} />}
                 {visible.map((c) => (
-                  <th key={c.key} className={c.align === 'end' ? 'r' : undefined} aria-sort={state.sort?.key === c.key ? (state.sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+                  <th key={c.key} className={[c.align === 'end' ? 'r' : '', c.secondary ? 'dt-secondary' : ''].filter(Boolean).join(' ') || undefined} aria-sort={state.sort?.key === c.key ? (state.sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                     <span className="th-cell">
                       {c.value ? (
                         <button type="button" className="th-sort" onClick={() => sortBy(c.key)}>
@@ -732,7 +734,7 @@ export function DataTable<R>({
                     </span>
                   </th>
                 ))}
-                {rowActions && <th aria-label={t.actions} />}
+                {rowActions && <th className="dt-row-actions-head" aria-label={t.actions} />}
                 <th className="col-add">{columnsMenu('add')}</th>
               </tr>
             </thead>
@@ -775,7 +777,7 @@ export function DataTable<R>({
                       </td>
                     )}
                     {visible.map((c) => (
-                      <td key={c.key} className={c.align === 'end' ? 'num' : undefined}>
+                      <td key={c.key} className={[c.align === 'end' ? 'num' : '', c.secondary ? 'dt-secondary' : ''].filter(Boolean).join(' ') || undefined}>
                         {c.render(r)}
                       </td>
                     ))}

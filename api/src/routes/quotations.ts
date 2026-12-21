@@ -10,7 +10,9 @@ import { convertLead } from './deals.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { afterAccepted, holdForApproval } from './quotations-more.js';
+import { logPurchase } from '../lib/purchase-log.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { allGstRates, lineAmount, quoteTotals, units, type QuoteOptions } from '../modules/quote-math.js';
@@ -18,7 +20,7 @@ import { allGstRates, lineAmount, quoteTotals, units, type QuoteOptions } from '
 type Workspace = typeof workspace.$inferSelect;
 export const firmGstRates = (w: Workspace) => (w.gstRates?.length ? w.gstRates.map(Number) : [0, 5, 18, 40]).sort((a, b) => a - b);
 
-export const quoteNumber = (n: number, v: number) => `Q-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
+export const quoteNumber = (n: number, v: number, prefix = 'Q') => `${prefix}-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
 const today = () => now().toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -31,7 +33,7 @@ export const defaultTerms = [
 export const defaultPaymentTerms = ['50% booking advance', '40% when materials reach site', '10% on handover'].join('\n');
 
 /** Own-records roles see quotations they made or that belong to their deals. */
-async function loadQuote(ctx: WorkspaceContext, id: string) {
+export async function loadQuote(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Quotation');
   const [row] = await db
@@ -60,6 +62,8 @@ const itemBody = z.object({
   quantity: z.number().positive('Quantity must be more than 0.').max(10_000_000),
   rate: z.number().min(0).max(1_000_000_000),
   discountPercent: z.number().min(0).max(100).default(0),
+  discountAmount: z.number().min(0).max(1_000_000_000).nullish().transform((v) => v || null),
+  clientQty: z.boolean().default(false),
   gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.'),
 });
 
@@ -90,6 +94,18 @@ const headerBody = z.object({
   discountType: z.enum(['percent', 'amount']).default('percent'),
   discountValue: z.number().min(0).max(1_000_000_000).default(0),
   adjustment: z.number().min(-1_000_000_000).max(1_000_000_000).default(0),
+  reverseCharge: z.boolean().default(false),
+  shipping: z.number().min(0).max(100_000_000).default(0),
+  shippingGstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.').default(18),
+  retainerPercent: z.number().min(0).max(100).nullish().transform((v) => v || null),
+});
+
+/** Totals options from a quotation (or its form): discount, adjustment and the transport charge. */
+export const quoteOpts = (q: { discountType: 'percent' | 'amount'; discountValue: number; adjustment: number; shipping: number; shippingGstRate: number }) => ({
+  discountType: q.discountType,
+  discountValue: Number(q.discountValue),
+  adjustment: Number(q.adjustment),
+  shipping: { amount: Number(q.shipping), gstRate: Number(q.shippingGstRate) },
 });
 
 /** Work type, tier and salesperson must belong to the firm. */
@@ -320,7 +336,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const q = z
       .object({
         q: z.string().trim().max(100).optional(),
-        status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'superseded']).optional(),
+        status: z.enum(['draft', 'pending_approval', 'approved', 'sent', 'accepted', 'rejected', 'superseded']).optional(),
         dealId: z.uuid().optional(),
         projectId: z.uuid().optional(),
       })
@@ -346,6 +362,11 @@ export async function quotationRoutes(app: FastifyInstance) {
         dealId: quotation.dealId,
         sentAt: quotation.sentAt,
         viewedAt: quotation.viewedAt,
+        invoicedAt: quotation.invoicedAt,
+        decidedAt: quotation.decidedAt,
+        subtotal: quotation.subtotal,
+        discountTotal: quotation.discountTotal,
+        attachments: sql<number>`(select count(*) from quotation_attachment a where a.quotation_id = "quotation"."id")::int`,
         referenceNumber: quotation.referenceNumber,
         area: quotation.area,
         workType: quoteWorkType.name,
@@ -503,7 +524,7 @@ export async function quotationRoutes(app: FastifyInstance) {
         .insert(quotation)
         .values({
           workspaceId: ctx.workspace.id,
-          number: (max?.value ?? 0) + 1,
+          number: Math.max((max?.value ?? 0) + 1, ctx.workspace.quoteNextNumber ?? 1),
           dealId,
           leadId,
           projectId: body.projectId ?? null,
@@ -522,10 +543,10 @@ export async function quotationRoutes(app: FastifyInstance) {
           siteAddress,
           placeOfSupply,
           quoteDate: date,
-          validUntil: addDays(date, fromTemplate?.tpl.validDays ?? 15),
-          terms: fromTemplate?.tpl.terms ?? defaultTerms,
+          validUntil: addDays(date, fromTemplate?.tpl.validDays ?? ctx.workspace.quoteValidityDays),
+          terms: fromTemplate?.tpl.terms ?? ctx.workspace.defaultQuoteTerms ?? defaultTerms,
           paymentTerms: fromTemplate?.tpl.paymentTerms ?? defaultPaymentTerms,
-          notes: fromTemplate?.tpl.notes ?? (packageInclusions ? `Package includes: ${packageInclusions}` : null),
+          notes: fromTemplate?.tpl.notes ?? (packageInclusions ? `Package includes: ${packageInclusions}` : ctx.workspace.defaultQuoteNotes),
           createdBy: ctx.user.id,
         })
         .returning();
@@ -601,14 +622,19 @@ export async function quotationRoutes(app: FastifyInstance) {
       if (!ctx.permissions.has('quotations.edit')) throw badRequest('Ask someone who can edit quotations to send it.');
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sharing the quotation.');
+      if (await holdForApproval(ctx, q)) throw new HttpError(409, 'pending_approval', 'This quotation needs an owner’s approval before it goes to the client. It has been sent for approval.');
       q = await applyStatus(ctx.workspace, ctx.user.id, q, 'sent', false);
-    }
+    } else if (q.status === 'approved') {
+      q = await applyStatus(ctx.workspace, ctx.user.id, q, 'sent', false);
+    } else if (q.status === 'pending_approval') throw badRequest('This quotation is waiting for an owner’s approval.');
     let token = q.shareToken;
+    // The link stays open until 90 days after the quote's validity (Zoho's Link Expiration Date), unless set otherwise.
+    const expires = q.shareExpiresOn ?? addDays(q.validUntil ?? today(), 90);
     if (!token) {
       token = randomBytes(18).toString('base64url');
-      await db.update(quotation).set({ shareToken: token }).where(eq(quotation.id, q.id));
+      await db.update(quotation).set({ shareToken: token, shareExpiresOn: expires }).where(eq(quotation.id, q.id));
     }
-    return { token, phone: q.clientPhone };
+    return { token, phone: q.clientPhone, expiresOn: expires };
   });
 
   /** Save header and all items of a draft. Sent quotations are revised as a new version instead. */
@@ -625,7 +651,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const badRate = items.findIndex((i) => !rates.includes(i.gstRate));
     if (badRate >= 0) throw badRequest(`Item ${badRate + 1}: your firm uses GST rates ${rates.join(', ')}%. Change the rate, or turn the rate on in Firm settings.`);
     await db.update(quotation).set(header).where(eq(quotation.id, q.id));
-    const totals = await saveItems(q.id, items, ctx.workspace.state, header.placeOfSupply ?? null, header);
+    const totals = await saveItems(q.id, items, ctx.workspace.state, header.placeOfSupply ?? null, quoteOpts(header));
     return { totals };
   });
 
@@ -636,11 +662,14 @@ export async function quotationRoutes(app: FastifyInstance) {
     const { status, updateDealValue } = z
       .object({ status: z.enum(['sent', 'accepted', 'rejected', 'draft']), updateDealValue: z.boolean().default(false) })
       .parse(request.body);
-    const allowed: Record<string, string[]> = { draft: ['sent'], sent: ['accepted', 'rejected', 'draft'], accepted: ['sent'], rejected: ['sent'], superseded: [] };
+    const allowed: Record<string, string[]> = { draft: ['sent'], approved: ['sent', 'draft'], pending_approval: ['draft'], sent: ['accepted', 'rejected', 'draft'], accepted: ['sent'], rejected: ['sent'], superseded: [] };
     if (!allowed[q.status]?.includes(status)) throw badRequest(`A ${q.status} quotation cannot be marked ${status}.`);
+    if (q.status === 'accepted' && !ctx.workspace.quoteEditAccepted) throw badRequest('Accepted quotations are locked. Revise it as a new version, or allow editing accepted quotes in Firm settings.');
     if (status === 'sent') {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sending the quotation.');
+      const held = await holdForApproval(ctx, q);
+      if (held) return { quotation: held, pendingApproval: true };
     }
     const updated = await applyStatus(ctx.workspace, ctx.user.id, q, status, updateDealValue);
     return { quotation: updated };
@@ -660,7 +689,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(quotation)
-        .values({ ...rest, version: (latest?.version ?? q.version) + 1, status: 'draft', quoteDate: today(), validUntil: addDays(today(), 15), createdBy: ctx.user.id })
+        .values({ ...rest, version: (latest?.version ?? q.version) + 1, status: 'draft', quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), approvedAt: null, approvedBy: null, submittedBy: null, invoicedAt: null, createdBy: ctx.user.id })
         .returning();
       if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
       // Older drafts and sent versions are superseded; accepted or rejected stay as they were.
@@ -713,7 +742,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const existing = body.mode === 'append' ? await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position)) : [];
     const kept = existing.map(({ id: _i, quotationId: _q, position: _p, amount: _a, ...i }) => i);
     await db.update(quotation).set({ ...header, workTypeId, tierId, area }).where(eq(quotation.id, q.id));
-    const totals = await saveItems(q.id, [...kept, ...lines], ctx.workspace.state, q.placeOfSupply, q);
+    const totals = await saveItems(q.id, [...kept, ...lines], ctx.workspace.state, q.placeOfSupply, quoteOpts(q));
     return { totals };
   });
 
@@ -746,7 +775,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${quotation.number}), 0)::int` }).from(quotation).where(eq(quotation.workspaceId, ctx.workspace.id));
       const [row] = await tx
         .insert(quotation)
-        .values({ ...rest, number: (max?.value ?? 0) + 1, version: 1, status: 'draft', quoteDate: today(), validUntil: addDays(today(), 15), createdBy: ctx.user.id })
+        .values({ ...rest, number: Math.max((max?.value ?? 0) + 1, ctx.workspace.quoteNextNumber ?? 1), version: 1, status: 'draft', quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), shareToken: null, viewedAt: null, invoicedAt: null, approvedAt: null, approvedBy: null, submittedBy: null, signedName: null, signature: null, signedAt: null, createdBy: ctx.user.id })
         .returning();
       if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
       return row!;
@@ -767,7 +796,7 @@ export async function quotationRoutes(app: FastifyInstance) {
 /** Recalculates and stores a quotation's totals from its saved lines (after the client picks optional lines). */
 export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect) {
   const items = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id));
-  const totals = quoteTotals(items, w.state, q.placeOfSupply, q);
+  const totals = quoteTotals(items, w.state, q.placeOfSupply, quoteOpts(q));
   const { interState: _i, taxBreakup: _b, docDiscount: _d, ...stored } = totals;
   const [row] = await db.update(quotation).set(stored).where(eq(quotation.id, q.id)).returning();
   return row!;
@@ -780,9 +809,12 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
       .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }) })
       .where(eq(quotation.id, q.id))
       .returning();
+    if (status === 'sent') await logPurchase(w.id, 'quotation', q.id, by ? 'Sent to the client' : 'Marked as sent', actorId);
+    if (status === 'rejected') await logPurchase(w.id, 'quotation', q.id, `Declined${by ? ` (${by})` : ''}`, actorId);
+    if (status === 'accepted') await afterAccepted(w, updated!, actorId);
     if (status === 'accepted' || status === 'rejected') {
       const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
-      await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
+      await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
     }
     // Only one version can be the client's agreed price: accepting one supersedes the others.
     if (status === 'accepted') {
@@ -793,7 +825,7 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
     }
     if (q.dealId && status !== 'draft') {
       const label = { sent: 'sent to the client', accepted: 'accepted by the client', rejected: 'rejected by the client' }[status] + (by ? ` (${by}, on the client link)` : '');
-      await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: actorId ?? q.createdBy });
+      await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version, w.quotePrefix)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: actorId ?? q.createdBy });
       const [d] = await db.select().from(deal).where(eq(deal.id, q.dealId));
       if (d) {
         const stages = await db.select().from(pipelineStage).where(eq(pipelineStage.pipelineId, d.pipelineId)).orderBy(asc(pipelineStage.position));
@@ -824,7 +856,7 @@ export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelec
   ]);
   const { shareToken: _t, ...quote } = q;
   return {
-    quotation: { ...quote, workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
+    quotation: { ...quote, shared: Boolean(q.shareToken), workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
     items,
     interState: Boolean(firm.state && q.placeOfSupply && firm.state !== q.placeOfSupply),
     firm: firmDetails(firm),
@@ -849,6 +881,10 @@ export function firmDetails(firm: Workspace) {
       gstRates: firmGstRates(firm),
       dealValueIncludesGst: firm.dealValueIncludesGst,
       invoiceTemplate: firm.invoiceTemplate,
+      quoteTemplate: firm.quoteTemplate,
+      quoteAccent: firm.quoteAccent,
+      quoteHideZero: firm.quoteHideZero,
+      quotePrefix: firm.quotePrefix,
       bank: { name: firm.bankAccountName, number: firm.bankAccountNumber, ifsc: firm.bankIfsc, bank: firm.bankName, branch: firm.bankBranch, upi: firm.upiId },
   };
 }

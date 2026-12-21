@@ -1,0 +1,258 @@
+// Payments made to vendors (Zoho Books Payments Made): the list with numbers, a payment's page with Edit and Delete,
+// and a printable payment voucher.
+import Button, { LinkButton } from '@atlaskit/button/new';
+import EmptyState from '@atlaskit/empty-state';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { DataTable } from '../../components/DataTable';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { PAPER, usePaperTheme } from '../../components/paper';
+import { MoreActions, RecordLayout } from '../../components/Record';
+import { toast } from '../../components/Toast';
+import { API_URL } from '../../config';
+import { activeWorkspace, api } from '../../lib/api';
+import type { InvoiceDetail } from '../../lib/invoices';
+import { formatDate, formatFullDate } from '../../lib/leads';
+import { inr2 } from '../../lib/quotations';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import { rupeesInWords } from '../quotations/QuotationPrint';
+import { PayModal, PurchaseTabs } from './BillPages';
+
+const t = labels.pay;
+const modes = labels.quotes.modes as Record<string, string>;
+
+interface MadeRow {
+  id: string;
+  number: string | null;
+  paidOn: string;
+  vendorName: string;
+  vendorId: string | null;
+  billId: string;
+  billNumber: string;
+  vendorBillNumber: string | null;
+  mode: string;
+  paidThrough: string | null;
+  reference: string | null;
+  amount: number;
+  tds: number;
+  fromCredit: boolean;
+}
+
+export function PaymentsMade() {
+  const q = useQuery({ queryKey: ['payments-made'], queryFn: () => api<{ payments: MadeRow[] }>('/api/payments-made') });
+  return (
+    <>
+      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.paymentsMade} description={t.paymentsMadeIntro} />
+      <PurchaseTabs active="payments" />
+      <ErrorNotice error={q.error} />
+      <div className="list-panel">
+        {q.isPending ? (
+          <Loading />
+        ) : (
+          <DataTable
+            id="payments-made"
+            noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
+            rows={q.data?.payments ?? []}
+            rowKey={(p) => p.id}
+            rowHref={(p) => `/app/purchase/payments/${p.id}`}
+            exportName="payments-made"
+            empty={<EmptyState header={t.noPaymentsMade} description={t.paymentsMadeIntro} />}
+            columns={[
+              { key: 'date', label: t.paidOn, value: (p) => p.paidOn, filter: 'date', render: (p) => formatDate(p.paidOn) },
+              { key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => <span className="strong">{p.number ?? '—'}</span> },
+              { key: 'vendor', label: t.colVendor, value: (p) => p.vendorName, render: (p) => (p.vendorId ? <Link to={`/app/purchase/vendors/${p.vendorId}`}>{p.vendorName}</Link> : p.vendorName) },
+              { key: 'bill', label: t.colBill, value: (p) => p.billNumber, render: (p) => <Link to={`/app/purchase/bills/${p.billId}`}>{p.vendorBillNumber ? `${p.billNumber} · ${p.vendorBillNumber}` : p.billNumber}</Link> },
+              { secondary: true, key: 'mode', label: t.mode, value: (p) => (p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode)), render: (p) => (p.fromCredit ? t.paidFromCredit : [modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')) },
+              { secondary: true, key: 'reference', label: t.reference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
+              { secondary: true, key: 'tds', label: t.tdsWithheld, align: 'end', value: (p) => p.tds, filter: 'number', render: (p) => (p.tds ? inr2(p.tds) : '—') },
+              { key: 'amount', label: t.amountPaid, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },
+            ]}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+interface MadeDetail {
+  payment: { id: string; label: string | null; amount: number; tds: number; paidOn: string; mode: string; paidThrough: string | null; reference: string | null; note: string | null; creditId: string | null; byName: string | null };
+  bill: { id: string; number: number; label: string; vendorName: string; vendorId: string | null; vendorBillNumber: string | null; total: number; balance: number };
+  paidThrough: string[];
+  firm: InvoiceDetail['firm'];
+}
+
+export function PaymentMadePage() {
+  const { id = '' } = useParams();
+  const { can } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [askConfirm, confirmDialog] = useConfirm();
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const q = useQuery({ queryKey: ['payment-made', id], queryFn: () => api<MadeDetail>(`/api/payments-made/${id}`) });
+  if (q.isPending) return <Loading />;
+  if (!q.data) return <ErrorNotice error={q.error} />;
+  const { payment: p, bill: b } = q.data;
+  const label = p.label ?? t.paymentNo;
+  const refresh = () => queryClient.invalidateQueries();
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.paymentsMade, to: '/app/purchase/payments' }]}
+        title={`${label} · ${b.vendorName}`}
+        description={[formatFullDate(p.paidOn), inr2(p.amount), modes[p.mode] ?? p.mode].join(' · ')}
+        actions={
+          <span className="quick-actions">
+            <LinkButton href={`/app/purchase/payments/${p.id}/print`}>{t.voucher}</LinkButton>
+            {!p.creditId && can('purchase.edit') && <Button onClick={() => setEditing(true)}>{labels.common.edit}</Button>}
+            <MoreActions
+              label={labels.common.more}
+              items={[
+                can('purchase.delete') && {
+                  label: labels.common.delete,
+                  onClick: async () => {
+                    if (!(await askConfirm({ title: `${labels.common.delete} ${label}?`, body: labels.invoices.deletePaymentConfirm(label), action: labels.common.delete, danger: true }))) return;
+                    try {
+                      await api(`/api/payments-made/${p.id}`, { method: 'DELETE' });
+                      toast(labels.invoices.paymentDeleted);
+                      await refresh();
+                      navigate(`/app/purchase/bills/${b.id}`);
+                    } catch (e) {
+                      setError(e as Error);
+                    }
+                  },
+                },
+              ]}
+            />
+          </span>
+        }
+      />
+      <ErrorNotice error={error} />
+      <RecordLayout
+        main={
+          <Panel title={t.againstBill}>
+            <ul className="tool-list">
+              <li className="tool-row">
+                <span className="tool-main">
+                  <Link to={`/app/purchase/bills/${b.id}`} className="strong">{b.label}</Link>
+                  {b.vendorBillNumber && <span className="muted">{b.vendorBillNumber}</span>}
+                </span>
+                <span>{inr2(p.amount + p.tds)}</span>
+              </li>
+            </ul>
+          </Panel>
+        }
+        side={
+          <Panel title={t.paymentsMade}>
+            <dl className="details">
+              <dt>{t.paymentNo}</dt>
+              <dd className="strong">{label}</dd>
+              <dt>{t.colVendor}</dt>
+              <dd>{b.vendorId ? <Link to={`/app/purchase/vendors/${b.vendorId}`}>{b.vendorName}</Link> : b.vendorName}</dd>
+              <dt>{t.amountPaid}</dt>
+              <dd>{inr2(p.amount)}</dd>
+              {p.tds > 0 && (
+                <>
+                  <dt>{t.tdsWithheld}</dt>
+                  <dd>{inr2(p.tds)}</dd>
+                </>
+              )}
+              <dt>{t.colPaidThrough}</dt>
+              <dd>{p.creditId ? t.paidFromCredit : (p.paidThrough ?? '—')}</dd>
+              <dt>{t.reference}</dt>
+              <dd>{p.reference ?? '—'}</dd>
+              {p.byName && (
+                <>
+                  <dt>{labels.invoices.recordedBy}</dt>
+                  <dd>{p.byName}</dd>
+                </>
+              )}
+              {p.note && (
+                <>
+                  <dt>{labels.common.notes}</dt>
+                  <dd className="pre-line">{p.note}</dd>
+                </>
+              )}
+            </dl>
+          </Panel>
+        }
+      />
+      {editing && (
+        <PayModal
+          data={{ bill: { id: b.id, number: b.number }, balance: b.balance + p.amount + p.tds, paidThrough: q.data.paidThrough }}
+          edit={{ id: p.id, values: { amount: String(p.amount), tds: p.tds ? String(p.tds) : '', paidOn: p.paidOn, mode: p.mode, paidThrough: p.paidThrough ?? '', reference: p.reference ?? '', note: p.note ?? '' } }}
+          onClose={() => setEditing(false)}
+          onDone={refresh}
+        />
+      )}
+      {confirmDialog}
+    </>
+  );
+}
+
+/** Printable payment voucher with the amount in words. */
+export function PaymentMadePrint() {
+  const { id = '' } = useParams();
+  usePaperTheme();
+  const q = useQuery({ queryKey: ['payment-made', id], queryFn: () => api<MadeDetail>(`/api/payments-made/${id}`) });
+  if (q.isPending) return <Loading />;
+  if (!q.data) return <ErrorNotice error={q.error} />;
+  const { payment: p, bill: b, firm } = q.data;
+  return (
+    <div className="print-page">
+      <div className="print-toolbar">
+        <LinkButton href={`/app/purchase/payments/${p.id}`}>{labels.common.back}</LinkButton>
+        <Button appearance="primary" onClick={() => window.print()}>{labels.quotes.print}</Button>
+      </div>
+      <article className="print-sheet" {...PAPER}>
+        <header className="print-head">
+          <div className="print-firm">
+            {firm.hasLogo && <img className="print-logo" src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" />}
+            <div>
+              <h1 className="print-firm-name">{firm.legalName || firm.name}</h1>
+              <p>{[firm.addressLine, firm.city, firm.pincode].filter(Boolean).join(', ')}</p>
+              {firm.gstin && <p>{`GSTIN ${firm.gstin}`}</p>}
+            </div>
+          </div>
+          <div className="print-meta">
+            <h2>{t.paymentVoucher}</h2>
+            <p>{p.label}</p>
+            <p>{formatFullDate(p.paidOn)}</p>
+          </div>
+        </header>
+        <section className="print-to">
+          <h3>{t.paidTo}</h3>
+          <p className="print-strong">{b.vendorName}</p>
+        </section>
+        <dl className="receipt-grid">
+          <dt>{t.againstBill}</dt>
+          <dd>{b.vendorBillNumber ? `${b.label} (${b.vendorBillNumber})` : b.label}</dd>
+          <dt>{t.mode}</dt>
+          <dd>{[modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')}</dd>
+          <dt>{t.reference}</dt>
+          <dd>{p.reference ?? '—'}</dd>
+          {p.tds > 0 && (
+            <>
+              <dt>{t.tdsWithheld}</dt>
+              <dd>{inr2(p.tds)}</dd>
+            </>
+          )}
+          <dt>{labels.invoices.amountInWords}</dt>
+          <dd>{rupeesInWords(p.amount)}</dd>
+        </dl>
+        <p className="receipt-amount">{`${t.amountPaid} ${inr2(p.amount)}`}</p>
+        <footer className="print-signs">
+          <div className="print-sign">
+            <p className="print-sign-line">{t.paidTo}</p>
+          </div>
+          <div className="print-sign">
+            <p>{`For ${firm.legalName || firm.name}`}</p>
+            <p className="print-sign-line">{labels.quotes.signature}</p>
+          </div>
+        </footer>
+      </article>
+    </div>
+  );
+}

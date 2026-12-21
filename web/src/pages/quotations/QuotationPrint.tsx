@@ -154,8 +154,11 @@ export function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) 
 export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data: QuoteDetail; logoUrl: string; toolbar?: ReactNode; notice?: string | null; embedded?: boolean }) {
   usePaperTheme();
   const states = useFirmTypes().data?.states ?? [];
-  const { quotation: q, items, firm } = data;
-  const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment });
+  const { quotation: q, firm } = data;
+  // "Hide zero-value line items" keeps ₹0 lines off the printed copy (they stay in the editor).
+  const items = firm.quoteHideZero ? data.items.filter((i) => lineAmount(i) > 0) : data.items;
+  const template = firm.quoteTemplate ?? 'standard';
+  const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment, shipping: { amount: Number(q.shipping ?? 0), gstRate: Number(q.shippingGstRate ?? 18) } });
   const rooms = sectionTotals(items);
   const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
   const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
@@ -167,7 +170,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   for (const room of rooms) for (const i of items) if (i.section === room.section) numbered.set(i, ++counter);
 
   const sheet = (
-      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} {...PAPER}>
+      <article className={`${embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} print-tpl-${template} print-accent-${firm.quoteAccent ?? 'blue'}`} {...PAPER}>
         <header className="print-head">
           <div className="print-firm">
             {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}
@@ -276,7 +279,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           </tbody>
         </table>
 
-        {taxed.length > 0 && (
+        {taxed.length > 0 && template !== 'compact' && (
           <section className="print-tax">
             <h3>{t.taxTable}</h3>
             <table className="print-table">
@@ -362,6 +365,12 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                     <td className="num">{inr2(totals.sgst)}</td>
                   </tr>
                 </>
+              )}
+              {totals.shipping > 0 && (
+                <tr>
+                  <td>{labels.quoteX.transport.replace(' (₹)', '')}</td>
+                  <td className="num">{inr2(totals.shipping)}</td>
+                </tr>
               )}
               {totals.adjustment !== 0 && (
                 <tr>

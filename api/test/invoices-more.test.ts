@@ -99,7 +99,9 @@ describe('approvals, e-invoice and the client portal', () => {
     const page = (await app.inject({ method: 'GET', url: `/api/public/portal/${p.token}` })).json();
     expect(page.client.name).toBe('Kavita Joshi');
     expect(page.invoices.length).toBeGreaterThanOrEqual(3);
-    expect(page.payable).toBe(236000 + 11800 + 5900 * 2);
+    // The paid retainer (₹50,000) is money in hand, so it comes off what the client owes.
+    expect(page.credit).toBe(50000);
+    expect(page.payable).toBe(236000 + 11800 + 5900 * 2 - 50000);
     expect(page.invoices.every((i: { token: string }) => Boolean(i.token))).toBe(true);
     await call(app, owner, 'POST', `/api/contacts/${contactId}/portal`, { enabled: false });
     expect((await app.inject({ method: 'GET', url: `/api/public/portal/${p.token}` })).statusCode).toBe(404);

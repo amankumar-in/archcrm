@@ -114,6 +114,8 @@ export const invoiceItem = pgTable(
     quantity: numeric('quantity', { precision: 12, scale: 3, mode: 'number' }).notNull(),
     rate: money('rate').notNull(),
     discountPercent: numeric('discount_percent', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+    /** A discount in rupees on the line (exact, so an invoice from a quotation matches it to the paisa). */
+    discountAmount: money('discount_amount'),
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
     amount: money('amount').notNull(),
   },
@@ -128,6 +130,8 @@ export const invoicePayment = pgTable(
     invoiceId: uuid('invoice_id')
       .notNull()
       .references(() => invoice.id, { onDelete: 'cascade' }),
+    /** Payment receipt number (PR-0001), shared with project payments. */
+    number: integer('number'),
     amount: money('amount').notNull(),
     /** Tax deducted at source by the client; settles the invoice like cash. */
     tds: money('tds').notNull().default(0),

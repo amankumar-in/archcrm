@@ -10,7 +10,9 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { dealActivity, quotation, quotationItem, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
+import { dealActivity, purchaseEvent, quotation, quotationAttachment, quotationItem, siteMedia, siteRoom, siteVisit, workspace } from '../db/schema/index.js';
+import { logPurchase } from '../lib/purchase-log.js';
+import { lineAmount } from '../modules/quote-math.js';
 import { applyStatus, quoteNumber, quoteView, recalcQuote } from './quotations.js';
 import { notify } from '../lib/notify.js';
 import { env } from '../env.js';
@@ -49,6 +51,16 @@ async function loadMedia(request: Parameters<typeof requireMember>[0], id: strin
   if (!row) throw notFound('File');
   await loadVisit(ctx, row.visitId); // applies the role's record access
   return { ctx, row };
+}
+
+/** A quotation shared by link, with its firm; drafts, held quotes and expired links are not served. */
+export async function sharedQuote(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Quotation');
+  const [row] = await db.select({ q: quotation, w: workspace }).from(quotation).innerJoin(workspace, eq(workspace.id, quotation.workspaceId)).where(eq(quotation.shareToken, token));
+  if (!row || row.q.status === 'draft' || row.q.status === 'pending_approval' || row.q.status === 'approved') throw notFound('Quotation');
+  // A link past its expiry date stops working (Zoho's Link Expiration Date).
+  if (row.q.shareExpiresOn && row.q.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask the firm for a fresh one.');
+  return row;
 }
 
 export async function mediaRoutes(app: FastifyInstance) {
@@ -144,12 +156,6 @@ export async function mediaRoutes(app: FastifyInstance) {
   });
 
   // ---------- Client's view-only quotation link (no sign-in) ----------
-  const sharedQuote = async (token: string) => {
-    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Quotation');
-    const [row] = await db.select({ q: quotation, w: workspace }).from(quotation).innerJoin(workspace, eq(workspace.id, quotation.workspaceId)).where(eq(quotation.shareToken, token));
-    if (!row || row.q.status === 'draft') throw notFound('Quotation');
-    return row;
-  };
 
   app.get<{ Params: { token: string } }>('/api/public/quotations/:token', async (request, reply) => {
     const { q, w } = await sharedQuote(request.params.token);
@@ -158,19 +164,27 @@ export async function mediaRoutes(app: FastifyInstance) {
     // The first open tells the team the client has seen it, as Zoho's "Viewed" does.
     if (!q.viewedAt) {
       await db.update(quotation).set({ viewedAt: now() }).where(eq(quotation.id, q.id));
-      await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, channel: 'watching', kind: 'viewed', action: 'opened by the client', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: q.clientName });
+      await logPurchase(w.id, 'quotation', q.id, 'Client opened the quotation link', null);
+      await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, channel: 'watching', kind: 'viewed', action: 'opened by the client', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: q.clientName });
     }
     const view = await quoteView(w, q);
-    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, salespersonId: _s, templateId: _t, ...quote } = view.quotation;
-    return { ...view, quotation: quote };
+    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, salespersonId: _s, templateId: _t, submittedBy: _sb, approvedBy: _ab, ...quote } = view.quotation;
+    const [files, comments] = await Promise.all([
+      db.select({ id: quotationAttachment.id, fileName: quotationAttachment.fileName, mimeType: quotationAttachment.mimeType, sizeBytes: quotationAttachment.sizeBytes }).from(quotationAttachment).where(and(eq(quotationAttachment.quotationId, q.id), eq(quotationAttachment.shared, true))),
+      db.select({ text: purchaseEvent.text, at: purchaseEvent.at }).from(purchaseEvent).where(and(eq(purchaseEvent.entity, 'quotation'), eq(purchaseEvent.entityId, q.id), eq(purchaseEvent.kind, 'client'))).orderBy(asc(purchaseEvent.at)),
+    ]);
+    // "Hide zero-value line items" keeps ₹0 lines off the client's copy (they stay in the editor).
+    const items = w.quoteHideZero ? view.items.filter((i) => Number(i.amount) > 0) : view.items;
+    return { ...view, items, quotation: quote, attachments: files, comments, canDecide: w.quoteClientAccept };
   });
 
   /** The client asks a question before deciding (PandaDoc's comment, Zoho's portal message): the team is told. */
   app.post<{ Params: { token: string } }>('/api/public/quotations/:token/question', async (request) => {
     const { q, w } = await sharedQuote(request.params.token);
     const body = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), message: z.string().trim().min(1, 'Write your question.').max(2000) }).parse(request.body);
-    await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, kind: 'comment', action: 'asked a question about', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `${body.name}: ${body.message}` });
-    if (q.dealId) await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Question on quotation ${quoteNumber(q.number, q.version)} from ${body.name} (client link): ${body.message}`, createdBy: q.createdBy });
+    await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, kind: 'comment', action: 'asked a question about', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `${body.name}: ${body.message}` });
+    if (q.dealId) await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Question on quotation ${quoteNumber(q.number, q.version, w.quotePrefix)} from ${body.name} (client link): ${body.message}`, createdBy: q.createdBy });
+    await db.insert(purchaseEvent).values({ workspaceId: w.id, entity: 'quotation', entityId: q.id, kind: 'client', text: `${body.name}: ${body.message}`, userId: null });
     return { ok: true };
   });
 
@@ -186,8 +200,11 @@ export async function mediaRoutes(app: FastifyInstance) {
         signature: z.string().max(300_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, 'Sign again.').optional(),
         /** Optional lines the client chose to include. */
         optionalIds: z.array(z.uuid()).max(200).optional(),
+        /** New quantities for lines the firm let the client change. */
+        quantities: z.record(z.uuid(), z.number().positive().max(1_000_000)).optional(),
       })
       .parse(request.body);
+    if (!w.quoteClientAccept) throw badRequest('Please confirm with the firm directly: this quotation is accepted by the team.');
     if (q.status !== 'sent') throw badRequest(q.status === 'accepted' ? 'This quotation is already accepted.' : 'This quotation can no longer be accepted or declined.');
     if (q.validUntil && q.validUntil < now().toISOString().slice(0, 10)) throw badRequest('This quotation has expired. Ask for a fresh one.');
     let current = q;
@@ -197,11 +214,29 @@ export async function mediaRoutes(app: FastifyInstance) {
         const optional = await db.select({ id: quotationItem.id }).from(quotationItem).where(and(eq(quotationItem.quotationId, q.id), eq(quotationItem.optional, true)));
         for (const o of optional) await db.update(quotationItem).set({ selected: picked.has(o.id) }).where(eq(quotationItem.id, o.id));
       }
+      if (body.quantities) {
+        const editable = await db.select().from(quotationItem).where(and(eq(quotationItem.quotationId, q.id), eq(quotationItem.clientQty, true)));
+        for (const it of editable) {
+          const qty = body.quantities[it.id];
+          if (qty && qty !== Number(it.quantity)) await db.update(quotationItem).set({ quantity: qty, amount: lineAmount({ quantity: qty, rate: Number(it.rate), discountPercent: Number(it.discountPercent), discountAmount: it.discountAmount, gstRate: Number(it.gstRate) }) }).where(eq(quotationItem.id, it.id));
+        }
+      }
       await db.update(quotation).set({ signedName: body.name, signature: body.signature ?? null, signedAt: now() }).where(eq(quotation.id, q.id));
       current = await recalcQuote(w, { ...q, signedName: body.name });
     }
     const updated = await applyStatus(w, null, current, body.decision, body.decision === 'accepted', body.comment ? `${body.name}: “${body.comment}”` : body.name);
     return { status: updated.status };
+  });
+
+  app.get<{ Params: { token: string; fileId: string } }>('/api/public/quotations/:token/files/:fileId', async (request, reply) => {
+    const { q } = await sharedQuote(request.params.token);
+    const id = z.uuid().safeParse(request.params.fileId);
+    if (!id.success) throw notFound('File');
+    const [f] = await db.select().from(quotationAttachment).where(and(eq(quotationAttachment.id, id.data), eq(quotationAttachment.quotationId, q.id), eq(quotationAttachment.shared, true)));
+    if (!f) throw notFound('File');
+    reply.header('Content-Type', f.mimeType);
+    reply.header('Content-Disposition', `inline; filename="${f.fileName.replace(/"/g, '')}"`);
+    return reply.send(createReadStream(filePath(f.storageKey)));
   });
 
   app.get<{ Params: { token: string } }>('/api/public/quotations/:token/logo', async (request, reply) => {
