@@ -18,6 +18,9 @@ const schema = z.object({
     ),
   /** Email through Resend. Both are optional; without them email features are off. */
   RESEND_API_KEY: z.string().optional(),
+  /** Zoho ZeptoMail (Zoho CPaaS) send-mail token and API host. */
+  ZEPTOMAIL_TOKEN: z.string().optional(),
+  ZEPTOMAIL_HOST: z.string().default('https://cpaas.zoho.com'),
   /** Web Push (notifications on phones and browsers). */
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),

@@ -1,14 +1,38 @@
 /**
- * Outgoing email through Resend's HTTP API (the same provider Aman's mail platform relays through).
- * Needs RESEND_API_KEY and MAIL_FROM (for example "ArchCRM <no-reply@valy.in>", on a domain verified in Resend).
- * Without them, email features stay off and the app falls back to admin password resets.
+ * Outgoing email: Zoho ZeptoMail (Zoho CPaaS) when ZEPTOMAIL_TOKEN is set, which is what Aman's firm uses; Resend as
+ * the fallback provider. MAIL_FROM is "Name <address>" on a domain verified with the provider (valy.in).
+ * Every e-mail the app sends goes through here: notifications, password resets, invoices, quotations, orders, bills.
+ * Without a provider, email features stay off and the app falls back to admin password resets.
  */
 import { env } from '../env.js';
 
-export const emailEnabled = () => Boolean(env.RESEND_API_KEY && env.MAIL_FROM);
+const zepto = () => Boolean(env.ZEPTOMAIL_TOKEN && env.MAIL_FROM);
+export const emailEnabled = () => zepto() || Boolean(env.RESEND_API_KEY && env.MAIL_FROM);
+
+/** "ArchCRM <noreply@valy.in>" → { name, address } */
+const parseFrom = (from: string) => {
+  const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+  return m ? { name: m[1] || undefined, address: m[2]! } : { address: from.trim() };
+};
 
 export async function sendMail(message: { to: string; subject: string; text: string; html?: string }) {
   if (!emailEnabled()) throw new Error('Email is not set up');
+  if (zepto()) {
+    const res = await fetch(`${env.ZEPTOMAIL_HOST.replace(/\/$/, '')}/v1.1/email`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Zoho-enczapikey ${env.ZEPTOMAIL_TOKEN}` },
+      body: JSON.stringify({
+        from: parseFrom(env.MAIL_FROM!),
+        to: [{ email_address: { address: message.to } }],
+        subject: message.subject,
+        textbody: message.text,
+        ...(message.html ? { htmlbody: message.html } : {}),
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`ZeptoMail refused the email: ${res.status} ${await res.text().catch(() => '')}`);
+    return;
+  }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
