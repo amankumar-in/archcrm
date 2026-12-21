@@ -57,6 +57,14 @@ try {
   const startShown = (await p.locator('.ev-daterow').innerText()).replace(/\s+/g, ' ');
   check('editor opens a moved meeting at its new time', /Start 3:00/.test(startShown), startShown);
 
+  // 2b. × with unsaved edits asks before discarding them.
+  await p.locator('.ev-title').fill('REGRESSION check edited');
+  await p.locator('.ev-page').getByRole('button', { name: 'Close' }).first().click();
+  await p.waitForTimeout(400);
+  check('closing with edits asks to discard', (await p.getByText('Discard unsaved changes?').count()) === 1);
+  await p.getByRole('button', { name: 'Cancel' }).last().click();
+  await p.locator('.ev-title').fill('REGRESSION check');
+
   // 3. Find a time: clicking the 5 PM slot starts the meeting at 5 PM.
   await p.getByRole('tab', { name: 'Find a time' }).click();
   await p.waitForTimeout(800);
@@ -98,6 +106,14 @@ try {
   const list = (await call('GET', `/api/calendar?from=${encodeURIComponent(iso(day, 0))}&to=${encodeURIComponent(new Date(Date.parse(iso(day, 0)) + 80 * 86_400_000).toISOString())}&kinds=event`)).json?.items ?? [];
   for (const it of list.filter((x) => x.title.startsWith('REGRESSION'))) await call('DELETE', `/api/calendar/events/${it.id}`);
 }
+
+// 6. On a phone the calendar shows one + (its floating button), not a second one in the top bar.
+const phone = await b.newContext({ viewport: { width: 390, height: 844 }, storageState: STATE });
+const pp = await phone.newPage();
+await pp.goto(`${APP}/app/calendar`, { waitUntil: 'networkidle' });
+await pp.waitForTimeout(1200);
+check('phone calendar has one + button', (await pp.locator('.ph-fab').count()) === 1 && (await pp.locator('.top-create button:visible').count()) === 0);
+await phone.close();
 
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
 await b.close();

@@ -97,7 +97,9 @@ export function AppShell() {
         <TopNavMiddle>
           <div className="top-middle">
             <GlobalSearch />
-            <CreateMenu compact={isMobile} />
+            <span className="top-create">
+              <CreateMenu compact={isMobile} />
+            </span>
             {isMobile && <NotificationsMenu />}
           </div>
         </TopNavMiddle>

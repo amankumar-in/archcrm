@@ -786,3 +786,14 @@ form,
 .nav-recent-link.is-all {
   color: var(--ds-link);
 }
+
+.top-create {
+  display: contents;
+}
+
+/* On a phone, a screen with its own floating + (calendar, leads, contacts, deals) does not show a second + in the top bar. */
+@media (width < 48rem) {
+  body:has(.ph-fab) .top-create {
+    display: none;
+  }
+}

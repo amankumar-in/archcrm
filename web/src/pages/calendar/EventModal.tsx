@@ -6,7 +6,7 @@ import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ErrorNotice, Loading } from '../../components/common';
+import { ErrorNotice, Loading, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import Textfield from '@atlaskit/textfield';
 import { api, ApiError } from '../../lib/api';
@@ -264,6 +264,13 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
       guestContacts: [],
     };
   });
+  // Google asks before throwing away edits ("Discard unsaved changes?"); × used to drop them silently.
+  const [initialDraft] = useState(d);
+  const [askConfirm, confirmDialog] = useConfirm();
+  const tryClose = async () => {
+    if (editable && JSON.stringify(d) !== JSON.stringify(initialDraft) && !(await askConfirm({ title: t.discardTitle, body: t.discardBody, action: t.discard, danger: true }))) return;
+    onClose();
+  };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
@@ -445,7 +452,8 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
         }}
       >
         <header className="ev-top">
-          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
+          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={() => void tryClose()} />
+          {confirmDialog}
           <input className="ev-title" aria-label={t.eventTitle} placeholder={t.addTitle} value={d.title} disabled={!editable} onChange={(e) => setD({ ...d, title: e.currentTarget.value })} />
           {!isNew && editable && can('calendar.delete') && (
             <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete || occurrence ? void remove() : setConfirmDelete(true))}>
