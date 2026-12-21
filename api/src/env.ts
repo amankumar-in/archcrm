@@ -43,6 +43,14 @@ const schema = z.object({
   INBOUND_EMAIL_DOMAIN: z.string().optional(),
   INBOUND_EMAIL_SECRET: z.string().optional(),
   /** Online payments on invoices (Razorpay Payment Links). Without them the client pays by UPI QR or bank transfer. */
+  /** PayU (payments): merchant key and salt from the PayU dashboard > Developer > API keys. */
+  PAYU_KEY: z.string().optional(),
+  PAYU_SALT: z.string().optional(),
+  /** live or test (test uses test.payu.in). */
+  PAYU_MODE: z.enum(['live', 'test']).default('live'),
+  /** Google OAuth client (Google sign-in and Google Calendar sync). */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),

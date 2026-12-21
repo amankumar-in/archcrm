@@ -2,6 +2,9 @@ node_modules/
 dist/
 .env
 .env.local
+# Every real key lives in these files on Aman's Mac (source of truth); only .env.example is committed.
+.env.*
+!.env.example
 *.log
 .DS_Store
 coverage/
