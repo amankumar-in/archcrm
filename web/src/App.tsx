@@ -75,6 +75,8 @@ const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').th
 const NewQuotation = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.NewQuotation })));
 const ContactDetail = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactRecord })));
 const ContactDuplicates = lazy(() => import('./pages/contacts/Duplicates').then((m) => ({ default: m.ContactDuplicates })));
+const AutomationsList = lazy(() => import('./pages/settings/Automations').then((m) => ({ default: m.AutomationsList })));
+const AutomationBuilder = lazy(() => import('./pages/settings/Automations').then((m) => ({ default: m.AutomationBuilder })));
 const TeamsSettings = lazy(() => import('./pages/settings/TeamsSettings').then((m) => ({ default: m.TeamsSettings })));
 const FieldsSettings = lazy(() => import('./pages/settings/FieldsSettings').then((m) => ({ default: m.FieldsSettings })));
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
@@ -280,6 +282,8 @@ const router = createBrowserRouter([
               { path: '/app/settings/notifications', element: <NotificationSettings /> },
               { path: '/app/settings/contact-tags', element: <ContactTagsSettings /> },
               { path: '/app/settings/close-reasons', element: <CloseReasons /> },
+              { path: '/app/settings/automations', element: <RequirePermission permission="settings.workspace"><AutomationsList /></RequirePermission> },
+              { path: '/app/settings/automations/:id', element: <RequirePermission permission="settings.workspace"><AutomationBuilder /></RequirePermission> },
               { path: '/app/settings/teams', element: <RequirePermission permission="settings.users"><TeamsSettings /></RequirePermission> },
               { path: '/app/settings/fields', element: <RequirePermission permission="settings.workspace"><FieldsSettings /></RequirePermission> },
               { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },

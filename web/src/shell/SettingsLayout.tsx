@@ -18,6 +18,7 @@ export function useSettingsPages() {
         { to: '/app/settings/roles', label: s.roles, show: can('settings.roles') || can('settings.users') },
         { to: '/app/settings/teams', label: labels.teams.title, show: can('settings.users') },
         { to: '/app/settings/fields', label: labels.fields.title, show: can('settings.workspace') },
+        { to: '/app/settings/automations', label: labels.automations.title, show: can('settings.workspace') },
         { to: '/app/settings/lead-sources', label: labels.capture.title, show: can('settings.workspace') },
         { to: '/app/settings/contact-tags', label: labels.contactRecord.tagSettings, show: can('settings.workspace') },
         { to: '/app/settings/close-reasons', label: labels.lost.reasonsTitle, show: can('settings.workspace') },

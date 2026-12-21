@@ -1112,3 +1112,52 @@
   padding-block: var(--ds-space-150);
   background-color: var(--ds-surface-overlay);
 }
+
+/* ---------- Automation builder: When → Only if → Then, one column ---------- */
+.auto-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  max-inline-size: 56rem;
+}
+
+.auto-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.auto-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.auto-action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  padding-block-end: var(--ds-space-150);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.auto-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auto-runs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.auto-step > button {
+  align-self: flex-start;
+}
