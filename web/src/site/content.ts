@@ -15,7 +15,7 @@ export const site = {
   logIn: 'Log in',
   openApp: 'Open ArchCRM',
   ready: 'Ready to get started?',
-  nav: { product: 'Product', pricing: 'Pricing', contact: 'Contact us' },
+  nav: { product: 'Features', pricing: 'Pricing', contact: 'Contact us' },
   demoThanksTitle: 'Thank you, we have your request',
   demoThanksBody: 'Someone from our team will call you to fix a time.',
   demoConsent: 'We use these details only to arrange your demo and reply to you.',
@@ -232,6 +232,8 @@ export const pricing = {
   yearly: 'Pay yearly',
   recommended: 'Recommended',
   compareTitle: 'Compare plans',
+  compareLink: 'Compare plans →',
+  heroTrial: '14-day free trial on every plan. No card needed.',
   // HubSpot pricing: "₹585/mo/seat" and "*Price shown in INR and subject to applicable tax."
   priceUnit: '/mo per user, billed yearly',
   priceUnitMonthly: '/mo per user, billed monthly',
@@ -424,7 +426,7 @@ export const planComparison: { group: string; rows: { label: string; values: [bo
     rows: [
       { label: 'Six default roles', values: [true, true, true] },
       { label: 'Your own roles and permissions', values: [false, false, true] },
-      { label: 'Reports', values: ['Lead funnel and sources', 'Lead funnel and sources', 'Every report'] },
+      { label: 'Reports', values: ['Lead funnel, lead sources', 'Plus collections and ageing', 'Plus team performance and project margin'] },
     ],
   },
 ];
@@ -441,7 +443,7 @@ export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
  */
 export const home = {
   // HubSpot Smart CRM card: "All your customer data in one place."
-  tourTitle: 'All your client data in one place.',
+  tourTitle: 'Every lead, deal, site visit and project in one app.',
   // HubSpot mobile app: "Update deal stages, assign tasks, and log notes the moment a conversation ends."
   visitBody: 'Log measurements, take photos, and write notes the moment a site visit ends.',
   // HubSpot quote software: "Close deals faster with single-page quotes buyers can sign instantly."
@@ -449,7 +451,7 @@ export const home = {
   // Zoho Sign: "Track every step of the document signing process." (approved, copy/08 line 13)
   approvalBody: 'The link opens without an account. The client approves, accepts or asks for changes, and you see when they opened it.',
   // HubSpot lead management: "Stop wasting time tracking leads through disconnected tools and databases."
-  sourcesTitle: 'Stop wasting time tracking leads through disconnected tools and databases.',
+  sourcesTitle: 'Every enquiry from your ads, IndiaMART, JustDial and website lands in one list.',
   // HubSpot product pages: "Have questions? Give us a call and we'll walk you through it."
   callTitle: 'Have questions? Give us a call and we’ll walk you through it.',
   // HubSpot and Zoho: "Frequently Asked Questions"
@@ -457,7 +459,7 @@ export const home = {
   // Captions for the site-work photos: what each photo shows.
   captionFraming: 'False ceiling boards going up',
   // Buildertrend (approved, copy/09): "Daily logs keep track of the progress you've made during a construction project."
-  reportsTitle: 'Daily site reports keep track of the progress you’ve made during an interior project.',
+  reportsTitle: 'A daily report from every site, with photos of the work.',
   // Buildertrend (approved, copy/09): "As work is being completed, upload photos or videos into the Daily Log."
   reportsLede: 'As work is being completed, upload photos into the daily report.',
   captionSanding: 'Joint finishing on the ceiling',
@@ -537,7 +539,7 @@ export type HomeScreen = keyof typeof homeScreens;
 export const homeCrops = {
   heroDeals: { file: 'hero-deals', w: 820, h: 442, alt: 'Deals board: Site visit, Design brief and Concept and 3D, with each deal’s home, value and next step' },
   visitRooms: { file: 'visit-rooms', w: 770, h: 326, alt: 'Rooms and measurements from a site visit: length, width, height and area of each room, 747 sq ft in all' },
-  clientQuote: { file: 'client-quote', w: 590, h: 400, phone: { w: 390, h: 520 }, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
+  clientQuote: { file: 'client-quote', w: 590, h: 400, phone: { w: 390, h: 430 }, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
   clientDrawing: { file: 'client-drawing', w: 600, h: 655, alt: 'The client’s view of a kitchen and bedroom layout with Approve and Ask for changes' },
   report: { file: 'report', w: 600, h: 300, phone: { w: 366, h: 465 }, alt: 'A daily progress report: work done, workers on site, materials received, an issue, tomorrow’s plan and site photos' },
 } as const;
