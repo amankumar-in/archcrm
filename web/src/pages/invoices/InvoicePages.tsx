@@ -26,6 +26,7 @@ import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useFirmTypes } from '../auth/fields';
+import { DateNoteModal, HistoryPanel, PaidThroughField } from '../purchase/pickers';
 import { InvoiceSheet } from './InvoicePrint';
 
 const t = labels.invoices;
@@ -70,7 +71,7 @@ export function InvoiceList() {
   if (params.get('q')) apiQ.set('q', params.get('q')!);
   const list = useQuery({
     queryKey: ['invoices', apiQ.toString()],
-    queryFn: () => api<{ invoices: InvoiceRow[]; summary: { outstanding: number; overdue: number; overdueCount: number; receivedThisMonth: number } }>(`/api/invoices?${apiQ}`),
+    queryFn: () => api<{ invoices: InvoiceRow[]; summary: { outstanding: number; overdue: number; overdueCount: number; dueToday: number; dueIn30: number; avgDaysToPay: number | null; receivedThisMonth: number } }>(`/api/invoices?${apiQ}`),
     placeholderData: keepPreviousData,
   });
   const rows = list.data?.invoices ?? [];
@@ -103,20 +104,29 @@ export function InvoiceList() {
         }
       />
       {s && (
-        <div className="kpi-grid kpi-grid-3">
+        <div className="kpi-grid kpi-grid-5">
           <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'unpaid' }), { replace: true })}>
             <span className="kpi-label">{t.kpiOutstanding}</span>
             <span className="kpi-value">{inrShort(s.outstanding)}</span>
           </button>
+          <div className="kpi">
+            <span className="kpi-label">{t.kpiDueToday}</span>
+            <span className={s.dueToday ? 'kpi-value text-warning' : 'kpi-value'}>{inrShort(s.dueToday)}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">{t.kpiDue30}</span>
+            <span className="kpi-value">{inrShort(s.dueIn30)}</span>
+          </div>
           <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'overdue' }), { replace: true })}>
             <span className="kpi-label">{t.kpiOverdue}</span>
             <span className={s.overdue ? 'kpi-value text-danger' : 'kpi-value'}>{inrShort(s.overdue)}</span>
             <span className="kpi-sub is-flat">{t.kpiOverdueCount(s.overdueCount)}</span>
           </button>
-          <div className="kpi">
-            <span className="kpi-label">{t.kpiReceived}</span>
-            <span className="kpi-value">{inrShort(s.receivedThisMonth)}</span>
-          </div>
+          <Link to="/app/invoices/ageing" className="kpi">
+            <span className="kpi-label">{t.kpiAvgDays}</span>
+            <span className="kpi-value">{t.kpiDays(s.avgDaysToPay)}</span>
+            <span className="kpi-sub is-flat">{t.ageing}</span>
+          </Link>
         </div>
       )}
       <ErrorNotice error={error ?? list.error} />
@@ -146,7 +156,7 @@ export function InvoiceList() {
                 <Link to={`/app/invoices/${r.id}`} className="lead-card">
                   <span className="lead-card-top">
                     <span className="lead-card-name">{r.clientName || '—'}</span>
-                    <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdue : t.status[r.status]}</Lozenge>
+                    <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdueBy(r.overdueDays ?? 1) : t.status[r.status]}</Lozenge>
                   </span>
                   <span className="lead-card-sub">{[r.number ?? t.draftNumber, kindLabel(r.kind), formatDate(r.invoiceDate)].join(' · ')}</span>
                   <span className="lead-card-meta">
@@ -192,7 +202,7 @@ export function InvoiceList() {
                 render: (r) => (
                   <>
                     <Link to={`/app/invoices/${r.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>{r.number ?? t.draftNumber}</Link>
-                    <span className="cell-sub">{kindLabel(r.kind)}</span>
+                    <span className="cell-sub">{r.viewedAt ? `${kindLabel(r.kind)} · ${t.viewed}` : kindLabel(r.kind)}</span>
                   </>
                 ),
               },
@@ -203,7 +213,7 @@ export function InvoiceList() {
               { key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => <span className={r.overdue ? 'text-danger' : undefined}>{r.dueDate ? formatDate(r.dueDate) : '—'}</span> },
               { key: 'amount', label: t.col.amount, align: 'end', value: (r) => (r.kind === 'credit_note' ? -r.total : r.total), filter: 'number', render: (r) => (r.kind === 'credit_note' ? `− ${inr2(r.total)}` : inr2(r.total)) },
               { key: 'balance', label: t.col.balance, align: 'end', value: (r) => r.balance, filter: 'number', render: (r) => (r.balance ? inr2(r.balance) : '—') },
-              { key: 'status', label: t.col.status, value: (r) => (r.overdue ? t.overdue : t.status[r.status]), filter: [...Object.values(t.status), t.overdue].map((v) => ({ value: v, label: v })), render: (r) => <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdue : t.status[r.status]}</Lozenge> },
+              { key: 'status', label: t.col.status, value: (r) => (r.overdue ? t.overdue : t.status[r.status]), filter: [...Object.values(t.status), t.overdue].map((v) => ({ value: v, label: v })), render: (r) => <Lozenge appearance={r.overdue ? 'removed' : (invoiceStatusAppearance[r.status] ?? 'default')}>{r.overdue ? t.overdueBy(r.overdueDays ?? 1) : t.status[r.status]}</Lozenge> },
             ]}
             rowActions={(r) => (r.status !== 'draft' ? <LinkButton spacing="compact" appearance="subtle" href={`/app/invoices/${r.id}/print`}>{t.print}</LinkButton> : null)}
             bulk={
@@ -382,7 +392,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | 'delete' | 'remove' | null>(null);
+  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | 'delete' | 'remove' | 'writeoff' | 'expected' | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) }));
@@ -462,17 +472,34 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
     return { link: `${window.location.origin}/inv/${res.token}`, phone: res.phone };
   };
   const whatsapp = async (reminder: boolean) => {
+    // Open the window first (inside the click), so phones and pop-up blockers allow it.
+    const win = window.open('', '_blank');
     try {
-      const { link, phone } = await clientLink();
       const firm = workspace?.legalName || workspace?.name || '';
-      const textMsg = reminder ? t.reminderText(firm, inv.number ?? '', inr2(data.balance), link) : t.shareText(firm, inv.number ?? '', inr2(Number(inv.total)), inv.dueDate ? formatFullDate(inv.dueDate) : '', link);
-      window.open(`https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(textMsg)}`, '_blank', 'noopener');
+      let textMsg: string;
+      let phone: string | null;
+      if (reminder) {
+        // A reminder says how late the payment is, and is kept in the invoice's history.
+        const r = await api<{ token: string; phone: string | null; balance: number; daysLate: number; number: string | null; dueDate: string | null }>(`/api/invoices/${inv.id}/reminder`, { method: 'POST' });
+        phone = r.phone;
+        textMsg = t.reminderDue(firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`);
+      } else {
+        const c = await clientLink();
+        phone = c.phone;
+        textMsg = t.shareText(firm, inv.number ?? '', inr2(Number(inv.total)), inv.dueDate ? formatFullDate(inv.dueDate) : '', c.link);
+      }
+      const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(textMsg)}`;
+      if (win) win.location.href = target;
+      else window.open(target, '_blank', 'noopener');
       await refresh();
     } catch (e) {
+      win?.close();
       setError(e as Error);
     }
   };
   const open = inv.kind === 'tax' && (inv.status === 'issued' || inv.status === 'partly_paid');
+  const today = todayIst();
+  const overdueDays = open && inv.dueDate && inv.dueDate < today ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${inv.dueDate}T00:00:00Z`)) / 86_400_000) : 0;
 
   return (
     <>
@@ -517,6 +544,19 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   run: () =>
                     void act(async () => {
                       const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/credit-note`, { method: 'POST' });
+                      navigate(`/app/invoices/${res.invoice.id}`);
+                    }),
+                });
+              if (open && can('invoices.edit')) more.push({ key: 'expected', label: t.expectedPayment, run: () => setModal('expected') });
+              if (open && can('invoices.edit')) more.push({ key: 'writeoff', label: t.writeOff, run: () => setModal('writeoff') });
+              if (inv.status === 'written_off' && can('invoices.edit')) more.push({ key: 'unwrite', label: t.cancelWriteOff, run: () => void act(() => api(`/api/invoices/${inv.id}/write-off`, { method: 'POST', json: { cancel: true } })) });
+              if (inv.kind !== 'credit_note' && can('invoices.create'))
+                more.push({
+                  key: 'clone',
+                  label: t.clone,
+                  run: () =>
+                    void act(async () => {
+                      const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/clone`, { method: 'POST' });
                       navigate(`/app/invoices/${res.invoice.id}`);
                     }),
                 });
@@ -571,6 +611,31 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       {notice && (
         <SectionMessage appearance="success">
           <p>{notice}</p>
+        </SectionMessage>
+      )}
+      {inv.kind === 'tax' && (inv.status === 'draft' || open) && (
+        <SectionMessage appearance={overdueDays > 0 ? 'warning' : 'information'} title={t.whatsNext}>
+          <p>{inv.status === 'draft' ? t.nextDraft : overdueDays > 0 ? t.nextOverdue(overdueDays, inr2(data.balance)) : inv.status === 'partly_paid' ? t.nextPartly(inr2(data.balance)) : t.nextSent(inr2(data.balance))}</p>
+          {inv.viewedAt && <p className="muted">{t.viewedOn(formatFullDate(inv.viewedAt.slice(0, 10)))}</p>}
+        </SectionMessage>
+      )}
+      {inv.status === 'written_off' && inv.writeOffAmount != null && (
+        <SectionMessage appearance="discovery">
+          <p>{t.writtenOff(inr2(Number(inv.writeOffAmount)), inv.writtenOffOn ? formatFullDate(inv.writtenOffOn) : '', inv.writeOffReason ?? '')}</p>
+        </SectionMessage>
+      )}
+      {editable && (data.unbilledExpenses ?? []).length > 0 && can('invoices.edit') && (
+        <SectionMessage
+          appearance="information"
+          title={t.unbilledTitle(data.unbilledExpenses!.length)}
+          actions={[<SectionMessageAction key="add" onClick={() => void act(() => api(`/api/invoices/${inv.id}/add-expenses`, { method: 'POST', json: { ids: data.unbilledExpenses!.map((e) => e.id) } }))}>{t.addExpenses}</SectionMessageAction>]}
+        >
+          <p>{t.unbilledBody}</p>
+          <ul className="plain-list">
+            {data.unbilledExpenses!.map((e) => (
+              <li key={e.id}>{`${formatDate(e.date)} · ${e.description} · ${inr2(e.amount)}`}</li>
+            ))}
+          </ul>
         </SectionMessage>
       )}
       {inv.kind === 'proforma' && (
@@ -832,7 +897,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   {data.payments.map((p) => (
                     <li key={p.id} className="followup">
                       <div className="followup-main">
-                        <span className="followup-name">{[inr2(p.amount), t.modes[p.mode] ?? p.mode, p.tds ? t.tdsLine(inr2(p.tds)) : null].filter(Boolean).join(' · ')}</span>
+                        <span className="followup-name">{[inr2(p.amount), t.modes[p.mode] ?? p.mode, p.tds ? t.tdsLine(inr2(p.tds)) : null, p.bankCharges ? t.chargesLine(inr2(p.bankCharges)) : null, p.depositTo].filter(Boolean).join(' · ')}</span>
                         <span className="followup-when">{[formatFullDate(p.receivedOn), p.reference, p.byName].filter(Boolean).join(' · ')}</span>
                       </div>
                       {can('invoices.edit') && inv.status !== 'void' && (
@@ -917,6 +982,19 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       )}
       {modal === 'void' && <VoidModal id={inv.id} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
       {modal === 'pay' && <PaymentModal data={data} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
+      {modal === 'expected' && (
+        <DateNoteModal
+          title={t.expectedPayment}
+          initial={inv.expectedPaymentDate ?? inv.dueDate ?? today}
+          onClose={() => setModal(null)}
+          onSave={async (date, note) => {
+            await api(`/api/invoices/${inv.id}/expected-payment`, { method: 'POST', json: { date, note } });
+            await refresh();
+          }}
+        />
+      )}
+      {modal === 'writeoff' && <WriteOffModal id={inv.id} balance={data.balance} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
+      {inv.status !== 'draft' && <HistoryPanel entity="invoice" entityId={inv.id} items={data.history ?? []} onChange={refresh} />}
     </>
   );
 }
@@ -959,7 +1037,7 @@ function VoidModal({ id, onDone, onClose }: { id: string; onDone: () => void; on
 }
 
 function PaymentModal({ data, onDone, onClose }: { data: InvoiceDetail; onDone: () => void; onClose: () => void }) {
-  const [v, setV] = useState({ amount: String(data.balance), tds: '', receivedOn: todayIst(), mode: 'upi', reference: '' });
+  const [v, setV] = useState({ amount: String(data.balance), tds: '', bankCharges: '', receivedOn: todayIst(), mode: 'upi', reference: '', depositTo: '' });
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   return (
@@ -977,8 +1055,16 @@ function PaymentModal({ data, onDone, onClose }: { data: InvoiceDetail; onDone: 
               label={t.tds}
               inputMode="decimal"
               value={v.tds}
-              onChange={(tds) => setV({ ...v, tds, amount: String(Math.max(0, Math.round((data.balance - num(tds)) * 100) / 100)) })}
+              onChange={(tds) => setV({ ...v, tds, amount: String(Math.max(0, Math.round((data.balance - num(tds) - num(v.bankCharges)) * 100) / 100)) })}
               hint={t.tdsHint}
+            />
+            <TextField
+              id="pay-charges"
+              label={t.bankCharges}
+              inputMode="decimal"
+              value={v.bankCharges}
+              onChange={(bankCharges) => setV({ ...v, bankCharges, amount: String(Math.max(0, Math.round((data.balance - num(v.tds) - num(bankCharges)) * 100) / 100)) })}
+              hint={t.bankChargesHint}
             />
           </div>
           <div className="form-grid">
@@ -986,6 +1072,7 @@ function PaymentModal({ data, onDone, onClose }: { data: InvoiceDetail; onDone: 
             <SelectField id="pay-mode" label={t.mode} options={Object.entries(t.modes).map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
           </div>
           <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+          <PaidThroughField id="pay-deposit" value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} options={['Bank account', 'Cash', 'UPI']} label={t.depositTo} hint={null} />
         </div>
       </ModalBody>
       <ModalFooter>
@@ -998,7 +1085,7 @@ function PaymentModal({ data, onDone, onClose }: { data: InvoiceDetail; onDone: 
           onClick={async () => {
             setSaving(true);
             try {
-              await api(`/api/invoices/${data.invoice.id}/payments`, { method: 'POST', json: { amount: num(v.amount), tds: num(v.tds), receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null } });
+              await api(`/api/invoices/${data.invoice.id}/payments`, { method: 'POST', json: { amount: num(v.amount), tds: num(v.tds), bankCharges: num(v.bankCharges), depositTo: v.depositTo || null, receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null } });
               onDone();
             } catch (e) {
               setError(e as Error);
@@ -1011,5 +1098,104 @@ function PaymentModal({ data, onDone, onClose }: { data: InvoiceDetail; onDone: 
         </Button>
       </ModalFooter>
     </ModalDialog>
+  );
+}
+
+function WriteOffModal({ id, balance, onDone, onClose }: { id: string; balance: number; onDone: () => void; onClose: () => void }) {
+  const [v, setV] = useState({ date: todayIst(), reason: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle appearance="warning">{t.writeOffTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <p>{t.writeOffBody(inr2(balance))}</p>
+          <TextField id="wo-date" label={t.writeOffDate} type="date" required value={v.date} onChange={(date) => setV({ ...v, date })} />
+          <TextAreaField id="wo-reason" label={t.writeOffReason} required value={v.reason} onChange={(reason) => setV({ ...v, reason })} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="warning"
+          isLoading={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await api(`/api/invoices/${id}/write-off`, { method: 'POST', json: v });
+              onDone();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {t.writeOff}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+/** Receivables ageing (Zoho's Aging Summary): what each client owes, by how late it is. */
+export function InvoiceAgeing() {
+  const q = useQuery({ queryKey: ['invoice-ageing'], queryFn: () => api<{ rows: Array<{ clientName: string; current: number; d15: number; d30: number; d45: number; over45: number; total: number }> }>('/api/invoices/ageing') });
+  const rows = q.data?.rows ?? [];
+  const cols = ['current', 'd15', 'd30', 'd45', 'over45', 'total'] as const;
+  return (
+    <>
+      <PageHeader crumbs={[{ label: t.crumbs }, { label: t.title, to: '/app/invoices' }]} title={t.ageing} description={t.ageingIntro} />
+      <ErrorNotice error={q.error} />
+      <Panel>
+        {q.isPending ? (
+          <Loading />
+        ) : rows.length === 0 ? (
+          <p className="muted">{t.noAgeing}</p>
+        ) : (
+          <div className="rate-matrix-wrap">
+            <table className="budget-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t.col.client}</th>
+                  {cols.map((c) => (
+                    <th key={c} scope="col" className="num">
+                      {t.ageCols[c]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.clientName}>
+                    <th scope="row">
+                      <Link to={`/app/invoices?tab=unpaid&q=${encodeURIComponent(r.clientName)}`}>{r.clientName}</Link>
+                    </th>
+                    {cols.map((c) => (
+                      <td key={c} className={`num${c === 'total' ? ' strong' : ''}${(c === 'd45' || c === 'over45') && r[c] > 0 ? ' text-danger' : ''}`}>
+                        {r[c] ? inr2(r[c]) : '—'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr>
+                  <th scope="row" className="strong">{t.ageCols.total}</th>
+                  {cols.map((c) => (
+                    <td key={c} className="num strong">
+                      {inr2(rows.reduce((x, r) => x + r[c], 0))}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }

@@ -8,6 +8,7 @@ const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m
 const ProjectForm = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectForm })));
 const ProjectDetailPage = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectDetailPage })));
 const InvoiceList = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoiceList })));
+const InvoiceAgeing = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoiceAgeing })));
 const InvoicePage = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoicePage })));
 const InvoicePrint = lazy(() => import('./pages/invoices/InvoicePrint').then((m) => ({ default: m.InvoicePrint })));
 const SharedInvoice = lazy(() => import('./pages/invoices/InvoicePrint').then((m) => ({ default: m.SharedInvoice })));
@@ -209,6 +210,7 @@ const router = createBrowserRouter([
           { path: '/app/purchase/credits', element: <RequirePermission permission="costs.view">{withSuspense(<CreditsList />)}</RequirePermission> },
           { path: '/app/purchase/expenses', element: <RequirePermission permission="purchase.view">{withSuspense(<ExpensesList />)}</RequirePermission> },
           { path: '/app/invoices', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceList />)}</RequirePermission> },
+          { path: '/app/invoices/ageing', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceAgeing />)}</RequirePermission> },
           { path: '/app/invoices/:id', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePage />)}</RequirePermission> },
           { path: '/app/reports/lost', element: <RequirePermission permission="reports.view">{withSuspense(<LostReport />)}</RequirePermission> },
           { path: '/app/reports', element: <RequirePermission permission="reports.view">{withSuspense(<ReportsPage />)}</RequirePermission> },

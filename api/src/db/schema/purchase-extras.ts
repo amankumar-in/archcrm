@@ -122,7 +122,7 @@ export const purchaseEvent = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
-    entity: text('entity').$type<'order' | 'bill' | 'credit' | 'expense'>().notNull(),
+    entity: text('entity').$type<'order' | 'bill' | 'credit' | 'expense' | 'invoice'>().notNull(),
     entityId: uuid('entity_id').notNull(),
     kind: text('kind').$type<'event' | 'comment'>().notNull().default('event'),
     text: text('text').notNull(),

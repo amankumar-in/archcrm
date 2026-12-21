@@ -1,1 +1,0 @@
-ALTER TABLE "pipeline_stage" ADD COLUMN "rotting_days" integer;

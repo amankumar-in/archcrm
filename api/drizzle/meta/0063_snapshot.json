@@ -1,5 +1,5 @@
 {
-  "id": "3ff55bd9-e974-4595-bb1b-5b87bf8c52f5",
+  "id": "2cf7f367-21a7-4518-a613-ce5946ab2680",
   "prevId": "f82f86d9-1408-44c3-8715-83b45cb74844",
   "version": "7",
   "dialect": "postgresql",
@@ -2472,12 +2472,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'open'"
-        },
-        "rotting_days": {
-          "name": "rotting_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -7448,6 +7442,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "deposit_to": {
+          "name": "deposit_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bank_charges": {
+          "name": "bank_charges",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -11153,6 +11160,42 @@
           "primaryKey": false,
           "notNull": false
         },
+        "viewed_at": {
+          "name": "viewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "written_off_on": {
+          "name": "written_off_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "write_off_amount": {
+          "name": "write_off_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "write_off_reason": {
+          "name": "write_off_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expected_payment_date": {
+          "name": "expected_payment_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reminder_sent_at": {
+          "name": "reminder_sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -11521,6 +11564,19 @@
         },
         "note": {
           "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bank_charges": {
+          "name": "bank_charges",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "deposit_to": {
+          "name": "deposit_to",
           "type": "text",
           "primaryKey": false,
           "notNull": false
