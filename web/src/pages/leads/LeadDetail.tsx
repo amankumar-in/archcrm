@@ -1,3 +1,4 @@
+import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
@@ -128,6 +129,7 @@ export function LeadDetail() {
   const [reasonFor, setReasonFor] = useState(false);
   const [notNow, setNotNow] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [history, setHistory] = useState(false);
   const [tab, setTab] = useState<'overview' | 'site' | 'quotes' | 'tasks' | 'activity' | 'documents'>('overview');
   // ?log=call|task|note (phone swipe actions, notifications) opens the composer on that kind.
   const [params, setParams] = useSearchParams();
@@ -220,6 +222,7 @@ export function LeadDetail() {
           {following ? labels.leadRecord.following : labels.leadRecord.follow}
         </DropdownItem>
         {canEdit && <DropdownItem onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.hsLead.viewAllProperties}</DropdownItem>}
+        <DropdownItem onClick={() => setHistory(true)}>{labels.recordHistory.viewHistory}</DropdownItem>
         {can('site_visits.create') && <DropdownItem onClick={() => navigate(`/app/site-visits/new?leadId=${lead.id}`)}>{labels.visits.schedule}</DropdownItem>}
         {can('quotations.create') && <DropdownItem onClick={() => void newQuote(deal ? { dealId: deal.id } : { leadId: lead.id }).catch(() => undefined)}>{labels.quotes.newQuote}</DropdownItem>}
         <DropdownItem href={`https://www.google.com/search?q=${encodeURIComponent([lead.name, lead.city].filter(Boolean).join(' '))}`} target="_blank">{labels.hsLead.searchGoogle}</DropdownItem>
@@ -536,6 +539,7 @@ export function LeadDetail() {
             }}
           />
         )}
+        {history && <PropertyHistoryPanel object="leads" recordId={lead.id} name={lead.name} onClose={() => setHistory(false)} onRestored={() => void refresh()} />}
         {converting && options && <ConvertModal lead={lead} options={options} onClose={() => setConverting(false)} />}
         {reasonFor && options && (
           <ReasonModal

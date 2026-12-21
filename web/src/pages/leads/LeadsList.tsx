@@ -16,6 +16,7 @@ import TaskIcon from '@atlaskit/icon/core/task';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { ImportWizard } from '../../components/ImportWizard';
 import { SwipeRow } from '../../components/SwipeRow';
+import { RestoreRecordsPanel } from '../../components/RecordHistory';
 import { DataTable } from '../../components/DataTable';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import Lozenge from '../../components/Lozenge';
@@ -73,6 +74,7 @@ function LeadsTable() {
   const options = useLeadOptions().data;
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [importing, setImporting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
@@ -124,6 +126,7 @@ function LeadsTable() {
             >
               <DropdownItemGroup>
                 <DropdownItem onClick={() => navigate('/app/contacts/duplicates')}>{labels.leadBoard.duplicates}</DropdownItem>
+                {can('leads.delete') && <DropdownItem onClick={() => setRestoring(true)}>{labels.recordHistory.restoreDeleted}</DropdownItem>}
               </DropdownItemGroup>
             </DropdownMenu>
           </span>
@@ -191,6 +194,7 @@ function LeadsTable() {
           />
         )}
       </div>
+      {restoring && <RestoreRecordsPanel object="leads" onClose={() => setRestoring(false)} />}
       {importing && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => setImporting(false)} />}
       {params.get('create') === '1' && <LeadCreatePanel onClose={() => setParams((p) => { p.delete('create'); return p; }, { replace: true })} />}
     </>

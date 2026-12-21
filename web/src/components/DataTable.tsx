@@ -1,5 +1,7 @@
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
+import { SelectField, TextField } from './fields';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
@@ -286,17 +288,20 @@ export function DataTable<R>({
     update({ sort: s?.key !== key ? { key, dir: 1 } : s.dir === 1 ? { key, dir: -1 } : null });
   };
 
-  const exportCsv = () => {
-    const cols = visible.filter((c) => c.value);
+  // HubSpot's Export view dialog: the view's name and row count, a file name, and which columns to include.
+  const [exporting, setExporting] = useState<{ name: string; all: boolean } | null>(null);
+  const exportCsv = (opts?: { name?: string; all?: boolean }) => {
+    const cols = (opts?.all ? columns : visible).filter((c) => c.value);
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [cols.map((c) => esc(c.label)).join(','), ...(pickedRows.length ? pickedRows : filtered).map((r) => cols.map((c) => esc(c.value!(r))).join(','))];
     const url = URL.createObjectURL(new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${exportName ?? id}.csv`;
+    a.download = `${(opts?.name?.trim() || exportName || id).replace(/[\\/:*?"<>|]+/g, '-')}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
+  const viewTitle = () => activeView?.name ?? activeBuiltIn?.label ?? t.allRecords;
 
   const [bulkDialog, setBulkDialog] = useState<{ b: BulkAction<R>; rows: R[] } | null>(null);
   const runBulk = async (b: BulkAction<R>, value?: string) => {
@@ -455,7 +460,7 @@ export function DataTable<R>({
               </Button>
             ),
           )}
-          <Button spacing="compact" onClick={exportCsv}>
+          <Button spacing="compact" onClick={() => exportCsv()}>
             {t.exportSelected}
           </Button>
           <span className="spacer" />
@@ -845,7 +850,7 @@ export function DataTable<R>({
           </nav>
         )}
         <span className="spacer" />
-        <Button iconBefore={DownloadIcon} onClick={exportCsv}>
+        <Button iconBefore={DownloadIcon} onClick={() => setExporting({ name: `${exportName ?? id} - ${viewTitle()}`, all: false })}>
           {t.export}
         </Button>
         {changed && (
@@ -860,6 +865,42 @@ export function DataTable<R>({
         )}
       </div>
       {confirmDialog}
+      {exporting && (
+        <ModalDialog onClose={() => setExporting(null)} width="small">
+          <ModalHeader>
+            <ModalTitle>{t.exportTitle}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <div className="bulk-task">
+              <p className="bulk-task-lead">{t.exportLead(viewTitle(), filtered.length)}</p>
+              <TextField id={`${id}-export-name`} label={t.exportName} value={exporting.name} onChange={(v) => setExporting({ ...exporting, name: v })} />
+              <SelectField id={`${id}-export-format`} label={t.exportFormat} value="csv" options={[{ key: 'csv', label: t.exportCsv }]} onChange={() => undefined} hint={t.exportFormatHint} />
+              <SelectField
+                id={`${id}-export-cols`}
+                label={t.exportColumns}
+                value={exporting.all ? 'all' : 'view'}
+                options={[
+                  { key: 'view', label: t.exportViewCols(visible.filter((c) => c.value).length) },
+                  { key: 'all', label: t.exportAllCols(columns.filter((c) => c.value).length) },
+                ]}
+                onChange={(v) => setExporting({ ...exporting, all: v === 'all' })}
+              />
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setExporting(null)}>{labels.common.cancel}</Button>
+            <Button
+              appearance="primary"
+              onClick={() => {
+                exportCsv(exporting);
+                setExporting(null);
+              }}
+            >
+              {t.export}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
       {bulkDialog?.b.dialog?.(bulkDialog.rows, (saved) => {
         setBulkDialog(null);
         if (saved) {

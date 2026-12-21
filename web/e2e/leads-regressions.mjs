@@ -112,6 +112,38 @@ try {
   await p.waitForTimeout(1200);
   check('the logged call shows on the contact timeline', (await p.getByText(`E2E call ${stamp}`).count()) > 0);
 
+  // Property history: change a contact's city, then see it with the old value; Restore puts it back.
+  await call('PATCH', `/api/contacts/${kept.id}`, { city: 'Nagpur' });
+  await p.goto(`${APP}/app/contacts/${kept.id}`, { waitUntil: 'networkidle' });
+  await p.getByRole('button', { name: 'More' }).last().click().catch(async () => p.locator('.hs-more button, [aria-label="More"]').first().click());
+  await p.getByRole('menuitem', { name: 'View property history' }).click();
+  const hist = p.locator('.rh-panel');
+  await hist.locator('tbody tr').first().waitFor();
+  const histText = await hist.innerText();
+  check('property history shows the change with the old value', histText.includes('Nagpur') && histText.includes('was Thane'), histText.replace(/\s+/g, ' ').slice(0, 120));
+  await hist.locator('tr', { hasText: 'Nagpur' }).getByRole('button', { name: 'Restore' }).click();
+  await p.waitForTimeout(800);
+  check('Restore puts the earlier value back', (await call('GET', `/api/contacts/${kept.id}`)).json?.contact?.city === 'Thane');
+
+  // Restore deleted: delete a lead, bring it back from the list's ⋮ menu.
+  const deletedLead = made[made.length - 1];
+  await call('DELETE', `/api/leads/${deletedLead.id}`);
+  await p.goto(`${APP}/app/leads`, { waitUntil: 'networkidle' });
+  await p.locator('.page-header button[aria-haspopup], .quick-actions button[aria-haspopup]').last().click();
+  await p.getByRole('menuitem', { name: 'Restore deleted' }).click();
+  const rp = p.locator('.rh-panel');
+  await rp.getByRole('checkbox', { name: `Select ${deletedLead.name}` }).dispatchEvent('click');
+  await rp.getByRole('button', { name: /^Restore/ }).click();
+  await p.waitForTimeout(1000);
+  check('Restore deleted brings a deleted lead back', ((await call('GET', `/api/leads?status=all&q=${encodeURIComponent(deletedLead.name)}`)).json?.leads ?? []).some((x) => x.id === deletedLead.id));
+
+  // Export dialog: view name, row count, file name and columns.
+  await p.getByRole('button', { name: 'Export', exact: true }).last().click();
+  const ex = p.locator('[role=dialog]').filter({ hasText: 'Export view' });
+  const exText = await ex.innerText();
+  check('Export opens a dialog with the row count and column choice', /rows? in 1 file/.test(exText) && exText.includes('Columns in this view'), exText.replace(/\s+/g, ' ').slice(0, 80));
+  await ex.getByRole('button', { name: 'Cancel' }).click();
+
   // Phone: swiping a lead card left reveals Call, WhatsApp, Log call and Task; Log call opens the lead on the call composer.
   const phone = await b.newContext({ viewport: { width: 390, height: 844 }, storageState: STATE, hasTouch: true });
   const pp = await phone.newPage();

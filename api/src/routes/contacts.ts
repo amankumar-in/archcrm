@@ -1,3 +1,4 @@
+import { CONTACT_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
@@ -458,6 +459,7 @@ export async function contactRoutes(app: FastifyInstance) {
       if (!ok) throw badRequest('The owner must be an active user in your firm.');
     }
     const [updated] = await db.update(contact).set(changes).where(eq(contact.id, current.id)).returning();
+    await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: 'contact', recordId: current.id, before: current, after: updated as Record<string, unknown>, fields: CONTACT_HISTORY_FIELDS.filter((f) => f in changes), userId: ctx.user.id });
     return { contact: updated };
   });
 
@@ -471,7 +473,7 @@ export async function contactRoutes(app: FastifyInstance) {
       if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the firm owner can delete a contact for good. Archive it instead.');
       await db.delete(contact).where(eq(contact.id, current.id));
     } else {
-      await db.update(contact).set({ archivedAt: now() }).where(eq(contact.id, current.id));
+      await db.update(contact).set({ archivedAt: now(), archivedBy: ctx.user.id }).where(eq(contact.id, current.id));
     }
     return reply.code(204).send();
   });

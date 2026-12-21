@@ -29,6 +29,7 @@ import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { MoreActions } from '../../components/Record';
 import { ImportWizard } from '../../components/ImportWizard';
 import { SwipeRow } from '../../components/SwipeRow';
+import { RestoreRecordsPanel } from '../../components/RecordHistory';
 import { DataTable } from '../../components/DataTable';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
@@ -56,6 +57,7 @@ export function ContactsList() {
   const isMobile = useIsMobile();
   const [sheet, setSheet] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const tagList = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
   const tagColour = (name: string) => tagList.data?.tags.find((t) => t.name === name)?.color ?? 'gray';
@@ -81,9 +83,10 @@ export function ContactsList() {
             {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
             {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>}
             {/* HubSpot's ⋮ next to the create button holds Manage duplicates (LDC-004), as on Leads. */}
-            <MoreActions label={labels.invoices.more} items={[{ label: labels.duplicates.title, onClick: () => navigate('/app/contacts/duplicates') }]} />
+            <MoreActions label={labels.invoices.more} items={[{ label: labels.duplicates.title, onClick: () => navigate('/app/contacts/duplicates') }, can('contacts.delete') && { label: labels.recordHistory.restoreDeleted, onClick: () => setRestoring(true) }]} />
           </span>
         } />}
+      {restoring && <RestoreRecordsPanel object="contacts" onClose={() => setRestoring(false)} />}
       {importing && <ImportWizard object="contacts" options={{ sources: [], types }} onClose={() => setImporting(false)} />}
       <div className="list-panel">
       {isMobile && (

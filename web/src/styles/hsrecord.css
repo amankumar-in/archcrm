@@ -1075,3 +1075,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Property history and Restore panels ---------- */
+.rh-panel {
+  inline-size: min(40rem, 100vw);
+}
+
+.rh-filters {
+  display: flex;
+  gap: var(--ds-space-100);
+}
+
+.rh-filters > * {
+  flex: 1;
+}

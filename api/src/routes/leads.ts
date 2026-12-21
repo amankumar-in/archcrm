@@ -1,3 +1,4 @@
+import { LEAD_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
 import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { linkLeadContact } from '../lib/spine.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
@@ -326,7 +327,7 @@ export async function leadRoutes(app: FastifyInstance) {
     const ids = allowed.map((r) => r.id);
     if (body.action === 'delete') {
       // Archived, never deleted: the person stays in Contacts with their history (spec step 8).
-      await db.update(lead).set({ archivedAt: now() }).where(inArray(lead.id, ids));
+      await db.update(lead).set({ archivedAt: now(), archivedBy: ctx.user.id }).where(inArray(lead.id, ids));
       return { updated: ids.length };
     }
     let set: Partial<typeof lead.$inferInsert> = {};
@@ -613,6 +614,7 @@ export async function leadRoutes(app: FastifyInstance) {
     if (body.ownerId && body.ownerId !== current.ownerId) {
       await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(current), link: `/app/leads/${current.id}` });
     }
+    await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: 'lead', recordId: current.id, before: current, after: updated as Record<string, unknown>, fields: LEAD_HISTORY_FIELDS.filter((f) => f in body), userId: ctx.user.id });
     return { lead: updated };
   });
 
@@ -626,7 +628,7 @@ export async function leadRoutes(app: FastifyInstance) {
       if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the firm owner can delete a lead for good. Archive it instead.');
       await db.delete(lead).where(eq(lead.id, current.id));
     } else {
-      await db.update(lead).set({ archivedAt: now() }).where(eq(lead.id, current.id));
+      await db.update(lead).set({ archivedAt: now(), archivedBy: ctx.user.id }).where(eq(lead.id, current.id));
     }
     return reply.code(204).send();
   });

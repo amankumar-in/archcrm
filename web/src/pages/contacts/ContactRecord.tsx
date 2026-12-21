@@ -16,6 +16,7 @@ import { Initials } from '../../components/Initials';
 import Lozenge from '../../components/Lozenge';
 import { MoreActions } from '../../components/Record';
 import { MergeReview } from './Duplicates';
+import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import EmailIcon from '@atlaskit/icon/core/email';
 import CopyIcon from '@atlaskit/icon/core/copy';
@@ -112,6 +113,7 @@ export function ContactRecord() {
   const [tab, setTab] = useState<Tab>('overview');
   const [archiving, setArchiving] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [history, setHistory] = useState(false);
   // HubSpot's record buttons open the composer on that activity; ?log=note also does (phone swipe, links).
   const [params, setParams] = useSearchParams();
   const logParam = params.get('log') as LogKind | null;
@@ -223,7 +225,7 @@ export function ContactRecord() {
         more={
           <MoreActions
             label={labels.invoices.more}
-            items={[can('contacts.edit') && { label: labels.common.edit, onClick: () => navigate(`/app/contacts/${x.id}/edit`) }, can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
+            items={[can('contacts.edit') && { label: labels.common.edit, onClick: () => navigate(`/app/contacts/${x.id}/edit`) }, can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, { label: labels.recordHistory.viewHistory, onClick: () => setHistory(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
           />
         }
         about={
@@ -367,6 +369,7 @@ export function ContactRecord() {
             </ModalFooter>
           </ModalDialog>
         )}
+        {history && <PropertyHistoryPanel object="contacts" recordId={x.id} name={x.name} onClose={() => setHistory(false)} onRestored={() => void refresh()} />}
         {merging && <MergeReview firstId={x.id} onClose={() => setMerging(false)} onMerged={(kept) => { setMerging(false); if (kept !== x.id) navigate(`/app/contacts/${kept}`); else void refresh(); }} />}
       </ModalTransition>
     </>

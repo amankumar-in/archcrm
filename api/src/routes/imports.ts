@@ -10,6 +10,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { linkLeadContact } from '../lib/spine.js';
+import { logPropertyChanges } from '../lib/property-history.js';
 import { leadOptionKeys, leadOptions } from '../modules/lead-options.js';
 import { contactTypes, nextNumber } from './contacts.js';
 
@@ -168,6 +169,7 @@ export async function importRoutes(app: FastifyInstance) {
         }
         if (decision === 'merge') {
           if (Object.keys(changes).length) {
+            await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: obj === 'leads' ? 'lead' : 'contact', recordId: existing.id, before: existing, after: { ...existing, ...changes }, fields: Object.keys(changes), source: 'import', userId: ctx.user.id });
             if (obj === 'leads') {
               await db.update(lead).set(changes).where(eq(lead.id, existing.id));
               await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: existing.id, type: 'note', body: `Updated from an import (${label}): ${Object.keys(changes).join(', ')}`, createdBy: ctx.user.id });

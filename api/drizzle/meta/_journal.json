@@ -526,6 +526,13 @@
       "when": 1797858588563,
       "tag": "0074_deleted_deal",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797859323792,
+      "tag": "0075_property_history",
+      "breakpoints": true
     }
   ]
 }

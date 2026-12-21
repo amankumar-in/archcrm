@@ -33,6 +33,8 @@ export const contact = pgTable(
     mergedNumbers: integer('merged_numbers').array().notNull().default([]),
     /** Archived contacts are hidden from lists but keep their history. Only an owner can delete for good. */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /** Who archived ("deleted") it, for Restore records. */
+    archivedBy: text('archived_by').references(() => user.id, { onDelete: 'set null' }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -130,4 +132,27 @@ export const contactActivity = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('contact_activity_contact_idx').on(t.contactId, t.createdAt)],
+);
+
+/**
+ * HubSpot's property history: every change to a lead's or contact's fields, with the old and new value, who changed
+ * it and how (the record page, a bulk edit, an import, a merge). Restore puts an old value back.
+ */
+export const propertyChange = pgTable(
+  'property_change',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    recordType: text('record_type').$type<'lead' | 'contact'>().notNull(),
+    recordId: uuid('record_id').notNull(),
+    property: text('property').notNull(),
+    oldValue: text('old_value'),
+    newValue: text('new_value'),
+    source: text('source').notNull().default('record'),
+    changedBy: text('changed_by').references(() => user.id, { onDelete: 'set null' }),
+    changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('property_change_record_idx').on(t.recordId, t.changedAt)],
 );
