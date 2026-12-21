@@ -421,7 +421,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       {editable || !data.seeCosts ? (
         <>
           <form
-            className="stack"
+            className="stack form-capped"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();

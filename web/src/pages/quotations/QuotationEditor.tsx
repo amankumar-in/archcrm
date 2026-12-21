@@ -11,6 +11,7 @@ import { MoreActions, RecordLayout } from '../../components/Record';
 import { EmailQuoteModal, QuoteActivity, QuoteApprovalBanner, QuoteFiles } from './QuoteExtras';
 import { QuoteVisuals } from './QuoteVisuals';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { MenuButton } from '../../components/MenuButton';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
@@ -405,8 +406,16 @@ function Editor({ data }: { data: QuoteDetail }) {
           return (
             <span className="quick-actions">
               {!isMobile && reviseItem && <Button onClick={reviseItem.onClick}>{t.newVersion}</Button>}
-              {!isMobile && sent && can('quotations.edit') && <Button onClick={() => setEmailing(true)}>{labels.quoteX.email}</Button>}
-              {!isMobile && sent && <Button onClick={() => void shareOnWhatsApp()}>{t.share}</Button>}
+              {!isMobile && sent && (
+                <MenuButton
+                  label={labels.quoteX.send}
+                  items={[
+                    can('quotations.edit') && { label: labels.quoteX.email, onClick: () => setEmailing(true) },
+                    { label: t.share, onClick: () => void shareOnWhatsApp() },
+                    { label: t.copyLink, onClick: () => void copyLink() },
+                  ]}
+                />
+              )}
               {!isMobile && <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>}
               {primary}
               <MoreActions
@@ -416,7 +425,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                   isMobile && sent && can('quotations.edit') && { label: labels.quoteX.email, onClick: () => setEmailing(true) },
                   isMobile && sent && { label: t.share, onClick: () => void shareOnWhatsApp() },
                   isMobile && { label: t.print, onClick: () => navigate(`/app/quotations/${q.id}/print`) },
-                  sent && { label: t.copyLink, onClick: () => void copyLink() },
+                  isMobile && sent && { label: t.copyLink, onClick: () => void copyLink() },
                   q.status === 'accepted' && canInvoice && { label: labels.quoteX.toInvoice, onClick: () => void toInvoice() },
                   can('quotations.create') && { label: t.clone, onClick: () => void clone() },
                   can('quotations.create') && { label: t.saveAsTemplate, onClick: () => setTemplateOpen(true) },

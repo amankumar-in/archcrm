@@ -201,30 +201,14 @@
   min-width: 12rem;
 }
 
-/* Summary tiles above a money list. On a phone they scroll sideways in one row instead of filling the first screen. */
-@media (max-width: 767px) {
-  .kpi-grid.money-kpis {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: var(--ds-space-100);
-    padding-bottom: var(--ds-space-050);
-  }
-  .kpi-grid.money-kpis > .kpi {
-    flex: 0 0 auto;
-    min-width: 9.5rem;
-    scroll-snap-align: start;
-  }
-}
-/* On a tablet three tiles sit in one row rather than two plus an orphan. */
-@media (min-width: 768px) and (max-width: 1023px) {
-  .kpi-grid.money-kpis {
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  }
-}
 
 /* Short lists of documents and amounts (what a payment paid, where an advance went): kept to a readable width so each
    amount sits near its document instead of at the far edge of a wide card. */
 .money-list {
   max-inline-size: 36rem;
+}
+
+/* Long money forms (bill, purchase order) keep their fields to about 960px, in at most three columns. */
+.form-capped {
+  max-inline-size: 60rem;
 }
