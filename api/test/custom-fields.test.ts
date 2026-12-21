@@ -113,3 +113,22 @@ describe('form builder', () => {
     expect(lead.requirements).toContain('When do you get possession?: March 2027');
   });
 });
+
+describe('site checklists', () => {
+  it('a measurement checklist shows on measurement visits, saves answers and refuses Mark done until required items are filled', async () => {
+    const { owner } = await firmWithMember(app, 'admin');
+    const made = await call(app, owner, 'POST', '/api/visit-checklists', { name: 'Measurement visit', purposes: ['measurement'], items: [{ id: 'h', label: 'Ceiling height', type: 'number', unit: 'ft', required: true }, { id: 'p', label: 'Plug points marked', type: 'check' }] });
+    expect(made.statusCode).toBe(201);
+    const list = made.json().checklist;
+    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Checklist Lead', phone: '9800099911', source: 'walk_in' })).json().lead;
+    const visit = (await call(app, owner, 'POST', '/api/site-visits', { leadId: lead.id, purpose: 'measurement', scheduledAt: new Date(Date.now() + 86_400_000).toISOString(), address: 'Flat 4, Baner' })).json().visit;
+    expect(visit?.id).toBeTruthy();
+    const early = await call(app, owner, 'PUT', `/api/site-visits/${visit.id}/checklists/${list.id}`, { answers: { p: true }, done: true });
+    expect(early.statusCode).toBe(400);
+    expect(early.json().message).toContain('Ceiling height');
+    const ok = await call(app, owner, 'PUT', `/api/site-visits/${visit.id}/checklists/${list.id}`, { answers: { p: true, h: '9.5' }, done: true });
+    expect(ok.statusCode).toBe(200);
+    const got = (await call(app, owner, 'GET', `/api/site-visits/${visit.id}`)).json().visit;
+    expect(got.checklists[list.id]).toEqual({ p: true, h: 9.5, _done: true });
+  });
+});

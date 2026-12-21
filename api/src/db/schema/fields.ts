@@ -35,3 +35,24 @@ export const customField = pgTable(
   },
   (t) => [uniqueIndex('custom_field_key_idx').on(t.workspaceId, t.object, t.key), index('custom_field_object_idx').on(t.workspaceId, t.object)],
 );
+
+/**
+ * Site survey checklists (the plan's internal and site-survey forms; Buildertrend and Fieldwire checklists): a firm's
+ * own list of checks, readings and photos to take at a site visit, offered on visits of the chosen purposes.
+ */
+export const visitChecklist = pgTable(
+  'visit_checklist',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Visit purposes it is offered for; empty means every visit. */
+    purposes: text('purposes').array().notNull().default([]),
+    items: jsonb('items').$type<Array<{ id: string; label: string; type: 'check' | 'text' | 'number' | 'choice' | 'photo'; options?: string[]; unit?: string | null; required: boolean }>>().notNull().default([]),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('visit_checklist_idx').on(t.workspaceId)],
+);

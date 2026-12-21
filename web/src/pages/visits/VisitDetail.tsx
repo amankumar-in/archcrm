@@ -1,3 +1,4 @@
+import { VisitChecklists } from './VisitChecklists';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
 import Button, { LinkButton } from '@atlaskit/button/new';
@@ -377,6 +378,7 @@ export function VisitDetail() {
               )}
             </dl>
           </Panel>
+          <VisitChecklists visitId={visit.id} purpose={visit.purpose} saved={(visit as { checklists?: Record<string, Record<string, unknown>> }).checklists ?? {}} canEdit={canEdit} />
           <CustomFieldsCard object="site_visit" custom={visit.custom} endpoint={`/api/site-visits/${visit.id}`} canEdit={canEdit} queryKey={['visit', id]} />
           {canEdit && open && (
             <div className="form-actions">

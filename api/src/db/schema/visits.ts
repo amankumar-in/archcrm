@@ -25,6 +25,8 @@ export const siteVisit = pgTable(
     contactName: text('contact_name').notNull(),
     contactPhone: text('contact_phone'),
     purpose: text('purpose').notNull().default('measurement'),
+    /** Filled site survey checklists: template id → item id → answer (photo answers are media ids). */
+    checklists: jsonb('checklists').$type<Record<string, Record<string, unknown>>>().notNull().default({}),
     /** Values of the firm's custom fields, keyed by field key. */
     custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     scheduledAt: timestamp('scheduled_at', { withTimezone: true }).notNull(),

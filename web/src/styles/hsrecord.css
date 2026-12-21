@@ -1189,3 +1189,20 @@
   inline-size: 10rem;
   block-size: 10rem;
 }
+
+/* ---------- Site checklists on a visit ---------- */
+.vc-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vc-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  font: var(--ds-font-body);
+}
