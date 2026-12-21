@@ -191,8 +191,10 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
       .from(invoice)
       .where(or(and(eq(invoice.proformaId, inv.id), sql`${invoice.status} <> 'void'`), inv.proformaId ? eq(invoice.id, inv.proformaId) : undefined, inv.creditForId ? eq(invoice.id, inv.creditForId) : undefined)),
   ]);
-  const credited = credits.filter((c) => c.status !== 'draft' && c.status !== 'void').reduce((s, c) => s + Number(c.total), 0);
-  const paid = payments.reduce((s, x) => s + x.amount + x.tds + x.bankCharges, 0);
+  // Received, credited and still due come from the one source of figures, so every page shows the same numbers.
+  const fig = (await invoiceFigures([inv.id])).get(inv.id);
+  const credited = fig?.credited ?? 0;
+  const paid = fig?.received ?? 0;
   // How much of the project's contract is already billed, so a new invoice can warn before going past it.
   let projectBilling: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null = null;
   if (inv.projectId) {
@@ -222,8 +224,8 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
     projectBilling,
     paid,
     credited,
-    balance: Math.max(0, Math.round((Number(inv.total) - paid - credited) * 100) / 100),
-    overdue: Boolean(inv.dueDate && inv.dueDate < istToday() && (inv.status === 'issued' || inv.status === 'partly_paid')),
+    balance: fig?.due ?? 0,
+    overdue: Boolean(fig?.overdue),
     taxBreakup: totals.taxBreakup,
     interState: totals.interState,
     project: proj[0] ?? null,
@@ -855,10 +857,10 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const rows = (
       await db.execute(sql`
         with i as (
-          select inv.client_name, inv.contact_id, inv.total::float - coalesce((select sum(amount + tds + bank_charges) from project_payment pp where pp.invoice_id = inv.id), 0) - coalesce((select sum(amount + tds + bank_charges) from invoice_payment ip where ip.invoice_id = inv.id), 0)
-            - coalesce((select sum(c.total) from invoice c where c.credit_for_id = inv.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0) as due,
+          -- What is due comes from the one source of figures (figures_invoice).
+          select inv.client_name, inv.contact_id, f.due::float as due,
             greatest(0, ${today}::date - coalesce(inv.due_date, inv.invoice_date)) as late
-          from invoice inv where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
+          from invoice inv join figures_invoice f on f.id = inv.id where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
         )
         select client_name as "clientName",
           coalesce(sum(due) filter (where late = 0), 0)::float as current,
