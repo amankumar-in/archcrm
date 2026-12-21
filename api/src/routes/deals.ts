@@ -3,11 +3,11 @@ import { carryLeadToDeal } from '../lib/spine.js';
 import { recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow } from '../lib/clock.js';
-import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { deal, dealActivity, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
+import { deal, dealActivity, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -186,10 +186,12 @@ const dealQuery = z.object({
   /** Closed deals: the last 30 days (default), all, or none. */
   // Pipedrive (Aug 2026): won and lost deals shown on the board for a chosen period.
   closed: z.enum(['recent', 'all', 'none', 'month', 'quarter', 'year']).default('recent'),
+  /** The Archive view: only archived deals. Otherwise archived deals are left out. */
+  archived: z.enum(['0', '1']).default('0'),
 });
 
 function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof dealQuery>) {
-  const filters: (SQL | undefined)[] = [eq(deal.workspaceId, ctx.workspace.id), eq(deal.pipelineId, pipelineId), recordScope(ctx, deal)];
+  const filters: (SQL | undefined)[] = [eq(deal.workspaceId, ctx.workspace.id), eq(deal.pipelineId, pipelineId), recordScope(ctx, deal), q.archived === '1' ? isNotNull(deal.archivedAt) : isNull(deal.archivedAt)];
   if (q.q) {
     const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
     const digits = q.q.replace(/\D/g, '');
@@ -599,8 +601,75 @@ export async function dealRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.delete');
     const current = await loadDeal(ctx, request.params.id);
-    await db.delete(deal).where(eq(deal.id, current.id));
+    // Keep a copy for 30 days so Restore data can bring the deal and its history back (Pipedrive).
+    const history = await db.select().from(dealActivity).where(eq(dealActivity.dealId, current.id));
+    await db.transaction(async (tx) => {
+      await tx.insert(deletedDeal).values({ id: current.id, workspaceId: ctx.workspace.id, number: current.number, name: current.name, snapshot: { deal: current, activity: history }, deletedBy: ctx.user.id }).onConflictDoNothing();
+      await tx.delete(deal).where(eq(deal.id, current.id));
+    });
     return reply.code(204).send();
+  });
+
+  /** Archive or unarchive deals (Pipedrive's Archive): out of the pipeline's views, kept on records and reports. */
+  app.post('/api/deals/archive', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'deals.edit');
+    const body = z.object({ ids: z.array(z.uuid()).min(1).max(500), archived: z.boolean() }).parse(request.body);
+    for (const id of body.ids) await loadDeal(ctx, id);
+    await db.update(deal).set({ archivedAt: body.archived ? now() : null }).where(and(eq(deal.workspaceId, ctx.workspace.id), inArray(deal.id, body.ids)));
+    await db.insert(dealActivity).values(body.ids.map((dealId) => ({ workspaceId: ctx.workspace.id, dealId, type: 'note' as const, body: body.archived ? 'Archived' : 'Restored from the archive', createdBy: ctx.user.id })));
+    return { updated: body.ids.length };
+  });
+
+  /** Restore data: deals deleted in the last 30 days, newest first. */
+  app.get('/api/deals/deleted', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'deals.delete');
+    const rows = await db
+      .select({ id: deletedDeal.id, number: deletedDeal.number, name: deletedDeal.name, deletedAt: deletedDeal.deletedAt, deletedBy: user.name })
+      .from(deletedDeal)
+      .leftJoin(user, eq(user.id, deletedDeal.deletedBy))
+      .where(and(eq(deletedDeal.workspaceId, ctx.workspace.id), sql`${deletedDeal.deletedAt} > ${sqlNow()} - interval '30 days'`))
+      .orderBy(desc(deletedDeal.deletedAt));
+    return { deals: rows };
+  });
+
+  app.post('/api/deals/restore', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'deals.delete');
+    const { ids } = z.object({ ids: z.array(z.uuid()).min(1).max(200) }).parse(request.body);
+    let restored = 0;
+    const skipped: string[] = [];
+    for (const id of ids) {
+      const [row] = await db.select().from(deletedDeal).where(and(eq(deletedDeal.id, id), eq(deletedDeal.workspaceId, ctx.workspace.id)));
+      if (!row) continue;
+      const snap = row.snapshot as { deal: Record<string, unknown>; activity: Array<Record<string, unknown>> };
+      const date = (v: unknown) => (v ? new Date(String(v)) : null);
+      const dl = snap.deal;
+      // Its stage may have been removed since: then it cannot come back into that pipeline.
+      const [stageOk] = await db.select({ id: pipelineStage.id }).from(pipelineStage).where(eq(pipelineStage.id, String(dl.stageId)));
+      if (!stageOk) {
+        skipped.push(String(dl.name));
+        continue;
+      }
+      await db.transaction(async (tx) => {
+        await tx.insert(deal).values({
+          ...(dl as typeof deal.$inferInsert),
+          leadId: dl.leadId ? ((await tx.select({ id: lead.id }).from(lead).where(eq(lead.id, String(dl.leadId))))[0]?.id ?? null) : null,
+          closedAt: date(dl.closedAt),
+          archivedAt: date(dl.archivedAt),
+          stageChangedAt: date(dl.stageChangedAt) ?? now(),
+          createdAt: date(dl.createdAt) ?? now(),
+          updatedAt: now(),
+        } as typeof deal.$inferInsert);
+        if (snap.activity.length)
+          await tx.insert(dealActivity).values(snap.activity.map((a) => ({ ...(a as typeof dealActivity.$inferInsert), createdAt: date(a.createdAt) ?? now() })));
+        await tx.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: id, type: 'note', body: 'Restored after being deleted', createdBy: ctx.user.id });
+        await tx.delete(deletedDeal).where(eq(deletedDeal.id, id));
+      });
+      restored++;
+    }
+    return { restored, skipped };
   });
 
   app.post<{ Params: { id: string } }>('/api/deals/:id/activities', async (request, reply) => {

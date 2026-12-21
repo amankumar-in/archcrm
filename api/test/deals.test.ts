@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
-import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+import { call, firmWithMember, freshApp, signUp, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -129,5 +129,32 @@ describe('pipeline editor (Pipedrive)', () => {
     expect(res.statusCode).toBe(200);
     const detail = (await call(app, owner, 'GET', `/api/deals/${dl.id}`)).json();
     expect(detail.activities.some((a: { type: string; body: string }) => a.type === 'note' && a.body === 'Went with a cheaper local carpenter')).toBe(true);
+  });
+
+  it('archives deals out of the board, restores a deleted deal with its history, and schedules activities in bulk', async () => {
+    const owner = await signUp(app, 'Restore Owner', 'restore-owner@example.com');
+    owner.workspaceId = (await call(app, owner, 'POST', '/api/workspaces', { name: 'Restore Studio', firmType: 'interior_design' })).json().workspace.id;
+    const p = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Archive Me', phone: '9812300003', source: 'website' })).json().lead;
+    const dl = (await call(app, owner, 'POST', '/api/deals', { leadId: l.id, name: 'Archive deal', stageId: p.stages[0].id })).json().deal;
+    await call(app, owner, 'POST', `/api/deals/${dl.id}/activities`, { body: 'Measured the living room' });
+    const ids = (q: string) => call(app, owner, 'GET', `/api/deals?pipelineId=${p.id}${q}`).then((r) => r.json().deals.map((x: { id: string }) => x.id));
+
+    expect((await call(app, owner, 'POST', '/api/deals/archive', { ids: [dl.id], archived: true })).statusCode).toBe(200);
+    expect(await ids('')).not.toContain(dl.id);
+    expect(await ids('&archived=1')).toContain(dl.id);
+    await call(app, owner, 'POST', '/api/deals/archive', { ids: [dl.id], archived: false });
+
+    const tasks = await call(app, owner, 'POST', '/api/tasks/bulk', { title: 'Send 3D views', targets: [{ dealId: dl.id }] });
+    expect(tasks.json().created).toBe(1);
+
+    expect((await call(app, owner, 'DELETE', `/api/deals/${dl.id}`)).statusCode).toBe(204);
+    const deleted = (await call(app, owner, 'GET', '/api/deals/deleted')).json().deals;
+    expect(deleted.map((x: { id: string }) => x.id)).toContain(dl.id);
+    const back = (await call(app, owner, 'POST', '/api/deals/restore', { ids: [dl.id] })).json();
+    expect(back.restored).toBe(1);
+    const again = (await call(app, owner, 'GET', `/api/deals/${dl.id}`)).json();
+    expect(again.deal.name).toBe('Archive deal');
+    expect(again.activities.some((a: { body: string }) => a.body === 'Measured the living room')).toBe(true);
   });
 });

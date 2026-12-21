@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Sales pipeline: pipelines with ordered stages, and deals that move through them.
-import { bigint, boolean, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, jsonb, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { contact } from './contacts.js';
@@ -125,4 +125,22 @@ export const closeReason = pgTable(
     archived: boolean('archived').notNull().default(false),
   },
   (t) => [index('close_reason_workspace_idx').on(t.workspaceId, t.kind, t.position)],
+);
+
+/** Deleted deals kept for 30 days so "Restore data" can bring them back with their history (Pipedrive). */
+export const deletedDeal = pgTable(
+  'deleted_deal',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    name: text('name').notNull(),
+    /** The deal row and its activity, as they were. */
+    snapshot: jsonb('snapshot').notNull(),
+    deletedBy: text('deleted_by').references(() => user.id, { onDelete: 'set null' }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('deleted_deal_ws_idx').on(t.workspaceId, t.deletedAt)],
 );

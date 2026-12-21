@@ -48,14 +48,17 @@ import { formatDateTime, formatPhone, labelOf, useLeadOptions, useMembers } from
 import { PageHeader } from '../../components/common';
 import { PipelineEditor } from './PipelineEditor';
 import { AddDealDialog } from './AddDealDialog';
+import { BulkEditPanel, DealHoverCard, InlineEdit, RestoreDealsPanel } from './DealListParts';
+import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { CardFieldsContext, CardFieldsPanel, useCardFields, useCardFieldsInBoard, type CardField } from './CardFields';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
 const d = labels.deals;
+const dl = labels.dealList;
 const t = labels.pipelineView;
-const FILTERS = ['q', 'owner', 'source', 'close'] as const;
+const FILTERS = ['q', 'owner', 'source', 'close', 'archived'] as const;
 /** Stage colours in board order, like HubSpot's coloured lanes. */
 const STAGE_TONES = ['blue', 'teal', 'yellow', 'orange', 'lime', 'green', 'red'];
 type View = 'board' | 'list' | 'forecast';
@@ -1026,8 +1029,44 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
     await queryClient.invalidateQueries({ queryKey: ['deals'] });
   };
   const openList = deals.filter((x) => stageOf(x)?.kind === 'open');
+  const [params, setParams] = useSearchParams();
+  const archived = params.get('archived') === '1';
+  const [restoring, setRestoring] = useState(false);
+  const archive = async (list: DealCard[], on: boolean) => {
+    await api('/api/deals/archive', { method: 'POST', quiet: true, json: { ids: list.map((x) => x.id), archived: on } });
+    await queryClient.invalidateQueries({ queryKey: ['deals'] });
+    toast(on ? dl.archivedN(list.length) : dl.unarchivedN(list.length));
+  };
+  const removeAll = async (list: DealCard[]) => {
+    for (const x of list) await api(`/api/deals/${x.id}`, { method: 'DELETE', quiet: true });
+    await queryClient.invalidateQueries({ queryKey: ['deals'] });
+    toast(dl.deletedN(list.length), { actions: can('deals.delete') ? [{ label: dl.restoreDeleted, run: () => setRestoring(true) }] : [] });
+  };
   return (
     <div className="list-panel">
+      {/* The Archive view and Restore data (Pipedrive), beside the totals. */}
+      <p className="pd-list-links">
+        <Button
+          appearance="subtle"
+          spacing="compact"
+          isSelected={archived}
+          onClick={() =>
+            setParams((p) => {
+              if (archived) p.delete('archived');
+              else p.set('archived', '1');
+              return p;
+            })
+          }
+        >
+          {archived ? dl.backToDeals : dl.archiveView}
+        </Button>
+        {can('deals.delete') && (
+          <Button appearance="subtle" spacing="compact" onClick={() => setRestoring(true)}>
+            {dl.restoreDeleted}
+          </Button>
+        )}
+      </p>
+      {restoring && <RestoreDealsPanel onClose={() => setRestoring(false)} />}
       {/* Pipedrive's list header: total, weighted total and count. */}
       <p className="pd-list-sum">
         <strong>{inrShort(openList.reduce((n, x) => n + (x.value ?? 0), 0))}</strong>
@@ -1082,9 +1121,11 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
             render: (x) => (
               <>
                 {/* Won deals read green and lost deals red in the list (Pipedrive). */}
-                <Link to={`/app/pipeline/${x.id}`} className={`cell-main${stageOf(x)?.kind === 'won' ? ' text-success' : stageOf(x)?.kind === 'lost' ? ' text-danger' : ''}`} onClick={(e) => e.stopPropagation()}>
-                  {x.name}
-                </Link>
+                <DealHoverCard deal={x} pipeline={pipeline}>
+                  <Link to={`/app/pipeline/${x.id}`} className={`cell-main${stageOf(x)?.kind === 'won' ? ' text-success' : stageOf(x)?.kind === 'lost' ? ' text-danger' : ''}`} onClick={(e) => e.stopPropagation()}>
+                    {x.name}
+                  </Link>
+                </DealHoverCard>
                 <span className="cell-sub">{dealNumber(x.number)}</span>
               </>
             ),
@@ -1120,7 +1161,8 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
             align: 'end',
             value: (x) => x.value,
             filter: 'number',
-            render: (x) => inrShort(x.value),
+            // Pipedrive: a pencil on hover edits the value in place.
+            render: (x) => (can('deals.edit') ? <InlineEdit label={t.col.value!} display={inrShort(x.value)} initial={x.value != null ? String(x.value) : ''} onSave={(v) => patchAll([x], { value: v ? Number(v.replace(/[^\d]/g, '')) : null })} /> : inrShort(x.value)),
           },
           ...(pipeline.probabilityEnabled === false ? [] : [{
             key: 'weighted',
@@ -1135,7 +1177,10 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
             label: t.col.close!,
             value: (x) => x.expectedCloseDate,
             filter: 'date',
-            render: (x) => (x.expectedCloseDate ? shortDate(x.expectedCloseDate) : '—'),
+            render: (x) => {
+              const shown = x.expectedCloseDate ? shortDate(x.expectedCloseDate) : '—';
+              return can('deals.edit') ? <InlineEdit label={t.col.close!} type="date" display={shown} initial={x.expectedCloseDate ?? ''} onSave={(v) => patchAll([x], { expectedCloseDate: v || null })} /> : shown;
+            },
           },
           {
             key: 'next',
@@ -1198,6 +1243,13 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
                       { stageId: v },
                     ),
                 },
+                // Pipedrive's selection bar: Schedule activities, Bulk edit, Archive (or Unarchive) and delete.
+                ...(can('tasks.create') ? [{ label: dl.scheduleActivities, run: () => undefined, dialog: (list: DealCard[], done: (saved: boolean) => void) => <BulkTaskDialog targets={list.map((x) => ({ dealId: x.id }))} noun={dl.dealsNoun} onClose={done} /> }] : []),
+                { label: dl.bulkEdit, run: () => undefined, dialog: (list: DealCard[], done: (saved: boolean) => void) => <BulkEditPanel deals={list} pipeline={pipeline} onClose={done} /> },
+                archived
+                  ? { label: dl.unarchive, run: (list: DealCard[]) => archive(list, false) }
+                  : { label: dl.archive, confirm: dl.archiveConfirm, run: (list: DealCard[]) => archive(list, true) },
+                ...(can('deals.delete') ? [{ label: labels.common.delete, confirm: dl.deleteConfirm, run: (list: DealCard[]) => removeAll(list) }] : []),
               ]
             : []
         }

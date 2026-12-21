@@ -519,6 +519,13 @@
       "when": 1797857585636,
       "tag": "0073_pipeline_probability",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797858588563,
+      "tag": "0074_deleted_deal",
+      "breakpoints": true
     }
   ]
 }

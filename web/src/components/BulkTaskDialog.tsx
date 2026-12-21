@@ -27,7 +27,7 @@ function addBusinessDays(n: number) {
  * HubSpot's bulk "Create tasks": one task for each selected record, all with the same title, due date, priority and owner.
  * Each task links back to its lead or contact so it shows on that record.
  */
-export function BulkTaskDialog({ targets, noun, onClose }: { targets: Array<{ leadId: string } | { contactId: string }>; noun: string; onClose: (saved: boolean) => void }) {
+export function BulkTaskDialog({ targets, noun, onClose }: { targets: Array<{ leadId: string } | { contactId: string } | { dealId: string }>; noun: string; onClose: (saved: boolean) => void }) {
   const { user } = useSession();
   const members = useMembers().data?.members ?? [];
   const [title, setTitle] = useState('');

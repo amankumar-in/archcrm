@@ -86,6 +86,41 @@ try {
     check('the lost comment shows as a note on the deal', (await p.getByText(`E2E lost note ${stamp}`).count()) > 0);
   }
 
+  // List view: hover card, pencil edit of the value, archive and back, delete and restore.
+  if (dealId) {
+    await call('POST', '/api/deals/archive', { ids: [dealId], archived: false });
+    await call('PATCH', `/api/deals/${dealId}`, { stageId: after.stages[1].id });
+    await p.goto(`${APP}/app/pipeline?view=list&q=${encodeURIComponent(`E2E Person ${stamp}`)}`, { waitUntil: 'networkidle' });
+    await p.waitForTimeout(800);
+    await p.locator('.dhc-trigger').first().hover();
+    await p.waitForTimeout(700);
+    check('list title shows a hover card with Pipeline → Stage', (await p.locator('.dhc-path').count()) === 1);
+    const row = p.locator('tbody tr').first();
+    await row.hover();
+    await row.getByRole('button', { name: 'Edit value' }).click();
+    await p.locator('.ie-form input').fill('450000');
+    await p.locator('.ie-form').getByRole('button', { name: 'Save' }).click();
+    await p.waitForTimeout(1000);
+    const v = (await call('GET', `/api/deals/${dealId}`)).json?.deal?.value;
+    check('pencil edits the value in place', Number(v) === 450000, String(v));
+    check('saving the pencil edit stays on the list', p.url().includes('view=list'), p.url());
+    await p.waitForTimeout(500);
+    await p.getByRole('checkbox', { name: 'Select row' }).first().dispatchEvent('click', undefined, { timeout: 5000 });
+    await p.locator('.bulkbar').getByRole('button', { name: 'Archive', exact: true }).click();
+    await p.locator('[role=dialog]').filter({ hasText: 'Archive these deals?' }).getByRole('button', { name: 'Archive', exact: true }).click();
+    await p.waitForTimeout(1200);
+    const archivedIds = ((await call('GET', `/api/deals?pipelineId=${before.id}&archived=1`)).json?.deals ?? []).map((x) => x.id);
+    check('Archive moves the deal to the Archive view', archivedIds.includes(dealId));
+    await call('POST', '/api/deals/archive', { ids: [dealId], archived: false });
+    await call('DELETE', `/api/deals/${dealId}`);
+    await p.goto(`${APP}/app/pipeline?view=list`, { waitUntil: 'networkidle' });
+    await p.getByRole('button', { name: 'Restore deleted deals' }).first().click();
+    await p.locator('.side-panel').getByText(`E2E Person ${stamp} interiors`).click();
+    await p.locator('.side-panel').getByRole('button', { name: /Restore deals/ }).click();
+    await p.waitForTimeout(1200);
+    check('Restore deleted deals brings the deal back', (await call('GET', `/api/deals/${dealId}`)).status === 200);
+  }
+
   // Customise deal cards: add Deal number to the cards (this person, this pipeline), then put the default back.
   await p.goto(`${APP}/app/pipeline`, { waitUntil: 'networkidle' });
   await p.locator('.pd-toolbar').getByRole('button', { name: /Residential|Commercial|pipeline/i }).first().click();

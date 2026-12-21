@@ -1644,3 +1644,68 @@
   padding: var(--ds-space-150) var(--ds-space-200);
   border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
 }
+
+/* ---------- Deal list: hover card, inline edit, archive links ---------- */
+.dhc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  inline-size: 17rem;
+  padding: var(--ds-space-150);
+}
+
+.dhc-bar {
+  display: flex;
+  gap: var(--ds-space-025);
+}
+
+.dhc-bar span {
+  flex: 1;
+  block-size: 0.375rem;
+  border-radius: var(--ds-radius-xsmall);
+  background-color: var(--ds-background-neutral);
+}
+
+.dhc-bar span.is-on {
+  background-color: var(--ds-background-success-bold);
+}
+
+.dhc-path {
+  color: var(--ds-link);
+  font: var(--ds-font-body-small);
+}
+
+.ie-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.ie-cell > :last-child {
+  opacity: 0;
+}
+
+.dtable tr:hover .ie-cell > :last-child,
+.ie-cell > :last-child:focus-visible,
+.ie-cell > [aria-expanded="true"] {
+  opacity: 1;
+}
+
+.ie-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+}
+
+.ie-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-050);
+}
+
+.pd-list-links {
+  display: flex;
+  gap: var(--ds-space-050);
+  margin: 0 0 var(--ds-space-100);
+}

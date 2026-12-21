@@ -218,7 +218,7 @@ export async function taskRoutes(app: FastifyInstance) {
         priority: fields.priority.default('normal'),
         assignedTo: fields.assignedTo,
         targets: z
-          .array(z.union([z.object({ leadId: z.uuid() }), z.object({ contactId: z.uuid() })]))
+          .array(z.union([z.object({ leadId: z.uuid() }), z.object({ contactId: z.uuid() }), z.object({ dealId: z.uuid() })]))
           .min(1)
           .max(500),
       })
@@ -227,6 +227,9 @@ export async function taskRoutes(app: FastifyInstance) {
     if (assignedTo) await assertActiveMember(ctx, assignedTo);
     const leadIds = body.targets.flatMap((x) => ('leadId' in x ? [x.leadId] : []));
     const contactIds = body.targets.flatMap((x) => ('contactId' in x ? [x.contactId] : []));
+    const dealIds = body.targets.flatMap((x) => ('dealId' in x ? [x.dealId] : []));
+    const okDeals = dealIds.length ? await db.select({ id: deal.id }).from(deal).where(and(inArray(deal.id, dealIds), eq(deal.workspaceId, ctx.workspace.id))) : [];
+    if (okDeals.length !== new Set(dealIds).size) throw badRequest('The linked record does not exist.');
     const [okLeads, okContacts] = await Promise.all([
       leadIds.length ? db.select({ id: lead.id }).from(lead).where(and(inArray(lead.id, leadIds), eq(lead.workspaceId, ctx.workspace.id))) : [],
       contactIds.length ? db.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, contactIds), eq(contact.workspaceId, ctx.workspace.id))) : [],
@@ -248,6 +251,7 @@ export async function taskRoutes(app: FastifyInstance) {
             assignedTo,
             leadId: 'leadId' in x ? x.leadId : null,
             contactId: 'contactId' in x ? x.contactId : null,
+            dealId: 'dealId' in x ? x.dealId : null,
             statusId: column.id,
             status: 'open' as const,
             position: start + i,
