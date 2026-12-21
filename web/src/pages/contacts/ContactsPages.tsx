@@ -4,6 +4,7 @@ import { useRecent } from '../../lib/recent';
 import Button, { LinkButton, LinkIconButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import CommentIcon from '@atlaskit/icon/core/comment';
+import EmailIcon from '@atlaskit/icon/core/email';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import ShortcutIcon from '@atlaskit/icon/core/link-external';
@@ -26,6 +27,7 @@ import { Initials } from '../../components/Initials';
 import { MoreActions } from '../../components/Record';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { ImportWizard } from '../../components/ImportWizard';
+import { SwipeRow } from '../../components/SwipeRow';
 import { DataTable } from '../../components/DataTable';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
@@ -130,7 +132,14 @@ export function ContactsList() {
         isMobile ? (
           <ul className="card-list">
             {rows.map((x) => (
-              <li key={x.id} className="lead-card-item">
+              <SwipeRow
+                key={x.id}
+                className="lead-card-item"
+                actions={[
+                  ...(x.phone ? [{ key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, tone: 'success' as const }, { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: whatsappUrl(x.phone), external: true, tone: 'success' as const }] : []),
+                  ...(x.email ? [{ key: 'email', label: labels.swipe.email, icon: EmailIcon, href: `mailto:${x.email}`, tone: 'brand' as const }] : []),
+                ]}
+              >
                 <Link to={`/app/contacts/${x.id}`} className="lead-card has-avatar">
                   <Initials name={x.name} title={false} />
                   <span className="lead-card-body">
@@ -147,7 +156,7 @@ export function ContactsList() {
                     <LinkIconButton href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
                   </span>
                 )}
-              </li>
+              </SwipeRow>
             ))}
           </ul>
         ) : (

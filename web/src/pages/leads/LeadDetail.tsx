@@ -3,8 +3,8 @@ import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api } from '../../lib/api';
@@ -129,7 +129,10 @@ export function LeadDetail() {
   const [notNow, setNotNow] = useState(false);
   const [converting, setConverting] = useState(false);
   const [tab, setTab] = useState<'overview' | 'site' | 'quotes' | 'tasks' | 'activity' | 'documents'>('overview');
-  const [composer, setComposer] = useState<LogKind>('call');
+  // ?log=call|task|note (phone swipe actions, notifications) opens the composer on that kind.
+  const [params, setParams] = useSearchParams();
+  const logParam = params.get('log') as LogKind | null;
+  const [composer, setComposer] = useState<LogKind>(() => (logParam && ['call', 'note', 'email', 'whatsapp', 'task', 'meeting'].includes(logParam) ? logParam : 'call'));
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
 
   const query = useQuery({
@@ -154,6 +157,13 @@ export function LeadDetail() {
   });
 
   useRecent(query.data ? { to: `/app/leads/${id}`, title: query.data.lead.name, sub: leadNumber(query.data.lead.number), path: '/app/leads' } : null);
+  const loaded = Boolean(query.data);
+  useEffect(() => {
+    if (!loaded || !logParam) return;
+    // Bring the composer into view once, then drop the parameter so a reload does not jump again.
+    requestAnimationFrame(() => document.getElementById('lead-composer')?.scrollIntoView({ block: 'start' }));
+    setParams((p) => { p.delete('log'); return p; }, { replace: true });
+  }, [loaded, logParam, setParams]);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { lead, activities, duplicates, deal, referredBy, client, following, visits, photos, photoCount, quotations, counts } = query.data;

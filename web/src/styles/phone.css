@@ -999,3 +999,101 @@ body.ph-sheet-open {
   font: var(--ds-font-heading-xxsmall);
   text-transform: uppercase;
 }
+
+/* ---------- Swipe actions on phone list rows (Salesforce mobile, LDC-215) ---------- */
+.swipe-row {
+  --swipe-w: calc(4rem * 3);
+
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--ds-radius-medium);
+  touch-action: pan-y;
+}
+
+.swipe-row.has-2 {
+  --swipe-w: calc(4rem * 2);
+}
+
+.swipe-row.has-4 {
+  --swipe-w: calc(4rem * 4);
+}
+
+.swipe-front {
+  position: relative;
+  z-index: 1;
+  background-color: var(--ds-surface);
+  transform: translateX(var(--swipe-dx, 0));
+  transition: transform 180ms ease-out;
+}
+
+.swipe-row.is-open .swipe-front {
+  transform: translateX(calc(-1 * var(--swipe-w)));
+}
+
+.swipe-row.is-dragging .swipe-front {
+  transition: none;
+}
+
+.swipe-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  inline-size: var(--swipe-w);
+  background-color: var(--ds-surface-sunken);
+}
+
+.swipe-action {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-050);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.swipe-dot {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--ds-radius-full);
+  color: var(--ds-text-inverse);
+}
+
+.swipe-dot.is-brand {
+  background-color: var(--ds-background-brand-bold);
+}
+
+.swipe-dot.is-success {
+  background-color: var(--ds-background-success-bold);
+}
+
+.swipe-dot.is-warning {
+  background-color: var(--ds-background-warning-bold);
+  color: var(--ds-text-warning-inverse);
+}
+
+.swipe-dot.is-neutral {
+  background-color: var(--ds-background-neutral-bold);
+}
+
+.swipe-label {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-front {
+    transition: none;
+  }
+}

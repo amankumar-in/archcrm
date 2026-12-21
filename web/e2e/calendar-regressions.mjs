@@ -101,6 +101,9 @@ try {
   const toasts = await p.locator('[role="alert"], [data-testid*="flag"]').allInnerTexts();
   const saved = toasts.filter((x) => /saved|scheduled/i.test(x)).length;
   check('one toast per save', saved === 1, toasts.join(' | ').slice(0, 120));
+} catch (e) {
+  // A step that throws is a failed check; the checks before it still print.
+  check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
   // Clean up both test meetings.
   const list = (await call('GET', `/api/calendar?from=${encodeURIComponent(iso(day, 0))}&to=${encodeURIComponent(new Date(Date.parse(iso(day, 0)) + 80 * 86_400_000).toISOString())}&kinds=event`)).json?.items ?? [];
