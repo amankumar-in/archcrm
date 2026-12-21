@@ -8,7 +8,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail } from '../../lib/quotations';
+import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { ClientQuote } from './ClientQuote';
@@ -63,7 +63,9 @@ export function SharedQuotation() {
     queryFn: async () => {
       const res = await fetch(`${API_URL}/api/public/quotations/${encodeURIComponent(token)}`);
       if (!res.ok) throw new Error(res.status === 404 ? t.linkNotFound : labels.common.errorGeneric);
-      return (await res.json()) as QuoteDetail;
+      const data = (await res.json()) as QuoteDetail & { firm: { quotePrefix?: string } };
+      setQuotePrefix(data.firm.quotePrefix);
+      return data;
     },
     retry: false,
   });
