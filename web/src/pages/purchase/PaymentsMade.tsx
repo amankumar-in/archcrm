@@ -133,7 +133,7 @@ export function PaymentMadePage() {
       <RecordLayout
         main={
           <Panel title={t.againstBill}>
-            <ul className="tool-list">
+            <ul className="tool-list money-list">
               <li className="tool-row">
                 <span className="tool-main">
                   <Link to={`/app/purchase/bills/${b.id}`} className="strong">{b.label}</Link>

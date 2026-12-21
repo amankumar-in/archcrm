@@ -855,7 +855,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         </form>
         )}
         <aside className="stack">
-          <Panel title={q.total}>
+          <Panel>
             <dl className="details quote-totals">
               <dt>{q.taxable}</dt>
               <dd>{inr2(editable ? totals.taxable : Number(inv.taxable))}</dd>
