@@ -18,6 +18,10 @@ const schema = z.object({
     ),
   /** Email through Resend. Both are optional; without them email features are off. */
   RESEND_API_KEY: z.string().optional(),
+  /** Web Push (notifications on phones and browsers). */
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('mailto:support@archcrm.valy.in'),
   MAIL_FROM: z.string().optional(),
   /** Where uploaded photos and videos are stored (a persistent volume in production). */
   UPLOAD_DIR: z.string().default('./uploads'),

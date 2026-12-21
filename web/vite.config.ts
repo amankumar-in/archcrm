@@ -33,6 +33,8 @@ export default defineConfig({
       workbox: {
         // A new release takes over at once, without a banner or a forced reload. A page left open keeps running its
         // loaded code; if it needs a file that is gone, it reloads once into the new version (see main.tsx).
+        // Push notifications (public/push-sw.js): show them and open the record on tap.
+        importScripts: ['/push-sw.js'],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

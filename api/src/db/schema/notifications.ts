@@ -36,3 +36,20 @@ export const notification = pgTable(
   },
   (t) => [index('notification_user_idx').on(t.userId, t.workspaceId, t.createdAt)],
 );
+
+/** A browser or phone that asked for push notifications (Web Push), per person. */
+export const pushSubscription = pgTable(
+  'push_subscription',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('push_subscription_user_idx').on(t.userId)],
+);

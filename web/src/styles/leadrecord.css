@@ -726,3 +726,32 @@
   align-items: center;
   gap: var(--ds-space-100);
 }
+
+/* Notification settings: kinds by channel (HubSpot's matrix). */
+.nset-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.nset-table th,
+.nset-table td {
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.nset-table tbody th {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  font-weight: var(--ds-font-weight-regular);
+}
+
+.nset-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-150);
+}

@@ -631,6 +631,13 @@
       "when": 1797868879780,
       "tag": "0089_firm_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797869236240,
+      "tag": "0090_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }
