@@ -211,7 +211,7 @@ export function AdvancePage() {
             {d.used.length === 0 ? (
               <p className="muted">—</p>
             ) : (
-              <ul className="tool-list">
+              <ul className="tool-list money-list">
                 {d.used.map((u) => (
                   <li key={`${u.invoiceId}-${u.receivedOn}-${u.amount}`} className="tool-row">
                     <span className="tool-main">

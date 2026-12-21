@@ -340,3 +340,9 @@
   max-inline-size: 14rem;
   block-size: auto;
 }
+
+/* Printed totals: a compact block on the right, not a full-width table. */
+.print-totals {
+  max-inline-size: 22rem;
+  margin-inline-start: auto;
+}

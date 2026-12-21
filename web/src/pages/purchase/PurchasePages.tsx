@@ -518,11 +518,8 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                         </>
                       )}
                     />
-                  </div>
-                </Panel>
-                {data.seeCosts && (
-                  <Panel title={labels.quotes.total}>
-                    <dl className="details quote-totals">
+                    {data.seeCosts && (
+                      <dl className="details quote-totals">
                       <dt>{labels.quotes.taxable}</dt>
                       <dd>{inr2(editable ? totals.taxable : (o.taxable ?? 0))}</dd>
                       {(editable ? totals.interState : data.interState) ? (
@@ -543,8 +540,9 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                       <dt className="quote-grand">{labels.quotes.total}</dt>
                       <dd className="quote-grand">{inr2(editable ? totals.total : (o.total ?? 0))}</dd>
                     </dl>
-                  </Panel>
-                )}
+                    )}
+                  </div>
+                </Panel>
                 <Panel>
                   <TextAreaField id="po-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
                   <TextAreaField id="po-terms" label={t.terms} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />

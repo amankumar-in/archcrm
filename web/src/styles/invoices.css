@@ -222,3 +222,9 @@
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   }
 }
+
+/* Short lists of documents and amounts (what a payment paid, where an advance went): kept to a readable width so each
+   amount sits near its document instead of at the far edge of a wide card. */
+.money-list {
+  max-inline-size: 36rem;
+}

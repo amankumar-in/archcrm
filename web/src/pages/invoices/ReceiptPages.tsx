@@ -98,7 +98,7 @@ export function ReceiptPage() {
         main={
           <Panel title={t.paidInvoice}>
             {r.invoiceId ? (
-              <ul className="tool-list">
+              <ul className="tool-list money-list">
                 {(parts.length > 1 ? parts : [{ id: r.id, total, invoiceId: r.invoiceId, invoiceNumber: r.invoiceNumber }]).map((p) => (
                   <li key={p.id} className="tool-row">
                     <span className="tool-main">{p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`} className="strong">{p.invoiceNumber ?? t.draftNumber}</Link> : <span className="muted">{t.notOnInvoice}</span>}</span>

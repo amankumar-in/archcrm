@@ -611,7 +611,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                   </Panel>
                 )}
 
-                <Panel title={t.total}>
+                <Panel>
                   <div className="stack">
                     {roomTotals.length > 1 && (
                       <dl className="details quote-totals">

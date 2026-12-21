@@ -1101,3 +1101,26 @@
   color: var(--ds-text-subtle);
   cursor: default;
 }
+
+/* Totals (Zoho Books, PandaDoc): a compact block about 26rem wide, aligned right under the items, each label right
+   next to its amount, and the total set off by a rule. Never stretched across a wide card. */
+dl.quote-totals,
+dl.qdoc-totals {
+  inline-size: 100%;
+  max-inline-size: 26rem;
+  margin-inline-start: auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.quote-totals dt.quote-grand,
+.quote-totals dd.quote-grand {
+  padding-block-start: var(--ds-space-100);
+  border-block-start: var(--ds-border-width) solid var(--ds-border-bold);
+}
+dl.quote-totals,
+dl.qdoc-totals {
+  column-gap: 0;
+}
+dl.quote-totals dd,
+dl.qdoc-totals dd {
+  padding-inline-start: var(--ds-space-300);
+}
