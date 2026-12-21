@@ -59,3 +59,25 @@ describe('stage rules', () => {
     expect(moved.statusCode).toBe(200);
   });
 });
+
+describe('teams', () => {
+  it('a role with team access sees teammates’ leads but not others’', async () => {
+    const { owner, member } = await firmWithMember(app, 'accounts');
+    // Give the member's role team access.
+    const roles = (await call(app, owner, 'GET', '/api/roles')).json().roles as Array<{ id: string; key: string; name: string; permissions: string[] }>;
+    const r = roles.find((x) => x.key === 'accounts')!;
+    const upd = await call(app, owner, 'PATCH', `/api/roles/${r.id}`, { name: r.name, permissions: [...new Set([...r.permissions, 'leads.view'])], recordAccess: 'team' });
+    expect(upd.statusCode).toBeLessThan(300);
+    const me = (await call(app, member, 'GET', '/api/me')).json();
+    const memberId = me.user?.id ?? me.id;
+    const ownerMe = (await call(app, owner, 'GET', '/api/me')).json();
+    const ownerId = ownerMe.user?.id ?? ownerMe.id;
+    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Team Lead Visible', phone: '9866600001', source: 'walk_in', ownerId })).json().lead;
+    const before = (await call(app, member, 'GET', '/api/leads?status=all')).json().leads.map((l: { id: string }) => l.id);
+    expect(before).not.toContain(lead.id);
+    const made = await call(app, owner, 'POST', '/api/teams', { name: 'Pune sales', members: [ownerId, memberId] });
+    expect(made.statusCode).toBe(201);
+    const after = (await call(app, member, 'GET', '/api/leads?status=all')).json().leads.map((l: { id: string }) => l.id);
+    expect(after).toContain(lead.id);
+  });
+});

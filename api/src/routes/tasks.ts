@@ -18,16 +18,22 @@ import multipart from '@fastify/multipart';
 import { arrayOverlaps, inArray, ilike, or } from 'drizzle-orm';
 import { filePath } from './media.js';
 import { HttpError } from '../lib/errors.js';
+import { visiblePeople } from '../lib/record-access.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 
 /** Own-records roles see tasks assigned to them, created by them, or that they watch. */
-const canSee = (ctx: WorkspaceContext, t: { assignedTo: string | null; createdBy: string | null; watchers?: string[] }) =>
-  ctx.role.recordAccess === 'all' || t.assignedTo === ctx.user.id || t.createdBy === ctx.user.id || Boolean(t.watchers?.includes(ctx.user.id));
-const scope = (ctx: WorkspaceContext) =>
-  ctx.role.recordAccess === 'all'
-    ? undefined
-    : sql`(${task.assignedTo} = ${ctx.user.id} or ${task.createdBy} = ${ctx.user.id} or ${ctx.user.id} = any(${task.watchers}))`;
+// Team access also sees tasks assigned to or created by teammates.
+const canSee = (ctx: WorkspaceContext, t: { assignedTo: string | null; createdBy: string | null; watchers?: string[] }) => {
+  const people = visiblePeople(ctx);
+  return people === null || (t.assignedTo !== null && people.includes(t.assignedTo)) || (t.createdBy !== null && people.includes(t.createdBy)) || Boolean(t.watchers?.includes(ctx.user.id));
+};
+const scope = (ctx: WorkspaceContext) => {
+  const people = visiblePeople(ctx);
+  if (people === null) return undefined;
+  const list = sql.join(people.map((p) => sql`${p}`), sql`, `);
+  return sql`(${task.assignedTo} in (${list}) or ${task.createdBy} in (${list}) or ${ctx.user.id} = any(${task.watchers}))`;
+};
 
 async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   const [m] = await db

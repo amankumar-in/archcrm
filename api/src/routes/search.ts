@@ -1,4 +1,5 @@
-import { and, desc, eq, gte, ilike, isNull, or, sql, type SQL, type AnyColumn } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, isNull, or, sql, type SQL, type AnyColumn } from 'drizzle-orm';
+import { visiblePeople } from '../lib/record-access.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -71,7 +72,10 @@ function since(updated: string): Date | null {
 }
 
 /** Only records the user may open: their own, unless their role sees every record. */
-const own = (ctx: WorkspaceContext, ...cols: AnyColumn[]) => (ctx.role.recordAccess === 'all' ? undefined : or(...cols.map((c) => eq(c, ctx.user.id))));
+const own = (ctx: WorkspaceContext, ...cols: AnyColumn[]) => {
+  const people = visiblePeople(ctx);
+  return people === null ? undefined : or(...cols.map((c) => inArray(c, people)));
+};
 
 async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, o: { updated: string; mine: boolean; limit: number }) {
   const ws = ctx.workspace.id;

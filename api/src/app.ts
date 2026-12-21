@@ -20,6 +20,7 @@ import { contactRoutes } from './routes/contacts.js';
 import { searchRoutes } from './routes/search.js';
 import { figureRoutes } from './routes/figures.js';
 import { customFieldRoutes } from './routes/custom-fields.js';
+import { teamRoutes } from './routes/teams.js';
 import { quoteLibraryRoutes, quotationRoutes } from './routes/quotations.js';
 import { quoteCatalogueRoutes } from './routes/quote-catalogue.js';
 import { projectToolRoutes } from './routes/project-tools.js';
@@ -139,6 +140,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(searchRoutes);
   await app.register(figureRoutes);
   await app.register(customFieldRoutes);
+  await app.register(teamRoutes);
   await app.register(importRoutes);
   await app.register(recordRoutes);
   await app.register(quotationRoutes);
