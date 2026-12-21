@@ -1,3 +1,4 @@
+import { MessageComposer } from '../../components/MessageComposer';
 import { downloadPersonal, ErasePersonDialog } from './PersonalData';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import Button from '@atlaskit/button/new';
@@ -29,7 +30,7 @@ import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { contactNumber, type Contact } from '../../lib/contacts';
 import { dealNumber, inrShort } from '../../lib/deals';
-import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions } from '../../lib/leads';
 import { useRecent } from '../../lib/recent';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -113,6 +114,7 @@ export function ContactRecord() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can, role } = useSession();
+  const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const [erasing, setErasing] = useState(false);
   const leadOptions = useLeadOptions().data;
   const [tab, setTab] = useState<Tab>('overview');
@@ -166,6 +168,7 @@ export function ContactRecord() {
 
   return (
     <>
+      {message && <MessageComposer channel={message} to={{ name: x.name, phone: x.phone, email: x.email }} logUrl={`/api/contacts/${x.id}/activities`} onClose={() => setMessage(null)} onSent={refresh} />}
       <HsRecord
         back={{ to: '/app/contacts', label: c.title }}
         highlight={
@@ -221,8 +224,8 @@ export function ContactRecord() {
         buttons={[
           ...(can('contacts.edit') ? [{ key: 'note', label: r.noteBtn, icon: EditIcon, onClick: () => compose('note') }] : []),
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: x.phone ? `tel:${x.phone}` : undefined, disabled: !x.phone },
-          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: x.phone ? whatsappUrl(x.phone) : undefined, external: true, disabled: !x.phone },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: x.email ? `mailto:${x.email}` : undefined, disabled: !x.email },
+          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !x.phone },
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !x.email },
           ...(can('leads.create') ? [{ key: 'lead', label: r.newLead, icon: AddIcon, onClick: () => navigate(`/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}`) }] : []),
           ...(can('tasks.create') ? [{ key: 'task', label: r.taskBtn, icon: TaskIcon, onClick: () => compose('task') }] : []),
           ...(can('contacts.edit') ? [{ key: 'log', label: r.logCallBtn, icon: PhoneIcon, onClick: () => compose('call') }] : []),

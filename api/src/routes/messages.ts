@@ -1,0 +1,67 @@
+import { and, asc, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { messageTemplate } from '../db/schema/index.js';
+import { assertCan, requireMember } from '../lib/context.js';
+import { notFound } from '../lib/errors.js';
+
+/**
+ * Ready-made messages every firm starts with (Interakt's and HubSpot's starter templates, in a design firm's words).
+ * Merge fields: {{first_name}}, {{name}}, {{firm}}, {{me}}, {{my_phone}}.
+ */
+export const starterTemplates = [
+  { id: 'starter-first-reply', channel: 'whatsapp', name: 'First reply to an enquiry', subject: null, body: 'Hi {{first_name}}, this is {{me}} from {{firm}}. Thank you for your enquiry. When is a good time to talk about your home? You can also call me on {{my_phone}}.' },
+  { id: 'starter-visit', channel: 'whatsapp', name: 'Site visit confirmation', subject: null, body: 'Hi {{first_name}}, confirming our site visit. Please keep the floor plan handy if you have one. See you there. {{me}}, {{firm}}' },
+  { id: 'starter-quote-follow', channel: 'whatsapp', name: 'Quotation follow-up', subject: null, body: 'Hi {{first_name}}, did you get a chance to look at our quotation? Happy to walk you through it or change anything. {{me}}, {{firm}}' },
+  { id: 'starter-payment', channel: 'whatsapp', name: 'Payment reminder', subject: null, body: 'Hi {{first_name}}, a gentle reminder that the next payment for your project is due. Please let me know once it is done. Thank you. {{me}}, {{firm}}' },
+  { id: 'starter-email-intro', channel: 'email', name: 'Introduction and next steps', subject: 'Your home with {{firm}}', body: 'Hi {{first_name}},\n\nThank you for speaking with us. As a next step we would like to visit the site, take measurements and understand how you live, so the design fits you.\n\nPlease reply with a day and time that suits you.\n\nRegards,\n{{me}}\n{{firm}}\n{{my_phone}}' },
+  { id: 'starter-email-quote', channel: 'email', name: 'Quotation sent', subject: 'Quotation from {{firm}}', body: 'Hi {{first_name}},\n\nPlease find our quotation shared with you. It lists every item, material and finish with its price, so you can see exactly what is included.\n\nI am happy to go through it on a call.\n\nRegards,\n{{me}}\n{{firm}}' },
+] as const;
+
+const fields = z.object({
+  name: z.string().trim().min(1, 'Give the message a name.').max(80),
+  channel: z.enum(['whatsapp', 'email']),
+  subject: z.string().trim().max(200).nullish(),
+  body: z.string().trim().min(1, 'Write the message.').max(4000),
+});
+
+export async function messageRoutes(app: FastifyInstance) {
+  app.get('/api/message-templates', async (request) => {
+    const ctx = await requireMember(request);
+    const own = await db.select().from(messageTemplate).where(eq(messageTemplate.workspaceId, ctx.workspace.id)).orderBy(asc(messageTemplate.name));
+    return { templates: [...own.map((t) => ({ ...t, starter: false })), ...starterTemplates.map((t) => ({ ...t, starter: true }))] };
+  });
+
+  app.post('/api/message-templates', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const b = fields.parse(request.body);
+    const [row] = await db.insert(messageTemplate).values({ ...b, subject: b.channel === 'email' ? (b.subject ?? null) : null, workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();
+    return reply.code(201).send({ template: row });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/message-templates/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Message');
+    const b = fields.parse(request.body);
+    const [row] = await db
+      .update(messageTemplate)
+      .set({ ...b, subject: b.channel === 'email' ? (b.subject ?? null) : null })
+      .where(and(eq(messageTemplate.id, id.data), eq(messageTemplate.workspaceId, ctx.workspace.id)))
+      .returning();
+    if (!row) throw notFound('Message');
+    return { template: row };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/message-templates/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Message');
+    await db.delete(messageTemplate).where(and(eq(messageTemplate.id, id.data), eq(messageTemplate.workspaceId, ctx.workspace.id)));
+    return reply.code(204).send();
+  });
+}

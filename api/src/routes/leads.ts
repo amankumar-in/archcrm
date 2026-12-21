@@ -1,3 +1,4 @@
+import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { LEAD_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
 import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { linkLeadContact } from '../lib/spine.js';
@@ -660,6 +661,9 @@ export async function leadRoutes(app: FastifyInstance) {
       outcome: z.enum(k.callOutcome).optional(),
       /** Set or clear the next follow-up while logging. Leave out to keep it. */
       nextFollowUpAt: z.iso.datetime({ offset: true }).nullable().optional(),
+      /** An e-mail written here is sent to the lead (send) with this subject, then logged. */
+      subject: z.string().trim().max(200).optional(),
+      send: z.boolean().optional(),
     })
     .refine((v) => v.type === 'call' ? Boolean(v.outcome) : v.body.length > 0, {
       message: 'Write a note, or choose how the call went.',
@@ -670,7 +674,11 @@ export async function leadRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'leads.view');
     const current = await loadLead(ctx, request.params.id);
-    const { nextFollowUpAt, ...body } = activityBody.parse(request.body);
+    const { nextFollowUpAt, subject, send, ...body } = activityBody.parse(request.body);
+    if (body.type === 'email' && send) {
+      await sendRecordEmail(ctx, current.email, subject || `${ctx.workspace.name}`, body.body);
+      body.body = emailLog(subject || ctx.workspace.name, body.body);
+    }
     const outcomeLabel = body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : '';
 
     // A logged call moves a new lead along: connected means Contacted, anything else Attempting contact.

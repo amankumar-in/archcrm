@@ -22,3 +22,4 @@ export * from './design.js';
 export * from './fields.js';
 export * from './teams.js';
 export * from './automation.js';
+export * from './messages.js';

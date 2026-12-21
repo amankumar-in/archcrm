@@ -1,3 +1,4 @@
+import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { carryLeadToDeal } from '../lib/spine.js';
 import { recordNumber } from '../lib/search.js';
@@ -10,7 +11,7 @@ import { cleanCustom, customBody, fieldsFor } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { dealFigures } from '../lib/figures.js';
 import { dealBase } from '../lib/counts.js';
-import { deal, dealActivity, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
+import { contact, deal, dealActivity, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -709,10 +710,20 @@ export async function dealRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.view');
     const current = await loadDeal(ctx, request.params.id);
-    const { body } = z.object({ body: z.string().trim().min(1, 'Write something first.').max(4000) }).parse(request.body);
+    const b = z
+      .object({ body: z.string().trim().min(1, 'Write something first.').max(4000), type: z.enum(['note', 'whatsapp', 'email']).default('note'), subject: z.string().trim().max(200).optional(), send: z.boolean().optional() })
+      .parse(request.body);
+    let body = b.body;
+    if (b.type === 'email' && b.send) {
+      // The deal's client: its contact's e-mail, else the lead's.
+      const [c] = current.contactId ? await db.select({ email: contact.email }).from(contact).where(eq(contact.id, current.contactId)) : [];
+      const [l] = !c?.email && current.leadId ? await db.select({ email: lead.email }).from(lead).where(eq(lead.id, current.leadId)) : [];
+      await sendRecordEmail(ctx, c?.email ?? l?.email, b.subject || ctx.workspace.name, body);
+      body = emailLog(b.subject || ctx.workspace.name, body);
+    }
     const [created] = await db
       .insert(dealActivity)
-      .values({ workspaceId: ctx.workspace.id, dealId: current.id, type: 'note', body, createdBy: ctx.user.id })
+      .values({ workspaceId: ctx.workspace.id, dealId: current.id, type: b.type, body, createdBy: ctx.user.id })
       .returning();
     await db.update(deal).set({ updatedAt: now() }).where(eq(deal.id, current.id));
     return reply.code(201).send({ activity: created });

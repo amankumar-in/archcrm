@@ -1,3 +1,4 @@
+import { MessageComposer } from '../../components/MessageComposer';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
@@ -20,7 +21,6 @@ import {
   statusAppearance,
   useLeadOptions,
   useMembers,
-  whatsappUrl,
   type Duplicate,
   type Lead,
   type LeadOptions,
@@ -117,6 +117,7 @@ export function LeadDetail() {
   const newQuote = useNewQuote();
   const queryClient = useQueryClient();
   const { can } = useSession();
+  const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const options = useLeadOptions().data;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusError, setStatusError] = useState<Error | null>(null);
@@ -230,6 +231,7 @@ export function LeadDetail() {
 
   return (
     <>
+      {message && <MessageComposer channel={message} to={{ name: lead.name, phone: lead.phone, email: lead.email }} logUrl={`/api/leads/${lead.id}/activities`} onClose={() => setMessage(null)} onSent={() => queryClient.invalidateQueries({ queryKey: ['lead', id] })} />}
       <HsRecord
         back={{ to: '/app/leads', label: l.title }}
         highlight={
@@ -259,8 +261,8 @@ export function LeadDetail() {
         buttons={[
           { key: 'note', label: labels.hsLead.note, icon: EditIcon, onClick: () => compose('note') },
           { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}` },
-          { key: 'wa', label: l.whatsapp, icon: CommentIcon, href: whatsappUrl(lead.phone), external: true },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: lead.email ? `mailto:${lead.email}` : undefined, disabled: !lead.email },
+          { key: 'wa', label: l.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp') },
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead.email },
           { key: 'task', label: labels.hsLead.task, icon: TaskIcon, onClick: () => compose('task') },
           { key: 'visit', label: labels.hsLead.visit, icon: CalendarIcon, onClick: () => navigate(`/app/site-visits/new?leadId=${lead.id}`) },
         ]}

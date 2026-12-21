@@ -1,3 +1,4 @@
+import { MessageComposer } from '../../components/MessageComposer';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { plusDays } from '../leads/LeadDetail';
 import { useRecent } from '../../lib/recent';
@@ -95,6 +96,7 @@ export function DealDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useSession();
+  const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const lostReasons = usePipelines().data?.lostReasons ?? [];
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [error, setError] = useState<Error | null>(null);
@@ -181,6 +183,8 @@ export function DealDetail() {
 
   return (
     <>
+
+      {message && <MessageComposer channel={message} to={{ name: lead?.name ?? deal.name, phone: lead?.phone, email: lead?.email }} logUrl={`/api/deals/${deal.id}/activities`} onClose={() => setMessage(null)} onSent={() => queryClient.invalidateQueries({ queryKey: ['deal', id] })} />}
       {/* The same record shell as leads and contacts (HubSpot's record, design audit S1): highlight and details on the
           left, the stage bar, tabs and work in the middle, linked records on the right. */}
       <HsRecord
@@ -214,8 +218,8 @@ export function DealDetail() {
           { key: 'note', label: d.noteBtn, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); } },
           { key: 'activity', label: d.activityBtn, icon: CalendarIcon, onClick: () => { setTab('overview'); setComposer('activity'); } },
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, disabled: !lead?.phone },
-          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: lead?.phone ? whatsappUrl(lead.phone) : undefined, external: true, disabled: !lead?.phone },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: lead?.email ? `mailto:${lead.email}` : undefined, disabled: !lead?.email },
+          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead?.phone },
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead?.email },
           ...(can('site_visits.create') ? [{ key: 'visit', label: d.visitBtn, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?dealId=${deal.id}`) }] : []),
         ]}
         more={
@@ -517,7 +521,7 @@ export function DealDetail() {
                   </div>
                   <ol className="timeline">
                     {activities
-                      .filter((x) => historyTab === 'all' || (historyTab === 'notes' ? x.type === 'note' : x.type !== 'note'))
+                      .filter((x) => historyTab === 'all' || (historyTab === 'notes') === ['note', 'whatsapp', 'email'].includes(x.type))
                       .map((x) => {
                         const moved = /^Moved from (.+?) to (.+?)(?: \(|,|$)/.exec(x.body);
                         return (
@@ -529,7 +533,7 @@ export function DealDetail() {
                                 <strong className="text-success">{moved[2]}</strong>
                               </span>
                             ) : (
-                              <span className="timeline-body">{x.body}</span>
+                              <span className="timeline-body">{x.type === 'whatsapp' || x.type === 'email' ? `${labels.messages.channels[x.type]}: ${x.body}` : x.body}</span>
                             )}
                           </li>
                         );

@@ -15,14 +15,16 @@ const parseFrom = (from: string) => {
   return m ? { name: m[1] || undefined, address: m[2]! } : { address: from.trim() };
 };
 
-export async function sendMail(message: { to: string; subject: string; text: string; html?: string }) {
+/** fromName shows a person's name on the firm's e-mail; replyTo sends the client's answer to that person. */
+export async function sendMail(message: { to: string; subject: string; text: string; html?: string; fromName?: string; replyTo?: { address: string; name?: string } }) {
   if (!emailEnabled()) throw new Error('Email is not set up');
   if (zepto()) {
     const res = await fetch(`${env.ZEPTOMAIL_HOST.replace(/\/$/, '')}/v1.1/email`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Zoho-enczapikey ${env.ZEPTOMAIL_TOKEN}` },
       body: JSON.stringify({
-        from: parseFrom(env.MAIL_FROM!),
+        from: { ...parseFrom(env.MAIL_FROM!), ...(message.fromName ? { name: message.fromName } : {}) },
+        ...(message.replyTo ? { reply_to: [message.replyTo] } : {}),
         to: [{ email_address: { address: message.to } }],
         subject: message.subject,
         textbody: message.text,
@@ -36,7 +38,7 @@ export async function sendMail(message: { to: string; subject: string; text: str
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.MAIL_FROM, to: [message.to], subject: message.subject, text: message.text, html: message.html }),
+    body: JSON.stringify({ from: message.fromName ? `${message.fromName} <${parseFrom(env.MAIL_FROM!).address}>` : env.MAIL_FROM, ...(message.replyTo ? { reply_to: message.replyTo.address } : {}), to: [message.to], subject: message.subject, text: message.text, html: message.html }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`Resend refused the email: ${res.status} ${await res.text().catch(() => '')}`);

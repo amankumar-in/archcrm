@@ -24,6 +24,7 @@ import { teamRoutes } from './routes/teams.js';
 import { checklistRoutes } from './routes/checklists.js';
 import { billingRoutes } from './routes/billing.js';
 import { payuRoutes } from './routes/payu.js';
+import { messageRoutes } from './routes/messages.js';
 import { auditHooks, auditRoutes } from './routes/audit.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { automationHooks, automationRoutes } from './routes/automations.js';
@@ -155,6 +156,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(checklistRoutes);
   await app.register(billingRoutes);
   await app.register(payuRoutes);
+  await app.register(messageRoutes);
   await app.register(importRoutes);
   await app.register(recordRoutes);
   await app.register(quotationRoutes);

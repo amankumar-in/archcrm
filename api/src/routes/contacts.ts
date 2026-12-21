@@ -1,3 +1,4 @@
+import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { CONTACT_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js';
@@ -338,9 +339,15 @@ export async function contactRoutes(app: FastifyInstance) {
         type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting']),
         body: z.string().trim().max(4000).default(''),
         outcome: z.enum(leadOptionKeys.callOutcome).nullish(),
+        subject: z.string().trim().max(200).optional(),
+        send: z.boolean().optional(),
       })
       .refine((b) => b.body || b.outcome, 'Write what happened.')
       .parse(request.body);
+    if (body.type === 'email' && body.send) {
+      await sendRecordEmail(ctx, row.email, body.subject || ctx.workspace.name, body.body);
+      body.body = emailLog(body.subject || ctx.workspace.name, body.body);
+    }
     const outcome = body.type === 'call' && body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : null;
     const [created] = await db.insert(contactActivity).values({ workspaceId: ctx.workspace.id, contactId: row.id, type: body.type, body: body.body, outcome, createdBy: ctx.user.id }).returning();
     return reply.code(201).send({ activity: created });
