@@ -1,5 +1,5 @@
 import { nowMs, sqlNow, sqlStartOfTodayIst, sqlStartOfTomorrowIst } from '../lib/clock.js';
-import { and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
+import { isNull, and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
 import { calendarEvent, deal, dealActivity, lead, leadActivity, pipeline, pipelineStage, project, projectStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
@@ -51,7 +51,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const { range } = z.object({ range: z.enum(['week', 'month', 'quarter']).default('month') }).parse(request.query);
     const ws = ctx.workspace.id;
     const can = (p: Parameters<typeof ctx.permissions.has>[0]) => ctx.permissions.has(p);
-    const leadScope = and(eq(lead.workspaceId, ws), recordScope(ctx, lead));
+    const leadScope = and(eq(lead.workspaceId, ws), recordScope(ctx, lead), isNull(lead.archivedAt));
     const unit = sql.raw(`'${range}'`);
     const ist = sql`(${sqlNow()} at time zone 'Asia/Kolkata')`;
     const startCur = sql`(date_trunc(${unit}, ${ist}) at time zone 'Asia/Kolkata')`;
@@ -203,7 +203,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/api/dashboard', async (request) => {
     const ctx = await requireMember(request);
     const canLeads = ctx.permissions.has('leads.view');
-    const base = and(eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead));
+    // Deleted (archived) leads are left out, so every count matches the Leads list it opens.
+    const base = and(eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead), isNull(lead.archivedAt));
 
     const followUpSelect = {
       id: lead.id,

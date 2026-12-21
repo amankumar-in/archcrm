@@ -1272,3 +1272,13 @@ html[data-color-mode="dark"] .avatar-initials.av-6 {
   display: flex;
   align-items: center;
 }
+
+/* A chart bar that opens the records behind it. */
+.chart-bar.is-link {
+  cursor: pointer;
+}
+
+.chart-bar.is-link:hover,
+.chart-bar.is-link:focus-visible {
+  opacity: 0.8;
+}

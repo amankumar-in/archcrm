@@ -117,6 +117,18 @@ try {
   await p.waitForTimeout(400);
   check('Customise Home hides a card', (await p.locator('.home-slot.w-recent').count()) === 0);
   await p.evaluate(() => localStorage.removeItem('archcrm.home.layout'));
+  await p.reload({ waitUntil: 'networkidle' });
+  await p.waitForTimeout(1200);
+
+  // Drill-down: a chart bar opens the records behind it, and the list count equals the bar's number.
+  const row = p.locator('.bar-chart-row').first();
+  if (await row.count()) {
+    const n = Number((await row.locator('.bar-chart-value strong').innerText()).replace(/[^\d]/g, ''));
+    await row.locator('a').click();
+    await p.waitForTimeout(1500);
+    const listed = Number((await p.locator('.dt-count').innerText()).replace(/[^\d]/g, ''));
+    check('a chart bar opens its records and the counts match', listed === n, `${n} on the chart, ${listed} in the list`);
+  }
 } catch (e) {
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {

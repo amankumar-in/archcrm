@@ -442,6 +442,8 @@ export const labels = {
     deleteGroup: 'Delete group',
     addGroup: 'Add filter group',
     group: 'Group',
+    copyLink: 'Copy link to view',
+    linkCopied: 'Link to this view copied',
     groupedBy: (g: string) => `Group: ${g}`,
     noGroup: 'None',
     exportTitle: 'Export view',

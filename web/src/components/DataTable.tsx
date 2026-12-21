@@ -1,5 +1,6 @@
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
+import { toast } from './Toast';
 import { SelectField, TextField } from './fields';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -31,7 +32,7 @@ import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { api } from '../lib/api';
 import { labels } from '../labels';
 import { useConfirm } from './common';
@@ -135,6 +136,15 @@ function test(raw: string | number | null | undefined, c: Condition, kind: Filte
 }
 
 const encode = (v: ViewState) => `v=${encodeURIComponent(JSON.stringify(v))}`;
+
+/**
+ * A link that opens a list with these filters applied (HubSpot's "Copy link to view", and every drill-down from a
+ * chart or a count to the records behind it). The list reads ?dt= once and keeps it as its current view.
+ */
+export function listLink(path: string, view: Partial<ViewState>) {
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}dt=${encodeURIComponent(JSON.stringify({ ...EMPTY, ...view }))}`;
+}
 const decode = (q: string): ViewState => {
   try {
     const raw = new URLSearchParams(q).get('v');
@@ -201,6 +211,15 @@ export function DataTable<R>({
   const [askConfirm, confirmDialog] = useConfirm();
   const storeKey = `archcrm.table.${id}`;
   const [state, setState] = useState<ViewState>(() => {
+    // A drill-down or a copied view link (?dt=) wins over the last view kept in this browser.
+    const fromLink = new URLSearchParams(window.location.search).get('dt');
+    if (fromLink) {
+      try {
+        return { ...EMPTY, ...(JSON.parse(fromLink) as Partial<ViewState>) };
+      } catch {
+        /* fall back to the kept view */
+      }
+    }
     try {
       return { ...EMPTY, ...(JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Partial<ViewState>) };
     } catch {
@@ -233,7 +252,13 @@ export function DataTable<R>({
     setPage(1);
     setSelected(new Set());
     setAllMatching(false);
-  };
+  };  // A link with ?dt= opened the list on that view (read in the initial state above); clean it from the address.
+  const [urlParams, setUrlParams] = useSearchParams();
+  const linked = urlParams.get('dt');
+  useEffect(() => {
+    if (linked) setUrlParams((p) => { p.delete('dt'); return p; }, { replace: true });
+  }, [linked, setUrlParams]);
+
 
   const ordered = state.cols ? [...columns.filter((c) => c.fixed), ...state.cols.map((k) => columns.find((c) => c.key === k && !c.fixed)).filter((c): c is Column<R> => Boolean(c))] : columns;
   const visible = ordered.filter((c) => c.fixed || (state.cols ? state.cols.includes(c.key) : !c.hidden));
@@ -909,6 +934,15 @@ export function DataTable<R>({
           </nav>
         )}
         <span className="spacer" />
+        <Button
+          appearance="subtle"
+          onClick={() => {
+            void navigator.clipboard?.writeText(`${window.location.origin}${listLink(window.location.pathname, state)}`).catch(() => undefined);
+            toast(t.linkCopied);
+          }}
+        >
+          {t.copyLink}
+        </Button>
         <Button iconBefore={DownloadIcon} onClick={() => setExporting({ name: `${exportName ?? id} - ${viewTitle()}`, all: false })}>
           {t.export}
         </Button>

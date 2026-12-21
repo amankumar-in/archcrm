@@ -1,3 +1,4 @@
+import { Link, useNavigate } from 'react-router';
 /**
  * Report charts drawn as SVG, styled from ADS tokens in charts.css (HubSpot report cards).
  * Columns for a series over time, horizontal bars for a breakdown by category.
@@ -11,7 +12,9 @@ const nice = (max: number) => {
   return step * 4;
 };
 
-export function ColumnChart({ data, label, narrow = false }: { data: Array<{ label: string; value: number }>; label: string; narrow?: boolean }) {
+export function ColumnChart({ data, label, narrow = false }: { data: Array<{ label: string; value: number; to?: string }>; label: string; narrow?: boolean }) {
+  // A bar with a link opens the records behind it (HubSpot's drill-down).
+  const navigate = useNavigate();
   // A narrower drawing on phones keeps the labels readable once the chart is scaled to the screen.
   const W = narrow ? 360 : 600;
   const H = 220;
@@ -41,7 +44,19 @@ export function ColumnChart({ data, label, narrow = false }: { data: Array<{ lab
         const x = left + i * slot + (slot - barW) / 2;
         return (
           <g key={d.label}>
-            <rect className="chart-bar" x={x} y={top + plotH - h} width={barW} height={Math.max(h, d.value ? 2 : 0)} rx={2}>
+            <rect
+              className={d.to ? 'chart-bar is-link' : 'chart-bar'}
+              x={x}
+              y={top + plotH - h}
+              width={barW}
+              height={Math.max(h, d.value ? 2 : 0)}
+              rx={2}
+              role={d.to ? 'link' : undefined}
+              tabIndex={d.to ? 0 : undefined}
+              aria-label={d.to ? `${d.label}: ${d.value}` : undefined}
+              onClick={d.to ? () => navigate(d.to!) : undefined}
+              onKeyDown={d.to ? (e) => e.key === 'Enter' && navigate(d.to!) : undefined}
+            >
               <title>{`${d.label}: ${d.value}`}</title>
             </rect>
             {d.value > 0 && (
@@ -64,7 +79,7 @@ export function ColumnChart({ data, label, narrow = false }: { data: Array<{ lab
 /** The categorical colour class for the nth series or stage, cycling through six. */
 export const seriesClass = (i: number) => `s-${(i % 6) + 1}`;
 
-export function BarChart({ data, label, format = String, colours = false }: { data: Array<{ label: string; value: number; note?: string; won?: boolean }>; label: string; format?: (n: number) => string; colours?: boolean }) {
+export function BarChart({ data, label, format = String, colours = false }: { data: Array<{ label: string; value: number; note?: string; won?: boolean; to?: string }>; label: string; format?: (n: number) => string; colours?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <ul className="bar-chart" aria-label={label}>
@@ -72,7 +87,7 @@ export function BarChart({ data, label, format = String, colours = false }: { da
         <li key={d.label} className="bar-chart-row">
           <span className="bar-chart-label">
             {colours && <span className={`series-dot ${d.won ? 's-won' : seriesClass(i)}`} aria-hidden="true" />}
-            {d.label}
+            {d.to ? <Link to={d.to}>{d.label}</Link> : d.label}
           </span>
           <meter className={colours ? `bar-chart-meter ${d.won ? 's-won' : seriesClass(i)}` : 'bar-chart-meter'} min={0} max={max} value={d.value} aria-label={`${d.label}: ${format(d.value)}`} />
           <span className="bar-chart-value">

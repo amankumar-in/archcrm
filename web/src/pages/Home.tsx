@@ -4,6 +4,7 @@ import LocationIcon from '@atlaskit/icon/core/location';
 import PersonAddIcon from '@atlaskit/icon/core/person-add';
 import Button, { IconButton } from '@atlaskit/button/new';
 import SidebarIcon from '@atlaskit/icon/core/layout-two-columns-sidebar-right';
+import { listLink } from '../components/DataTable';
 import { AttentionWidget, CustomiseHome, DayPanel, HomeWidget, loadLayout, MeetingsWidget, RecentWidget, saveLayoutTo, TasksWidget, type WidgetKey } from './HomeWidgets';
 import { Initials } from '../components/Initials';
 import { BarChart, ColumnChart } from '../components/Charts';
@@ -145,7 +146,16 @@ export function Home() {
                 <h2 className="panel-title">{h.chartWeeks}</h2>
                 <span className="muted">{h.chartWeeksSub}</span>
               </div>
-              <ColumnChart narrow={isMobile} label={h.chartWeeks} data={leadsByWeek.map((w) => ({ label: weekFmt.format(new Date(`${w.week}T00:00:00+05:30`)), value: w.count }))} />
+              <ColumnChart
+                narrow={isMobile}
+                label={h.chartWeeks}
+                data={leadsByWeek.map((w) => {
+                  const start = `${w.week}T00:00:00+05:30`;
+                  const end = new Date(new Date(start).getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
+                  // Each week's bar opens the leads added that week.
+                  return { label: weekFmt.format(new Date(start)), value: w.count, to: listLink('/app/leads', { filters: [{ col: 'created', op: 'after', value: w.week }, { col: 'created', op: 'before', value: end }] }) };
+                })}
+              />
             </section>
           )}
           {leadsBySource && (
@@ -154,7 +164,7 @@ export function Home() {
                 <h2 className="panel-title">{h.chartSources}</h2>
                 <span className="muted">{h.chartSourcesSub}</span>
               </div>
-              {leadsBySource.length ? <BarChart colours label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count }))} /> : <p className="muted">{h.chartEmpty}</p>}
+              {leadsBySource.length ? <BarChart colours label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count, to: listLink('/app/leads', { filters: [{ col: 'source', op: 'in', value: x.source, quick: true }] }) }))} /> : <p className="muted">{h.chartEmpty}</p>}
             </section>
           )}
         </div>
@@ -165,7 +175,7 @@ export function Home() {
               <h2 className="panel-title">{h.pipelineTitle}</h2>
               <Link to="/app/pipeline">{h.openPipeline}</Link>
             </div>
-            <BarChart colours label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count), won: st.kind === 'won' }))} />
+            <BarChart colours label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count), won: st.kind === 'won', to: listLink('/app/pipeline?view=list', { filters: [{ col: 'stage', op: 'in', value: st.name, quick: true }] }) }))} />
           </section>
     ) : null,
     team: o?.team && o.team.length > 0 && (role?.key === 'owner' || role?.key === 'admin') ? (
