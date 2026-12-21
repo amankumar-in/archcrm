@@ -118,4 +118,16 @@ describe('pipeline editor (Pipedrive)', () => {
     expect((await call(app, owner, 'DELETE', `/api/pipelines/${first.id}`)).statusCode).toBe(400);
     expect((await call(app, owner, 'DELETE', `/api/pipelines/${copy.id}`)).statusCode).toBe(204);
   });
+
+  it('Mark as lost saves the comment as a note on the deal', async () => {
+    const { owner } = await firmWithMember(app, 'admin');
+    const p = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Lost Comment', phone: '9812300002', source: 'website' })).json().lead;
+    const dl = (await call(app, owner, 'POST', '/api/deals', { leadId: l.id, name: 'Lost comment deal', stageId: p.stages[0].id })).json().deal;
+    const lost = p.stages.find((s: { kind: string }) => s.kind === 'lost');
+    const res = await call(app, owner, 'PATCH', `/api/deals/${dl.id}`, { stageId: lost.id, lostReason: 'price', lostComment: 'Went with a cheaper local carpenter' });
+    expect(res.statusCode).toBe(200);
+    const detail = (await call(app, owner, 'GET', `/api/deals/${dl.id}`)).json();
+    expect(detail.activities.some((a: { type: string; body: string }) => a.type === 'note' && a.body === 'Went with a cheaper local carpenter')).toBe(true);
+  });
 });

@@ -523,7 +523,6 @@ body.ph-sheet-open {
   inline-size: 100%;
   padding: var(--ds-space-150);
   border: 0;
-  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--ds-border-brand);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-raised);

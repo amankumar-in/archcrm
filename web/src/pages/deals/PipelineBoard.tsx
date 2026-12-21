@@ -47,6 +47,7 @@ import { daysInStage, dealNumber, inrShort, usePipelines, type DealCard, type Pi
 import { formatDateTime, labelOf, useLeadOptions, useMembers } from '../../lib/leads';
 import { PageHeader } from '../../components/common';
 import { PipelineEditor } from './PipelineEditor';
+import { AddDealDialog } from './AddDealDialog';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -140,6 +141,12 @@ export function PipelineBoard() {
   const isMobile = useIsMobile();
   const { can } = useSession();
   const [params, setParams] = useSearchParams();
+  const openAdd = () =>
+    setParams((p) => {
+      p.set('add', '1');
+      p.delete('stage');
+      return p;
+    });
   const leadOptions = useLeadOptions().data;
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [search, setSearch] = useState(params.get('q') ?? '');
@@ -322,7 +329,7 @@ export function PipelineBoard() {
               </span>
             )}
             {can('deals.create') && (
-              <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}`)}>
+              <Button appearance="primary" iconBefore={AddIcon} onClick={() => openAdd()}>
                 {t.dealButton}
               </Button>
             )}
@@ -464,7 +471,7 @@ export function PipelineBoard() {
           description={d.emptyBoardBody}
           primaryAction={
             can('deals.create') && (
-              <Button appearance="primary" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}`)}>
+              <Button appearance="primary" onClick={() => openAdd()}>
                 {t.addDeal}
               </Button>
             )
@@ -482,6 +489,19 @@ export function PipelineBoard() {
           showClosed={showClosed}
         />
       )}
+      {params.get('add') === '1' && (
+        <AddDealDialog
+          pipelineId={pipeline.id}
+          stageId={params.get('stage')}
+          onClose={() =>
+            setParams((p) => {
+              p.delete('add');
+              p.delete('stage');
+              return p;
+            }, { replace: true })
+          }
+        />
+      )}
       {editing && <PipelineEditor pipeline={pipeline} onClose={() => setEditing(false)} onDeleted={() => { setEditing(false); setParams((p) => { p.delete('pipeline'); return p; }, { replace: true }); }} />}
       {creating && <NewPipeline onClose={() => setCreating(false)} onCreated={(id) => set({ pipeline: id })} />}
     </>
@@ -493,6 +513,15 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
   const { can } = useSession();
+  // "+ Deal" opens Pipedrive's Add deal dialog over the board (?add=1, with the column's stage when given).
+  const [, setAddParams] = useSearchParams();
+  const openAdd = (stage?: string) =>
+    setAddParams((p) => {
+      p.set('add', '1');
+      if (stage) p.set('stage', stage);
+      else p.delete('stage');
+      return p;
+    });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [phoneStage, setPhoneStage] = useState<string | null>(null);
@@ -620,7 +649,7 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
             );
           })}
         </ul>
-        {can('deals.create') && current.kind === 'open' && <Fab label={t.addDeal} onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${current.id}`)} />}
+        {can('deals.create') && current.kind === 'open' && <Fab label={t.addDeal} onClick={() => openAdd(current.id)} />}
       </div>
     );
   }
@@ -663,7 +692,7 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
                   </span>
                 </header>
                 {can('deals.create') && stage.kind === 'open' && (
-                  <button type="button" className="dcol-add is-top" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${stage.id}`)}>
+                  <button type="button" className="dcol-add is-top" onClick={() => openAdd(stage.id)}>
                     <AddIcon label="" size="small" color="currentColor" />
                     {t.addDeal}
                   </button>

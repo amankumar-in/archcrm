@@ -461,7 +461,6 @@
   overflow: hidden;
   padding: 0 var(--ds-space-050);
   border: 0;
-  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--ds-border-brand);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-information);
   color: var(--ds-text);

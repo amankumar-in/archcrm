@@ -164,7 +164,7 @@ async function markConverted(ctx: WorkspaceContext, leadId: string, dealNo: numb
 }
 
 /** New client entered on the deal form becomes a lead too, so calls and visits have a home. */
-async function createLeadForDeal(ctx: WorkspaceContext, input: { name: string; phone: string; source: string; ownerId: string | null }) {
+async function createLeadForDeal(ctx: WorkspaceContext, input: { name: string; phone: string; source: string; ownerId: string | null; email?: string | null }) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
     const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
@@ -423,6 +423,7 @@ export async function dealRoutes(app: FastifyInstance) {
           .object({
             name: z.string().trim().min(1, 'Enter the client’s name.').max(120),
             phone: z.string().trim().min(1, 'Enter the client’s phone number.'),
+            email: z.string().trim().toLowerCase().nullish().transform((v) => v || null).pipe(z.email('Enter a valid email address.').nullable()),
             source: z.enum(leadOptionKeys.source),
           })
           .optional(),
@@ -438,7 +439,7 @@ export async function dealRoutes(app: FastifyInstance) {
     } else if (contact) {
       const phone = normalizePhone(contact.phone);
       if (!phone) throw new HttpError(400, 'invalid_input', 'Enter a valid phone number.');
-      leadId = await createLeadForDeal(ctx, { name: contact.name, phone, source: contact.source, ownerId: rest.ownerId === undefined ? ctx.user.id : rest.ownerId ?? null });
+      leadId = await createLeadForDeal(ctx, { name: contact.name, phone, email: contact.email ?? null, source: contact.source, ownerId: rest.ownerId === undefined ? ctx.user.id : rest.ownerId ?? null });
     }
     const created = await createDeal(ctx, { ...rest, leadId }, 'Deal created');
     if (leadId) await markConverted(ctx, leadId, created.number, created.id);
@@ -521,7 +522,8 @@ export async function dealRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.edit');
     const current = await loadDeal(ctx, request.params.id);
-    const { reopen, ...body } = z.object({ ...dealFields, reopen: z.boolean().optional() }).partial().parse(request.body);
+    // lostComment: Pipedrive's "Comments (optional)" in Mark as lost, saved as a note on the deal.
+    const { reopen, lostComment, ...body } = z.object({ ...dealFields, reopen: z.boolean().optional(), lostComment: z.string().trim().max(4000).optional() }).partial().parse(request.body);
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
 
     // The advance can be corrected after booking, but never be more than the deal value.
@@ -568,6 +570,7 @@ export async function dealRoutes(app: FastifyInstance) {
       const reason = to.kind === 'lost' ? `${await reasonLabel(ctx.workspace.id, 'lost', reasonKey)}${lostTo ? `, went with ${lostTo}` : ''}` : null;
       const booking = to.kind === 'won' ? `, advance ${inr(body.advanceAmount ?? current.advanceAmount ?? null)}` : '';
       changes.push({ ...base, type: 'stage', body: `Moved from ${from.name} to ${to.name}${reason ? ` (${reason})` : ''}${booking}` });
+      if (to.kind === 'lost' && lostComment) changes.push({ ...base, type: 'note', body: lostComment });
     }
     if (body.value !== undefined && body.value !== current.value) {
       changes.push({ ...base, type: 'value', body: `Value changed from ${inr(current.value)} to ${inr(body.value ?? null)}` });

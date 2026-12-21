@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { labels } from './labels';
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useRouteError } from 'react-router';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useRouteError, useSearchParams } from 'react-router';
 import { Loading } from './components/common';
 import { lazy, Suspense } from 'react';
 
@@ -59,7 +59,6 @@ const SignUp = lazy(() => import('./pages/auth/SignUp').then((m) => ({ default: 
 const ForgotPassword = lazy(() => import('./pages/auth/PasswordReset').then((m) => ({ default: m.ForgotPassword })));
 const ResetPassword = lazy(() => import('./pages/auth/PasswordReset').then((m) => ({ default: m.ResetPassword })));
 const DealDetail = lazy(() => import('./pages/deals/DealDetail').then((m) => ({ default: m.DealDetail })));
-const DealForm = lazy(() => import('./pages/deals/DealDetail').then((m) => ({ default: m.DealForm })));
 const PipelineBoard = lazy(() => import('./pages/deals/PipelineBoard').then((m) => ({ default: m.PipelineBoard })));
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
 const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })));
@@ -206,7 +205,7 @@ const router = createBrowserRouter([
           { path: '/app/leads/new', element: <RequirePermission permission="leads.create"><LeadFormPage /></RequirePermission> },
           { path: '/app/leads/:id', element: <RequirePermission permission="leads.view"><LeadDetail /></RequirePermission> },
           { path: '/app/pipeline', element: <RequirePermission permission="deals.view"><PipelineBoard /></RequirePermission> },
-          { path: '/app/pipeline/new', element: <RequirePermission permission="deals.create"><DealForm /></RequirePermission> },
+          { path: '/app/pipeline/new', element: <RequirePermission permission="deals.create"><NewDealRedirect /></RequirePermission> },
           { path: '/app/pipeline/:id', element: <RequirePermission permission="deals.view"><DealDetail /></RequirePermission> },
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
           { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
@@ -302,6 +301,14 @@ export function App() {
 }
 
 /** A page that fails to load: after a release, reload once into the new version; otherwise explain and offer Reload. */
+/** Old links to /app/pipeline/new open the Add deal dialog on the board instead (Pipedrive adds deals in a dialog). */
+function NewDealRedirect() {
+  const [params] = useSearchParams();
+  const next = new URLSearchParams(params);
+  next.set('add', '1');
+  return <Navigate to={`/app/pipeline?${next.toString()}`} replace />;
+}
+
 function RouteError() {
   const error = useRouteError() as Error | undefined;
   const chunk = /dynamically imported module|Importing a module script failed|error loading dynamically imported|Failed to fetch/i.test(String(error?.message ?? error));

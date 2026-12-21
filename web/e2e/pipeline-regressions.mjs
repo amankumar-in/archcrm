@@ -23,6 +23,7 @@ await p.goto(`${APP}/app/pipeline`, { waitUntil: 'networkidle' });
 const before = (await call('GET', '/api/pipelines')).json.pipelines[0];
 const restore = { name: before.name, probabilityEnabled: before.probabilityEnabled, stages: before.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays })) };
 let copyId = null;
+let dealId = null;
 try {
   // Pipeline editor: insert a stage with "+" (defaults to 100%), turn Deal probability off, save.
   await p.getByRole('button', { name: /Edit pipeline|Edit stages/ }).first().click();
@@ -49,10 +50,50 @@ try {
   copyId = copy?.id ?? null;
   check('Duplicate pipeline makes "<name> (copy)" with the same stages', copy?.stages.length === after.stages.length);
   await p.getByRole('button', { name: 'Cancel' }).first().click();
+
+  // Add deal dialog: a new person, title prefilled from the name, stage picked on the chevron bar.
+  const stamp = Date.now().toString().slice(-6);
+  await p.goto(`${APP}/app/pipeline`, { waitUntil: 'networkidle' });
+  await p.getByRole('button', { name: 'Deal', exact: true }).click();
+  const dlg = p.getByRole('dialog');
+  await dlg.locator('#ad-person').fill(`E2E Person ${stamp}`);
+  await p.waitForTimeout(900);
+  await p.getByText(`Add "E2E Person ${stamp}" as a new person`).click();
+  check('choosing the person prefills the title', (await dlg.locator('#ad-title').inputValue()) === `E2E Person ${stamp} interiors`);
+  await dlg.locator('.ad-step').nth(1).click();
+  await dlg.locator('#ad-phone').fill(`97${stamp}88`);
+  await dlg.locator('#ad-source').click();
+  await p.keyboard.type('Website');
+  await p.keyboard.press('Enter');
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await p.waitForTimeout(1500);
+  const made = ((await call('GET', `/api/deals?pipelineId=${before.id}`)).json?.deals ?? []).find((x) => x.name === `E2E Person ${stamp} interiors`);
+  check('Add deal creates the deal in the picked stage', made?.stageId === after.stages[1].id, made ? made.stageId : 'not created');
+  dealId = made?.id ?? null;
+
+  // Mark as lost with a comment: the comment shows on the deal as a note.
+  if (dealId) {
+    await p.goto(`${APP}/app/pipeline/${dealId}`, { waitUntil: 'networkidle' });
+    await p.locator('.pd-lost-btn').click();
+    await p.waitForTimeout(600);
+    const lostDlg = p.locator('[role=dialog]').filter({ hasText: 'Why was it lost?' });
+    check('Mark as lost dialog has the reasons link and a red Mark as lost', (await lostDlg.getByText('Manage lost reasons').count()) === 1 && (await lostDlg.getByRole('button', { name: 'Mark as lost' }).count()) === 1);
+    await lostDlg.getByText('Choose', { exact: true }).click();
+    await p.keyboard.press('Enter');
+    await lostDlg.locator('#lost-comment').fill(`E2E lost note ${stamp}`);
+    await lostDlg.getByRole('button', { name: 'Mark as lost' }).click();
+    await p.waitForTimeout(1500);
+    check('the lost comment shows as a note on the deal', (await p.getByText(`E2E lost note ${stamp}`).count()) > 0);
+  }
 } catch (e) {
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
   if (copyId) await call('DELETE', `/api/pipelines/${copyId}`);
+  if (dealId) await call('DELETE', `/api/deals/${dealId}`);
+  const e2eContacts = (await call('GET', '/api/contacts?pageSize=200&q=E2E')).json?.contacts ?? [];
+  for (const c of e2eContacts.filter((x) => x.name.startsWith('E2E '))) await call('DELETE', `/api/contacts/${c.id}`);
+  const e2eLeads = (await call('GET', '/api/leads?status=all&pageSize=50&q=E2E%20Person')).json?.leads ?? [];
+  for (const l of e2eLeads) await call('DELETE', `/api/leads/${l.id}`);
   const now = (await call('GET', '/api/pipelines')).json.pipelines.find((x) => x.id === before.id);
   const e2e = now.stages.find((s) => s.name === 'E2E stage');
   await call('PUT', `/api/pipelines/${before.id}`, { ...restore, stages: restore.stages.filter((s) => !e2e || s.id !== e2e.id) });

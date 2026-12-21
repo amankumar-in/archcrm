@@ -274,7 +274,6 @@
   min-block-size: var(--ds-space-600);
   padding: var(--ds-space-100) var(--ds-space-150);
   border: none;
-  border-inline-start: var(--ds-border-width-outline, 3px) solid var(--cal-accent-bold);
   border-radius: var(--ds-radius-medium);
   background-color: var(--cal-accent);
   color: var(--ds-text);
@@ -527,7 +526,6 @@
   margin: var(--ds-border-width, 1px);
   padding: var(--ds-space-025) var(--ds-space-050);
   border: none;
-  border-inline-start: var(--ds-border-width-selected, 2px) solid var(--cal-accent-bold);
   border-radius: var(--ds-radius-medium);
   background-color: var(--cal-accent);
   color: var(--ds-text);

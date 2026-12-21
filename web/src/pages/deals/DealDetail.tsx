@@ -10,12 +10,9 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
-import { api, ApiError } from '../../lib/api';
+import { api } from '../../lib/api';
 import { daysInStage, dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
 import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
-import { ErrorMessage, Label } from '@atlaskit/form';
-import { RadioGroup } from '@atlaskit/radio';
-import { AsyncSelect } from '@atlaskit/select';
 import { useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { RecordLayout, RecordTabs } from '../../components/Record';
@@ -57,125 +54,6 @@ interface DealResponse {
 }
 
 /** New deal, or editing the basic fields of an existing one. */
-export function DealForm() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [params] = useSearchParams();
-  const { user } = useSession();
-  const pipelines = usePipelines().data?.pipelines ?? [];
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const pipeline = pipelines.find((p) => p.id === params.get('pipeline')) ?? pipelines[0];
-  const [v, setV] = useState({ name: '', value: '', expectedCloseDate: '', stageId: params.get('stage') ?? '', ownerId: user?.id ?? '', notes: '' });
-  const [clientMode, setClientMode] = useState<'lead' | 'new'>('lead');
-  const [clientLead, setClientLead] = useState<{ label: string; value: string } | null>(null);
-  const [client, setClient] = useState({ name: '', phone: '', source: '' });
-  const leadOptions = useLeadOptions().data;
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<Error | null>(null);
-  const [saving, setSaving] = useState(false);
-  if (!pipeline) return <Loading />;
-  const stageId = v.stageId || pipeline.stages[0]!.id;
-  const set = (k: keyof typeof v) => (value: string | null) => setV((s) => ({ ...s, [k]: value ?? '' }));
-
-  return (
-    <>
-      <PageHeader
-        crumbs={[{ label: d.title, to: '/app/pipeline' }]} title={d.newTitle} />
-      <form
-        className="stack"
-        noValidate
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const local: Record<string, string> = {};
-          if (!v.name.trim()) local.name = 'Enter a deal name.';
-          if (clientMode === 'lead' && !clientLead) local.clientLead = d.clientRequired;
-          if (clientMode === 'new') {
-            if (!client.name.trim()) local.clientName = 'Enter the client’s name.';
-            if (!client.phone.trim()) local.clientPhone = 'Enter the client’s phone number.';
-            if (!client.source) local.clientSource = labels.leads.sourceRequired;
-          }
-          setErrors(local);
-          if (Object.keys(local).length) return;
-          setSaving(true);
-          setError(null);
-          try {
-            const res = await api<{ deal: Deal }>('/api/deals', {
-              method: 'POST',
-              json: {
-                name: v.name,
-                stageId,
-                value: v.value ? Number(v.value.replace(/[^\d]/g, '')) : null,
-                expectedCloseDate: v.expectedCloseDate || null,
-                ownerId: v.ownerId || null,
-                notes: v.notes || null,
-                ...(clientMode === 'lead' ? { leadId: clientLead!.value } : { contact: client }),
-              },
-            });
-            await queryClient.invalidateQueries({ queryKey: ['deals'] });
-            navigate(`/app/pipeline/${res.deal.id}`, { replace: true });
-          } catch (err) {
-            setSaving(false);
-            if (err instanceof ApiError && err.fields.length) setErrors(Object.fromEntries(err.fields.map((f) => [f.path, f.message])));
-            else setError(err as Error);
-          }
-        }}
-      >
-        <ErrorNotice error={error} />
-        <Panel title={d.client}>
-          <RadioGroup
-            name="client-mode"
-            value={clientMode}
-            onChange={(e) => setClientMode(e.currentTarget.value as 'lead' | 'new')}
-            options={[
-              { name: 'client-mode', value: 'lead', label: d.existingLead },
-              { name: 'client-mode', value: 'new', label: d.newClient },
-            ]}
-          />
-          {clientMode === 'lead' ? (
-            <div className="field">
-              <Label htmlFor="deal-lead">{d.existingLead}</Label>
-              <AsyncSelect
-                inputId="deal-lead"
-                cacheOptions
-                defaultOptions
-                loadOptions={async (input: string) => {
-                  const res = await api<{ leads: Array<{ id: string; name: string; phone: string; number: number }> }>(`/api/leads?status=all&pageSize=20&q=${encodeURIComponent(input)}`);
-                  return res.leads.map((x) => ({ value: x.id, label: `${x.name} · ${formatPhone(x.phone)} · ${leadNumber(x.number)}` }));
-                }}
-                value={clientLead}
-                onChange={(o) => setClientLead(o as { label: string; value: string } | null)}
-                placeholder={labels.leads.searchPlaceholder}
-                menuPosition="fixed"
-                menuPortalTarget={document.body}
-                classNamePrefix="modal-select"
-              />
-              {errors.clientLead && <ErrorMessage>{errors.clientLead}</ErrorMessage>}
-            </div>
-          ) : (
-            <div className="form-grid">
-              <TextField id="client-name" label={labels.leads.name} required value={client.name} onChange={(name) => setClient({ ...client, name })} error={errors.clientName} />
-              <TextField id="client-phone" label={labels.leads.phone} required type="tel" inputMode="tel" value={client.phone} onChange={(phone) => setClient({ ...client, phone })} error={errors.clientPhone} />
-              <SelectField id="client-source" label={labels.leads.source} required options={leadOptions?.sources ?? []} value={client.source || null} onChange={(source) => setClient({ ...client, source: source ?? '' })} error={errors.clientSource} />
-            </div>
-          )}
-        </Panel>
-        <Panel title={d.details}>
-          <div className="form-grid">
-            <TextField id="deal-name" label={d.name} required value={v.name} onChange={set('name')} error={errors.name} />
-            <TextField id="deal-value" label={d.value} inputMode="numeric" value={v.value} onChange={set('value')} error={errors.value} />
-            <SelectField id="deal-stage" label={d.stage} required options={pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, label: s.name }))} value={stageId} onChange={set('stageId')} />
-            <SelectField id="deal-owner" label={d.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.ownerId || null} onChange={set('ownerId')} clearable />
-            <TextField id="deal-close" label={d.expectedClose} type="date" value={v.expectedCloseDate} onChange={set('expectedCloseDate')} error={errors.expectedCloseDate} />
-          </div>
-        </Panel>
-        <div className="form-actions form-actions-sticky">
-          <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
-          <Button appearance="subtle" onClick={() => navigate('/app/pipeline')}>{labels.common.cancel}</Button>
-        </div>
-      </form>
-    </>
-  );
-}
 
 function DealQuotes({ dealId }: { dealId: string }) {
   const list = useQuery({
@@ -214,6 +92,7 @@ export function DealDetail() {
   const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [lostTo, setLostTo] = useState('');
+  const [lostComment, setLostComment] = useState('');
   const [revisitOn, setRevisitOn] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
@@ -279,6 +158,7 @@ export function DealDetail() {
     setParams(next, { replace: true });
   };
   const closeLose = () => {
+    setLostComment('');
     const next = new URLSearchParams(params);
     next.delete('lose');
     setParams(next, { replace: true });
@@ -658,12 +538,13 @@ export function DealDetail() {
         {losing && lostStage && (
           <ModalDialog onClose={closeLose} width="small">
             <ModalHeader>
-              <ModalTitle>{`${d.moveTo} ${lostStage.name}`}</ModalTitle>
+              <ModalTitle>{d.markLostTitle}</ModalTitle>
             </ModalHeader>
             <ModalBody>
               <ErrorNotice error={error} />
               <div className="form">
                 <SelectField id="lost-reason" label={d.lostReason} required options={lostReasons} value={lostReason} onChange={setLostReason} inModal />
+                <TextAreaField id="lost-comment" label={d.lostComment} value={lostComment} onChange={setLostComment} hint={d.lostCommentHint} />
                 <TextField id="lost-to" label={d.lostTo} value={lostTo} onChange={setLostTo} hint={d.lostToHint} />
                 <TextField id="revisit-on" label={d.revisitOn} type="date" value={revisitOn} onChange={setRevisitOn} hint={d.revisitHint} />
                 <div className="lchips" role="group" aria-label={labels.lost.quick}>
@@ -676,16 +557,23 @@ export function DealDetail() {
               </div>
             </ModalBody>
             <ModalFooter>
+              {/* Pipedrive: a link to the firm's reason list, then Cancel and a red Mark as lost. */}
+              {can('settings.workspace') && (
+                <Link className="pd-lost-manage" to="/app/settings/close-reasons">
+                  {d.manageLostReasons}
+                </Link>
+              )}
+              <span className="spacer" />
               <Button appearance="subtle" onClick={closeLose}>{labels.common.cancel}</Button>
               <Button
-                appearance="primary"
+                appearance="danger"
                 isDisabled={!lostReason}
                 onClick={async () => {
-                  const ok = await update({ stageId: lostStage.id, lostReason, lostTo: lostTo.trim() || null, revisitOn: revisitOn || null });
+                  const ok = await update({ stageId: lostStage.id, lostReason, lostTo: lostTo.trim() || null, revisitOn: revisitOn || null, lostComment: lostComment.trim() || undefined });
                   if (ok) closeLose();
                 }}
               >
-                {labels.common.save}
+                {d.markLost}
               </Button>
             </ModalFooter>
           </ModalDialog>

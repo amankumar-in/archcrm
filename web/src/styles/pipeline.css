@@ -1483,3 +1483,103 @@
 .pe-card > button {
   align-self: flex-start;
 }
+
+.pd-lost-manage {
+  font: var(--ds-font-body-small);
+}
+
+/* ---------- Add deal dialog (Pipedrive): two short columns, a stage chevron bar ---------- */
+.ad-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--ds-space-300);
+}
+
+.ad-main,
+.ad-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.ad-side {
+  padding-inline-start: var(--ds-space-300);
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.ad-side h3 {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+.ad-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ds-space-100);
+}
+
+.ad-row > .field {
+  flex: 1;
+}
+
+.ad-currency {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  color: var(--ds-text-subtle);
+  white-space: nowrap;
+}
+
+.ad-label {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.ad-stagebar {
+  display: flex;
+  gap: var(--ds-space-025);
+  margin-block-start: var(--ds-space-050);
+}
+
+.ad-step {
+  flex: 1;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  background-color: var(--ds-background-neutral);
+  clip-path: polygon(0 0, calc(100% - 0.5rem) 0, 100% 50%, calc(100% - 0.5rem) 100%, 0 100%, 0.5rem 50%);
+  cursor: pointer;
+}
+
+.ad-step:first-child {
+  clip-path: polygon(0 0, calc(100% - 0.5rem) 0, 100% 50%, calc(100% - 0.5rem) 100%, 0 100%);
+}
+
+.ad-step.is-passed {
+  background-color: var(--ds-background-success-bold);
+}
+
+.ad-step:hover {
+  background-color: var(--ds-background-success-bold-hovered);
+}
+
+.ad-step:focus-visible {
+  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
+}
+
+.ad-stagename {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+@media (width < 48rem) {
+  .ad-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ad-side {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
