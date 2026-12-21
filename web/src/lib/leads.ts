@@ -39,6 +39,9 @@ export interface LeadSummary {
   ownerName: string | null;
   nextFollowUpAt: string | null;
   createdAt: string;
+  /** Past the firm's first-response time limit and still not contacted. */
+  responseLate?: boolean;
+  responseLateAt?: string | null;
 }
 
 export interface Lead extends LeadSummary {

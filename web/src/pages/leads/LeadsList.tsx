@@ -418,7 +418,12 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
     case 'budget':
       return <>{labelOf(options?.budgets, lead.budget) || '—'}</>;
     case 'status':
-      return <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>;
+      return (
+        <span className="lozenge-row">
+          <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
+          {lead.responseLate && <Lozenge appearance="removed">{labels.leads.late}</Lozenge>}
+        </span>
+      );
     case 'priority':
       return <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>;
     case 'owner':

@@ -7,6 +7,7 @@ import { startClockSync } from './lib/clock.js';
 import { startGoogleCalendarJob } from './lib/google-calendar.js';
 import { startSequenceJob } from './lib/sequences.js';
 import { startConversionsJob } from './lib/ad-conversions.js';
+import { startLeadSlaJob } from './lib/lead-sla.js';
 import { startIndiaMartJob } from './lib/indiamart.js';
 import { startReengageJob } from './lib/reengage.js';
 import { startRecurringInvoiceJob } from './routes/invoices-more.js';
@@ -24,6 +25,7 @@ if (!env.DISABLE_JOBS) startRecurringInvoiceJob(app.log);
 if (!env.DISABLE_JOBS) startGoogleCalendarJob(app.log);
 if (!env.DISABLE_JOBS) startSequenceJob(app.log);
 if (!env.DISABLE_JOBS) startConversionsJob(app.log);
+if (!env.DISABLE_JOBS) startLeadSlaJob(app.log);
 
 const shutdown = async () => {
   await app.close();

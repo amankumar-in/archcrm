@@ -86,6 +86,8 @@ export async function settingsRoutes(app: FastifyInstance) {
       bankBranch: optional(120, 'Branch'),
       upiId: optional(100, 'UPI ID').refine((v) => !v || UPI_PATTERN.test(v), 'Enter a valid UPI ID, for example yourfirm@okhdfcbank.'),
       dealValueIncludesGst: z.boolean().optional(),
+      /** First-response time limit for new leads, in minutes; null turns it off. */
+      leadResponseMinutes: z.number().int().min(5).max(1440).nullable().optional(),
       gstRates: z
         .array(z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose valid GST rates.'))
         .min(1, 'Keep at least one GST rate.')
@@ -123,6 +125,8 @@ export async function settingsRoutes(app: FastifyInstance) {
     }
     const body = Object.fromEntries(Object.entries(parsed).filter(([k]) => k in raw));
     if (!Object.keys(body).length) return { workspace: { ...ctx.workspace, payuSalt: undefined } };
+    // A new first-response limit holds leads that come in from now on, not the ones already waiting.
+    if ('leadResponseMinutes' in body && body.leadResponseMinutes !== ctx.workspace.leadResponseMinutes) body.leadResponseSince = body.leadResponseMinutes == null ? null : now();
     const [updated] = await db.update(workspace).set(body).where(eq(workspace.id, ctx.workspace.id)).returning();
     return { workspace: { ...updated, payuSalt: undefined } };
   });

@@ -117,7 +117,7 @@ export function LeadDetail() {
   const navigate = useNavigate();
   const newQuote = useNewQuote();
   const queryClient = useQueryClient();
-  const { can } = useSession();
+  const { can, workspace } = useSession();
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const options = useLeadOptions().data;
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -392,6 +392,11 @@ export function LeadDetail() {
         main={
           <>
             <ErrorNotice error={statusError} />
+            {lead.status === 'new' && lead.responseLateAt && workspace?.leadResponseMinutes != null && (
+              <SectionMessage appearance="warning">
+                <p>{labels.leads.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
+              </SectionMessage>
+            )}
             {lead.status === 'not_now' && lead.reengageOn && (
               <SectionMessage appearance="information" title={labels.lost.notNowBanner(formatDate(lead.reengageOn))}>
                 {lead.closeNote && <p>{lead.closeNote}</p>}

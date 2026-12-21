@@ -26,3 +26,12 @@ export const live = (alias: string) => sql.raw(`${alias}.archived_at is null`);
 /** A task is overdue when it is open and its due time has passed. */
 export const overdueTask = () => sql`${task.status} = 'open' and ${task.dueAt} is not null and ${task.dueAt} < ${sqlNow()}`;
 export const overdueTaskSql = (alias: string) => sql`${sql.raw(alias)}.status = 'open' and ${sql.raw(alias)}.due_at is not null and ${sql.raw(alias)}.due_at < ${sqlNow()}`;
+
+/**
+ * A person responded to a new lead: a call, WhatsApp, e-mail, meeting or note logged by someone, or a status change made
+ * a minute or more after it came in. The response-time report and the first-response time limit both use this.
+ */
+export const respondedSql = (alias: string) =>
+  sql.raw(`exists (select 1 from lead_activity a where a.lead_id = ${alias}.id and a.created_by is not null and (a.type in ('call', 'note', 'whatsapp', 'email', 'meeting') or (a.type = 'status' and a.created_at > ${alias}.created_at + interval '1 minute')))`);
+export const firstResponseAtSql = (alias: string) =>
+  sql.raw(`(select min(a.created_at) from lead_activity a where a.lead_id = ${alias}.id and a.created_by is not null and (a.type in ('call', 'note', 'whatsapp', 'email', 'meeting') or (a.type = 'status' and a.created_at > ${alias}.created_at + interval '1 minute')))`);

@@ -14,6 +14,8 @@ export interface WorkspaceSummary {
 export interface Workspace {
   id: string;
   name: string;
+  /** First-response time limit for new leads, in minutes (null: none). */
+  leadResponseMinutes?: number | null;
   firmType: string;
   city: string | null;
   legalName: string | null;

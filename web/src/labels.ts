@@ -1556,6 +1556,8 @@ export const labels = {
     setupFirmBody: 'Firm name, type and city appear on quotations and invoices.',
   },
   leads: {
+    late: 'Late',
+    lateBanner: (when: string) => `Not contacted within your first-response time. It was due ${when}.`,
     created: (name: string) => `Lead ${name} created`,
     viewLead: 'View lead',
     create: 'Create',
@@ -4705,6 +4707,10 @@ export const labels = {
     googleReviewHint: 'From your Google Business Profile: Ask for reviews > copy link. Sent to clients when a project is completed.',
   },
   capture: {
+    responseTitle: 'First-response time',
+    responseIntro: 'How soon a new lead must get a call, WhatsApp, e-mail or note. A lead that waits longer is marked Late on the leads list, and its owner and the firm’s owners are told.',
+    responseLabel: 'Respond within',
+    responseOptions: { off: 'No limit', '15': '15 minutes', '30': '30 minutes', '60': '1 hour', '120': '2 hours', '240': '4 hours', '1440': '1 day' } as Record<string, string>,
     landingWhatsApp: 'Chat on WhatsApp',
     landingTitle: 'Landing page',
     landingOn: 'Show this form as a landing page',

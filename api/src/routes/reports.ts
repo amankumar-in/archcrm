@@ -12,7 +12,7 @@ import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
-import { overdueTaskSql } from '../lib/counts.js';
+import { firstResponseAtSql, overdueTaskSql } from '../lib/counts.js';
 import { lostReasons } from '../modules/deal-options.js';
 import { allocate } from '../lib/milestones.js';
 
@@ -203,7 +203,7 @@ async function team(q: Q, p: Q): Promise<Report> {
 async function responseRows(q: Q) {
   return rows<{ owner_id: string | null; name: string | null; created_at: string; first_at: string | null }>(sql`
     select l.owner_id, u.name, l.created_at,
-      (select min(a.created_at) from lead_activity a where a.lead_id = l.id and (a.type in ('call', 'note') or (a.type = 'status' and a.created_at > l.created_at + interval '1 minute')) and a.created_by is not null) as first_at
+      ${firstResponseAtSql('l')} as first_at
     from lead l left join "user" u on u.id = l.owner_id
     where l.workspace_id = ${q.ws} and ${inRange(sql`l.created_at`, q)} ${ownerIs(sql`l.owner_id`, q)}`);
 }

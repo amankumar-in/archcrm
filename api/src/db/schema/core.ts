@@ -26,6 +26,10 @@ export const workspace = pgTable('workspace', {
   payuKey: text('payu_key'),
   payuSalt: text('payu_salt'),
   payuMode: text('payu_mode').notNull().default('live'),
+  /** New leads must get a first call, message or note within this many minutes (null: no limit). */
+  leadResponseMinutes: integer('lead_response_minutes'),
+  /** When the limit was set: only leads that came in after it are held to it. */
+  leadResponseSince: timestamp('lead_response_since', { withTimezone: true }),
   currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
   pastDueSince: timestamp('past_due_since', { withTimezone: true }),
   /** Feature switches set by ArchCRM for this firm; a missing key means the plan's default. */

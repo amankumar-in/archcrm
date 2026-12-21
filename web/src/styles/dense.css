@@ -268,3 +268,10 @@
 .dtable th.r + th:not(.r) {
   padding-inline-start: var(--ds-space-300);
 }
+
+/* Two lozenges side by side in a table cell (status and Late). */
+.lozenge-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}

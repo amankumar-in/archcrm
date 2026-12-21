@@ -263,6 +263,8 @@ export async function leadRoutes(app: FastifyInstance) {
           ownerName: user.name,
           nextFollowUpAt: lead.nextFollowUpAt,
           createdAt: lead.createdAt,
+          // Past the firm's first-response time limit and still not contacted.
+          responseLate: sql<boolean>`(${lead.responseLateAt} is not null and ${lead.status} = 'new')`,
         })
         .from(lead)
         .leftJoin(user, eq(user.id, lead.ownerId))

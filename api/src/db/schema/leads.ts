@@ -71,6 +71,8 @@ export const lead = pgTable(
     referrer: text('referrer'),
     /** Google click id (gclid) or Meta click id (fbclid). */
     clickId: text('click_id'),
+    /** When the lead passed the firm's first-response time limit without a response (and people were told). */
+    responseLateAt: timestamp('response_late_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),

@@ -1,3 +1,4 @@
+import { useSession } from '../../session/SessionProvider';
 import Button from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import { RadioGroup } from '@atlaskit/radio';
@@ -5,7 +6,7 @@ import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { MultiSelectField, TextField } from '../../components/fields';
+import { MultiSelectField, SelectField, TextField } from '../../components/fields';
 import { api } from '../../lib/api';
 import { useLeadOptions } from '../../lib/leads';
 import type { AssignmentRule } from '../../lib/lead-sources';
@@ -52,6 +53,7 @@ export function LeadAssignment() {
     <>
       <BackToSettings />
       <PageHeader title={labels.capture.assignment} description={r.intro} />
+      <ResponseLimit />
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -136,5 +138,41 @@ export function LeadAssignment() {
         </div>
       </form>
     </>
+  );
+}
+
+/** First-response time limit (LeadSquared's lead SLA): new leads not contacted in time are flagged and people are told. */
+function ResponseLimit() {
+  const { workspace, refresh } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const t = labels.capture;
+  const value = workspace?.leadResponseMinutes == null ? 'off' : String(workspace.leadResponseMinutes);
+  return (
+    <Panel title={t.responseTitle}>
+      <div className="form">
+        <ErrorNotice error={error} />
+        <p className="muted">{t.responseIntro}</p>
+        <SelectField
+          id="response-limit"
+          label={t.responseLabel}
+          options={Object.entries(t.responseOptions).map(([key, label]) => ({ key, label }))}
+          value={value}
+          onChange={async (v) => {
+            if (busy) return;
+            setBusy(true);
+            setError(null);
+            try {
+              await api('/api/workspace', { method: 'PATCH', json: { leadResponseMinutes: !v || v === 'off' ? null : Number(v) } });
+              await refresh();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </div>
+    </Panel>
   );
 }
