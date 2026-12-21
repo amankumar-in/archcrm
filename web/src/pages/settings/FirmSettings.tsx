@@ -13,7 +13,7 @@ import { allGstRates, defaultGstRates } from '../../lib/quote-math';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { PurchaseApprovalSetting } from '../purchase/ApprovalSetting';
-import { InvoiceSettingsPanel, PayuSettingsPanel } from '../invoices/InvoiceMore';
+import { InvoiceSettingsPanel, PayuSettingsPanel, ReminderSettingsPanel } from '../invoices/InvoiceMore';
 import { QuoteSettingsPanel } from '../quotations/QuoteExtras';
 import { useFirmTypes } from '../auth/fields';
 import { BackToSettings } from './SettingsHome';
@@ -275,6 +275,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
       </form>
       <QuoteSettingsPanel />
       <InvoiceSettingsPanel />
+      <ReminderSettingsPanel />
       <PayuSettingsPanel />
       <PurchaseApprovalSetting />
       <ModalTransition>

@@ -964,6 +964,38 @@ export function InvoiceSettingsPanel() {
   );
 }
 
+/** Automatic payment reminders (Zoho Books): the days around the due date a client is e-mailed (owners). */
+export function ReminderSettingsPanel() {
+  const { workspace, role, refresh } = useSession();
+  const [error, setError] = useState<Error | null>(null);
+  const [done, setDone] = useState(false);
+  if (role?.key !== 'owner') return null;
+  const days = workspace?.reminderDays ?? [];
+  const toggle = async (d: number, on: boolean) => {
+    setError(null);
+    setDone(false);
+    try {
+      await api('/api/workspace', { method: 'PATCH', json: { reminderDays: on ? [...days, d] : days.filter((x) => x !== d) } });
+      await refresh();
+      setDone(true);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  return (
+    <Panel title={t.remindersTitle}>
+      <div className="form">
+        <ErrorNotice error={error} />
+        <p className="muted">{t.remindersIntro}</p>
+        {Object.entries(t.reminderDays).map(([d, label]) => (
+          <Checkbox key={d} label={label} isChecked={days.includes(Number(d))} onChange={(e) => void toggle(Number(d), e.currentTarget.checked)} />
+        ))}
+        {done && <span className="muted">{t.remindersSaved}</span>}
+      </div>
+    </Panel>
+  );
+}
+
 /** The firm's own PayU account for clients paying invoices online (owners). The salt is write-only. */
 export function PayuSettingsPanel() {
   const { role, refresh } = useSession();

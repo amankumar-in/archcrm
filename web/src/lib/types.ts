@@ -16,6 +16,8 @@ export interface Workspace {
   name: string;
   /** First-response time limit for new leads, in minutes (null: none). */
   leadResponseMinutes?: number | null;
+  /** Automatic payment reminders: days from the due date. */
+  reminderDays?: number[];
   firmType: string;
   city: string | null;
   legalName: string | null;

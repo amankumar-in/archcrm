@@ -30,6 +30,11 @@ export const workspace = pgTable('workspace', {
   leadResponseMinutes: integer('lead_response_minutes'),
   /** When the limit was set: only leads that came in after it are held to it. */
   leadResponseSince: timestamp('lead_response_since', { withTimezone: true }),
+  /**
+   * Automatic payment reminders (Zoho Books): days from the due date to e-mail the client about an unpaid invoice,
+   * negative before it (−3), 0 on the day, positive after. Empty: off.
+   */
+  reminderDays: integer('reminder_days').array().notNull().default([]),
   currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
   pastDueSince: timestamp('past_due_since', { withTimezone: true }),
   /** Feature switches set by ArchCRM for this firm; a missing key means the plan's default. */

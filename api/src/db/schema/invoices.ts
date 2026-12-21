@@ -257,3 +257,18 @@ export const portalMessage = pgTable(
   },
   (t) => [index('portal_message_contact_idx').on(t.contactId, t.createdAt)],
 );
+
+/** Each automatic reminder sent for an invoice, so each one goes once. */
+export const invoiceReminder = pgTable(
+  'invoice_reminder',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoice.id, { onDelete: 'cascade' }),
+    dayOffset: integer('day_offset').notNull(),
+    sentTo: text('sent_to').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('invoice_reminder_idx').on(t.invoiceId, t.dayOffset)],
+);

@@ -88,6 +88,8 @@ export async function settingsRoutes(app: FastifyInstance) {
       dealValueIncludesGst: z.boolean().optional(),
       /** First-response time limit for new leads, in minutes; null turns it off. */
       leadResponseMinutes: z.number().int().min(5).max(1440).nullable().optional(),
+      /** Automatic payment reminders: days from the due date (−30 to 90). */
+      reminderDays: z.array(z.number().int().min(-30).max(90)).max(8).transform((v) => [...new Set(v)].sort((a, b) => a - b)).optional(),
       gstRates: z
         .array(z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose valid GST rates.'))
         .min(1, 'Keep at least one GST rate.')
