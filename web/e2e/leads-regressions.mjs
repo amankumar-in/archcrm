@@ -125,6 +125,9 @@ try {
   await pp.waitForTimeout(1200);
   check('Log call opens the lead on the call composer', (await pp.locator('#lead-composer').count()) === 1 && !pp.url().includes('log='), pp.url());
   await phone.close();
+} catch (e) {
+  // A step that throws is a failed check; the checks before it still print.
+  check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
   for (const c of madeContacts) await call('DELETE', `/api/contacts/${c.id}`).catch(() => undefined);
   for (const l of made) {
