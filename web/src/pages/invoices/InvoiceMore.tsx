@@ -78,10 +78,18 @@ export function PaymentsReceived() {
   const queryClient = useQueryClient();
   const view = params.get('view') ?? 'all';
   const [adding, setAdding] = useState(false);
+  const [receiving, setReceiving] = useState(false);
   const q = useQuery({ queryKey: ['payments-received', view], queryFn: () => api<{ payments: PaymentRow[]; total: number }>(`/api/payments-received?view=${view}`) });
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.sections.payments} description={t.paymentsIntro} actions={can('invoices.edit') && <Button appearance="primary" onClick={() => setAdding(true)}>{t.recordAdvance}</Button>} />
+      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.sections.payments} description={t.paymentsIntro} actions={
+          can('invoices.edit') && (
+            <span className="quick-actions">
+              <Button onClick={() => setAdding(true)}>{t.recordAdvance}</Button>
+              <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receivePayment}</Button>
+            </span>
+          )
+        } />
       <InvoiceSections active="payments" />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
@@ -112,7 +120,149 @@ export function PaymentsReceived() {
         )}
       </div>
       {adding && <AdvanceModal onClose={() => setAdding(false)} onDone={() => queryClient.invalidateQueries({ queryKey: ['payments-received'] })} />}
+      {receiving && <ReceivePaymentModal onClose={() => setReceiving(false)} onDone={() => queryClient.invalidateQueries({ queryKey: ['payments-received'] })} />}
     </>
+  );
+}
+
+interface OpenInvoice {
+  id: string;
+  number: string;
+  invoiceDate: string;
+  dueDate: string | null;
+  due: number;
+  projectId: string | null;
+}
+
+/** Oldest-first split of an amount over open invoices (whole rupees on project invoices), as the server does it. */
+function autoSplit(amount: number, open: OpenInvoice[]) {
+  let left = amount;
+  const out: Record<string, string> = {};
+  for (const o of open) {
+    let a = Math.round(Math.min(Math.max(left, 0), o.due) * 100) / 100;
+    if (o.projectId) a = Math.floor(a);
+    out[o.id] = a > 0 ? String(a) : '';
+    left = Math.round((left - a) * 100) / 100;
+  }
+  return out;
+}
+
+/** One payment across a client's invoices (Zoho Books' Record Payment): oldest first unless split by hand; the rest is an advance. */
+function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<unknown> }) {
+  const [client, setClient] = useState<{ value: string; label: string } | null>(null);
+  const [v, setV] = useState({ amount: '', receivedOn: todayIst(), mode: 'upi', reference: '', depositTo: '' });
+  const [split, setSplit] = useState<Record<string, string>>({});
+  const [byHand, setByHand] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const open = useQuery({ queryKey: ['open-invoices', client?.value], enabled: !!client, queryFn: () => api<{ invoices: OpenInvoice[] }>(`/api/contacts/${client?.value}/open-invoices`) });
+  const invoices = open.data?.invoices ?? [];
+  const shown = byHand ? split : autoSplit(num(v.amount), invoices);
+  const applied = Math.round(invoices.reduce((s, o) => s + num(shown[o.id] ?? ''), 0) * 100) / 100;
+  const extra = Math.round((num(v.amount) - applied) * 100) / 100;
+  return (
+    <ModalDialog onClose={onClose} width="large">
+      <ModalHeader>
+        <ModalTitle>{t.receiveTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <p className="muted">{t.receiveIntro}</p>
+          <div className="field">
+            <label htmlFor="rcv-client" className="field-legend">{t.receiveClient}</label>
+            <AsyncSelect
+              inputId="rcv-client"
+              cacheOptions
+              defaultOptions
+              loadOptions={async (s: string) => (await api<{ contacts: Array<{ id: string; name: string; company: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`)).contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))}
+              value={client as never}
+              onChange={(o) => {
+                setClient(o as typeof client);
+                setByHand(false);
+              }}
+              menuPosition="fixed"
+              menuPortalTarget={document.body}
+              classNamePrefix="modal-select"
+            />
+          </div>
+          <div className="form-grid">
+            <TextField id="rcv-amt" label={t.amount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+            <TextField id="rcv-date" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
+            <SelectField id="rcv-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
+            <TextField id="rcv-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+            <TextField id="rcv-dep" label={t.depositTo} value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} />
+          </div>
+          {client && open.data && invoices.length === 0 && <p className="muted">{t.receiveNone}</p>}
+          {invoices.length > 0 && (
+            <div className="rate-matrix-wrap">
+              <table className="budget-table is-aligned">
+                <thead>
+                  <tr>
+                    <th scope="col">{t.receiveCol.invoice}</th>
+                    <th scope="col">{t.receiveCol.date}</th>
+                    <th scope="col" className="num">{t.receiveCol.due}</th>
+                    <th scope="col" className="num">{t.receiveCol.pay}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.map((o) => (
+                    <tr key={o.id}>
+                      <th scope="row">{o.number}</th>
+                      <td>{formatDate(o.dueDate ?? o.invoiceDate)}</td>
+                      <td className="num">{inr2(o.due)}</td>
+                      <td className="num">
+                        <Textfield
+                          aria-label={`${t.receiveCol.pay} ${o.number}`}
+                          inputMode="decimal"
+                          value={shown[o.id] ?? ''}
+                          onChange={(e) => {
+                            setSplit({ ...shown, [o.id]: e.currentTarget.value });
+                            setByHand(true);
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {num(v.amount) > 0 && (
+            <p className={extra < -0.005 ? 'text-danger' : 'muted'}>
+              {extra < -0.005 ? t.receiveOver(inr2(-extra)) : [t.receiveApplied(inr2(applied)), extra > 0.005 ? t.receiveExtra(inr2(extra)) : ''].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          isDisabled={!client || !num(v.amount) || extra < -0.005}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await api('/api/payments/receive', {
+                method: 'POST',
+                json: { contactId: client?.value, amount: num(v.amount), receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, depositTo: v.depositTo || null, allocations: invoices.map((o) => ({ invoiceId: o.id, amount: num(shown[o.id] ?? '') })) },
+              });
+              await onDone();
+              toast(t.receiveDone);
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {labels.common.save}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }
 

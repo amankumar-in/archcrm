@@ -23,6 +23,30 @@ import { loadInvoice, numberAndIssue, paidByInvoice, recordInvoicePayment, saveI
 import { paymentModes } from './projects.js';
 import { firmDetails } from './quotations.js';
 
+const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+async function addAdvance(ctx: WorkspaceContext, v: Omit<typeof customerAdvance.$inferInsert, 'workspaceId' | 'number' | 'createdBy'>) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`advance:${ctx.workspace.id}`}))`);
+    const [max] = await tx.select({ n: sql<number>`coalesce(max(${customerAdvance.number}), 0)::int` }).from(customerAdvance).where(eq(customerAdvance.workspaceId, ctx.workspace.id));
+    const [a] = await tx.insert(customerAdvance).values({ ...v, workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, createdBy: ctx.user.id }).returning();
+    return a!;
+  });
+}
+
+/** A client's issued, unpaid tax invoices, oldest first, with what is still due on each (from the figures). */
+async function openInvoices(workspaceId: string, contactId: string) {
+  const rows = (
+    await db.execute(sql`
+      select i.id, i.number, i.invoice_date, i.due_date, i.total::float as total, f.due::float as due, i.project_id
+      from invoice i join figures_invoice f on f.id = i.id left join project pr on pr.id = i.project_id
+      where i.workspace_id = ${workspaceId} and coalesce(i.contact_id, pr.contact_id) = ${contactId} and i.kind = 'tax' and i.status in ('issued', 'partly_paid') and f.due > 0.005
+      order by coalesce(i.due_date, i.invoice_date), i.invoice_date, i.number`)
+  ).rows as Array<{ id: string; number: string; invoice_date: string | Date; due_date: string | Date | null; total: number; due: number; project_id: string | null }>;
+  const day = (d: string | Date | null) => (d === null ? null : typeof d === 'string' ? d.slice(0, 10) : new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10));
+  return rows.map((r) => ({ id: r.id, number: r.number, invoiceDate: day(r.invoice_date)!, dueDate: day(r.due_date), total: Number(r.total), due: r2(Number(r.due)), projectId: r.project_id }));
+}
+
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -277,16 +301,74 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       clientName = c.company ?? c.name;
     }
     if (!clientName) throw badRequest('Choose the client.');
-    const row = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`advance:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ n: sql<number>`coalesce(max(${customerAdvance.number}), 0)::int` }).from(customerAdvance).where(eq(customerAdvance.workspaceId, ctx.workspace.id));
-      const [a] = await tx
-        .insert(customerAdvance)
-        .values({ workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, contactId: body.contactId ?? null, clientName, projectId: body.projectId ?? null, receivedOn: body.receivedOn, amount: r2(body.amount), mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: body.placeOfSupply ?? ctx.workspace.state, description: body.description, createdBy: ctx.user.id })
-        .returning();
-      return a!;
-    });
+    const row = await addAdvance(ctx, { contactId: body.contactId ?? null, clientName, projectId: body.projectId ?? null, receivedOn: body.receivedOn, amount: r2(body.amount), mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: body.placeOfSupply ?? ctx.workspace.state, description: body.description });
     return reply.code(201).send({ advance: row });
+  });
+
+  /** A client's unpaid invoices, oldest first, with what is due on each (for one payment across several invoices). */
+  app.get<{ Params: { id: string } }>('/api/contacts/:id/open-invoices', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    return { invoices: await openInvoices(ctx.workspace.id, z.uuid().parse(request.params.id)) };
+  });
+
+  /**
+   * Receive one payment from a client across several invoices (Zoho Books' Record Payment): the amount settles the
+   * invoices as split, or oldest first when no split is given, and anything left over is kept as the client's advance.
+   * Every split is checked before anything is recorded.
+   */
+  app.post('/api/payments/receive', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const body = z
+      .object({
+        contactId: z.uuid(),
+        amount: z.number().positive('Enter the amount received.').max(100_000_000_000),
+        receivedOn: z.iso.date(),
+        mode: z.enum(paymentModes),
+        reference: text(80),
+        depositTo: text(60),
+        allocations: z.array(z.object({ invoiceId: z.uuid(), amount: z.number().min(0).max(100_000_000_000) })).max(200).optional(),
+      })
+      .parse(request.body);
+    if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
+    const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!c) throw badRequest('That contact does not exist.');
+    const open = await openInvoices(ctx.workspace.id, c.id);
+    let plan: Array<{ invoiceId: string; amount: number }>;
+    if (body.allocations) {
+      plan = body.allocations.filter((a) => a.amount > 0).map((a) => ({ invoiceId: a.invoiceId, amount: r2(a.amount) }));
+      if (new Set(plan.map((a) => a.invoiceId)).size !== plan.length) throw badRequest('Each invoice can appear once.');
+    } else {
+      let left = body.amount;
+      plan = [];
+      for (const o of open) {
+        if (left <= 0.005) break;
+        let amt = r2(Math.min(left, o.due));
+        if (o.projectId) amt = Math.floor(amt);
+        if (amt > 0) plan.push({ invoiceId: o.id, amount: amt });
+        left = r2(left - amt);
+      }
+    }
+    const applied = r2(plan.reduce((s, a) => s + a.amount, 0));
+    if (applied > body.amount + 0.005) throw badRequest(`The split adds up to ${inr(applied)}, more than the ${inr(body.amount)} received.`);
+    for (const a of plan) {
+      const o = open.find((x) => x.id === a.invoiceId);
+      if (!o) throw badRequest('One of the invoices is not an unpaid invoice of this client.');
+      if (a.amount > o.due + 0.005) throw badRequest(`Only ${inr(o.due)} is due on ${o.number}.`);
+      if (o.projectId && !Number.isInteger(a.amount)) throw badRequest(`Enter whole rupees for ${o.number}.`);
+    }
+    const note = plan.length > 1 || applied < body.amount ? `Part of one payment of ${inr(body.amount)}` : null;
+    for (const a of plan) {
+      const inv = await loadInvoice(ctx, a.invoiceId);
+      await recordInvoicePayment(ctx.workspace.id, ctx.user.id, inv, { amount: a.amount, tds: 0, bankCharges: 0, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note, depositTo: body.depositTo });
+    }
+    const extra = r2(body.amount - applied);
+    const advance =
+      extra > 0.005
+        ? await addAdvance(ctx, { contactId: c.id, clientName: c.company ?? c.name, projectId: null, receivedOn: body.receivedOn, amount: extra, mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: ctx.workspace.state, description: `Left over from one payment of ${inr(body.amount)}` })
+        : null;
+    return reply.code(201).send({ applied: plan, advance });
   });
 
   app.get<{ Params: { id: string } }>('/api/customer-advances/:id', async (request) => {

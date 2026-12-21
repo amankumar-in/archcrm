@@ -459,6 +459,11 @@
   text-align: end;
 }
 
+.budget-table.is-aligned th,
+.budget-table.is-aligned td {
+  vertical-align: middle;
+}
+
 .budget-table thead th {
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
