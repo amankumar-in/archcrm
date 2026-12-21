@@ -97,7 +97,7 @@ export function BillsList() {
       />
       <PurchaseTabs active="bills" />
       {q.data && (
-        <div className="kpi-grid">
+        <div className="kpi-grid purchase-kpis">
           <button type="button" className="kpi" onClick={() => setParams({ view: 'open' })}>
             <span className="kpi-label">{t.owedTile}</span>
             <span className="kpi-value">{inr2(q.data.owed)}</span>
@@ -354,7 +354,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
             <SelectField id="bf-state" label={t.sourceOfSupply} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} hint={t.sourceHint} />
             <TextField id="bf-no" label={t.vendorBillNo} required value={h.vendorBillNumber} onChange={(vendorBillNumber) => setH({ ...h, vendorBillNumber })} />
             <TextField id="bf-date" label={t.billDate} type="date" required value={h.billDate} onChange={(billDate) => setH({ ...h, billDate })} />
-            <SelectField id="bf-terms" label={t.terms} options={t.termOptions} value={h.terms} onChange={(v) => setH({ ...h, terms: v ?? '15', dueDate: v === 'custom' ? due : h.dueDate })} />
+            <SelectField id="bf-terms" label={t.terms} options={[...t.termOptions]} value={h.terms} onChange={(v) => setH({ ...h, terms: v ?? '15', dueDate: v === 'custom' ? due : h.dueDate })} />
             {h.terms === 'custom' ? (
               <TextField id="bf-due" label={t.dueDate} type="date" value={h.dueDate} onChange={(dueDate) => setH({ ...h, dueDate })} />
             ) : (

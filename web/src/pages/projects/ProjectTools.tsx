@@ -30,7 +30,8 @@ export interface Tools {
   selections: Selection[];
   punch: Punch[];
   rfis: Rfi[];
-  budget: Array<{ id: string | null; costCode: string; description: string | null; budget: number; committed: number; spent: number; remaining: number; quoted: number; margin: number | null }>;
+  tradeTasksMade?: boolean;
+  budget: Array<{ id: string | null; costCode: string; description: string | null; budget: number; estimated?: boolean; committed: number; spent: number; remaining: number; quoted: number; margin: number | null }>;
   clientLink: boolean;
 }
 interface ChangeOrder {
@@ -1042,7 +1043,7 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
                       {r.description && <span className="cell-sub">{r.description}</span>}
                     </th>
                     <td className="num">{r.quoted ? inr0(r.quoted) : '—'}</td>
-                    <td className="num">{inr0(r.budget)}</td>
+                    <td className="num">{r.estimated ? <span className="text-warning">{`${inr0(r.budget)} · ${t.estimateTag}`}</span> : inr0(r.budget)}</td>
                     <td className="num">{r.margin === null ? '—' : `${inr0(r.margin)} (${r.quoted ? Math.round((r.margin / r.quoted) * 100) : 0}%)`}</td>
                     <td className="num">{inr0(r.committed)}</td>
                     <td className="num">{inr0(r.spent)}</td>

@@ -117,3 +117,13 @@
   color: var(--ds-text);
   overflow-wrap: anywhere;
 }
+
+.purchase-kpis {
+  margin-block-end: var(--ds-space-200);
+}
+
+.purchase-kpis button.kpi {
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}

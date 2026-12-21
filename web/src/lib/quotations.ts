@@ -251,4 +251,15 @@ export function useNewQuote() {
 }
 
 /** One-line address: line breaks become commas ("Flat 4, Pune 411038\nKothrud" → "Flat 4, Pune 411038, Kothrud"). */
-export const oneLineAddress = (a: string | null | undefined) => (a ?? '').split(/\s*[\r\n]+\s*/).map((x) => x.trim().replace(/,$/, '')).filter(Boolean).join(', ');
+/** An address on one line. Parts a later line repeats ("Kothrud, Pune" after "Paud Road, Kothrud, Pune 411038") are left out. */
+export function oneLineAddress(a: string | null | undefined) {
+  const parts: string[] = [];
+  for (const piece of (a ?? '').split(/\s*(?:[\r\n]+|,)\s*/)) {
+    const p = piece.trim().replace(/,$/, '');
+    if (!p) continue;
+    const esc = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|[\\s,])${esc}($|[\\s,])`, 'i').test(parts.join(', '))) continue;
+    parts.push(p);
+  }
+  return parts.join(', ');
+}

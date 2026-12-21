@@ -83,7 +83,7 @@ export function VendorsList() {
               },
               { key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => v.phone ?? '—' },
               { key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '—' },
-              { key: 'msme', label: t.msmeShort, value: (v) => (v.msme ? t.yes : ''), render: (v) => (v.msme ? <Lozenge appearance="new">{t.msmeShort}</Lozenge> : '') },
+              { key: 'msme', label: t.msmeShort, value: (v) => (v.msme ? t.yes : ''), render: (v) => (v.msme ? <Lozenge appearance="inprogress">{t.msmeShort}</Lozenge> : '') },
               { key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => t.termsDays(v.paymentTermsDays) },
               { key: 'orders', label: t.colOpenOrders, align: 'end', value: (v) => v.openOrders, render: (v) => v.openOrders },
               { key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr2(v.credits) : '—') },
@@ -163,7 +163,7 @@ export function VendorPage() {
         title={
           <span className="title-with-tag">
             {v.company ?? v.name}
-            {p?.msme && <Lozenge appearance="new">{t.msmeShort}</Lozenge>}
+            {p?.msme && <Lozenge appearance="inprogress">{t.msmeShort}</Lozenge>}
           </span>
         }
         description={[v.company ? v.name : null, v.phone, v.gstin].filter(Boolean).join(' · ')}
@@ -181,7 +181,7 @@ export function VendorPage() {
           </span>
         }
       />
-      <div className="kpi-grid">
+      <div className="kpi-grid purchase-kpis">
         <div className="kpi">
           <span className="kpi-label">{t.colPayables}</span>
           <span className="kpi-value">{inr2(d.summary.payables)}</span>

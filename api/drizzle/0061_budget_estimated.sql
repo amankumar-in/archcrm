@@ -1,0 +1,1 @@
+ALTER TABLE "project_budget_line" ADD COLUMN "estimated" boolean DEFAULT false NOT NULL;

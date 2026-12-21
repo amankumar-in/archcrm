@@ -125,7 +125,7 @@ export function measureOf(item: { unit: string; category?: string; material?: st
   return 'front';
 }
 
-export function parseRoom(i: { lengthFt: number | null; widthFt: number | null; details: string | null; description: string }): Room | undefined {
+export function parseRoom(i: { lengthFt?: number | null; widthFt?: number | null; details?: string | null; description: string }): Room | undefined {
   const d = i.details ?? '';
   if (!i.lengthFt || !i.widthFt || !(/Room /.test(d) || /, measured /.test(i.description))) return undefined;
   return {
@@ -929,7 +929,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 return (
                   <li key={r.key} className="tool-row">
                     <span className="tool-main">
-                      <span className="strong">{[r.section, r.description].filter(Boolean).join(': ') || t.untitledLine}</span>
+                      <span className="strong">{r.description || t.untitledLine}</span>
                       <span className="text-warning">{noQty && noRate ? t.zeroBoth : noQty ? t.zeroQty : t.zeroRate}</span>
                     </span>
                     <Button

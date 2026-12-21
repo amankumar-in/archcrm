@@ -126,8 +126,8 @@ describe('project tools', () => {
     expect((await call(app, owner, 'POST', `/api/projects/${projectId}/budget/from-quote`)).statusCode).toBe(200);
     const tools = (await call(app, owner, 'GET', `/api/projects/${projectId}/tools`)).json();
     expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'Carpentry').budget).toBe(18000);
-    // No purchase rate on the ceiling line: cost estimated at 75% of the quoted 33,000, and the margin shown.
-    expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'False ceiling')).toMatchObject({ budget: 24750, quoted: 33000, margin: 8250 });
+    // No purchase rate on the ceiling line: no made-up cost, the head is marked as an estimate and shows no margin.
+    expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'False ceiling')).toMatchObject({ budget: 0, quoted: 33000, margin: null, estimated: true });
     const boq = (await call(app, owner, 'GET', `/api/projects/${projectId}/boq`)).json().lines;
     expect(boq).toHaveLength(2);
     const po = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, newVendor: { name: 'Century Ply Depot', phone: '9876588888' }, fromQuote: [{ quotationItemId: boq[0].id, quantity: 200 }] });
@@ -142,6 +142,9 @@ describe('project tools', () => {
     const order2 = (await call(app, owner, 'GET', `/api/purchase-orders/${po2.json().order.id}`)).json();
     expect(order2.items[0].rate).toBe(83);
     expect(order2.order.notes).toContain('Confirm with the vendor');
+    // The guessed rate is flagged and the order cannot go to the vendor until someone confirms it.
+    expect(order2.items[0].rateEstimated).toBe(true);
+    expect((await call(app, owner, 'POST', `/api/purchase-orders/${po2.json().order.id}/status`, { status: 'sent' })).statusCode).toBe(400);
   });
 
   it('makes one task per trade from the accepted quotation, once', async () => {
@@ -174,8 +177,20 @@ describe('project tools', () => {
     expect(view.project.jobType).toBe('modular');
     expect(view.stages.length).toBeGreaterThan(0);
     expect(view.milestones.map((m: { percent: number }) => m.percent)).toEqual([40, 50, 10]);
+    // "On installation" is tied to the installation stage, not to the first stage.
+    const install = view.stages.find((st: { name: string }) => /installation/i.test(st.name));
+    expect(view.milestones[1].stageId).toBe(install.id);
     const tools = (await call(app, owner, 'GET', `/api/projects/${pr.id}/tools`)).json();
     expect(tools.budget.map((b: { costCode: string }) => b.costCode)).toEqual(['Carpentry']);
     expect((await call(app, owner, 'POST', `/api/projects/${pr.id}/setup-from-quote`, {})).json().done).toEqual([]);
+  });
+});
+
+describe('payment plan stages', () => {
+  it('ties "materials reach site" to the end of factory work, not civil work', async () => {
+    const { stageTriggers } = await import('../src/routes/projects.js');
+    const names = ['Design sign-off', 'Site preparation and civil work', 'Electrical and plumbing', 'False ceiling', 'Carpentry and modular (factory)', 'Installation', 'Painting and polishing', 'Cleaning and handover'];
+    const plan = stageTriggers([{ label: 'On booking', percent: 50, stage: null }, { label: 'When materials reach site', percent: 40, stage: null }, { label: 'On handover', percent: 10, stage: null }], names)!;
+    expect(plan.map((p) => p.stage)).toEqual([null, 4, 7]);
   });
 });

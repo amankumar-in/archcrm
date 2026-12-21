@@ -137,8 +137,13 @@ describe('quotation catalogue', () => {
     const q = (await call(app, owner, 'POST', '/api/quotations', { visitId })).json().quotation;
     const d = (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json();
     expect(d.quotation).toMatchObject({ clientName: 'Arjun Rao', area: 1250, workTypeName: 'Interiors (turnkey)' });
-    expect(d.items.map((i: { section: string; quantity: number }) => [i.section, i.quantity])).toEqual([['Kitchen', 80], ['Master bedroom', 168]]);
-    expect(d.items[0].description).toContain('18.5 rft');
+    // Each room brings the lines its kind of room needs, each measured its own way: kitchen units along two walls
+    // (10 + 8 = 18 rft), ceiling on the floor (80 sq ft), painted walls waiting for a height; the bedroom's wardrobe front
+    // (12 ft × 7 ft) and ceiling (168 sq ft).
+    const got = d.items.map((i: { section: string; unit: string; quantity: number }) => [i.section, i.unit, i.quantity]);
+    expect(got).toEqual(expect.arrayContaining([['Kitchen', 'rft', 18], ['Kitchen', 'sqft', 80], ['Master bedroom', 'sqft', 84], ['Master bedroom', 'sqft', 168]]));
+    expect(d.items.find((i: { details: string | null }) => /height not measured/.test(i.details ?? ''))).toBeTruthy();
+    expect(d.items[0].details).toContain('18.5 rft');
   });
 
   it('applies a quote discount and adjustment, keeps unpicked optional lines out, and takes a signature on the link', async () => {

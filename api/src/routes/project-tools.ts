@@ -183,8 +183,11 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
   const withGst = (c: typeof changeOrder.$inferSelect) => Math.round(c.amount * (1 + c.gstRate / 100));
   const approved = cos.filter((c) => c.status === 'approved').reduce((s, c) => s + withGst(c), 0);
   const hide = <T extends object>(rows: T[], keys: Array<keyof T>) => (money ? rows : rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, keys.includes(k as keyof T) ? null : v])) as T));
+  // Trade tasks already made from the quotation ("Carpentry: <project>"), so the button to make them can go.
+  const [trade] = await db.select({ n: sql<number>`count(*)::int` }).from(task).where(and(eq(task.projectId, p.id), sql`${task.title} like ${`%: ${p.name}`}`));
   return {
     costCodes,
+    tradeTasksMade: (trade?.n ?? 0) > 0,
     changeOrders: hide(cos, ['amount']),
     changeSummary: money ? { approved: r2(approved), pending: r2(cos.filter((c) => c.status === 'sent').reduce((s, c) => s + withGst(c), 0)), revisedContract: p.contractValue === null ? null : r2(p.contractValue + approved), scheduleDays: cos.filter((c) => c.status === 'approved').reduce((s, c) => s + c.scheduleDays, 0) } : null,
     selections: selections.map((sel) => {

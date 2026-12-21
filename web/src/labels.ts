@@ -1613,6 +1613,7 @@ export const labels = {
     evRfi: (n: number, subject: string) => `RFI-${n} answered: ${subject}`,
   },
   ptools: {
+    estimateTag: 'incomplete: no purchase rates',
     tabs: { timeline: 'Timeline', changes: 'Change orders', selections: 'Selections', punch: 'Snag list', rfis: 'RFIs', budget: 'Budget' },
     // Timeline (Gantt)
     timeline: 'Timeline',
@@ -2358,7 +2359,7 @@ export const labels = {
     bankName: 'Bank and branch',
     upiId: 'UPI ID',
     openContact: 'Open contact',
-    vendorTabs: { bills: 'Bills', orders: 'Purchase orders', credits: 'Advances and credits', payments: 'Payments made', statement: 'Statement' } as Record<string, string>,
+    vendorTabs: { bills: 'Bills', orders: 'Purchase orders', credits: 'Advances and credits', payments: 'Payments made', statement: 'Statement' },
     statementPeriod: 'Period',
     periods: { fy: 'This financial year', lastFy: 'Last financial year', month: 'This month', quarter: 'Last 3 months' } as Record<string, string>,
     statementTitle: (vendor: string) => `Statement of account: ${vendor}`,

@@ -293,7 +293,9 @@ function roomLines(r: typeof siteRoom.$inferSelect, library: Array<typeof quoteL
     else if (p.measure === 'twoWalls') quantity = r2q(L! + B!);
     else if (p.measure === 'walls') quantity = H ? r2q(2 * (L! + B!) * H) : 0;
     else quantity = r2q(Math.min(L!, B!) * 7);
-    return [{ ...base, description: item.description, details: roomNote, material: item.material, libraryItemId: item.id, hsnSac: item.hsnSac, unit: item.unit, quantity: quantity || 1, rate: item.rate, gstRate: Number(item.gstRate) }];
+    // The site notes for the room ("Counter 18.5 rft") go with its first line, so nothing measured on site is lost.
+    const notes = p === plan[0] && r.notes ? `${roomNote ?? ''}. Site note: ${r.notes}` : roomNote;
+    return [{ ...base, description: item.description, details: notes, material: item.material, libraryItemId: item.id, hsnSac: item.hsnSac, unit: item.unit, quantity: quantity || 1, rate: item.rate, gstRate: Number(item.gstRate) }];
   });
   if (lines.length) return lines;
   // A room without sizes, or with no matching catalogue items: one line with its floor area to price by hand.

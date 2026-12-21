@@ -247,7 +247,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const [extra, setExtra] = useState<'advance' | 'expected' | 'cancelItems' | 'reject' | null>(null);
   const estimates = rows.filter((r) => r.rateEstimated).length;
   const isOwner = data.approval.canApprove;
-  const needsApproval = data.approval.limit !== null && (editable ? totals.total : (o.total ?? 0)) > data.approval.limit && !o.approvedAt && !isOwner;
+  const needsApproval = (total: number) => data.approval.limit !== null && total > data.approval.limit && !o.approvedAt && !isOwner;
   const clone = async () => {
     try {
       const res = await api<{ order: { id: string } }>(`/api/purchase-orders/${o.id}/clone`, { method: 'POST' });
@@ -368,7 +368,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
               </>
             )}
             {data.seeCosts && (o.status === 'sent' || o.status === 'partly_received' || o.status === 'received') && can('purchase.create') && <Button onClick={() => void convertToBill()}>{t.convertToBill}</Button>}
-            {editable && <Button appearance="primary" onClick={() => setConfirm('sent')}>{needsApproval ? labels.pay.submitForApproval : t.send}</Button>}
+            {editable && <Button appearance="primary" onClick={() => setConfirm('sent')}>{needsApproval(totals.total) ? labels.pay.submitForApproval : t.send}</Button>}
             {o.status === 'pending_approval' && isOwner && (
               <>
                 <Button onClick={() => setExtra('reject')}>{labels.pay.reject}</Button>

@@ -16,6 +16,7 @@ import { useNewQuote } from '../../lib/quotations';
 import { MoreActions } from '../../components/Record';
 import { VisitMedia } from './VisitMedia';
 import { useSession } from '../../session/SessionProvider';
+import { oneLineAddress } from '../../lib/quotations';
 
 const v = labels.visits;
 
@@ -173,7 +174,7 @@ export function VisitDetail() {
             <Lozenge appearance={statusAppearance[visit.status] ?? 'default'}>{v.status[visit.status]}</Lozenge>
           </span>
         }
-        description={[visitNumber(visit.number), formatDateTime(visit.scheduledAt), visit.address?.split('\n')[0]].filter(Boolean).join(' · ')}
+        description={[visitNumber(visit.number), formatDateTime(visit.scheduledAt), oneLineAddress(visit.address)].filter(Boolean).join(' · ')}
         actions={
           <span className="quick-actions">
             {can('quotations.create') && visit.status === 'completed' && (

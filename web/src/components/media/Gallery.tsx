@@ -232,7 +232,7 @@ function Lightbox({
     const key = (e: KeyboardEvent) => {
       // Keys typed in a field or an open dropdown belong to it: Escape closes the menu, not the whole viewer.
       const el = e.target instanceof Element ? e.target : null;
-      if (e.defaultPrevented || document.querySelector('.modal-select__menu') || el?.closest('input, textarea, select, [contenteditable="true"], canvas')) return;
+      if (e.defaultPrevented || document.querySelector('.modal-select__menu') || el?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') onIndex((index + 1) % items.length);
       else if (e.key === 'ArrowLeft') onIndex((index - 1 + items.length) % items.length);
