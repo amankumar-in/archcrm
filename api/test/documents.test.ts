@@ -120,7 +120,9 @@ describe('documents', () => {
     expect((await call(app, owner, 'POST', `/api/documents/${res.json().document.id}/request-approval`, {})).statusCode).toBe(400);
   });
 
-  it('deletes a document with its files', async () => {
+  it('moves a deleted document to the bin, and deleting it there removes it and its files', async () => {
+    expect((await call(app, owner, 'DELETE', `/api/documents/${docId}`)).statusCode).toBe(204);
+    expect((await call(app, owner, 'GET', `/api/documents/${docId}`)).json().document.deletedAt).toBeTruthy();
     expect((await call(app, owner, 'DELETE', `/api/documents/${docId}`)).statusCode).toBe(204);
     expect((await call(app, owner, 'GET', `/api/documents/${docId}`)).statusCode).toBe(404);
   });

@@ -1,6 +1,11 @@
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
-import Button from '@atlaskit/button/new';
+import Button, { IconButton } from '@atlaskit/button/new';
+import StarFilledIcon from '@atlaskit/icon/core/star-starred';
+import StarUnstarredIcon from '@atlaskit/icon/core/star-unstarred';
+import { ViewPicker } from '../../components/ViewPicker';
+import { mediaSrc } from '../../components/media/Gallery';
+import { toast } from '../../components/Toast';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -43,9 +48,12 @@ export function DocumentsPage() {
   const [uploading, setUploading] = useState(params.get('upload') === '1');
   const category = params.get('category') ?? '';
   const status = params.get('status') ?? '';
+  // Drive's left-hand places as views: documents, starred, every file in the firm, storage, and the bin.
+  const view = params.get('view') ?? 'all';
+  const docView = view === 'starred' || view === 'bin' ? view : 'all';
   const query = useQuery({
-    queryKey: ['documents', 'list', category, status, params.get('q') ?? ''],
-    queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${new URLSearchParams(Object.fromEntries(Object.entries({ category, status, q: params.get('q') ?? '' }).filter(([, v]) => v))).toString()}`),
+    queryKey: ['documents', 'list', category, status, params.get('q') ?? '', docView],
+    queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${new URLSearchParams(Object.fromEntries(Object.entries({ category, status, q: params.get('q') ?? '', view: docView }).filter(([, v]) => v))).toString()}`),
     placeholderData: keepPreviousData,
   });
   const set = (key: string, value: string) => {
@@ -58,6 +66,7 @@ export function DocumentsPage() {
   const typeOptions = [{ label: t.allTypes, value: '' }, ...categoryOptions.map((c) => ({ label: c.label, value: c.key }))];
   const isMobile = useIsMobile();
   const statusOptions = [{ label: t.allStatuses, value: '' }, ...Object.entries(t.status).map(([value, label]) => ({ label, value }))];
+  const picker = <ViewPicker label={t.title} views={Object.entries(t.views).map(([key, label]) => ({ key, label }))} active={view} onChange={(k) => set('view', k === 'all' ? '' : k)} />;
 
   return (
     <>
@@ -90,8 +99,11 @@ export function DocumentsPage() {
           <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('documents.create') ? <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button> : undefined} />
         ) : isMobile ? (
           <DocumentList docs={docs} showClient />
+        ) : view === 'files' || view === 'storage' ? (
+          <AllFiles view={view} q={params.get('q') ?? ''} picker={picker} />
         ) : (
-          <DocumentTable docs={docs} empty={<EmptyState header={t.empty} description={t.emptyBody} />} toolbar={<>
+          <DocumentTable docs={docs} bin={view === 'bin'} empty={<EmptyState header={view === 'bin' ? t.binEmpty : t.empty} description={view === 'bin' ? t.binEmptyBody : t.emptyBody} />} toolbar={<>
+          {picker}
           <div className="toolbar-search">
             <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
           </div>
@@ -109,7 +121,7 @@ export function DocumentsPage() {
   );
 }
 
-function DocumentTable({ docs, empty, toolbar }: { docs: DocumentRow[]; empty: ReactNode; toolbar: ReactNode }) {
+function DocumentTable({ docs, empty, toolbar, bin }: { docs: DocumentRow[]; empty: ReactNode; toolbar: ReactNode; bin?: boolean }) {
   const queryClient = useQueryClient();
   const { can } = useSession();
   const cats = Object.values(t.categories).map((v) => ({ value: v, label: v }));
@@ -132,18 +144,61 @@ function DocumentTable({ docs, empty, toolbar }: { docs: DocumentRow[]; empty: R
           value: (d) => d.title,
           render: (d) => (
             <span className="cell-person">
+              {!bin && (
+                <IconButton
+                  appearance="subtle"
+                  spacing="compact"
+                  icon={d.starred ? StarFilledIcon : StarUnstarredIcon}
+                  label={d.starred ? t.unstar : t.star}
+                  isSelected={Boolean(d.starred)}
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    await api(`/api/documents/${d.id}`, { method: 'PATCH', json: { starred: !d.starred } });
+                    await queryClient.invalidateQueries({ queryKey: ['documents'] });
+                  }}
+                />
+              )}
               <span className="doc-badge doc-badge-sm" aria-hidden="true">{(d.fileName?.split('.').pop() ?? '').slice(0, 4).toUpperCase()}</span>
               <Link to={`/app/documents/${d.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{d.title}</Link>
             </span>
           ),
         },
         { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: cats, render: (d) => t.categories[d.category] },
-        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision)) },
+        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => d.revisionLabel ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision)) },
         { key: 'client', label: labels.linked.col, value: (d) => linkedName(d), filter: [...new Set(docs.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (d) => <LinkedTo record={d} /> },
         { key: 'size', label: t.colSize, align: 'end', value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
         { key: 'updated', label: t.colUpdated, value: (d) => d.updatedAt, filter: 'date', render: (d) => formatDate(d.updatedAt) },
         { key: 'status', label: labels.leads.status, value: (d) => t.status[d.status] ?? d.status, filter: stats, render: (d) => <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge> },
       ]}
+      rowActions={
+        bin && can('documents.delete')
+          ? (d) => (
+              <span className="quick-actions">
+                <Button
+                  spacing="compact"
+                  onClick={async () => {
+                    await api(`/api/documents/${d.id}/restore`, { method: 'POST' });
+                    toast(t.restored);
+                    await queryClient.invalidateQueries({ queryKey: ['documents'] });
+                  }}
+                >
+                  {t.restore}
+                </Button>
+                <Button
+                  spacing="compact"
+                  appearance="subtle"
+                  onClick={async () => {
+                    await api(`/api/documents/${d.id}`, { method: 'DELETE' });
+                    toast(t.deletedForever);
+                    await queryClient.invalidateQueries({ queryKey: ['documents'] });
+                  }}
+                >
+                  {t.deleteForever}
+                </Button>
+              </span>
+            )
+          : undefined
+      }
       bulk={
         can('documents.delete')
           ? [
@@ -159,6 +214,62 @@ function DocumentTable({ docs, empty, toolbar }: { docs: DocumentRow[]; empty: R
           : []
       }
     />
+  );
+}
+
+interface FileItem {
+  id: string;
+  source: 'document' | 'quote' | 'bill' | 'expense' | 'visit' | 'photo';
+  name: string;
+  mime: string | null;
+  size: number | null;
+  at: string;
+  recordLabel: string | null;
+  link: string;
+  url: string;
+}
+
+/** Every file in the firm (documents, quote files, vendor bills, receipts, site and project photos) with the record
+ *  it belongs to, or the storage view with the largest files first. */
+function AllFiles({ view, q, picker }: { view: 'files' | 'storage'; q: string; picker: ReactNode }) {
+  const files = useQuery({ queryKey: ['files', q], enabled: view === 'files', queryFn: () => api<{ files: FileItem[] }>(`/api/files${q ? `?q=${encodeURIComponent(q)}` : ''}`) });
+  const storage = useQuery({ queryKey: ['files-storage'], enabled: view === 'storage', queryFn: () => api<{ totalBytes: number; bySource: Array<{ source: string; bytes: number }>; largest: FileItem[] }>('/api/files/storage') });
+  const rows = view === 'files' ? (files.data?.files ?? []) : (storage.data?.largest ?? []);
+  const kinds = Object.values(t.sources).map((label) => ({ value: label, label }));
+  return (
+    <>
+      {view === 'storage' && storage.data && (
+        <p className="muted">{t.storageUsed(formatSize(storage.data.totalBytes), storage.data.bySource.map((x) => `${t.sources[x.source] ?? x.source} ${formatSize(x.bytes)}`).join(' · '))}</p>
+      )}
+      <ErrorNotice error={files.error ?? storage.error} />
+      <DataTable
+        id={view === 'files' ? 'all-files' : 'storage'}
+        noun={t.fileCount}
+        rows={rows}
+        rowKey={(f) => f.id}
+        rowHref={(f) => f.link}
+        exportName={view === 'files' ? 'files' : 'storage'}
+        toolbar={picker}
+        empty={<EmptyState header={t.noFiles} />}
+        columns={[
+          {
+            key: 'name',
+            label: t.colName,
+            fixed: true,
+            value: (f) => f.name,
+            render: (f) => (
+              <a href={mediaSrc(f.url)} target="_blank" rel="noopener noreferrer" className="strong" onClick={(e) => e.stopPropagation()}>
+                {f.name}
+              </a>
+            ),
+          },
+          { key: 'source', label: t.colSource, value: (f) => t.sources[f.source], filter: kinds, render: (f) => t.sources[f.source] },
+          { key: 'record', label: t.colRecord, value: (f) => f.recordLabel, render: (f) => (f.recordLabel ? <Link to={f.link} onClick={(e) => e.stopPropagation()}>{f.recordLabel}</Link> : '—') },
+          { key: 'size', label: t.colSize, align: 'end', value: (f) => f.size, filter: 'number', render: (f) => formatSize(f.size) },
+          { key: 'at', label: t.colUpdated, value: (f) => f.at, filter: 'date', render: (f) => formatDate(f.at) },
+        ]}
+      />
+    </>
   );
 }
 
@@ -489,7 +600,7 @@ function DocumentView({ data }: { data: Detail }) {
               {data.revisions.map((r) => (
                 <li key={r.id} className="followup">
                   <button type="button" className={`followup-main library-row${r.revision === shown ? ' is-current' : ''}`} onClick={() => setShown(r.revision)}>
-                    <span className="followup-name">{`${revLabel(r.revision)}${r.revision === doc.currentRevision ? ` · ${t.current}` : ''}`}</span>
+                    <span className="followup-name">{`${r.label ?? revLabel(r.revision)}${r.revision === doc.currentRevision ? ` · ${t.current}` : ''}`}</span>
                     <span className="followup-when">{[formatDateTime(r.createdAt), r.uploadedByName ? t.uploadedBy(r.uploadedByName) : null, formatSize(r.sizeBytes)].filter(Boolean).join(' · ')}</span>
                     {r.note && <span className="followup-when">{r.note}</span>}
                   </button>
@@ -566,6 +677,7 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState('');
+  const [label, setLabel] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<Error | null>(null);
   return (
@@ -581,6 +693,7 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
             <Button onClick={() => input.current?.click()}>{t.chooseFile}</Button>
             <span className="muted">{file ? `${file.name} · ${formatSize(file.size)}` : t.fileHint}</span>
           </div>
+          <TextField id="rev-label" label={t.revisionLabel} value={label} onChange={setLabel} hint={t.revisionLabelHint} />
           <TextAreaField id="rev-note" label={t.revisionNote} value={note} onChange={setNote} hint={t.revisionNoteHint} />
           {progress !== null && <p className="muted" role="status">{t.uploading(progress)}</p>}
         </div>
@@ -599,7 +712,7 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
             }
             setProgress(0);
             try {
-              const res = await uploadForm<{ revision: number }>(`/api/documents/${docId}/revisions`, { note }, file, setProgress);
+              const res = await uploadForm<{ revision: number }>(`/api/documents/${docId}/revisions`, label.trim() ? { label: label.trim(), note } : { note }, file, setProgress);
               await queryClient.invalidateQueries({ queryKey: ['documents'] });
               onDone(res.revision);
               onClose();

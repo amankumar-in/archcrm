@@ -547,6 +547,13 @@
       "when": 1797860294497,
       "tag": "0077_visit_result_landmark",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797862897860,
+      "tag": "0078_documents_bin_star_label",
+      "breakpoints": true
     }
   ]
 }

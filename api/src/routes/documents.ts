@@ -8,7 +8,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
-import { and, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z, ZodError } from 'zod';
 import { db } from '../db/client.js';
@@ -128,6 +128,18 @@ const fieldValue = (fields: unknown, name: string) => {
   return typeof f?.value === 'string' && f.value !== '' ? f.value : undefined;
 };
 
+async function removeForGood(ids: string[]) {
+  if (!ids.length) return;
+  const revs = await db.select({ key: documentRevision.storageKey }).from(documentRevision).where(inArray(documentRevision.documentId, ids));
+  await db.delete(document).where(inArray(document.id, ids));
+  await Promise.all(revs.map((r) => rm(filePath(r.key), { force: true })));
+}
+
+async function purgeBin(workspaceId: string) {
+  const old = await db.select({ id: document.id }).from(document).where(and(eq(document.workspaceId, workspaceId), sql`${document.deletedAt} < now() - interval '30 days'`));
+  await removeForGood(old.map((d) => d.id));
+}
+
 export async function documentRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: FILE_MAX, files: 1, fields: 8 } });
 
@@ -135,9 +147,12 @@ export async function documentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.view');
     const q = z
-      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), status: z.string().optional() })
+      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), status: z.string().optional(), view: z.enum(['all', 'starred', 'bin']).default('all') })
       .parse(request.query);
-    const filters: (SQL | undefined)[] = [eq(document.workspaceId, ctx.workspace.id)];
+    // Files in the bin for more than 30 days go for good (Drive's Trash rule).
+    if (q.view === 'bin') await purgeBin(ctx.workspace.id);
+    const filters: (SQL | undefined)[] = [eq(document.workspaceId, ctx.workspace.id), q.view === 'bin' ? sql`${document.deletedAt} is not null` : sql`${document.deletedAt} is null`];
+    if (q.view === 'starred') filters.push(eq(document.starred, true));
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(document.createdBy, ctx.user.id), eq(lead.ownerId, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
     if (q.category) filters.push(eq(document.category, q.category));
     if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
@@ -161,6 +176,9 @@ export async function documentRoutes(app: FastifyInstance) {
         projectId: document.projectId,
         projectName: sql<string | null>`(select name from project where id = ${document.projectId})`,
         updatedAt: document.updatedAt,
+        starred: document.starred,
+        deletedAt: document.deletedAt,
+        revisionLabel: documentRevision.label,
         fileName: documentRevision.fileName,
         mimeType: documentRevision.mimeType,
         sizeBytes: documentRevision.sizeBytes,
@@ -170,7 +188,7 @@ export async function documentRoutes(app: FastifyInstance) {
       .leftJoin(deal, eq(deal.id, document.dealId))
       .leftJoin(documentRevision, and(eq(documentRevision.documentId, document.id), eq(documentRevision.revision, document.currentRevision)))
       .where(and(...filters))
-      .orderBy(desc(document.updatedAt))
+      .orderBy(desc(document.starred), desc(document.updatedAt))
       .limit(300);
     return { documents: rows };
   });
@@ -205,7 +223,7 @@ export async function documentRoutes(app: FastifyInstance) {
         .insert(document)
         .values({ ...parsed.data, ...links, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
         .returning();
-      await tx.insert(documentRevision).values({ ...stored, documentId: doc!.id, revision: 0, uploadedBy: ctx.user.id });
+      await tx.insert(documentRevision).values({ ...stored, documentId: doc!.id, revision: 0, label: fieldValue(file.fields, 'label')?.slice(0, 60) ?? 'R0', uploadedBy: ctx.user.id });
       return doc!;
     });
     return reply.code(201).send({ document: created });
@@ -217,7 +235,7 @@ export async function documentRoutes(app: FastifyInstance) {
     const doc = await loadDoc(ctx, request.params.id);
     const [revisions, [links]] = await Promise.all([
       db
-        .select({ id: documentRevision.id, revision: documentRevision.revision, fileName: documentRevision.fileName, mimeType: documentRevision.mimeType, sizeBytes: documentRevision.sizeBytes, note: documentRevision.note, createdAt: documentRevision.createdAt, uploadedByName: user.name })
+        .select({ id: documentRevision.id, revision: documentRevision.revision, label: documentRevision.label, fileName: documentRevision.fileName, mimeType: documentRevision.mimeType, sizeBytes: documentRevision.sizeBytes, note: documentRevision.note, createdAt: documentRevision.createdAt, uploadedByName: user.name })
         .from(documentRevision)
         .leftJoin(user, eq(user.id, documentRevision.uploadedBy))
         .where(eq(documentRevision.documentId, doc.id))
@@ -254,6 +272,12 @@ export async function documentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.edit');
     const doc = await loadDoc(ctx, request.params.id);
+    // Star alone (Drive's star) or the document's details.
+    const star = z.object({ starred: z.boolean() }).strict().safeParse(request.body);
+    if (star.success) {
+      const [row] = await db.update(document).set({ starred: star.data.starred }).where(eq(document.id, doc.id)).returning();
+      return { document: row };
+    }
     const body = metaBody.parse(request.body);
     const links = await checkLinks(ctx, body);
     const [row] = await db.update(document).set({ ...body, ...links }).where(eq(document.id, doc.id)).returning();
@@ -270,8 +294,9 @@ export async function documentRoutes(app: FastifyInstance) {
     const note = fieldValue(file.fields, 'note')?.slice(0, 500) ?? null;
     const stored = await storeFile(ctx, file);
     const revision = doc.currentRevision + 1;
+    const label = fieldValue(file.fields, 'label')?.slice(0, 60) || `R${revision}`;
     await db.transaction(async (tx) => {
-      await tx.insert(documentRevision).values({ ...stored, note, documentId: doc.id, revision, uploadedBy: ctx.user.id });
+      await tx.insert(documentRevision).values({ ...stored, note, label, documentId: doc.id, revision, uploadedBy: ctx.user.id });
       await tx
         .update(document)
         // The client's answer on the sent revision stands; the new revision is a draft until it is sent.
@@ -342,10 +367,21 @@ export async function documentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.delete');
     const doc = await loadDoc(ctx, request.params.id);
-    const revs = await db.select({ key: documentRevision.storageKey }).from(documentRevision).where(eq(documentRevision.documentId, doc.id));
-    await db.delete(document).where(eq(document.id, doc.id));
-    await Promise.all(revs.map((r) => rm(filePath(r.key), { force: true })));
+    // First delete moves it to the bin (restorable); deleting from the bin removes it and its files for good.
+    if (!doc.deletedAt) {
+      await db.update(document).set({ deletedAt: now(), deletedBy: ctx.user.id }).where(eq(document.id, doc.id));
+      return reply.code(204).send();
+    }
+    await removeForGood([doc.id]);
     return reply.code(204).send();
+  });
+
+  app.post<{ Params: { id: string } }>('/api/documents/:id/restore', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.delete');
+    const doc = await loadDoc(ctx, request.params.id);
+    const [row] = await db.update(document).set({ deletedAt: null, deletedBy: null }).where(eq(document.id, doc.id)).returning();
+    return { document: row };
   });
 
   // ---------- Client's view-and-approve link (no sign-in) ----------
@@ -357,7 +393,7 @@ export async function documentRoutes(app: FastifyInstance) {
       .innerJoin(workspace, eq(workspace.id, document.workspaceId))
       .where(eq(document.shareToken, token));
     // Nothing is visible until a revision has been marked as sent; drafts are never shown.
-    if (!row) throw notFound('Document');
+    if (!row || row.doc.deletedAt) throw notFound('Document');
     if (row.doc.sharedRevision === null) throw new HttpError(404, 'not_shared', 'This document has not been shared yet. The designer will send it when it is ready.');
     const [rev] = await db
       .select()
