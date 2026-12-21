@@ -251,3 +251,89 @@ Overall the gap is **real but closable without signing in**. Do not build the Ji
 8. Resolve the shortcut conflict between the in-board dialog (1–0, `E` = quick edit) and trello.com/shortcuts (1–6, `E` = edit description, plus `W`, `#`, `^`). Quote the in-board dialog text in full, or state which source is current.
 9. Add workspace (cross-board) views and "my work" (Trello Workspace Table/Calendar, Home "Your Items"; Jira For you / assigned to me), and note the merged Jira List.
 10. Add filter facts from the docs: keyword searches card name and custom fields; "Exact match" exists; filters persist. Move the Trello automation button options (all six) and the bulk-edit field exclusions into the checklist's unevidenced list with their sources.
+
+---
+
+## Re-check, 21 December 2026 (revised file: 256 items, 144 screenshots)
+
+**Method:** one pass over the revised `tasks.md`. I opened all 45 new images (tasks-105 to tasks-152) and checked each against the items that cite it. I re-read every item that was marked Partly or Wrong last time. I did no new web searching and opened no browser.
+
+### Verdict: usable with corrections (minor). It will be ready to build from once the six fixes below are made.
+
+All ten required fixes were addressed. The big gaps are now closed with real Atlassian figures:
+- the 2026 Jira board
+- Quick Create and the full create form
+- the timeline with dependencies
+- the backlog
+- the merged List
+- Workspace views
+- Planner and plan gating
+
+What is left is small: two wrong items, a few old figures that are not labelled as old, and some stale lines that contradict the corrected text.
+
+### Status of each fix in the first report
+
+| # | Fix | Status | Note |
+|---|---|---|---|
+| 1 | Rewrite §3.5 for the 2026 board | **Fixed** | tasks-105, 106, 107, 109, 110, 111, 112 and 113 match their items. The old figures are labelled OLD. Renames are done ("Work item count", "Custom filters"). The new section covers Configure columns, View settings and the help-text facts (U-25). One wrong detail: §3.5 says business boards show "Due date Apr 16, 2026", but tasks-119 shows Apr 3, Mar 27, Mar 18, Apr 25 and Mar 26. The red warning triangle itself is correct. |
+| 2 | Create section for both leaders | **Partly** | The Jira part is fully fixed (tasks-114, 115, 117, 118, 119 all match). The Trello part is weaker. tasks-136 shows only "+ Add a card" / "+ Add another card", never the open composer, so the composer itself is not evidenced. tasks-136, 137 and 138 are the **old Trello UI** (pre-2024 header with "Workspaces", "Jump to…", "Workspace visible") and are not labelled as old. |
+| 3 | Jira timeline and backlog | **Fixed, with two errors** | (a) **TSK-234 is Wrong.** It says timeline bars are coloured by status category. tasks-121 fits that for child items, but tasks-123, which the item cites, shows parent and epic bars in their own colours (green, purple, red, light blue, slate). (b) §3.5c says the sprint section reads "Board, 3 issues". tasks-126 reads "Board 5 issues". The older and marketing-only status of tasks-125, 126 and 127 is correctly labelled. |
+| 4 | Trello plan gating | **Fixed** | §2.16 table and U-31. Advanced checklists are now correctly Standard+. |
+| 5 | Text errors | **Fixed** | All eight corrected: bar/pie only, single attachment count, light grey quick-edit buttons, menu popover, light pink, Teams not a source, N/P column navigation, List columns. |
+| 6 | TSK-028 | **Fixed** | Now Trello-only, citing tasks-87. The Jira avatar claim moved to TSK-210. |
+| 7 | Re-cite or recapture weak evidence | **Fixed (mostly)** | tasks-11 is relabelled and TSK-106 is re-cited. TSK-009, TSK-029 and TSK-181 are re-cited. TSK-193 is trimmed. Marketing art and the OLD 2022 menu are labelled. TSK-024 still rests only on the store illustration (tasks-74); it is acceptable as labelled, but stays Partly. |
+| 8 | Shortcut conflict | **Fixed** | The decision is stated in §2.12: the in-board dialog is treated as current. |
+| 9 | Cross-board / "my work" views and merged List | **Fixed, with one error** | Workspace Table and Calendar (tasks-139, 140, 141), Planner (tasks-144, 147, 148) and merged List (tasks-128 to 135) all match. **TSK-253 is Wrong.** The current Home figure (tasks-149) shows a due card with **Complete** and **Dismiss**, not Reply. tasks-151 is an old figure (about 2018, "UP NEXT" in capitals, old card style) of an "added you to this card" assignment, not a due-soon card. tasks-150 is the same old design. Neither is labelled old. |
+| 10 | Filter facts and unevidenced additions | **Partly** | §2.2 now states the keyword rule, Exact match and persistence; U-27, U-28 and U-29 are added. Stale lines still contradict the fix, listed in fix 3 of the remaining fixes below. |
+
+Also still open from the first report:
+- **TSK-069** still lists "watch" in the members' card-back header. §2.3 now correctly says the eye shows only when watching, so the item contradicts the text. I mark it Partly.
+- **TSK-046** still says all sub-panels have "‹". The §2.2 text has the Print exception, so this is minor.
+
+### New images: what they show
+
+- **The 2026 board figures (tasks-105 to 113) are accurate.**
+  - tasks-105 matches: Filter, Custom filters, Group, the dark Complete sprint button, red limit icons on In Progress and Reviewing, collapsed "Done 1", "Subtasks 0/3 ›", "Story Points 10", Parent chips, and a grey icon for an unassigned card.
+  - The View settings text matches tasks-106 and tasks-107.
+  - tasks-112 shows "Transition to…" and "Planning → In Review".
+  - The green ✓ on done cards is visible in tasks-111 and tasks-119.
+- **Create figures (tasks-114 to 119) are accurate.** The field list in tasks-115 matches the text, and tasks-118 matches the Configure fields text. The "Assignee" entry in tasks-118 is partly hidden by the open dropdown; the dashed red box is a help-page annotation.
+- **Merged List figures (tasks-128 to 135)** are August 2025 announcement renders that still use "Projects" and "issues" wording (pre-"Spaces"). Label them as pre-rename.
+  - tasks-134's bulk toolbar shows **selected count, Select all, Edit fields, Change status, Watch options, Delete**. Add these to TSK-244.
+- **tasks-147 shows the bottom switcher with text labels: Inbox, Planner, Board, Switch boards.** Cite it for TSK-126, so the names are no longer inferred.
+- **tasks-149 (current Home)** also shows "Your Items" ("When you're added to a checklist item, it'll show up here") and Starred / Recently viewed. Cite it for the help-text claim that assigned checklist items appear on Home.
+- **tasks-144** shows a Jira-synced list ("Synced from Jira", "My Work") on a Trello board. This is not mentioned in the file. It is optional, but relevant if ArchCRM links tasks to projects.
+- **tasks-152** is correctly labelled as 2021.
+
+### Counts per mark (256 items)
+
+| Mark | Original 209 | New 47 (TSK-210–256) | Total |
+|---|---|---|---|
+| Supported | 203 | 43 | **246** |
+| Partly supported | 6 (TSK-024, 036, 037, 069, 192, 209) | 2 (TSK-247, 254) | **8** |
+| Not supported | 0 | 0 | **0** |
+| Wrong | 0 | 2 (TSK-234, 253) | **2** |
+
+Note on the Partly items: TSK-036 and TSK-037 rely only on the labelled 2022 menu, and TSK-192 and TSK-209 rely only on labelled store art. These are honest, and only a signed-in capture can upgrade them.
+
+### Remaining fixes before building
+
+1. **TSK-253:** reword to "Home 'Up next' shows due cards with **Complete** and **Dismiss**" and cite tasks-149. Mark tasks-150 and tasks-151 as OLD. Reword TSK-254 as old-design evidence, or drop it.
+2. **TSK-234:** say child bars follow status colour (tasks-121) while parent and epic bars use the item's own colour (tasks-123).
+3. **Remove stale contradictions:**
+   - §2.2 Filter step 8, "Exact match is unverified".
+   - §8 open questions 1, 2 and 7 (keyword rule, Exact match, Jira create/backlog/timeline are now answered).
+   - U-15 and U-20, which say the create dialog, backlog and timeline were "not seen", although they are now evidenced.
+   - §2.13: point to U-28 for all six button options.
+4. **Label old UI:**
+   - tasks-136, 137 and 138: old Trello header.
+   - tasks-128 to 135: 2025 pre-rename renders.
+   - TSK-247: say the open composer is not shown and rests on U-26.
+5. **Small text and item corrections:**
+   - §3.5: replace "Due date Apr 16, 2026" with a date that is visible in tasks-119.
+   - §3.5c: "Board, 3 issues" should read "5 issues".
+   - TSK-069: drop "watch" from the members' header, or say it shows only when watching.
+6. **Small additions:**
+   - Cite tasks-147 for TSK-126 (labelled switcher).
+   - Add the bulk toolbar actions to TSK-244.
+   - Optionally note the "Synced from Jira" list in tasks-144.
