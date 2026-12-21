@@ -50,7 +50,7 @@ export default defineConfig({
               expiration: { maxEntries: 30 },
               // Offline on site: any app page opens from the app shell already on the phone (the data comes from the
               // copy saved by lib/offline).
-              plugins: [{ handlerDidError: async () => (await caches.match('/app', { ignoreSearch: true, cacheName: 'pages' })) ?? (await caches.match('/', { cacheName: 'pages' })) ?? Response.error() }],
+              plugins: [{ handlerDidError: async () => { const c = (globalThis as unknown as { caches: { match: (u: string, o?: object) => Promise<Response | undefined> } }).caches; return (await c.match('/app', { ignoreSearch: true, cacheName: 'pages' })) ?? (await c.match('/', { cacheName: 'pages' })) ?? Response.error(); } }],
             },
           },
         ],

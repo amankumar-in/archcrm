@@ -1,3 +1,4 @@
+import { TwoFactorSignIn } from './pages/auth/TwoFactor';
 import { useEffect, useState } from 'react';
 import { labels } from './labels';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useRouteError, useSearchParams } from 'react-router';
@@ -180,6 +181,7 @@ const router = createBrowserRouter([
     element: <RequireGuest />,
     children: [
       { path: '/login', element: <SignIn /> },
+      { path: '/login/2fa', element: <TwoFactorSignIn /> },
       { path: '/signup', element: <SignUp /> },
       { path: '/forgot-password', element: <ForgotPassword /> },
       { path: '/reset-password', element: <ResetPassword /> },

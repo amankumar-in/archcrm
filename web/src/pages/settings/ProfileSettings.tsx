@@ -7,6 +7,7 @@ import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useState } from 'react';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
+import { TwoFactorSetup } from './TwoFactorSetup';
 import { authClient } from '../../lib/auth-client';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -82,6 +83,8 @@ export function ProfileSettings() {
             )}
           </Form>
         </Panel>
+
+        <TwoFactorSetup />
 
         <Panel title={s.appearance}>
           <RadioGroup

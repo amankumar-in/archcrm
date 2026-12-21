@@ -1232,3 +1232,8 @@
   border-color: var(--ds-border-selected);
   background-color: var(--ds-background-selected);
 }
+
+.tf-codes {
+  font: var(--ds-font-code);
+  word-spacing: var(--ds-space-100);
+}

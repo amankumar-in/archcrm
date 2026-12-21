@@ -51,6 +51,11 @@ export function SignIn() {
             setError(new Error(result.error.status === 401 ? 'Email or password is wrong.' : result.error.message ?? labels.common.errorGeneric));
             return;
           }
+          // Two-step sign-in on: ask for the authenticator code before opening the app.
+          if ((result.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+            navigate(`/login/2fa?next=${encodeURIComponent(next)}`, { replace: true });
+            return;
+          }
           await refresh();
           navigate(next.startsWith('/') && !next.startsWith('//') ? next : '/app', { replace: true });
         }}

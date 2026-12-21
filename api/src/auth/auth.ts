@@ -1,7 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
-import { magicLink } from 'better-auth/plugins';
+import { magicLink, twoFactor } from 'better-auth/plugins';
 import { db } from '../db/client.js';
 import * as schema from '../db/schema/auth.js';
 import { env } from '../env.js';
@@ -41,6 +41,8 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    // Two-step sign-in with an authenticator app (plan section 5: 2FA), with backup codes and trusted devices.
+    twoFactor({ issuer: 'ArchCRM' }),
     magicLink({
       expiresIn: 30 * 60,
       disableSignUp: true,
