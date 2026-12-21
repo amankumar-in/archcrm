@@ -23,7 +23,7 @@ export async function openCredits(workspaceId: string, by: { vendorId?: string; 
 
 export async function addCredit(
   ctx: WorkspaceContext,
-  v: { kind: 'advance' | 'credit_note'; vendorId: string | null; vendorName: string; orderId: string | null; projectId: string | null; date: string; amount: number; mode: string | null; paidThrough: string | null; reference: string | null; note: string | null },
+  v: { kind: 'advance' | 'credit_note'; vendorId: string | null; vendorName: string; orderId: string | null; projectId: string | null; date: string; amount: number; mode: string | null; paidThrough: string | null; reference: string | null; note: string | null } & Partial<Pick<typeof vendorCredit.$inferInsert, 'billId' | 'reason' | 'items' | 'taxable' | 'cgst' | 'sgst' | 'igst'>>,
 ) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vcredit:${ctx.workspace.id}`}))`);

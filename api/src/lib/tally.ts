@@ -5,7 +5,7 @@ import { indianStates } from '../modules/india.js';
 /**
  * TallyPrime export: one XML file for Gateway of Tally > Import > Transactions. It carries the party ledgers (clients
  * under Sundry Debtors, vendors under Sundry Creditors, with GSTIN and state), the ledgers the vouchers post to, and the
- * period's vouchers: Sales (tax invoices), Credit Note, Purchase (vendor bills), Receipt (money received) and Payment
+ * period's vouchers: Sales (tax invoices), Credit Note, Purchase (vendor bills), Debit Note (vendor credits), Receipt (money received) and Payment
  * (bills paid and site expenses). In Tally's XML a debit is a negative amount marked ISDEEMEDPOSITIVE Yes.
  */
 
@@ -59,7 +59,7 @@ const s = (v: unknown) => (v == null ? '' : String(v));
 
 export async function tallyExport(workspaceId: string, companyName: string, firmState: string | null, from: string, to: string) {
   const firmCode = indianStates.find((x) => x.key === firmState)?.code ?? '';
-  const [invoices, bills, received, paidBills, expenses] = await Promise.all([
+  const [invoices, bills, received, paidBills, expenses, debitNotes] = await Promise.all([
     q(sql`select i.kind, i.number, i.invoice_date as date, i.client_name as party, i.client_gstin as gstin, i.place_of_supply as state, i.taxable, i.cgst, i.sgst, i.igst, i.round_off, i.total, (select number from invoice c where c.id = i.credit_for_id) as against
       from invoice i where i.workspace_id = ${workspaceId} and i.kind in ('tax', 'credit_note') and i.number is not null and i.status not in ('draft', 'void', 'pending_approval')
         and i.invoice_date between ${from} and ${to} order by i.invoice_date, i.number`),
@@ -76,6 +76,9 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
     q(sql`select x.number, x.paid_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.number as bill
       from purchase_bill_payment x join purchase_bill b on b.id = x.bill_id where b.workspace_id = ${workspaceId} and x.credit_id is null and x.paid_on between ${from} and ${to} order by x.paid_on`),
     q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.mode, e.reference, e.vendor_gstin as gstin from expense e where e.workspace_id = ${workspaceId} and e.date between ${from} and ${to} order by e.date`),
+    // Vendor credit notes (returned material, a rate cut) are Debit Notes in Tally: they reduce the purchase and its input GST.
+    q(sql`select v.number, v.date, v.vendor_name as party, c.gstin, c.state, v.amount, v.taxable, v.cgst, v.sgst, v.igst, v.reason, (select b.vendor_bill_number from purchase_bill b where b.id = v.bill_id) as against
+      from vendor_credit v left join contact c on c.id = v.vendor_id where v.workspace_id = ${workspaceId} and v.kind = 'credit_note' and v.voided_at is null and v.date between ${from} and ${to} order by v.date, v.number`),
   ]);
 
   const parties = new Map<string, { parent: string; gstin: string | null; state: string | null }>();
@@ -127,6 +130,30 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
           // TDS deducted on the bill is owed to the government, not the vendor.
           { ledger: L.tdsPayable.name, debit: -n(b.tds_amount) },
           { ledger: name, debit: -(n(b.total) - n(b.tds_amount)) },
+        ],
+      }),
+    );
+  }
+  for (const d of debitNotes) {
+    const name = party(s(d.party), 'Sundry Creditors', d.gstin, d.state);
+    const gst = n(d.cgst) + n(d.sgst) + n(d.igst);
+    // A credit note entered as an amount only has no GST split: all of it reduces the purchase.
+    const taxable = gst || n(d.taxable) ? n(d.taxable) : n(d.amount);
+    vouchers.push(
+      voucher({
+        type: 'Debit Note',
+        date: s(d.date),
+        number: `VC-${String(d.number).padStart(4, '0')}`,
+        party: name,
+        reference: d.against ? s(d.against) : null,
+        narration: `Vendor credit${d.against ? ` against bill ${s(d.against)}` : ''}${d.reason ? ` (${s(d.reason)})` : ''}`,
+        entries: [
+          { ledger: name, debit: n(d.amount) },
+          { ledger: L.purchase.name, debit: -taxable },
+          { ledger: L.inCgst.name, debit: -n(d.cgst) },
+          { ledger: L.inSgst.name, debit: -n(d.sgst) },
+          { ledger: L.inIgst.name, debit: -n(d.igst) },
+          { ledger: L.roundOff.name, debit: -(Math.round((n(d.amount) - taxable - gst) * 100) / 100) },
         ],
       }),
     );

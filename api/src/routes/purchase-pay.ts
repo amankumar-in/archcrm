@@ -18,7 +18,7 @@ import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { addCredit, creditNumber, openCredits, paidThroughOptions } from '../lib/purchase-credits.js';
 import { logPurchase, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { billFigures, payables, vendorFigures } from '../lib/figures.js';
-import { allGstRates } from '../modules/quote-math.js';
+import { allGstRates, quoteTotals, units } from '../modules/quote-math.js';
 import { filePath } from './media.js';
 import { costCodes } from './project-tools.js';
 import { settle as settleBill } from './purchase-bills.js';
@@ -323,15 +323,45 @@ export async function purchasePayRoutes(app: FastifyInstance) {
         vendorId: z.uuid().nullish(),
         orderId: z.uuid().nullish(),
         date: z.iso.date(),
-        amount: z.number().positive('Enter the amount.').max(10_000_000_000),
+        amount: z.number().min(0).max(10_000_000_000).default(0),
         mode: z.enum(paymentModes).nullish(),
         paidThrough: text(60),
         reference: text(80),
         note: text(500),
+        /** A credit note against a bill, with its lines and GST (Zoho's Vendor Credits). */
+        billId: z.uuid().nullish(),
+        reason: z.enum(['returned', 'rate', 'damaged', 'short', 'other']).nullish(),
+        items: z
+          .array(z.object({ description: z.string().trim().min(1).max(300), hsnSac: text(12), unit: z.enum(units.map((u) => u.key) as [string, ...string[]]).default('nos'), quantity: z.number().positive().max(1_000_000), rate: z.number().min(0).max(100_000_000), gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.') }))
+          .max(100)
+          .nullish(),
       })
       .parse(request.body);
     if (body.date > istToday()) throw badRequest('The date cannot be in the future.');
     if (body.kind === 'advance' && !body.mode) throw badRequest('Choose how the advance was paid.');
+    if (body.kind === 'advance' && (body.items?.length || body.billId)) throw badRequest('Lines and a bill are for credit notes.');
+    // A credit note with lines: its amount is the lines with GST, split CGST/SGST or IGST by the vendor's state.
+    let gstPart: { billId: string | null; reason: typeof body.reason | null; items: NonNullable<typeof body.items> | null; taxable: number; cgst: number; sgst: number; igst: number } = { billId: null, reason: body.reason ?? null, items: null, taxable: 0, cgst: 0, sgst: 0, igst: 0 };
+    if (body.kind === 'credit_note' && (body.billId || body.items?.length)) {
+      let vendorState: string | null = null;
+      if (body.billId) {
+        const [b] = await db.select().from(purchaseBill).where(and(eq(purchaseBill.id, body.billId), eq(purchaseBill.workspaceId, ctx.workspace.id)));
+        if (!b) throw badRequest('That bill does not exist.');
+        if (body.vendorId && b.vendorId && b.vendorId !== body.vendorId) throw badRequest('That bill is from another vendor.');
+        body.vendorId = body.vendorId ?? b.vendorId;
+        vendorState = b.vendorState;
+      } else if (body.vendorId) {
+        const [c] = await db.select({ state: contact.state }).from(contact).where(eq(contact.id, body.vendorId));
+        vendorState = c?.state ?? null;
+      }
+      if (body.items?.length) {
+        const lines = body.items.map((i) => ({ ...i, discountPercent: 0 }));
+        const tot = quoteTotals(lines, ctx.workspace.state, vendorState ?? ctx.workspace.state);
+        body.amount = tot.total;
+        gstPart = { billId: body.billId ?? null, reason: body.reason ?? null, items: body.items, taxable: tot.taxable, cgst: tot.cgst, sgst: tot.sgst, igst: tot.igst };
+      } else gstPart = { ...gstPart, billId: body.billId ?? null };
+    }
+    if (!(body.amount > 0)) throw badRequest('Enter the amount.');
     let vendorId = body.vendorId ?? null;
     let vendorName = '';
     let projectId: string | null = null;
@@ -345,7 +375,8 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     }
     if (vendorId) vendorName = vendorName || (await loadVendor(ctx, vendorId)).name;
     if (!vendorName) throw badRequest('Choose the vendor.');
-    const credit = await addCredit(ctx, { kind: body.kind, vendorId, vendorName, orderId: body.orderId ?? null, projectId, date: body.date, amount: body.amount, mode: body.mode ?? null, paidThrough: body.paidThrough, reference: body.reference, note: body.note });
+    const credit = await addCredit(ctx, { kind: body.kind, vendorId, vendorName, orderId: body.orderId ?? null, projectId, date: body.date, amount: body.amount, mode: body.mode ?? null, paidThrough: body.paidThrough, reference: body.reference, note: body.note, ...gstPart });
+    if (gstPart.billId) await logPurchase(ctx.workspace.id, 'bill', gstPart.billId, `Vendor credit ${creditNumber(credit.number)} of ${rupees(body.amount)} raised against this bill`, ctx.user.id);
     await logPurchase(ctx.workspace.id, 'credit', credit.id, `${body.kind === 'advance' ? 'Advance' : 'Vendor credit'} of ${rupees(body.amount)} recorded`, ctx.user.id);
     if (body.orderId) await logPurchase(ctx.workspace.id, 'order', body.orderId, `Advance ${creditNumber(credit.number)} of ${rupees(body.amount)} paid`, ctx.user.id);
     // An advance on an order that already has open bills goes on them straight away, oldest first (as on Convert to Bill).

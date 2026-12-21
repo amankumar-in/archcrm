@@ -13,6 +13,8 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ViewPicker } from '../../components/ViewPicker';
+import { ItemTable, type ItemLine } from '../../components/ItemTable';
+import { allGstRates } from '../../lib/quote-math';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import {MoreActions, RecordTabs } from '../../components/Record';
@@ -476,12 +478,25 @@ function ProfileModal({ vendorId, profile, onClose, onDone }: { vendorId: string
 
 /** An advance to a vendor (from an order or a vendor's page), or a credit note from them. */
 export function CreditModal({ kind, vendor, orderId, onClose, onDone }: { kind: 'advance' | 'credit_note'; vendor?: { id: string; label: string } | null; orderId?: string; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const { workspace } = useSession();
   const opts = useQuery({ queryKey: ['paid-through'], queryFn: () => api<{ paidThrough: string[] }>('/api/expenses?view=invoiced') });
-  const [v, setV] = useState({ vendor: vendor ?? null, date: nowIst(), amount: '', mode: 'neft', paidThrough: '', reference: '', note: '' });
+  const [v, setV] = useState({ vendor: vendor ?? null, date: nowIst(), amount: '', mode: 'neft', paidThrough: '', reference: '', note: '', billId: '', reason: 'returned', withLines: false });
+  const newLine = (patch?: Partial<ItemLine>): ItemLine => ({ key: crypto.randomUUID(), description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', gstRate: '18', ...patch });
+  const [lines, setLines] = useState<ItemLine[]>(() => [newLine()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const isNote = kind === 'credit_note';
+  const bills = useQuery({
+    queryKey: ['vendor-bills', v.vendor?.id],
+    enabled: isNote && Boolean(v.vendor),
+    queryFn: () => api<{ bills: Array<{ id: string; number: number; vendorBillNumber: string | null; billDate: string; total: number }> }>(`/api/purchase-bills?vendorId=${v.vendor?.id}`),
+  });
+  const gstOptions = (workspace?.gstRates ?? [...allGstRates]).map((g) => ({ key: String(g), label: `${g}%` }));
+  const used = lines.filter((l) => l.description.trim() && num(l.rate) > 0);
+  const taxable = used.reduce((s, l) => s + num(l.quantity) * num(l.rate), 0);
+  const gst = used.reduce((s, l) => s + (num(l.quantity) * num(l.rate) * Number(l.gstRate)) / 100, 0);
   return (
-    <ModalDialog onClose={onClose} width="small">
+    <ModalDialog onClose={onClose} width={isNote && v.withLines ? 'large' : 'small'}>
       <ModalHeader>
         <ModalTitle>{kind === 'advance' ? t.advanceTitle : t.creditTitle}</ModalTitle>
       </ModalHeader>
@@ -489,9 +504,29 @@ export function CreditModal({ kind, vendor, orderId, onClose, onDone }: { kind: 
         <div className="form">
           <ErrorNotice error={error} />
           <p className="muted">{kind === 'advance' ? t.advanceHint : t.creditHint}</p>
-          {!orderId && <VendorSelect id="cr-vendor" label={t.vendorPick} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null })} />}
-          <TextField id="cr-amt" label={t.amountPaid} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-          <TextField id="cr-date" label={t.paidOn} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
+          {!orderId && <VendorSelect id="cr-vendor" label={t.vendorPick} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null, billId: '' })} />}
+          {isNote && (
+            <div className="form-grid form-grid-pair">
+              <SelectField
+                id="cr-bill"
+                label={t.creditAgainst}
+                options={[{ key: '', label: t.creditAgainstNone }, ...(bills.data?.bills ?? []).map((b) => ({ key: b.id, label: `${billNumber(b.number)}${b.vendorBillNumber ? ` (${b.vendorBillNumber})` : ''} · ${formatDate(b.billDate)} · ${inr2(b.total)}` }))]}
+                value={v.billId}
+                onChange={(billId) => setV({ ...v, billId: billId ?? '' })}
+              />
+              <SelectField id="cr-reason" label={t.creditReason} options={[...t.creditReasons]} value={v.reason} onChange={(reason) => setV({ ...v, reason: reason ?? 'other' })} />
+            </div>
+          )}
+          {isNote && <Checkbox label={t.creditWithLines} isChecked={v.withLines} onChange={(e) => setV({ ...v, withLines: e.currentTarget.checked })} />}
+          {isNote && v.withLines ? (
+            <>
+              <ItemTable id="cr-items" rows={lines} onChange={setLines} gstOptions={gstOptions} newRow={newLine} catalogue="purchase" />
+              <p className="muted">{t.creditTotal(inr2(taxable), inr2(gst), inr2(Math.round(taxable + gst)))}</p>
+            </>
+          ) : (
+            <TextField id="cr-amt" label={isNote ? t.creditAmount : t.amountPaid} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+          )}
+          <TextField id="cr-date" label={isNote ? t.creditDate : t.paidOn} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
           {kind === 'advance' && (
             <>
               <SelectField id="cr-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
@@ -511,9 +546,21 @@ export function CreditModal({ kind, vendor, orderId, onClose, onDone }: { kind: 
             setBusy(true);
             setError(null);
             try {
+              const lineItems = isNote && v.withLines ? used.map((l) => ({ description: l.description.trim(), hsnSac: l.hsnSac || null, unit: l.unit, quantity: num(l.quantity), rate: num(l.rate), gstRate: Number(l.gstRate) })) : null;
               await api('/api/vendor-credits', {
                 method: 'POST',
-                json: { kind, vendorId: orderId ? null : (v.vendor?.id ?? null), orderId: orderId ?? null, date: v.date, amount: num(v.amount), mode: kind === 'advance' ? v.mode : null, paidThrough: kind === 'advance' ? v.paidThrough || null : null, reference: v.reference || null, note: v.note || null },
+                json: {
+                  kind,
+                  vendorId: orderId ? null : (v.vendor?.id ?? null),
+                  orderId: orderId ?? null,
+                  date: v.date,
+                  amount: lineItems ? 0 : num(v.amount),
+                  mode: kind === 'advance' ? v.mode : null,
+                  paidThrough: kind === 'advance' ? v.paidThrough || null : null,
+                  reference: v.reference || null,
+                  note: v.note || null,
+                  ...(isNote ? { billId: v.billId || null, reason: v.reason, items: lineItems } : {}),
+                },
               });
               await onDone();
               onClose();
