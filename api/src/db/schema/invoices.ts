@@ -130,6 +130,8 @@ export const invoicePayment = pgTable(
     invoiceId: uuid('invoice_id')
       .notNull()
       .references(() => invoice.id, { onDelete: 'cascade' }),
+    /** Payment receipt number (PR-0001), shared with project payments. */
+    number: integer('number'),
     amount: money('amount').notNull(),
     /** Tax deducted at source by the client; settles the invoice like cash. */
     tds: money('tds').notNull().default(0),

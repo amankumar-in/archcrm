@@ -1688,7 +1688,6 @@
   min-inline-size: 0;
 }
 
-.ev-daterow,
 .ev-row {
   display: flex;
   flex-wrap: wrap;
@@ -1696,12 +1695,53 @@
   gap: var(--ds-space-100);
 }
 
-.ev-daterow input,
-.ev-row input,
-.ev-row select,
-.ev-inline select,
+/* Start date, start time, end time, end date: one aligned row of ADS pickers. */
+.ev-daterow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ds-space-100);
+  align-items: end;
+}
+
+.ev-daterow.is-allday {
+  grid-template-columns: repeat(2, minmax(0, 12rem));
+}
+
+.ev-optrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-space-150);
+  align-items: end;
+}
+
+@media (width < 48rem) {
+  .ev-daterow,
+  .ev-optrow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ev-num {
+  inline-size: 5rem;
+}
+
+.ev-unit {
+  inline-size: 9rem;
+}
+
+.ev-guest-name {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.ev-avatar.is-contact {
+  background-color: var(--ds-background-accent-teal-subtle);
+}
+
+.ev-row > input,
 .ev-ends input,
-.ev-meta select,
 .ev-custom select {
   min-block-size: 2.25rem;
   padding: 0 var(--ds-space-100);
@@ -1764,7 +1804,10 @@
 }
 
 .ev-meta {
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ds-space-150);
+  align-items: end;
 }
 
 .ev-colors {
@@ -1949,3 +1992,237 @@
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-neutral);
 }
+
+/* A field whose label is only for screen readers. */
+.field.is-label-hidden > label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- Find a time: one column per guest, 7 AM to 9 PM in quarter hours ---------- */
+.ev-find-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.ev-findgrid {
+  display: grid;
+  grid-template-columns: 4rem repeat(var(--find-n, 1), minmax(6rem, 1fr));
+  grid-template-rows: 2rem repeat(56, 0.75rem);
+  overflow-x: auto;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+}
+
+.ev-findhead {
+  grid-row: 1;
+  overflow: hidden;
+  padding: var(--ds-space-050);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-findhour {
+  grid-column: 1;
+  grid-row-end: span 4;
+  padding-inline-end: var(--ds-space-050);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  text-align: end;
+}
+
+.ev-findcol {
+  display: grid;
+  grid-row: 2 / span 56;
+  grid-template-rows: repeat(56, 0.75rem);
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.ev-findslot {
+  grid-column: 1;
+  padding: 0;
+  border: none;
+  border-block-start: var(--ds-border-width, 1px) solid transparent;
+  background: none;
+  cursor: pointer;
+}
+
+.ev-findslot:nth-child(4n + 1) {
+  border-block-start-color: var(--ds-border);
+}
+
+.ev-findslot:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.ev-findbusy,
+.ev-findnew {
+  z-index: 1;
+  grid-column: 1;
+  margin-inline: 2px;
+  border-radius: var(--ds-radius-xsmall);
+  pointer-events: none;
+}
+
+.ev-findbusy {
+  background-color: var(--ds-background-neutral-bold);
+  opacity: 0.5;
+}
+
+.ev-findnew {
+  background-color: var(--ds-background-brand-bold);
+  opacity: 0.75;
+}
+
+.gc-quick-grow {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.gc-quick-cal {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+/* Find a time positions (generated). Rows count from 7 AM. */
+.ev-findcols-1 { --find-n: 1; }
+.ev-findcols-2 { --find-n: 2; }
+.ev-findcols-3 { --find-n: 3; }
+.ev-findcols-4 { --find-n: 4; }
+.ev-findcols-5 { --find-n: 5; }
+.ev-findcols-6 { --find-n: 6; }
+.ev-findcols-7 { --find-n: 7; }
+.ev-findcols-8 { --find-n: 8; }
+.ev-fc-2 { grid-column: 2; }
+.ev-fc-3 { grid-column: 3; }
+.ev-fc-4 { grid-column: 4; }
+.ev-fc-5 { grid-column: 5; }
+.ev-fc-6 { grid-column: 6; }
+.ev-fc-7 { grid-column: 7; }
+.ev-fc-8 { grid-column: 8; }
+.ev-fc-9 { grid-column: 9; }
+.ev-fr-2 { grid-row-start: 1; }
+.ev-fr-3 { grid-row-start: 2; }
+.ev-fr-4 { grid-row-start: 3; }
+.ev-fr-5 { grid-row-start: 4; }
+.ev-fr-6 { grid-row-start: 5; }
+.ev-fr-7 { grid-row-start: 6; }
+.ev-fr-8 { grid-row-start: 7; }
+.ev-fr-9 { grid-row-start: 8; }
+.ev-fr-10 { grid-row-start: 9; }
+.ev-fr-11 { grid-row-start: 10; }
+.ev-fr-12 { grid-row-start: 11; }
+.ev-fr-13 { grid-row-start: 12; }
+.ev-fr-14 { grid-row-start: 13; }
+.ev-fr-15 { grid-row-start: 14; }
+.ev-fr-16 { grid-row-start: 15; }
+.ev-fr-17 { grid-row-start: 16; }
+.ev-fr-18 { grid-row-start: 17; }
+.ev-fr-19 { grid-row-start: 18; }
+.ev-fr-20 { grid-row-start: 19; }
+.ev-fr-21 { grid-row-start: 20; }
+.ev-fr-22 { grid-row-start: 21; }
+.ev-fr-23 { grid-row-start: 22; }
+.ev-fr-24 { grid-row-start: 23; }
+.ev-fr-25 { grid-row-start: 24; }
+.ev-fr-26 { grid-row-start: 25; }
+.ev-fr-27 { grid-row-start: 26; }
+.ev-fr-28 { grid-row-start: 27; }
+.ev-fr-29 { grid-row-start: 28; }
+.ev-fr-30 { grid-row-start: 29; }
+.ev-fr-31 { grid-row-start: 30; }
+.ev-fr-32 { grid-row-start: 31; }
+.ev-fr-33 { grid-row-start: 32; }
+.ev-fr-34 { grid-row-start: 33; }
+.ev-fr-35 { grid-row-start: 34; }
+.ev-fr-36 { grid-row-start: 35; }
+.ev-fr-37 { grid-row-start: 36; }
+.ev-fr-38 { grid-row-start: 37; }
+.ev-fr-39 { grid-row-start: 38; }
+.ev-fr-40 { grid-row-start: 39; }
+.ev-fr-41 { grid-row-start: 40; }
+.ev-fr-42 { grid-row-start: 41; }
+.ev-fr-43 { grid-row-start: 42; }
+.ev-fr-44 { grid-row-start: 43; }
+.ev-fr-45 { grid-row-start: 44; }
+.ev-fr-46 { grid-row-start: 45; }
+.ev-fr-47 { grid-row-start: 46; }
+.ev-fr-48 { grid-row-start: 47; }
+.ev-fr-49 { grid-row-start: 48; }
+.ev-fr-50 { grid-row-start: 49; }
+.ev-fr-51 { grid-row-start: 50; }
+.ev-fr-52 { grid-row-start: 51; }
+.ev-fr-53 { grid-row-start: 52; }
+.ev-fr-54 { grid-row-start: 53; }
+.ev-fr-55 { grid-row-start: 54; }
+.ev-fr-56 { grid-row-start: 55; }
+.ev-fr-57 { grid-row-start: 56; }
+.ev-fr-58 { grid-row-start: 57; }
+.ev-fr-59 { grid-row-start: 58; }
+.ev-fs-1 { grid-row-end: span 1; }
+.ev-fs-2 { grid-row-end: span 2; }
+.ev-fs-3 { grid-row-end: span 3; }
+.ev-fs-4 { grid-row-end: span 4; }
+.ev-fs-5 { grid-row-end: span 5; }
+.ev-fs-6 { grid-row-end: span 6; }
+.ev-fs-7 { grid-row-end: span 7; }
+.ev-fs-8 { grid-row-end: span 8; }
+.ev-fs-9 { grid-row-end: span 9; }
+.ev-fs-10 { grid-row-end: span 10; }
+.ev-fs-11 { grid-row-end: span 11; }
+.ev-fs-12 { grid-row-end: span 12; }
+.ev-fs-13 { grid-row-end: span 13; }
+.ev-fs-14 { grid-row-end: span 14; }
+.ev-fs-15 { grid-row-end: span 15; }
+.ev-fs-16 { grid-row-end: span 16; }
+.ev-fs-17 { grid-row-end: span 17; }
+.ev-fs-18 { grid-row-end: span 18; }
+.ev-fs-19 { grid-row-end: span 19; }
+.ev-fs-20 { grid-row-end: span 20; }
+.ev-fs-21 { grid-row-end: span 21; }
+.ev-fs-22 { grid-row-end: span 22; }
+.ev-fs-23 { grid-row-end: span 23; }
+.ev-fs-24 { grid-row-end: span 24; }
+.ev-fs-25 { grid-row-end: span 25; }
+.ev-fs-26 { grid-row-end: span 26; }
+.ev-fs-27 { grid-row-end: span 27; }
+.ev-fs-28 { grid-row-end: span 28; }
+.ev-fs-29 { grid-row-end: span 29; }
+.ev-fs-30 { grid-row-end: span 30; }
+.ev-fs-31 { grid-row-end: span 31; }
+.ev-fs-32 { grid-row-end: span 32; }
+.ev-fs-33 { grid-row-end: span 33; }
+.ev-fs-34 { grid-row-end: span 34; }
+.ev-fs-35 { grid-row-end: span 35; }
+.ev-fs-36 { grid-row-end: span 36; }
+.ev-fs-37 { grid-row-end: span 37; }
+.ev-fs-38 { grid-row-end: span 38; }
+.ev-fs-39 { grid-row-end: span 39; }
+.ev-fs-40 { grid-row-end: span 40; }
+.ev-fs-41 { grid-row-end: span 41; }
+.ev-fs-42 { grid-row-end: span 42; }
+.ev-fs-43 { grid-row-end: span 43; }
+.ev-fs-44 { grid-row-end: span 44; }
+.ev-fs-45 { grid-row-end: span 45; }
+.ev-fs-46 { grid-row-end: span 46; }
+.ev-fs-47 { grid-row-end: span 47; }
+.ev-fs-48 { grid-row-end: span 48; }
+.ev-fs-49 { grid-row-end: span 49; }
+.ev-fs-50 { grid-row-end: span 50; }
+.ev-fs-51 { grid-row-end: span 51; }
+.ev-fs-52 { grid-row-end: span 52; }
+.ev-fs-53 { grid-row-end: span 53; }
+.ev-fs-54 { grid-row-end: span 54; }
+.ev-fs-55 { grid-row-end: span 55; }
+.ev-fs-56 { grid-row-end: span 56; }

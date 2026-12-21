@@ -317,8 +317,8 @@
 
 .k-quote .ltl-dot,
 .k-email .ltl-dot {
-  background-color: var(--ds-background-discovery);
-  color: var(--ds-icon-discovery);
+  background-color: var(--ds-background-accent-teal-subtlest);
+  color: var(--ds-icon-accent-teal);
 }
 
 .k-whatsapp .ltl-dot {

@@ -172,6 +172,8 @@ export const projectPayment = pgTable(
     receivedOn: date('received_on').notNull(),
     /** upi, neft, rtgs, imps, cheque, cash, card */
     mode: text('mode').notNull(),
+    /** Payment receipt number, shared with invoice payments (PR-0001); both parts of a split keep it. */
+    number: integer('number'),
     reference: text('reference'),
     depositTo: text('deposit_to'),
     bankCharges: bigint('bank_charges', { mode: 'number' }).notNull().default(0),

@@ -30,6 +30,8 @@ export const calendarEvent = pgTable(
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
     /** Other people from the firm who attend (user ids). */
     attendees: text('attendees').array().notNull().default([]),
+    /** Guests from Contacts (clients, architects, vendors), invited on WhatsApp or e-mail. */
+    guestContacts: uuid('guest_contacts').array().notNull().default([]),
     /** Each guest's answer: yes, no or maybe, by user id. No entry means not answered yet. */
     responses: jsonb('responses').$type<Record<string, 'yes' | 'no' | 'maybe'>>().notNull().default({}),
     /** Minutes before the start to remind the organiser and attendees; null for no reminder. */

@@ -116,8 +116,9 @@
 }
 
 .loz-new {
-  background-color: var(--ds-background-discovery);
-  color: var(--ds-text-discovery);
+  /* "Discovery" is purple in ADS, and purple is not used in this product: teal instead. */
+  background-color: var(--ds-background-accent-teal-subtlest);
+  color: var(--ds-text-accent-teal);
 }
 
 /* ---------- Record pages (approved design: path, tabs, two columns) ---------- */

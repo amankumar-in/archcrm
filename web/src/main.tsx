@@ -17,6 +17,7 @@ import './styles/projects.css';
 import './styles/dense.css';
 import './styles/taskboard.css';
 import './styles/leadrecord.css';
+import './styles/hsrecord.css';
 import './styles/phone.css';
 import './styles/pipeline.css';
 import './styles/invoices.css';

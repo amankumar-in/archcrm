@@ -237,7 +237,7 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
 /** Give an invoice the next number in its series for the financial year, and issue it. */
 export async function numberAndIssue(workspaceId: string, inv: Invoice) {
   const fy = financialYear(inv.invoiceDate);
-  return db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice:${workspaceId}:${inv.kind}:${fy}`}))`);
     const [max] = await tx
       .select({ v: sql<number>`coalesce(max(${invoice.seq}), 0)::int` })
@@ -247,6 +247,12 @@ export async function numberAndIssue(workspaceId: string, inv: Invoice) {
     const [r] = await tx.update(invoice).set({ status: 'issued', fy, seq, number: invoiceNumber(inv.kind, fy, seq), issuedAt: now() }).where(eq(invoice.id, inv.id)).returning();
     return r!;
   });
+  // Money the client already paid on the project goes on the new invoice straight away.
+  if (row.kind === 'tax' && row.projectId) {
+    await applyProjectCredits(row.projectId, row.id);
+    return (await db.select().from(invoice).where(eq(invoice.id, row.id)))[0]!;
+  }
+  return row;
 }
 
 export interface PaymentInput {
@@ -299,6 +305,51 @@ export async function recordInvoicePayment(workspaceId: string, userId: string |
   }
   await settle(inv);
   await logPurchase(workspaceId, 'invoice', inv.id, `Payment of ₹${body.amount.toLocaleString('en-IN')} received (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})${body.tds ? `, TDS ₹${body.tds.toLocaleString('en-IN')}` : ''}${body.bankCharges ? `, bank charges ₹${body.bankCharges.toLocaleString('en-IN')}` : ''}`, userId);
+}
+
+/**
+ * Money received on a project but not yet on an invoice (an advance) settles its open tax invoices, oldest first, as
+ * Zoho applies a customer's credits. A payment bigger than what is due is split: the applied part goes on the invoice
+ * (cash first, then TDS and bank charges), the rest stays free for the next invoice. Returns the amount applied.
+ */
+export async function applyProjectCredits(projectId: string, onlyInvoiceId?: string) {
+  const open = await db
+    .select()
+    .from(invoice)
+    .where(and(eq(invoice.projectId, projectId), eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']), onlyInvoiceId ? eq(invoice.id, onlyInvoiceId) : undefined))
+    .orderBy(asc(invoice.invoiceDate), asc(invoice.createdAt));
+  if (!open.length) return 0;
+  let applied = 0;
+  for (const inv of open) {
+    const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+    let left = Math.floor(Number(inv.total) - settled);
+    if (left <= 0) continue;
+    const free = await db.select().from(projectPayment).where(and(eq(projectPayment.projectId, projectId), sql`${projectPayment.invoiceId} is null`)).orderBy(asc(projectPayment.receivedOn), asc(projectPayment.createdAt));
+    if (!free.length) break;
+    await db.transaction(async (tx) => {
+      for (const pay of free) {
+        if (left <= 0) break;
+        const value = pay.amount + pay.tds + pay.bankCharges;
+        if (value <= left) {
+          await tx.update(projectPayment).set({ invoiceId: inv.id }).where(eq(projectPayment.id, pay.id));
+          left -= value;
+          applied += value;
+        } else {
+          const cashPart = Math.min(pay.amount, left);
+          const tdsPart = Math.min(pay.tds, left - cashPart);
+          const chargesPart = left - cashPart - tdsPart;
+          const { id: _i, createdAt: _c, number: _n, ...rest } = pay;
+          await tx.update(projectPayment).set({ amount: pay.amount - cashPart, tds: pay.tds - tdsPart, bankCharges: pay.bankCharges - chargesPart }).where(eq(projectPayment.id, pay.id));
+          await tx.insert(projectPayment).values({ ...rest, amount: cashPart, tds: tdsPart, bankCharges: chargesPart, invoiceId: inv.id, number: pay.number });
+          applied += left;
+          left = 0;
+        }
+      }
+    });
+    await settle(inv);
+    await logPurchase(inv.workspaceId, 'invoice', inv.id, 'Money already received on the project was applied to this invoice', null);
+  }
+  return applied;
 }
 
 export async function invoiceRoutes(app: FastifyInstance) {
@@ -611,33 +662,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.edit');
     const inv = await loadInvoice(ctx, request.params.id);
     if (inv.kind !== 'tax' || inv.status === 'draft' || inv.status === 'void' || !inv.projectId) throw badRequest('Issue a tax invoice on a project before applying its payments.');
-    const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
-    let left = Math.floor(Number(inv.total) - settled);
-    if (left <= 0) throw badRequest('This invoice is already settled.');
-    const free = await db.select().from(projectPayment).where(and(eq(projectPayment.projectId, inv.projectId), sql`${projectPayment.invoiceId} is null`)).orderBy(asc(projectPayment.receivedOn), asc(projectPayment.createdAt));
-    if (!free.length) throw badRequest('There are no project payments left to apply.');
-    let applied = 0;
-    await db.transaction(async (tx) => {
-      for (const pay of free) {
-        if (left <= 0) break;
-        const value = pay.amount + pay.tds;
-        if (value <= left) {
-          await tx.update(projectPayment).set({ invoiceId: inv.id }).where(eq(projectPayment.id, pay.id));
-          left -= value;
-          applied += value;
-        } else {
-          // Split: the applied part (cash first, then TDS) goes on this invoice, the rest stays free.
-          const cashPart = Math.min(pay.amount, left);
-          const tdsPart = left - cashPart;
-          const { id: _i, createdAt: _c, ...rest } = pay;
-          await tx.update(projectPayment).set({ amount: pay.amount - cashPart, tds: pay.tds - tdsPart }).where(eq(projectPayment.id, pay.id));
-          await tx.insert(projectPayment).values({ ...rest, amount: cashPart, tds: tdsPart, invoiceId: inv.id });
-          applied += left;
-          left = 0;
-        }
-      }
-    });
-    await settle(inv);
+    const applied = await applyProjectCredits(inv.projectId, inv.id);
+    if (!applied) throw badRequest('There are no project payments left to apply, or the invoice is settled.');
     return { applied };
   });
 

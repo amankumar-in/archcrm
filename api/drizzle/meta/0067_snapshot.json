@@ -1,5 +1,5 @@
 {
-  "id": "446ea234-b3ac-4ba1-a7af-cc2c4706c2d2",
+  "id": "ac4a87e0-1c98-4142-983a-6ba4ae1e217a",
   "prevId": "bc7c277e-b4af-4316-9dc5-1af9567a1d57",
   "version": "7",
   "dialect": "postgresql",
@@ -838,92 +838,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'standard'"
-        },
-        "quote_prefix": {
-          "name": "quote_prefix",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'Q'"
-        },
-        "quote_next_number": {
-          "name": "quote_next_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quote_validity_days": {
-          "name": "quote_validity_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 30
-        },
-        "quote_client_accept": {
-          "name": "quote_client_accept",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "quote_edit_accepted": {
-          "name": "quote_edit_accepted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "quote_auto_invoice": {
-          "name": "quote_auto_invoice",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
-        },
-        "quote_hide_zero": {
-          "name": "quote_hide_zero",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "quote_template": {
-          "name": "quote_template",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'standard'"
-        },
-        "quote_accent": {
-          "name": "quote_accent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'blue'"
-        },
-        "quote_approval_limit": {
-          "name": "quote_approval_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quote_max_discount": {
-          "name": "quote_max_discount",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "default_quote_notes": {
-          "name": "default_quote_notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "default_quote_terms": {
-          "name": "default_quote_terms",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "quote_catalogue_seeded_at": {
           "name": "quote_catalogue_seeded_at",
@@ -4849,63 +4763,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reverse_charge": {
-          "name": "reverse_charge",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "shipping": {
-          "name": "shipping",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "shipping_gst_rate": {
-          "name": "shipping_gst_rate",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 18
-        },
-        "retainer_percent": {
-          "name": "retainer_percent",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_expires_on": {
-          "name": "share_expires_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "submitted_by": {
-          "name": "submitted_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by": {
-          "name": "approved_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_at": {
-          "name": "approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoiced_at": {
-          "name": "invoiced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "subtotal": {
           "name": "subtotal",
           "type": "numeric(14, 2)",
@@ -5157,32 +5014,6 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "quotation_submitted_by_user_id_fk": {
-          "name": "quotation_submitted_by_user_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "user",
-          "columnsFrom": [
-            "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "quotation_approved_by_user_id_fk": {
-          "name": "quotation_approved_by_user_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "user",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "quotation_created_by_user_id_fk": {
           "name": "quotation_created_by_user_id_fk",
           "tableFrom": "quotation",
@@ -5207,119 +5038,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.quotation_attachment": {
-      "name": "quotation_attachment",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "quotation_id": {
-          "name": "quotation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "storage_key": {
-          "name": "storage_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_name": {
-          "name": "file_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shared": {
-          "name": "shared",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "quotation_attachment_idx": {
-          "name": "quotation_attachment_idx",
-          "columns": [
-            {
-              "expression": "quotation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "quotation_attachment_quotation_id_quotation_id_fk": {
-          "name": "quotation_attachment_quotation_id_quotation_id_fk",
-          "tableFrom": "quotation_attachment",
-          "tableTo": "quotation",
-          "columnsFrom": [
-            "quotation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "quotation_attachment_created_by_user_id_fk": {
-          "name": "quotation_attachment_created_by_user_id_fk",
-          "tableFrom": "quotation_attachment",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -5441,19 +5159,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "discount_amount": {
-          "name": "discount_amount",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_qty": {
-          "name": "client_qty",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "gst_rate": {
           "name": "gst_rate",
@@ -6461,6 +6166,13 @@
         "attendees": {
           "name": "attendees",
           "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "guest_contacts": {
+          "name": "guest_contacts",
+          "type": "uuid[]",
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'"
@@ -12259,12 +11971,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "discount_amount": {
-          "name": "discount_amount",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": false
         },
         "gst_rate": {
           "name": "gst_rate",
