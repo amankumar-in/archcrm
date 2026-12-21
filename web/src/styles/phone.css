@@ -530,6 +530,7 @@ body.ph-sheet-open {
   color: var(--ds-text);
   text-align: start;
   cursor: pointer;
+  border-inline-start-color: var(--cal-accent-bold);
 }
 
 .ph-agenda-item.is-late {
@@ -572,6 +573,7 @@ body.ph-sheet-open {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-100);
+  padding-block-end: 6rem;
 }
 
 .gc-phone-bar {
@@ -579,6 +581,10 @@ body.ph-sheet-open {
   align-items: center;
   gap: var(--ds-space-050);
   min-block-size: 3rem;
+  position: sticky;
+  z-index: 5;
+  inset-block-start: 0;
+  background-color: var(--ds-surface);
 }
 
 .gc-phone-today {
@@ -912,3 +918,50 @@ body.ph-sheet-open {
 .ph-sheet .gc-quick input {
   min-inline-size: 0;
 }
+
+
+
+/* Month on a phone: compact week rows, bars and chips one line each. */
+.gc-phone-monthwrap .gc-mweek {
+  grid-template-rows: 1.75rem repeat(3, 1.125rem) minmax(0, 1fr);
+  min-block-size: 5.5rem;
+}
+
+.gc-phone-monthwrap .gc-month-weekday {
+  padding: var(--ds-space-050) 0;
+  text-align: center;
+}
+
+.gc-phone-monthwrap .gc-mbar,
+.gc-phone-monthwrap .gc-month-more {
+  margin-inline: 1px;
+  padding: 0 var(--ds-space-025);
+  font: var(--ds-font-body-small);
+}
+
+.gc-phone-monthwrap .gc-chip-time {
+  display: none;
+}
+
+.gc-phone-monthwrap .gc-month-num.is-picked {
+  box-shadow: inset 0 0 0 var(--ds-border-width-selected, 2px) var(--ds-border-brand);
+}
+
+/* Schedule on a phone: all-day items (project stages) are one slim line each, not big cards. */
+.gc-phone .gc-schedule-item.is-allday {
+  padding: var(--ds-space-050) var(--ds-space-100);
+}
+
+.gc-phone .gc-schedule-item.is-allday .gc-schedule-time,
+.gc-phone .gc-schedule-item.is-allday .gc-pop-sub {
+  display: none;
+}
+
+.gc-phone .gc-schedule-item.is-allday .gc-schedule-title {
+  overflow: hidden;
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

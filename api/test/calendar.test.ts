@@ -122,7 +122,7 @@ describe('calendar', () => {
     await call(app, o2, 'POST', '/api/calendar/events', { title: 'Later call', type: 'call', startAt: later.toISOString(), endAt: new Date(later.getTime() + 15 * 60_000).toISOString(), reminderMinutes: 30 });
     const reminders = (await call(app, m2, 'GET', '/api/calendar/reminders')).json().reminders;
     expect(reminders.map((r: { title: string }) => r.title)).toEqual(['Call Mr. Shah']);
-    expect((await call(app, o2, 'POST', '/api/calendar/events', { title: 'x', type: 'call', startAt: at(1, 4), endAt: at(1, 5), reminderMinutes: 7 })).statusCode).toBe(400);
+    expect((await call(app, o2, 'POST', '/api/calendar/events', { title: 'x', type: 'call', startAt: at(1, 4), endAt: at(1, 5), reminderMinutes: -5 })).statusCode).toBe(400);
   });
 
   it('changes or deletes one meeting, this and following, or the whole series', async () => {
@@ -148,8 +148,44 @@ describe('calendar', () => {
     expect(items.filter((x: string) => x.startsWith('Site review@'))).toHaveLength(1);
   });
 
-  it('limits the range', async () => {
-    const res = await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(90, 0))}`);
+  it('moves one meeting of a series, the following ones or all, and undoes a move', async () => {
+    const created = (await call(app, owner, 'POST', '/api/calendar/events', { title: 'Scope test', type: 'internal', startAt: at(2, 4), endAt: at(2, 5), recurrence: 'weekly', attendees: [salesId] })).json().event;
+    const wide = `from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(30, 0))}`;
+    const list = async () => (await call(app, owner, 'GET', `/api/calendar?${wide}`)).json().items.filter((i: { title: string }) => i.title === 'Scope test');
+    const second = (await list())[1];
+    // This event only: the series skips that day and a one-off appears at the new time.
+    const one = await call(app, owner, 'POST', '/api/calendar/move', { kind: 'event', id: created.id, start: at(10, 6), occurrence: second.start, scope: 'one' });
+    expect(one.statusCode).toBe(200);
+    expect((await list()).some((i: { start: string; repeats: boolean }) => i.start === at(10, 6) && !i.repeats)).toBe(true);
+    // Undo puts the series back and removes the copy.
+    expect((await call(app, owner, 'POST', '/api/calendar/undo-move', one.json().undo)).statusCode).toBe(200);
+    expect((await list()).some((i: { start: string }) => i.start === at(10, 6))).toBe(false);
+    expect((await list()).some((i: { start: string }) => i.start === second.start)).toBe(true);
+    // All events: the whole series shifts by the same amount.
+    await call(app, owner, 'POST', '/api/calendar/move', { kind: 'event', id: created.id, start: at(9, 5), occurrence: second.start, scope: 'all' });
+    expect((await list())[0].start).toBe(at(2, 5));
+    // A guest answers.
+    expect((await call(app, sales, 'POST', `/api/calendar/events/${created.id}/rsvp`, { answer: 'maybe' })).statusCode).toBe(200);
+    expect((await list())[0].responses[salesId]).toBe('maybe');
+  });
+
+  it('repeats on the fourth Saturday, every other week on chosen days, and stops after a count', async () => {
+    const { occurrences } = await import('../src/routes/calendar.js');
+    const base = { recurrenceUntil: null, exceptions: [] as string[] };
+    // 26 Dec 2026 is the fourth Saturday; the next ones are 23 Jan and 27 Feb 2027.
+    const nth = occurrences({ ...base, startAt: new Date('2026-12-26T05:00:00Z'), endAt: new Date('2026-12-26T06:00:00Z'), recurrence: 'monthly_nth' }, new Date('2026-12-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'));
+    expect(nth.map((o) => o.start.toISOString().slice(0, 10))).toEqual(['2026-12-26', '2027-01-23', '2027-02-27']);
+    // Every 2 weeks on Monday and Thursday, from Monday 4 Jan 2027.
+    const fort = occurrences({ ...base, startAt: new Date('2027-01-04T05:00:00Z'), endAt: new Date('2027-01-04T06:00:00Z'), recurrence: 'weekly', recurrenceInterval: 2, recurrenceDays: [1, 4] }, new Date('2027-01-01T00:00:00Z'), new Date('2027-02-01T00:00:00Z'));
+    expect(fort.map((o) => o.start.toISOString().slice(0, 10))).toEqual(['2027-01-04', '2027-01-07', '2027-01-18', '2027-01-21']);
+    const counted = occurrences({ ...base, startAt: new Date('2027-01-04T05:00:00Z'), endAt: new Date('2027-01-04T06:00:00Z'), recurrence: 'daily', recurrenceCount: 3 }, new Date('2027-01-01T00:00:00Z'), new Date('2027-02-01T00:00:00Z'));
+    expect(counted).toHaveLength(3);
+  });
+
+  it('limits the range to a year (the Year view)', async () => {
+    const year = await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(365, 0))}`);
+    expect(year.statusCode).toBe(200);
+    const res = await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(400, 0))}`);
     expect(res.statusCode).toBe(400);
   });
 });

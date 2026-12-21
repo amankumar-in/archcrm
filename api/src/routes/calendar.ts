@@ -1,5 +1,6 @@
 // Calendar: meetings stored here, merged with site visits, task due dates and lead follow-ups.
 import { cleanAddress } from '../lib/address.js';
+import { notify } from '../lib/notify.js';
 import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -18,14 +19,24 @@ const oneLine = cleanAddress;
 export const eventTypes = ['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'call', 'leave', 'other'] as const;
 export const reminderChoices = [0, 10, 30, 60, 120, 1440] as const;
 // Google Calendar's repeat menu: daily, every weekday (Monday to Friday), weekly, monthly on the date, annually.
-export const recurrences = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
+export const recurrences = ['daily', 'weekdays', 'weekly', 'monthly', 'monthly_nth', 'yearly'] as const;
+export const eventColors = ['tomato', 'flamingo', 'tangerine', 'banana', 'sage', 'basil', 'peacock', 'blueberry', 'graphite'] as const;
 
 /** Each occurrence of an event that overlaps [from, to). Repeating events step by day, week or month. */
 /** The day in India (YYYY-MM-DD) of an instant. */
 export const istDay = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const dayBefore = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() - DAY).toISOString().slice(0, 10);
 
-export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 'recurrenceUntil'> & { exceptions?: string[] }, from: Date, to: Date) {
+type Repeating = Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 'recurrenceUntil'> & { exceptions?: string[]; recurrenceInterval?: number; recurrenceDays?: number[]; recurrenceCount?: number | null };
+/** Weekday (0 Sunday) and day of month of an instant, in India. */
+const istParts = (d: Date) => {
+  const x = new Date(d.getTime() + 330 * 60_000);
+  return { dow: x.getUTCDay(), dom: x.getUTCDate() };
+};
+/** Which week of the month a date falls in: 1 to 4, or 5 for the last (Google's "fourth Saturday", "last Monday"). */
+export const nthOfMonth = (d: Date) => Math.ceil(istParts(d).dom / 7);
+
+export function occurrences(e: Repeating, from: Date, to: Date) {
   const length = e.endAt.getTime() - e.startAt.getTime();
   const out: Array<{ start: Date; end: Date }> = [];
   if (!e.recurrence) {
@@ -34,21 +45,50 @@ export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 
   }
   // "Until" is a date in India: the whole of that day counts.
   const limit = e.recurrenceUntil ? new Date(`${e.recurrenceUntil}T23:59:59+05:30`) : to;
-  for (let i = 0; i < 2000; i++) {
-    const start = new Date(e.startAt);
-    if (e.recurrence === 'daily' || e.recurrence === 'weekdays') start.setUTCDate(start.getUTCDate() + i);
-    else if (e.recurrence === 'weekly') start.setUTCDate(start.getUTCDate() + 7 * i);
-    else if (e.recurrence === 'yearly') {
-      start.setUTCFullYear(start.getUTCFullYear() + i);
+  const every = Math.max(1, e.recurrenceInterval ?? 1);
+  const first = istParts(e.startAt);
+  const days = e.recurrenceDays?.length ? e.recurrenceDays : [first.dow];
+  const nth = nthOfMonth(e.startAt);
+  let made = 0;
+  for (let i = 0; i < 4000; i++) {
+    let start = new Date(e.startAt);
+    if (e.recurrence === 'daily' || e.recurrence === 'weekdays') start.setUTCDate(start.getUTCDate() + i * (e.recurrence === 'daily' ? every : 1));
+    else if (e.recurrence === 'weekly') {
+      // Step one day at a time and keep the chosen weekdays of every N-th week.
+      start.setUTCDate(start.getUTCDate() + i);
+      const week = Math.floor(i / 7 + (first.dow === 0 ? 6 : first.dow - 1) / 7);
+      if (!days.includes(istParts(start).dow) || week % every !== 0) {
+        if (start >= to || start > limit) break;
+        continue;
+      }
+    } else if (e.recurrence === 'yearly') {
+      start.setUTCFullYear(start.getUTCFullYear() + i * every);
       if (start.getUTCDate() !== e.startAt.getUTCDate()) continue;
+    } else if (e.recurrence === 'monthly_nth') {
+      // The same weekday in the same week of every N-th month (the 5th week means the last), at the same time in India.
+      const ist = new Date(e.startAt.getTime() + 330 * 60_000);
+      const y = ist.getUTCFullYear();
+      const m = ist.getUTCMonth() + i * every;
+      const cand: Date[] = [];
+      for (let dd = 1; dd <= 31; dd++) {
+        const local = new Date(Date.UTC(y, m, dd, ist.getUTCHours(), ist.getUTCMinutes()));
+        if (local.getUTCMonth() !== ((m % 12) + 12) % 12) break;
+        if (local.getUTCDay() === first.dow) cand.push(new Date(local.getTime() - 330 * 60_000));
+      }
+      const pick = nth >= 5 ? cand[cand.length - 1] : cand[nth - 1];
+      if (!pick) continue;
+      start = pick;
     } else {
-      start.setUTCMonth(start.getUTCMonth() + i);
+      start.setUTCMonth(start.getUTCMonth() + i * every);
       // Skip months without that day (31st), instead of rolling into the next month.
       if (start.getUTCDate() !== e.startAt.getUTCDate()) continue;
     }
+    if (start < e.startAt) continue;
     if (start >= to || start > limit) break;
     // Every weekday: skip Saturday and Sunday as seen in India.
-    if (e.recurrence === 'weekdays' && [0, 6].includes(new Date(start.getTime() + 330 * 60_000).getUTCDay())) continue;
+    if (e.recurrence === 'weekdays' && [0, 6].includes(istParts(start).dow)) continue;
+    made++;
+    if (e.recurrenceCount && made > e.recurrenceCount) break;
     const end = new Date(start.getTime() + length);
     if (end > from && !e.exceptions?.includes(istDay(start))) out.push({ start, end });
   }
@@ -108,10 +148,20 @@ const eventFields = z
     attendees: z.array(z.string()).max(30).default([]),
     reminderMinutes: z
       .number()
-      .refine((v) => (reminderChoices as readonly number[]).includes(v), 'Choose a reminder time.')
+      .int()
+      .min(0)
+      .max(40320)
       .nullish(),
     recurrence: z.enum(recurrences).nullish(),
     recurrenceUntil: z.iso.date().nullish(),
+    recurrenceInterval: z.number().int().min(1).max(99).default(1),
+    recurrenceDays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+    recurrenceCount: z.number().int().min(1).max(730).nullish(),
+    color: z.enum(eventColors).nullish(),
+    showAs: z.enum(['busy', 'free']).default('busy'),
+    visibility: z.enum(['default', 'public', 'private']).default('default'),
+    timeZone: z.string().max(60).refine((v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } }, 'Choose a time zone.').default('Asia/Kolkata'),
+    reminders: z.array(z.number().int().min(0).max(40320)).max(5).default([]),
   })
   .superRefine((v, c) => {
     if (new Date(v.endAt) <= new Date(v.startAt)) c.addIssue({ code: 'custom', path: ['endAt'], message: 'End must be after the start.' });
@@ -147,9 +197,18 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
     dealId: body.dealId ?? null,
     ownerId,
     attendees,
-    reminderMinutes: body.reminderMinutes || null,
+    // Several notifications are allowed; the earliest one drives the reminder banner.
+    reminderMinutes: body.reminders.length ? Math.max(...body.reminders) : body.reminderMinutes || null,
+    reminders: body.reminders.length ? [...new Set(body.reminders)].sort((x, y) => x - y) : body.reminderMinutes ? [body.reminderMinutes] : [],
     recurrence: body.recurrence ?? null,
     recurrenceUntil: body.recurrence ? (body.recurrenceUntil ?? null) : null,
+    recurrenceInterval: body.recurrence ? body.recurrenceInterval : 1,
+    recurrenceDays: body.recurrence === 'weekly' ? [...new Set(body.recurrenceDays)].sort() : [],
+    recurrenceCount: body.recurrence ? (body.recurrenceCount ?? null) : null,
+    color: body.color ?? null,
+    showAs: body.showAs,
+    visibility: body.visibility,
+    timeZone: body.timeZone,
   };
 }
 
@@ -159,6 +218,9 @@ const inRange = (from: Date, to: Date) =>
     and(sql`${calendarEvent.recurrence} is null`, lt(calendarEvent.startAt, to), sql`${calendarEvent.endAt} > ${from.toISOString()}`),
     and(sql`${calendarEvent.recurrence} is not null`, lt(calendarEvent.startAt, to), sql`(${calendarEvent.recurrenceUntil} is null or ${calendarEvent.recurrenceUntil} >= (${from.toISOString()}::timestamptz at time zone 'Asia/Kolkata')::date)`),
   );
+
+/** The client asked to tell the guests (?notify=1), after Google's "Send invitation emails?". */
+const notifyWanted = (request: { query: unknown }) => (request.query as { notify?: string } | undefined)?.notify === '1';
 
 const scopeQuery = z.object({ scope: z.enum(['one', 'following', 'all']).default('all'), occurrence: z.iso.datetime({ offset: true }).optional() });
 
@@ -176,6 +238,8 @@ export type CalendarItem = {
   status: string | null;
   people: string[];
   ownerId?: string | null;
+  color?: string | null;
+  showAs?: string;
   responses?: Record<string, "yes" | "no" | "maybe">;
   location: string | null;
   leadId: string | null;
@@ -225,12 +289,15 @@ async function calendarItems(
         id: e.id,
         repeats: Boolean(e.recurrence),
         recurrence: e.recurrence ?? null,
-        title: e.title,
+        // A private meeting shows only "Busy" to people who are not on it (Google's visibility).
+        title: e.visibility === 'private' && e.ownerId !== ctx.user.id && !e.attendees.includes(ctx.user.id) ? 'Busy' : e.title,
         start: o.start.toISOString(),
         end: o.end.toISOString(),
         allDay: e.allDay,
         type: e.type,
         status: null,
+        color: e.color,
+        showAs: e.showAs,
         people: [e.ownerId, ...e.attendees].filter((x): x is string => Boolean(x)),
         ownerId: e.ownerId,
         responses: e.responses,
@@ -493,6 +560,7 @@ export async function calendarRoutes(app: FastifyInstance) {
       } else {
         await db.update(calendarEvent).set({ startAt, endAt }).where(eq(calendarEvent.id, current.id));
       }
+      if (notifyWanted(request)) await notify([current.ownerId, ...current.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'moved a meeting', recordType: 'meeting', recordLabel: current.title, link: `/app/calendar?event=${undo.createdId ?? current.id}` });
       return { ok: true, undo };
     }
     if (body.kind === 'visit') {
@@ -620,12 +688,14 @@ export async function calendarRoutes(app: FastifyInstance) {
     const names = new Map((await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids))).map((u) => [u.id, u.name]));
 
     const events = await db
-      .select({ id: calendarEvent.id, title: calendarEvent.title, startAt: calendarEvent.startAt, endAt: calendarEvent.endAt, ownerId: calendarEvent.ownerId, attendees: calendarEvent.attendees, allDay: calendarEvent.allDay, type: calendarEvent.type, recurrence: calendarEvent.recurrence, recurrenceUntil: calendarEvent.recurrenceUntil, exceptions: calendarEvent.exceptions })
+      .select({ id: calendarEvent.id, title: calendarEvent.title, startAt: calendarEvent.startAt, endAt: calendarEvent.endAt, ownerId: calendarEvent.ownerId, attendees: calendarEvent.attendees, allDay: calendarEvent.allDay, type: calendarEvent.type, recurrence: calendarEvent.recurrence, recurrenceUntil: calendarEvent.recurrenceUntil, exceptions: calendarEvent.exceptions, recurrenceInterval: calendarEvent.recurrenceInterval, recurrenceDays: calendarEvent.recurrenceDays, recurrenceCount: calendarEvent.recurrenceCount })
       .from(calendarEvent)
       .where(
         and(
           eq(calendarEvent.workspaceId, ctx.workspace.id),
           inRange(start, end),
+          // Free time never counts as a clash.
+          eq(calendarEvent.showAs, 'busy'),
           or(inArray(calendarEvent.ownerId, ids), arrayOverlaps(calendarEvent.attendees, ids)),
           q.exclude ? ne(calendarEvent.id, q.exclude) : undefined,
         ),
@@ -718,6 +788,8 @@ export async function calendarRoutes(app: FastifyInstance) {
       .insert(calendarEvent)
       .values({ ...values, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
       .returning();
+    // "Send invitations?" answered yes: tell the guests.
+    if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'invited you to a meeting', recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
     reply.code(201);
     return { event: row };
   });
@@ -742,6 +814,7 @@ export async function calendarRoutes(app: FastifyInstance) {
         values.endAt = new Date(values.startAt.getTime() + length);
       }
       const [row] = await db.update(calendarEvent).set(values).where(eq(calendarEvent.id, current.id)).returning();
+      if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'changed a meeting', recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
       return { event: row };
     }
     const day = istDay(new Date(occurrence));
@@ -774,6 +847,7 @@ export async function calendarRoutes(app: FastifyInstance) {
         .returning();
       return row;
     });
+    if (created && notifyWanted(request)) await notify([created.ownerId, ...created.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'changed a meeting', recordType: 'meeting', recordLabel: created.title, link: `/app/calendar?event=${created.id}` });
     return { event: created };
   });
 

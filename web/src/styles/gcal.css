@@ -80,8 +80,8 @@
 
 .gc-mini-day.is-range {
   border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
 }
 
 .gc-mini-day.is-today {
@@ -258,7 +258,8 @@
 
 .gc-allday.is-today,
 .gc-col.is-today {
-  background-color: var(--ds-background-accent-blue-subtlest);
+  /* Google marks today in the header only; the column stays neutral so events keep their contrast (light and dark). */
+  background-color: transparent;
 }
 
 .gc-scroll {
@@ -1432,6 +1433,7 @@
 
 .gc-pending-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-075);
 }
@@ -1612,4 +1614,338 @@
   .gc-top .gc-toggle > span:last-child {
     display: none;
   }
+}
+
+/* ---------- Full event page (Google Calendar's "More options") ---------- */
+.ev-page {
+  position: fixed;
+  z-index: 500;
+  inset: 0;
+  overflow-y: auto;
+  background-color: var(--ds-surface);
+}
+
+.ev-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  max-inline-size: 72rem;
+  margin: 0 auto;
+  padding: var(--ds-space-150) var(--ds-space-300) var(--ds-space-600);
+}
+
+.ev-top {
+  position: sticky;
+  z-index: 2;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding-block: var(--ds-space-100);
+  background-color: var(--ds-surface);
+}
+
+.ev-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: none;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-large);
+}
+
+.ev-title:focus {
+  border-block-end-color: var(--ds-border-focused);
+  outline: none;
+}
+
+.ev-err {
+  margin: 0;
+}
+
+.ev-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-400);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (width >= 64rem) {
+  .ev-body {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+}
+
+.ev-main,
+.ev-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  min-inline-size: 0;
+}
+
+.ev-daterow,
+.ev-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.ev-daterow input,
+.ev-row input,
+.ev-row select,
+.ev-inline select,
+.ev-ends input,
+.ev-meta select,
+.ev-custom select {
+  min-block-size: 2.25rem;
+  padding: 0 var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}
+
+.ev-row input[type="number"],
+.ev-ends input[type="number"] {
+  inline-size: 4.5rem;
+}
+
+.ev-to {
+  color: var(--ds-text-subtle);
+}
+
+.ev-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+}
+
+.ev-wd {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: none;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+.ev-wd.is-on {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.ev-ends {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.ev-ends label {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.ev-tabs {
+  align-self: flex-start;
+}
+
+.ev-meta {
+  align-items: flex-end;
+}
+
+.ev-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+}
+
+.ev-swatch {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: var(--ds-border-width-selected, 2px) solid transparent;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--cal-accent-bold);
+  cursor: pointer;
+}
+
+.ev-swatch.is-default {
+  border-color: var(--ds-border-bold);
+  background-color: var(--ds-surface);
+}
+
+.ev-swatch.is-on {
+  box-shadow: 0 0 0 var(--ds-border-width-selected, 2px) var(--ds-border-focused);
+}
+
+.ev-side-title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.ev-guests {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-guests li {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.ev-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-accent-blue-subtle);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+/* Find a time: one row per person across the day, busy time in grey and this meeting in blue. */
+.ev-find {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.ev-find-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.ev-find-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-find-track {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  block-size: 1.75rem;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-xsmall);
+  background-color: var(--ds-surface-sunken);
+}
+
+.ev-find-busy,
+.ev-find-new {
+  grid-row: 1;
+  border-radius: var(--ds-radius-xsmall);
+}
+
+.ev-find-busy {
+  background-color: var(--ds-background-neutral-bold);
+}
+
+.ev-find-new {
+  background-color: var(--ds-background-brand-bold);
+  opacity: 0.7;
+}
+
+/* Find a time: hour positions (generated). */
+.ev-h-0 { grid-column-start: 1; }
+.ev-h-1 { grid-column-start: 2; }
+.ev-h-2 { grid-column-start: 3; }
+.ev-h-3 { grid-column-start: 4; }
+.ev-h-4 { grid-column-start: 5; }
+.ev-h-5 { grid-column-start: 6; }
+.ev-h-6 { grid-column-start: 7; }
+.ev-h-7 { grid-column-start: 8; }
+.ev-h-8 { grid-column-start: 9; }
+.ev-h-9 { grid-column-start: 10; }
+.ev-h-10 { grid-column-start: 11; }
+.ev-h-11 { grid-column-start: 12; }
+.ev-h-12 { grid-column-start: 13; }
+.ev-h-13 { grid-column-start: 14; }
+.ev-h-14 { grid-column-start: 15; }
+.ev-h-15 { grid-column-start: 16; }
+.ev-h-16 { grid-column-start: 17; }
+.ev-h-17 { grid-column-start: 18; }
+.ev-h-18 { grid-column-start: 19; }
+.ev-h-19 { grid-column-start: 20; }
+.ev-h-20 { grid-column-start: 21; }
+.ev-h-21 { grid-column-start: 22; }
+.ev-h-22 { grid-column-start: 23; }
+.ev-h-23 { grid-column-start: 24; }
+.ev-w-1 { grid-column-end: span 1; }
+.ev-w-2 { grid-column-end: span 2; }
+.ev-w-3 { grid-column-end: span 3; }
+.ev-w-4 { grid-column-end: span 4; }
+.ev-w-5 { grid-column-end: span 5; }
+.ev-w-6 { grid-column-end: span 6; }
+.ev-w-7 { grid-column-end: span 7; }
+.ev-w-8 { grid-column-end: span 8; }
+.ev-w-9 { grid-column-end: span 9; }
+.ev-w-10 { grid-column-end: span 10; }
+.ev-w-11 { grid-column-end: span 11; }
+.ev-w-12 { grid-column-end: span 12; }
+.ev-w-13 { grid-column-end: span 13; }
+.ev-w-14 { grid-column-end: span 14; }
+.ev-w-15 { grid-column-end: span 15; }
+.ev-w-16 { grid-column-end: span 16; }
+.ev-w-17 { grid-column-end: span 17; }
+.ev-w-18 { grid-column-end: span 18; }
+.ev-w-19 { grid-column-end: span 19; }
+.ev-w-20 { grid-column-end: span 20; }
+.ev-w-21 { grid-column-end: span 21; }
+.ev-w-22 { grid-column-end: span 22; }
+.ev-w-23 { grid-column-end: span 23; }
+.ev-w-24 { grid-column-end: span 24; }
+
+.gc-keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-100) var(--ds-space-300);
+  margin: 0;
+}
+
+.gc-keys-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.gc-keys-row dt {
+  min-inline-size: 4rem;
+}
+
+.gc-keys-row dd {
+  margin: 0;
+}
+
+.gc-pending-card {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-neutral);
 }
