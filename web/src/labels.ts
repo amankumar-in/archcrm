@@ -1020,6 +1020,17 @@ export const labels = {
     off: 'Turn on the client portal (⋮ menu) to message this client there.',
     newLabel: 'New',
   },
+  relations: {
+    title: 'Relationships',
+    add: 'Link',
+    addTitle: 'Link to another contact',
+    contact: 'Contact',
+    search: 'Search contacts by name or phone',
+    how: 'This contact is',
+    save: 'Link',
+    none: 'No linked contacts yet.',
+    remove: (name: string) => `Remove the link with ${name}`,
+  },
   checklists: {
     title: 'Site checklists',
     intro: 'Your own lists of what to check, measure and photograph on site, for example a measurement visit or a handover inspection. They show on site visits of the purposes you pick.',

@@ -743,6 +743,13 @@
       "when": 1797884276256,
       "tag": "0105_field_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797884931225,
+      "tag": "0106_contact_relations",
+      "breakpoints": true
     }
   ]
 }

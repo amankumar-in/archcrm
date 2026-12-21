@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Contacts: people and companies the firm works with (clients, builders, channel partners, referrers, consultants).
-import { index, integer, numeric, pgTable, primaryKey, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
+import { index, integer, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 
@@ -157,4 +157,28 @@ export const propertyChange = pgTable(
     changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('property_change_record_idx').on(t.recordId, t.changedAt)],
+);
+
+/**
+ * How two contacts are related (HubSpot's association labels): spouse, architect for, referred by. One row per pair,
+ * named from the first contact's side; the other side reads the reverse label.
+ */
+export const contactRelation = pgTable(
+  'contact_relation',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    fromId: uuid('from_id')
+      .notNull()
+      .references(() => contact.id, { onDelete: 'cascade' }),
+    toId: uuid('to_id')
+      .notNull()
+      .references(() => contact.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('contact_relation_pair_idx').on(t.fromId, t.toId, t.label), index('contact_relation_to_idx').on(t.toId)],
 );

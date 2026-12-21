@@ -1,3 +1,4 @@
+import { ContactRelationsCard } from './ContactRelations';
 import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 import { MessageComposer } from '../../components/MessageComposer';
 import { downloadPersonal, ErasePersonDialog } from './PersonalData';
@@ -347,6 +348,7 @@ export function ContactRecord() {
             {d.company && assoc(r.company, 1, [{ key: d.company.id, to: `/app/contacts/${d.company.id}`, text: d.company.name }])}
             {assoc(r.leadsTitle, d.leads.length, d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, text: `${leadNumber(l.number)} ${l.name}`, sub: labelOf(leadOptions?.statuses, l.status) })), can('leads.create') ? { label: r.newLead, to: `/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}` } : undefined)}
             {assoc(r.dealsTitle, d.deals.length, d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, text: `${dealNumber(dl.number)} ${dl.name}`, sub: [inrShort(dl.value), dl.closedAt ? r.closed : r.open].join(' · ') })))}
+            <ContactRelationsCard contactId={x.id} canEdit={can('contacts.edit')} />
             <ContactPortalMessages contactId={x.id} />
             {can('tasks.view') && (
               <HsCard title={labels.tasks.title}>
