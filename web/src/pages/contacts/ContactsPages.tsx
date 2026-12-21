@@ -26,6 +26,8 @@ import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { Initials } from '../../components/Initials';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
+import { CreatePanel } from '../../components/CreatePanel';
+import { toast } from '../../components/Toast';
 import { MoreActions } from '../../components/Record';
 import { ImportWizard } from '../../components/ImportWizard';
 import { SwipeRow } from '../../components/SwipeRow';
@@ -81,11 +83,12 @@ export function ContactsList() {
       ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} description={list.data ? c.count(rows.length) : undefined} actions={
           <span className="quick-actions">
             {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
-            {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>}
+            {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
             {/* HubSpot's ⋮ next to the create button holds Manage duplicates (LDC-004), as on Leads. */}
             <MoreActions label={labels.invoices.more} items={[{ label: labels.duplicates.title, onClick: () => navigate('/app/contacts/duplicates') }, can('contacts.delete') && { label: labels.recordHistory.restoreDeleted, onClick: () => setRestoring(true) }]} />
           </span>
         } />}
+      {params.get('create') === '1' && <ContactCreatePanel onClose={() => setParams((p) => { p.delete('create'); return p; }, { replace: true })} />}
       {restoring && <RestoreRecordsPanel object="contacts" onClose={() => setRestoring(false)} />}
       {importing && <ImportWizard object="contacts" options={{ sources: [], types }} onClose={() => setImporting(false)} />}
       <div className="list-panel">
@@ -298,7 +301,16 @@ export function ContactFormPage() {
   return <ContactForm key={id ?? 'new'} existing={existing.data?.contact} />;
 }
 
-function ContactForm({ existing }: { existing?: Contact }) {
+/** Quick create for a contact in the shared create panel, as leads are created. */
+export function ContactCreatePanel({ onClose }: { onClose: () => void }) {
+  return (
+    <CreatePanel title={c.newTitle} onClose={onClose}>
+      {(round, another) => <ContactForm key={round} panel={{ onClose, onAnother: another }} />}
+    </CreatePanel>
+  );
+}
+
+function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClose: () => void; onAnother: () => void } }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useSession();
@@ -312,7 +324,7 @@ function ContactForm({ existing }: { existing?: Contact }) {
   const [saving, setSaving] = useState(false);
   const set = (k: keyof Draft) => (v: string | null) => setD((s) => ({ ...s, [k]: v ?? '' }));
 
-  const save = async (allowDuplicate = false) => {
+  const save = async (allowDuplicate = false, another = false) => {
     if (!d.name.trim()) return setErrors({ name: 'Enter a name.' });
     setSaving(true);
     setError(null);
@@ -329,6 +341,12 @@ function ContactForm({ existing }: { existing?: Contact }) {
         : await api<{ contact: Contact }>('/api/contacts', { method: 'POST', json: body });
       await queryClient.invalidateQueries({ queryKey: ['contacts'] });
       await queryClient.invalidateQueries({ queryKey: ['contact', res.contact.id] });
+      if (panel) {
+        toast(c.created(res.contact.name), { kind: 'success', actions: [{ label: c.viewContact, run: () => navigate(`/app/contacts/${res.contact.id}`) }] });
+        if (another) panel.onAnother();
+        else panel.onClose();
+        return;
+      }
       navigate(`/app/contacts/${res.contact.id}`, { replace: true });
     } catch (e) {
       setSaving(false);
@@ -341,9 +359,11 @@ function ContactForm({ existing }: { existing?: Contact }) {
   const showCommission = d.type === 'channel_partner' || d.type === 'referrer';
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: existing ? existing.name : c.title, to: existing ? `/app/contacts/${existing.id}` : '/app/contacts' }]} title={existing ? c.edit : c.newTitle} />
-      <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      {!panel && (
+        <PageHeader
+          crumbs={[{ label: existing ? existing.name : c.title, to: existing ? `/app/contacts/${existing.id}` : '/app/contacts' }]} title={existing ? c.edit : c.newTitle} />
+      )}
+      <form className={panel ? 'stack create-form' : 'stack'} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <ErrorNotice error={error} />
         {duplicate && (
           <SectionMessage appearance="warning" actions={[<SectionMessageAction key="s" onClick={() => void save(true)}>{c.duplicateHint}</SectionMessageAction>]}>
@@ -367,10 +387,18 @@ function ContactForm({ existing }: { existing?: Contact }) {
           <TextAreaField id="c-address" label={c.address} value={d.address} onChange={set('address')} error={errors.address} />
           <TextAreaField id="c-notes" label={c.notes} value={d.notes} onChange={set('notes')} error={errors.notes} />
         </Panel>
-        <div className="form-actions form-actions-sticky">
-          <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
-          <Button appearance="subtle" onClick={() => navigate(-1)}>{labels.common.cancel}</Button>
-        </div>
+        {panel ? (
+          <div className="form-actions create-panel-foot">
+            <Button type="submit" appearance="primary" isLoading={saving}>{labels.leads.create}</Button>
+            <Button onClick={() => void save(false, true)} isDisabled={saving}>{labels.leads.createAnother}</Button>
+            <Button appearance="subtle" onClick={panel.onClose}>{labels.common.cancel}</Button>
+          </div>
+        ) : (
+          <div className="form-actions form-actions-sticky">
+            <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
+            <Button appearance="subtle" onClick={() => navigate(-1)}>{labels.common.cancel}</Button>
+          </div>
+        )}
       </form>
     </>
   );

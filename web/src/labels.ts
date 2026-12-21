@@ -3616,6 +3616,8 @@ export const labels = {
     draftAfter: (rev: string) => `${rev} draft`,
   },
   contacts: {
+    created: (n: string) => `${n} added to Contacts`,
+    viewContact: 'View contact',
     bulkArchiveTitle: 'Archive these contacts? They keep all their history.',
     viewMine: 'My contacts',
     viewUnassigned: 'Unassigned contacts',

@@ -1089,3 +1089,26 @@
 .rh-filters > * {
   flex: 1;
 }
+
+/* ---------- The one create panel (HubSpot's Create [object]) ---------- */
+.side-panel.create-panel {
+  inline-size: min(37.5rem, 100vw);
+}
+
+/* Inside the panel every form is one column, whatever grid it uses on a full page. */
+.create-panel .form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.create-panel .panel {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.create-panel-foot {
+  position: sticky;
+  inset-block-end: 0;
+  padding-block: var(--ds-space-150);
+  background-color: var(--ds-surface-overlay);
+}

@@ -1,11 +1,9 @@
-import { createPortal } from 'react-dom';
-import { IconButton } from '@atlaskit/button/new';
-import CrossIcon from '@atlaskit/icon/core/cross';
+import { CreatePanel } from '../../components/CreatePanel';
 import { toast } from '../../components/Toast';
 import Button from '@atlaskit/button/new';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { HelperMessage, Label } from '@atlaskit/form';
 import { AsyncSelect } from '@atlaskit/select';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -113,25 +111,10 @@ export function LeadFormPage() {
 export function LeadCreatePanel({ onClose }: { onClose: () => void }) {
   const options = useLeadOptions();
   const members = useMembers();
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return createPortal(
-    <div className="side-panel-wrap" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="side-panel" role="dialog" aria-modal="true" aria-label={l.newTitle}>
-        <header className="side-panel-head">
-          <h2>{l.newTitle}</h2>
-          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
-        </header>
-        <div className="side-panel-body">
-          {options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} panel={{ onClose, onAnother: () => setRound(round + 1) }} />}
-        </div>
-      </section>
-    </div>,
-    document.body,
+  return (
+    <CreatePanel title={l.newTitle} onClose={onClose}>
+      {(round, another) => (options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} panel={{ onClose, onAnother: another }} />)}
+    </CreatePanel>
   );
 }
 
