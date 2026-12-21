@@ -2322,6 +2322,7 @@ export const labels = {
     panoFailed: 'This 360° picture could not be opened.',
   },
   hub: {
+    openBoard: 'Open board',
     stageCol: 'Stage',
     startCol: 'Start',
     endCol: 'Finish',

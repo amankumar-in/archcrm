@@ -670,3 +670,13 @@
   display: inline-block;
   vertical-align: middle;
 }
+
+/* The stage bar scrolls inside the record's middle column instead of widening it (which pushed tiles off the edge). */
+.project-path {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.hs-main {
+  min-inline-size: 0;
+}

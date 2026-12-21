@@ -11,7 +11,16 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { formatDate, formatFullDate, formatPhone, useMembers } from '../../lib/leads';
+import { formatDate, formatFullDate, formatPhone, useMembers, whatsappUrl } from '../../lib/leads';
+import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
+import { RecordTasks } from '../tasks/TaskParts';
+import { Initials } from '../../components/Initials';
+import EditIcon from '@atlaskit/icon/core/edit';
+import ImageIcon from '@atlaskit/icon/core/image';
+import TaskIcon from '@atlaskit/icon/core/task';
+import LocationIcon from '@atlaskit/icon/core/location';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import CommentIcon from '@atlaskit/icon/core/comment';
 import {
   isLate,
   photoUrl,
@@ -38,7 +47,7 @@ import { useCreateInvoice } from '../invoices/InvoicePages';
 import type { InvoiceRow } from '../../lib/invoices';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { DataTable } from '../../components/DataTable';
-import { MoreActions, PathBar, RecordLayout, RecordTabs } from '../../components/Record';
+import { MoreActions, PathBar } from '../../components/Record';
 
 const t = labels.projects;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -310,7 +319,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const base = `/app/projects/${p.id}`;
   const setTab = (k: Tab) => navigate(k === 'overview' ? base : `${base}/${k}`);
   const tools = useProjectTools(p.id).data;
-  const isPhone = useIsMobile();
   const clientLink = useClientLink(p.id);
   const newQuote = useNewQuote();
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
@@ -347,96 +355,137 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
   const balance = (p.contractValue ?? 0) - (data.received ?? 0);
+  // Tabs this person may open (money, quotes, purchase, visits and documents follow their permissions).
+  const allowedTabs: Tab[] = tabKeys.filter(
+    (k) =>
+      (k !== 'board' || can('tasks.view')) &&
+      (k !== 'visits' || can('site_visits.view')) &&
+      (k !== 'quotes' || can('quotations.view')) &&
+      ((k !== 'changes' && k !== 'money') || data.canSeeMoney) &&
+      (k !== 'purchase' || can('purchase.view')) &&
+      (k !== 'documents' || can('documents.view')),
+  );
 
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.sections.work }, { label: t.title, to: '/app/projects' }]}
-        title={
-          <span className="title-with-tag">
-            {data.coverUrl && (
-              <Link to={`/app/projects/${p.id}/photos`} className="header-cover-link" aria-label={labels.hub.tabs.photos}>
+      <HsRecord
+        back={{ to: '/app/projects', label: t.title }}
+        highlight={
+          <>
+            {data.coverUrl ? (
+              <Link to={`/app/projects/${p.id}/photos`} className="hs-avatar" aria-label={labels.hub.tabs.photos}>
                 <img className="header-cover" src={mediaSrc(data.coverUrl)} alt="" />
               </Link>
+            ) : (
+              <span className="hs-avatar">
+                <Initials name={p.name} title={false} />
+              </span>
             )}
-            {p.name}
-            <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
-          </span>
+            <h1 className="hs-name">{p.name}</h1>
+            <span className="hs-tags">
+              <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
+            </span>
+            <span className="hs-sub">{[projectNumber(p.number), p.clientName, t.progress(data.progress)].filter(Boolean).join(' · ')}</span>
+            {p.siteAddress && <span className="hs-line muted">{p.siteAddress.split('\n')[0]}</span>}
+          </>
         }
-        description={[projectNumber(p.number), p.clientName, p.siteAddress?.split('\n')[0], t.progress(data.progress)].filter(Boolean).join(' · ')}
-        actions={
-          <span className="quick-actions">
-            {p.clientPhone && <LinkButton href={`tel:${p.clientPhone}`}>{`${labels.leads.call} ${formatPhone(p.clientPhone)}`}</LinkButton>}
-            {can('projects.edit') && <LinkButton href={`/app/projects/${p.id}/edit`}>{labels.common.edit}</LinkButton>}
-            {can('projects.edit') && (
-              <Button appearance="primary" onClick={() => setReportFor(todaysReport ?? 'new')}>
-                {todaysReport ? t.editReport : t.addReport}
-              </Button>
-            )}
-            <MoreActions
-              label={labels.invoices.more}
-              items={[
-                // Less frequent project actions live here, not in a second row of buttons on the overview.
-                can('projects.edit') && can('tasks.create') && p.status !== 'completed' && tools && !tools.tradeTasksMade && {
-                  label: labels.hub.tasksFromQuote,
-                  onClick: async () => {
-                    try {
-                      const res = await api<{ created: number }>(`/api/projects/${p.id}/tasks/from-quote`, { method: 'POST' });
-                      toast(labels.hub.tasksMade(res.created));
-                      await queryClient.invalidateQueries({ queryKey: ['project-tools'] });
-                    } catch (e) {
-                      setError(e as Error);
-                    }
+        buttons={[
+          ...(can('projects.edit') ? [{ key: 'report', label: todaysReport ? t.editReport : t.addReport, icon: EditIcon, onClick: () => setReportFor(todaysReport ?? 'new') }] : []),
+          { key: 'photos', label: labels.hub.tabs.photos, icon: ImageIcon, onClick: () => setTab('photos') },
+          ...(can('tasks.view') ? [{ key: 'task', label: labels.hub.tabs.board, icon: TaskIcon, onClick: () => setTab('board') }] : []),
+          ...(can('site_visits.create') ? [{ key: 'visit', label: labels.hub.tabs.visits, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?projectId=${p.id}`) }] : []),
+          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: p.clientPhone ? `tel:${p.clientPhone}` : undefined, disabled: !p.clientPhone },
+          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: p.clientPhone ? whatsappUrl(p.clientPhone) : undefined, external: true, disabled: !p.clientPhone },
+        ]}
+        more={
+              <MoreActions
+                label={labels.invoices.more}
+                items={[
+                  // Less frequent project actions live here, not in a second row of buttons on the overview.
+                  can('projects.edit') && can('tasks.create') && p.status !== 'completed' && tools && !tools.tradeTasksMade && {
+                    label: labels.hub.tasksFromQuote,
+                    onClick: async () => {
+                      try {
+                        const res = await api<{ created: number }>(`/api/projects/${p.id}/tasks/from-quote`, { method: 'POST' });
+                        toast(labels.hub.tasksMade(res.created));
+                        await queryClient.invalidateQueries({ queryKey: ['project-tools'] });
+                      } catch (e) {
+                        setError(e as Error);
+                      }
+                    },
                   },
-                },
-                can('projects.edit') && p.status !== 'completed' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
-                can('projects.edit') && {
-                  label: labels.ptools.shareClientPage,
-                  onClick: async () => {
-                    const win = window.open('', '_blank');
-                    try {
-                      const { url, phone } = await clientLink();
-                      const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.ptools.clientShareText(p.name, url))}`;
-                      if (win) win.location.href = target;
-                    } catch (e) {
-                      win?.close();
-                      setError(e as Error);
-                    }
+                  can('projects.edit') && p.status !== 'completed' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
+                  can('projects.edit') && {
+                    label: labels.ptools.shareClientPage,
+                    onClick: async () => {
+                      const win = window.open('', '_blank');
+                      try {
+                        const { url, phone } = await clientLink();
+                        const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.ptools.clientShareText(p.name, url))}`;
+                        if (win) win.location.href = target;
+                      } catch (e) {
+                        win?.close();
+                        setError(e as Error);
+                      }
+                    },
                   },
-                },
-                can('projects.edit') && {
-                  label: labels.ptools.copyClientLink,
-                  onClick: async () => {
-                    try {
-                      const { url } = await clientLink();
-                      await navigator.clipboard.writeText(url);
-                      toast(labels.ptools.linkCopied);
-                    } catch (e) {
-                      setError(e as Error);
-                    }
+                  can('projects.edit') && {
+                    label: labels.ptools.copyClientLink,
+                    onClick: async () => {
+                      try {
+                        const { url } = await clientLink();
+                        await navigator.clipboard.writeText(url);
+                        toast(labels.ptools.linkCopied);
+                      } catch (e) {
+                        setError(e as Error);
+                      }
+                    },
                   },
-                },
-                can('quotations.create') && { label: labels.quotes.newQuote, onClick: () => void newQuote({ projectId: p.id }).catch((e: Error) => setError(e)) },
-                can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) },
-              ]}
-            />
-          </span>
+                  can('quotations.create') && { label: labels.quotes.newQuote, onClick: () => void newQuote({ projectId: p.id }).catch((e: Error) => setError(e)) },
+                  can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) },
+                ]}
+              />
         }
-      />
-      {data.stages.length > 0 && (
-        <PathBar
-          label={t.stages}
-          steps={data.stages.map((s) => ({ key: s.id, label: s.name }))}
-          current={(data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done') ?? data.stages[data.stages.length - 1]!).id}
-        />
-      )}
-      <ErrorNotice error={error} />
-      {(data.lateStages > 0 || data.overdue) && (
-        <SectionMessage appearance="warning">
-          <p>{[data.lateStages > 0 ? t.late(data.lateStages) : null, data.overdue ? t.overdue : null].filter(Boolean).join(' · ')}</p>
-        </SectionMessage>
-      )}
-      {(() => {
+        about={
+          <>
+            <HsCard title={t.details}>
+              <dl className="details">
+                <dt>{t.client}</dt>
+                <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
+                {p.siteAddress && (
+                  <>
+                    <dt>{t.siteAddress}</dt>
+                    <dd className="prewrap-inline">{p.siteAddress}</dd>
+                  </>
+                )}
+                <dt>{t.manager}</dt>
+                <dd>{p.managerName ?? '—'}</dd>
+                <dt>{t.supervisor}</dt>
+                <dd>{p.supervisorName ?? '—'}</dd>
+                {p.startDate && (
+                  <>
+                    <dt>{t.startDate}</dt>
+                    <dd>{formatFullDate(p.startDate)}</dd>
+                  </>
+                )}
+                {p.targetDate && (
+                  <>
+                    <dt>{t.targetDate}</dt>
+                    <dd>{formatFullDate(p.targetDate)}</dd>
+                  </>
+                )}
+                {p.contractValue ? (
+                  <>
+                    <dt>{t.contractValue}</dt>
+                    <dd>{inr(p.contractValue)}</dd>
+                  </>
+                ) : null}
+              </dl>
+            </HsCard>
+            {can('projects.edit') && <HsAdd label={labels.common.edit} to={`/app/projects/${p.id}/edit`} />}
+          </>
+        }
+        tabs={(() => {
         const allTabs: Array<{ key: Tab; label: string; count?: number }> = [
           { key: 'overview', label: labels.hub.tabs.overview },
           { key: 'photos', label: labels.hub.tabs.photos },
@@ -456,23 +505,43 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           { key: 'team', label: labels.hub.tabs.team },
           { key: 'activity', label: labels.hub.tabs.activity },
         ];
-        // Only the main tabs show (about nine on a laptop, four on a phone) and the open one is always among them;
-        // the rest go in a More menu instead of running off the right edge.
-        const primary: Tab[] = isPhone ? ['overview', 'photos', 'schedule', 'reports', tab] : ['overview', 'photos', 'board', 'schedule', 'site', 'reports', 'quotes', 'purchase', 'money', tab];
-        const shownTabs = allTabs.filter((x) => primary.includes(x.key));
-        const moreTabs = allTabs.filter((x) => !primary.includes(x.key));
-        return (
-          <div className="rtabs-wrap">
-            <RecordTabs label={p.name} active={tab} onChange={setTab} tabs={shownTabs} />
-            {moreTabs.length > 0 && <MoreActions label={labels.hub.moreTabs} items={moreTabs.map((x) => ({ label: x.count !== undefined ? `${x.label} (${x.count})` : x.label, onClick: () => setTab(x.key) }))} />}
-          </div>
-        );
-      })()}
-      {tab === 'board' ? (
-        <TaskBoardPage projectId={p.id} embedded />
-      ) : (
-      <RecordLayout
+          // Six main tabs; the project's other tools sit under More, so the tab row stays one line.
+          const mainKeys: Tab[] = ['overview', 'board', 'schedule', 'reports', 'photos', 'money'];
+          const extra = allTabs.filter((x) => !mainKeys.includes(x.key));
+          return [...allTabs.filter((x) => mainKeys.includes(x.key)), { key: 'more', label: labels.hub.moreTabs, count: extra.reduce((n, x) => n + (x.count ?? 0), 0) || undefined }];
+        })()}
+        active={(['overview', 'board', 'schedule', 'reports', 'photos', 'money'] as string[]).includes(tab) ? tab : 'more'}
+        onTab={(k: string) => setTab(k === 'more' ? (allowedTabs.find((x) => !['overview', 'board', 'schedule', 'reports', 'photos', 'money'].includes(x)) ?? 'punch') : (k as Tab))}
         main={
+          <div className="stack">
+            {!(['overview', 'board', 'schedule', 'reports', 'photos', 'money'] as string[]).includes(tab) && (
+              <nav className="stage-tabs" aria-label={labels.hub.moreTabs}>
+                {(['quotes', 'purchase', 'punch', 'rfis', 'changes', 'selections', 'site', 'visits', 'documents', 'team', 'activity'] as Tab[])
+                  .filter((k) => allowedTabs.includes(k))
+                  .map((k) => (
+                    <button key={k} type="button" className={`stage-tab${tab === k ? ' is-active' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
+                      {labels.hub.tabs[k]}
+                    </button>
+                  ))}
+              </nav>
+            )}
+      {data.stages.length > 0 && (
+        <div className="project-path">
+        <PathBar
+          label={t.stages}
+          steps={data.stages.map((s) => ({ key: s.id, label: s.name }))}
+          current={(data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done') ?? data.stages[data.stages.length - 1]!).id}
+        />
+        </div>
+      )}
+      <ErrorNotice error={error} />
+      {(data.lateStages > 0 || data.overdue) && (
+        <SectionMessage appearance="warning">
+          <p>{[data.lateStages > 0 ? t.late(data.lateStages) : null, data.overdue ? t.overdue : null].filter(Boolean).join(' · ')}</p>
+        </SectionMessage>
+      )}
+            {tab === 'board' ? <TaskBoardPage projectId={p.id} embedded /> : (
+              <>
           <>
             {tab === 'overview' && <Overview data={data} tools={tools} base={base} />}
             {tab === 'photos' && <ProjectGallery projectId={p.id} canEdit={can('projects.edit')} />}
@@ -735,45 +804,15 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               </>
             )}
           </>
+                      </>
+            )}
+          </div>
         }
-        side={
+        right={
           <>
-            <Panel title={t.details}>
-              <dl className="details">
-                <dt>{t.client}</dt>
-                <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
-                {p.siteAddress && (
-                  <>
-                    <dt>{t.siteAddress}</dt>
-                    <dd className="prewrap-inline">{p.siteAddress}</dd>
-                  </>
-                )}
-                <dt>{t.manager}</dt>
-                <dd>{p.managerName ?? '—'}</dd>
-                <dt>{t.supervisor}</dt>
-                <dd>{p.supervisorName ?? '—'}</dd>
-                {p.startDate && (
-                  <>
-                    <dt>{t.startDate}</dt>
-                    <dd>{formatFullDate(p.startDate)}</dd>
-                  </>
-                )}
-                {p.targetDate && (
-                  <>
-                    <dt>{t.targetDate}</dt>
-                    <dd>{formatFullDate(p.targetDate)}</dd>
-                  </>
-                )}
-                {p.contractValue ? (
-                  <>
-                    <dt>{t.contractValue}</dt>
-                    <dd>{inr(p.contractValue)}</dd>
-                  </>
-                ) : null}
-              </dl>
-            </Panel>
+          <>
             {(data.deal || data.lead) && (
-              <Panel title={labels.hub.associated}>
+              <HsCard title={labels.hub.associated}>
                 <ul className="assoc-list">
                   {data.deal && (
                     <li className="assoc-item">
@@ -794,10 +833,12 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     </li>
                   )}
                 </ul>
-              </Panel>
+              </HsCard>
             )}
             {can('tasks.view') && (
-              <MyProjectTasks projectId={p.id} />
+              <HsCard title={labels.hub.tabs.board} action={<HsAdd label={labels.hub.openBoard} onClick={() => setTab('board')} />}>
+                <RecordTasks projectId={p.id} />
+              </HsCard>
             )}
             {can('projects.delete') && confirmDelete && (
               <div className="danger-row">
@@ -821,9 +862,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               </div>
             )}
           </>
+          </>
         }
       />
-      )}
       {reportFor && <ReportModal data={data} report={reportFor === 'new' || reportFor === 'other' ? null : reportFor} otherDay={reportFor === 'other'} onClose={() => setReportFor(null)} />}
       {confirmDone && (
         <ModalDialog onClose={() => setConfirmDone(null)} width="small">
@@ -1295,31 +1336,3 @@ function ScheduleModal({ data, onClose }: { data: ProjectDetail; onClose: () => 
   );
 }
 
-/** Tasks on this project assigned to me, open first by due date (Procore's "My items" on the project home). */
-function MyProjectTasks({ projectId }: { projectId: string }) {
-  const q = useQuery({
-    queryKey: ['tasks', 'project-mine', projectId],
-    queryFn: () => api<{ tasks: Array<{ id: string; number: number | null; title: string; dueAt: string | null }> }>(`/api/tasks?projectId=${projectId}&assigned=me&view=open`),
-  });
-  const rows = q.data?.tasks ?? [];
-  return (
-    <Panel title={labels.hub.myTasks} actions={<LinkButton spacing="compact" href={`/app/projects/${projectId}/board`}>{labels.tasks.board.openBoard}</LinkButton>}>
-      {q.isPending ? (
-        <Loading />
-      ) : rows.length === 0 ? (
-        <p className="muted">{labels.hub.noMyTasks}</p>
-      ) : (
-        <ul className="assoc-list">
-          {rows.slice(0, 8).map((x) => (
-            <li key={x.id} className="assoc-item">
-              <span className="assoc-main">
-                <Link to={`/app/tasks?task=${x.id}`} className="strong">{x.title}</Link>
-                <span className="muted">{[x.number ? `T-${x.number}` : null, x.dueAt ? formatDate(x.dueAt) : null].filter(Boolean).join(' · ')}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
