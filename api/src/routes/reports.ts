@@ -1,14 +1,16 @@
+import { builderCatalogue, builderConfig, runBuilt } from '../lib/report-builder.js';
 // Reports: lead funnel, sources, team performance, response time, won and lost, site visits,
 // collections with ageing, and project margin. Every report takes a date range (India dates),
 // an owner and, for sales reports, a pipeline, and compares its headline numbers with the
 // period just before.
-import { sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { savedReport } from '../db/schema/index.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, forbidden } from '../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { overdueTaskSql } from '../lib/counts.js';
 import { lostReasons } from '../modules/deal-options.js';
@@ -605,6 +607,57 @@ async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): Promise
 }
 
 export async function reportRoutes(app: FastifyInstance) {
+  // ---------- Report builder ----------
+  const ownerFor = (ctx: WorkspaceContext, owner?: string) => (ctx.role.recordAccess === 'all' ? (owner === 'me' ? ctx.user.id : owner || undefined) : ctx.user.id);
+  const range = z.object({ from: z.iso.date(), to: z.iso.date(), owner: z.string().optional() }).refine((r) => r.from <= r.to, 'The start date is after the end date.');
+
+  app.get('/api/report-builder', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'reports.view');
+    const saved = await db.select().from(savedReport).where(eq(savedReport.workspaceId, ctx.workspace.id)).orderBy(asc(savedReport.name));
+    return { catalogue: builderCatalogue(ctx), saved };
+  });
+
+  app.post('/api/report-builder/preview', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'reports.view');
+    const b = z.object({ config: builderConfig, from: z.iso.date(), to: z.iso.date(), owner: z.string().optional() }).parse(request.body);
+    return runBuilt(ctx, b.config, { from: b.from, to: b.to, owner: ownerFor(ctx, b.owner) });
+  });
+
+  app.post('/api/saved-reports', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'reports.view');
+    const b = z.object({ name: z.string().trim().min(1, 'Name the report.').max(80), config: builderConfig }).parse(request.body);
+    const [row] = await db.insert(savedReport).values({ workspaceId: ctx.workspace.id, name: b.name, config: b.config, createdBy: ctx.user.id }).returning();
+    return reply.code(201).send({ report: row });
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/saved-reports/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'reports.view');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Report');
+    const [row] = await db.select().from(savedReport).where(and(eq(savedReport.id, id.data), eq(savedReport.workspaceId, ctx.workspace.id)));
+    if (!row) throw notFound('Report');
+    // The person who made it or an owner removes it.
+    if (row.createdBy !== ctx.user.id && ctx.role.key !== 'owner') throw forbidden('Only the person who made this report, or an owner, can delete it.');
+    await db.delete(savedReport).where(eq(savedReport.id, row.id));
+    return { ok: true };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/reports/custom/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'reports.view');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Report');
+    const [row] = await db.select().from(savedReport).where(and(eq(savedReport.id, id.data), eq(savedReport.workspaceId, ctx.workspace.id)));
+    if (!row) throw notFound('Report');
+    const r = range.parse(request.query);
+    const config = builderConfig.parse(row.config);
+    return { key: `custom:${row.id}`, name: row.name, range: { from: r.from, to: r.to }, ...(await runBuilt(ctx, config, { from: r.from, to: r.to, owner: ownerFor(ctx, r.owner) })) };
+  });
+
   /** Marketing spend by month and source (entered by the owner or from the ad accounts). */
   app.get('/api/marketing-spend', async (request) => {
     const ctx = await requireMember(request);

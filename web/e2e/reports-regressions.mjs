@@ -1,5 +1,5 @@
 // Checks for the sales forecast and cost-per-lead reports: both open from Reports, spend is entered for a month and
-// shows as cost per lead.
+// shows as cost per lead; a report made in the builder is saved, opened and deleted.
 // Usage: node e2e/reports-regressions.mjs <app-url> <api-url> <storage-state.json>
 import { chromium } from 'playwright-core';
 
@@ -35,6 +35,21 @@ try {
   await p.getByRole('dialog').waitFor({ state: 'detached', timeout: 8000 });
   await p.waitForTimeout(800);
   check('spend entered for a source shows in the report', (await p.getByText('₹4,500').count()) > 0);
+
+  // Report builder: make a report, see it under My reports, delete it.
+  const name = `E2E leads by source ${Date.now().toString().slice(-5)}`;
+  await p.goto(`${APP}/app/reports?range=this_fy`, { waitUntil: 'networkidle' });
+  await p.getByRole('button', { name: '+ New report' }).click();
+  await p.locator('#rb-name').fill(name);
+  await p.waitForTimeout(1200);
+  check('the builder previews the report as it is set up', (await p.getByText('Preview, this month').count()) > 0);
+  await p.getByRole('button', { name: 'Save report' }).click();
+  await p.getByRole('heading', { name }).waitFor({ timeout: 8000 });
+  check('a saved report opens under My reports', (await p.getByRole('button', { name }).count()) > 0);
+  await p.getByRole('button', { name: 'Delete report' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Delete report' }).click();
+  await p.waitForTimeout(1000);
+  check('deleting it removes it from My reports', (await p.getByRole('button', { name }).count()) === 0);
 } catch (e) {
   check('flow finished', false, String(e).slice(0, 200));
 } finally {

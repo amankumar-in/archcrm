@@ -5,8 +5,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import { ErrorNotice, Loading, PageHeader } from '../../components/common';
-import { MoneyField, TextField } from '../../components/fields';
+import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
+import { CreatePanel } from '../../components/CreatePanel';
+import { MoneyField, SelectField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { inrShort, usePipelines } from '../../lib/deals';
@@ -23,13 +24,18 @@ const NUMERIC_TEXT = new Set(['materialMargin', 'marginPct', 'balanceDue']);
 type Format = 'number' | 'inr' | 'pct' | 'minutes' | 'days' | 'text' | 'date';
 
 interface ReportData {
-  key: Key;
+  key: string;
+  name?: string;
   range: { from: string; to: string };
-  previous: { from: string; to: string };
-  kpis: Array<{ key: string; value: number | null; prev?: number | null; format: Format; lowerIsBetter?: boolean }>;
+  previous?: { from: string; to: string };
+  kpis: Array<{ key: string; label?: string; value: number | null; prev?: number | null; format: Format; lowerIsBetter?: boolean }>;
   chart?: { type: 'bar' | 'funnel'; format: Format; items: Array<{ label: string; value: number; secondary?: number }> };
-  columns: Array<{ key: string; format: Format }>;
+  columns: Array<{ key: string; label?: string; format: Format }>;
   rows: Array<Record<string, string | number | null>>;
+}
+interface Built {
+  catalogue: Array<{ key: string; label: string; measures: Array<{ key: string; label: string }>; groups: Array<{ key: string; label: string }> }>;
+  saved: Array<{ id: string; name: string; createdBy: string | null; config: { source: string; measure: string; groupBy: string; chart: 'bar' | 'table' } }>;
 }
 
 /** India dates: today, and the ranges people ask for. The financial year runs April to March. */
@@ -100,6 +106,13 @@ export function ReportsPage() {
   const [todayIso] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
   const keys = KEYS.filter((k) => (k !== 'margin' && k !== 'collections' && k !== 'acquisition') || can('costs.view'));
   const key = (keys as readonly string[]).includes(params.get('report') ?? '') ? (params.get('report') as Key) : 'funnel';
+  // A report from the builder: ?custom=<id>.
+  const customId = params.get('custom');
+  const built = useQuery({ queryKey: ['report-builder'], queryFn: () => api<Built>('/api/report-builder') });
+  const saved = built.data?.saved ?? [];
+  const current = customId ? saved.find((r) => r.id === customId) : undefined;
+  const [building, setBuilding] = useState(false);
+  const [askConfirm, confirmUi] = useConfirm();
   const rangeKey = params.get('range') ?? 'this_month';
   const custom = rangeKey === 'custom';
   const preset = rangeFor(rangeKey, todayIso);
@@ -122,12 +135,12 @@ export function ReportsPage() {
   if (owner) q.set('owner', owner);
   if (pipelineId && key === 'winloss') q.set('pipelineId', pipelineId);
   const report = useQuery({
-    queryKey: ['report', key, q.toString()],
-    queryFn: () => api<ReportData>(`/api/reports/${key}?${q}`),
+    queryKey: ['report', customId ?? key, q.toString()],
+    queryFn: () => api<ReportData>(customId ? `/api/reports/custom/${customId}?${q}` : `/api/reports/${key}?${q}`),
     placeholderData: keepPreviousData,
     enabled: from <= to,
   });
-  const data = report.data?.key === key ? report.data : undefined;
+  const data = report.data?.key === (customId ? `custom:${customId}` : key) ? report.data : undefined;
 
   const rangeOptions = Object.entries(t.ranges).map(([value, label]) => ({ value, label }));
   const ownerOptions = [{ value: '', label: t.everyone }, ...members.map((m) => ({ value: m.userId, label: members.filter((x) => x.name === m.name).length > 1 ? `${m.name} (${m.email})` : m.name }))];
@@ -139,7 +152,7 @@ export function ReportsPage() {
       const safe = /^[=+\-@]/.test(v) ? `'${v}` : v;
       return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
     };
-    const head = data.columns.map((c) => t.col[c.key] ?? c.key);
+    const head = data.columns.map((c) => c.label ?? t.col[c.key] ?? c.key);
     const lines = data.rows.map((r) => data.columns.map((c) => cell(c.key === 'step' ? (t.steps[String(r[c.key])] ?? String(r[c.key])) : r[c.key] == null ? '' : String(r[c.key]))).join(','));
     const blob = new Blob([`\uFEFF${[head.map(cell).join(','), ...lines].join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -168,13 +181,24 @@ export function ReportsPage() {
       />
       <div className="reports">
         <nav className="report-nav no-print" aria-label={t.title}>
+          <div className="report-nav-group">
+            <h2 className="report-nav-title">{t.myReports}</h2>
+            {saved.map((r) => (
+              <button key={r.id} type="button" className={r.id === customId ? 'report-link is-on' : 'report-link'} aria-current={r.id === customId ? 'page' : undefined} onClick={() => set({ custom: r.id, report: null })}>
+                {r.name}
+              </button>
+            ))}
+            <button type="button" className="report-link" onClick={() => setBuilding(true)}>
+              {`+ ${t.newReport}`}
+            </button>
+          </div>
           {groups.map((g) => (
             <div key={g} className="report-nav-group">
               <h2 className="report-nav-title">{t.groups[g]}</h2>
               {keys
                 .filter((k) => t.list[k]!.group === g)
                 .map((k) => (
-                  <button key={k} type="button" className={k === key ? 'report-link is-on' : 'report-link'} aria-current={k === key ? 'page' : undefined} onClick={() => set({ report: k === 'funnel' ? null : k })}>
+                  <button key={k} type="button" className={!customId && k === key ? 'report-link is-on' : 'report-link'} aria-current={!customId && k === key ? 'page' : undefined} onClick={() => set({ report: k === 'funnel' ? null : k, custom: null })}>
                     {t.list[k]!.name}
                   </button>
                 ))}
@@ -183,8 +207,22 @@ export function ReportsPage() {
         </nav>
         <section className="report-main stack-sm">
           <div>
-            <h2 className="report-title">{t.list[key]!.name}</h2>
-            <p className="muted">{t.list[key]!.about}</p>
+            <h2 className="report-title">{customId ? (current?.name ?? data?.name ?? '') : t.list[key]!.name}</h2>
+            <p className="muted">{customId ? t.customAbout : t.list[key]!.about}</p>
+            {customId && current && (
+              <Button
+                spacing="compact"
+                appearance="subtle"
+                onClick={async () => {
+                  if (!(await askConfirm({ title: t.deleteReportTitle(current.name), body: t.deleteReportBody, action: t.deleteReport, danger: true }))) return;
+                  await api(`/api/saved-reports/${current.id}`, { method: 'DELETE' });
+                  await built.refetch();
+                  set({ custom: null });
+                }}
+              >
+                {t.deleteReport}
+              </Button>
+            )}
           </div>
           <div className="toolbar no-print">
             <div className="toolbar-select toolbar-view">
@@ -209,7 +247,7 @@ export function ReportsPage() {
               </div>
             )}
             <span className="spacer" />
-            {data && <span className="toolbar-note">{t.vsPrevious(niceDate(data.previous.from), niceDate(data.previous.to))}</span>}
+            {data?.previous && <span className="toolbar-note">{t.vsPrevious(niceDate(data.previous.from), niceDate(data.previous.to))}</span>}
           </div>
           <ErrorNotice error={report.error} />
           {!data ? (
@@ -221,7 +259,7 @@ export function ReportsPage() {
                   <KpiTile key={k.key} kpi={k} />
                 ))}
               </div>
-              {data.chart && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={key} chart={data.chart} />}
+              {data.chart && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
               <div className="surface">
                 {data.rows.length === 0 ? (
                   <p className="muted">{t.noRows}</p>
@@ -232,7 +270,7 @@ export function ReportsPage() {
                         <tr>
                           {data.columns.map((c) => (
                             <th key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r' : undefined}>
-                              {t.col[c.key] ?? c.key}
+                              {c.label ?? t.col[c.key] ?? c.key}
                             </th>
                           ))}
                         </tr>
@@ -266,7 +304,104 @@ export function ReportsPage() {
         </section>
       </div>
       {spending && <SpendModal onClose={() => setSpending(false)} onSaved={() => report.refetch()} />}
+      {building && built.data && (
+        <BuilderPanel
+          catalogue={built.data.catalogue}
+          onClose={() => setBuilding(false)}
+          onSaved={async (id) => {
+            await built.refetch();
+            set({ custom: id, report: null });
+          }}
+        />
+      )}
+      {confirmUi}
     </>
+  );
+}
+
+/** The report builder (HubSpot's custom report): records, measure, group, with a live preview for this month. */
+function BuilderPanel({ catalogue, onClose, onSaved }: { catalogue: Built['catalogue']; onClose: () => void; onSaved: (id: string) => Promise<unknown> }) {
+  const [v, setV] = useState({ name: '', source: catalogue[0]?.key ?? 'lead', measure: 'count', groupBy: catalogue[0]?.groups[0]?.key ?? 'month', chart: 'bar' as 'bar' | 'table' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const src = catalogue.find((c) => c.key === v.source);
+  const [range] = useState(() => {
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    return { from: `${today.slice(0, 7)}-01`, to: today };
+  });
+  const config = { source: v.source, measure: v.measure, groupBy: v.groupBy, chart: v.chart };
+  const preview = useQuery({
+    queryKey: ['report-preview', config, range],
+    queryFn: () => api<ReportData>('/api/report-builder/preview', { method: 'POST', json: { config, ...range } }),
+    placeholderData: keepPreviousData,
+  });
+  return (
+    <CreatePanel title={t.builderTitle} onClose={onClose}>
+      {() => (
+        <form
+          className="stack create-form"
+          noValidate
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError(null);
+            try {
+              const res = await api<{ report: { id: string } }>('/api/saved-reports', { method: 'POST', json: { name: v.name, config } });
+              toast(t.builderSaved(v.name), { kind: 'success' });
+              await onSaved(res.report.id);
+              onClose();
+            } catch (err) {
+              setError(err as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <ErrorNotice error={error} />
+          <p className="muted">{t.builderIntro}</p>
+          <TextField id="rb-name" label={t.builderName} value={v.name} onChange={(name) => setV({ ...v, name })} />
+          <SelectField
+            id="rb-source"
+            label={t.builderSource}
+            options={catalogue.map((c) => ({ key: c.key, label: c.label }))}
+            value={v.source}
+            onChange={(source) => {
+              const next = catalogue.find((c) => c.key === source);
+              setV({ ...v, source: source ?? 'lead', measure: 'count', groupBy: next?.groups[0]?.key ?? 'month' });
+            }}
+          />
+          <SelectField id="rb-measure" label={t.builderMeasure} options={(src?.measures ?? []).map((m) => ({ key: m.key, label: m.label }))} value={v.measure} onChange={(measure) => setV({ ...v, measure: measure ?? 'count' })} />
+          <SelectField id="rb-group" label={t.builderGroup} options={(src?.groups ?? []).map((g) => ({ key: g.key, label: g.label }))} value={v.groupBy} onChange={(groupBy) => setV({ ...v, groupBy: groupBy ?? 'month' })} />
+          <SelectField id="rb-chart" label={t.builderChart} options={Object.entries(t.builderCharts).map(([key, label]) => ({ key, label }))} value={v.chart} onChange={(chart) => setV({ ...v, chart: (chart as 'bar' | 'table') ?? 'bar' })} />
+          <fieldset className="fieldset">
+            <legend>{t.builderPreview}</legend>
+            <ErrorNotice error={preview.error} />
+            {preview.data && (preview.data.rows.length ? (
+              <table className="dtable">
+                <tbody>
+                  {preview.data.rows.slice(0, 8).map((r, i) => (
+                    <tr key={i}>
+                      <td>{String(r.group)}</td>
+                      <td className="r num">{fmt(r.value, preview.data!.columns[1]?.format ?? 'number')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="muted">{t.noRows}</p>
+            ))}
+          </fieldset>
+          <div className="form-actions">
+            <Button appearance="subtle" onClick={onClose}>
+              {labels.common.cancel}
+            </Button>
+            <Button appearance="primary" type="submit" isLoading={busy} isDisabled={!v.name.trim()}>
+              {t.builderSave}
+            </Button>
+          </div>
+        </form>
+      )}
+    </CreatePanel>
   );
 }
 
@@ -333,7 +468,7 @@ function KpiTile({ kpi }: { kpi: ReportData['kpis'][number] }) {
   const good = change == null || change === 0 ? null : (change > 0) !== Boolean(kpi.lowerIsBetter);
   return (
     <div className="kpi">
-      <span className="kpi-label">{t.kpi[kpi.key] ?? kpi.key}</span>
+      <span className="kpi-label">{kpi.label ?? t.kpi[kpi.key] ?? kpi.key}</span>
       <span className="kpi-value">{fmt(kpi.value, kpi.format)}</span>
       {has && (
         <span className={good == null ? 'kpi-sub is-flat' : good ? 'kpi-sub' : 'kpi-sub is-bad'}>
@@ -345,7 +480,7 @@ function KpiTile({ kpi }: { kpi: ReportData['kpis'][number] }) {
   );
 }
 
-function Chart({ reportKey, chart }: { reportKey: Key; chart: NonNullable<ReportData['chart']> }) {
+function Chart({ reportKey, chart }: { reportKey: string; chart: NonNullable<ReportData['chart']> }) {
   const max = Math.max(1, ...chart.items.map((i) => Math.max(i.value, i.secondary ?? 0)));
   const hasSecondary = chart.items.some((i) => i.secondary !== undefined);
   return (
