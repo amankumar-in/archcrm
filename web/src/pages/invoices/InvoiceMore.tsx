@@ -963,6 +963,61 @@ export function InvoiceSettingsPanel() {
   );
 }
 
+/** The firm's own PayU account for clients paying invoices online (owners). The salt is write-only. */
+export function PayuSettingsPanel() {
+  const { role, refresh } = useSession();
+  const q = useQuery({ queryKey: ['payu-settings'], queryFn: () => api<{ key: string | null; mode: 'live' | 'test'; saltSet: boolean }>('/api/payment-gateway/payu'), enabled: role?.key === 'owner' });
+  const [v, setV] = useState<{ key: string; salt: string; mode: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  if (role?.key !== 'owner' || !q.data) return null;
+  const cur = v ?? { key: q.data.key ?? '', salt: '', mode: q.data.mode };
+  const save = async (key: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/api/payment-gateway/payu', { method: 'PUT', json: { key, salt: cur.salt.trim() || undefined, mode: cur.mode } });
+      await q.refetch();
+      await refresh();
+      setV(null);
+      setDone(Boolean(key));
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel title={t.payuTitle}>
+      <div className="form">
+        <ErrorNotice error={error} />
+        <p className="muted">{t.payuIntro}</p>
+        <TextField id="payu-key" label={t.payuKey} value={cur.key} onChange={(key) => { setV({ ...cur, key }); setDone(false); }} />
+        <TextField id="payu-salt" label={t.payuSalt} type="password" value={cur.salt} onChange={(salt) => { setV({ ...cur, salt }); setDone(false); }} hint={q.data.saltSet ? t.payuSaltSaved : undefined} />
+        <SelectField id="payu-mode" label={t.payuMode} options={Object.entries(t.payuModes).map(([key, label]) => ({ key, label }))} value={cur.mode} onChange={(mode) => { setV({ ...cur, mode: mode ?? 'live' }); setDone(false); }} />
+        {q.data.key && (
+          <>
+            <p className="muted">{t.payuWebhook}</p>
+            <Textfield isReadOnly isCompact aria-label={t.payuWebhook} value={`${API_URL || window.location.origin}/api/public/payu/webhook`} />
+          </>
+        )}
+        <span className="quick-actions">
+          <Button appearance="primary" isLoading={busy} isDisabled={!cur.key.trim()} onClick={() => void save(cur.key.trim())}>
+            {labels.common.save}
+          </Button>
+          {q.data.key && (
+            <Button appearance="subtle" isDisabled={busy} onClick={() => void save(null)}>
+              {t.payuOff}
+            </Button>
+          )}
+          {done && <span className="muted">{t.payuSaved}</span>}
+        </span>
+      </div>
+    </Panel>
+  );
+}
+
 // ---------- Client portal (public) ----------
 
 interface Portal {

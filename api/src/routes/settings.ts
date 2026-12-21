@@ -122,9 +122,9 @@ export async function settingsRoutes(app: FastifyInstance) {
       parsed = workspaceFields.partial().parse(raw) as Record<string, unknown>;
     }
     const body = Object.fromEntries(Object.entries(parsed).filter(([k]) => k in raw));
-    if (!Object.keys(body).length) return { workspace: ctx.workspace };
+    if (!Object.keys(body).length) return { workspace: { ...ctx.workspace, payuSalt: undefined } };
     const [updated] = await db.update(workspace).set(body).where(eq(workspace.id, ctx.workspace.id)).returning();
-    return { workspace: updated };
+    return { workspace: { ...updated, payuSalt: undefined } };
   });
 
   // ---------- Users ----------

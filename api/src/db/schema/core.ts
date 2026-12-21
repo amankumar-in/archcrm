@@ -22,6 +22,10 @@ export const workspace = pgTable('workspace', {
   billingStatus: text('billing_status').notNull().default('trialing'),
   billingCycle: text('billing_cycle').$type<'monthly' | 'yearly'>(),
   razorpaySubscriptionId: text('razorpay_subscription_id'),
+  /** The firm's own PayU account, so its clients can pay invoices online (salt encrypted). */
+  payuKey: text('payu_key'),
+  payuSalt: text('payu_salt'),
+  payuMode: text('payu_mode').notNull().default('live'),
   currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
   pastDueSince: timestamp('past_due_since', { withTimezone: true }),
   /** Feature switches set by ArchCRM for this firm; a missing key means the plan's default. */

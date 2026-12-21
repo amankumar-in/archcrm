@@ -152,7 +152,7 @@ export async function platformRoutes(app: FastifyInstance) {
         .orderBy(membership.createdAt),
       db.select({ value: count() }).from(lead).where(eq(lead.workspaceId, firm.id)),
     ]);
-    return { firm, members, leads: leads?.value ?? 0, features: featuresOf(firm) };
+    return { firm: { ...firm, payuSalt: undefined }, members, leads: leads?.value ?? 0, features: featuresOf(firm) };
   });
 
   app.get('/api/platform/users', async (request) => {
@@ -242,7 +242,7 @@ export async function platformRoutes(app: FastifyInstance) {
       .where(eq(workspace.id, id))
       .returning();
     await audit(admin, 'firm.updated', id, b as Record<string, unknown>);
-    return { firm: row, features: featuresOf(row!) };
+    return { firm: { ...row, payuSalt: undefined }, features: featuresOf(row!) };
   });
 
   app.post<{ Params: { id: string } }>('/api/platform/firms/:id/suspend', async (request) => {
@@ -252,7 +252,7 @@ export async function platformRoutes(app: FastifyInstance) {
     const [row] = await db.update(workspace).set({ suspendedAt: now(), suspendReason: b.reason }).where(eq(workspace.id, id)).returning();
     if (!row) throw notFound('Firm');
     await audit(admin, 'firm.suspended', id, { reason: b.reason });
-    return { firm: row };
+    return { firm: { ...row, payuSalt: undefined } };
   });
 
   app.post<{ Params: { id: string } }>('/api/platform/firms/:id/reinstate', async (request) => {
@@ -261,7 +261,7 @@ export async function platformRoutes(app: FastifyInstance) {
     const [row] = await db.update(workspace).set({ suspendedAt: null, suspendReason: null }).where(eq(workspace.id, id)).returning();
     if (!row) throw notFound('Firm');
     await audit(admin, 'firm.reinstated', id);
-    return { firm: row };
+    return { firm: { ...row, payuSalt: undefined } };
   });
 
   app.get('/api/platform/audit', async (request) => {

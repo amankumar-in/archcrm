@@ -1,3 +1,4 @@
+import { platformPayu } from '../lib/payu.js';
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -39,7 +40,8 @@ export async function billingRoutes(app: FastifyInstance) {
       ...standing(ws),
       features: featuresOf(ws),
       prices: planPrice,
-      online: billingConfigured(),
+      online: billingConfigured() || Boolean(platformPayu()),
+      gateway: platformPayu() ? 'payu' : billingConfigured() ? 'razorpay' : null,
       invoices,
     };
   });

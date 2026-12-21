@@ -18,6 +18,7 @@ import { notify } from '../lib/notify.js';
 import { logPurchase } from '../lib/purchase-log.js';
 import { indianStates, stateKeys } from '../modules/india.js';
 import { allGstRates, units } from '../modules/quote-math.js';
+import { invoiceCheckout } from './payu.js';
 import { loadInvoice, numberAndIssue, paidByInvoice, recordInvoicePayment, saveItems, settle, type Invoice } from './invoices.js';
 import { paymentModes } from './projects.js';
 import { firmDetails } from './quotations.js';
@@ -460,8 +461,8 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
 
   // ---------- Online payment ----------
   app.get('/api/payment-gateway', async (request) => {
-    await requireMember(request);
-    return { razorpay: razorpayOn() };
+    const ctx = await requireMember(request);
+    return { razorpay: razorpayOn(), payu: Boolean(ctx.workspace.payuKey && ctx.workspace.payuSalt) };
   });
 
   /** The client presses Pay now on the shared invoice: a Razorpay page for what is due. */
@@ -472,6 +473,9 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const paid = (await paidByInvoice([row.inv.id])).get(row.inv.id) ?? 0;
     const balance = r2(Number(row.inv.total) - paid);
     if (balance <= 0) throw badRequest('This invoice is already paid.');
+    // The firm's own PayU account first (the browser posts this form to PayU), else a Razorpay link.
+    const form = await invoiceCheckout(row.inv, row.w, balance);
+    if (form) return { form };
     if (row.inv.payLinkId && Math.abs(Number(row.inv.total) - paid - balance) > 0.005) await db.update(invoice).set({ payLinkId: null, payLinkUrl: null }).where(eq(invoice.id, row.inv.id));
     return { url: await payLink(row.inv, balance, row.w.legalName || row.w.name) };
   });
@@ -579,7 +583,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       payments: payments.map((p) => ({ number: p.number ? `PR-${String(p.number).padStart(4, '0')}` : null, date: p.date, mode: p.mode, amount: Number(p.amount) })),
       invoices: list,
       projects: projects.map((p) => ({ name: p.name, status: p.status, token: p.clientToken })),
-      online: razorpayOn(),
+      online: razorpayOn() || Boolean(row.w.payuKey && row.w.payuSalt),
     };
   });
 

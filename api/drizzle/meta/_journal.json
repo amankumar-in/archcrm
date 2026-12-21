@@ -645,6 +645,13 @@
       "when": 1797871377942,
       "tag": "0091_google_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797871818577,
+      "tag": "0092_payu",
+      "breakpoints": true
     }
   ]
 }

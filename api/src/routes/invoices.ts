@@ -908,7 +908,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     reply.header('X-Robots-Tag', 'noindex');
     const view = await invoiceView(w, inv);
     const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, projectId: _p, quotationId: _q, milestoneId: _m, proformaId: _pf, ...rest } = view.invoice;
-    return { ...view, invoice: rest, payments: view.payments.map(({ byName: _b, ...p }) => p), project: null, online: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET) };
+    return { ...view, invoice: rest, payments: view.payments.map(({ byName: _b, ...p }) => p), project: null, online: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET) || Boolean(w.payuKey && w.payuSalt) };
   });
 
   app.get<{ Params: { token: string } }>('/api/public/invoices/:token/logo', async (request, reply) => {

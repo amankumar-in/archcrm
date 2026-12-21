@@ -37,6 +37,7 @@ const base: Event = {
   source: 'archcrm',
   createdBy: 'u1',
   createdAt: new Date(),
+  updatedAt: new Date(),
 };
 
 describe('Google Calendar sync', () => {

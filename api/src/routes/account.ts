@@ -34,7 +34,8 @@ export async function accountRoutes(app: FastifyInstance) {
   app.get('/api/workspace', async (request) => {
     const ctx = await requireMember(request);
     return {
-      workspace: ctx.workspace,
+      // The PayU salt stays on the server: the app only learns whether online payment is set up.
+      workspace: { ...ctx.workspace, payuSalt: undefined, payuOn: Boolean(ctx.workspace.payuKey && ctx.workspace.payuSalt) },
       role: { id: ctx.role.id, key: ctx.role.key, name: ctx.role.name, recordAccess: ctx.role.recordAccess },
       permissions: [...ctx.permissions],
       // What the firm's plan and ArchCRM's switches allow, so the app hides what isn't included.

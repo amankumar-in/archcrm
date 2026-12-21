@@ -8,6 +8,7 @@ import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common
 import { DataTable, type Column } from '../../components/DataTable';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
+import { goToPayu, type PayuForm } from '../../lib/payu';
 import { formatDate } from '../../lib/leads';
 import { labels } from '../../labels';
 
@@ -27,6 +28,7 @@ interface Billing {
   includedSeats: number;
   prices: Record<Paid, { monthly: number; yearly: number }>;
   online: boolean;
+  gateway: 'payu' | 'razorpay' | null;
   invoices: Array<{ id: string; number: string; plan: string; cycle: string; seats: number; total: number; createdAt: string; periodStart: string | null; periodEnd: string | null }>;
 }
 interface Quote {
@@ -66,6 +68,8 @@ export function BillingSettings() {
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const b = q.data;
+  // Back from PayU: ?paid=1 or ?paid=failed.
+  const paidParam = new URLSearchParams(window.location.search).get('paid');
   const seatCount = seats ?? Math.max(b?.seatsUsed ?? 1, 1);
   const quote = useQuery({
     queryKey: ['billing-quote', plan, cycle, seatCount, coupon],
@@ -80,6 +84,11 @@ export function BillingSettings() {
     setPaying(true);
     setError(null);
     try {
+      // PayU: one payment for the month or year, on PayU's page; renewal is a new payment (Razorpay subscribes instead).
+      if (b.gateway === 'payu') {
+        goToPayu(await api<PayuForm>('/api/billing/payu', { method: 'POST', json: { plan, cycle, seats: seatCount, coupon: coupon.trim() || null } }));
+        return;
+      }
       const res = await api<{ subscriptionId: string; keyId: string; shortUrl: string | null }>('/api/billing/checkout', { method: 'POST', json: { plan, cycle, seats: seatCount, coupon: coupon.trim() || null } });
       await loadCheckout();
       const Rzp = window.Razorpay!;
@@ -100,6 +109,8 @@ export function BillingSettings() {
   return (
     <>
       <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
+      {paidParam === '1' && <SectionMessage appearance="success"><p>{t.paidToast}</p></SectionMessage>}
+      {paidParam === 'failed' && <SectionMessage appearance="error"><p>{t.payFailed}</p></SectionMessage>}
       {b.blocked && <SectionMessage appearance="error" title={t.blockedTitle}><p>{t.blockedBody}</p></SectionMessage>}
       {b.pastDue && !b.blocked && <SectionMessage appearance="warning" title={t.pastDueTitle}><p>{t.pastDueBody}</p></SectionMessage>}
       <div className="lgrid lgrid-2">

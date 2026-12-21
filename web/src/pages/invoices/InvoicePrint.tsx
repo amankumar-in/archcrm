@@ -1,3 +1,5 @@
+import { goToPayu, type PayuForm } from '../../lib/payu';
+import SectionMessage from '@atlaskit/section-message';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { useQuery } from '@tanstack/react-query';
 import QRCode from 'qrcode';
@@ -34,7 +36,15 @@ export function SharedInvoice() {
   }, [query.data]);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  return <InvoiceSheet data={query.data} logoUrl={`${API_URL}/api/public/invoices/${token}/logo`} showPay token={token} />;
+  // Back from PayU: say how the payment went above the invoice.
+  const paid = new URLSearchParams(window.location.search).get('paid');
+  return (
+    <>
+      {paid === '1' && <SectionMessage appearance="success"><p>{t.paidOnlineDone}</p></SectionMessage>}
+      {paid === 'failed' && <SectionMessage appearance="error"><p>{t.paidOnlineFailed}</p></SectionMessage>}
+      <InvoiceSheet data={query.data} logoUrl={`${API_URL}/api/public/invoices/${token}/logo`} showPay token={token} />
+    </>
+  );
 }
 
 /** The e-invoice's signed QR from the IRP, as GST rules require on the printed invoice. */
@@ -329,7 +339,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   );
 }
 
-/** Pay now by card, UPI or net banking on Razorpay's page (when the firm has set up online payment). */
+/** Pay now by UPI, card or net banking on the firm's PayU (or Razorpay) page, when the firm has set up online payment. */
 function PayOnline({ token, label }: { token: string; label: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -342,8 +352,9 @@ function PayOnline({ token, label }: { token: string; label: string }) {
           setBusy(true);
           setError(null);
           try {
-            const res = await api<{ url: string }>(`/api/public/invoices/${token}/pay`, { method: 'POST' });
-            window.location.href = res.url;
+            const res = await api<{ url?: string; form?: PayuForm }>(`/api/public/invoices/${token}/pay`, { method: 'POST' });
+            if (res.form) goToPayu(res.form);
+            else if (res.url) window.location.href = res.url;
           } catch (e) {
             setError(e as Error);
             setBusy(false);
