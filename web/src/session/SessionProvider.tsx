@@ -1,3 +1,4 @@
+import { setQuotePrefix } from '../lib/quotations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { activeWorkspace, api, ApiError } from '../lib/api';
@@ -41,7 +42,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const current = useQuery({
     queryKey: ['workspace', workspaceId],
-    queryFn: () => api<{ workspace: Workspace; role: MyRole; permissions: string[] }>('/api/workspace'),
+    queryFn: async () => {
+      const r = await api<{ workspace: Workspace; role: MyRole; permissions: string[] }>('/api/workspace');
+      // Quote numbers use the firm's own prefix (Settings > Quotations).
+      setQuotePrefix(r.workspace.quotePrefix);
+      return r;
+    },
     enabled: signedIn && Boolean(workspaceId),
   });
 

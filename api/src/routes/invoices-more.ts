@@ -239,8 +239,22 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
         where not from_advance ${q.view === 'all' ? sql`` : sql`and type = ${q.view}`}
         order by date desc limit 500`)
     ).rows as Array<{ id: string; type: string; number: number | null; src: string; date: string; reference: string | null; client: string; invoice: string | null; invoice_id: string | null; mode: string; amount: number; unused: number }>;
+    // One project payment split across invoices keeps one number: show it once, with every invoice it paid.
+    const merged: typeof rows = [];
+    for (const r of rows) {
+      const same = r.src === 'p' && r.number ? merged.find((m) => m.src === 'p' && m.number === r.number && m.client === r.client) : undefined;
+      if (!same) {
+        merged.push({ ...r });
+        continue;
+      }
+      same.amount = Number(same.amount) + Number(r.amount);
+      same.unused = Number(same.unused) + Number(r.unused);
+      if (r.invoice) same.invoice = same.invoice ? `${same.invoice}, ${r.invoice}` : r.invoice;
+      if (!same.invoice_id) same.invoice_id = r.invoice_id;
+      if (same.type !== r.type) same.type = 'invoice';
+    }
     return {
-      payments: rows.map((r) => ({ id: r.id, src: r.src, number: r.src === 'a' ? (r.number ? advanceNumber(r.number) : null) : r.number ? `PR-${String(r.number).padStart(4, '0')}` : null, type: r.type, date: r.date, reference: r.reference, clientName: r.client, invoiceNumber: r.invoice, invoiceId: r.invoice_id, mode: r.mode, amount: Number(r.amount), unused: r2(Number(r.unused)) })),
+      payments: merged.map((r) => ({ id: r.id, src: r.src, number: r.src === 'a' ? (r.number ? advanceNumber(r.number) : null) : r.number ? `PR-${String(r.number).padStart(4, '0')}` : null, type: r.type, date: r.date, reference: r.reference, clientName: r.client, invoiceNumber: r.invoice, invoiceId: r.invoice_id, mode: r.mode, amount: Number(r.amount), unused: r2(Number(r.unused)) })),
       total: r2(rows.reduce((s, r) => s + Number(r.amount), 0)),
       paymentModes,
     };
@@ -550,8 +564,16 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
         union all
         select ip.number, ip.received_on, ip.mode, (ip.amount + ip.tds + ip.bank_charges)::float from invoice_payment ip join invoice i on i.id = ip.invoice_id where i.contact_id = ${row.c.id} and ip.advance_id is null and i.kind <> 'retainer'
         union all
-        select null, a.received_on, a.mode, a.amount::float from customer_advance a where a.contact_id = ${row.c.id}) x order by date desc limit 100`)
+        select null, a.received_on, a.mode, (a.amount - a.refunded)::float from customer_advance a where a.contact_id = ${row.c.id} and a.amount > a.refunded) x order by date desc limit 100`)
     ).rows as Array<{ number: number | null; date: string; mode: string; amount: number }>;
+    // A payment split across invoices is still one payment to the client.
+    for (let i = payments.length - 1; i > 0; i--) {
+      const first = payments.findIndex((p) => p.number !== null && p.number === payments[i]!.number);
+      if (first !== -1 && first < i) {
+        payments[first]!.amount = Number(payments[first]!.amount) + Number(payments[i]!.amount);
+        payments.splice(i, 1);
+      }
+    }
     const due = r2(list.filter((i) => i.kind !== 'credit_note').reduce((s, i) => s + i.balance, 0));
     return {
       firm: firmDetails(row.w),

@@ -341,7 +341,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const convertToBill = async () => {
     try {
       const res = await api<{ bill: { id: string } }>(`/api/purchase-orders/${o.id}/bill`, { method: 'POST' });
-      navigate(`/app/purchase/bills/${res.bill.id}`);
+      navigate(`/app/purchase/bills/${res.bill.id}/edit`); // review the bill and type the vendor invoice number first
     } catch (e) {
       setError(e as Error);
     }
@@ -386,6 +386,16 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && { label: labels.pay.cancelItems, onClick: () => setExtra('cancelItems') },
                 data.seeCosts && can('purchase.create') && { label: labels.pay.clone, onClick: () => void clone() },
                 (o.status === 'sent' || o.status === 'partly_received' || o.status === 'pending_approval') && can('purchase.edit') && data.seeCosts && { label: t.cancel, onClick: () => setConfirm('cancelled') },
+                isDraft && can('purchase.delete') && {
+                  label: t.deleteDraft,
+                  onClick: async () => {
+                    if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft, danger: true }))) return;
+                    await api(`/api/purchase-orders/${o.id}`, { method: 'DELETE' });
+                    await refresh();
+                    toast(labels.common.deleted);
+                    navigate('/app/purchase', { replace: true });
+                  },
+                },
               ]}
             />
           </span>

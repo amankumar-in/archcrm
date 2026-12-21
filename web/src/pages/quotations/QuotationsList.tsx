@@ -124,7 +124,7 @@ export function QuotationsList() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }]}
+        crumbs={[{ label: labels.sections.sales }]}
         title={t.title}
         actions={
           <span className="quick-actions">

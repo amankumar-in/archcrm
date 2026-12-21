@@ -220,15 +220,18 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
           </div>
           <table className="print-totals">
             <tbody>
-              <tr>
-                <td>{q.subtotal}</td>
-                <td className="num">{inr2(Number(inv.subtotal))}</td>
-              </tr>
+              {/* Subtotal and discount only when a discount makes them differ from the taxable value. */}
               {Number(inv.discountTotal) > 0 && (
-                <tr>
-                  <td>{q.discountTotal}</td>
-                  <td className="num">{`− ${inr2(Number(inv.discountTotal))}`}</td>
-                </tr>
+                <>
+                  <tr>
+                    <td>{q.subtotal}</td>
+                    <td className="num">{inr2(Number(inv.subtotal))}</td>
+                  </tr>
+                  <tr>
+                    <td>{q.discountTotal}</td>
+                    <td className="num">{`− ${inr2(Number(inv.discountTotal))}`}</td>
+                  </tr>
+                </>
               )}
               <tr>
                 <td>{q.taxable}</td>
@@ -263,7 +266,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
                 <>
                   <tr>
                     <td>{t.paid}</td>
-                    <td className="num">{`− ${inr2(data.paid - tds - credited)}`}</td>
+                    <td className="num">{`− ${inr2(data.paid - tds)}`}</td>
                   </tr>
                   {tds > 0 && (
                     <tr>

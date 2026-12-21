@@ -20,6 +20,7 @@ import { logPurchase, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { allGstRates } from '../modules/quote-math.js';
 import { filePath } from './media.js';
 import { costCodes } from './project-tools.js';
+import { settle as settleBill } from './purchase-bills.js';
 import { paymentModes } from './projects.js';
 
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
@@ -262,6 +263,21 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     const credit = await addCredit(ctx, { kind: body.kind, vendorId, vendorName, orderId: body.orderId ?? null, projectId, date: body.date, amount: body.amount, mode: body.mode ?? null, paidThrough: body.paidThrough, reference: body.reference, note: body.note });
     await logPurchase(ctx.workspace.id, 'credit', credit.id, `${body.kind === 'advance' ? 'Advance' : 'Vendor credit'} of ${rupees(body.amount)} recorded`, ctx.user.id);
     if (body.orderId) await logPurchase(ctx.workspace.id, 'order', body.orderId, `Advance ${creditNumber(credit.number)} of ${rupees(body.amount)} paid`, ctx.user.id);
+    // An advance on an order that already has open bills goes on them straight away, oldest first (as on Convert to Bill).
+    if (body.kind === 'advance' && body.orderId) {
+      let left = body.amount;
+      const bills = await db.select().from(purchaseBill).where(and(eq(purchaseBill.orderId, body.orderId), inArray(purchaseBill.status, ['open', 'partially_paid']))).orderBy(asc(purchaseBill.billDate), asc(purchaseBill.number));
+      for (const b of bills) {
+        const due = Math.round((b.total - b.tdsAmount - b.paid) * 100) / 100;
+        const use = Math.min(left, due);
+        if (use <= 0) continue;
+        await db.insert(purchaseBillPayment).values({ billId: b.id, amount: use, tds: 0, paidOn: body.date, mode: 'advance', creditId: credit.id, reference: `Advance ${creditNumber(credit.number)}`, createdBy: ctx.user.id });
+        await settleBill(b.id);
+        await logPurchase(ctx.workspace.id, 'bill', b.id, `${rupees(use)} of advance ${creditNumber(credit.number)} applied`, ctx.user.id);
+        left = Math.round((left - use) * 100) / 100;
+        if (left <= 0) break;
+      }
+    }
     return reply.code(201).send({ credit });
   });
 

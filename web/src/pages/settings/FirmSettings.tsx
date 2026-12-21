@@ -14,6 +14,7 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { PurchaseApprovalSetting } from '../purchase/ApprovalSetting';
 import { InvoiceSettingsPanel } from '../invoices/InvoiceMore';
+import { QuoteSettingsPanel } from '../quotations/QuoteExtras';
 import { useFirmTypes } from '../auth/fields';
 import { BackToSettings } from './SettingsHome';
 
@@ -272,6 +273,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
           </div>
         )}
       </form>
+      <QuoteSettingsPanel />
       <InvoiceSettingsPanel />
       <PurchaseApprovalSetting />
       <ModalTransition>

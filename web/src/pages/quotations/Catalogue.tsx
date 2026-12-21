@@ -37,7 +37,7 @@ export function Catalogue() {
   const cat = query.data;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.money }, { label: tq.title, to: '/app/quotations' }]} title={t.title} />
+      <PageHeader crumbs={[{ label: labels.sections.sales }, { label: tq.title, to: '/app/quotations' }]} title={t.title} />
       <div className="stage-tabs" role="tablist" aria-label={t.title}>
         {tabKeys.map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={`stage-tab${tab === k ? ' is-active' : ''}`} onClick={() => setParams(k === 'items' ? {} : { tab: k })}>

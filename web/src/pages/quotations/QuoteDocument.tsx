@@ -587,7 +587,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }, { label: t.title, to: '/app/quotations' }]}
+        crumbs={[{ label: labels.sections.sales }, { label: t.title, to: '/app/quotations' }]}
         title={
           <span className="title-with-tag">
             {quoteNumber(q.number, q.version)}
