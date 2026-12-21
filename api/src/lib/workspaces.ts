@@ -1,3 +1,4 @@
+import { now } from './clock.js';
 import { closeReason, contactTag, taskLabel, taskStatus } from '../db/schema/index.js';
 import { unqualifiedReasons } from '../modules/lead-options.js';
 import { lostReasons } from '../modules/deal-options.js';
@@ -25,7 +26,8 @@ export async function createWorkspace(input: {
   return db.transaction(async (tx) => {
     const [created] = await tx
       .insert(workspace)
-      .values({ name: input.name, firmType: input.firmType, city: input.city ?? null })
+      // Every new firm starts a 14-day trial of everything (plan section 1: no card needed).
+      .values({ name: input.name, firmType: input.firmType, city: input.city ?? null, trialEndsAt: new Date(now().getTime() + 14 * 86_400_000) })
       .returning();
     if (!created) throw new Error('Workspace insert returned no row');
 

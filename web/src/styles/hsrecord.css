@@ -1206,3 +1206,29 @@
   gap: var(--ds-space-050);
   font: var(--ds-font-body);
 }
+
+/* ---------- Plan and billing: plan and cycle pickers ---------- */
+.bill-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--ds-space-100);
+}
+
+.bill-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bill-plan.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}

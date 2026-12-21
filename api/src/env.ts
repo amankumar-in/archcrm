@@ -39,6 +39,16 @@ const schema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** Our own billing (ArchCRM's subscriptions), separate from firms' client payment links. */
+  BILLING_RAZORPAY_KEY_ID: z.string().optional(),
+  BILLING_RAZORPAY_KEY_SECRET: z.string().optional(),
+  BILLING_RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** When true, an expired trial or 7 days past due makes the firm read-only until it pays. Off until billing goes live. */
+  BILLING_ENFORCED: z.enum(['true', 'false']).default('false'),
+  /** ArchCRM's own details on its GST invoices. */
+  SELLER_NAME: z.string().default('ArchCRM'),
+  SELLER_GSTIN: z.string().optional(),
+  SELLER_STATE: z.string().default('MH'),
   /** Turns off the IndiaMART pull job (tests). */
   DISABLE_JOBS: z.stringbool().optional(),
 });

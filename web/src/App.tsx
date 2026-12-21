@@ -77,6 +77,7 @@ const ContactDetail = lazy(() => import('./pages/contacts/ContactRecord').then((
 const ContactDuplicates = lazy(() => import('./pages/contacts/Duplicates').then((m) => ({ default: m.ContactDuplicates })));
 const AutomationsList = lazy(() => import('./pages/settings/Automations').then((m) => ({ default: m.AutomationsList })));
 const AutomationBuilder = lazy(() => import('./pages/settings/Automations').then((m) => ({ default: m.AutomationBuilder })));
+const BillingSettings = lazy(() => import('./pages/settings/BillingSettings').then((m) => ({ default: m.BillingSettings })));
 const ChecklistsSettings = lazy(() => import('./pages/settings/ChecklistsSettings').then((m) => ({ default: m.ChecklistsSettings })));
 const TeamsSettings = lazy(() => import('./pages/settings/TeamsSettings').then((m) => ({ default: m.TeamsSettings })));
 const FieldsSettings = lazy(() => import('./pages/settings/FieldsSettings').then((m) => ({ default: m.FieldsSettings })));
@@ -287,6 +288,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/close-reasons', element: <CloseReasons /> },
               { path: '/app/settings/automations', element: <RequirePermission permission="settings.workspace"><AutomationsList /></RequirePermission> },
               { path: '/app/settings/automations/:id', element: <RequirePermission permission="settings.workspace"><AutomationBuilder /></RequirePermission> },
+              { path: '/app/settings/billing', element: <RequirePermission permission="settings.workspace"><BillingSettings /></RequirePermission> },
               { path: '/app/settings/checklists', element: <RequirePermission permission="settings.workspace"><ChecklistsSettings /></RequirePermission> },
               { path: '/app/settings/teams', element: <RequirePermission permission="settings.users"><TeamsSettings /></RequirePermission> },
               { path: '/app/settings/fields', element: <RequirePermission permission="settings.workspace"><FieldsSettings /></RequirePermission> },

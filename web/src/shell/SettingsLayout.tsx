@@ -14,6 +14,7 @@ export function useSettingsPages() {
       title: s.groupFirm,
       items: [
         { to: '/app/settings/firm', label: s.firm, show: true },
+        { to: '/app/settings/billing', label: labels.billing.title, show: can('settings.workspace') },
         { to: '/app/settings/users', label: s.users, show: true },
         { to: '/app/settings/roles', label: s.roles, show: can('settings.roles') || can('settings.users') },
         { to: '/app/settings/teams', label: labels.teams.title, show: can('settings.users') && has('teams') },

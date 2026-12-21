@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyRequest } from 'fastify';
 import { isPermission, type Permission } from '../access/permissions.js';
+import { standing } from './billing.js';
 import { auth } from '../auth/auth.js';
 import { db } from '../db/client.js';
 import { membership, role, user, workspace } from '../db/schema/index.js';
@@ -59,6 +60,11 @@ export async function requireMember(request: FastifyRequest): Promise<WorkspaceC
   }
   // A firm paused by ArchCRM can't be opened until it is reinstated.
   if (row.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This firm’s ArchCRM account is paused. Contact ArchCRM support to restore it.');
+  // An ended trial or a long-unpaid subscription leaves the firm read-only (when billing is enforced): records stay
+  // visible and exportable, and Plan and billing still works so the firm can pay.
+  if (request.method !== 'GET' && !request.url.startsWith('/api/billing') && standing(row.workspace).blocked) {
+    throw new HttpError(402, 'billing', 'Your ArchCRM trial or subscription has ended. Choose a plan in Settings > Plan and billing to keep making changes.');
+  }
 
   return {
     user,

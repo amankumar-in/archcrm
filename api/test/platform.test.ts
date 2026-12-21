@@ -62,8 +62,8 @@ describe('platform admin', () => {
     expect(blocked.json().code).toBe('suspended');
     expect((await admin('POST', `/api/platform/firms/${ws}/reinstate`)).statusCode).toBe(200);
     expect((await call(app, owner, 'GET', '/api/workspace')).statusCode).toBe(200);
-    // Starter has no automations; switching it on for this firm allows them.
-    await admin('PATCH', `/api/platform/firms/${ws}`, { plan: 'starter', seats: 4 });
+    // Standard has no automations; switching it on for this firm allows them.
+    await admin('PATCH', `/api/platform/firms/${ws}`, { plan: 'standard', seats: 4 });
     expect((await call(app, owner, 'GET', '/api/workspace')).json().features.automations).toBe(false);
     const auto = { name: 'x', object: 'lead', trigger: { type: 'created' }, actions: [{ type: 'add_note', body: 'hi' }] };
     expect((await call(app, owner, 'POST', '/api/automations', auto)).statusCode).toBe(403);

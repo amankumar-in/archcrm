@@ -10,7 +10,7 @@ export const workspace = pgTable('workspace', {
   firmType: text('firm_type').notNull(),
   city: text('city'),
   // ---- Our SaaS account for the firm (platform admin, billing) ----
-  /** trial, starter, growth or business (Pricing page). */
+  /** trial, standard, professional or premium (the pricing page). */
   plan: text('plan').notNull().default('trial'),
   /** Paid seats; null means the plan's default. */
   seats: integer('seats'),
@@ -18,6 +18,12 @@ export const workspace = pgTable('workspace', {
   /** Paused by ArchCRM (unpaid, abuse, on request): members can't open the firm until reinstated. */
   suspendedAt: timestamp('suspended_at', { withTimezone: true }),
   suspendReason: text('suspend_reason'),
+  /** Our subscription: trialing, active, past_due (a payment failed), cancelled or expired (trial over, unpaid). */
+  billingStatus: text('billing_status').notNull().default('trialing'),
+  billingCycle: text('billing_cycle').$type<'monthly' | 'yearly'>(),
+  razorpaySubscriptionId: text('razorpay_subscription_id'),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  pastDueSince: timestamp('past_due_since', { withTimezone: true }),
   /** Feature switches set by ArchCRM for this firm; a missing key means the plan's default. */
   features: jsonb('features').$type<Record<string, boolean>>().notNull().default({}),
   // Details printed on quotations and invoices.

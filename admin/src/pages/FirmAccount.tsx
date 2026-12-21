@@ -10,9 +10,9 @@ import { api, ApiError, formatDateTime } from '../api';
 
 const plans = [
   { value: 'trial', label: 'Trial' },
-  { value: 'starter', label: 'Starter' },
-  { value: 'growth', label: 'Growth' },
-  { value: 'business', label: 'Business' },
+  { value: 'standard', label: 'Standard' },
+  { value: 'professional', label: 'Professional' },
+  { value: 'premium', label: 'Premium' },
 ];
 const featureNames: Record<string, string> = {
   customFields: 'Custom fields',
@@ -26,7 +26,7 @@ const featureNames: Record<string, string> = {
 };
 
 export interface FirmAccountData {
-  firm: { id: string; plan: string; seats: number | null; trialEndsAt: string | null; suspendedAt: string | null; suspendReason: string | null; features: Record<string, boolean> };
+  firm: { id: string; plan: string; seats: number | null; trialEndsAt: string | null; suspendedAt: string | null; suspendReason: string | null; features: Record<string, boolean>; billingStatus?: string; billingCycle?: string | null; currentPeriodEnd?: string | null };
   features: Record<string, boolean>;
 }
 
@@ -55,6 +55,8 @@ export function FirmAccount({ data }: { data: FirmAccountData }) {
       <dl className="details">
         <dt>Status</dt>
         <dd>{f.suspendedAt ? <Lozenge appearance="removed">Paused</Lozenge> : <Lozenge appearance="success">Active</Lozenge>}{f.suspendReason ? ` ${f.suspendReason}` : ''}</dd>
+        <dt>Billing</dt>
+        <dd>{f.billingStatus ?? 'trialing'}{f.billingCycle ? `, ${f.billingCycle}` : ''}{f.currentPeriodEnd ? `, renews ${formatDateTime(f.currentPeriodEnd)}` : ''}</dd>
         <dt>Plan</dt>
         <dd className="inline-control">
           <Select aria-label="Plan" options={plans} value={plans.find((p) => p.value === f.plan) ?? null} onChange={(o) => o && void patch({ plan: o.value })} />
