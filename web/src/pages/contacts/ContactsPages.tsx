@@ -1,17 +1,15 @@
+import { BottomSheet, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
 import AddIcon from '@atlaskit/icon/core/add';
 import { useRecent } from '../../lib/recent';
 import Button, { LinkButton, LinkIconButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import PhoneIcon from '@atlaskit/icon/core/phone';
-import SearchIcon from '@atlaskit/icon/core/search';
 import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import ShortcutIcon from '@atlaskit/icon/core/link-external';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
-import Select from '@atlaskit/select';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -51,6 +49,7 @@ export function ContactsList() {
   const typeOptions = [{ label: c.allTypes, value: '' }, ...types.map((t) => ({ label: t.label, value: t.key }))];
   const rows = list.data?.contacts ?? [];
   const isMobile = useIsMobile();
+  const [sheet, setSheet] = useState(false);
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const tagList = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
   const tagColour = (name: string) => tagList.data?.tags.find((t) => t.name === name)?.color ?? 'gray';
@@ -66,33 +65,56 @@ export function ContactsList() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
+      {isMobile ? (
+        <div className="ph-titlebar">
+          <h1 className="ph-title">{c.title}</h1>
+          <span className="muted">{list.data ? c.count(rows.length) : ''}</span>
+        </div>
+      ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
           <span className="quick-actions">
             <Button onClick={() => navigate('/app/contacts/duplicates')}>{labels.contactRecord.duplicates}</Button>
             {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>}
           </span>
-        } />
+        } />}
       <div className="list-panel">
       {isMobile && (
-      <div className="toolbar">
-        <div className="toolbar-search">
-          <Textfield aria-label={labels.top.search} placeholder={c.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
-        </div>
-        <div className="toolbar-select">
-          <Select
-            aria-label={c.type}
-            spacing="compact"
-            options={typeOptions}
-            value={typeOptions.find((o) => o.value === type)}
-            onChange={(o) => {
-              const next = new URLSearchParams(params);
-              if (o?.value) next.set('type', o.value);
-              else next.delete('type');
-              setParams(next, { replace: true });
-            }}
-          />
-        </div>
-      </div>
+        <>
+          {/* HubSpot app list: saved views as chips, one search with a filter sheet, the count and sort line. */}
+          <div className="ph-chips ph-scopes" role="tablist" aria-label={c.type}>
+            {typeOptions.map((o) => (
+              <button
+                key={o.value || 'all'}
+                type="button"
+                role="tab"
+                aria-selected={type === o.value}
+                className={type === o.value ? 'ph-choice is-on' : 'ph-choice'}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  if (o.value) next.set('type', o.value);
+                  else next.delete('type');
+                  setParams(next, { replace: true });
+                }}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <PhoneSearchBar value={search} onChange={setSearch} placeholder={c.search} filterCount={type ? 1 : 0} onFilter={() => setSheet(true)} />
+          <BottomSheet open={sheet} title={labels.phone.filters} onClose={() => setSheet(false)} onClear={() => setParams(new URLSearchParams(), { replace: true })}>
+            <SheetChoices
+              title={c.type}
+              options={types.map((t) => ({ value: t.key, label: t.label }))}
+              value={type ? [type] : []}
+              onChange={(v) => {
+                const next = new URLSearchParams(params);
+                if (v[0]) next.set('type', v[0]);
+                else next.delete('type');
+                setParams(next, { replace: true });
+              }}
+            />
+          </BottomSheet>
+          {can('contacts.create') && <Fab label={c.add} onClick={() => navigate('/app/contacts/new')} />}
+        </>
       )}
       <ErrorNotice error={list.error} />
       {list.isPending && !list.data ? (
