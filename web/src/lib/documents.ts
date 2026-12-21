@@ -19,6 +19,9 @@ export interface DocumentRow {
   fileName: string | null;
   mimeType: string | null;
   sizeBytes: number | null;
+  starred?: boolean;
+  deletedAt?: string | null;
+  revisionLabel?: string | null;
 }
 
 export interface DocumentDetail {
@@ -42,7 +45,7 @@ export interface DocumentDetail {
     locked: boolean;
     createdAt: string;
   };
-  revisions: Array<{ id: string; revision: number; fileName: string; mimeType: string; sizeBytes: number; note: string | null; createdAt: string; uploadedByName: string | null }>;
+  revisions: Array<{ id: string; revision: number; label?: string | null; fileName: string; mimeType: string; sizeBytes: number; note: string | null; createdAt: string; uploadedByName: string | null }>;
   responses: Array<{ id: string; revision: number; decision: 'approved' | 'changes_requested'; name: string; note: string | null; verifiedBy: string; createdAt: string }>;
   leadName: string | null;
   dealName: string | null;

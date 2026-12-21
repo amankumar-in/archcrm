@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Documents: drawings, 3D views, agreements and other files for a client, with revisions (R0, R1, …)
 // and an optional client approval through a view-only link.
-import { bigint, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -30,6 +30,11 @@ export const document = pgTable(
     sharedRevision: integer('shared_revision'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     notes: text('notes'),
+    /** Starred for the firm (Drive's star), shown first and in the Starred view. */
+    starred: boolean('starred').notNull().default(false),
+    /** In the bin (Drive's Trash): restorable for 30 days, then removed for good. */
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedBy: text('deleted_by').references(() => user.id, { onDelete: 'set null' }),
     /** Secret for the client's view-and-approve link. */
     shareToken: text('share_token').unique(),
     clientResponseBy: text('client_response_by'),
@@ -63,6 +68,8 @@ export const documentRevision = pgTable(
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     storageKey: text('storage_key').notNull(),
     note: text('note'),
+    /** The firm's own revision label, such as "R1 – For client approval" or "R2 – GFC". */
+    label: text('label'),
     uploadedBy: text('uploaded_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
