@@ -8,6 +8,7 @@ import { requireMember, requireUser } from '../lib/context.js';
 import { createWorkspace, firmTypeKeys, firmTypes } from '../lib/workspaces.js';
 import { indianStates } from '../modules/india.js';
 import { emailEnabled } from '../lib/mail.js';
+import { normalizePhone } from '../lib/phone.js';
 
 export async function accountRoutes(app: FastifyInstance) {
   /** Who am I, and which workspaces can I open. */
@@ -42,13 +43,27 @@ export async function accountRoutes(app: FastifyInstance) {
     name: z.string().trim().min(2).max(120),
     firmType: z.enum(firmTypeKeys),
     city: z.string().trim().max(80).optional().nullable(),
+    phone: z
+      .string()
+      .trim()
+      .nullish()
+      .transform((v, ctx) => {
+        if (!v) return null;
+        const n = normalizePhone(v);
+        if (!n) {
+          ctx.addIssue({ code: 'custom', message: 'Enter a valid mobile number.' });
+          return z.NEVER;
+        }
+        return n;
+      }),
   });
 
-  /** Create a new workspace (firm). The creator becomes its owner. */
+  /** Create a new workspace (firm). The creator becomes its owner. The sign-up mobile number becomes the firm's phone. */
   app.post('/api/workspaces', async (request, reply) => {
     const user = await requireUser(request);
-    const body = createBody.parse(request.body);
+    const { phone, ...body } = createBody.parse(request.body);
     const created = await createWorkspace({ userId: user.id, ...body });
+    if (phone) await db.update(workspace).set({ phone }).where(eq(workspace.id, created.id));
     return reply.code(201).send({ workspace: created });
   });
 }

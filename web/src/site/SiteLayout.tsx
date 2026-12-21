@@ -3,16 +3,13 @@ import MenuIcon from '@atlaskit/icon/core/menu';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Logo } from '../components/Logo';
-import { useSession } from '../session/SessionProvider';
 import { company, modules, organizationJsonLd, site, whatsappLink } from './content';
 
 export function SiteLayout() {
-  const { status } = useSession();
   const { pathname, hash } = useLocation();
   // The menu belongs to the page it was opened on, so it closes on navigation.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
-  const signedIn = status === 'ready' || status === 'no-workspace';
   const wa = whatsappLink();
 
   useEffect(() => {
@@ -30,7 +27,7 @@ export function SiteLayout() {
   // signed in who presses Log in goes straight into the app (the sign-in page sends them there).
   const actions = (
     <>
-      <Link to={signedIn ? '/app' : '/login'} className="site-link">{site.logIn}</Link>
+      <Link to="/login" className="site-link">{site.logIn}</Link>
       <Link to="/signup" className="site-btn site-btn-primary">{site.startTrial}</Link>
     </>
   );

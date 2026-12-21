@@ -1,4 +1,8 @@
+import { IconButton } from '@atlaskit/button/new';
 import Field from '@atlaskit/form/field';
+import EyeIcon from '@atlaskit/icon/core/eye-open';
+import EyeOffIcon from '@atlaskit/icon/core/eye-open-strikethrough';
+import { useState } from 'react';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
@@ -54,3 +58,25 @@ export const toWorkspaceBody = (v: FirmValues) => ({
   firmType: v.firmType?.value ?? 'other',
   city: v.city?.trim() || null,
 });
+
+/** A password box with a show or hide button, as HubSpot's and Salesforce's sign-in forms have. */
+export function PasswordInput(props: React.ComponentProps<typeof Textfield>) {
+  const [shown, setShown] = useState(false);
+  return (
+    <Textfield
+      {...props}
+      type={shown ? 'text' : 'password'}
+      elemAfterInput={
+        <span className="password-toggle">
+          <IconButton
+            appearance="subtle"
+            spacing="compact"
+            icon={shown ? EyeOffIcon : EyeIcon}
+            label={shown ? a.hidePassword : a.showPassword}
+            onClick={() => setShown((s) => !s)}
+          />
+        </span>
+      }
+    />
+  );
+}

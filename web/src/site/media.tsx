@@ -9,8 +9,8 @@ export function Photo({ name, className, sizes = '(width >= 64rem) 50vw, 100vw',
   return (
     <img
       className={className}
-      src={`${base}/photos/${p.file}-1600.webp`}
-      srcSet={`${base}/photos/${p.file}-800.webp 800w, ${base}/photos/${p.file}-1600.webp 1600w`}
+      src={`${base}/photos/${p.file}-1600.webp?v=${__SITE_V__}`}
+      srcSet={`${base}/photos/${p.file}-800.webp?v=${__SITE_V__} 800w, ${base}/photos/${p.file}-1600.webp?v=${__SITE_V__} 1600w`}
       sizes={sizes}
       alt={p.alt}
       loading={eager ? 'eager' : 'lazy'}
@@ -31,8 +31,8 @@ export function BrowserShot({ name, className, eager, narrow }: { name: ScreenKe
         <span />
       </div>
       <img
-        src={`${base}/screens/${s.file}-1440.webp`}
-        srcSet={narrow ? `${base}/screens/${s.file}-1440.webp 1x, ${base}/screens/${s.file}-2400.webp 2x` : `${base}/screens/${s.file}-1440.webp 1440w, ${base}/screens/${s.file}-2400.webp 2400w`}
+        src={`${base}/screens/${s.file}-1440.webp?v=${__SITE_V__}`}
+        srcSet={narrow ? `${base}/screens/${s.file}-1440.webp?v=${__SITE_V__} 1x, ${base}/screens/${s.file}-2400.webp?v=${__SITE_V__} 2x` : `${base}/screens/${s.file}-1440.webp?v=${__SITE_V__} 1440w, ${base}/screens/${s.file}-2400.webp?v=${__SITE_V__} 2400w`}
         sizes={narrow ? undefined : '(width >= 75rem) 70rem, 100vw'}
         alt={s.alt}
         loading={eager ? 'eager' : 'lazy'}
@@ -48,8 +48,8 @@ export function PhoneShot({ name, className, eager }: { name: ScreenKey; classNa
   return (
     <figure className={className ? `site-phone ${className}` : 'site-phone'}>
       <img
-        src={`${base}/screens/${s.file}-phone-780.webp`}
-        srcSet={`${base}/screens/${s.file}-phone-390.webp 390w, ${base}/screens/${s.file}-phone-780.webp 780w`}
+        src={`${base}/screens/${s.file}-phone-780.webp?v=${__SITE_V__}`}
+        srcSet={`${base}/screens/${s.file}-phone-390.webp?v=${__SITE_V__} 390w, ${base}/screens/${s.file}-phone-780.webp?v=${__SITE_V__} 780w`}
         sizes="16rem"
         alt={`${s.alt}, on a phone`}
         loading={eager ? 'eager' : 'lazy'}
@@ -68,16 +68,16 @@ export function TourVideo() {
   if (playing) {
     return (
       <div className="site-video">
-        <video controls autoPlay playsInline preload="auto" poster={`${base}/tour-poster.webp`}>
-          <source src={`${base}/archcrm-tour.mp4`} type="video/mp4" />
-          <track kind="captions" src={`${base}/archcrm-tour.en.vtt`} srcLang="en" label="English" />
+        <video controls autoPlay playsInline preload="auto" poster={`${base}/tour-poster.webp?v=${__SITE_V__}`}>
+          <source src={`${base}/archcrm-tour.mp4?v=${__SITE_V__}`} type="video/mp4" />
+          <track kind="captions" src={`${base}/archcrm-tour.en.vtt?v=${__SITE_V__}`} srcLang="en" label="English" />
         </video>
       </div>
     );
   }
   return (
     <div className="site-video">
-      <img src={`${base}/tour-poster.webp`} alt="" loading="lazy" decoding="async" />
+      <img src={`${base}/tour-poster.webp?v=${__SITE_V__}`} alt="" loading="lazy" decoding="async" />
       <button type="button" className="site-video-play" aria-label="Play the product tour" onClick={() => setPlaying(true)}>
         <span className="site-video-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false">

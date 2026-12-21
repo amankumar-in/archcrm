@@ -13,7 +13,7 @@ import { authClient } from '../../lib/auth-client';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { AuthLayout } from './AuthLayout';
-import { FirmFields, toWorkspaceBody, type FirmValues } from './fields';
+import { FirmFields, PasswordInput, toWorkspaceBody, type FirmValues } from './fields';
 
 const a = labels.auth;
 
@@ -55,8 +55,9 @@ export function SignUp() {
       }
     >
       {token && !pendingInvite && <ErrorNotice error={new Error(a.inviteInvalid)} />}
+      {!pendingInvite && <p className="auth-trial">{a.trialNote}</p>}
       <ErrorNotice error={error} />
-      <Form<{ name: string; email: string; password: string } & FirmValues>
+      <Form<{ name: string; email: string; password: string; phone?: string } & FirmValues>
         noValidate
         onSubmit={async (values) => {
           setError(null);
@@ -75,7 +76,7 @@ export function SignUp() {
               const accepted = await api<{ workspaceId: string }>(`/api/invitations/by-token/${encodeURIComponent(token)}/accept`, { method: 'POST' });
               activeWorkspace.set(accepted.workspaceId);
             } else {
-              const created = await api<{ workspace: { id: string } }>('/api/workspaces', { method: 'POST', json: toWorkspaceBody(values) });
+              const created = await api<{ workspace: { id: string } }>('/api/workspaces', { method: 'POST', json: { ...toWorkspaceBody(values), phone: values.phone?.trim() || null } });
               activeWorkspace.set(created.workspace.id);
             }
           } catch (e) {
@@ -97,12 +98,19 @@ export function SignUp() {
             <Field name="password" label={a.password} isRequired defaultValue="">
               {({ fieldProps }) => (
                 <>
-                  <Textfield {...fieldProps} type="password" autoComplete="new-password" />
+                  <PasswordInput {...fieldProps} autoComplete="new-password" />
                   <HelperMessage>{a.passwordHint}</HelperMessage>
                 </>
               )}
             </Field>
             {!pendingInvite && <FirmFields />}
+            {!pendingInvite && (
+              <Field name="phone" label={`${a.mobile} (${labels.common.optional})`} defaultValue=""
+                component={({ fieldProps }) => <Textfield {...fieldProps} type="tel" inputMode="tel" autoComplete="tel" />} />
+            )}
+            <p className="auth-fine">
+              {a.termsConsent} <Link to="/terms">{a.terms}</Link> {a.and} <Link to="/privacy">{a.privacy}</Link>.
+            </p>
             <FormFooter align="start">
               <Button type="submit" appearance="primary" isLoading={submitting} shouldFitContainer isDisabled={Boolean(token && !pendingInvite)}>
                 {pendingInvite ? a.acceptInvite : a.signUp}
