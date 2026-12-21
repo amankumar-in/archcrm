@@ -162,6 +162,7 @@ const eventFields = z
     visibility: z.enum(['default', 'public', 'private']).default('default'),
     timeZone: z.string().max(60).refine((v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } }, 'Choose a time zone.').default('Asia/Kolkata'),
     reminders: z.array(z.number().int().min(0).max(40320)).max(5).default([]),
+    guestContacts: z.array(z.uuid()).max(30).default([]),
   })
   .superRefine((v, c) => {
     if (new Date(v.endAt) <= new Date(v.startAt)) c.addIssue({ code: 'custom', path: ['endAt'], message: 'End must be after the start.' });
@@ -177,6 +178,10 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
   if (!members.has(ownerId)) throw badRequest('Choose an organiser who is an active user in your firm.');
   const attendees = [...new Set(body.attendees)].filter((id) => id !== ownerId);
   if (attendees.some((id) => !members.has(id))) throw badRequest('Everyone invited must be an active user in your firm.');
+  if (body.guestContacts.length) {
+    const found = await db.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, body.guestContacts), eq(contact.workspaceId, ctx.workspace.id)));
+    if (found.length !== new Set(body.guestContacts).size) throw badRequest('A guest from Contacts was not found.');
+  }
   if (body.leadId) {
     const [l] = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.id, body.leadId), eq(lead.workspaceId, ctx.workspace.id)));
     if (!l) throw badRequest('The linked lead does not exist.');
@@ -209,6 +214,7 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
     showAs: body.showAs,
     visibility: body.visibility,
     timeZone: body.timeZone,
+    guestContacts: [...new Set(body.guestContacts)],
   };
 }
 
@@ -777,7 +783,8 @@ export async function calendarRoutes(app: FastifyInstance) {
         .where(eq(deal.id, e.dealId));
       clientPhone = d?.contactPhone ?? d?.leadPhone ?? null;
     }
-    return { event: e, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone, canChange: canChange(ctx, e) };
+    const guests = e.guestContacts.length ? await db.select({ id: contact.id, name: contact.name, phone: contact.phone, email: contact.email }).from(contact).where(and(inArray(contact.id, e.guestContacts), eq(contact.workspaceId, ctx.workspace.id))) : [];
+    return { event: e, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone, canChange: canChange(ctx, e), guestContacts: guests };
   });
 
   app.post('/api/calendar/events', async (request, reply) => {

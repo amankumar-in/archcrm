@@ -1,0 +1,1 @@
+ALTER TABLE "calendar_event" ADD COLUMN "guest_contacts" uuid[] DEFAULT '{}' NOT NULL;

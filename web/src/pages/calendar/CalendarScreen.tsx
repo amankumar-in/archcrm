@@ -21,6 +21,8 @@ import PhoneIcon from '@atlaskit/icon/core/phone';
 import PageIcon from '@atlaskit/icon/core/page';
 import Popup from '@atlaskit/popup';
 import Textfield from '@atlaskit/textfield';
+import TextArea from '@atlaskit/textarea';
+import { AsyncSelect } from '@atlaskit/select';
 import Toggle from '@atlaskit/toggle';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -157,7 +159,7 @@ export function CalendarPage() {
   const [error, setError] = useState<Error | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [quick, setQuick] = useState<{ col: number; from: number; to: number; title: string; type: string; tab?: 'event' | 'visit' | 'task'; guests?: string[]; location?: string; repeat?: string; phone?: string; purpose?: string } | null>(null);
+  const [quick, setQuick] = useState<{ col: number; from: number; to: number; title: string; type: string; tab?: 'event' | 'visit' | 'task'; guests?: string[]; location?: string; repeat?: string; phone?: string; purpose?: string; notes?: string; notify?: string; contacts?: Array<{ id: string; name: string }> } | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [morePopup, setMorePopup] = useState<string | null>(null);
   const [feedOpen, setFeedOpen] = useState(false);
@@ -273,13 +275,16 @@ export function CalendarPage() {
           setQuick(null);
           setOpenKey(null);
           setMorePopup(null);
+          setKeysOpen(false);
+          setJumpOpen(false);
+          setPendingOpen(false);
         },
       };
       const fn = map[e.key];
       if (fn) {
         e.preventDefault();
         // The calendar's own keys win over the app's global ones (? and /).
-        e.stopImmediatePropagation();
+        if (e.key !== 'Escape') e.stopImmediatePropagation();
         fn();
       }
     };
@@ -377,17 +382,32 @@ export function CalendarPage() {
     const end = slotTime(col.day, Math.max(quick.from, quick.to) + 1);
     try {
       if (quick.tab === 'task') {
-        await api('/api/tasks', { method: 'POST', json: { title: quick.title.trim() || t.untitledTask, dueAt: start.toISOString(), priority: 'normal', assignedTo: user?.id } });
+        const res = await api<{ task: { id: string } }>('/api/tasks', { method: 'POST', json: { title: quick.title.trim() || t.untitledTask, dueAt: start.toISOString(), priority: 'normal', assignedTo: user?.id, notes: quick.notes?.trim() || null } });
+        toast(t.taskSaved, { actions: [{ label: t.undo, run: () => void api(`/api/tasks/${res.task.id}`, { method: 'DELETE' }).then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] })) }] });
       } else if (quick.tab === 'visit') {
         await api('/api/site-visits', {
           method: 'POST',
           json: { contactName: quick.title.trim(), contactPhone: quick.phone?.trim() || null, purpose: quick.purpose ?? purposes[0]?.key, scheduledAt: start.toISOString(), durationMinutes: Math.round((end.getTime() - start.getTime()) / 60_000), address: quick.location?.trim() || null },
         });
       } else {
-        await api('/api/calendar/events', {
+        const res = await api<{ event: { id: string } }>('/api/calendar/events', {
           method: 'POST',
-          json: { title: quick.title.trim() || t.types[quick.type], type: quick.type, startAt: start.toISOString(), endAt: end.toISOString(), allDay: false, attendees: quick.guests ?? [], location: quick.location?.trim() || null, recurrence: quick.repeat || null },
+          json: {
+            title: quick.title.trim() || t.types[quick.type],
+            type: quick.type,
+            startAt: start.toISOString(),
+            endAt: end.toISOString(),
+            allDay: false,
+            attendees: quick.guests ?? [],
+            guestContacts: (quick.contacts ?? []).map((c) => c.id),
+            location: quick.location?.trim() || null,
+            notes: quick.notes?.trim() || null,
+            recurrence: quick.repeat || null,
+            reminders: quick.notify === 'none' ? [] : [Number(quick.notify ?? 30)],
+          },
         });
+        // Google: "Event saved" with Undo.
+        toast(t.eventSaved, { actions: [{ label: t.undo, run: () => void api(`/api/calendar/events/${res.event.id}`, { method: 'DELETE' }).then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] })) }] });
       }
       setQuick(null);
       await queryClient.invalidateQueries({ queryKey: ['calendar'] });
@@ -748,7 +768,7 @@ export function CalendarPage() {
         key={key}
         isOpen={openKey === key && !isMobile}
         onClose={() => setOpenKey(null)}
-        placement="right-start"
+        placement="auto-start"
         shouldRenderToParent={false}
         content={() => popover(item)}
         trigger={(props) => (
@@ -902,6 +922,56 @@ export function CalendarPage() {
                   </select>
                 </>
               )}
+              {(quick.tab ?? 'event') === 'event' && (
+                <>
+                  <div className="gc-quick-row">
+                    <span className="gc-quick-label">{t.addGuests}</span>
+                    <span className="gc-quick-grow">
+                      <AsyncSelect
+                        aria-label={t.addGuests}
+                        cacheOptions
+                        defaultOptions={false}
+                        placeholder={t.guestSearchContacts}
+                        value={null}
+                        loadOptions={async (input: string) => {
+                          const res = await api<{ contacts: Array<{ id: string; name: string; phone: string | null }> }>(`/api/contacts?pageSize=8&q=${encodeURIComponent(input)}`).catch(() => ({ contacts: [] }));
+                          return res.contacts.map((x) => ({ value: x.id, label: [x.name, x.phone ? formatPhone(x.phone) : null].filter(Boolean).join(' · '), name: x.name }));
+                        }}
+                        onChange={(o) => {
+                          const v = o as { value: string; name: string } | null;
+                          if (v && !(quick.contacts ?? []).some((c) => c.id === v.value)) setQuick({ ...quick, contacts: [...(quick.contacts ?? []), { id: v.value, name: v.name }] });
+                        }}
+                        menuPosition="fixed"
+                        menuPortalTarget={document.body}
+                        classNamePrefix="modal-select"
+                      />
+                    </span>
+                  </div>
+                  {(quick.contacts ?? []).length > 0 && (
+                    <span className="gc-quick-guests">
+                      {(quick.contacts ?? []).map((c) => (
+                        <button key={c.id} type="button" className="gc-guest is-on" onClick={() => setQuick({ ...quick, contacts: (quick.contacts ?? []).filter((x) => x.id !== c.id) })} aria-label={t.removeGuest(c.name)}>
+                          {c.name}
+                          <CrossIcon label="" size="small" color="currentColor" />
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                  <label className="gc-quick-row">
+                    <span className="gc-quick-label">{t.notifications}</span>
+                    <select className="gc-quick-select" value={quick.notify ?? '30'} onChange={(e) => setQuick({ ...quick, notify: e.currentTarget.value })}>
+                      {['none', '10', '30', '60', '1440'].map((m) => (
+                        <option key={m} value={m}>{m === 'none' ? t.noNotification : t.notifyBefore(Number(m))}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="gc-quick-cal">
+                    <Initials name={user?.name ?? ''} small title={false} />
+                    {t.quickCalendarLine(user?.name ?? '', quick.notify === 'none' ? t.noNotification : t.notifyBefore(Number(quick.notify ?? 30)))}
+                  </p>
+                </>
+              )}
+              <TextArea aria-label={t.description} placeholder={t.addDescription} minimumRows={1} resize="smart" value={quick.notes ?? ''} onChange={(e) => setQuick({ ...quick, notes: e.currentTarget.value })} />
               {quick.tab !== 'task' && (
                 <Textfield
                   aria-label={t.addLocation}
@@ -943,7 +1013,7 @@ export function CalendarPage() {
             </span>
           </>
         );
-      return <Popup isOpen onClose={() => setQuick(null)} placement="right-start" content={() => quickForm} trigger={(props) => <div {...props} className={ghostClass} aria-hidden="true" />} />;
+      return <Popup isOpen onClose={() => setQuick(null)} placement="auto-start" content={() => quickForm} trigger={(props) => <div {...props} className={ghostClass} aria-hidden="true" />} />;
     }
     return null;
   };

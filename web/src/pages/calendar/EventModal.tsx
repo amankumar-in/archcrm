@@ -7,7 +7,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
-import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import Textfield from '@atlaskit/textfield';
 import { api, ApiError } from '../../lib/api';
 import {
   addDays,
@@ -29,6 +30,8 @@ import { useSession } from '../../session/SessionProvider';
 import { toast } from '../../components/Toast';
 import { EVENT_COLORS, inZone, zonedInstant } from '../../lib/calendar';
 import CrossIcon from '@atlaskit/icon/core/cross';
+import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
+import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import { IconButton } from '@atlaskit/button/new';
 import { createPortal } from 'react-dom';
 
@@ -54,6 +57,7 @@ interface EventData {
   dealName: string | null;
   clientPhone: string | null;
   canChange: boolean;
+  guestContacts?: Array<{ id: string; name: string; phone: string | null; email: string | null }>;
 }
 
 interface Draft {
@@ -83,12 +87,18 @@ interface Draft {
   visibility: 'default' | 'public' | 'private';
   timeZone: string;
   reminders: Array<{ n: string; unit: 'minutes' | 'hours' | 'days' | 'weeks' }>;
+  guestContacts: Array<{ id: string; name: string }>;
 }
 
 const UNIT_MIN = { minutes: 1, hours: 60, days: 1440, weeks: 10080 } as const;
 const toReminder = (m: number): { n: string; unit: 'minutes' | 'hours' | 'days' | 'weeks' } =>
   m && m % 10080 === 0 ? { n: String(m / 10080), unit: 'weeks' } : m && m % 1440 === 0 ? { n: String(m / 1440), unit: 'days' } : m && m % 60 === 0 ? { n: String(m / 60), unit: 'hours' } : { n: String(m), unit: 'minutes' };
 const HOME_ZONE = 'Asia/Kolkata';
+/** Every time zone the browser knows, India first (Google's searchable list). */
+const ZONES = (() => {
+  const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'America/New_York'];
+  return ['Asia/Kolkata', ...all.filter((z) => z !== 'Asia/Kolkata' && z !== 'Asia/Calcutta')];
+})();
 
 const plusHour = (time: string) => {
   const [h = 0, m = 0] = time.split(':').map(Number);
@@ -129,6 +139,7 @@ function fromEvent(data: EventData): Draft {
     visibility: e.visibility ?? 'default',
     timeZone: zone,
     reminders: (e.reminders?.length ? e.reminders : e.reminderMinutes ? [e.reminderMinutes] : []).map(toReminder),
+    guestContacts: (data.guestContacts ?? []).map((g) => ({ id: g.id, name: g.name })),
   };
 }
 
@@ -244,6 +255,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
       visibility: 'default',
       timeZone: HOME_ZONE,
       reminders: [{ n: '30', unit: 'minutes' }],
+      guestContacts: [],
     };
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -255,6 +267,8 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const [askInvite, setAskInvite] = useState<Scope | 'none' | null>(null);
   const [pane, setPane] = useState<'details' | 'find'>('details');
   const [customOpen, setCustomOpen] = useState(false);
+  const [customBackup, setCustomBackup] = useState<Draft | null>(null);
+  const [findDayOffset, setFindDayOffset] = useState(0);
 
   const memberOptions = members
     .filter((m) => m.status === 'active' || m.userId === d.ownerId || d.attendees.includes(m.userId))
@@ -332,11 +346,15 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
         showAs: d.showAs,
         visibility: d.visibility,
         timeZone: d.timeZone,
+        guestContacts: d.guestContacts.map((g) => g.id),
       };
       const sep = (q: string) => (q ? '&' : '?');
       const scoped = scope ? scopeQuery(scope) : '';
       const n = notifyGuests ? `${sep(scoped)}notify=1` : '';
-      if (data) await api(`/api/calendar/events/${data.event.id}${scoped}${n}`, { method: 'PATCH', json });
+      if (data) {
+        await api(`/api/calendar/events/${data.event.id}${scoped}${n}`, { method: 'PATCH', json });
+        toast(t.eventSaved);
+      }
       else {
         const res = await api<{ event: { id: string } }>(`/api/calendar/events${n.replace('&', '?')}`, { method: 'POST', json });
         // Google: "Event saved" with Undo.
@@ -385,19 +403,26 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const repeatChoices = ['', 'daily', 'weekly', 'monthly', 'monthly_nth', 'yearly', 'weekdays'];
   const isCustom = d.recurrenceInterval > 1 || (d.recurrence === 'weekly' && d.recurrenceDays.length > 0) || d.ends !== 'never';
   const repeatLabel = (key: string) => repeatWords(key || null, dayDate);
-  const zones = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney'];
   const zoneName = (z: string) => `${new Intl.DateTimeFormat('en-IN', { timeZone: z, timeZoneName: 'long' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value ?? z} (${z.split('/').pop()?.replace('_', ' ')})`;
   const guestIds = [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x));
   const responses = data?.event.responses ?? {};
-  const findDay = useQuery({
-    queryKey: ['calendar-busy-find', d.day, guestIds.join(',')],
-    queryFn: () => api<{ busy: BusySlot[] }>(`/api/calendar/busy?start=${encodeURIComponent(zonedInstant(d.day, '00:00', d.timeZone).toISOString())}&end=${encodeURIComponent(zonedInstant(d.day, '23:59', d.timeZone).toISOString())}&people=${guestIds.join(',')}${data ? `&exclude=${data.event.id}` : ''}`),
+  const findDay = (() => {
+    const x = new Date(`${d.day}T12:00:00`);
+    x.setDate(x.getDate() + findDayOffset);
+    return dayKey(x);
+  })();
+  const findQ = useQuery({
+    queryKey: ['calendar-busy-find', findDay, d.timeZone, guestIds.join(',')],
+    queryFn: () => api<{ busy: BusySlot[] }>(`/api/calendar/busy?start=${encodeURIComponent(zonedInstant(findDay, '00:00', d.timeZone).toISOString())}&end=${encodeURIComponent(zonedInstant(findDay, '23:59', d.timeZone).toISOString())}&people=${guestIds.join(',')}${data ? `&exclude=${data.event.id}` : ''}`),
     enabled: pane === 'find' && Boolean(d.day) && guestIds.length > 0,
   });
-  const hourPct = (iso: string) => {
+  /** Row in the 7 AM to 9 PM grid (2 is 7:00), clamped to the grid. */
+  const slotRow = (iso: string) => {
     const x = inZone(new Date(iso), d.timeZone);
-    const [h = 0, m = 0] = x.time.split(':').map(Number);
-    return x.day < d.day ? 0 : x.day > d.day ? 24 : h + m / 60;
+    if (x.day < findDay) return 2;
+    if (x.day > findDay) return 58;
+    const [hh = 0, mm = 0] = x.time.split(':').map(Number);
+    return Math.max(2, Math.min(58, (hh - 7) * 4 + Math.floor(mm / 15) + 2));
   };
 
   // Google Calendar's full event page: × and the title across the top, Save at the right; event details on the
@@ -416,6 +441,11 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
         <header className="ev-top">
           <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
           <input className="ev-title" aria-label={t.eventTitle} placeholder={t.addTitle} value={d.title} disabled={!editable} onChange={(e) => setD({ ...d, title: e.currentTarget.value })} />
+          {!isNew && editable && can('calendar.delete') && (
+            <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete || occurrence ? void remove() : setConfirmDelete(true))}>
+              {confirmDelete ? t.deleteConfirm : labels.common.delete}
+            </Button>
+          )}
           {editable && (
             <Button type="submit" appearance={clashes.length > 0 && clashSeen === clashKey ? 'warning' : 'primary'} isLoading={saving} isDisabled={Boolean(timeError)}>
               {clashes.length > 0 && clashSeen === clashKey ? t.saveAnyway : labels.common.save}
@@ -432,15 +462,16 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
         <fieldset className="fieldset ev-body" disabled={!editable}>
           <div className="ev-main">
             {/* Date row: start date, start time "to" end time, end date; then time zone, all day and repeat. */}
-            <div className="ev-daterow">
-              <input type="date" aria-label={t.date} value={d.day} onChange={(e) => setD({ ...d, day: e.currentTarget.value, endDay: d.endDay < e.currentTarget.value ? e.currentTarget.value : d.endDay })} />
+            <div className={d.allDay ? 'ev-daterow is-allday' : 'ev-daterow'}>
+              <TextField id="ev-day" label={t.startDate} type="date" value={d.day} onChange={(v) => v && setD({ ...d, day: v, endDay: d.endDay < v ? v : d.endDay })} />
               {!d.allDay && (
-                <input
+                <TextField
+                  id="ev-start"
+                  label={t.start}
                   type="time"
-                  aria-label={t.start}
                   value={d.start}
-                  onChange={(e) => {
-                    const sv = e.currentTarget.value;
+                  onChange={(sv) => {
+                    if (!sv) return;
                     // Moving the start keeps the meeting's length.
                     const length = zonedInstant(d.endDay || d.day, d.end, d.timeZone).getTime() - zonedInstant(d.day, d.start, d.timeZone).getTime();
                     const next = inZone(new Date(zonedInstant(d.day, sv, d.timeZone).getTime() + (length > 0 ? length : 3_600_000)), d.timeZone);
@@ -448,39 +479,28 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   }}
                 />
               )}
-              <span className="ev-to">{t.to}</span>
-              {!d.allDay && <input type="time" aria-label={t.end} value={d.end} onChange={(e) => setD({ ...d, end: e.currentTarget.value })} />}
-              <input type="date" aria-label={t.endDate} value={d.endDay} onChange={(e) => setD({ ...d, endDay: e.currentTarget.value })} />
+              {!d.allDay && <TextField id="ev-end" label={t.end} type="time" value={d.end} onChange={(v) => v && setD({ ...d, end: v })} />}
+              <TextField id="ev-end-day" label={t.endDate} type="date" value={d.endDay} onChange={(v) => v && setD({ ...d, endDay: v })} />
             </div>
             {(timeError || errors.end) && <p className="text-danger ev-err">{timeError ?? errors.end}</p>}
-            <div className="ev-row">
+            <div className="ev-optrow">
               <Checkbox label={t.allDay} isChecked={d.allDay} onChange={(e) => setD({ ...d, allDay: e.currentTarget.checked, endDay: d.endDay < d.day ? d.day : d.endDay })} />
-              <label className="ev-inline">
-                <span className="visually-hidden">{t.timeZoneLabel}</span>
-                <select value={d.timeZone} onChange={(e) => setD({ ...d, timeZone: e.currentTarget.value })}>
-                  {zones.map((z) => (
-                    <option key={z} value={z}>{zoneName(z)}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="ev-inline">
-                <span className="visually-hidden">{t.repeat}</span>
-                <select
-                  value={isCustom ? 'custom' : d.recurrence}
-                  onChange={(e) => {
-                    const v = e.currentTarget.value;
-                    if (v === 'custom') {
-                      setD({ ...d, recurrence: d.recurrence || 'weekly' });
-                      setCustomOpen(true);
-                    } else setD({ ...d, recurrence: v, recurrenceInterval: 1, recurrenceDays: [], ends: 'never', recurrenceCount: '', recurrenceUntil: '' });
-                  }}
-                >
-                  {repeatChoices.map((k) => (
-                    <option key={k} value={k}>{repeatLabel(k)}</option>
-                  ))}
-                  <option value="custom">{isCustom ? t.customRepeat(d.recurrenceInterval, d.recurrence) : t.custom}</option>
-                </select>
-              </label>
+              <SelectField id="ev-zone" label={t.timeZoneLabel} options={ZONES.map((z) => ({ key: z, label: zoneName(z) }))} value={d.timeZone} onChange={(v) => v && setD({ ...d, timeZone: v })} />
+              <SelectField
+                id="ev-repeat"
+                label={t.repeat}
+                options={[...repeatChoices.map((k) => ({ key: k || 'none', label: repeatLabel(k) })), { key: 'custom', label: isCustom ? t.customRepeat(d.recurrenceInterval, d.recurrence) : t.custom }]}
+                value={isCustom ? 'custom' : d.recurrence || 'none'}
+                onChange={(v) => {
+                  if (v === 'custom') {
+                    const until = new Date(`${d.day}T12:00:00`);
+                    until.setMonth(until.getMonth() + 3);
+                    setD({ ...d, recurrence: d.recurrence || 'weekly', recurrenceUntil: d.recurrenceUntil || dayKey(until), recurrenceCount: d.recurrenceCount || '13' });
+                    setCustomBackup(d);
+                    setCustomOpen(true);
+                  } else setD({ ...d, recurrence: v === 'none' || !v ? '' : v, recurrenceInterval: 1, recurrenceDays: [], ends: 'never', recurrenceCount: '', recurrenceUntil: '' });
+                }}
+              />
             </div>
             {customOpen && (
               <section className="ev-custom" aria-label={t.custom}>
@@ -517,7 +537,10 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   <label><input type="radio" checked={d.ends === 'after'} onChange={() => setD({ ...d, ends: 'after' })} /> {t.after} <input type="number" min={1} max={730} aria-label={t.occurrences} disabled={d.ends !== 'after'} value={d.recurrenceCount} onChange={(e) => setD({ ...d, recurrenceCount: e.currentTarget.value })} /> {t.occurrences}</label>
                 </div>
                 {errors.recurrenceUntil && <p className="text-danger">{errors.recurrenceUntil}</p>}
-                <div><Button onClick={() => setCustomOpen(false)}>{t.done}</Button></div>
+                <div className="quick-actions">
+                  <Button appearance="subtle" onClick={() => { if (customBackup) setD(customBackup); setCustomOpen(false); }}>{labels.common.cancel}</Button>
+                  <Button appearance="primary" onClick={() => setCustomOpen(false)}>{t.done}</Button>
+                </div>
               </section>
             )}
             <div className="seg ev-tabs" role="tablist">
@@ -529,21 +552,50 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
             </div>
             {pane === 'find' ? (
               <div className="ev-find" aria-label={t.panes.find}>
-                {guestIds.map((id) => {
-                  const m = members.find((x) => x.userId === id);
-                  const slots = (findDay.data?.busy ?? []).filter((b) => b.userId === id);
-                  return (
-                    <div key={id} className="ev-find-row">
-                      <span className="ev-find-name">{m?.name ?? id}</span>
-                      <span className="ev-find-track">
-                        {slots.map((b, i) => (
-                          <span key={i} className={`ev-find-busy ev-h-${Math.floor(hourPct(b.start))} ev-w-${Math.max(1, Math.ceil(hourPct(b.end) - hourPct(b.start)))}`} title={clashText(b)} />
-                        ))}
-                        <span className={`ev-find-new ev-h-${Math.floor(hourPct(start.toISOString()))} ev-w-${Math.max(1, Math.ceil(hourPct(end.toISOString()) - hourPct(start.toISOString())))}`} />
-                      </span>
+                {/* Google's Find a time: the day as a grid, one column per guest, busy time in grey and this meeting in
+                    blue; click a free slot to move the meeting there. */}
+                <div className="ev-find-nav">
+                  <IconButton appearance="subtle" icon={ChevronLeftIcon} label={t.previous} onClick={() => setFindDayOffset(findDayOffset - 1)} />
+                  <strong>{formatDay(new Date(`${findDay}T12:00:00`))}</strong>
+                  <IconButton appearance="subtle" icon={ChevronRightIcon} label={t.next} onClick={() => setFindDayOffset(findDayOffset + 1)} />
+                </div>
+                <div className={`ev-findgrid ev-findcols-${Math.min(guestIds.length, 8)}`}>
+                  <span className="ev-findcorner" />
+                  {guestIds.map((id) => (
+                    <span key={`h${id}`} className="ev-findhead">{members.find((x) => x.userId === id)?.name ?? id}</span>
+                  ))}
+                  {Array.from({ length: 14 }, (_, hr) => (
+                    <span key={`g${hr}`} className={`ev-findhour ev-fr-${hr * 4 + 3}`}>{`${(hr + 7) % 12 || 12} ${hr + 7 < 12 ? 'AM' : 'PM'}`}</span>
+                  ))}
+                  {guestIds.map((id, ci) => (
+                    <div key={`c${id}`} className={`ev-findcol ev-fc-${ci + 2}`}>
+                      {Array.from({ length: 56 }, (_, slot) => (
+                        <button
+                          key={slot}
+                          type="button"
+                          className="ev-findslot"
+                          aria-label={t.pickSlot(`${Math.floor(slot / 4) + 7}:${String((slot % 4) * 15).padStart(2, '0')}`)}
+                          onClick={() => {
+                            const h0 = Math.floor(slot / 4) + 7;
+                            const m0 = (slot % 4) * 15;
+                            const startTime = `${String(h0).padStart(2, '0')}:${String(m0).padStart(2, '0')}`;
+                            const length = zonedInstant(d.endDay || d.day, d.end, d.timeZone).getTime() - zonedInstant(d.day, d.start, d.timeZone).getTime();
+                            const next = inZone(new Date(zonedInstant(findDay, startTime, d.timeZone).getTime() + (length > 0 ? length : 3_600_000)), d.timeZone);
+                            setD({ ...d, day: findDay, start: startTime, end: next.time, endDay: next.day });
+                            setFindDayOffset(0);
+                          }}
+                        />
+                      ))}
+                      {(findQ.data?.busy ?? [])
+                        .filter((x) => x.userId === id)
+                        .map((x, i) => {
+                          const [r0, r1] = [slotRow(x.start), slotRow(x.end)];
+                          return r1 > r0 ? <span key={i} className={`ev-findbusy ev-fr-${r0} ev-fs-${r1 - r0}`} title={clashText(x)} /> : null;
+                        })}
+                      {findDay === d.day && slotRow(start.toISOString()) < slotRow(end.toISOString()) && <span className={`ev-findnew ev-fr-${slotRow(start.toISOString())} ev-fs-${slotRow(end.toISOString()) - slotRow(start.toISOString())}`} />}
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
                 <p className="muted">{t.findHint}</p>
               </div>
             ) : (
@@ -586,12 +638,12 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   <span className="field-legend">{t.notifications}</span>
                   {d.reminders.map((r, i) => (
                     <div key={i} className="ev-row">
-                      <input type="number" min={0} aria-label={t.notifications} value={r.n} onChange={(e) => setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, n: e.currentTarget.value } : x)) })} />
-                      <select aria-label={t.unit} value={r.unit} onChange={(e) => setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, unit: e.currentTarget.value as typeof r.unit } : x)) })}>
-                        {(['minutes', 'hours', 'days', 'weeks'] as const).map((u) => (
-                          <option key={u} value={u}>{t.reminderUnits[u]}</option>
-                        ))}
-                      </select>
+                      <span className="ev-num">
+                        <Textfield isCompact type="number" min={0} aria-label={t.notifications} value={r.n} onChange={(e) => setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, n: e.currentTarget.value } : x)) })} />
+                      </span>
+                      <span className="ev-unit">
+                        <SelectField id={`ev-unit-${i}`} label={t.unit} hideLabel options={(['minutes', 'hours', 'days', 'weeks'] as const).map((u) => ({ key: u, label: t.reminderUnits[u] }))} value={r.unit} onChange={(v) => v && setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, unit: v as typeof r.unit } : x)) })} />
+                      </span>
                       <span className="muted">{t.before}</span>
                       <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeNotification} onClick={() => setD({ ...d, reminders: d.reminders.filter((_, j) => j !== i) })} />
                     </div>
@@ -602,23 +654,10 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                     </div>
                   )}
                 </div>
-                <div className="ev-row ev-meta">
-                  <SelectField id="ev-owner" label={t.organiser} options={memberOptions} value={d.ownerId} onChange={(ownerId) => setD({ ...d, ownerId, attendees: d.attendees.filter((a) => a !== ownerId) })} />
-                  <label className="field">
-                    <span className="field-legend">{t.showAs}</span>
-                    <select value={d.showAs} onChange={(e) => setD({ ...d, showAs: e.currentTarget.value as 'busy' | 'free' })}>
-                      <option value="busy">{t.busyWord}</option>
-                      <option value="free">{t.freeWord}</option>
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span className="field-legend">{t.visibility}</span>
-                    <select value={d.visibility} onChange={(e) => setD({ ...d, visibility: e.currentTarget.value as Draft['visibility'] })}>
-                      {(['default', 'public', 'private'] as const).map((v) => (
-                        <option key={v} value={v}>{t.visibilities[v]}</option>
-                      ))}
-                    </select>
-                  </label>
+                <div className="ev-meta">
+                  <SelectField id="ev-owner" label={t.organiser} options={memberOptions} value={d.ownerId} onChange={(ownerId) => setD({ ...d, ownerId, attendees: d.attendees.filter((x) => x !== ownerId) })} />
+                  <SelectField id="ev-showas" label={t.showAs} options={[{ key: 'busy', label: t.busyWord }, { key: 'free', label: t.freeWord }]} value={d.showAs} onChange={(v) => v && setD({ ...d, showAs: v as 'busy' | 'free' })} />
+                  <SelectField id="ev-vis" label={t.visibility} options={(['default', 'public', 'private'] as const).map((v) => ({ key: v, label: t.visibilities[v] }))} value={d.visibility} onChange={(v) => v && setD({ ...d, visibility: v as Draft['visibility'] })} />
                 </div>
                 <div className="field">
                   <span className="field-legend">{t.colour}</span>
@@ -641,8 +680,36 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
           </div>
           <aside className="ev-side">
             <h2 className="ev-side-title">{t.guests}</h2>
-            <MultiSelectField id="ev-attendees" label={t.addGuests} options={memberOptions.filter((m) => m.key !== d.ownerId)} value={d.attendees} onChange={(attendees) => setD({ ...d, attendees })} />
-            <p className="muted">{t.guestCount(guestIds.length, guestIds.filter((g) => g === d.ownerId || responses[g] === 'yes').length)}</p>
+            <div className="field">
+              <label htmlFor="ev-guest-add" className="field-legend">{t.addGuests}</label>
+              <AsyncSelect
+                inputId="ev-guest-add"
+                cacheOptions
+                defaultOptions
+                placeholder={t.guestSearch}
+                value={null}
+                loadOptions={async (input: string) => {
+                  const q = input.trim().toLowerCase();
+                  const team = members.filter((m) => m.status === 'active' && m.userId !== d.ownerId && !d.attendees.includes(m.userId) && (!q || m.name.toLowerCase().includes(q))).slice(0, 8).map((m) => ({ value: `u:${m.userId}`, label: `${m.name} · ${t.teamWord}` }));
+                  const res = await api<{ contacts: Array<{ id: string; name: string; phone: string | null }> }>(`/api/contacts?pageSize=10&q=${encodeURIComponent(input)}`).catch(() => ({ contacts: [] }));
+                  const people = res.contacts.filter((x) => !d.guestContacts.some((g) => g.id === x.id)).map((x) => ({ value: `c:${x.id}:${x.name}`, label: [x.name, x.phone ? formatPhone(x.phone) : null, t.contactWord].filter(Boolean).join(' · ') }));
+                  return [...team, ...people];
+                }}
+                onChange={(o) => {
+                  const v = (o as { value: string } | null)?.value;
+                  if (!v) return;
+                  if (v.startsWith('u:')) setD({ ...d, attendees: [...d.attendees, v.slice(2)] });
+                  else {
+                    const [, id, ...rest] = v.split(':');
+                    setD({ ...d, guestContacts: [...d.guestContacts, { id: id!, name: rest.join(':') }] });
+                  }
+                }}
+                menuPosition="fixed"
+                menuPortalTarget={document.body}
+                classNamePrefix="modal-select"
+              />
+            </div>
+            <p className="muted">{t.guestCount(guestIds.length + d.guestContacts.length, guestIds.filter((g) => g === d.ownerId || responses[g] === 'yes').length)}</p>
             <ul className="ev-guests">
               {guestIds.map((g) => {
                 const m = members.find((x) => x.userId === g);
@@ -652,20 +719,26 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                     <span className={`gc-rsvp-badge${ans ? ` is-${ans}` : ''}`}>
                       <span className="ev-avatar">{(m?.name ?? '?').split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
                     </span>
-                    <span>
+                    <span className="ev-guest-name">
                       {m?.name ?? g}
-                      <span className="muted">{g === d.ownerId ? ` · ${t.organiser}` : ans ? ` · ${t.answers[ans]}` : ` · ${t.awaiting}`}</span>
+                      <span className="muted">{g === d.ownerId ? t.organiser : ans ? t.answers[ans] : t.awaiting}</span>
                     </span>
+                    {g !== d.ownerId && editable && <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeGuest(m?.name ?? '')} onClick={() => setD({ ...d, attendees: d.attendees.filter((x) => x !== g) })} />}
                   </li>
                 );
               })}
+              {d.guestContacts.map((g) => (
+                <li key={g.id}>
+                  <span className="ev-avatar is-contact">{g.name.split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
+                  <span className="ev-guest-name">
+                    <Link to={`/app/contacts/${g.id}`}>{g.name}</Link>
+                    <span className="muted">{t.contactWord}</span>
+                  </span>
+                  {editable && <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeGuest(g.name)} onClick={() => setD({ ...d, guestContacts: d.guestContacts.filter((x) => x.id !== g.id) })} />}
+                </li>
+              ))}
             </ul>
             {!isNew && (d.leadId || d.dealId) && <Button onClick={invite}>{t.inviteClient}</Button>}
-            {!isNew && editable && can('calendar.delete') && (
-              <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete || occurrence ? void remove() : setConfirmDelete(true))}>
-                {confirmDelete ? t.deleteConfirm : labels.common.delete}
-              </Button>
-            )}
           </aside>
         </fieldset>
       </form>

@@ -1,6 +1,7 @@
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
 import DatePicker from '@atlaskit/datetime-picker/date-picker';
 import DateTimePicker from '@atlaskit/datetime-picker/date-time-picker';
+import TimePicker from '@atlaskit/datetime-picker/time-picker';
 import Select from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
@@ -13,11 +14,13 @@ interface Common {
   required?: boolean;
   error?: string;
   hint?: ReactNode;
+  /** Keep the label for screen readers but do not show it (a unit next to a number, for example). */
+  hideLabel?: boolean;
 }
 
-function Wrap({ id, label, required, error, hint, children }: Common & { children: ReactNode }) {
+function Wrap({ id, label, required, error, hint, hideLabel, children }: Common & { children: ReactNode }) {
   return (
-    <div className="field">
+    <div className={hideLabel ? 'field is-label-hidden' : 'field'}>
       <Label htmlFor={id}>
         {label}
         {required && <span className="required" aria-hidden="true"> *</span>}
@@ -28,6 +31,9 @@ function Wrap({ id, label, required, error, hint, children }: Common & { childre
     </div>
   );
 }
+
+/** Every quarter hour of the day, "00:00" to "23:45". */
+const QUARTER_HOURS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
 
 export function TextField({
   value,
@@ -63,6 +69,27 @@ export function TextField({
           shouldShowCalendarButton
           clearControlLabel={`Clear ${common.label}`}
           openCalendarLabel={`Open calendar for ${common.label}`}
+        />
+      </Wrap>
+    );
+  }
+  // Times use the ADS time list in 15-minute steps and read "9:30 am", as the calendar grid does.
+  if (type === 'time') {
+    return (
+      <Wrap {...common}>
+        <TimePicker
+          id={common.id}
+          value={value}
+          onChange={(v) => onChange(v)}
+          locale="en-IN"
+          timeFormat="h:mm a"
+          times={QUARTER_HOURS}
+          timeIsEditable
+          spacing="compact"
+          isInvalid={Boolean(common.error)}
+          isRequired={common.required}
+          placeholder="Time"
+          clearControlLabel={`Clear ${common.label}`}
         />
       </Wrap>
     );
