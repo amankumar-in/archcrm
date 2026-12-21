@@ -18,7 +18,9 @@ import { toast } from '../../components/Toast';
 import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItcCell, ItemTable } from '../../components/ItemTable';
-import { MoreActions, RecordLayout, RecordTabs } from '../../components/Record';
+import { HsRecord } from '../../components/HsRecord';
+import { Initials } from '../../components/Initials';
+import { MoreActions, RecordTabs } from '../../components/Record';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
@@ -454,17 +456,22 @@ export function BillPage() {
   const gst = b.cgst + b.sgst + b.igst;
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.tabs.bills, to: '/app/purchase/bills' }]}
-        title={
-          <span className="title-with-tag">
+      <HsRecord
+        back={{ to: '/app/purchase/bills', label: t.tabs.bills }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={b.vendorName} title={false} />
+            </span>
+            <h1 className="hs-name"><span className="title-with-tag">
             {`${billNumber(b.number)} · ${b.vendorName}`}
             <Lozenge appearance={appearance[shown] ?? 'default'}>{shown === 'overdue' ? t.overdueBy(d.overdueDays) : labels.purchase.billStatus[b.status]}</Lozenge>
-          </span>
+          </span></h1>
+            <span className="hs-line">{[b.vendorBillNumber ? `${t.vendorBillNo} ${b.vendorBillNumber}` : null, formatDate(b.billDate), inr2(b.total)].filter(Boolean).join(' · ')}</span>
+          </>
         }
-        description={[b.vendorBillNumber ? `${t.vendorBillNo} ${b.vendorBillNumber}` : null, formatDate(b.billDate), inr2(b.total)].filter(Boolean).join(' · ')}
-        actions={
-          <span className="quick-actions">
+        buttons={[]}
+        primary={<span className="quick-actions">
             {b.status !== 'void' && can('purchase.edit') && <LinkButton href={`/app/purchase/bills/${b.id}/edit`}>{labels.common.edit}</LinkButton>}
             {open && d.balance > 0 && can('purchase.edit') && <Button appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>}
             <MoreActions
@@ -502,9 +509,13 @@ export function BillPage() {
                 },
               ]}
             />
-          </span>
-        }
-      />
+          </span>}
+        about={null}
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
+        main={
+          <div className="stack">
       <ErrorNotice error={error} />
       {open && (d.balance > 0 || !b.attachmentName) && (
         <div className={`next-strip${d.overdueDays > 0 ? ' next-strip-warn' : ''}`} role="status">
@@ -520,8 +531,6 @@ export function BillPage() {
         </div>
       )}
       {b.status === 'void' && b.voidReason && <SectionMessage appearance="discovery">{b.voidReason}</SectionMessage>}
-      <RecordLayout
-        main={
           <>
             <Panel title={t.lines}>
               <div className="rate-matrix-wrap">
@@ -661,8 +670,10 @@ export function BillPage() {
               <HistoryPanel entity="bill" entityId={b.id} items={d.history} onChange={refresh} />
             )}
           </>
+        
+          </div>
         }
-        side={
+        right={
           <>
             <Panel title={labels.quotes.summary}>
               <dl className="details">
