@@ -436,7 +436,7 @@ export const labels = {
     forgotLink: 'Forgot password?',
     forgotTitle: 'Reset your password',
     forgotIntro: 'Enter the email you log in with. We will send you a link to choose a new password.',
-    forgotNoEmail: 'Password reset by email is not available yet. Ask your firm’s owner or admin to reset your password from Settings, Users.',
+    forgotNoEmail: 'Ask your firm’s owner or admin to reset your password from Settings, Users. They can set a new one for you in a minute.',
     forgotSentTitle: 'Check your email',
     forgotSent: (email: string) => `If ${email} has an ArchCRM account, a reset link is on its way. It works for one hour.`,
     sendResetLink: 'Send reset link',

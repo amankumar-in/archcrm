@@ -30,7 +30,7 @@ export function PrivacyPage() {
             <li><strong>When you ask for a demo or contact us:</strong> your name, firm name, work email, mobile number and anything you write in the message, plus the advert or page that brought you to us.</li>
             <li><strong>When you create an account:</strong> your name, email, a password (stored only as a secure hash) and your firm’s details such as name, city, GSTIN and address.</li>
             <li><strong>When your firm uses ArchCRM:</strong> the records your team enters, such as leads, clients, deals, site visits, measurements, tasks and notes. Your firm controls this data; we process it on your firm’s behalf.</li>
-            <li><strong>Technical data:</strong> the IP address and browser of each request, kept in server logs for security and to fix problems. We do not use advertising or tracking cookies.</li>
+            <li><strong>Technical data:</strong> the IP address and browser of each request, kept in server logs for security and to fix problems. We do not use advertising or tracking cookies. Pages are counted with Cloudflare Web Analytics, which sets no cookies, and a demo request records the advert or page that sent you (UTM tags).</li>
           </ul>
 
           <h2>Why we use it</h2>

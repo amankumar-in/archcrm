@@ -27,6 +27,7 @@ export function HomePage() {
               <Link to="/signup" className="site-btn site-btn-primary site-btn-lg">{site.startTrial}</Link>
               <Link to="/demo" className="site-btn site-btn-lg home-btn-on-photo">{site.requestDemo}</Link>
             </div>
+            <p className="home-hero-note">{pricing.heroTrial}</p>
           </div>
           <UiCard name="heroDeals" className="home-hero-ui" eager />
         </div>
@@ -107,7 +108,7 @@ export function HomePage() {
         <div className="site-container">
           <div className="home-head">
             <h2 className="home-h2">{pricing.title}</h2>
-            <Link to="/pricing" className="site-text-link home-head-link">{pricing.intro}</Link>
+            <Link to="/pricing#compare" className="site-text-link">{pricing.compareLink}</Link>
           </div>
           <PlanCards />
         </div>

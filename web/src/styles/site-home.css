@@ -171,10 +171,9 @@
   background-color: var(--ds-surface);
 }
 
-/* On a phone the board is shown at its own size and cut at the right edge, as a board is. */
+/* The whole board is shown, scaled to the column, so no column is cut off. */
 .home-hero-ui {
-  inline-size: 42rem;
-  max-inline-size: none;
+  inline-size: 100%;
 }
 
 @media (width >= 64rem) {
@@ -199,7 +198,7 @@
   }
 
   .home-hero-ui {
-    inline-size: 41rem;
+    inline-size: 100%;
     justify-self: start;
   }
 }
@@ -422,7 +421,7 @@
   inline-size: 82%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
-  object-position: center 40%;
+  object-position: 30% 62%;
   border-radius: var(--home-radius);
 }
 
@@ -651,7 +650,7 @@
 @media (width >= 56rem) {
   .plans-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
+    align-items: stretch;
   }
 }
 
@@ -1033,6 +1032,7 @@
 }
 
 .compare {
+  table-layout: fixed;
   inline-size: 100%;
   min-inline-size: 40rem;
   border-collapse: collapse;
@@ -1260,13 +1260,14 @@
 }
 
 .demo-marks svg {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
 }
 
 .demo-marks img {
+  inline-size: auto;
   max-inline-size: 100%;
-  block-size: auto;
+  block-size: 1.25rem;
 }
 
 @media (width < 48rem) {
@@ -1311,4 +1312,34 @@
 
 .notfound-links > li {
   margin: 0;
+}
+
+.home-hero-note {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+@media (width < 48rem) {
+  /* The hero board and the rooms table scale to the phone instead of running off the edge. */
+  .home-hero .home-ui > img,
+  .home-visit-ui > img {
+    inline-size: 100%;
+  }
+
+  /* Footer and band links get a comfortable tap height. */
+  .site-footer-col a,
+  .site-footer-contact a {
+    display: inline-block;
+    padding-block: var(--ds-space-100);
+  }
+}
+
+/* Product page: the drawing is shown at the same scale as the other screens. */
+.product-shot .home-ui {
+  max-inline-size: 38rem;
+}
+
+.compare thead th:not(:first-child) {
+  inline-size: 20%;
 }

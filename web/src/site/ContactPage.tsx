@@ -62,7 +62,7 @@ export function ContactPage() {
       </section>
       <section className="home-chapter home-ground-surface" id="demo">
         <div className="site-container contact-demo">
-          <DemoForm />
+          <DemoForm askTime />
         </div>
       </section>
     </>
