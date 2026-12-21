@@ -44,7 +44,7 @@ export function PaymentsMade() {
   const q = useQuery({ queryKey: ['payments-made'], queryFn: () => api<{ payments: MadeRow[] }>('/api/payments-made') });
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.paymentsMade} description={t.paymentsMadeIntro} />
+      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.paymentsMade} description={t.paymentsMadeIntro} actions={<LinkButton appearance="primary" href="/app/purchase/bills?view=open">{t.payBills}</LinkButton>} />
       <PurchaseTabs active="payments" />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
@@ -65,7 +65,7 @@ export function PaymentsMade() {
               { key: 'vendor', label: t.colVendor, value: (p) => p.vendorName, render: (p) => (p.vendorId ? <Link to={`/app/purchase/vendors/${p.vendorId}`}>{p.vendorName}</Link> : p.vendorName) },
               { key: 'bill', label: t.colBill, value: (p) => p.billNumber, render: (p) => <Link to={`/app/purchase/bills/${p.billId}`}>{p.vendorBillNumber ? `${p.billNumber} · ${p.vendorBillNumber}` : p.billNumber}</Link> },
               { secondary: true, key: 'mode', label: t.mode, value: (p) => (p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode)), render: (p) => (p.fromCredit ? t.paidFromCredit : [modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')) },
-              { secondary: true, key: 'reference', label: t.reference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
+              { hidden: true, key: 'reference', label: t.reference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
               { secondary: true, key: 'tds', label: t.tdsWithheld, align: 'end', value: (p) => p.tds, filter: 'number', render: (p) => (p.tds ? inr2(p.tds) : '—') },
               { key: 'amount', label: t.amountPaid, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },
             ]}
@@ -239,7 +239,7 @@ export function PaymentMadePrint() {
               <dd>{inr2(p.tds)}</dd>
             </>
           )}
-          <dt>{labels.invoices.amountInWords}</dt>
+          <dt>{t.amountPaidInWords}</dt>
           <dd>{rupeesInWords(p.amount)}</dd>
         </dl>
         <p className="receipt-amount">{`${t.amountPaid} ${inr2(p.amount)}`}</p>

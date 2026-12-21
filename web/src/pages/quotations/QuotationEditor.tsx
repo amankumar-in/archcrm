@@ -367,7 +367,7 @@ function Editor({ data }: { data: QuoteDetail }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }, { label: t.title, to: '/app/quotations' }]}
+        crumbs={[{ label: labels.sections.sales }, { label: t.title, to: '/app/quotations' }]}
         title={
           <span className="title-with-tag">
             {h.title || t.title}

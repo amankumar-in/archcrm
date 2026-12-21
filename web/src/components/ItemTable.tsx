@@ -76,6 +76,7 @@ export function ItemTable<T extends ItemLine>({
   }));
   return (
     <div className="item-table-wrap">
+      <div className="item-table-scroll">
       <table className="item-table" aria-label={t.items}>
         <thead>
           <tr>
@@ -148,6 +149,7 @@ export function ItemTable<T extends ItemLine>({
           })}
         </tbody>
       </table>
+      </div>
       {editable && (
         <div className="item-table-add">
           <Button onClick={() => onChange([...rows, newRow()])}>{t.addLine}</Button>

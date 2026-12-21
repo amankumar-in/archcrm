@@ -13,10 +13,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
+import { toast } from '../../components/Toast';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { MoreActions, RecordLayout } from '../../components/Record';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
@@ -264,8 +265,8 @@ export function RefundModal({ id, url, left, onClose, onDone }: { id: string; ur
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <TextField id="rf-amt" label={t.amount} inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={`${t.colUnused}: ${inr2(left)}`} />
-          <TextField id="rf-on" label={t.receivedOn} type="date" value={v.refundedOn} onChange={(refundedOn) => setV({ ...v, refundedOn })} />
+          <MoneyField id="rf-amt" label={t.refundAmount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={`${t.refundable}: ${inr2(left)}`} />
+          <TextField id="rf-on" label={t.refundedOn} type="date" value={v.refundedOn} onChange={(refundedOn) => setV({ ...v, refundedOn })} />
           <SelectField id="rf-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
           <TextField id="rf-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
         </div>
@@ -280,6 +281,7 @@ export function RefundModal({ id, url, left, onClose, onDone }: { id: string; ur
             setError(null);
             try {
               await api(url ?? `/api/customer-advances/${id}/refund`, { method: 'POST', json: { amount: num(v.amount), refundedOn: v.refundedOn, mode: v.mode, reference: v.reference || null } });
+              toast(t.refunded(inr2(num(v.amount))));
               await onDone();
               onClose();
             } catch (e) {

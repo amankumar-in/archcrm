@@ -139,8 +139,13 @@
   gap: var(--ds-space-150);
   min-inline-size: 0;
 }
+.item-table-scroll {
+  overflow-x: auto;
+}
+/* The item column never shrinks below a readable width; narrow layouts scroll instead. */
 .item-table {
   inline-size: 100%;
+  min-inline-size: 46rem;
   border-collapse: collapse;
   table-layout: fixed;
   font: var(--ds-font-body);
@@ -162,22 +167,22 @@
   text-align: end;
 }
 .item-col-qty {
-  inline-size: 5rem;
+  inline-size: 4.25rem;
 }
 .item-col-unit {
-  inline-size: 7rem;
-}
-.item-col-rate {
-  inline-size: 7.5rem;
-}
-.item-col-disc {
-  inline-size: 4.75rem;
-}
-.item-col-gst {
   inline-size: 6rem;
 }
+.item-col-rate {
+  inline-size: 6.75rem;
+}
+.item-col-disc {
+  inline-size: 4.25rem;
+}
+.item-col-gst {
+  inline-size: 5.25rem;
+}
 .item-col-amount {
-  inline-size: 8rem;
+  inline-size: 7.25rem;
 }
 .item-col-remove {
   inline-size: var(--ds-space-400);
@@ -219,6 +224,9 @@
 }
 
 @media (max-width: 767px) {
+  .item-table {
+    min-inline-size: 0;
+  }
   .item-table,
   .item-table tbody,
   .item-table tr,

@@ -94,7 +94,7 @@ export function InvoiceList() {
                 placement="bottom-end"
                 shouldRenderToParent
                 trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                  <Button {...props} ref={triggerRef} appearance="primary">
+                  <Button {...props} ref={triggerRef} appearance="primary" iconAfter={ChevronDownIcon}>
                     {t.new}
                   </Button>
                 )}
@@ -702,7 +702,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           <p>{t.overContract(inr2(data.projectBilling.contract), inr2(data.projectBilling.invoicedOther))}</p>
         </SectionMessage>
       )}
-      {inv.kind !== 'credit_note' && inv.status !== 'void' && !data.firm.bank.upi && !data.firm.bank.number && can('settings.workspace') && (
+      {inv.kind !== 'credit_note' && isDraft && !data.firm.bank.upi && !data.firm.bank.number && can('settings.workspace') && (
         <div className="next-strip next-strip-warn" role="status">
           <span className="next-strip-text">{t.setupMissing}</span>
           <LinkButton spacing="compact" href="/app/settings/firm">{t.setupLink}</LinkButton>
@@ -844,7 +844,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               </Panel>
             </div>
           </fieldset>
-          {editable && (
+          {isDraft && editable && (
             <div className="form-actions form-actions-sticky">
               <Button type="submit" appearance="primary" isLoading={saving}>
                 {t.saveDraft}

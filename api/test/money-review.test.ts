@@ -148,6 +148,18 @@ describe('review round 2 money bugs', () => {
 });
 
 describe('purchase: vendor records, bills and orders', () => {
+  it('uses an advance paid on an order on that order’s open bill (review 2)', async () => {
+    const vendorId = (await call(app, owner, 'POST', '/api/contacts', { type: 'vendor', name: 'Pune Glass Works', phone: '9822077777', state: 'MH' })).json().contact.id;
+    const po = (await call(app, owner, 'POST', '/api/purchase-orders', { vendorId })).json().order;
+    await call(app, owner, 'PUT', `/api/purchase-orders/${po.id}`, { vendorId, vendorName: 'Pune Glass Works', vendorState: 'MH', orderDate: today, items: [{ description: 'Toughened glass', unit: 'sqft', quantity: 100, rate: 100, gstRate: 18 }] });
+    await call(app, owner, 'POST', `/api/purchase-orders/${po.id}/status`, { status: 'sent' });
+    const bill = (await call(app, owner, 'POST', `/api/purchase-orders/${po.id}/bill`)).json().bill;
+    expect((await call(app, owner, 'POST', '/api/vendor-credits', { kind: 'advance', orderId: po.id, date: today, amount: 5000, mode: 'neft' })).statusCode).toBe(201);
+    const b = (await call(app, owner, 'GET', `/api/purchase-bills/${bill.id}`)).json();
+    expect(b.bill.paid).toBe(5000);
+    expect(b.bill.status).toBe('partially_paid');
+  });
+
   it('turns a typed vendor name into a vendor record, edits a paid bill, numbers payments made and deletes only unpaid bills', async () => {
     const res = await call(app, owner, 'POST', '/api/purchase-bills', { vendorName: 'Sai Plywood House', vendorState: 'MH', billDate: today, items: [{ description: 'Plywood 18 mm', unit: 'nos', quantity: 10, rate: 3000, gstRate: 18 }] });
     expect(res.statusCode).toBe(201);
