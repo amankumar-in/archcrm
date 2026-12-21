@@ -1,3 +1,4 @@
+import { LabourTab, MaterialsTab } from './SiteOps';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
 import Button, { LinkButton } from '@atlaskit/button/new';
@@ -309,8 +310,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
-  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'money' | 'documents' | 'team' | 'activity';
-  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'money', 'documents', 'team', 'activity'];
+  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'materials' | 'labour' | 'money' | 'documents' | 'team' | 'activity';
+  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'materials', 'labour', 'money', 'documents', 'team', 'activity'];
   // Older and natural names for tabs still open the right one (/quotations, /payments, /snags…).
   const legacy: Record<string, Tab> = { stages: 'schedule', timeline: 'schedule', payments: 'money', budget: 'money', invoices: 'money', quotations: 'quotes', tasks: 'board', gallery: 'photos', media: 'photos', snags: 'punch', 'change-orders': 'changes', reports: 'reports' };
   const { tab: tabParam } = useParams();
@@ -503,6 +504,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           { key: 'punch', label: labels.hub.tabs.punch, count: tools?.punch.filter((x) => x.status !== 'closed').length },
           { key: 'rfis', label: labels.hub.tabs.rfis, count: tools?.rfis.filter((x) => x.status === 'open').length },
           ...(can('purchase.view') ? [{ key: 'purchase' as const, label: labels.hub.tabs.purchase }] : []),
+          { key: 'materials', label: labels.hub.tabs.materials },
+          { key: 'labour', label: labels.hub.tabs.labour },
           ...(data.canSeeMoney ? [{ key: 'money' as const, label: labels.hub.tabs.money }] : []),
           ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.hub.tabs.documents }] : []),
           { key: 'team', label: labels.hub.tabs.team },
@@ -519,7 +522,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           <div className="stack">
             {!(['overview', 'board', 'schedule', 'reports', 'photos', 'money'] as string[]).includes(tab) && (
               <nav className="stage-tabs" aria-label={labels.hub.moreTabs}>
-                {(['quotes', 'purchase', 'punch', 'rfis', 'changes', 'selections', 'site', 'visits', 'documents', 'team', 'activity'] as Tab[])
+                {(['quotes', 'purchase', 'materials', 'labour', 'punch', 'rfis', 'changes', 'selections', 'site', 'visits', 'documents', 'team', 'activity'] as Tab[])
                   .filter((k) => allowedTabs.includes(k))
                   .map((k) => (
                     <button key={k} type="button" className={`stage-tab${tab === k ? ' is-active' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
@@ -549,6 +552,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'overview' && <Overview data={data} tools={tools} base={base} />}
             {tab === 'photos' && <ProjectGallery projectId={p.id} canEdit={can('projects.edit')} />}
             {tab === 'site' && <Site data={data} />}
+            {tab === 'materials' && <MaterialsTab projectId={p.id} projectName={p.name} />}
+            {tab === 'labour' && <LabourTab projectId={p.id} />}
             {tab === 'visits' && <Visits data={data} />}
             {tab === 'quotes' && <Quotes data={data} />}
             {tab === 'team' && <Team data={data} tools={tools} />}

@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { costHeadFor } from './project-tools.js';
 import { db } from '../db/client.js';
-import { contact, project, purchaseBill, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, user, vendorCredit } from '../db/schema/index.js';
+import { contact, materialRequest, project, purchaseBill, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, user, vendorCredit } from '../db/schema/index.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { notify } from '../lib/notify.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
@@ -182,6 +182,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         vendorId: z.uuid().optional(),
         /** Create PO from BOQ: lines of the accepted quotation to order, with the quantity still to order. */
         fromQuote: z.array(z.object({ quotationItemId: z.uuid(), quantity: z.number().positive().max(10_000_000) })).max(300).optional(),
+        /** Order an approved material request from site: its items become the order's lines, priced by the buyer. */
+        fromRequest: z.uuid().optional(),
         /** A new vendor typed in the picker ("Add vendor"): saved to Contacts and used on the order. */
         newVendor: z.object({ name: z.string().trim().min(1, 'Enter the vendor name.').max(160), phone: z.string().trim().max(20).nullish() }).optional(),
       })
@@ -189,6 +191,12 @@ export async function purchaseRoutes(app: FastifyInstance) {
     if (body.newVendor) body.vendorId = await vendorContact(ctx, { name: body.newVendor.name, phone: body.newVendor.phone ? normalizePhone(body.newVendor.phone) : null, gstin: null, state: null });
     // An order from the BOQ needs its vendor: never a "Vendor" order at ₹0.
     if (body.fromQuote?.length && !body.vendorId) throw badRequest('Choose the vendor for this order.');
+    const [mr] = body.fromRequest ? await db.select().from(materialRequest).where(and(eq(materialRequest.id, body.fromRequest), eq(materialRequest.workspaceId, ctx.workspace.id))) : [];
+    if (body.fromRequest) {
+      if (!mr) throw notFound('Material request');
+      if (mr.status !== 'approved') throw badRequest(mr.status === 'ordered' ? 'This request is already on a purchase order.' : 'Approve the request before ordering it.');
+      body.projectId = mr.projectId;
+    }
     await checkLinks(ctx, body);
     const [p] = body.projectId ? await db.select().from(project).where(eq(project.id, body.projectId)) : [];
     const [v] = body.vendorId ? await db.select().from(contact).where(eq(contact.id, body.vendorId)) : [];
@@ -238,9 +246,15 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const notes = estimated.length ? [row!.notes, `Estimated at the quoted rate less 25% (no purchase rate in the catalogue): ${estimated.join('; ')}. Confirm with the vendor.`].filter(Boolean).join('\n') : row!.notes;
         await tx.update(purchaseOrder).set({ ...stored, notes, costCode: costHeadFor(first.category, first.i.section, first.i.description) }).where(eq(purchaseOrder.id, row!.id));
       }
+      if (mr) {
+        // The buyer prices each line with the vendor; the request's quantities carry over.
+        await tx.insert(purchaseOrderItem).values(mr.items.map((it, position) => ({ orderId: row!.id, position, description: it.description, unit: it.unit, quantity: it.quantity, rate: 0, discountPercent: 0, gstRate: 18, amount: 0, rateEstimated: true })));
+        await tx.update(purchaseOrder).set({ notes: [row!.notes, `From material request MR-${String(mr.number).padStart(4, '0')}${mr.neededBy ? `, needed on site by ${mr.neededBy}` : ''}. Enter the rates agreed with the vendor.`].filter(Boolean).join('\n'), expectedDate: mr.neededBy ?? null }).where(eq(purchaseOrder.id, row!.id));
+        await tx.update(materialRequest).set({ status: 'ordered', purchaseOrderId: row!.id }).where(eq(materialRequest.id, mr.id));
+      }
       return row!;
     });
-    await logPurchase(ctx.workspace.id, 'order', created.id, body.fromQuote?.length ? 'Purchase order created from the quotation (BOQ)' : 'Purchase order created', ctx.user.id);
+    await logPurchase(ctx.workspace.id, 'order', created.id, body.fromQuote?.length ? 'Purchase order created from the quotation (BOQ)' : mr ? `Purchase order created from material request MR-${String(mr.number).padStart(4, '0')}` : 'Purchase order created', ctx.user.id);
     return reply.code(201).send({ order: created });
   });
 

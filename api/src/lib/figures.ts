@@ -38,6 +38,9 @@ export interface ProjectFigures {
   marginPct: number | null;
   /** Money received on the project that is not on any invoice yet. */
   unapplied: number;
+  /** Labour on site (attendance) and site expenses before GST: costs with the purchase orders in the margin. */
+  labour: number;
+  siteExpenses: number;
 }
 export interface ContactFigures {
   id: string;
@@ -92,6 +95,8 @@ export const toProject = (x: Record<string, unknown>): ProjectFigures => ({
   margin: num(x.margin),
   marginPct: num(x.margin_pct),
   unapplied: num(x.unapplied) ?? 0,
+  labour: num(x.labour) ?? 0,
+  siteExpenses: num(x.site_expenses) ?? 0,
 });
 
 export async function contactFigures(list: string[]): Promise<Map<string, ContactFigures>> {

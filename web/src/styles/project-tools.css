@@ -651,6 +651,7 @@
   border-collapse: collapse;
   font: var(--ds-font-body);
 }
+
 .schedule-table th,
 .schedule-table td {
   padding: var(--ds-space-075) var(--ds-space-100);
@@ -658,14 +659,17 @@
   border-block-end: var(--ds-border-width) solid var(--ds-border);
   white-space: nowrap;
 }
+
 .schedule-table thead th {
   font: var(--ds-font-body-small);
   color: var(--ds-text-subtle);
 }
+
 .schedule-table tbody th {
   font-weight: var(--ds-font-weight-regular);
   white-space: normal;
 }
+
 .schedule-table .portal-stage-dot {
   display: inline-block;
   vertical-align: middle;
@@ -677,6 +681,39 @@
   max-inline-size: 100%;
   overflow-x: auto;
 }
+
 .hs-main {
   min-inline-size: 0;
+}
+
+/* A second, quieter line inside a table cell (who asked, which contractor). */
+.budget-table .cell-sub {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+/* Material requests on a project: one block per request, so the actions stay in view in the narrow middle column. */
+.site-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding-block: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.site-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
 }
