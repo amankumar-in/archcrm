@@ -29,6 +29,8 @@ export const contact = pgTable(
     commissionPercent: numeric('commission_percent', { precision: 5, scale: 2, mode: 'number' }),
     notes: text('notes'),
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Numbers of contacts merged into this one (HubSpot's "Merged Contact IDs"), so an old C-number still finds it. */
+    mergedNumbers: integer('merged_numbers').array().notNull().default([]),
     /** Archived contacts are hidden from lists but keep their history. Only an owner can delete for good. */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -86,4 +88,25 @@ export const contactTagLink = pgTable(
       .references(() => contactTag.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.contactId, t.tagId] }), index('contact_tag_link_tag_idx').on(t.tagId)],
+);
+
+/** Duplicate pairs someone reviewed: rejected ("not the same person", undoable for 14 days) or merged. The duplicates manager's history. */
+export const duplicateDecision = pgTable(
+  'duplicate_decision',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'rejected' | 'merged'>().notNull(),
+    /** The pair, smaller id first; for a merge, which one survived. */
+    aId: uuid('a_id').notNull(),
+    bId: uuid('b_id').notNull(),
+    keptId: uuid('kept_id'),
+    aLabel: text('a_label').notNull(),
+    bLabel: text('b_label').notNull(),
+    decidedBy: text('decided_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('duplicate_decision_ws_idx').on(t.workspaceId, t.createdAt)],
 );

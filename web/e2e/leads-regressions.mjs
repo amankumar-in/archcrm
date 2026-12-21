@@ -1,0 +1,111 @@
+// Checks for Leads and Contacts features (research: docs/research/leads-contacts.md). Signed-in browser state required.
+// Usage: node e2e/leads-regressions.mjs <app-url> <api-url> <storage-state.json>
+import { chromium } from 'playwright-core';
+
+const [APP, API, STATE] = process.argv.slice(2);
+if (!APP || !API || !STATE) throw new Error('Usage: leads-regressions.mjs <app-url> <api-url> <storage-state.json>');
+const b = await chromium.launch({ channel: 'chrome' });
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, storageState: STATE });
+const p = await ctx.newPage();
+const results = [];
+const check = (name, ok, detail = '') => results.push({ name, ok, detail });
+const call = (method, path, body) =>
+  p.evaluate(
+    async ({ API, method, path, body }) => {
+      const ws = localStorage.getItem('archcrm.workspaceId') ?? '';
+      const r = await fetch(`${API}${path}`, { method, credentials: 'include', headers: { 'content-type': 'application/json', 'x-workspace-id': ws }, body: body ? JSON.stringify(body) : undefined });
+      return { status: r.status, json: await r.json().catch(() => null) };
+    },
+    { API, method, path, body },
+  );
+
+await p.goto(`${APP}/app/leads`, { waitUntil: 'networkidle' });
+await p.waitForTimeout(1000);
+const stamp = Date.now().toString().slice(-6);
+const made = [];
+const madeContacts = [];
+for (const n of [1, 2]) made.push((await call('POST', '/api/leads', { name: `E2E Bulk ${stamp}-${n}`, phone: `98${stamp}0${n}`.slice(0, 10), source: 'website' })).json?.lead);
+
+try {
+  // All filters: groups joined by OR.
+  await p.reload({ waitUntil: 'networkidle' });
+  await p.getByRole('button', { name: 'All filters' }).click();
+  await p.waitForTimeout(300);
+  check('All filters panel opens', (await p.locator('.dt-allfilters').count()) === 1);
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
+  check('Esc closes the All filters panel', (await p.locator('.dt-allfilters').count()) === 0);
+
+  // Bulk Create tasks: one task per selected lead, linked to it.
+  await p.getByPlaceholder('Search leads').last().fill(`E2E Bulk ${stamp}`);
+  await p.waitForTimeout(800);
+  const rows = p.getByRole('checkbox', { name: 'Select row' });
+  await rows.nth(0).dispatchEvent('click');
+  await rows.nth(1).dispatchEvent('click');
+  await p.getByRole('button', { name: 'Create tasks' }).click();
+  await p.waitForTimeout(400);
+  await p.getByLabel('Task title').fill(`E2E follow-up ${stamp}`);
+  await p.getByRole('button', { name: 'Create 2 tasks' }).click();
+  await p.waitForTimeout(1200);
+  const tasks = await Promise.all(made.map((l) => call('GET', `/api/tasks?leadId=${l.id}`)));
+  check('bulk Create tasks links one task to each lead', tasks.every((r) => r.json?.tasks?.some((t) => t.title === `E2E follow-up ${stamp}`)));
+
+  // Import wizard: Type, Upload (paste), Map, Details, duplicate review, finish. Row 1 matches an existing lead.
+  await p.goto(`${APP}/app/leads`, { waitUntil: 'networkidle' });
+  await p.getByRole('button', { name: 'Import', exact: true }).click();
+  const wiz = p.locator('.imp-page');
+  await wiz.getByRole('button', { name: 'Next', exact: true }).click();
+  const csv = `Full name\tMobile\tCity\nE2E Bulk ${stamp}-1\t${made[0].phone}\tNashik\nE2E Import ${stamp}\t97${stamp}55\tThane`;
+  await p.getByLabel('Or paste directly from your spreadsheet').fill(csv);
+  await wiz.getByRole('button', { name: 'Next', exact: true }).click();
+  const mappedTicks = await p.locator('.imp-tick').count();
+  check('import guesses the column mapping', mappedTicks === 3, String(mappedTicks));
+  await wiz.getByRole('button', { name: 'Next', exact: true }).click();
+  await p.getByLabel(/expect to hear from us/).check({ force: true });
+  await wiz.getByRole('button', { name: 'Check for duplicates', exact: true }).click();
+  await p.waitForTimeout(1200);
+  const summary = await p.locator('.imp-summary').innerText();
+  check('import preview finds 1 new and 1 duplicate', /1\s*new records/.test(summary) && /1\s*rows match/.test(summary), summary.replace(/\s+/g, ' '));
+  await p.locator('.imp-group-head').first().click();
+  check('duplicate group compares ArchCRM and the file', (await p.locator('.imp-compare').count()) === 1);
+  await wiz.getByRole('button', { name: 'Finish import', exact: true }).click();
+  await p.waitForTimeout(1500);
+  const done = await p.locator('.imp-page').innerText();
+  check('import creates 1 and updates 1', /1 leads created, 1 updated/.test(done), done.slice(0, 80));
+  const updated = (await call('GET', `/api/leads/${made[0].id}`)).json?.lead;
+  check('merge filled the empty city', updated?.city === 'Nashik', updated?.city);
+  await wiz.getByRole('button', { name: 'Done', exact: true }).click();
+  const imported = (await call('GET', `/api/leads?q=${encodeURIComponent(`E2E Import ${stamp}`)}`)).json?.leads ?? [];
+  made.push(...imported);
+
+  // Duplicates manager: a pair by phone, review side by side, pick a value, merge, then the merged number finds the kept record.
+  const c1 = (await call('POST', '/api/contacts', { name: `E2E Dup ${stamp} A`, phone: `96${stamp}11`, city: 'Pune', type: 'client', allowDuplicate: true })).json?.contact;
+  const c2 = (await call('POST', '/api/contacts', { name: `E2E Dup ${stamp} B`, phone: `96${stamp}11`, email: `dup${stamp}@example.com`, city: 'Thane', type: 'client', allowDuplicate: true })).json?.contact;
+  madeContacts.push(c1, c2);
+  await p.goto(`${APP}/app/contacts/duplicates`, { waitUntil: 'networkidle' });
+  const row = p.locator('tr', { hasText: `E2E Dup ${stamp} A` });
+  check('duplicates manager lists the pair', (await row.count()) === 1);
+  await row.getByRole('button', { name: 'Review' }).click();
+  await p.waitForTimeout(1200);
+  const modal = p.getByRole('dialog');
+  check('review shows both records and a merged preview', (await modal.locator('.dup-card').count()) === 2 && (await modal.locator('.dup-preview').count()) === 1);
+  await modal.locator('fieldset', { hasText: 'City' }).getByText('Thane').click();
+  check('picking a value updates the preview', (await modal.locator('.dup-preview').innerText()).includes('Thane'));
+  await modal.getByRole('button', { name: 'Merge and review next' }).click();
+  await p.waitForTimeout(1500);
+  const kept = (await call('GET', `/api/contacts/${c1.id}`)).json?.contact;
+  check('merge keeps the chosen city and the other e-mail', kept?.city === 'Thane' && kept?.email === `dup${stamp}@example.com`, `${kept?.city} ${kept?.email}`);
+  const byOld = (await call('GET', `/api/contacts?q=C-${String(c2.number).padStart(4, '0')}`)).json?.contacts ?? [];
+  check('the merged C-number finds the kept contact', byOld.some((x) => x.id === c1.id));
+} finally {
+  for (const c of madeContacts) await call('DELETE', `/api/contacts/${c.id}`).catch(() => undefined);
+  for (const l of made) {
+    const ts = (await call('GET', `/api/tasks?leadId=${l.id}`)).json?.tasks ?? [];
+    for (const t of ts) await call('DELETE', `/api/tasks/${t.id}`);
+    await call('DELETE', `/api/leads/${l.id}`);
+  }
+}
+
+for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
+await b.close();
+process.exit(results.every((r) => r.ok) ? 0 : 1);

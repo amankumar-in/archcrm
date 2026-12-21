@@ -7,14 +7,14 @@ import EditIcon from '@atlaskit/icon/core/edit';
 import FileIcon from '@atlaskit/icon/core/file';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
-import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import { ErrorNotice, Loading } from '../../components/common';
 import { Initials } from '../../components/Initials';
 import Lozenge from '../../components/Lozenge';
 import { MoreActions } from '../../components/Record';
+import { MergeReview } from './Duplicates';
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import EmailIcon from '@atlaskit/icon/core/email';
 import CopyIcon from '@atlaskit/icon/core/copy';
@@ -223,6 +223,7 @@ export function ContactRecord() {
                     [c.gstin, x.gstin ?? ''],
                     [c.owner, x.ownerName ?? ''],
                     [r.since, formatDate(x.createdAt)],
+                    [labels.duplicates.mergedIds, (x.mergedNumbers ?? []).map(contactNumber).join(', ')],
                   ] as Array<[string, string]>
                 ).map(([k, v]) => (
                   <div key={k}>
@@ -343,7 +344,7 @@ export function ContactRecord() {
             </ModalFooter>
           </ModalDialog>
         )}
-        {merging && <MergeModal keep={x} onClose={() => setMerging(false)} onDone={refresh} />}
+        {merging && <MergeReview firstId={x.id} onClose={() => setMerging(false)} onMerged={(kept) => { setMerging(false); if (kept !== x.id) navigate(`/app/contacts/${kept}`); else void refresh(); }} />}
       </ModalTransition>
     </>
   );
@@ -378,99 +379,5 @@ function Timeline({ items }: { items: Detail['activity'] }) {
 }
 
 /** Merge another contact into this one (HubSpot's merge): pick by name or phone; its links move here. */
-function MergeModal({ keep, onClose, onDone }: { keep: Contact; onClose: () => void; onDone: () => Promise<unknown> }) {
-  const [term, setTerm] = useState('');
-  const [picked, setPicked] = useState<{ id: string; name: string; number: number } | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const found = useQuery({
-    queryKey: ['contacts', 'merge', term],
-    enabled: term.trim().length >= 2,
-    queryFn: () => api<{ contacts: Array<{ id: string; name: string; number: number; phone: string | null }> }>(`/api/contacts?pageSize=8&q=${encodeURIComponent(term.trim())}`),
-  });
-  return (
-    <ModalDialog onClose={onClose}>
-      <ModalHeader>
-        <ModalTitle>{r.mergeTitle(keep.name)}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="stack-sm">
-          <p className="muted">{r.mergeBody}</p>
-          <ErrorNotice error={error} />
-          <Textfield autoFocus aria-label={r.mergeSearch} placeholder={r.mergeSearch} value={term} onChange={(e) => setTerm(e.currentTarget.value)} />
-          <ul className="merge-list">
-            {(found.data?.contacts ?? [])
-              .filter((o) => o.id !== keep.id)
-              .map((o) => (
-                <li key={o.id}>
-                  <button type="button" className={picked?.id === o.id ? 'merge-pick is-on' : 'merge-pick'} onClick={() => setPicked(o)}>
-                    <Initials name={o.name} small title={false} />
-                    <span>{`${contactNumber(o.number)} ${o.name}`}</span>
-                    <span className="muted">{o.phone ? formatPhone(o.phone) : ''}</span>
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>
-          {labels.common.cancel}
-        </Button>
-        <Button
-          appearance="primary"
-          isDisabled={!picked}
-          onClick={async () => {
-            try {
-              await api(`/api/contacts/${keep.id}/merge`, { method: 'POST', json: { otherId: picked!.id } });
-              toast(r.merged);
-              await onDone();
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            }
-          }}
-        >
-          {r.merge}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
 
 /** Contacts that look like the same person, with Merge (HubSpot's Manage duplicates). */
-export function ContactDuplicates() {
-  const queryClient = useQueryClient();
-  const q = useQuery({ queryKey: ['contacts', 'duplicates'], queryFn: () => api<{ pairs: Array<{ aId: string; aName: string; aNumber: number; bId: string; bName: string; bNumber: number; reason: string }> }>('/api/contacts/duplicates') });
-  if (q.isPending) return <Loading />;
-  const pairs = q.data?.pairs ?? [];
-  return (
-    <>
-      <PageHeader crumbs={[{ label: labels.sections.sales }, { label: c.title, to: '/app/contacts' }]} title={r.duplicates} description={r.duplicatesIntro} />
-      <section className="rcard">
-        {pairs.length === 0 ? (
-          <p className="muted">{r.noDuplicates}</p>
-        ) : (
-          <ul className="dup-list">
-            {pairs.map((p) => (
-              <li key={`${p.aId}${p.bId}`}>
-                <Link to={`/app/contacts/${p.aId}`}>{`${contactNumber(p.aNumber)} ${p.aName}`}</Link>
-                <span className="muted">{r.sameAs(p.reason === 'phone' ? r.byPhone : r.byEmail)}</span>
-                <Link to={`/app/contacts/${p.bId}`}>{`${contactNumber(p.bNumber)} ${p.bName}`}</Link>
-                <Button
-                  spacing="compact"
-                  onClick={async () => {
-                    await api(`/api/contacts/${p.aId}/merge`, { method: 'POST', json: { otherId: p.bId } });
-                    toast(r.merged);
-                    await queryClient.invalidateQueries({ queryKey: ['contacts'] });
-                  }}
-                >
-                  {r.mergeInto(contactNumber(p.aNumber))}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
-  );
-}

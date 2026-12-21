@@ -34,7 +34,9 @@ const t = labels.top;
 /** Initials for the avatar: "Aman Kumar" → "AK". */
 export const initials = (name: string | null | undefined) =>
   (name ?? '')
+    // Letters only, so "Ananya (site)" gives AS, not A(.
     .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
     .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())

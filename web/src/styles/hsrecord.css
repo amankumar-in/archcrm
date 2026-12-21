@@ -580,3 +580,489 @@
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
 }
+
+/* ---------- Bulk Create tasks dialog ---------- */
+.bulk-task {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.bulk-task-lead {
+  margin: 0;
+  color: var(--ds-text-subtle);
+}
+
+.bulk-task-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--ds-space-150);
+}
+
+/* ---------- Import wizard (HubSpot: Type, Upload, Map, Details) ---------- */
+.imp-page {
+  position: fixed;
+  z-index: 500;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background-color: var(--ds-surface-sunken);
+}
+
+.imp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-150) var(--ds-space-300);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+}
+
+.imp-title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.imp-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-300);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body);
+}
+
+.imp-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.imp-steps li.is-on {
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.imp-steps li.is-done {
+  color: var(--ds-text-success);
+}
+
+.imp-dot {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: var(--ds-border-width, 1px) solid currentcolor;
+  border-radius: var(--ds-radius-full);
+  font: var(--ds-font-body-small);
+}
+
+.imp-steps li.is-on .imp-dot {
+  border-color: var(--ds-border-brand);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.imp-body {
+  overflow-y: auto;
+  padding: var(--ds-space-300);
+}
+
+.imp-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: var(--ds-space-300);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.imp-card h2 {
+  margin: 0;
+  font: var(--ds-font-heading-medium);
+}
+
+.imp-help {
+  margin: 0;
+  color: var(--ds-text-subtle);
+}
+
+.imp-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--ds-space-150);
+}
+
+.imp-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  cursor: pointer;
+}
+
+.imp-choice.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.imp-choice-sub {
+  padding-inline-start: var(--ds-space-300);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.imp-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-400) var(--ds-space-200);
+  border: var(--ds-border-width-selected, 2px) dashed var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  text-align: center;
+}
+
+.imp-drop.is-over {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.imp-drop-title {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+.imp-map th[scope="row"] {
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.imp-map th,
+.imp-map td {
+  vertical-align: middle;
+}
+
+.imp-sample {
+  display: flex;
+  flex-direction: column;
+  max-inline-size: 16rem;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.imp-sample span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imp-tick {
+  color: var(--ds-icon-success);
+}
+
+.imp-untick {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.imp-as {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-inline-size: 12rem;
+}
+
+.imp-as > .field {
+  flex: 1;
+}
+
+.imp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--ds-space-200);
+}
+
+.imp-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-300);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.imp-summary strong {
+  font: var(--ds-font-heading-medium);
+}
+
+.imp-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.imp-count {
+  margin-inline-start: auto;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.imp-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.imp-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+}
+
+.imp-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.imp-group-name {
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.imp-pill {
+  margin-inline-start: auto;
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-xsmall);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.imp-pill.is-merge {
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+}
+
+.imp-pill.is-create {
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.imp-pill.is-skip {
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+}
+
+.imp-compare tr.is-changed td:last-child {
+  background-color: var(--ds-background-success);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.imp-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-200);
+}
+
+.imp-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150) var(--ds-space-300);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+}
+
+@media (width < 48rem) {
+  .imp-top,
+  .imp-body,
+  .imp-foot {
+    padding-inline: var(--ds-space-150);
+  }
+
+  .imp-steps {
+    gap: var(--ds-space-150);
+    margin: 0;
+  }
+
+  .imp-card {
+    padding: var(--ds-space-200);
+  }
+}
+
+/* ---------- Duplicates manager and merge review (HubSpot) ---------- */
+.dup-tabs {
+  display: flex;
+  gap: var(--ds-space-050);
+  margin-block-end: var(--ds-space-150);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.dup-tabs button {
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: 0;
+  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}
+
+.dup-tabs button.is-on {
+  border-block-end-color: var(--ds-border-selected);
+  color: var(--ds-text-selected);
+}
+
+.dup-manager {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.dup-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.dup-toolbar .field {
+  min-inline-size: 11rem;
+}
+
+.dup-sub {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.dup-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+.dup-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--ds-space-150);
+}
+
+.dup-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  cursor: pointer;
+}
+
+.dup-card.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.dup-card.is-empty {
+  place-content: center;
+  border-style: dashed;
+  color: var(--ds-text-subtle);
+  cursor: default;
+}
+
+.dup-card-who {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.dup-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+  gap: var(--ds-space-200);
+}
+
+.dup-props-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--ds-space-100);
+}
+
+.dup-props-head h3,
+.dup-preview h3 {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+.dup-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ds-space-100);
+  margin: 0 0 var(--ds-space-100);
+  padding: 0;
+  border: 0;
+}
+
+.dup-row legend {
+  margin-block-end: var(--ds-space-050);
+  padding: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.dup-tile {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  overflow-wrap: anywhere;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  cursor: pointer;
+}
+
+.dup-tile.is-on {
+  border-color: var(--ds-border-success);
+  background-color: var(--ds-background-success);
+}
+
+.dup-preview {
+  align-self: start;
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-sunken);
+}
+
+.dup-what summary {
+  color: var(--ds-link);
+  cursor: pointer;
+}
+
+@media (width < 48rem) {
+  .dup-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

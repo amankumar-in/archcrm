@@ -7,6 +7,7 @@ import { workspace } from './core.js';
 import { deal } from './deals.js';
 import { lead } from './leads.js';
 import { siteVisit } from './visits.js';
+import { contact } from './contacts.js';
 
 export const task = pgTable(
   'task',
@@ -39,6 +40,8 @@ export const task = pgTable(
     // Set null, not cascade: deleting a lead must never delete project work that carries it (spine rule).
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
+    /** A person or company from Contacts (HubSpot links tasks to contacts as well as deals). */
+    contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     /** The project stage this task belongs to, so the board can group by stage. */
     stageId: uuid('stage_id').references(() => projectStage.id, { onDelete: 'set null' }),
     visitId: uuid('visit_id').references(() => siteVisit.id, { onDelete: 'cascade' }),
@@ -57,6 +60,7 @@ export const task = pgTable(
   (t) => [
     index('task_workspace_assigned_idx').on(t.workspaceId, t.assignedTo, t.status),
     index('task_lead_idx').on(t.leadId),
+    index('task_contact_idx').on(t.contactId),
     index('task_deal_idx').on(t.dealId),
     index('task_board_idx').on(t.workspaceId, t.statusId, t.position),
     index('task_project_idx').on(t.projectId),
