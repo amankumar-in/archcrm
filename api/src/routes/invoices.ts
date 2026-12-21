@@ -18,7 +18,7 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
-import { isValidGstin, stateKeys } from '../modules/india.js';
+import { isValidGstin, stateKeys, stateFromAddress, stateFromGstin } from '../modules/india.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { filePath } from './media.js';
 import { firmDetails } from './quotations.js';
@@ -176,6 +176,10 @@ async function projectClient(ctx: WorkspaceContext, p: typeof project.$inferSele
     const [q] = await db.select({ pos: quotation.placeOfSupply, gstin: quotation.clientGstin, addr: quotation.clientAddress }).from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
     if (q) values = { ...values, placeOfSupply: q.pos ?? values.placeOfSupply, clientGstin: values.clientGstin ?? q.gstin, clientAddress: values.clientAddress ?? q.addr };
   }
+  // Work on a building is supplied where the building is (IGST Act s.12(3)), so the site's state comes first, then the
+  // client's GSTIN, and only then their contact details.
+  const site = stateFromAddress(p.siteAddress);
+  values.placeOfSupply = site ?? stateFromGstin(values.clientGstin) ?? values.placeOfSupply;
   return values;
 }
 
@@ -503,7 +507,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     } else if (body.contactId) {
       const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
       if (!c) throw badRequest('That contact does not exist.');
-      values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: c.state ?? ctx.workspace.state };
+      values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? ctx.workspace.state };
     }
     const [row] = await db
       .insert(invoice)
@@ -537,7 +541,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (q.contactId) {
       const [c] = await db.select().from(contact).where(and(eq(contact.id, q.contactId), eq(contact.workspaceId, ctx.workspace.id)));
       if (!c) throw notFound('Contact');
-      return { client: { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, clientAddress: c.address, placeOfSupply: c.state ?? ctx.workspace.state } };
+      return { client: { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, clientAddress: c.address, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? ctx.workspace.state } };
     }
     throw badRequest('Choose a project or a contact.');
   });
@@ -583,7 +587,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status !== 'draft') {
       const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
       const [fresh] = await db.select().from(invoice).where(eq(invoice.id, inv.id));
-      if (fresh) await settle({ ...fresh, status: paid > 0 ? 'partly_paid' : 'issued' });
+      if (fresh) await settle(fresh);
+      if (fresh?.projectId) await applyProjectCredits(fresh.projectId, fresh.id);
       await logPurchase(ctx.workspace.id, 'invoice', inv.id, Math.abs(Number(inv.total) - totals.total) > 0.005 ? `Edited after issue: total ${inr(Number(inv.total))} → ${inr(totals.total)}` : 'Edited after issue', ctx.user.id);
     }
     return { invoice: row, totals };

@@ -119,6 +119,34 @@ describe('editing issued invoices', () => {
   });
 });
 
+describe('review round 2 money bugs', () => {
+  it('raising the amount on a paid invoice makes it part paid again, everywhere', async () => {
+    const id = (await call(app, accounts, 'POST', '/api/invoices', { kind: 'tax', contactId })).json().invoice.id;
+    const body = (rate: number) => ({ contactId, clientName: 'Asha Kulkarni', placeOfSupply: 'MH', invoiceDate: today, dueDate: today, items: [{ description: 'Wardrobes', unit: 'lumpsum', quantity: 1, rate, gstRate: 18 }] });
+    await call(app, accounts, 'PUT', `/api/invoices/${id}`, body(100000));
+    await call(app, accounts, 'POST', `/api/invoices/${id}/issue`, {});
+    await call(app, accounts, 'POST', `/api/invoices/${id}/payments`, { amount: 118000, receivedOn: today, mode: 'neft' });
+    expect((await call(app, accounts, 'GET', `/api/invoices/${id}`)).json().invoice.status).toBe('paid');
+    expect((await call(app, accounts, 'PUT', `/api/invoices/${id}`, body(105000))).statusCode).toBe(200);
+    const d = (await call(app, accounts, 'GET', `/api/invoices/${id}`)).json();
+    expect(d.invoice.status).toBe('partly_paid');
+    expect(d.balance).toBe(5900);
+    const row = (await call(app, accounts, 'GET', '/api/invoices?tab=unpaid')).json().invoices.find((r: { id: string }) => r.id === id);
+    expect(row?.balance).toBe(5900);
+    const ageing = (await call(app, accounts, 'GET', '/api/invoices/ageing')).json().rows.find((r: { clientName: string }) => r.clientName === 'Asha Kulkarni');
+    expect(ageing?.total).toBeGreaterThanOrEqual(5900);
+  });
+
+  it('defaults the place of supply to the site’s state, not the client’s contact state', async () => {
+    const far = (await call(app, owner, 'POST', '/api/contacts', { type: 'client', name: 'Ravi Rao', phone: '9845011111', state: 'KA' })).json().contact.id;
+    const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Rao flat, Baner', clientName: 'Ravi Rao', contactId: far, siteAddress: 'Flat 4B, Baner, Pune 411045' })).json().project;
+    const c = (await call(app, accounts, 'GET', `/api/invoices/client-details?projectId=${p.id}`)).json().client;
+    expect(c.placeOfSupply).toBe('MH');
+    const inv = (await call(app, accounts, 'POST', '/api/invoices', { kind: 'tax', projectId: p.id })).json().invoice;
+    expect(inv.placeOfSupply).toBe('MH');
+  });
+});
+
 describe('purchase: vendor records, bills and orders', () => {
   it('turns a typed vendor name into a vendor record, edits a paid bill, numbers payments made and deletes only unpaid bills', async () => {
     const res = await call(app, owner, 'POST', '/api/purchase-bills', { vendorName: 'Sai Plywood House', vendorState: 'MH', billDate: today, items: [{ description: 'Plywood 18 mm', unit: 'nos', quantity: 10, rate: 3000, gstRate: 18 }] });

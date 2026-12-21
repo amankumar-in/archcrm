@@ -10,7 +10,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "lint": "eslint . && stylelint \"src/**/*.css\""
+    "lint": "eslint . && stylelint \"src/**/*.css\"",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@atlaskit/app-provider": "^8.3.1",
@@ -60,6 +61,7 @@
   "devDependencies": {
     "@compiled/vite-plugin": "^2.1.0",
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.56.1",
     "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.33",

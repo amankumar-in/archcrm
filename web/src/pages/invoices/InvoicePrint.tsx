@@ -263,7 +263,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
                 <>
                   <tr>
                     <td>{t.paid}</td>
-                    <td className="num">{`− ${inr2(data.paid - tds - credited)}`}</td>
+                    <td className="num">{`− ${inr2(data.paid - tds)}`}</td>
                   </tr>
                   {tds > 0 && (
                     <tr>
