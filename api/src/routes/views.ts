@@ -7,12 +7,13 @@ import { savedView } from '../db/schema/index.js';
 import { requireMember } from '../lib/context.js';
 import { forbidden, notFound } from '../lib/errors.js';
 
-const modules = ['leads', 'deals', 'contacts', 'projects', 'tasks', 'quotations', 'invoices', 'purchase', 'documents', 'visits'] as const;
+/** Any list's id (leads, purchase-bills, payments-received, expenses...): every list screen can save views. */
+const listId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Unknown list.');
 
 export async function viewRoutes(app: FastifyInstance) {
   app.get('/api/views', async (request) => {
     const ctx = await requireMember(request);
-    const { module } = z.object({ module: z.enum(modules) }).parse(request.query);
+    const { module } = z.object({ module: listId }).parse(request.query);
     const views = await db
       .select()
       .from(savedView)
@@ -25,7 +26,7 @@ export async function viewRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     const body = z
       .object({
-        module: z.enum(modules),
+        module: listId,
         name: z.string().trim().min(1, 'Name the view.').max(60),
         query: z.string().max(4000),
         columns: z.array(z.string().max(40)).max(30).nullish(),

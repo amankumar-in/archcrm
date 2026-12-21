@@ -437,13 +437,16 @@ export function DataTable<R>({
             onSubmit={async (e) => {
               e.preventDefault();
               if (!naming.trim()) return;
-              if (activeView?.mine && naming.trim() === activeView.name) {
-                await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
+              try {
+                const res = await api<{ view: SavedView }>('/api/views', { method: 'POST', json: { module: id, name: naming.trim(), query: encode(state), shared: false } });
+                // Updating a view replaces it, once the new one is saved.
+                if (activeView?.mine && naming.trim() === activeView.name) await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
+                await queryClient.invalidateQueries({ queryKey: ['views', id] });
+                setViewId(res.view?.id ?? null);
+                setNaming(null);
+              } catch (err) {
+                toast((err as Error).message, { kind: 'error' });
               }
-              const res = await api<{ view: SavedView }>('/api/views', { method: 'POST', json: { module: id, name: naming.trim(), query: encode(state), shared: false } });
-              await queryClient.invalidateQueries({ queryKey: ['views', id] });
-              setViewId(res.view?.id ?? null);
-              setNaming(null);
             }}
           >
             <Textfield isCompact autoFocus aria-label={t.viewName} placeholder={t.viewName} value={naming} onChange={(e) => setNaming(e.currentTarget.value)} />
