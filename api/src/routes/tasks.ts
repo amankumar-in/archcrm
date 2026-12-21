@@ -5,6 +5,7 @@ import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'd
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { overdueTask } from '../lib/counts.js';
 import { workItems } from '../lib/work-items.js';
 import { contact, deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskLabel, taskStatus, user } from '../db/schema/index.js';
 import { randomUUID } from 'node:crypto';
@@ -138,7 +139,7 @@ export async function taskRoutes(app: FastifyInstance) {
       if (q.assigned === 'created_by_me') filters.push(eq(task.createdBy, ctx.user.id));
       if (q.view === 'done') filters.push(eq(task.status, 'done'));
       else filters.push(eq(task.status, 'open'));
-      if (q.view === 'overdue') filters.push(isNotNull(task.dueAt), lt(task.dueAt, sqlNow()));
+      if (q.view === 'overdue') filters.push(overdueTask());
       if (q.view === 'today') filters.push(gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
       if (q.view === 'upcoming') filters.push(gte(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
       if (q.view === 'no_date') filters.push(isNull(task.dueAt));
@@ -172,7 +173,7 @@ export async function taskRoutes(app: FastifyInstance) {
     // Counts for the tabs (open tasks for the same assignee filter).
     const countBase = [eq(task.workspaceId, ctx.workspace.id), scope(ctx), eq(task.status, 'open'), q.assigned === 'me' ? eq(task.assignedTo, ctx.user.id) : q.assigned === 'created_by_me' ? eq(task.createdBy, ctx.user.id) : undefined];
     const [[overdue], [today]] = await Promise.all([
-      db.select({ value: sql<number>`count(*)::int` }).from(task).where(and(...countBase, isNotNull(task.dueAt), lt(task.dueAt, sqlNow()))),
+      db.select({ value: sql<number>`count(*)::int` }).from(task).where(and(...countBase, overdueTask())),
       db.select({ value: sql<number>`count(*)::int` }).from(task).where(and(...countBase, gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`))),
     ]);
     return { tasks, counts: { overdue: overdue?.value ?? 0, today: today?.value ?? 0 } };
@@ -373,7 +374,7 @@ export async function taskRoutes(app: FastifyInstance) {
     else if (q.assignee) filters.push(eq(task.assignedTo, q.assignee));
     if (q.label) filters.push(arrayOverlaps(task.labels, q.label.split(',')));
     if (q.priority) filters.push(eq(task.priority, q.priority));
-    if (q.due === 'overdue') filters.push(isNotNull(task.dueAt), lt(task.dueAt, sqlNow()), eq(task.status, 'open'));
+    if (q.due === 'overdue') filters.push(overdueTask());
     if (q.due === 'today') filters.push(gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
     if (q.due === 'week') filters.push(gte(task.dueAt, sqlStartOfTodayIst()), lt(task.dueAt, sql`${sqlStartOfTodayIst()} + interval '7 days'`));
     if (q.due === 'none') filters.push(isNull(task.dueAt));

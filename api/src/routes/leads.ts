@@ -8,6 +8,7 @@ import { and, inArray, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { leadBase, openLead } from '../lib/counts.js';
 import { contact, deal, lead, leadActivity, membership, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -111,7 +112,7 @@ const listQuery = z.object({
 
 /** Filters shared by the list, export and bulk actions. */
 function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
-  const filters: (SQL | undefined)[] = [eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead), isNull(lead.archivedAt)];
+  const filters: (SQL | undefined)[] = [leadBase(ctx)];
   if (q.q) {
     const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
     const digits = q.q.replace(/\D/g, '');
@@ -127,7 +128,7 @@ function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
       ),
     );
   }
-  if (q.status === 'open') filters.push(sql`${lead.status} not in ('unqualified','converted','not_now')`);
+  if (q.status === 'open') filters.push(openLead);
   else if (q.status && q.status !== 'all') filters.push(eq(lead.status, q.status as (typeof k.status)[number]));
   if (q.priority) filters.push(eq(lead.priority, q.priority));
   if (q.source) filters.push(eq(lead.source, q.source));

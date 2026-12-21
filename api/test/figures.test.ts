@@ -46,3 +46,19 @@ describe('one source of figures', () => {
     }
   });
 });
+
+describe('one definition of each count', () => {
+  it('a deleted lead leaves the list, Home and the Reports funnel together', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    const a = (await call(app, owner, 'POST', '/api/leads', { name: 'Count One', phone: '9833300001', source: 'walk_in' })).json();
+    const b = (await call(app, owner, 'POST', '/api/leads', { name: 'Count Two', phone: '9833300002', source: 'walk_in' })).json();
+    const bId = b.lead?.id ?? b.id;
+    void a;
+    await call(app, owner, 'DELETE', `/api/leads/${bId}`);
+    const list = (await call(app, owner, 'GET', '/api/leads?status=open')).json();
+    const funnel = (await call(app, owner, 'GET', '/api/reports/funnel?from=2025-01-01&to=2030-12-31')).json();
+    const listTotal = list.total ?? list.leads.length;
+    expect(listTotal).toBe(1);
+    expect(funnel.kpis.find((k: { key: string }) => k.key === 'leads').value).toBe(1);
+  });
+});

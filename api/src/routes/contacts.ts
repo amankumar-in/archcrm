@@ -6,6 +6,7 @@ import { now } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { contactBase } from '../lib/counts.js';
 import { contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound, HttpError } from '../lib/errors.js';
@@ -165,7 +166,7 @@ export async function contactRoutes(app: FastifyInstance) {
     const q = z
       .object({ q: z.string().trim().max(100).optional(), type: z.enum(typeKeys).optional(), pageSize: z.coerce.number().int().min(1).max(1000).default(50) })
       .parse(request.query);
-    const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), recordScope(ctx, contact), isNull(contact.archivedAt)];
+    const filters: (SQL | undefined)[] = [contactBase(ctx)];
     if (q.type) filters.push(eq(contact.type, q.type));
     if (q.q) {
       const digits = q.q.replace(/\D/g, '');

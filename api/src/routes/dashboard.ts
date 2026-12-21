@@ -3,6 +3,7 @@ import { isNull, and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-or
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
 import { receivables } from '../lib/figures.js';
+import { dealBase, leadBase, openLead, overdueTask } from '../lib/counts.js';
 import { calendarEvent, deal, dealActivity, lead, leadActivity, pipeline, pipelineStage, project, projectStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
 import { summarise } from './projects.js';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ import { requireMember } from '../lib/context.js';
 import { recordScope } from '../lib/record-access.js';
 
 // "Today" is India time, where the firms work.
-const openStatus = sql`${lead.status} not in ('unqualified','converted','not_now')`;
+const openStatus = openLead;
 
 /** The day a deal was booked: the booking date, or the day it was marked won when the booking flow set no date. */
 const bookedDay = sql`coalesce(${deal.bookedOn}, (${deal.closedAt} at time zone 'Asia/Kolkata')::date)`;
@@ -28,7 +29,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
         (select count(*)::int from membership where workspace_id = ${w.id} and status = 'active') as members,
         (select count(*)::int from invitation where workspace_id = ${w.id}) as invites,
         (select count(*)::int from lead_source where workspace_id = ${w.id}) as sources,
-        (select count(*)::int from lead where workspace_id = ${w.id}) as leads,
+        (select count(*)::int from lead where workspace_id = ${w.id} and archived_at is null) as leads,
         (select count(*)::int from quote_library_item where workspace_id = ${w.id}) as items`)) as unknown as { rows: Array<Record<string, number>> };
     const c = r.rows[0] ?? {};
     return {
@@ -52,7 +53,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const { range } = z.object({ range: z.enum(['week', 'month', 'quarter']).default('month') }).parse(request.query);
     const ws = ctx.workspace.id;
     const can = (p: Parameters<typeof ctx.permissions.has>[0]) => ctx.permissions.has(p);
-    const leadScope = and(eq(lead.workspaceId, ws), recordScope(ctx, lead), isNull(lead.archivedAt));
+    const leadScope = leadBase(ctx);
     const unit = sql.raw(`'${range}'`);
     const ist = sql`(${sqlNow()} at time zone 'Asia/Kolkata')`;
     const startCur = sql`(date_trunc(${unit}, ${ist}) at time zone 'Asia/Kolkata')`;
@@ -115,7 +116,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       out.quotes = { value: Number(cur?.v ?? 0), count: cur?.n ?? 0, prevValue: Number(prev?.v ?? 0), prevCount: prev?.n ?? 0, spark: weeks(spark) };
     }
     if (can('deals.view')) {
-      const scope = and(eq(deal.workspaceId, ws), recordScope(ctx, deal));
+      const scope = dealBase(ctx);
       const booked = (from: unknown, to?: unknown) =>
         db.select({ v: sql<number>`coalesce(sum(${deal.value}),0)::float`, n: count() }).from(deal).where(and(scope, sql`${deal.stageId} in (select id from pipeline_stage where kind = 'won')`, sql`${bookedDay} >= (${from})::date`, to ? sql`${bookedDay} < (${to})::date` : undefined));
       const [cur] = await booked(sql`date_trunc(${unit}, ${ist})`);
@@ -196,7 +197,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     const canLeads = ctx.permissions.has('leads.view');
     // Deleted (archived) leads are left out, so every count matches the Leads list it opens.
-    const base = and(eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead), isNull(lead.archivedAt));
+    const base = leadBase(ctx);
 
     const followUpSelect = {
       id: lead.id,
@@ -276,7 +277,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
     // ---- Approved dashboard: rupee KPIs, pipeline value by stage, today's timeline and newest leads ----
     const seeAll = ctx.role.recordAccess === 'all';
-    const dealScope = recordScope(ctx, deal);
+    const dealScope = dealBase(ctx);
     let kpis: Record<string, number> | null = null;
     let pipelineStages: Array<{ id: string; name: string; kind: string; count: number; value: number }> | null = null;
     if (ctx.permissions.has('deals.view')) {
@@ -473,7 +474,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const [tasks] = ctx.permissions.has('tasks.view')
       ? await db
           .select({
-            overdue: sql<number>`count(*) filter (where ${task.dueAt} < ${sqlNow()})::int`,
+            overdue: sql<number>`count(*) filter (where ${overdueTask()})::int`,
             today: sql<number>`count(*) filter (where ${task.dueAt} >= ${sqlNow()} and ${task.dueAt} < ${sqlStartOfTomorrowIst()})::int`,
           })
           .from(task)

@@ -8,6 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { dealFigures } from '../lib/figures.js';
+import { dealBase } from '../lib/counts.js';
 import { deal, dealActivity, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -192,7 +193,7 @@ const dealQuery = z.object({
 });
 
 function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof dealQuery>) {
-  const filters: (SQL | undefined)[] = [eq(deal.workspaceId, ctx.workspace.id), eq(deal.pipelineId, pipelineId), recordScope(ctx, deal), q.archived === '1' ? isNotNull(deal.archivedAt) : isNull(deal.archivedAt)];
+  const filters: (SQL | undefined)[] = [q.archived === '1' ? and(eq(deal.workspaceId, ctx.workspace.id), recordScope(ctx, deal), isNotNull(deal.archivedAt)) : dealBase(ctx), eq(deal.pipelineId, pipelineId)];
   if (q.q) {
     const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
     const digits = q.q.replace(/\D/g, '');
