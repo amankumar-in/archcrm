@@ -1,3 +1,4 @@
+import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
@@ -376,6 +377,7 @@ export function VisitDetail() {
               )}
             </dl>
           </Panel>
+          <CustomFieldsCard object="site_visit" custom={visit.custom} endpoint={`/api/site-visits/${visit.id}`} canEdit={canEdit} queryKey={['visit', id]} />
           {canEdit && open && (
             <div className="form-actions">
               <Button onClick={() => setRescheduling(toLocalInput(visit.scheduledAt))}>{v.reschedule}</Button>

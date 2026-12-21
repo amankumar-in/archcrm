@@ -6,6 +6,7 @@ import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { dealFigures } from '../lib/figures.js';
 import { dealBase } from '../lib/counts.js';
@@ -114,7 +115,7 @@ export async function convertLead(
 
 async function createDeal(
   ctx: WorkspaceContext,
-  input: { name: string; stageId: string; value?: number | null; expectedCloseDate?: string | null; ownerId?: string | null; notes?: string | null; leadId?: string | null },
+  input: { name: string; stageId: string; value?: number | null; expectedCloseDate?: string | null; ownerId?: string | null; notes?: string | null; leadId?: string | null; custom?: Record<string, unknown> },
   note: string,
 ) {
   const stage = await stageIn(ctx, input.stageId);
@@ -131,6 +132,7 @@ async function createDeal(
         workspaceId: ctx.workspace.id,
         number: (max?.value ?? 0) + 1,
         name: input.name,
+        custom: input.custom ?? {},
         leadId: input.leadId ?? null,
         pipelineId: stage.pipelineId,
         stageId: stage.id,
@@ -238,6 +240,7 @@ export async function dealRoutes(app: FastifyInstance) {
         id: deal.id,
         number: deal.number,
         name: deal.name,
+        custom: deal.custom,
         stageId: deal.stageId,
         value: deal.value,
         expectedCloseDate: deal.expectedCloseDate,
@@ -417,6 +420,7 @@ export async function dealRoutes(app: FastifyInstance) {
   app.post('/api/deals', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.create');
+    const custom = await cleanCustom(ctx.workspace.id, 'deal', customBody.parse((request.body as { custom?: unknown } | null)?.custom), null);
     const body = z
       .object(dealFields)
       .omit({ lostReason: true, advanceAmount: true, bookedOn: true })
@@ -445,7 +449,7 @@ export async function dealRoutes(app: FastifyInstance) {
       if (!phone) throw new HttpError(400, 'invalid_input', 'Enter a valid phone number.');
       leadId = await createLeadForDeal(ctx, { name: contact.name, phone, email: contact.email ?? null, source: contact.source, ownerId: rest.ownerId === undefined ? ctx.user.id : rest.ownerId ?? null });
     }
-    const created = await createDeal(ctx, { ...rest, leadId }, 'Deal created');
+    const created = await createDeal(ctx, { ...rest, leadId, custom }, 'Deal created');
     if (leadId) await markConverted(ctx, leadId, created.number, created.id);
     return reply.code(201).send({ deal: created });
   });
@@ -530,6 +534,9 @@ export async function dealRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.edit');
     const current = await loadDeal(ctx, request.params.id);
+    const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
+    const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'deal', customIn, current.custom);
+    if (customNext) await db.update(deal).set({ custom: customNext }).where(eq(deal.id, current.id));
     // lostComment: Pipedrive's "Comments (optional)" in Mark as lost, saved as a note on the deal.
     const { reopen, lostComment, ...body } = z.object({ ...dealFields, reopen: z.boolean().optional(), lostComment: z.string().trim().max(4000).optional() }).partial().parse(request.body);
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);

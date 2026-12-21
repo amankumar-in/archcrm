@@ -1,3 +1,4 @@
+import { CustomFieldsCard } from '../../components/CustomFields';
 import Button from '@atlaskit/button/new';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -274,6 +275,7 @@ export function ContactRecord() {
                 ))}
               </dl>
             </HsCard>
+            <CustomFieldsCard object="contact" custom={x.custom} endpoint={`/api/contacts/${x.id}`} canEdit={can('contacts.edit')} queryKey={['contact', id]} />
           </>
         }
         tabs={[

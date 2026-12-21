@@ -1,3 +1,4 @@
+import { fieldColumns, useFields } from '../../lib/fields';
 import { formatDate } from '../../lib/leads';
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { seriesClass } from '../../components/Charts';
@@ -1021,6 +1022,7 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
   const queryClient = useQueryClient();
   const { can } = useSession();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const customFields = useFields('deal');
   const stageOf = (x: DealCard) => pipeline.stages.find((s) => s.id === x.stageId);
   const w = (x: DealCard) => Math.round(((x.value ?? 0) * (stageOf(x)?.probability ?? 0)) / 100);
   const openStages = pipeline.stages.filter((s) => s.kind === 'open');
@@ -1219,6 +1221,8 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
                 '—'
               ),
           },
+          // The firm's own fields as optional columns (Settings > Fields).
+          ...fieldColumns(customFields, members),
         ]}
         bulk={
           can('deals.edit')

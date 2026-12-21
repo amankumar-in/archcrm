@@ -75,6 +75,7 @@ const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').th
 const NewQuotation = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.NewQuotation })));
 const ContactDetail = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactRecord })));
 const ContactDuplicates = lazy(() => import('./pages/contacts/Duplicates').then((m) => ({ default: m.ContactDuplicates })));
+const FieldsSettings = lazy(() => import('./pages/settings/FieldsSettings').then((m) => ({ default: m.FieldsSettings })));
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
 const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
@@ -278,6 +279,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/notifications', element: <NotificationSettings /> },
               { path: '/app/settings/contact-tags', element: <ContactTagsSettings /> },
               { path: '/app/settings/close-reasons', element: <CloseReasons /> },
+              { path: '/app/settings/fields', element: <RequirePermission permission="settings.workspace"><FieldsSettings /></RequirePermission> },
               { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
               { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },
               { path: '/app/settings/lead-assignment', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadAssignment />)}</RequirePermission> },

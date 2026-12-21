@@ -1,3 +1,4 @@
+import { CustomFieldsCard } from '../../components/CustomFields';
 import AddIcon from '@atlaskit/icon/core/add';
 import DeleteIcon from '@atlaskit/icon/core/delete';
 import CrossIcon from '@atlaskit/icon/core/cross';
@@ -758,6 +759,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                     </dl>
                   )}
                 </section>
+                <CustomFieldsCard object="task" custom={(task as { custom?: Record<string, unknown> | null }).custom} endpoint={`/api/tasks/${task.id}`} canEdit={editable} queryKey={['task', task.id]} />
               </>
             )}
             {isMobile && (

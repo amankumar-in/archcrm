@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 import { contact } from './contacts.js';
 // Site visits: scheduled visits to a client's property, check-in/out, and room measurements.
-import { doublePrecision, index, integer, numeric, pgTable, text, timestamp, uuid, boolean } from 'drizzle-orm/pg-core';
+import { doublePrecision, index, integer, numeric, pgTable, text, timestamp, uuid, boolean, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { deal } from './deals.js';
@@ -25,6 +25,8 @@ export const siteVisit = pgTable(
     contactName: text('contact_name').notNull(),
     contactPhone: text('contact_phone'),
     purpose: text('purpose').notNull().default('measurement'),
+    /** Values of the firm's custom fields, keyed by field key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     scheduledAt: timestamp('scheduled_at', { withTimezone: true }).notNull(),
     durationMinutes: integer('duration_minutes').notNull().default(60),
     address: text('address'),

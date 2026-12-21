@@ -1,0 +1,110 @@
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { customField, membership, type customFieldObjects } from '../db/schema/index.js';
+import { badRequest } from './errors.js';
+
+export type FieldObject = (typeof customFieldObjects)[number];
+export type Field = typeof customField.$inferSelect;
+
+/** The firm's live custom fields for one kind of record, in their order. */
+export const fieldsFor = (workspaceId: string, object: FieldObject) =>
+  db.select().from(customField).where(and(eq(customField.workspaceId, workspaceId), eq(customField.object, object), isNull(customField.archivedAt))).orderBy(asc(customField.position), asc(customField.createdAt));
+
+/** Body shape every record's create and edit accepts for custom field values. */
+export const customBody = z.record(z.string().max(80), z.unknown()).optional();
+
+const empty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/**
+ * Checks and cleans custom field values for one record: unknown keys are refused, each value must fit its field's
+ * type, and required fields must have a value (on create, and an edit cannot clear them). Returns the record's
+ * whole custom object after the change.
+ */
+export async function cleanCustom(workspaceId: string, object: FieldObject, input: Record<string, unknown> | undefined, existing: Record<string, unknown> | null): Promise<Record<string, unknown>> {
+  const fields = await fieldsFor(workspaceId, object);
+  const next: Record<string, unknown> = { ...(existing ?? {}) };
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  for (const [key, raw] of Object.entries(input ?? {})) {
+    const f = byKey.get(key);
+    if (!f) throw badRequest(`There is no field called ${key}.`);
+    if (empty(raw)) {
+      delete next[key];
+      continue;
+    }
+    next[key] = await valueFor(workspaceId, f, raw);
+  }
+  // Required: on create every required field needs a value; on edit, a required field cannot be cleared.
+  for (const f of fields.filter((x) => x.required)) {
+    const touched = input && key(f) in input;
+    if ((existing === null || touched) && empty(next[f.key])) throw badRequest(`Enter ${f.label}.`);
+  }
+  return next;
+}
+const key = (f: Field) => f.key;
+
+async function valueFor(workspaceId: string, f: Field, raw: unknown): Promise<unknown> {
+  const bad = (what: string) => badRequest(`${f.label}: ${what}`);
+  switch (f.type) {
+    case 'text':
+    case 'long_text': {
+      const s = String(raw).trim();
+      if (s.length > (f.type === 'text' ? 500 : 10_000)) throw bad('too long.');
+      return s;
+    }
+    case 'number':
+    case 'currency': {
+      const n = typeof raw === 'number' ? raw : Number(String(raw).replace(/[,₹\s]/g, ''));
+      if (!Number.isFinite(n)) throw bad('enter a number.');
+      return f.type === 'currency' ? Math.round(n * 100) / 100 : n;
+    }
+    case 'date': {
+      const s = String(raw);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw bad('enter a date.');
+      return s;
+    }
+    case 'select': {
+      const s = String(raw);
+      if (!f.options.some((o) => o.key === s)) throw bad('choose one of the options.');
+      return s;
+    }
+    case 'multi_select': {
+      const list = (Array.isArray(raw) ? raw : [raw]).map(String);
+      if (list.some((s) => !f.options.some((o) => o.key === s))) throw bad('choose from the options.');
+      return [...new Set(list)];
+    }
+    case 'checkbox':
+      return raw === true || raw === 'true' || raw === 'yes' || raw === 1;
+    case 'phone': {
+      const d = String(raw).replace(/[^\d+]/g, '');
+      if (d.replace(/\D/g, '').length < 6) throw bad('enter a phone number.');
+      return d;
+    }
+    case 'email': {
+      const s = String(raw).trim();
+      if (!z.email().safeParse(s).success) throw bad('enter an e-mail address.');
+      return s.toLowerCase();
+    }
+    case 'url': {
+      let s = String(raw).trim();
+      if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+      if (!z.url().safeParse(s).success) throw bad('enter a web address.');
+      return s;
+    }
+    case 'user': {
+      const s = String(raw);
+      const [m] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.workspaceId, workspaceId), eq(membership.userId, s)));
+      if (!m) throw bad('choose someone in your firm.');
+      return s;
+    }
+  }
+  return raw;
+}
+
+/** A key from a label: "Kitchen shape" → "kitchen_shape". */
+export const keyFromLabel = (label: string) =>
+  label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60) || 'field';

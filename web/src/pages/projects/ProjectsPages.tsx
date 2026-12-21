@@ -1,3 +1,4 @@
+import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
@@ -484,6 +485,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               </dl>
             </HsCard>
             {can('projects.edit') && <HsAdd label={labels.common.edit} to={`/app/projects/${p.id}/edit`} />}
+            <CustomFieldsCard object="project" custom={p.custom} endpoint={`/api/projects/${p.id}`} canEdit={can('projects.edit')} queryKey={['project', p.id]} />
           </>
         }
         tabs={(() => {

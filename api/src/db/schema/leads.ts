@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Leads: enquiries before they become deals. Picklist values are keys from modules/lead-options.ts.
-import { boolean, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, pgTable, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -46,6 +46,8 @@ export const lead = pgTable(
     /** People following this lead (HubSpot's Follow): they get its changes in their Watching notifications. */
     watchers: text('watchers').array().notNull().default([]),
     /** Archived instead of deleted, so the person and their history stay in Contacts. */
+    /** Values of the firm's custom fields, keyed by field key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     archivedBy: text('archived_by'),
     /** Who referred this lead: an existing client, partner or referrer. */

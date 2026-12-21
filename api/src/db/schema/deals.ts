@@ -53,6 +53,8 @@ export const deal = pgTable(
     name: text('name').notNull(),
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+    /** Values of the firm's custom fields, keyed by field key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     pipelineId: uuid('pipeline_id')
       .notNull()

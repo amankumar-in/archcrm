@@ -1,0 +1,206 @@
+import Button, { IconButton } from '@atlaskit/button/new';
+import { Checkbox } from '@atlaskit/checkbox';
+import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
+import AddIcon from '@atlaskit/icon/core/add';
+import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
+import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
+import DeleteIcon from '@atlaskit/icon/core/delete';
+import Lozenge from '@atlaskit/lozenge';
+import Select from '@atlaskit/select';
+import Textfield from '@atlaskit/textfield';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { PageHeader, useConfirm } from '../../components/common';
+import { CreatePanel } from '../../components/CreatePanel';
+import { DataTable, type Column } from '../../components/DataTable';
+import { RecordTabs } from '../../components/Record';
+import { toast } from '../../components/Toast';
+import { api, ApiError } from '../../lib/api';
+import { fieldObjects, fieldTypes, useAllFields, type CustomField, type FieldObject, type FieldType } from '../../lib/fields';
+import { labels } from '../../labels';
+
+const t = labels.fields;
+
+/**
+ * Settings > Fields (HubSpot's Properties, Salesforce's Fields & Relationships): each firm adds its own fields to
+ * leads, contacts, deals, projects, tasks and site visits. They then show on the record, in the create panel when
+ * chosen, as list columns and filters, and in import and export.
+ */
+export function FieldsSettings() {
+  const [params, setParams] = useSearchParams();
+  const object = (fieldObjects.includes(params.get('object') as FieldObject) ? params.get('object') : 'lead') as FieldObject;
+  const all = useAllFields();
+  const queryClient = useQueryClient();
+  const [confirm, confirmUi] = useConfirm();
+  const [editing, setEditing] = useState<CustomField | 'new' | null>(null);
+  const fields = (all.data?.fields ?? []).filter((f) => f.object === object);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['custom-fields'] });
+  const move = async (f: CustomField, by: number) => {
+    const ids = fields.map((x) => x.id);
+    const i = ids.indexOf(f.id);
+    const j = i + by;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    await api('/api/custom-fields/reorder', { method: 'POST', json: { ids } });
+    await refresh();
+  };
+  const columns: Array<Column<CustomField>> = [
+    { key: 'label', label: t.colLabel, fixed: true, render: (f) => <span className="cell-main">{f.label}</span>, value: (f) => f.label, filter: 'text' },
+    { key: 'type', label: t.colType, render: (f) => t.types[f.type], value: (f) => t.types[f.type], filter: fieldTypes.map((k) => ({ value: t.types[k], label: t.types[k] })) },
+    { key: 'group', label: t.colGroup, render: (f) => f.groupName, value: (f) => f.groupName },
+    { key: 'rules', label: t.colRules, render: (f) => <span className="quick-actions">{f.required && <Lozenge appearance="moved">{t.required}</Lozenge>}{(f.showOnCreate || f.required) && <Lozenge>{t.onCreate}</Lozenge>}</span> },
+    { key: 'key', label: t.colKey, hidden: true, render: (f) => <code>{f.key}</code>, value: (f) => f.key },
+  ];
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]}
+        title={t.title}
+        description={t.intro}
+        actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>}
+      />
+      <RecordTabs
+        label={t.objectsLabel}
+        tabs={fieldObjects.map((k) => ({ key: k, label: t.objects[k], count: (all.data?.fields ?? []).filter((f) => f.object === k).length }))}
+        active={object}
+        onChange={(k) => setParams({ object: k }, { replace: true })}
+      />
+      <DataTable
+        id={`fields-${object}`}
+        rows={fields}
+        columns={columns}
+        rowKey={(f) => f.id}
+        onRowClick={(f) => setEditing(f)}
+        noun={(n) => t.count(n)}
+        empty={<p className="muted">{t.empty(t.objects[object])}</p>}
+        rowActions={(f) => (
+          <span className="quick-actions">
+            <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={t.moveUp} onClick={() => void move(f, -1)} />
+            <IconButton appearance="subtle" spacing="compact" icon={ArrowDownIcon} label={t.moveDown} onClick={() => void move(f, 1)} />
+            <IconButton
+              appearance="subtle"
+              spacing="compact"
+              icon={DeleteIcon}
+              label={t.archive(f.label)}
+              onClick={async () => {
+                if (!(await confirm({ title: t.archiveTitle(f.label), body: t.archiveBody, action: t.archiveConfirm, danger: true }))) return;
+                await api(`/api/custom-fields/${f.id}`, { method: 'DELETE' });
+                await refresh();
+                toast(t.archived(f.label), { kind: 'success', actions: [{ label: t.undo, run: async () => { await api(`/api/custom-fields/${f.id}`, { method: 'PATCH', json: { restore: true } }); await refresh(); } }] });
+              }}
+            />
+          </span>
+        )}
+      />
+      {confirmUi}
+      {editing && <FieldPanel object={object} field={editing === 'new' ? null : editing} groups={[...new Set(fields.map((f) => f.groupName))]} onClose={() => setEditing(null)} onSaved={refresh} />}
+    </>
+  );
+}
+
+/** Create or edit one field in the shared create panel (HubSpot's Create property). */
+function FieldPanel({ object, field, groups, onClose, onSaved }: { object: FieldObject; field: CustomField | null; groups: string[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const [label, setLabel] = useState(field?.label ?? '');
+  const [type, setType] = useState<FieldType>(field?.type ?? 'text');
+  const [options, setOptions] = useState<Array<{ key?: string; label: string }>>(field?.options ?? [{ label: '' }, { label: '' }]);
+  const [groupName, setGroupName] = useState(field?.groupName ?? 'Details');
+  const [description, setDescription] = useState(field?.description ?? '');
+  const [required, setRequired] = useState(field?.required ?? false);
+  const [showOnCreate, setShowOnCreate] = useState(field?.showOnCreate ?? false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasOptions = type === 'select' || type === 'multi_select';
+  const save = async (another: boolean, reset: () => void) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const json = { label, type, options: hasOptions ? options.filter((o) => o.label.trim()) : undefined, groupName, description: description || null, required, showOnCreate };
+      if (field) await api(`/api/custom-fields/${field.id}`, { method: 'PATCH', json });
+      else await api('/api/custom-fields', { method: 'POST', json: { ...json, object } });
+      await onSaved();
+      toast(field ? t.updated(label) : t.created(label, t.objects[object]), { kind: 'success' });
+      if (another) reset();
+      else onClose();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t.saveFailed);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <CreatePanel title={field ? t.editTitle(field.label) : t.createTitle(t.objects[object])} onClose={onClose}>
+      {(_round, another) => (
+        <form
+          className="stack create-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(false, () => undefined);
+          }}
+        >
+          <div className="field">
+            <Label htmlFor="cf-label">{t.label}</Label>
+            <Textfield id="cf-label" value={label} autoFocus isInvalid={Boolean(error && !label.trim())} onChange={(e) => setLabel(e.currentTarget.value)} />
+            <HelperMessage>{t.labelHelp}</HelperMessage>
+          </div>
+          <div className="field">
+            <Label htmlFor="cf-type">{t.type}</Label>
+            <Select inputId="cf-type" options={fieldTypes.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: type, label: t.types[type] }} onChange={(o) => o && setType(o.value)} />
+            <HelperMessage>{t.typeHelp[type]}</HelperMessage>
+          </div>
+          {hasOptions && (
+            <fieldset className="field cf-options">
+              <legend>{t.options}</legend>
+              {options.map((o, i) => (
+                <span key={i} className="cf-option">
+                  <Textfield aria-label={t.optionN(i + 1)} value={o.label} onChange={(e) => setOptions(options.map((x, j) => (j === i ? { ...x, label: e.currentTarget.value } : x)))} />
+                  <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={t.removeOption} onClick={() => setOptions(options.filter((_, j) => j !== i))} />
+                </span>
+              ))}
+              <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setOptions([...options, { label: '' }])}>{t.addOption}</Button>
+            </fieldset>
+          )}
+          <div className="field">
+            <Label htmlFor="cf-group">{t.group}</Label>
+            <Textfield id="cf-group" list="cf-groups" value={groupName} onChange={(e) => setGroupName(e.currentTarget.value)} />
+            <datalist id="cf-groups">
+              {groups.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+            <HelperMessage>{t.groupHelp}</HelperMessage>
+          </div>
+          <div className="field">
+            <Label htmlFor="cf-desc">{t.description}</Label>
+            <Textfield id="cf-desc" value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+          </div>
+          <Checkbox isChecked={required} onChange={(e) => setRequired(e.currentTarget.checked)} label={t.requiredLabel} />
+          <Checkbox isChecked={showOnCreate || required} isDisabled={required} onChange={(e) => setShowOnCreate(e.currentTarget.checked)} label={t.onCreateLabel} />
+          {error && <ErrorMessage>{error}</ErrorMessage>}
+          <div className="form-actions create-panel-foot">
+            <Button type="submit" appearance="primary" isLoading={saving}>{field ? labels.common.save : t.createBtn}</Button>
+            {!field && (
+              <Button
+                isDisabled={saving}
+                onClick={() =>
+                  void save(true, () => {
+                    setLabel('');
+                    setOptions([{ label: '' }, { label: '' }]);
+                    setDescription('');
+                    setRequired(false);
+                    setShowOnCreate(false);
+                    another();
+                  })
+                }
+              >
+                {t.createAnother}
+              </Button>
+            )}
+            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+          </div>
+        </form>
+      )}
+    </CreatePanel>
+  );
+}

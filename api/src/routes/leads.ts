@@ -7,6 +7,7 @@ import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, inArray, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { leadBase, openLead } from '../lib/counts.js';
 import { contact, deal, lead, leadActivity, membership, user } from '../db/schema/index.js';
@@ -246,6 +247,7 @@ export async function leadRoutes(app: FastifyInstance) {
           id: lead.id,
           number: lead.number,
           name: lead.name,
+          custom: lead.custom,
           phone: lead.phone,
           city: lead.city,
           locality: lead.locality,
@@ -437,6 +439,8 @@ export async function leadRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'leads.create');
     const { allowDuplicate, ...body } = createBody.parse(request.body);
+    const custom = await cleanCustom(ctx.workspace.id, 'lead', customBody.parse((request.body as { custom?: unknown } | null)?.custom), null);
+
     const ownerId = body.ownerId === undefined ? ctx.user.id : body.ownerId;
     if (ownerId) await assertActiveMember(ctx, ownerId);
     if (body.referredById) await assertContact(ctx, body.referredById);
@@ -465,6 +469,7 @@ export async function leadRoutes(app: FastifyInstance) {
         .insert(lead)
         .values({
           ...body,
+          custom,
           ownerId,
           nextFollowUpAt: body.nextFollowUpAt ? new Date(body.nextFollowUpAt) : null,
           number: (max?.value ?? 0) + 1,
@@ -552,6 +557,9 @@ export async function leadRoutes(app: FastifyInstance) {
     assertCan(ctx, 'leads.edit');
     const current = await loadLead(ctx, request.params.id);
     const body = updateBody.parse(request.body);
+    const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
+    const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'lead', customIn, current.custom);
+    if (customNext) await db.update(lead).set({ custom: customNext }).where(eq(lead.id, current.id));
 
     const status = body.status ?? current.status;
     const reason = body.unqualifiedReason !== undefined ? body.unqualifiedReason : current.unqualifiedReason;

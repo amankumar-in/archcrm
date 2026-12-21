@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
 export interface ContactSummary {
+  /** The firm's custom field values (Settings > Fields). */
+  custom?: Record<string, unknown> | null;
   id: string;
   number: number;
   type: string;
@@ -22,6 +24,8 @@ export interface ContactSummary {
 }
 
 export interface Contact extends ContactSummary {
+  /** The firm's custom field values (Settings > Fields). */
+  custom?: Record<string, unknown> | null;
   altPhone: string | null;
   address: string | null;
   state: string | null;

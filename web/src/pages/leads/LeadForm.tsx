@@ -1,3 +1,4 @@
+import { CustomFieldInputs } from '../../components/CustomFields';
 import { CreatePanel } from '../../components/CreatePanel';
 import { toast } from '../../components/Toast';
 import Button from '@atlaskit/button/new';
@@ -127,6 +128,7 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
   const [draft, setDraft] = useState<Draft>(() => fromLead(lead, user?.id, workspace?.city));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
+  const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [duplicates, setDuplicates] = useState<Duplicate[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -150,7 +152,7 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
       const body = toBody(draft);
       const res = lead
         ? await api<{ lead: Lead }>(`/api/leads/${lead.id}`, { method: 'PATCH', json: body })
-        : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, allowDuplicate } });
+        : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, custom, allowDuplicate } });
       await queryClient.invalidateQueries({ queryKey: ['leads'] });
       await queryClient.invalidateQueries({ queryKey: ['lead', res.lead.id] });
       if (panel) {
@@ -305,6 +307,8 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
             <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />
             <SelectField id="ownerId" label={l.owner} options={ownerOptions} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />
             <TextField id="nextFollowUpAt" label={l.nextFollowUp} type="datetime-local" value={draft.nextFollowUpAt} onChange={set('nextFollowUpAt')} error={errors.nextFollowUpAt} />
+            {/* The firm's own fields chosen for the create form (Settings > Fields). */}
+            {!lead && <CustomFieldInputs object="lead" value={custom} onChange={setCustom} error={error?.message} />}
           </div>
         </Panel>
 

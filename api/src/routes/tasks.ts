@@ -4,6 +4,7 @@ import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { overdueTask } from '../lib/counts.js';
 import { workItems } from '../lib/work-items.js';
@@ -182,6 +183,7 @@ export async function taskRoutes(app: FastifyInstance) {
   app.post('/api/tasks', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'tasks.create');
+    const custom = await cleanCustom(ctx.workspace.id, 'task', customBody.parse((request.body as { custom?: unknown } | null)?.custom), null);
     const body = z.object({ ...fields, priority: fields.priority.default('normal') }).parse(request.body);
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
     if (assignedTo) await assertActiveMember(ctx, assignedTo);
@@ -196,6 +198,7 @@ export async function taskRoutes(app: FastifyInstance) {
         .insert(task)
         .values({
           ...body,
+          custom,
           labels: body.labels ?? [],
           assignedTo,
           statusId: column.id,
@@ -285,6 +288,9 @@ export async function taskRoutes(app: FastifyInstance) {
     assertCan(ctx, 'tasks.edit');
     const current = await loadTask(ctx, request.params.id);
     const body = z.object({ ...fields, status: z.enum(['open', 'done']), watchers: z.array(z.string()).max(30) }).partial().parse(request.body);
+    const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
+    const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'task', customIn, current.custom);
+    if (customNext) await db.update(task).set({ custom: customNext }).where(eq(task.id, current.id));
     if (body.assignedTo) await assertActiveMember(ctx, body.assignedTo);
     await assertLinks(ctx, body);
     const { dueAt, ...rest } = body;

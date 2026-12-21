@@ -1,3 +1,4 @@
+import { CustomFieldsCard } from '../../components/CustomFields';
 import { plusDays } from '../leads/LeadDetail';
 import { useRecent } from '../../lib/recent';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
@@ -407,6 +408,7 @@ export function DealDetail() {
                 <dd>{d.daysInStage(daysInStage(deal.stageChangedAt))}</dd>
               </dl>
             </Panel>
+            <CustomFieldsCard object="deal" custom={deal.custom} endpoint={`/api/deals/${deal.id}`} canEdit={canEdit} queryKey={['deal', id]} />
           </>
         }
         tabs={[

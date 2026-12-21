@@ -1,3 +1,5 @@
+import { fieldColumns, useFields } from '../../lib/fields';
+import { CustomFieldInputs } from '../../components/CustomFields';
 import { BottomSheet, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
 import AddIcon from '@atlaskit/icon/core/add';
 import { useRecent } from '../../lib/recent';
@@ -61,6 +63,7 @@ export function ContactsList() {
   const [importing, setImporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const customFields = useFields('contact');
   const tagList = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
   const tagColour = (name: string) => tagList.data?.tags.find((t) => t.name === name)?.color ?? 'gray';
   const queryClient = useQueryClient();
@@ -239,6 +242,8 @@ export function ContactsList() {
               { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
               { key: 'activity', label: c.colActivity, value: (x) => x.lastActivityAt ?? null, filter: 'date', render: (x) => (x.lastActivityAt ? formatDateTime(x.lastActivityAt) : '—') },
               { key: 'created', label: c.colCreated, value: (x) => x.createdAt, filter: 'date', render: (x) => formatDate(x.createdAt) },
+              // The firm's own fields as optional columns (Settings > Fields).
+              ...fieldColumns(customFields, members),
             ]}
             rowActions={(x) =>
               x.phone ? (
@@ -318,6 +323,8 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [d, setD] = useState<Draft>(() => toDraft(existing, user?.id));
+  const [custom, setCustom] = useState<Record<string, unknown>>({});
+  const [customError, setCustomError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [duplicate, setDuplicate] = useState<string | null>(null);
@@ -338,7 +345,7 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
     try {
       const res = existing
         ? await api<{ contact: Contact }>(`/api/contacts/${existing.id}`, { method: 'PATCH', json: body })
-        : await api<{ contact: Contact }>('/api/contacts', { method: 'POST', json: body });
+        : await api<{ contact: Contact }>('/api/contacts', { method: 'POST', json: { ...body, custom } });
       await queryClient.invalidateQueries({ queryKey: ['contacts'] });
       await queryClient.invalidateQueries({ queryKey: ['contact', res.contact.id] });
       if (panel) {
@@ -352,6 +359,7 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
       setSaving(false);
       if (e instanceof ApiError && e.code === 'duplicate') return setDuplicate(e.message);
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((f) => [f.path, f.message])));
+      setCustomError(e instanceof ApiError ? e.message : null);
       setError(e as Error);
     }
   };
@@ -386,6 +394,7 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
           </div>
           <TextAreaField id="c-address" label={c.address} value={d.address} onChange={set('address')} error={errors.address} />
           <TextAreaField id="c-notes" label={c.notes} value={d.notes} onChange={set('notes')} error={errors.notes} />
+          {!existing && <CustomFieldInputs object="contact" value={custom} onChange={setCustom} error={customError} />}
         </Panel>
         {panel ? (
           <div className="form-actions create-panel-foot">

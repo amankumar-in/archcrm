@@ -1,3 +1,4 @@
+import { CustomFieldInputs } from '../../components/CustomFields';
 import Button from '@atlaskit/button/new';
 import { ErrorMessage, Label } from '@atlaskit/form';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -46,6 +47,7 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
   const [source, setSource] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
+  const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
 
   const pick = (p: Person | null) => {
@@ -76,6 +78,7 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
           value: value ? Number(value.replace(/[^\d]/g, '')) : null,
           expectedCloseDate: close || null,
           ownerId: owner,
+          custom,
           ...(person.isNew ? { contact: { name: person.name, phone, email: email || null, source } } : { leadId: person.value }),
         },
       });
@@ -163,6 +166,9 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
               </dl>
             )}
           </aside>
+        </div>
+        <div className="form-grid">
+          <CustomFieldInputs object="deal" value={custom} onChange={setCustom} error={error?.message} />
         </div>
       </ModalBody>
       <ModalFooter>

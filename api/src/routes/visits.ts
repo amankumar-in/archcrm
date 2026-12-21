@@ -7,6 +7,7 @@ import { ilike, or, and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { configurations } from '../modules/lead-options.js';
+import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { deal, lead, leadActivity, membership, siteRoom, siteVisit, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -195,6 +196,7 @@ export async function visitRoutes(app: FastifyInstance) {
   app.post('/api/site-visits', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'site_visits.create');
+    const custom = await cleanCustom(ctx.workspace.id, 'site_visit', customBody.parse((request.body as { custom?: unknown } | null)?.custom), null);
     const body = z
       .object(visitFields)
       .omit({ outcome: true, nextStep: true, status: true })
@@ -242,6 +244,7 @@ export async function visitRoutes(app: FastifyInstance) {
         .insert(siteVisit)
         .values({
           ...body,
+          custom,
           contactName,
           contactPhone,
           leadId,
@@ -281,6 +284,9 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.edit');
     const current = await loadVisit(ctx, request.params.id);
     const body = z.object(visitFields).omit({ leadId: true, dealId: true }).partial().parse(request.body);
+    const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
+    const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'site_visit', customIn, current.custom);
+    if (customNext) await db.update(siteVisit).set({ custom: customNext }).where(eq(siteVisit.id, current.id));
     if (body.assignedTo) await assertActiveMember(ctx, body.assignedTo);
     const { scheduledAt, ...rest } = body;
     const [updated] = await db

@@ -20,6 +20,8 @@ export interface Pipeline {
 }
 
 export interface DealCard {
+  /** The firm's custom field values (Settings > Fields). */
+  custom?: Record<string, unknown> | null;
   id: string;
   number: number;
   name: string;
@@ -53,6 +55,8 @@ export interface DealCard {
 }
 
 export interface Deal extends DealCard {
+  /** The firm's custom field values (Settings > Fields). */
+  custom?: Record<string, unknown> | null;
   pipelineId: string;
   lostReason: string | null;
   lostTo?: string | null;

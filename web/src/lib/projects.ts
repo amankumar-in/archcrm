@@ -59,6 +59,8 @@ export interface Report {
 export interface ProjectDetail {
   project: {
     id: string;
+    /** The firm's custom field values (Settings > Fields). */
+    custom?: Record<string, unknown> | null;
     number: number;
     name: string;
     dealId: string | null;

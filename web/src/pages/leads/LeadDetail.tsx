@@ -1,3 +1,4 @@
+import { CustomFieldsCard } from '../../components/CustomFields';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
@@ -374,6 +375,7 @@ export function LeadDetail() {
               {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
             </HsCard>
             <SourceDetails lead={lead} />
+            <CustomFieldsCard object="lead" custom={lead.custom} endpoint={`/api/leads/${lead.id}`} canEdit={canEdit} queryKey={['lead', id]} />
           </>
         }
         tabs={[

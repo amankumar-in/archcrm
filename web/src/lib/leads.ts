@@ -21,6 +21,8 @@ export interface LeadOptions {
 }
 
 export interface LeadSummary {
+  /** The firm's custom field values (Settings > Fields). */
+  custom?: Record<string, unknown> | null;
   id: string;
   number: number;
   name: string;
@@ -40,6 +42,8 @@ export interface LeadSummary {
 }
 
 export interface Lead extends LeadSummary {
+  /** The firm's custom field values (Settings > Fields). */
+  custom?: Record<string, unknown> | null;
   reengageOn?: string | null;
   closeNote?: string | null;
   returnedFromLeadId?: string | null;

@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Contacts: people and companies the firm works with (clients, builders, channel partners, referrers, consultants).
-import { index, integer, numeric, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, numeric, pgTable, primaryKey, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 
@@ -32,6 +32,8 @@ export const contact = pgTable(
     /** Numbers of contacts merged into this one (HubSpot's "Merged Contact IDs"), so an old C-number still finds it. */
     mergedNumbers: integer('merged_numbers').array().notNull().default([]),
     /** Archived contacts are hidden from lists but keep their history. Only an owner can delete for good. */
+    /** Values of the firm's custom fields, keyed by field key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** Who archived ("deleted") it, for Restore records. */
     archivedBy: text('archived_by').references(() => user.id, { onDelete: 'set null' }),

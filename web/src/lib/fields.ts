@@ -1,0 +1,79 @@
+import { useQuery } from '@tanstack/react-query';
+import type { Column, FilterKind } from '../components/DataTable';
+import { api } from './api';
+import { formatDate } from './leads';
+
+/** A firm's own field on a kind of record (HubSpot's custom properties). */
+export type FieldObject = 'lead' | 'contact' | 'deal' | 'project' | 'task' | 'site_visit';
+export type FieldType = 'text' | 'long_text' | 'number' | 'currency' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'phone' | 'email' | 'url' | 'user';
+export interface CustomField {
+  id: string;
+  object: FieldObject;
+  key: string;
+  label: string;
+  type: FieldType;
+  options: Array<{ key: string; label: string }>;
+  groupName: string;
+  description: string | null;
+  required: boolean;
+  showOnCreate: boolean;
+  position: number;
+  archivedAt: string | null;
+}
+export const fieldObjects: FieldObject[] = ['lead', 'contact', 'deal', 'project', 'task', 'site_visit'];
+export const fieldTypes: FieldType[] = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user'];
+
+/** Every live custom field of the firm, cached once for the whole app. */
+export function useAllFields() {
+  return useQuery({ queryKey: ['custom-fields'], queryFn: () => api<{ fields: CustomField[] }>('/api/custom-fields'), staleTime: 60_000 });
+}
+export function useFields(object: FieldObject) {
+  const q = useAllFields();
+  return (q.data?.fields ?? []).filter((f) => f.object === object);
+}
+
+const empty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/** A value as people read it: option labels, ₹ amounts, dates, Yes/No, names. */
+export function showValue(f: CustomField, v: unknown, people: Array<{ userId: string; name: string }> = []): string {
+  if (empty(v)) return '';
+  switch (f.type) {
+    case 'select':
+      return f.options.find((o) => o.key === v)?.label ?? String(v);
+    case 'multi_select':
+      return (v as string[]).map((k) => f.options.find((o) => o.key === k)?.label ?? k).join(', ');
+    case 'currency':
+      return `₹${Number(v).toLocaleString('en-IN')}`;
+    case 'number':
+      return Number(v).toLocaleString('en-IN');
+    case 'date':
+      return formatDate(String(v));
+    case 'checkbox':
+      return v ? 'Yes' : 'No';
+    case 'user':
+      return people.find((p) => p.userId === v)?.name ?? '';
+    default:
+      return String(v);
+  }
+}
+
+/** The firm's fields as list columns, off until added from Edit columns, filterable and sortable like built-in ones. */
+export function fieldColumns<R extends { custom?: Record<string, unknown> | null }>(fields: CustomField[], people: Array<{ userId: string; name: string }> = []): Array<Column<R>> {
+  return fields.map((f) => {
+    const filter: FilterKind | undefined =
+      f.type === 'select' || f.type === 'multi_select' ? f.options.map((o) => ({ value: o.label, label: o.label })) : f.type === 'checkbox' ? [{ value: 'Yes', label: 'Yes' }, { value: 'No', label: 'No' }] : f.type === 'number' || f.type === 'currency' ? 'number' : f.type === 'date' ? 'date' : 'text';
+    return {
+      key: `cf.${f.key}`,
+      label: f.label,
+      hidden: true,
+      align: f.type === 'number' || f.type === 'currency' ? ('end' as const) : undefined,
+      render: (r: R) => showValue(f, r.custom?.[f.key], people) || '—',
+      value: (r: R) => {
+        const v = r.custom?.[f.key];
+        if (empty(v)) return null;
+        return f.type === 'number' || f.type === 'currency' ? Number(v) : f.type === 'date' ? String(v) : showValue(f, v, people);
+      },
+      filter,
+    };
+  });
+}

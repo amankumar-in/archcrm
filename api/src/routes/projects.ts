@@ -12,6 +12,7 @@ import multipart from '@fastify/multipart';
 import { and, isNull, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { bookDealForProject, projectFigures } from '../lib/figures.js';
 import { allocate } from '../lib/milestones.js';
@@ -562,6 +563,9 @@ export async function projectRoutes(app: FastifyInstance) {
     assertCan(ctx, 'projects.edit');
     const p = await loadProject(ctx, request.params.id);
     const body = projectBody.parse(request.body);
+    const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
+    const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'project', customIn, p.custom);
+    if (customNext) await db.update(project).set({ custom: customNext }).where(eq(project.id, p.id));
     if (!ctx.permissions.has('costs.view')) delete body.contractValue;
     await assertMember(ctx, body.managerId, 'project manager');
     await assertMember(ctx, body.supervisorId, 'site supervisor');

@@ -19,6 +19,8 @@ export interface VisitSummary {
 }
 
 export interface Visit extends VisitSummary {
+  /** The firm's custom field values (Settings > Fields). */
+  custom?: Record<string, unknown> | null;
   checkInAt: string | null;
   checkInLat: number | null;
   checkInLng: number | null;

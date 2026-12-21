@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Tasks: to-dos for a person, optionally linked to a lead, deal or site visit.
-import { bigint, boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { project, projectStage } from './projects.js';
 import { user } from './auth.js';
 import { workspace } from './core.js';
@@ -32,6 +32,8 @@ export const task = pgTable(
     /** Flagged as needing attention (Jira flag). */
     flagged: boolean('flagged').notNull().default(false),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    /** Values of the firm's custom fields, keyed by field key. */
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     watchers: text('watchers').array().notNull().default([]),
     dueAt: timestamp('due_at', { withTimezone: true }),
     priority: text('priority').$type<'urgent' | 'high' | 'normal' | 'low'>().notNull().default('normal'),

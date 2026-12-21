@@ -5,6 +5,7 @@ import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'd
 import { now } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { contactBase } from '../lib/counts.js';
 import { contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
@@ -183,7 +184,7 @@ export async function contactRoutes(app: FastifyInstance) {
       );
     }
     const contacts = await db
-      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt,
+      .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, custom: contact.custom, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt,
         // HubSpot's Last activity date and the expand arrow's linked records.
         lastActivityAt: sql<string | null>`greatest((select max(la.created_at) from lead_activity la join lead l on l.id = la.lead_id where l.contact_id = ${contact.id}), (select max(da.created_at) from deal_activity da join deal d on d.id = da.deal_id where d.contact_id = ${contact.id}), (select max(ca.created_at) from contact_activity ca where ca.contact_id = ${contact.id}))`,
         leadCount: sql<number>`(select count(*)::int from lead l where l.contact_id = ${contact.id})`,
@@ -212,11 +213,12 @@ export async function contactRoutes(app: FastifyInstance) {
         .limit(1);
       if (dup) return reply.code(409).send({ code: 'duplicate', message: `${dup.name} (${contactNumber(dup.number)}) already has this phone number.`, duplicate: dup });
     }
+    const custom = await cleanCustom(ctx.workspace.id, 'contact', customBody.parse((request.body as { custom?: unknown } | null)?.custom), null);
     const created = await db.transaction(async (tx) => {
       const number = await nextNumber(tx as unknown as typeof db, ctx.workspace.id);
       const [row] = await tx
         .insert(contact)
-        .values({ ...values, ownerId: values.ownerId === undefined ? ctx.user.id : values.ownerId, workspaceId: ctx.workspace.id, number, createdBy: ctx.user.id })
+        .values({ ...values, custom, ownerId: values.ownerId === undefined ? ctx.user.id : values.ownerId, workspaceId: ctx.workspace.id, number, createdBy: ctx.user.id })
         .returning();
       return row!;
     });
@@ -461,6 +463,9 @@ export async function contactRoutes(app: FastifyInstance) {
     const current = await loadContact(ctx, request.params.id);
     const raw = (request.body ?? {}) as Record<string, unknown>;
     const body = z.object(fields).partial().parse(raw);
+    const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
+    const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'contact', customIn, current.custom);
+    if (customNext) await db.update(contact).set({ custom: customNext }).where(eq(contact.id, current.id));
     const changes = Object.fromEntries(Object.entries(body).filter(([k]) => k in raw));
     if (changes.ownerId) {
       const ok = (await db.execute(sql`select 1 from membership where workspace_id = ${ctx.workspace.id} and user_id = ${changes.ownerId} and status = 'active'`)).rows.length;

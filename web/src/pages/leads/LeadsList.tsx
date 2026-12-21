@@ -1,3 +1,4 @@
+import { fieldColumns, useFields } from '../../lib/fields';
 import { BottomSheet, ChipRow, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
 import Button, { IconButton, LinkIconButton } from '@atlaskit/button/new';
 import { LeadsBoard } from './LeadsBoard';
@@ -72,6 +73,7 @@ function LeadsTable() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const options = useLeadOptions().data;
+  const customFields = useFields('lead');
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [importing, setImporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -173,6 +175,8 @@ function LeadsTable() {
               { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => <LeadCell col="owner" lead={x} options={options} /> },
               { key: 'followUp', label: t.col.followUp!, value: (x) => x.nextFollowUpAt, filter: 'date', render: (x) => <LeadCell col="followUp" lead={x} options={options} /> },
               { key: 'created', label: t.col.created!, value: (x) => x.createdAt, filter: 'date', render: (x) => <LeadCell col="created" lead={x} options={options} /> },
+              // The firm's own fields as optional columns (Settings > Fields).
+              ...fieldColumns(customFields, members),
             ]}
             rowActions={(x) => (
               <span className="quick-actions">
