@@ -765,6 +765,9 @@ Each item describes one behaviour of the **leader's** product (Jira or HubSpot) 
 
 - [ ] **SHL-175** The layout is built from fixed slots: banner, top nav (start, middle, end), side nav (header, scrolling content, footer), main, aside, panel. Evidence: img/global-shell-33-ads-layout-anatomy-light.png
 - [ ] **SHL-176** The focused search box shows a blue focus ring. Evidence: img/global-shell-20-jira-search-dropdown.png
+- [ ] **SHL-177** English post-rename "More spaces ›" flyout (21 Dec 2026): a popover titled "Spaces" with ×, a "Search all spaces" box and "View all spaces"; no Recent group appeared on a site where every space is already in the sidebar. Evidence (signed-in, kept out of git): research-private/shell-s01-jira-more-spaces-flyout.jpg
+- [ ] **SHL-178** Notifications drawer (Dec 2026): title "Notifications", "Only show unread" switch, open-in-new-tab icon and ⋮; Direct | Watching tabs; a "Latest" group; each item has an app icon, bold title, age ("2 weeks ago"), a blue unread dot, a quoted body card and inline links; the list ends with an illustration and "That's all your notifications from the last 30 days."; footer "Press ↓ ↑ to move through notifications." with "See all shortcuts". Evidence (signed-in, kept out of git): research-private/shell-s02-jira-notifications-drawer.jpg
+- [ ] **SHL-179** Profile menu on this site (21 Dec 2026): avatar, name and email, Profile, Account settings, Theme ›, Usage, Switch account, Log out. "Appearance" had not reached this site yet, which confirms the gradual rollout. The top bar also shows a "See plans" button with a diamond icon on a free plan. Evidence (signed-in, kept out of git): research-private/shell-s03-jira-profile-menu-theme.jpg
 
 **Count:** 176 items, every one with screenshot evidence.
 
@@ -862,3 +865,6 @@ These notes are about adapting the leaders' behaviour for Indian interior and ar
 15. **Plan upsell in the top bar.** Jira "Upgrade" button now a checklist item (image 02); HubSpot free-plan "Upgrade" noted in section 3.16, not saved as an image.
 16. **Jira Service Management keeps space navigation in the sidebar.** Section 3.5 and a checklist item with image 72; SHL-003 qualified.
 17. **Post-rename "More spaces ›" flyout.** Section 3.5 and a checklist item with image 73 (German UI); English wording in U-43.
+
+
+Source S26: signed-in check in the owner's Jira Cloud site, 21 Dec 2026, look only. Screenshots stored outside git in research-private/.
