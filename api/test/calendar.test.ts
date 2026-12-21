@@ -205,3 +205,16 @@ describe('calendar', () => {
     expect(res.statusCode).toBe(400);
   });
 });
+
+describe('a person\'s meetings', () => {
+  it('lists meetings where the contact is a guest or that sit on their lead', async () => {
+    const { owner: o } = await firmWithMember(app, 'site_supervisor');
+    const person = (await call(app, o, 'POST', '/api/contacts', { name: 'Meeting Person', phone: '9877700001', type: 'client' })).json().contact;
+    const asGuest = (await call(app, o, 'POST', '/api/calendar/events', { title: 'Guest meeting', type: 'client_meeting', startAt: at(2, 4), endAt: at(2, 5), guestContacts: [person.id] })).json().event;
+    const other = (await call(app, o, 'POST', '/api/calendar/events', { title: 'Unrelated', type: 'internal', startAt: at(2, 6), endAt: at(2, 7) })).json().event;
+    const items = (await call(app, o, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(7, 0))}&contactId=${person.id}&kinds=event,visit`)).json().items;
+    const ids = items.map((x: { id: string }) => x.id);
+    expect(ids).toContain(asGuest.id);
+    expect(ids).not.toContain(other.id);
+  });
+});

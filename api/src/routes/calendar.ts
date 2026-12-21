@@ -267,7 +267,7 @@ export type CalendarItem = {
 async function calendarItems(
   ctx: WorkspaceContext,
   range: { from: Date; to: Date },
-  filter: { person: string | null; leadId?: string; dealId?: string; projectId?: string; kinds: Set<string> },
+  filter: { person: string | null; leadId?: string; dealId?: string; projectId?: string; contactId?: string; kinds: Set<string> },
 ): Promise<CalendarItem[]> {
   const { from, to } = range;
   const items: CalendarItem[] = [];
@@ -290,6 +290,14 @@ async function calendarItems(
           filter.projectId ? eq(calendarEvent.projectId, filter.projectId) : undefined,
           filter.dealId
             ? or(eq(calendarEvent.dealId, filter.dealId), sql`${calendarEvent.leadId} = (select ${deal.leadId} from ${deal} where ${deal.id} = ${filter.dealId})`)
+            : undefined,
+          // A person's meetings: they are a guest, or the meeting is on one of their leads or deals.
+          filter.contactId
+            ? or(
+                arrayOverlaps(calendarEvent.guestContacts, [filter.contactId]),
+                sql`${calendarEvent.leadId} in (select id from lead where contact_id = ${filter.contactId})`,
+                sql`${calendarEvent.dealId} in (select id from deal where contact_id = ${filter.contactId})`,
+              )
             : undefined,
         ),
       )
@@ -344,6 +352,7 @@ async function calendarItems(
           filter.leadId ? eq(siteVisit.leadId, filter.leadId) : undefined,
           filter.dealId ? eq(siteVisit.dealId, filter.dealId) : undefined,
           filter.projectId ? eq(siteVisit.projectId, filter.projectId) : undefined,
+          filter.contactId ? sql`(${siteVisit.leadId} in (select id from lead where contact_id = ${filter.contactId}) or ${siteVisit.dealId} in (select id from deal where contact_id = ${filter.contactId}))` : undefined,
         ),
       );
     for (const v of rows) {
@@ -369,7 +378,7 @@ async function calendarItems(
     }
   }
 
-  if (filter.kinds.has('task') && ctx.permissions.has('tasks.view')) {
+  if (filter.kinds.has('task') && ctx.permissions.has('tasks.view') && !filter.contactId) {
     const rows = await db
       .select()
       .from(task)
@@ -436,7 +445,7 @@ async function calendarItems(
     }
   }
 
-  if (filter.kinds.has('follow_up') && ctx.permissions.has('leads.view') && !filter.dealId) {
+  if (filter.kinds.has('follow_up') && ctx.permissions.has('leads.view') && !filter.dealId && !filter.contactId) {
     const rows = await db
       .select({ id: lead.id, name: lead.name, at: lead.nextFollowUpAt, ownerId: lead.ownerId, status: lead.status })
       .from(lead)
@@ -688,6 +697,7 @@ export async function calendarRoutes(app: FastifyInstance) {
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
         projectId: z.uuid().optional(),
+        contactId: z.uuid().optional(),
       })
       .parse(request.query);
     const from = new Date(q.from);
@@ -703,10 +713,10 @@ export async function calendarRoutes(app: FastifyInstance) {
       person = q.who;
     }
     // A record's own calendar (lead or deal page) shows everyone's items for it.
-    if (q.leadId || q.dealId || q.projectId) person = null;
+    if (q.leadId || q.dealId || q.projectId || q.contactId) person = null;
     const allKinds = ['event', 'visit', 'task', 'follow_up', 'stage', 'delivery'];
     const kinds = new Set(q.kinds ? q.kinds.split(',').filter((k) => allKinds.includes(k)) : allKinds);
-    return { items: await calendarItems(ctx, { from, to }, { person, leadId: q.leadId, dealId: q.dealId, projectId: q.projectId, kinds }) };
+    return { items: await calendarItems(ctx, { from, to }, { person, leadId: q.leadId, dealId: q.dealId, projectId: q.projectId, contactId: q.contactId, kinds }) };
   });
 
   /** Other meetings and site visits that overlap a time, for each person, so double bookings can be caught. */

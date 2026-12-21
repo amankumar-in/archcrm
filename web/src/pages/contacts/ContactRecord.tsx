@@ -17,6 +17,7 @@ import Lozenge from '../../components/Lozenge';
 import { MoreActions } from '../../components/Record';
 import { MergeReview } from './Duplicates';
 import { RecordTasks } from '../tasks/TaskParts';
+import { RecordSchedule } from '../calendar/CalendarPage';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import EmailIcon from '@atlaskit/icon/core/email';
@@ -294,6 +295,7 @@ export function ContactRecord() {
                 <LogActivity key={`${x.id}-${composer}`} contact={x} options={leadOptions} onSaved={async () => { await refresh(); }} initialKind={composer} />
               </div>
             )}
+            {(tab === 'overview' || tab === 'activity') && <RecordSchedule contactId={x.id} />}
             {(tab === 'overview' || tab === 'activity') && <Timeline items={d.activity} />}
       {tab === 'sales' && (
         <RecordCard title={r.sales}>
