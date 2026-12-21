@@ -1223,8 +1223,8 @@ Each item is one behaviour a tester can perform in the running ArchCRM module an
 - [ ] **SIT-050** Weather shows one card per day with condition text, icon, high/low temperature, precipitation, humidity and wind, (metric units in the UK example: °C and km/h). Evidence: img/site-visits-29-hz-dl-editor-current.png (2024 UI, before the June 2026 daily-log update), img/site-visits-30-hz-dl-weather-cards.png (2024 UI, before the June 2026 daily-log update)
 - [ ] **SIT-051** A breadcrumb dropdown on the log title switches to another log of the same project. Evidence: img/site-visits-29-hz-dl-editor-current.png (2024 UI, before the June 2026 daily-log update)
 - [ ] **SIT-052** Shared logs appear in the client's portal under a Daily Logs menu item with their text and photos. Evidence: img/site-visits-34-hz-dl-client-portal.png (older UI (2020))
-- [ ] **SIT-053** The client dashboard shows daily logs as photo cards with the date and a short title. Evidence: img/site-visits-38-hz-client-dashboard-dailylogs.png
-- [ ] **SIT-054** The client dashboard also shows the schedule phases, room plans and shared files. Evidence: img/site-visits-37-hz-client-dashboard-schedule.png, img/site-visits-38-hz-client-dashboard-dailylogs.png
+- [ ] **SIT-053** Daily logs appear as photo cards with the date and a short title (help text places these on the client dashboard; the crop itself does not show the client portal). Evidence: img/site-visits-38-hz-client-dashboard-dailylogs.png
+- [ ] **SIT-054** Schedule phases, room plans and shared files are shared to the client dashboard (help text; the crops do not show the client portal itself). Evidence: img/site-visits-37-hz-client-dashboard-schedule.png, img/site-visits-38-hz-client-dashboard-dailylogs.png
 
 ### 8.5a Time clock and current screens (Houzz Pro)
 
@@ -1234,7 +1234,7 @@ Each item is one behaviour a tester can perform in the running ArchCRM module an
 - [ ] **SIT-179** The phone daily log view (2026) shows Share, date, project and address, creator, Overview, photos, a Weather card for the site address, "Last modified … by", and "Tap to add comments – Use @ to mention clients or team members". Evidence: img/site-visits-33-hz-phone-daily-log-2026-dark.png
 - [ ] **SIT-180** The phone app supports a dark appearance (daily log shown in dark mode). Evidence: img/site-visits-33-hz-phone-daily-log-2026-dark.png
 - [ ] **SIT-181** The project overview shows the site location with a map, a Maps link and Edit, plus client details, collaborators and the share state of the client and subcontractor dashboards. Evidence: img/site-visits-35-hz-project-overview-2026.png
-- [ ] **SIT-182** A dashboard preview toggles Desktop and Mobile and shows the shared Daily Logs as cards with date and first line. Evidence: img/site-visits-36-hz-dashboard-preview-2026.png
+- [ ] **SIT-182** The subcontractor dashboard preview toggles Desktop and Mobile and shows the shared Daily Logs as cards with date and first line. Evidence: img/site-visits-36-hz-dashboard-preview-2026.png
 
 ### 8.6 Site project list (magicplan home)
 
