@@ -11,7 +11,7 @@ import { useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ViewPicker } from '../../components/ViewPicker';
-import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
@@ -106,7 +106,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
           />
         )}
       </div>
-      {editing && <ExpenseModal expense={editing === 'new' ? null : editing} projectId={projectId} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={() => setEditing(null)} onDone={() => queryClient.invalidateQueries({ queryKey: ['expenses'] })} />}
+      {editing && <ExpenseModal expense={editing === 'new' ? null : editing} projectId={projectId} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={() => setEditing(null)} onDone={() => Promise.all([queryClient.invalidateQueries({ queryKey: ['expenses'] }), queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] })])} />}
     </>
   );
   if (projectId)
@@ -124,8 +124,58 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
     <>
       <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.expenses} description={t.expensesIntro} actions={can('purchase.create') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newExpense}</Button>} />
       <PurchaseTabs active="expenses" />
+      {can('costs.view') && <RecurringExpenses />}
       {table}
     </>
+  );
+}
+
+interface Recurring {
+  id: string;
+  every: number;
+  unit: 'week' | 'month' | 'year';
+  nextOn: string | null;
+  status: 'active' | 'stopped' | 'expired';
+  template: { description: string; amount: number; costCode: string };
+}
+
+/** The firm's repeating expenses above the list (Zoho's Recurring Expenses), each with stop and restart. */
+function RecurringExpenses() {
+  const { can } = useSession();
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<Error | null>(null);
+  const q = useQuery({ queryKey: ['recurring-expenses'], queryFn: () => api<{ recurring: Recurring[] }>('/api/recurring-expenses') });
+  const rows = q.data?.recurring ?? [];
+  if (!rows.length) return null;
+  return (
+    <Panel title={t.recurringTitle}>
+      <ErrorNotice error={error} />
+      <ul className="tool-list">
+        {rows.map((r) => (
+          <li key={r.id} className="tool-row">
+            <span className="tool-main">
+              <span className="strong">{`${r.template.description} · ${inr2(r.template.amount)}`}</span>
+              <span className="muted">{[t.recurringEvery(r.every, r.unit), r.template.costCode, r.status === 'active' && r.nextOn ? t.recurringNext(formatDate(r.nextOn)) : t.recurringStopped].join(' · ')}</span>
+            </span>
+            {can('purchase.edit') && (
+              <Button
+                onClick={async () => {
+                  setError(null);
+                  try {
+                    await api(`/api/recurring-expenses/${r.id}/action`, { method: 'POST', json: { action: r.status === 'active' ? 'stop' : 'resume' } });
+                    await queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] });
+                  } catch (err) {
+                    setError(err as Error);
+                  }
+                }}
+              >
+                {r.status === 'active' ? t.recurringStop : t.recurringResume}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
@@ -148,6 +198,9 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
     billable: e?.billable ?? false,
     itcEligible: e?.itcEligible ?? false,
     reverseCharge: e?.reverseCharge ?? false,
+    repeat: false,
+    repeatEvery: '1-month',
+    repeatEnds: '',
   });
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -176,6 +229,20 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
             <TextField id="ex-inv" label={t.invoiceNo} value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />
             <TextField id="ex-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
           </div>
+          {!e && (
+            <>
+              <Checkbox label={t.repeatExpense} isChecked={v.repeat} onChange={(ev) => setV({ ...v, repeat: ev.currentTarget.checked })} />
+              {v.repeat && (
+                <>
+                  <div className="form-grid form-grid-pair">
+                    <SelectField id="ex-repeat" label={t.repeatEvery} options={[...t.repeatOptions]} value={v.repeatEvery} onChange={(repeatEvery) => setV({ ...v, repeatEvery: repeatEvery ?? '1-month' })} />
+                    <TextField id="ex-repeat-end" label={t.repeatEnds} type="date" value={v.repeatEnds} onChange={(repeatEnds) => setV({ ...v, repeatEnds })} />
+                  </div>
+                  <span className="muted">{t.repeatHint}</span>
+                </>
+              )}
+            </>
+          )}
           <Checkbox label={t.billable} isChecked={v.billable} onChange={(ev) => setV({ ...v, billable: ev.currentTarget.checked })} />
           <span className="muted">{t.billableHint}</span>
           {v.gstRate !== '0' && (
@@ -234,7 +301,9 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
                   reference: v.reference || null,
                   billable: v.billable,
                 };
-                const id = e ? (await api<{ expense: { id: string } }>(`/api/expenses/${e.id}`, { method: 'PUT', json })).expense.id : (await api<{ expense: { id: string } }>('/api/expenses', { method: 'POST', json })).expense.id;
+                const [every, unit] = v.repeatEvery.split('-');
+                const repeat = v.repeat ? { every: Number(every), unit, endsOn: v.repeatEnds || null } : null;
+                const id = e ? (await api<{ expense: { id: string } }>(`/api/expenses/${e.id}`, { method: 'PUT', json })).expense.id : (await api<{ expense: { id: string } }>('/api/expenses', { method: 'POST', json: { ...json, repeat } })).expense.id;
                 if (file) {
                   const form = new FormData();
                   form.append('file', file);

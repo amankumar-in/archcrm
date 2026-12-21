@@ -16,6 +16,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { logPurchase } from '../lib/purchase-log.js';
+import { step } from '../lib/recurrence.js';
 import { indianStates, stateKeys } from '../modules/india.js';
 import { allGstRates, units } from '../modules/quote-math.js';
 import { invoiceCheckout } from './payu.js';
@@ -63,19 +64,6 @@ async function openAdvances(workspaceId: string, by: { contactId?: string | null
   return rows.map(({ a, used }) => ({ ...a, used: r2(used), balance: r2(a.amount - used - a.refunded) })).filter((a) => a.balance > 0.005);
 }
 
-/** Next date of a recurring profile after this one. */
-function step(d: string, every: number, unit: 'week' | 'month' | 'year') {
-  const dt = new Date(`${d}T00:00:00Z`);
-  if (unit === 'week') dt.setUTCDate(dt.getUTCDate() + 7 * every);
-  else if (unit === 'month') {
-    const day = dt.getUTCDate();
-    dt.setUTCDate(1);
-    dt.setUTCMonth(dt.getUTCMonth() + every);
-    const last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
-    dt.setUTCDate(Math.min(day, last));
-  } else dt.setUTCFullYear(dt.getUTCFullYear() + every);
-  return dt.toISOString().slice(0, 10);
-}
 
 /** Make the invoice for one recurring profile, dated its next date; issue it when the profile says so. */
 async function runProfile(r: typeof recurringInvoice.$inferSelect, manual: boolean) {

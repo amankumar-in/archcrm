@@ -7,11 +7,11 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
-import { contact, expense, invoice, quotation, project, purchaseBill, purchaseBillPayment, purchaseEvent, purchaseOrder, user, vendorCredit, vendorProfile, workspace } from '../db/schema/index.js';
+import { contact, expense, invoice, quotation, project, purchaseBill, purchaseBillPayment, purchaseEvent, purchaseOrder, recurringExpense, user, vendorCredit, vendorProfile, workspace, type ExpenseTemplate } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
@@ -23,6 +23,7 @@ import { filePath } from './media.js';
 import { costCodes } from './project-tools.js';
 import { settle as settleBill } from './purchase-bills.js';
 import { paymentModes } from './projects.js';
+import { step } from '../lib/recurrence.js';
 
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -84,6 +85,58 @@ const expenseBody = z.object({
   reference: text(80),
   billable: z.boolean().default(false),
 });
+
+/** Optional on a new expense: repeat it every week, month or year (Zoho's Make Recurring). */
+const expenseCreateBody = expenseBody.extend({
+  repeat: z.object({ every: z.number().int().min(1).max(12), unit: z.enum(['week', 'month', 'year']), endsOn: z.iso.date().nullish() }).nullish(),
+});
+
+const expenseTemplate = (b: z.infer<typeof expenseBody>): ExpenseTemplate => ({ projectId: b.projectId, costCode: b.costCode, description: b.description, vendorId: b.vendorId, vendorName: b.vendorName, vendorGstin: b.vendorGstin, amount: b.amount, gstRate: b.gstRate, itcEligible: b.itcEligible, reverseCharge: b.reverseCharge, mode: b.mode, paidThrough: b.paidThrough, billable: b.billable });
+
+/** Add an expense with the firm's next number. */
+export async function insertExpense(workspaceId: string, body: Omit<typeof expense.$inferInsert, 'workspaceId' | 'number' | 'taxable' | 'gst'>, userId: string | null) {
+  const split = splitGst(Number(body.amount), Number(body.gstRate ?? 0));
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`expense:${workspaceId}`}))`);
+    const [max] = await tx.select({ n: sql<number>`coalesce(max(${expense.number}), 0)::int` }).from(expense).where(eq(expense.workspaceId, workspaceId));
+    const [e] = await tx.insert(expense).values({ ...body, ...split, workspaceId, number: (max?.n ?? 0) + 1, paidBy: body.paidBy ?? userId, createdBy: body.createdBy ?? userId }).returning();
+    return e!;
+  });
+}
+
+/** The daily run: each active recurring expense whose next date has come makes its expense (a few missed periods at most). */
+export async function runRecurringExpenses(log?: FastifyBaseLogger) {
+  let made = 0;
+  const due = await db.select().from(recurringExpense).where(and(eq(recurringExpense.status, 'active'), sql`${recurringExpense.nextOn} <= ${istToday()}`));
+  for (const r0 of due) {
+    for (let i = 0; i < 6; i++) {
+      const [r] = await db.select().from(recurringExpense).where(eq(recurringExpense.id, r0.id));
+      if (!r || r.status !== 'active' || !r.nextOn || r.nextOn > istToday()) break;
+      const date = r.nextOn;
+      const next = step(date, r.every, r.unit);
+      const expired = r.endsOn !== null && next > r.endsOn;
+      // Claim this date first, so a second run can't make the same expense.
+      const [claimed] = await db
+        .update(recurringExpense)
+        .set({ lastOn: date, nextOn: expired ? null : next, status: expired ? 'expired' : 'active' })
+        .where(and(eq(recurringExpense.id, r.id), eq(recurringExpense.nextOn, date)))
+        .returning({ id: recurringExpense.id });
+      if (!claimed) break;
+      const t = r.template;
+      const row = await insertExpense(r.workspaceId, { ...t, costCode: t.costCode as (typeof costCodes)[number], mode: t.mode as (typeof paymentModes)[number], date, recurringId: r.id, invoiceNumber: null, reference: null, paidBy: r.createdBy, createdBy: r.createdBy }, null);
+      await logPurchase(r.workspaceId, 'expense', row.id, `Made by a recurring expense, every ${r.every > 1 ? `${r.every} ${r.unit}s` : r.unit}`, null);
+      made++;
+    }
+  }
+  if (made) log?.info({ made }, 'Recurring expenses made');
+  return made;
+}
+
+export function startRecurringExpenseJob(log: FastifyBaseLogger) {
+  const run = () => void runRecurringExpenses(log).catch((err) => log.warn({ err }, 'Recurring expense job failed'));
+  setTimeout(run, 50_000);
+  setInterval(run, 60 * 60 * 1000).unref();
+}
 
 export async function purchasePayRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: RECEIPT_MAX, files: 1, fields: 2 } });
@@ -380,17 +433,47 @@ export async function purchasePayRoutes(app: FastifyInstance) {
   app.post('/api/expenses', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.create');
-    const body = expenseBody.parse(request.body);
+    const body = expenseCreateBody.parse(request.body);
     await checkExpense(ctx, body);
-    const split = splitGst(body.amount, body.gstRate);
-    const row = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`expense:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ n: sql<number>`coalesce(max(${expense.number}), 0)::int` }).from(expense).where(eq(expense.workspaceId, ctx.workspace.id));
-      const [e] = await tx.insert(expense).values({ ...body, ...split, workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, paidBy: ctx.user.id, createdBy: ctx.user.id }).returning();
-      return e!;
-    });
+    const { repeat, ...fields } = body;
+    const row = await insertExpense(ctx.workspace.id, fields, ctx.user.id);
     await logPurchase(ctx.workspace.id, 'expense', row.id, `Expense of ${rupees(row.amount)} recorded`, ctx.user.id);
-    return reply.code(201).send({ expense: row });
+    let recurring = null;
+    if (repeat) {
+      if (repeat.endsOn && repeat.endsOn < fields.date) throw badRequest('The end date is before the first expense.');
+      const next = step(fields.date, repeat.every, repeat.unit);
+      [recurring] = await db
+        .insert(recurringExpense)
+        .values({ workspaceId: ctx.workspace.id, every: repeat.every, unit: repeat.unit, endsOn: repeat.endsOn ?? null, nextOn: repeat.endsOn && next > repeat.endsOn ? null : next, lastOn: fields.date, status: repeat.endsOn && next > repeat.endsOn ? 'expired' : 'active', template: expenseTemplate(fields), createdBy: ctx.user.id })
+        .returning();
+      await db.update(expense).set({ recurringId: recurring!.id }).where(eq(expense.id, row.id));
+      await logPurchase(ctx.workspace.id, 'expense', row.id, `Repeats every ${repeat.every > 1 ? `${repeat.every} ${repeat.unit}s` : repeat.unit}`, ctx.user.id);
+    }
+    return reply.code(201).send({ expense: row, recurring });
+  });
+
+  // ---------- Recurring expenses ----------
+  app.get('/api/recurring-expenses', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    money(ctx);
+    const rows = await db.select().from(recurringExpense).where(and(eq(recurringExpense.workspaceId, ctx.workspace.id), sql`${recurringExpense.status} <> 'expired'`)).orderBy(asc(recurringExpense.nextOn));
+    return { recurring: rows };
+  });
+
+  /** Stop or restart a recurring expense; a restart picks up from its next date still to come. */
+  app.post<{ Params: { id: string } }>('/api/recurring-expenses/:id/action', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    const id = z.uuid().safeParse(request.params.id);
+    const [r] = id.success ? await db.select().from(recurringExpense).where(and(eq(recurringExpense.id, id.data), eq(recurringExpense.workspaceId, ctx.workspace.id))) : [];
+    if (!r) throw notFound('Recurring expense');
+    const { action } = z.object({ action: z.enum(['stop', 'resume']) }).parse(request.body);
+    // Periods missed while stopped are skipped, not made late.
+    let next = r.nextOn ?? (r.lastOn ? step(r.lastOn, r.every, r.unit) : istToday());
+    while (next < istToday()) next = step(next, r.every, r.unit);
+    const [row] = await db.update(recurringExpense).set(action === 'stop' ? { status: 'stopped' } : { status: 'active', nextOn: next }).where(eq(recurringExpense.id, r.id)).returning();
+    return { recurring: row };
   });
 
   app.get<{ Params: { id: string } }>('/api/expenses/:id', async (request) => {

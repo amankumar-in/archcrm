@@ -771,6 +771,13 @@
       "when": 1797887560058,
       "tag": "0109_payment_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797890597198,
+      "tag": "0110_recurring_expenses",
+      "breakpoints": true
     }
   ]
 }

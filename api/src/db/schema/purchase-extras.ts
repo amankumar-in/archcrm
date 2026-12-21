@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 // The rest of purchase-to-pay (Zoho Books Purchases): what the firm keeps about each vendor, advances and vendor
 // credits, site expenses with their receipt, and one history of what happened to each order, bill and expense.
-import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -104,6 +104,8 @@ export const expense = pgTable(
     /** Recoverable from the client on the next invoice (Zoho: Unbilled until invoiced). */
     billable: boolean('billable').notNull().default(false),
     invoiceId: uuid('invoice_id'),
+    /** The recurring expense that made this one. */
+    recurringId: uuid('recurring_id'),
     receiptKey: text('receipt_key'),
     receiptName: text('receipt_name'),
     receiptType: text('receipt_type'),
@@ -159,4 +161,42 @@ export const vendorBillUpload = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('vendor_bill_upload_order_idx').on(t.orderId)],
+);
+
+/** What a recurring expense copies into each expense it makes (everything but the date). */
+export interface ExpenseTemplate {
+  projectId: string | null;
+  costCode: string;
+  description: string;
+  vendorId: string | null;
+  vendorName: string | null;
+  vendorGstin: string | null;
+  amount: number;
+  gstRate: number;
+  itcEligible: boolean;
+  reverseCharge: boolean;
+  mode: string;
+  paidThrough: string;
+  billable: boolean;
+}
+
+/** A repeating expense (Zoho Books' Recurring Expenses): office rent, salaries, software, made on schedule. */
+export const recurringExpense = pgTable(
+  'recurring_expense',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    every: integer('every').notNull().default(1),
+    unit: text('unit').$type<'week' | 'month' | 'year'>().notNull().default('month'),
+    endsOn: date('ends_on'),
+    nextOn: date('next_on'),
+    lastOn: date('last_on'),
+    status: text('status').$type<'active' | 'stopped' | 'expired'>().notNull().default('active'),
+    template: jsonb('template').$type<ExpenseTemplate>().notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('recurring_expense_next_idx').on(t.status, t.nextOn)],
 );
