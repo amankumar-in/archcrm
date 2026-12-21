@@ -511,6 +511,61 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     });
   });
 
+  // ---------- Client statement ----------
+  /**
+   * A client's statement (Zoho Books' customer statement): invoices and credit notes, every payment and advance, and
+   * the balance after each, for a period, with the opening balance from before it. Counts what the figures count.
+   */
+  app.get<{ Params: { id: string } }>('/api/contacts/:id/statement', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Contact');
+    const [c] = await db.select().from(contact).where(and(eq(contact.id, id.data), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!c) throw notFound('Contact');
+    const today = istToday();
+    const fy = (() => {
+      const [y, m] = today.split('-').map(Number) as [number, number];
+      return `${m >= 4 ? y : y - 1}-04-01`;
+    })();
+    const q = z.object({ from: z.iso.date().default(fy), to: z.iso.date().default(today) }).refine((x) => x.from <= x.to, 'The start date is after the end date.').parse(request.query);
+    const lines = (
+      await db.execute(sql`
+        select * from (
+          select i.invoice_date as date, case when i.kind = 'credit_note' then 'credit' else 'invoice' end as kind, i.number as ref,
+            case when i.kind = 'credit_note' then 0 else i.total end::float as debit, case when i.kind = 'credit_note' then i.total else 0 end::float as credit, i.share_token as token
+          from invoice i left join project pr on pr.id = i.project_id
+          where i.workspace_id = ${ctx.workspace.id} and coalesce(i.contact_id, pr.contact_id) = ${c.id} and i.kind in ('tax', 'retainer', 'credit_note') and i.status not in ('draft', 'void', 'pending_approval')
+          union all
+          select x.received_on, 'payment', concat('PR-', lpad(x.number::text, 4, '0'), ' ', upper(x.mode), case when x.reference is not null then concat(', ', x.reference) end), 0, (x.amount + x.tds + x.bank_charges)::float, null
+          from project_payment x join project pr on pr.id = x.project_id where pr.workspace_id = ${ctx.workspace.id} and pr.contact_id = ${c.id}
+          union all
+          select x.received_on, 'payment', concat('PR-', lpad(x.number::text, 4, '0'), ' ', upper(x.mode), ' on ', i.number), 0, (x.amount + x.tds + x.bank_charges)::float, null
+          from invoice_payment x join invoice i on i.id = x.invoice_id left join project pr on pr.id = i.project_id
+          where i.workspace_id = ${ctx.workspace.id} and coalesce(i.contact_id, pr.contact_id) = ${c.id} and x.advance_id is null
+          union all
+          select a.received_on, 'advance', concat('Advance ', lpad(a.number::text, 4, '0')), 0, (a.amount - a.refunded)::float, null
+          from customer_advance a where a.workspace_id = ${ctx.workspace.id} and a.contact_id = ${c.id}
+        ) t where t.date <= ${q.to}::date order by t.date, t.debit desc`)
+    ).rows as Array<{ date: string | Date; kind: string; ref: string | null; debit: number; credit: number; token: string | null }>;
+    const day = (d: string | Date) => (typeof d === 'string' ? d.slice(0, 10) : new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10));
+    const all = lines.map((l) => ({ date: day(l.date), kind: l.kind, ref: l.ref ?? '', debit: r2(Number(l.debit)), credit: r2(Number(l.credit)), token: l.token }));
+    const opening = r2(all.filter((l) => l.date < q.from).reduce((s, l) => s + l.debit - l.credit, 0));
+    let running = opening;
+    const rows = all.filter((l) => l.date >= q.from).map((l) => ({ ...l, balance: (running = r2(running + l.debit - l.credit)) }));
+    return {
+      client: { id: c.id, name: c.company ?? c.name, gstin: c.gstin, address: c.address, email: c.email },
+      firm: firmDetails(ctx.workspace),
+      from: q.from,
+      to: q.to,
+      opening,
+      rows,
+      closing: running,
+      invoiced: r2(rows.reduce((s, l) => s + l.debit, 0)),
+      received: r2(rows.reduce((s, l) => s + l.credit, 0)),
+    };
+  });
+
   // ---------- Client portal ----------
   /** The client's own link: create it, or turn it off. */
   app.post<{ Params: { id: string } }>('/api/contacts/:id/portal', async (request) => {

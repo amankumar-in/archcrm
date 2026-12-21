@@ -1,3 +1,4 @@
+import { ClientStatement } from './ClientStatement';
 import { ContactRelationsCard } from './ContactRelations';
 import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 import { MessageComposer } from '../../components/MessageComposer';
@@ -331,6 +332,7 @@ export function ContactRecord() {
           <Table head={[r.record, labels.leads.status, r.value, r.dueOn]} rows={d.invoices.map((i) => ({ key: i.id, to: `/app/invoices/${i.id}`, cells: [String(i.number ?? labels.top.draftInvoice), String(i.status), rupees(i.total), i.dueDate ? formatDate(String(i.dueDate)) : '—'] }))} />
         </RecordCard>
       )}
+      {tab === 'money' && can('invoices.view') && <ClientStatement contactId={x.id} />}
       {tab === 'orders' && (
         <RecordCard title={r.orders}>
           <Table head={[r.record, labels.leads.status, r.value]} rows={d.orders.map((o) => ({ key: o.id, to: `/app/purchase/${o.id}`, cells: [`PO-${String(o.number).padStart(4, '0')}`, String(o.status), rupees(o.total)] }))} />
