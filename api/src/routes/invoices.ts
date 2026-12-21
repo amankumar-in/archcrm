@@ -47,6 +47,7 @@ const itemBody = z.object({
   quantity: z.number().positive('Quantity must be more than 0.').max(10_000_000),
   rate: z.number().min(0).max(1_000_000_000),
   discountPercent: z.number().min(0).max(100).default(0),
+  discountAmount: z.number().min(0).max(100_000_000_000).nullish().transform((v) => v || null),
   gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.'),
 });
 
@@ -98,12 +99,13 @@ export async function loadInvoice(ctx: WorkspaceContext, id: string) {
   return row;
 }
 
-export async function saveItems(inv: Invoice, items: z.infer<typeof itemBody>[], firmState: string | null) {
+export async function saveItems(inv: Invoice, raw: Array<Omit<z.infer<typeof itemBody>, 'discountAmount'> & { discountAmount?: number | null }>, firmState: string | null) {
+  const items = raw.map((i) => ({ ...i, discountAmount: i.discountAmount ?? null }));
   const totals = quoteTotals(items, firmState, inv.placeOfSupply);
   await db.transaction(async (tx) => {
     await tx.delete(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (items.length) await tx.insert(invoiceItem).values(items.map((i, position) => ({ ...i, invoiceId: inv.id, position, amount: lineAmount(i) })));
-    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
+    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
     await tx.update(invoice).set(stored).where(eq(invoice.id, inv.id));
   });
   return totals;
@@ -416,7 +418,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       .parse(request.body ?? {});
     const date = istToday();
     let values: Partial<typeof invoice.$inferInsert> = {};
-    let items: Array<z.infer<typeof itemBody>> = [];
+    let items: Array<Omit<z.infer<typeof itemBody>, 'discountAmount'> & { discountAmount?: number | null }> = [];
     if (body.projectId || body.milestoneId) {
       const [m] = body.milestoneId ? await db.select().from(projectMilestone).where(eq(projectMilestone.id, body.milestoneId)) : [];
       const projectId = body.projectId ?? m?.projectId;
@@ -433,16 +435,19 @@ export async function invoiceRoutes(app: FastifyInstance) {
       // Optional lines the client did not pick stay off the invoice; the quote-level discount is folded into each line.
       const counted = qi.filter((i) => !i.optional || i.selected);
       const afterLines = counted.reduce((sum, i) => sum + Number(i.amount), 0);
-      const factor = afterLines > 0 ? Number(q.taxable) / afterLines : 1;
+      const factor = afterLines > 0 ? (Number(q.taxable) - Number(q.shipping)) / afterLines : 1;
       items = counted.map((i) => ({
         description: i.section ? `${i.section}: ${i.description}` : i.description,
         hsnSac: i.hsnSac,
         unit: i.unit,
         quantity: Number(i.quantity),
         rate: Number(i.rate),
-        discountPercent: Math.round((100 - (100 - Number(i.discountPercent)) * Math.min(1, factor)) * 100) / 100,
+        // The line's own discount and its share of the quote discount, in rupees, so the invoice matches the quote.
+        discountPercent: 0,
+        discountAmount: Math.round((Number(i.quantity) * Number(i.rate) - Number(i.amount) * Math.min(1, factor)) * 100) / 100,
         gstRate: Number(i.gstRate),
       }));
+      if (q.shipping > 0) items.push({ description: 'Transport and handling', hsnSac: '996511', unit: 'lumpsum', quantity: 1, rate: q.shipping, discountPercent: 0, discountAmount: null, gstRate: Number(q.shippingGstRate) });
     } else if (body.contactId) {
       const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
       if (!c) throw badRequest('That contact does not exist.');

@@ -23,6 +23,21 @@ export const workspace = pgTable('workspace', {
   invoiceApprovalLimit: integer('invoice_approval_limit'),
   /** The look of printed invoices: standard, compact (no GST table) or detailed (HSN summary, signature, UPI QR). */
   invoiceTemplate: text('invoice_template').notNull().default('standard'),
+  /** Quote preferences (Zoho's Settings > Quotes): numbering, validity, what clients may do, conversion, layout. */
+  quotePrefix: text('quote_prefix').notNull().default('Q'),
+  quoteNextNumber: integer('quote_next_number'),
+  quoteValidityDays: integer('quote_validity_days').notNull().default(30),
+  quoteClientAccept: boolean('quote_client_accept').notNull().default(true),
+  quoteEditAccepted: boolean('quote_edit_accepted').notNull().default(false),
+  quoteAutoInvoice: text('quote_auto_invoice').$type<'none' | 'draft' | 'issue'>().notNull().default('none'),
+  quoteHideZero: boolean('quote_hide_zero').notNull().default(false),
+  quoteTemplate: text('quote_template').$type<'standard' | 'compact' | 'detailed'>().notNull().default('standard'),
+  quoteAccent: text('quote_accent').notNull().default('blue'),
+  /** Quotes above this total, or with a discount above this percent, wait for an owner's approval before sending. */
+  quoteApprovalLimit: integer('quote_approval_limit'),
+  quoteMaxDiscount: numeric('quote_max_discount', { precision: 5, scale: 2, mode: 'number' }),
+  defaultQuoteNotes: text('default_quote_notes'),
+  defaultQuoteTerms: text('default_quote_terms'),
   /** When the starter quotation catalogue (work types, tiers, brands, templates) was added. */
   quoteCatalogueSeededAt: timestamp('quote_catalogue_seeded_at', { withTimezone: true }),
   gstRates: numeric('gst_rates', { precision: 5, scale: 2, mode: 'number' }).array().notNull().default(sql`'{0,5,18,40}'::numeric[]`),

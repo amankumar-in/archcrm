@@ -229,7 +229,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         });
         await tx.insert(purchaseOrderItem).values(items);
         const totals = quoteTotals(items, ctx.workspace.state, row!.vendorState);
-        const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
+        const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
         const first = lines.find((r) => r.i.id === body.fromQuote![0]!.quotationItemId)!;
         const notes = estimated.length ? [row!.notes, `Estimated at the quoted rate less 25% (no purchase rate in the catalogue): ${estimated.join('; ')}. Confirm with the vendor.`].filter(Boolean).join('\n') : row!.notes;
         await tx.update(purchaseOrder).set({ ...stored, notes, costCode: costHeadFor(first.category, first.i.section, first.i.description) }).where(eq(purchaseOrder.id, row!.id));
@@ -298,7 +298,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       header.vendorId = await vendorContact(ctx, { name: header.vendorName.trim(), phone: header.vendorPhone ?? null, gstin: header.vendorGstin ?? null, state: header.vendorState ?? null });
     }
     const totals = quoteTotals(items, ctx.workspace.state, header.vendorState ?? null);
-    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
+    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
     await db.transaction(async (tx) => {
       await tx.update(purchaseOrder).set({ ...header, ...stored }).where(eq(purchaseOrder.id, o.id));
       await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));

@@ -122,9 +122,9 @@ export const purchaseEvent = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
-    entity: text('entity').$type<'order' | 'bill' | 'credit' | 'expense' | 'invoice'>().notNull(),
+    entity: text('entity').$type<'order' | 'bill' | 'credit' | 'expense' | 'invoice' | 'quotation'>().notNull(),
     entityId: uuid('entity_id').notNull(),
-    kind: text('kind').$type<'event' | 'comment'>().notNull().default('event'),
+    kind: text('kind').$type<'event' | 'comment' | 'client'>().notNull().default('event'),
     text: text('text').notNull(),
     userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),

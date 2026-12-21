@@ -21,6 +21,7 @@ import { projectToolRoutes } from './routes/project-tools.js';
 import { purchaseBillRoutes } from './routes/purchase-bills.js';
 import { purchasePayRoutes } from './routes/purchase-pay.js';
 import { invoiceMoreRoutes } from './routes/invoices-more.js';
+import { quotationMoreRoutes } from './routes/quotations-more.js';
 import { designBriefRoutes } from './routes/design-brief.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { documentRoutes } from './routes/documents.js';
@@ -128,6 +129,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(dealRoutes);
   await app.register(contactRoutes);
   await app.register(quotationRoutes);
+  await app.register(quotationMoreRoutes);
   await app.register(quoteLibraryRoutes);
   await app.register(quoteCatalogueRoutes);
   await app.register(projectToolRoutes);

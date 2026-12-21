@@ -26,7 +26,7 @@ export const quotation = pgTable(
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
-    status: text('status').$type<'draft' | 'sent' | 'accepted' | 'rejected' | 'superseded'>().notNull().default('draft'),
+    status: text('status').$type<'draft' | 'pending_approval' | 'approved' | 'sent' | 'accepted' | 'rejected' | 'superseded'>().notNull().default('draft'),
     quoteDate: date('quote_date').notNull(),
     validUntil: date('valid_until'),
     /** State key of the place of supply; decides CGST+SGST (same state as the firm) or IGST. */
@@ -65,6 +65,21 @@ export const quotation = pgTable(
     notes: text('notes'),
     terms: text('terms'),
     paymentTerms: text('payment_terms'),
+    /** Reverse charge applies (the client pays the GST itself). */
+    reverseCharge: boolean('reverse_charge').notNull().default(false),
+    /** Transport and handling charge and its GST rate (Zoho's Shipping Charges). */
+    shipping: money('shipping').notNull().default(0),
+    shippingGstRate: numeric('shipping_gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
+    /** On acceptance, a retainer invoice for this percentage of the total is made (Zoho's automatic retainer). */
+    retainerPercent: numeric('retainer_percent', { precision: 5, scale: 2, mode: 'number' }),
+    /** The shared link stops working after this date (Zoho's Link Expiration Date); null keeps it open. */
+    shareExpiresOn: date('share_expires_on'),
+    /** Approvals (PandaDoc approval workflow, Zoho's Pending Approval). */
+    submittedBy: text('submitted_by').references(() => user.id, { onDelete: 'set null' }),
+    approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** When the accepted quote was turned into an invoice (Zoho's Invoiced status). */
+    invoicedAt: timestamp('invoiced_at', { withTimezone: true }),
     // Totals, recalculated on every save.
     subtotal: money('subtotal').notNull().default(0),
     discountTotal: money('discount_total').notNull().default(0),
@@ -115,6 +130,10 @@ export const quotationItem = pgTable(
     quantity: numeric('quantity', { precision: 12, scale: 3, mode: 'number' }).notNull(),
     rate: money('rate').notNull(),
     discountPercent: numeric('discount_percent', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+    /** A line discount in rupees, instead of the percentage. */
+    discountAmount: money('discount_amount'),
+    /** The client may change the quantity of this line on their link (PandaDoc's editable quantity). */
+    clientQty: boolean('client_qty').notNull().default(false),
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
     amount: money('amount').notNull(),
   },
@@ -270,4 +289,24 @@ export const quoteTemplateItem = pgTable(
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
   },
   (t) => [index('quote_template_item_idx').on(t.templateId, t.position)],
+);
+
+/** Files attached to a quotation (drawings, mood boards, brochures): up to 5, 10 MB each, as in Zoho. */
+export const quotationAttachment = pgTable(
+  'quotation_attachment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    quotationId: uuid('quotation_id')
+      .notNull()
+      .references(() => quotation.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    /** Shown to the client on the shared link and portal. */
+    shared: boolean('shared').notNull().default(true),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('quotation_attachment_idx').on(t.quotationId)],
 );

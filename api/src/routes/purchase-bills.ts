@@ -106,7 +106,7 @@ function dueFor(h: { billDate: string; paymentTermsDays: number | null; dueDate?
 /** Totals for a bill, and the TDS on its value before GST (how TDS is worked out when GST is shown separately). */
 function billTotals(items: BillBody['items'], firmState: string | null, vendorState: string | null, h: Pick<BillBody, 'tdsRate' | 'tdsAmount'>) {
   const totals = quoteTotals(items, firmState, vendorState);
-  const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, ...stored } = totals;
+  const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
   const tdsAmount = h.tdsAmount !== null && h.tdsAmount !== undefined ? r2(h.tdsAmount) : h.tdsRate ? Math.round((stored.taxable * h.tdsRate) / 100) : 0;
   if (tdsAmount > stored.total) throw badRequest('TDS cannot be more than the bill.');
   return { totals, stored: { ...stored, tdsAmount } };
