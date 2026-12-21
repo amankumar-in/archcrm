@@ -1,3 +1,4 @@
+import { downloadPersonal, ErasePersonDialog } from './PersonalData';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import Button from '@atlaskit/button/new';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
@@ -111,7 +112,8 @@ export function ContactRecord() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { can } = useSession();
+  const { can, role } = useSession();
+  const [erasing, setErasing] = useState(false);
   const leadOptions = useLeadOptions().data;
   const [tab, setTab] = useState<Tab>('overview');
   const [archiving, setArchiving] = useState(false);
@@ -228,7 +230,7 @@ export function ContactRecord() {
         more={
           <MoreActions
             label={labels.invoices.more}
-            items={[can('contacts.edit') && { label: labels.common.edit, onClick: () => navigate(`/app/contacts/${x.id}/edit`) }, can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, { label: labels.recordHistory.viewHistory, onClick: () => setHistory(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
+            items={[can('contacts.edit') && { label: labels.common.edit, onClick: () => navigate(`/app/contacts/${x.id}/edit`) }, can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, { label: labels.recordHistory.viewHistory, onClick: () => setHistory(true) }, can('data.export') && { label: labels.privacy.download, onClick: () => void downloadPersonal(x.id) }, role?.key === 'owner' && { label: labels.privacy.erase, onClick: () => setErasing(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
           />
         }
         about={
@@ -380,7 +382,8 @@ export function ContactRecord() {
           </ModalDialog>
         )}
         {history && <PropertyHistoryPanel object="contacts" recordId={x.id} name={x.name} onClose={() => setHistory(false)} onRestored={() => void refresh()} />}
-        {merging && <MergeReview firstId={x.id} onClose={() => setMerging(false)} onMerged={(kept) => { setMerging(false); if (kept !== x.id) navigate(`/app/contacts/${kept}`); else void refresh(); }} />}
+        {erasing && <ErasePersonDialog contactId={x.id} name={x.name} onClose={() => setErasing(false)} onDone={() => { setErasing(false); void refresh(); }} />}
+      {merging && <MergeReview firstId={x.id} onClose={() => setMerging(false)} onMerged={(kept) => { setMerging(false); if (kept !== x.id) navigate(`/app/contacts/${kept}`); else void refresh(); }} />}
       </ModalTransition>
     </>
   );

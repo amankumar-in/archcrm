@@ -165,3 +165,22 @@ export const invitation = pgTable(
   },
   (table) => [index('invitation_workspace_idx').on(table.workspaceId)],
 );
+
+/** The firm's own audit log (plan section 5): settings, access and data changes made by its people. */
+export const firmAudit = pgTable(
+  'firm_audit',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    /** What it was done to, as people read it ("Role: Site supervisor", "Contact C-0012"). */
+    target: text('target'),
+    detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({}),
+    ip: text('ip'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('firm_audit_ws_idx').on(t.workspaceId, t.createdAt)],
+);

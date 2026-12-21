@@ -624,6 +624,13 @@
       "when": 1797868537451,
       "tag": "0088_two_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797868879780,
+      "tag": "0089_firm_audit",
+      "breakpoints": true
     }
   ]
 }

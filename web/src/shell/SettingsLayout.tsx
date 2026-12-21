@@ -25,6 +25,8 @@ export function useSettingsPages() {
         { to: '/app/settings/contact-tags', label: labels.contactRecord.tagSettings, show: can('settings.workspace') },
         { to: '/app/settings/close-reasons', label: labels.lost.reasonsTitle, show: can('settings.workspace') },
         { to: '/app/settings/lead-assignment', label: labels.capture.assignment, show: can('settings.workspace') },
+        { to: '/app/settings/audit', label: labels.audit.title, show: can('settings.workspace') },
+        { to: '/app/settings/privacy', label: labels.audit.privacyTitle, show: can('data.export') },
       ],
     },
     { title: s.groupYou, items: [{ to: '/app/settings/profile', label: s.profile, show: true }, { to: '/app/settings/notifications', label: labels.notifySettings.title, show: true }] },

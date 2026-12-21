@@ -1,0 +1,84 @@
+import { and, eq, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { db } from '../db/client.js';
+import { contact } from '../db/schema/index.js';
+import { assertCan, requireMember } from '../lib/context.js';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import { OWNER_ROLE_KEY } from '../access/default-roles.js';
+
+/**
+ * Data and privacy (plan section 5: DPDP Act 2023). A firm can take all its data with it, and answer a person's
+ * request to see or erase what the firm holds about them. Tax invoices keep the billing name and GSTIN, which GST
+ * law requires the firm to keep for eight years; everything else about the person is removed.
+ */
+const firmTables = [
+  'lead', 'lead_activity', 'contact', 'contact_activity', 'deal', 'deal_activity', 'project', 'project_stage', 'project_milestone', 'project_payment',
+  'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
+  'custom_field', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view',
+];
+const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url']);
+const clean = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !hidden.has(k))));
+
+export async function privacyRoutes(app: FastifyInstance) {
+  /** Everything the firm keeps, as one JSON file (tables by name). */
+  app.get('/api/privacy/export', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'data.export');
+    if (ctx.role.recordAccess !== 'all') throw forbidden('Only people who can see every record can export the whole firm.');
+    const out: Record<string, unknown> = { firm: { id: ctx.workspace.id, name: ctx.workspace.name, exportedAt: new Date().toISOString() } };
+    for (const t of firmTables) {
+      const hasWs = ((await db.execute(sql`select 1 from information_schema.columns where table_name = ${t} and column_name = 'workspace_id'`)).rows.length) > 0;
+      out[t] = hasWs ? clean((await db.execute(sql`select * from ${sql.raw(`"${t}"`)} where workspace_id = ${ctx.workspace.id}`)).rows as Array<Record<string, unknown>>) : [];
+    }
+    reply.header('content-disposition', `attachment; filename="archcrm-${ctx.workspace.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json"`);
+    return out;
+  });
+
+  const loadContact = async (workspaceId: string, id: string) => {
+    if (!z.uuid().safeParse(id).success) throw notFound('Contact');
+    const [c] = await db.select().from(contact).where(and(eq(contact.id, id), eq(contact.workspaceId, workspaceId)));
+    if (!c) throw notFound('Contact');
+    return c;
+  };
+
+  /** What the firm holds about one person (a data access request). */
+  app.get<{ Params: { id: string } }>('/api/privacy/contacts/:id/export', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'data.export');
+    const c = await loadContact(ctx.workspace.id, request.params.id);
+    const q = async (s: ReturnType<typeof sql>) => clean((await db.execute(s)).rows as Array<Record<string, unknown>>);
+    const data = {
+      person: clean([c as unknown as Record<string, unknown>])[0],
+      leads: await q(sql`select * from lead where contact_id = ${c.id}`),
+      calls_and_notes: [...(await q(sql`select a.* from lead_activity a join lead l on l.id = a.lead_id where l.contact_id = ${c.id}`)), ...(await q(sql`select * from contact_activity where contact_id = ${c.id}`))],
+      deals: await q(sql`select * from deal where contact_id = ${c.id}`),
+      site_visits: await q(sql`select * from site_visit where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`),
+      quotations: await q(sql`select id, number, version, title, status, client_name, client_phone, client_email, total, created_at from quotation where contact_id = ${c.id}`),
+      invoices: await q(sql`select id, number, kind, status, client_name, client_gstin, total, invoice_date from invoice where contact_id = ${c.id}`),
+      projects: await q(sql`select id, number, name, client_name, client_phone, site_address, status from project where contact_id = ${c.id}`),
+    };
+    reply.header('content-disposition', `attachment; filename="personal-data-${c.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json"`);
+    return data;
+  });
+
+  /** Erase a person's personal data (an erasure request). Owners only, and the name must be typed to confirm. */
+  app.post<{ Params: { id: string } }>('/api/privacy/contacts/:id/erase', async (request) => {
+    const ctx = await requireMember(request);
+    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only the firm’s owner can erase a person’s data.');
+    const c = await loadContact(ctx.workspace.id, request.params.id);
+    const b = z.object({ confirmName: z.string() }).parse(request.body);
+    if (b.confirmName.trim().toLowerCase() !== c.name.trim().toLowerCase()) throw badRequest('Type the person’s name exactly to confirm.');
+    const label = `Erased person C-${String(c.number).padStart(4, '0')}`;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`update contact set name = ${label}, phone = null, alt_phone = null, email = null, address = null, notes = null, company = null, custom = '{}'::jsonb where id = ${c.id}`);
+      await tx.execute(sql`update lead set name = ${label}, phone = '0000000000', alt_phone = null, email = null, requirements = null, locality = null, custom = '{}'::jsonb where contact_id = ${c.id}`);
+      await tx.execute(sql`update lead_activity set body = '[erased]' where lead_id in (select id from lead where contact_id = ${c.id})`);
+      await tx.execute(sql`update contact_activity set body = '[erased]' where contact_id = ${c.id}`);
+      await tx.execute(sql`update site_visit set contact_name = ${label}, contact_phone = null, address = null, landmark = null, gate_note = null where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
+      await tx.execute(sql`update quotation set client_phone = null, client_email = null where contact_id = ${c.id}`);
+      await tx.execute(sql`update project set client_phone = null where contact_id = ${c.id}`);
+    });
+    return { contact: { id: c.id, name: label } };
+  });
+}

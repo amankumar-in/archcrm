@@ -23,6 +23,8 @@ import { customFieldRoutes } from './routes/custom-fields.js';
 import { teamRoutes } from './routes/teams.js';
 import { checklistRoutes } from './routes/checklists.js';
 import { billingRoutes } from './routes/billing.js';
+import { auditHooks, auditRoutes } from './routes/audit.js';
+import { privacyRoutes } from './routes/privacy.js';
 import { automationHooks, automationRoutes } from './routes/automations.js';
 import { quoteLibraryRoutes, quotationRoutes } from './routes/quotations.js';
 import { quoteCatalogueRoutes } from './routes/quote-catalogue.js';
@@ -135,6 +137,9 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(accountRoutes);
   await app.register(settingsRoutes);
   automationHooks(app);
+  auditHooks(app);
+  await app.register(auditRoutes);
+  await app.register(privacyRoutes);
   await app.register(automationRoutes);
   await app.register(leadRoutes);
   await app.register(dashboardRoutes);

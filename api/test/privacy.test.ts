@@ -1,0 +1,41 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../src/db/client.js';
+import { call, firmWithMember, freshApp } from './helpers.js';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await freshApp();
+});
+afterAll(async () => {
+  await app?.close();
+  await pool.end();
+});
+
+describe('data and privacy', () => {
+  it('exports the firm and one person, erases a person (owner only, name typed), and logs settings changes and deletions', async () => {
+    const { owner, member } = await firmWithMember(app, 'sales');
+    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Privacy Person', phone: '9811177788', email: 'pp@example.com', source: 'walk_in' })).json().lead;
+    await call(app, owner, 'POST', `/api/leads/${lead.id}/activities`, { type: 'note', body: 'Lives in Baner, two kids' });
+    const firm = await call(app, owner, 'GET', '/api/privacy/export');
+    expect(firm.statusCode).toBe(200);
+    expect(firm.json().lead.some((l: { name: string }) => l.name === 'Privacy Person')).toBe(true);
+    const contactId = (await call(app, owner, 'GET', `/api/leads/${lead.id}`)).json().lead.contactId;
+    const person = (await call(app, owner, 'GET', `/api/privacy/contacts/${contactId}/export`)).json();
+    expect(person.calls_and_notes.some((a: { body: string }) => a.body.includes('Baner'))).toBe(true);
+    expect((await call(app, member, 'POST', `/api/privacy/contacts/${contactId}/erase`, { confirmName: 'Privacy Person' })).statusCode).toBe(403);
+    expect((await call(app, owner, 'POST', `/api/privacy/contacts/${contactId}/erase`, { confirmName: 'someone else' })).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', `/api/privacy/contacts/${contactId}/erase`, { confirmName: 'privacy person' })).statusCode).toBe(200);
+    const after = (await call(app, owner, 'GET', `/api/leads/${lead.id}`)).json();
+    expect(after.lead.name).toMatch(/^Erased person C-/);
+    expect(after.lead.email).toBeNull();
+    expect(after.activities.every((a: { body: string }) => !a.body.includes('Baner'))).toBe(true);
+
+    // The audit log has the settings change and the erasure.
+    await call(app, owner, 'POST', '/api/teams', { name: 'Audit team', members: [] });
+    const log = (await call(app, owner, 'GET', '/api/audit?kind=changes')).json().entries.map((e: { action: string }) => e.action);
+    expect(log).toEqual(expect.arrayContaining(['teams.post', 'privacy.post']));
+    const signins = (await call(app, owner, 'GET', '/api/audit?kind=signins')).json().entries;
+    expect(signins.length).toBeGreaterThan(0);
+  });
+});
