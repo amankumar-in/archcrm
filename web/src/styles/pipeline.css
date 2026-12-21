@@ -1583,3 +1583,64 @@
     border-inline-start: 0;
   }
 }
+
+.dcard-extra {
+  overflow: hidden;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Customise deal cards panel ---------- */
+.cf-scope {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.cf-heading {
+  margin: var(--ds-space-100) 0 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+  text-transform: uppercase;
+}
+
+.cf-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-tabs {
+  display: flex;
+  gap: var(--ds-space-050);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.cf-tabs button {
+  padding: var(--ds-space-075) var(--ds-space-150);
+  border: 0;
+  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.cf-tabs button.is-on {
+  border-block-end-color: var(--ds-border-selected);
+  color: var(--ds-text-selected);
+}
+
+.side-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}

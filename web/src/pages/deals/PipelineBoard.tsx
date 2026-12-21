@@ -44,10 +44,11 @@ import { TextField } from '../../components/fields';
 import { api } from '../../lib/api';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import { daysInStage, dealNumber, inrShort, usePipelines, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
-import { formatDateTime, labelOf, useLeadOptions, useMembers } from '../../lib/leads';
+import { formatDateTime, formatPhone, labelOf, useLeadOptions, useMembers } from '../../lib/leads';
 import { PageHeader } from '../../components/common';
 import { PipelineEditor } from './PipelineEditor';
 import { AddDealDialog } from './AddDealDialog';
+import { CardFieldsContext, CardFieldsPanel, useCardFields, useCardFieldsInBoard, type CardField } from './CardFields';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -151,6 +152,7 @@ export function PipelineBoard() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [editing, setEditing] = useState(false);
+  const [customising, setCustomising] = useState(false);
   const [creating, setCreating] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [phoneSheet, setPhoneSheet] = useState(false);
@@ -187,6 +189,7 @@ export function PipelineBoard() {
     queryFn: () => api<BoardData>(`/api/deals?${query}`),
     placeholderData: keepPreviousData,
   });
+  const cardFields = useCardFields(board.data?.pipeline?.id ?? '');
 
   if (board.isPending) return <Loading />;
   const pipeline = board.data?.pipeline;
@@ -239,6 +242,10 @@ export function PipelineBoard() {
             {p.name}
           </DropdownItem>
         ))}
+      </DropdownItemGroup>
+      {/* Card fields apply only to the person choosing them, so everyone can customise them. */}
+      <DropdownItemGroup hasSeparator>
+        <DropdownItem onClick={() => setCustomising(true)}>{labels.cardFields.title}</DropdownItem>
       </DropdownItemGroup>
       {can('settings.workspace') && (
         <DropdownItemGroup hasSeparator>
@@ -481,6 +488,7 @@ export function PipelineBoard() {
       ) : view === 'list' ? (
         <DealList deals={deals} pipeline={pipeline} />
       ) : (
+        <CardFieldsContext.Provider value={cardFields}>
         <Board
           deals={sortDeals(params.get('stale') === '1' ? deals.filter((x) => rotDays(x, pipeline) > 0) : deals, sortKey, sortDesc)}
           pipeline={pipeline}
@@ -488,6 +496,7 @@ export function PipelineBoard() {
           queryKey={['deals', query.toString()]}
           showClosed={showClosed}
         />
+        </CardFieldsContext.Provider>
       )}
       {params.get('add') === '1' && (
         <AddDealDialog
@@ -502,6 +511,7 @@ export function PipelineBoard() {
           }
         />
       )}
+      {customising && <CardFieldsPanel pipelineId={pipeline.id} pipelineName={pipeline.name} onClose={() => setCustomising(false)} />}
       {editing && <PipelineEditor pipeline={pipeline} onClose={() => setEditing(false)} onDeleted={() => { setEditing(false); setParams((p) => { p.delete('pipeline'); return p; }, { replace: true }); }} />}
       {creating && <NewPipeline onClose={() => setCreating(false)} onCreated={(id) => set({ pipeline: id })} />}
     </>
@@ -952,22 +962,43 @@ function ActivityPopover({ deal, state }: { deal: DealCard; state: ReturnType<ty
 
 function DealCardView({ deal, overlay, rot = 0 }: { deal: DealCard; overlay?: boolean; rot?: number }) {
   const options = useLeadOptions().data;
+  const fields = useCardFieldsInBoard();
+  const on = (f: CardField) => fields.includes(f);
   const config = labelOf(options?.configurations, deal.configuration ?? null);
   const ptype = labelOf(options?.propertyTypes, deal.propertyType ?? null);
   const place = deal.locality || deal.city;
   const state = activityState(deal);
-  // Pipedrive's card: bold title, "organisation, person" in grey, then owner, value and the activity status.
-  const sub = [deal.clientName !== deal.name ? deal.clientName : null, [config, ptype].filter(Boolean).join(' '), place].filter(Boolean).join(', ') || dealNumber(deal.number);
+  // Pipedrive's card: the title, then the fields this person chose for this pipeline (Customise deal cards),
+  // "person, home, place" in grey on one line, extra fields as small lines, then owner, value and the activity status.
+  const sub = [on('client') && deal.clientName !== deal.name ? deal.clientName : null, on('home') ? [config, ptype].filter(Boolean).join(' ') : null, on('place') ? place : null].filter(Boolean).join(', ');
+  const extra: Array<[CardField, string]> = (
+    [
+      ['number', dealNumber(deal.number)],
+      ['phone', deal.phone ? formatPhone(deal.phone) : ''],
+      ['close', deal.expectedCloseDate ? t.cardClose(formatDate(deal.expectedCloseDate)) : ''],
+      ['age', d.daysInStage(daysInStage(deal.stageChangedAt))],
+      ['created', deal.createdAt ? t.cardCreated(formatDate(deal.createdAt)) : ''],
+      ['service', labelOf(options?.services, deal.service ?? null)],
+      ['source', labelOf(options?.sources, deal.source ?? null)],
+    ] as Array<[CardField, string]>
+  ).filter(([f, v]) => on(f) && v);
   const body = (
     <>
       <span className="dcard-name">{deal.name}</span>
-      <span className="dcard-sub" title={sub}>
-        {sub}
-      </span>
+      {sub && (
+        <span className="dcard-sub" title={sub}>
+          {sub}
+        </span>
+      )}
+      {extra.map(([f, v]) => (
+        <span key={f} className="dcard-extra">
+          {v}
+        </span>
+      ))}
       <span className="dcard-row">
-        {deal.ownerName && <Initials name={deal.ownerName} small />}
+        {on('owner') && deal.ownerName && <Initials name={deal.ownerName} small />}
         {rot > 0 && <span className="pd-rot">{t.daysShortD(rot)}</span>}
-        <span className={deal.value != null ? 'dcard-value' : 'dcard-value is-empty'}>{deal.value != null ? inrShort(deal.value) : d.noValue}</span>
+        {on('value') && <span className={deal.value != null ? 'dcard-value' : 'dcard-value is-empty'}>{deal.value != null ? inrShort(deal.value) : d.noValue}</span>}
         <span className="spacer" />
         {deal.closedAt ? <span className="dchip is-next">{d.closedOn(formatDate(deal.closedAt))}</span> : overlay ? null : <ActivityPopover deal={deal} state={state} />}
       </span>

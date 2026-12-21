@@ -85,6 +85,18 @@ try {
     await p.waitForTimeout(1500);
     check('the lost comment shows as a note on the deal', (await p.getByText(`E2E lost note ${stamp}`).count()) > 0);
   }
+
+  // Customise deal cards: add Deal number to the cards (this person, this pipeline), then put the default back.
+  await p.goto(`${APP}/app/pipeline`, { waitUntil: 'networkidle' });
+  await p.locator('.pd-toolbar').getByRole('button', { name: /Residential|Commercial|pipeline/i }).first().click();
+  await p.getByRole('menuitem', { name: 'Customise deal cards' }).click();
+  const panel = p.locator('.cf-panel');
+  check('Customise deal cards says it applies only to you', (await panel.innerText()).includes('only to you'));
+  await panel.getByLabel('Deal number').check({ force: true });
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await p.waitForTimeout(500);
+  check('cards show the added field', (await p.locator('.dcard-extra', { hasText: /^D-\d+/ }).count()) > 0);
+  await p.evaluate((id) => localStorage.removeItem(`archcrm.cardFields.${id}`), before.id);
 } catch (e) {
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
