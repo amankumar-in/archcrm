@@ -69,8 +69,8 @@
   align-items: center;
   justify-content: center;
   block-size: 100%;
-  background: var(--ds-background-accent-blue-subtlest);
-  color: var(--ds-text-accent-blue);
+  background: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
   font: var(--ds-font-heading-small);
 }
 

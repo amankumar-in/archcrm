@@ -643,3 +643,41 @@
   flex: 1 1 auto;
   min-inline-size: 0;
 }
+
+/* Project schedule on the overview: a compact table that never spreads wider than it needs. */
+.schedule-table {
+  inline-size: 100%;
+  max-inline-size: 44rem;
+  border-collapse: collapse;
+  font: var(--ds-font-body);
+}
+.schedule-table th,
+.schedule-table td {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  text-align: start;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  white-space: nowrap;
+}
+.schedule-table thead th {
+  font: var(--ds-font-body-small);
+  color: var(--ds-text-subtle);
+}
+.schedule-table tbody th {
+  font-weight: var(--ds-font-weight-regular);
+  white-space: normal;
+}
+.schedule-table .portal-stage-dot {
+  display: inline-block;
+  vertical-align: middle;
+}
+/* Six project tiles sit 3 + 3 (or 6 in a row on wide screens) instead of 5 + an orphan. */
+@media (min-width: 768px) {
+  .kpi-strip.hub-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1600px) {
+  .kpi-strip.hub-kpis {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}

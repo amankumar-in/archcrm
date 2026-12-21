@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { api } from '../../lib/api';
@@ -127,7 +127,6 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
 }
 
 export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: Tools; base: string }) {
-  const queryClient = useQueryClient();
   const p = data.project;
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
   const next = current ? data.stages[data.stages.indexOf(current) + 1] : undefined;
@@ -140,8 +139,7 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
   const lastReport = data.reports[0];
   const closeout = useQuery({ queryKey: ['project-closeout', p.id], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`) }).data;
   const [completing, setCompleting] = useState(false);
-  const [making, setMaking] = useState(false);
-  const { can } = useSession();
+  const [params, setParams] = useSearchParams();
   const referral = () => {
     const text = labels.hub.referralText(p.clientName.split(',')[0] ?? p.clientName, p.name, closeout?.reviewUrl ?? null);
     window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
@@ -156,32 +154,17 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
           </div>
         </SectionMessage>
       )}
-      {can('projects.edit') && p.status !== 'completed' && (
-        <div className="quick-actions">
-          {can('tasks.create') && tools && !tools.tradeTasksMade && (
-            <Button
-              isLoading={making}
-              onClick={async () => {
-                setMaking(true);
-                try {
-                  const res = await api<{ created: number }>(`/api/projects/${p.id}/tasks/from-quote`, { method: 'POST' });
-                  toast(labels.hub.tasksMade(res.created));
-                  await queryClient.invalidateQueries({ queryKey: ['project-tools'] });
-                } catch (e) {
-                  toast((e as Error).message);
-                } finally {
-                  setMaking(false);
-                }
-              }}
-            >
-              {labels.hub.tasksFromQuote}
-            </Button>
-          )}
-          <Button appearance="primary" onClick={() => setCompleting(true)}>{labels.hub.complete}</Button>
-        </div>
+      {(completing || params.get('do') === 'complete') && closeout && (
+        <CompleteDialog
+          projectId={p.id}
+          closeout={closeout}
+          onClose={() => {
+            setCompleting(false);
+            setParams({}, { replace: true });
+          }}
+        />
       )}
-      {completing && closeout && <CompleteDialog projectId={p.id} closeout={closeout} onClose={() => setCompleting(false)} />}
-      <div className="kpi-strip">
+      <div className="kpi-strip hub-kpis">
         <Kpi label={t.progress} value={`${data.progress}%`} to={`${base}/schedule`} />
         <Kpi label={t.currentStage} value={current?.name ?? (data.stages.length ? t.allDone : t.noStages)} to={`${base}/schedule`} />
         {data.canSeeMoney && contract !== null && <Kpi label={t.contract} value={inr0(contract)} to={`${base}/money`} />}
@@ -215,15 +198,29 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
       )}
       <div className="hub-grid">
         <Panel title={t.schedule}>
-          <ol className="portal-stages">
-            {data.stages.map((s) => (
-              <li key={s.id} className={`portal-stage portal-stage-${s.status}`}>
-                <span className="portal-stage-dot" aria-hidden="true" />
-                <span className="portal-stage-name">{s.name}</span>
-                <span className="muted">{s.plannedEnd ? formatDate(s.plannedEnd) : ''}</span>
-              </li>
-            ))}
-          </ol>
+          {/* A compact table (stage, dates, status), not a list with each date at the far edge of the card. */}
+          <table className="schedule-table">
+            <thead>
+              <tr>
+                <th scope="col">{t.stageCol}</th>
+                <th scope="col">{t.startCol}</th>
+                <th scope="col">{t.endCol}</th>
+                <th scope="col">{t.statusCol}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.stages.map((s) => (
+                <tr key={s.id} className={`portal-stage-${s.status}`}>
+                  <th scope="row">
+                    <span className="portal-stage-dot" aria-hidden="true" /> {s.name}
+                  </th>
+                  <td>{s.plannedStart ? formatDate(s.plannedStart) : '—'}</td>
+                  <td>{s.plannedEnd ? formatDate(s.plannedEnd) : '—'}</td>
+                  <td>{labels.projects.stageStatus[s.status] ?? s.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           {next && <p className="muted">{t.nextUp(next.name)}</p>}
         </Panel>
         <Panel title={t.lastReport} actions={<LinkButton spacing="compact" href={`${base}/reports`}>{t.allReports}</LinkButton>}>

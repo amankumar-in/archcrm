@@ -122,6 +122,13 @@
   margin-block-end: var(--ds-space-200);
 }
 
+/* Bills' three tiles share the row instead of leaving a third of it empty. */
+@media (min-width: 1024px) {
+  .kpi-grid.purchase-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .purchase-kpis button.kpi {
   font: inherit;
   text-align: start;

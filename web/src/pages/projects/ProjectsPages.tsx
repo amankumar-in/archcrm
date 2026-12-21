@@ -174,7 +174,7 @@ export function ProjectsList() {
                   </span>
                 ),
               },
-              { key: 'target', label: t.targetDate, value: (p) => p.targetDate, filter: 'date', render: (p) => <span className={p.overdue ? 'text-danger' : undefined}>{p.targetDate ? formatDate(p.targetDate) : '—'}</span> },
+              { secondary: true, key: 'target', label: t.targetDate, value: (p) => p.targetDate, filter: 'date', render: (p) => <span className={p.overdue ? 'text-danger' : undefined}>{p.targetDate ? formatDate(p.targetDate) : '—'}</span> },
               { key: 'report', label: t.colReport, value: (p) => p.lastReport, filter: 'date', render: (p) => (p.lastReport ? formatDate(p.lastReport) : t.noReport) },
             ]}
           />
@@ -375,6 +375,20 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             <MoreActions
               label={labels.invoices.more}
               items={[
+                // Less frequent project actions live here, not in a second row of buttons on the overview.
+                can('projects.edit') && can('tasks.create') && p.status !== 'completed' && tools && !tools.tradeTasksMade && {
+                  label: labels.hub.tasksFromQuote,
+                  onClick: async () => {
+                    try {
+                      const res = await api<{ created: number }>(`/api/projects/${p.id}/tasks/from-quote`, { method: 'POST' });
+                      toast(labels.hub.tasksMade(res.created));
+                      await queryClient.invalidateQueries({ queryKey: ['project-tools'] });
+                    } catch (e) {
+                      setError(e as Error);
+                    }
+                  },
+                },
+                can('projects.edit') && p.status !== 'completed' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
                 can('projects.edit') && {
                   label: labels.ptools.shareClientPage,
                   onClick: async () => {
