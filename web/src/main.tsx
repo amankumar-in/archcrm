@@ -124,6 +124,8 @@ createRoot(document.getElementById('root')!).render(
     <AppProvider defaultColorMode={storedColorMode()} defaultTheme={brandTheme} routerLinkComponent={RouterLink}>
       <PersistQueryClientProvider
         client={queryClient}
+        // What was saved on the phone shows at once, then everything is fetched fresh (it may be hours old).
+        onSuccess={() => void queryClient.invalidateQueries()}
         persistOptions={{
           persister,
           maxAge: 24 * 60 * 60 * 1000,
