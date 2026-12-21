@@ -208,3 +208,58 @@ Yes, with small leaks:
 10. Fix PRJ-184 (the tab bar varies; include the newer Overview tab), PRJ-014 (cite `projects-55`), PRJ-016 (cite an image with Status, or drop Status), PRJ-019 (info icon, not map pin; "Zip", not "PIN"), PRJ-072 (Change History was a section in the 2021 UI) and the 2018 date picker items PRJ-047 and 048 (re-capture, and add the Today button).
 11. Add the top gaps from section 6: Client Portal / Client Updates, Procore project creation and templates, Directory, the Daily Log changes from late 2026 and Project Overview hub cards.
 12. Tag each checklist item with its leader ([Procore] / [BT]), and label marketing composites as such in their captions.
+
+---
+
+## Re-check, 21 December 2026
+
+**Scope.** One pass over the revised file: 206 items and 119 screenshots. I opened the new images 104–119 and the re-cropped 92, 93 and 96, and checked every changed item against its images. There was no new web research, and I edited no file other than this one.
+
+### Verdict: ready to build from
+
+The scope is the screens the file evidences. Three areas the review asked for are still described only in short text and sit on the Unevidenced list (PRJ-U36, U37, U39, U40):
+- the Buildertrend Client Portal and Client Updates;
+- the Procore Create Project form and project templates;
+- the Procore Directory.
+
+They need a signed-in check before anyone builds those parts. The file says so itself, so this does not block the rest.
+
+### New counts (206 items)
+
+| Mark | Count |
+|---|---|
+| Supported | 192 (93%) |
+| Partly supported | 14 |
+| Not supported | 0 |
+| Wrong | 0 |
+
+The 14 Partly items each show a control, but the behaviour comes from help text: PRJ-003, 004, 005, 007, 008, 009, 011, 025, 028, 068, 100, 120, 141, 190. Only PRJ-141 still needs a fix; the rest are acceptable as they are.
+
+### Status of each fix from section 7
+
+| # | Fix | Status | Note |
+|---|---|---|---|
+| 1 | Rewrite 2.9 and PRJ-123–131 for Buildertrend Tasks | **Fixed** | Section 2.9 is rebuilt on Tasks, and items 123–131 are now Tasks items backed by images 105–113, all Supported. "No separate punch-list tool" is gone. Image 109 shows the schedule-linked "n Days Before/After" due date in Tasks, so my earlier remark that it was To-Do only is withdrawn. |
+| 2 | Replace black 92 and cropped 93 | **Fixed** | 92 now shows Search, Filter, the Ball in Court / All tabs, "No Punch Items" and the + button. 93 shows full rows with titles, Ball in Court, due dates, Work Required / Ready to Close pills and check marks. PRJ-114, 115 and 116 are Supported. |
+| 3 | Fix the 96 caption; evidence for PRJ-067 | **Fixed** | 96 now shows Description* with a rich-text toolbar and the "Attach Files or Drag & Drop" zone (PRJ-106, 107). 104 (wireframe) shows the Related Items panel with a trash icon (PRJ-067). |
+| 4 | Label legacy Project Home items | **Fixed** | PRJ-035, 036 and 039–042 and their captions say "Legacy Project Home (replaced 21 Jul 2026)". PRJ-042 is framed as the opt-in period. |
+| 5 | 21 → 20 log types | **Fixed** | Section 1 and 2.6 both say 20. |
+| 6 | Closed – Revised; revisions on by default | **Fixed** | Both appear in 2.10.1 and 2.10.5, plus PRJ-U33. |
+| 7 | Mark the RFI Agent as legacy; describe current AI | **Fixed** | 2.10.3, the section 4 table and PRJ-157 (now Assist "Draft an RFI with AI (Beta)"), plus PRJ-U34 for AI Shortcuts. |
+| 8 | Buildertrend RFIs; change-order URL | **Fixed** | New 2.10.7 and PRJ-201–205 are backed by images 114–118, all Supported. The URL is corrected in section 1 and in section 7 item 6. |
+| 9 | PRJ-145 fieldset wording | **Fixed** | — |
+| 10 | Small item fixes | **Mostly fixed** | PRJ-014 (now cites 55), 016, 019, 072, 073, 184 and 196 are fixed. PRJ-047/048 are labelled as a 2018 figure but not re-captured (acceptable). The body text at line 116 still says the job address has a "map pin icon"; the image shows an info icon. |
+| 11 | Add the top gaps | **Partly** | New section 2.13 and PRJ-U35–U43 cover Project Overview hub cards, Client Portal / Client Updates (only the counter is captured, image 119 / PRJ-206), project creation, Directory and the Oct–Dec 2026 Daily Log changes, all as text. Lookahead, Meetings, Photos, Time Clock, Job Summary and the Buildertrend AI agent panel are named as not covered. |
+| 12 | Leader tags; label marketing images | **Fixed** | Every item carries [Procore] or [BT], and the marketing composites are labelled in their captions. |
+
+### New and re-cropped images
+
+All match their items: 92, 93, 96, 104 (wireframe), 105–113 (Tasks), 114–118 (Buildertrend RFIs) and 119 (Client Updates counter). The Buildertrend RFI form in 116 also shows "Link to Schedule item, n Days Before/After" and a Reminder, both described correctly.
+
+### Remaining fixes (small)
+
+1. **PRJ-141.** Neither 82 nor 84 shows the Request (Subject, Question) section of the create form. Cite 83, which shows Request on the detail page, and reword the item, or capture the top of the create form.
+2. **Line 116 (section 2.2).** Change "map pin icon" to "info icon" for the Zip code field.
+3. **Line 96.** The cross-reference "Punch List Configure panel, section 2.7" should read 2.8.
+4. **Optional.** In 2.9, the bulk action bar in image 110 also has print and download icons. Image 112 shows a Start date field beside Due date in the task panel.
+5. **Before building those parts:** check the Client Portal, Create Project / templates and Directory signed in (PRJ-U36, U37, U39, U40).
