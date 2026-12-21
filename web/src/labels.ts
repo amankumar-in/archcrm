@@ -16,6 +16,7 @@ export const labels = {
     view: 'Show',
   },
   emptyFlow: { goLeads: 'Go to leads', goDeals: 'Go to deals', goProjects: 'Go to projects', connectSource: 'Connect a lead source' },
+  swipe: { logCall: 'Log call', task: 'Task', email: 'E-mail', note: 'Note' },
   duplicates: {
     title: 'Manage duplicates',
     intro: 'Contacts that look like the same person: the same phone, the same e-mail, or the same name in the same city. Merge them so each person has one record.',

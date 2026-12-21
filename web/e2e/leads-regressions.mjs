@@ -93,10 +93,38 @@ try {
   check('picking a value updates the preview', (await modal.locator('.dup-preview').innerText()).includes('Thane'));
   await modal.getByRole('button', { name: 'Merge and review next' }).click();
   await p.waitForTimeout(1500);
-  const kept = (await call('GET', `/api/contacts/${c1.id}`)).json?.contact;
+  // The review keeps the pair's first record (pairs are ordered by id), so look at both.
+  const both = await Promise.all([c1, c2].map(async (x) => (await call('GET', `/api/contacts/${x.id}`)).json?.contact));
+  const kept = both.find((x) => x && !x.archivedAt);
+  const gone = both.find((x) => x && x.archivedAt);
   check('merge keeps the chosen city and the other e-mail', kept?.city === 'Thane' && kept?.email === `dup${stamp}@example.com`, `${kept?.city} ${kept?.email}`);
-  const byOld = (await call('GET', `/api/contacts?q=C-${String(c2.number).padStart(4, '0')}`)).json?.contacts ?? [];
-  check('the merged C-number finds the kept contact', byOld.some((x) => x.id === c1.id));
+  const byOld = (await call('GET', `/api/contacts?q=C-${String(gone?.number).padStart(4, '0')}`)).json?.contacts ?? [];
+  check('the merged C-number finds the kept contact', byOld.some((x) => x.id === kept?.id));
+
+  // Phone: swiping a lead card left reveals Call, WhatsApp, Log call and Task; Log call opens the lead on the call composer.
+  const phone = await b.newContext({ viewport: { width: 390, height: 844 }, storageState: STATE, hasTouch: true });
+  const pp = await phone.newPage();
+  await pp.goto(`${APP}/app/leads`, { waitUntil: 'networkidle' });
+  await pp.waitForTimeout(800);
+  const swipe = async (el) =>
+    el.evaluate((li) => {
+      const r = li.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      const ev = (type, x) => li.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', clientX: x, clientY: y, isPrimary: true }));
+      ev('pointerdown', r.right - 20);
+      for (const x of [r.right - 40, r.right - 90, r.right - 160, r.right - 220]) ev('pointermove', x);
+      ev('pointerup', r.right - 220);
+    });
+  const first = pp.locator('.swipe-row').first();
+  await swipe(first);
+  await pp.waitForTimeout(400);
+  const labelsShown = await first.locator('.swipe-label').allInnerTexts();
+  check('phone swipe opens the row actions', (await first.getAttribute('class')).includes('is-open') && labelsShown.join(',') === 'Call,WhatsApp,Log call,Task', labelsShown.join(','));
+  await first.getByRole('button', { name: 'Log call' }).click();
+  await pp.waitForURL(/\/app\/leads\/[0-9a-f-]+/);
+  await pp.waitForTimeout(1200);
+  check('Log call opens the lead on the call composer', (await pp.locator('#lead-composer').count()) === 1 && !pp.url().includes('log='), pp.url());
+  await phone.close();
 } finally {
   for (const c of madeContacts) await call('DELETE', `/api/contacts/${c.id}`).catch(() => undefined);
   for (const l of made) {

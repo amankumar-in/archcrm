@@ -11,8 +11,11 @@ import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
 import AddIcon from '@atlaskit/icon/core/add';
 import CommentIcon from '@atlaskit/icon/core/comment';
+import EditIcon from '@atlaskit/icon/core/edit';
+import TaskIcon from '@atlaskit/icon/core/task';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { ImportWizard } from '../../components/ImportWizard';
+import { SwipeRow } from '../../components/SwipeRow';
 import { DataTable } from '../../components/DataTable';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import Lozenge from '../../components/Lozenge';
@@ -427,9 +430,18 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
 }
 
 function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions }) {
+  const navigate = useNavigate();
   const place = [lead.locality, lead.city].filter(Boolean).join(', ');
   return (
-    <li className="lead-card-item">
+    <SwipeRow
+      className="lead-card-item"
+      actions={[
+        { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}`, tone: 'success' },
+        { key: 'wa', label: l.whatsapp, icon: CommentIcon, href: whatsappUrl(lead.phone), external: true, tone: 'success' },
+        { key: 'log', label: labels.swipe.logCall, icon: EditIcon, onClick: () => navigate(`/app/leads/${lead.id}?log=call`), tone: 'brand' },
+        { key: 'task', label: labels.swipe.task, icon: TaskIcon, onClick: () => navigate(`/app/leads/${lead.id}?log=task`), tone: 'neutral' },
+      ]}
+    >
       <Link to={`/app/leads/${lead.id}`} className="lead-card">
         <span className="lead-card-top">
           <span className="lead-card-name">{lead.name}</span>
@@ -446,7 +458,7 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
         <LinkIconButton href={`tel:${lead.phone}`} icon={PhoneIcon} label={`${l.call} ${lead.name}`} appearance="subtle" />
         <LinkIconButton href={whatsappUrl(lead.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${lead.name}`} appearance="subtle" />
       </span>
-    </li>
+    </SwipeRow>
   );
 }
 
