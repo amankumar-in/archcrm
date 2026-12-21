@@ -20,7 +20,9 @@ export const site = {
   demoThanksBody: 'Someone from our team will call you to fix a time.',
   demoConsent: 'We use these details only to arrange your demo and reply to you.',
   // Demo page, laid out like HubSpot's and Salesforce's demo request pages: what the demo covers, what happens next.
-  demoLead: 'A video call where we walk through ArchCRM with a project like yours and answer your questions.',
+  demoLead: 'A 30-minute video call where we walk through ArchCRM with a project like yours and answer your questions.',
+  demoTimeLabel: 'Best time for the call',
+  demoTimes: ['Weekday morning, 10 am to 1 pm', 'Weekday afternoon, 2 pm to 5 pm', 'Weekday evening, 5 pm to 7 pm', 'Saturday, 10 am to 1 pm'],
   demoCoversTitle: 'What we cover',
   demoCovers: [
     'Leads arriving from your ad forms, IndiaMART, JustDial, website and portal emails',

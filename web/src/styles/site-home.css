@@ -1291,3 +1291,24 @@
     inline-size: 42%;
   }
 }
+
+/* Public 404 */
+.notfound-code {
+  margin: 0;
+  color: var(--ds-text-brand);
+  font: var(--ds-font-heading-medium);
+}
+
+.notfound-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-150) var(--ds-space-300);
+  margin: var(--ds-space-200) 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--ds-font-body-large);
+}
+
+.notfound-links > li {
+  margin: 0;
+}

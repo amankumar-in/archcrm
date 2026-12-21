@@ -18,8 +18,8 @@ function utm() {
   return found.length ? found.join('&') : undefined;
 }
 
-export function DemoForm({ showTitle = true }: { showTitle?: boolean }) {
-  const [v, setV] = useState({ name: '', firm: '', email: '', phone: '', city: '', teamSize: '', message: '', website: '' });
+export function DemoForm({ showTitle = true, askTime = false }: { showTitle?: boolean; askTime?: boolean }) {
+  const [v, setV] = useState({ name: '', firm: '', email: '', phone: '', city: '', teamSize: '', preferredTime: '', message: '', website: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [done, setDone] = useState(false);
@@ -52,6 +52,7 @@ export function DemoForm({ showTitle = true }: { showTitle?: boolean }) {
               ...v,
               city: v.city || undefined,
               teamSize: v.teamSize || undefined,
+              preferredTime: v.preferredTime || undefined,
               message: v.message || undefined,
               utm: utm(),
             },
@@ -75,6 +76,9 @@ export function DemoForm({ showTitle = true }: { showTitle?: boolean }) {
         <TextField id="d-city" label="City" value={v.city} onChange={set('city')} error={errors.city} autoComplete="address-level2" />
         <SelectField id="d-team" label="Team size" value={v.teamSize || null} onChange={set('teamSize')} options={teamSizes.map((t) => ({ key: t, label: t }))} error={errors.teamSize} />
       </div>
+      {askTime && (
+        <SelectField id="d-time" label={site.demoTimeLabel} value={v.preferredTime || null} onChange={set('preferredTime')} options={site.demoTimes.map((t) => ({ key: t, label: t }))} error={errors.preferredTime} />
+      )}
       <TextAreaField id="d-message" label="Anything we should know? (optional)" value={v.message} onChange={set('message')} />
       <input className="visually-hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" value={v.website} onChange={(e) => set('website')(e.currentTarget.value)} />
       <p className="site-fine">

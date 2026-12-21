@@ -57,7 +57,7 @@ export function DemoPage() {
           </ul>
         </div>
         <div className="demo-form">
-          <DemoForm showTitle={false} />
+          <DemoForm showTitle={false} askTime />
         </div>
       </div>
     </section>

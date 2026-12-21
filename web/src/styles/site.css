@@ -1102,9 +1102,14 @@
 
 /* Legal pages */
 .site-legal {
-  max-inline-size: 46rem;
+  /* Left-aligned with the page heading above it; only the text measure is narrow. */
+  max-inline-size: 76rem;
   font-size: var(--site-body-lg-size);
   line-height: 1.65;
+}
+
+.site-legal > * {
+  max-inline-size: 46rem;
 }
 
 .site-legal h2 {
