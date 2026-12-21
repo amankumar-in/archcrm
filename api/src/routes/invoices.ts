@@ -9,7 +9,8 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, quotationItem, user, workspace } from '../db/schema/index.js';
+import { contact, expense, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, quotationItem, user, workspace } from '../db/schema/index.js';
+import { logPurchase, purchaseHistory } from '../lib/purchase-log.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
@@ -70,9 +71,9 @@ async function paidByInvoice(ids: string[]) {
   const rows = (
     await db.execute(sql`
       select invoice_id, sum(amount)::float as paid from (
-        select invoice_id, amount + tds as amount from project_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        select invoice_id, amount + tds + bank_charges as amount from project_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
         union all
-        select invoice_id, amount + tds from invoice_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        select invoice_id, amount + tds + bank_charges from invoice_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
         union all
         select credit_for_id, total from invoice where kind = 'credit_note' and status not in ('draft', 'void') and credit_for_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
       ) p group by invoice_id`)
@@ -107,7 +108,7 @@ async function saveItems(inv: Invoice, items: z.infer<typeof itemBody>[], firmSt
 
 /** Status after payments: paid in full, part paid, or issued. */
 async function settle(inv: Invoice) {
-  if (inv.status === 'draft' || inv.status === 'void' || inv.kind !== 'tax') return;
+  if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'written_off' || inv.kind !== 'tax') return;
   const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
   const [cr] = (await db.execute(sql`select coalesce(sum(total), 0)::float as credited from invoice where credit_for_id = ${inv.id} and kind = 'credit_note' and status not in ('draft', 'void')`)).rows as Array<{ credited: number }>;
   const cash = settled - Number(cr?.credited ?? 0);
@@ -175,11 +176,11 @@ async function projectClient(ctx: WorkspaceContext, p: typeof project.$inferSele
 async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
   const [items, projectPays, ownPays, proj] = await Promise.all([
     db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position)),
-    db.select({ id: projectPayment.id, amount: projectPayment.amount, tds: projectPayment.tds, receivedOn: projectPayment.receivedOn, mode: projectPayment.mode, reference: projectPayment.reference, byName: user.name }).from(projectPayment).leftJoin(user, eq(user.id, projectPayment.createdBy)).where(eq(projectPayment.invoiceId, inv.id)),
-    db.select({ id: invoicePayment.id, amount: invoicePayment.amount, tds: invoicePayment.tds, receivedOn: invoicePayment.receivedOn, mode: invoicePayment.mode, reference: invoicePayment.reference, byName: user.name }).from(invoicePayment).leftJoin(user, eq(user.id, invoicePayment.createdBy)).where(eq(invoicePayment.invoiceId, inv.id)),
+    db.select({ id: projectPayment.id, amount: projectPayment.amount, tds: projectPayment.tds, bankCharges: projectPayment.bankCharges, depositTo: projectPayment.depositTo, receivedOn: projectPayment.receivedOn, mode: projectPayment.mode, reference: projectPayment.reference, byName: user.name }).from(projectPayment).leftJoin(user, eq(user.id, projectPayment.createdBy)).where(eq(projectPayment.invoiceId, inv.id)),
+    db.select({ id: invoicePayment.id, amount: invoicePayment.amount, tds: invoicePayment.tds, bankCharges: invoicePayment.bankCharges, depositTo: invoicePayment.depositTo, receivedOn: invoicePayment.receivedOn, mode: invoicePayment.mode, reference: invoicePayment.reference, byName: user.name }).from(invoicePayment).leftJoin(user, eq(user.id, invoicePayment.createdBy)).where(eq(invoicePayment.invoiceId, inv.id)),
     inv.projectId ? db.select({ id: project.id, name: project.name, number: project.number }).from(project).where(eq(project.id, inv.projectId)) : Promise.resolve([]),
   ]);
-  const payments = [...projectPays, ...ownPays].map((x) => ({ ...x, amount: Number(x.amount), tds: Number(x.tds) })).sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
+  const payments = [...projectPays, ...ownPays].map((x) => ({ ...x, amount: Number(x.amount), tds: Number(x.tds), bankCharges: Number(x.bankCharges) })).sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
   const [credits, related] = await Promise.all([
     db.select({ id: invoice.id, number: invoice.number, total: invoice.total, status: invoice.status, invoiceDate: invoice.invoiceDate }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.kind, 'credit_note'))),
     // A proforma's tax invoice, a tax invoice's proforma, or a credit note's invoice.
@@ -189,7 +190,7 @@ async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
       .where(or(and(eq(invoice.proformaId, inv.id), sql`${invoice.status} <> 'void'`), inv.proformaId ? eq(invoice.id, inv.proformaId) : undefined, inv.creditForId ? eq(invoice.id, inv.creditForId) : undefined)),
   ]);
   const credited = credits.filter((c) => c.status !== 'draft' && c.status !== 'void').reduce((s, c) => s + Number(c.total), 0);
-  const paid = payments.reduce((s, x) => s + x.amount + x.tds, 0);
+  const paid = payments.reduce((s, x) => s + x.amount + x.tds + x.bankCharges, 0);
   // How much of the project's contract is already billed, so a new invoice can warn before going past it.
   let projectBilling: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null = null;
   if (inv.projectId) {
@@ -234,7 +235,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.view');
     const q = z
       .object({
-        tab: z.enum(['all', 'draft', 'unpaid', 'overdue', 'paid', 'credit', 'void']).default('all'),
+        tab: z.enum(['all', 'draft', 'unpaid', 'partly_paid', 'overdue', 'viewed', 'paid', 'written_off', 'credit', 'void']).default('all'),
         kind: z.enum(['tax', 'proforma', 'credit_note']).optional(),
         q: z.string().trim().max(100).optional(),
         projectId: z.uuid().optional(),
@@ -249,6 +250,9 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (q.tab === 'unpaid') filters.push(eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']));
     if (q.tab === 'overdue') filters.push(eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']), sql`${invoice.dueDate} < ${today}`);
     if (q.tab === 'paid') filters.push(eq(invoice.status, 'paid'));
+    if (q.tab === 'partly_paid') filters.push(eq(invoice.status, 'partly_paid'));
+    if (q.tab === 'written_off') filters.push(eq(invoice.status, 'written_off'));
+    if (q.tab === 'viewed') filters.push(sql`${invoice.viewedAt} is not null`, inArray(invoice.status, ['issued', 'partly_paid']));
     if (q.tab === 'void') filters.push(eq(invoice.status, 'void'));
     if (q.tab === 'credit') filters.push(eq(invoice.kind, 'credit_note'));
     if (q.q) {
@@ -291,6 +295,10 @@ export async function invoiceRoutes(app: FastifyInstance) {
         paid: p,
         balance: open ? Math.max(0, Math.round((Number(inv.total) - p) * 100) / 100) : 0,
         overdue: open && Boolean(inv.dueDate && inv.dueDate < today),
+        overdueDays: open && inv.dueDate && inv.dueDate < today ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${inv.dueDate}T00:00:00Z`)) / 86_400_000) : 0,
+        dueToday: open && inv.dueDate === today,
+        viewedAt: inv.viewedAt,
+        writeOffAmount: inv.writeOffAmount === null ? null : Number(inv.writeOffAmount),
       };
     });
     // Firm-wide money at a glance (not limited by the tab).
@@ -298,15 +306,24 @@ export async function invoiceRoutes(app: FastifyInstance) {
       await db.execute(sql`
         with i as (
           select inv.id, inv.total::float as total, inv.due_date,
-            coalesce((select sum(amount + tds) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount + tds) from invoice_payment ip where ip.invoice_id = inv.id), 0)
+            coalesce((select sum(amount + tds + bank_charges) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount + tds + bank_charges) from invoice_payment ip where ip.invoice_id = inv.id), 0)
               + coalesce((select sum(c.total) from invoice c where c.credit_for_id = inv.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0) as paid
           from invoice inv where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
         )
         select coalesce(sum(total - paid), 0)::float as outstanding,
           coalesce(sum(total - paid) filter (where due_date < ${today}), 0)::float as overdue,
-          count(*) filter (where due_date < ${today})::int as overdue_count
+          count(*) filter (where due_date < ${today})::int as overdue_count,
+          coalesce(sum(total - paid) filter (where due_date = ${today}), 0)::float as due_today,
+          coalesce(sum(total - paid) filter (where due_date > ${today} and due_date <= ${today}::date + 30), 0)::float as due_30
         from i`)
-    ).rows as Array<{ outstanding: number; overdue: number; overdue_count: number }>;
+    ).rows as Array<{ outstanding: number; overdue: number; overdue_count: number; due_today: number; due_30: number }>;
+    // Average days from invoice date to the payment that settled it, over the last year (Zoho's days for getting paid).
+    const [speed] = (
+      await db.execute(sql`
+        select avg(paid_on - inv.invoice_date)::float as days from invoice inv
+        join lateral (select max(received_on) as paid_on from (select received_on from project_payment where invoice_id = inv.id union all select received_on from invoice_payment where invoice_id = inv.id) x) p on true
+        where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status = 'paid' and inv.invoice_date >= ${today}::date - 365 and p.paid_on is not null`)
+    ).rows as Array<{ days: number | null }>;
     const [month] = (
       await db.execute(sql`
         select coalesce(sum(amount), 0)::float as received from (
@@ -315,7 +332,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
           select ip.amount from invoice_payment ip join invoice inv on inv.id = ip.invoice_id where inv.workspace_id = ${ctx.workspace.id} and ip.received_on >= date_trunc('month', ${today}::date)
         ) x`)
     ).rows as Array<{ received: number }>;
-    return { invoices, summary: { outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), receivedThisMonth: Number(month?.received ?? 0) } };
+    return { invoices, summary: { outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), dueToday: Number(sum?.due_today ?? 0), dueIn30: Number(sum?.due_30 ?? 0), avgDaysToPay: speed?.days == null ? null : Math.round(Number(speed.days)), receivedThisMonth: Number(month?.received ?? 0) } };
   });
 
   /** New draft: blank, from an accepted quotation, or billing one step of a project's payment schedule. */
@@ -399,7 +416,15 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.view');
     const inv = await loadInvoice(ctx, request.params.id);
-    return invoiceView(ctx.workspace, inv);
+    const [view, history, unbilled] = await Promise.all([
+      invoiceView(ctx.workspace, inv),
+      purchaseHistory('invoice', inv.id),
+      // Billable expenses on the same project not yet on an invoice (Zoho's "Unbilled Expenses available").
+      inv.projectId && inv.status === 'draft'
+        ? db.select({ id: expense.id, number: expense.number, date: expense.date, description: expense.description, costCode: expense.costCode, amount: expense.amount, taxable: expense.taxable, gstRate: expense.gstRate }).from(expense).where(and(eq(expense.projectId, inv.projectId), eq(expense.billable, true), sql`${expense.invoiceId} is null`))
+        : Promise.resolve([]),
+    ]);
+    return { ...view, history, unbilledExpenses: unbilled };
   });
 
   app.put<{ Params: { id: string } }>('/api/invoices/:id', async (request) => {
@@ -452,6 +477,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       const [orig] = await db.select().from(invoice).where(eq(invoice.id, inv.creditForId));
       if (orig) await settle(orig);
     }
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Issued as ${row.number}`, ctx.user.id);
     return { invoice: row };
   });
 
@@ -465,6 +491,9 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status === 'void') throw badRequest('This invoice is already void.');
     if (inv.kind === 'tax' && (await paidByInvoice([inv.id])).get(inv.id)) throw badRequest('Remove the payments and credit notes recorded against this invoice before voiding it.');
     const [row] = await db.update(invoice).set({ status: 'void', voidedAt: now(), voidReason: reason }).where(eq(invoice.id, inv.id)).returning();
+    // Expenses billed on it become unbilled again, ready for the next invoice.
+    await db.update(expense).set({ invoiceId: null }).where(eq(expense.invoiceId, inv.id));
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Invoice voided: ${reason}`, ctx.user.id);
     if (inv.kind === 'credit_note' && inv.creditForId) {
       const [orig] = await db.select().from(invoice).where(eq(invoice.id, inv.creditForId));
       if (orig) await settle(orig);
@@ -477,6 +506,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.delete');
     const inv = await loadInvoice(ctx, request.params.id);
     if (inv.status !== 'draft') throw badRequest('Only drafts can be deleted. Void an issued invoice instead.');
+    await db.update(expense).set({ invoiceId: null }).where(eq(expense.invoiceId, inv.id));
     await db.delete(invoice).where(eq(invoice.id, inv.id));
     return reply.code(204).send();
   });
@@ -563,6 +593,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
     mode: z.enum(paymentModes),
     reference: text(80),
     note: text(500),
+    bankCharges: z.number().min(0).max(1_000_000).default(0),
+    depositTo: text(60),
   });
 
   app.post<{ Params: { id: string } }>('/api/invoices/:id/payments', async (request, reply) => {
@@ -575,7 +607,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
     const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
     const left = Math.round((Number(inv.total) - paid) * 100) / 100;
-    if (body.amount + body.tds > left + 0.005) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this invoice.` : 'This invoice is already paid in full.');
+    if (body.amount + body.tds + body.bankCharges > left + 0.005) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this invoice.` : 'This invoice is already paid in full.');
     if (inv.projectId) {
       if (!Number.isInteger(body.amount) || !Number.isInteger(body.tds)) throw badRequest('Enter the amount in whole rupees.');
       // The project can't take more than its contract, unless more than that has been invoiced (extra work).
@@ -591,11 +623,12 @@ export async function invoiceRoutes(app: FastifyInstance) {
         const room = Math.max(0, cap - Number(pb.received));
         throw badRequest(room > 0 ? `The project can only take ${inr(room)} more: its contract is ${inr(Number(pb.contract))} and ${inr(Number(pb.received))} is already received.` : `This project is already paid in full (${inr(Number(pb.received))} received on a ${inr(Number(pb.contract))} contract). Raise a credit note or record a refund instead.`);
       }
-      await db.insert(projectPayment).values({ projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv.id, amount: body.amount, tds: body.tds, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note: body.note ?? `Against ${inv.number}`, createdBy: ctx.user.id });
+      await db.insert(projectPayment).values({ projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv.id, amount: body.amount, tds: body.tds, bankCharges: Math.round(body.bankCharges), depositTo: body.depositTo, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note: body.note ?? `Against ${inv.number}`, createdBy: ctx.user.id });
     } else {
       await db.insert(invoicePayment).values({ ...body, invoiceId: inv.id, createdBy: ctx.user.id });
     }
     await settle(inv);
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Payment of ₹${body.amount.toLocaleString('en-IN')} received (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})${body.tds ? `, TDS ₹${body.tds.toLocaleString('en-IN')}` : ''}${body.bankCharges ? `, bank charges ₹${body.bankCharges.toLocaleString('en-IN')}` : ''}`, ctx.user.id);
     return reply.code(201).send({ ok: true });
   });
 
@@ -608,6 +641,123 @@ export async function invoiceRoutes(app: FastifyInstance) {
     await db.delete(invoicePayment).where(and(eq(invoicePayment.id, pid), eq(invoicePayment.invoiceId, inv.id)));
     await settle(inv);
     return reply.code(204).send();
+  });
+
+  /** Write off what is left (Zoho's Write Off): a date and a reason; Cancel Write Off reopens the balance. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/write-off', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    const body = z.object({ cancel: z.boolean().default(false), date: z.iso.date().optional(), reason: text(500) }).parse(request.body ?? {});
+    if (body.cancel) {
+      if (inv.status !== 'written_off') throw badRequest('This invoice is not written off.');
+      const [r] = await db.update(invoice).set({ status: 'issued', writtenOffOn: null, writeOffAmount: null, writeOffReason: null }).where(eq(invoice.id, inv.id)).returning();
+      await settle(r!);
+      await logPurchase(ctx.workspace.id, 'invoice', inv.id, 'Write-off cancelled: the balance is due again', ctx.user.id);
+      return { ok: true };
+    }
+    if (inv.kind !== 'tax' || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Only an unpaid tax invoice can be written off.');
+    if (!body.date || !body.reason) throw badRequest('Enter the date and the reason for the write-off.');
+    if (body.date > istToday()) throw badRequest('The write-off date cannot be in the future.');
+    const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+    const left = Math.round((Number(inv.total) - paid) * 100) / 100;
+    await db.update(invoice).set({ status: 'written_off', writtenOffOn: body.date, writeOffAmount: left, writeOffReason: body.reason }).where(eq(invoice.id, inv.id));
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `₹${left.toLocaleString('en-IN')} written off: ${body.reason}`, ctx.user.id);
+    return { ok: true, amount: left };
+  });
+
+  /** A new draft with the same client, project and lines, dated today (Zoho's Clone). */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/clone', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.create');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind === 'credit_note') throw badRequest('Credit notes cannot be copied.');
+    const date = istToday();
+    const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
+    const [row] = await db
+      .insert(invoice)
+      .values({ workspaceId: ctx.workspace.id, kind: inv.kind, contactId: inv.contactId, projectId: inv.projectId, dealId: inv.dealId, clientName: inv.clientName, clientAddress: inv.clientAddress, clientGstin: inv.clientGstin, clientPhone: inv.clientPhone, clientEmail: inv.clientEmail, placeOfSupply: inv.placeOfSupply, invoiceDate: date, dueDate: addDays(date, 15), notes: inv.notes, terms: inv.terms, createdBy: ctx.user.id })
+      .returning();
+    if (items.length) await saveItems(row!, items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })), ctx.workspace.state);
+    await logPurchase(ctx.workspace.id, 'invoice', row!.id, `Copied from ${inv.number ?? 'a draft'}`, ctx.user.id);
+    const [fresh] = await db.select().from(invoice).where(eq(invoice.id, row!.id));
+    return reply.code(201).send({ invoice: fresh });
+  });
+
+  /** When the client says they will pay, with a note (Zoho's Expected Payment Date). */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/expected-payment', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    const body = z.object({ date: z.iso.date(), note: z.string().trim().min(1, 'Add a note.').max(500) }).parse(request.body);
+    await db.update(invoice).set({ expectedPaymentDate: body.date }).where(eq(invoice.id, inv.id));
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Expected payment date set to ${body.date}: ${body.note}`, ctx.user.id);
+    return { ok: true };
+  });
+
+  /** A payment reminder sent from the phone on WhatsApp: the text says how late, the number, due date and amount. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/reminder', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind !== 'tax' || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Only an unpaid invoice needs a reminder.');
+    let token = inv.shareToken;
+    if (!token) {
+      token = randomBytes(18).toString('base64url');
+      await db.update(invoice).set({ shareToken: token }).where(eq(invoice.id, inv.id));
+    }
+    const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+    const left = Math.round((Number(inv.total) - paid) * 100) / 100;
+    const today = istToday();
+    const late = inv.dueDate && inv.dueDate < today ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${inv.dueDate}T00:00:00Z`)) / 86_400_000) : 0;
+    await db.update(invoice).set({ reminderSentAt: now() }).where(eq(invoice.id, inv.id));
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, late ? `Payment reminder sent (${late} days overdue)` : 'Payment reminder sent', ctx.user.id);
+    return { token, phone: inv.clientPhone, balance: left, daysLate: late, number: inv.number, dueDate: inv.dueDate };
+  });
+
+  /** Add the project's unbilled billable expenses to a draft invoice as lines (Zoho's "Include Unbilled Items"). */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/add-expenses', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.status !== 'draft' || !inv.projectId) throw badRequest('Expenses can be added to a draft project invoice.');
+    const { ids } = z.object({ ids: z.array(z.uuid()).min(1).max(200) }).parse(request.body);
+    const rows = await db.select().from(expense).where(and(inArray(expense.id, ids), eq(expense.projectId, inv.projectId), eq(expense.billable, true), sql`${expense.invoiceId} is null`));
+    if (!rows.length) throw badRequest('These expenses are already billed.');
+    const existing = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
+    const lines = [
+      ...existing.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })),
+      ...rows.map((e) => ({ description: `${e.description} (${e.costCode}, ${e.date})`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Number(e.taxable), discountPercent: 0, gstRate: Number(e.gstRate) })),
+    ];
+    await saveItems(inv, lines, ctx.workspace.state);
+    await db.update(expense).set({ invoiceId: inv.id }).where(inArray(expense.id, rows.map((r) => r.id)));
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `${rows.length} unbilled ${rows.length === 1 ? 'expense' : 'expenses'} added`, ctx.user.id);
+    return { added: rows.length };
+  });
+
+  /** Receivables ageing by client (Zoho's Aging Summary): current, 1–15, 16–30, 31–45 and over 45 days past due. */
+  app.get('/api/invoices/ageing', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const today = istToday();
+    const rows = (
+      await db.execute(sql`
+        with i as (
+          select inv.client_name, inv.contact_id, inv.total::float - coalesce((select sum(amount + tds + bank_charges) from project_payment pp where pp.invoice_id = inv.id), 0) - coalesce((select sum(amount + tds + bank_charges) from invoice_payment ip where ip.invoice_id = inv.id), 0)
+            - coalesce((select sum(c.total) from invoice c where c.credit_for_id = inv.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0) as due,
+            greatest(0, ${today}::date - coalesce(inv.due_date, inv.invoice_date)) as late
+          from invoice inv where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
+        )
+        select client_name as "clientName",
+          coalesce(sum(due) filter (where late = 0), 0)::float as current,
+          coalesce(sum(due) filter (where late between 1 and 15), 0)::float as d15,
+          coalesce(sum(due) filter (where late between 16 and 30), 0)::float as d30,
+          coalesce(sum(due) filter (where late between 31 and 45), 0)::float as d45,
+          coalesce(sum(due) filter (where late > 45), 0)::float as over45,
+          coalesce(sum(due), 0)::float as total
+        from i where due > 0.005 group by client_name order by total desc`)
+    ).rows as Array<{ clientName: string; current: number; d15: number; d30: number; d45: number; over45: number; total: number }>;
+    return { rows };
   });
 
   /** View-only link for the client (WhatsApp), with UPI and bank details for paying. */
@@ -633,6 +783,10 @@ export async function invoiceRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { token: string } }>('/api/public/invoices/:token', async (request, reply) => {
     const { inv, w } = await shared(request.params.token);
+    if (!inv.viewedAt) {
+      await db.update(invoice).set({ viewedAt: now() }).where(eq(invoice.id, inv.id));
+      await logPurchase(inv.workspaceId, 'invoice', inv.id, 'Client opened the invoice link', null);
+    }
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
     const view = await invoiceView(w, inv);

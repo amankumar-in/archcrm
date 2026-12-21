@@ -156,3 +156,43 @@ describe('invoices', () => {
     expect(pub.json().invoice.createdBy).toBeUndefined();
   });
 });
+
+describe('invoice follow-ups', () => {
+  it('reminds, writes off and reopens, copies, bills project expenses, and ages what clients owe', async () => {
+    const { owner } = await firmWithMember(app, 'accounts');
+    await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH', gstin: '27AAPFU0939F1ZV' });
+    const past = new Date(Date.parse(`${today}T00:00:00Z`) - 40 * 86_400_000).toISOString().slice(0, 10);
+    const inv = (await call(app, owner, 'POST', '/api/invoices', { kind: 'tax' })).json().invoice;
+    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { clientName: 'Neha Shah', clientPhone: '9822011111', placeOfSupply: 'MH', invoiceDate: past, dueDate: past, items: [{ description: 'Design fee', unit: 'lumpsum', quantity: 1, rate: 50000, gstRate: 18 }] });
+    await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
+    // Part paid with bank charges: the charges settle the invoice too.
+    expect((await call(app, owner, 'POST', `/api/invoices/${inv.id}/payments`, { amount: 9900, bankCharges: 100, receivedOn: today, mode: 'neft', depositTo: 'HDFC current' })).statusCode).toBe(201);
+    const list = (await call(app, owner, 'GET', '/api/invoices?tab=overdue')).json();
+    expect(list.invoices[0]).toMatchObject({ balance: 49000, overdueDays: 40 });
+    const rem = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/reminder`)).json();
+    expect(rem).toMatchObject({ balance: 49000, daysLate: 40 });
+    const ageing = (await call(app, owner, 'GET', '/api/invoices/ageing')).json().rows;
+    expect(ageing[0]).toMatchObject({ clientName: 'Neha Shah', d45: 49000, total: 49000 });
+    // The client opens the link: the invoice shows as viewed.
+    await app.inject({ method: 'GET', url: `/api/public/invoices/${rem.token}` });
+    expect((await call(app, owner, 'GET', '/api/invoices?tab=viewed')).json().invoices).toHaveLength(1);
+    expect((await call(app, owner, 'POST', `/api/invoices/${inv.id}/write-off`, { date: today })).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', `/api/invoices/${inv.id}/write-off`, { date: today, reason: 'Client disputes the last visit' })).json()).toMatchObject({ amount: 49000 });
+    expect((await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json().invoice.status).toBe('written_off');
+    await call(app, owner, 'POST', `/api/invoices/${inv.id}/write-off`, { cancel: true });
+    const back = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
+    expect(back.invoice.status).toBe('partly_paid');
+    expect(back.history.map((h: { text: string }) => h.text).join(' ')).toContain('written off');
+    const copy = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/clone`)).json().invoice;
+    expect(copy).toMatchObject({ status: 'draft', clientName: 'Neha Shah', total: 59000 });
+    // A billable site expense on a project goes onto the project's draft invoice once.
+    const pid = (await call(app, owner, 'POST', '/api/projects', { name: 'Shah flat', clientName: 'Neha Shah' })).json().project.id;
+    const ex = (await call(app, owner, 'POST', '/api/expenses', { date: today, projectId: pid, costCode: 'Labour', description: 'Extra loading', amount: 1180, gstRate: 18, mode: 'cash', paidThrough: 'Petty cash', billable: true })).json().expense;
+    const pinv = (await call(app, owner, 'POST', '/api/invoices', { kind: 'tax', projectId: pid })).json().invoice;
+    const d = (await call(app, owner, 'GET', `/api/invoices/${pinv.id}`)).json();
+    expect(d.unbilledExpenses.map((e: { id: string }) => e.id)).toEqual([ex.id]);
+    expect((await call(app, owner, 'POST', `/api/invoices/${pinv.id}/add-expenses`, { ids: [ex.id] })).json().added).toBe(1);
+    expect((await call(app, owner, 'GET', `/api/invoices/${pinv.id}`)).json().unbilledExpenses).toHaveLength(0);
+    expect((await call(app, owner, 'GET', '/api/expenses?view=invoiced')).json().expenses).toHaveLength(1);
+  });
+});

@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
-import { contact, expense, project, purchaseBill, purchaseBillPayment, purchaseEvent, purchaseOrder, user, vendorCredit, vendorProfile, workspace } from '../db/schema/index.js';
+import { contact, expense, invoice, project, purchaseBill, purchaseBillPayment, purchaseEvent, purchaseOrder, user, vendorCredit, vendorProfile, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
@@ -414,12 +414,12 @@ export async function purchasePayRoutes(app: FastifyInstance) {
   // ---------- Comments on purchase records ----------
   app.post('/api/purchase-comments', async (request, reply) => {
     const ctx = await requireMember(request);
-    assertCan(ctx, 'purchase.view');
-    const body = z.object({ entity: z.enum(['order', 'bill', 'credit', 'expense']), entityId: z.uuid(), text: z.string().trim().min(1, 'Write a comment.').max(1000) }).parse(request.body);
-    const table = { order: purchaseOrder, bill: purchaseBill, credit: vendorCredit, expense }[body.entity];
+    const body = z.object({ entity: z.enum(['order', 'bill', 'credit', 'expense', 'invoice']), entityId: z.uuid(), text: z.string().trim().min(1, 'Write a comment.').max(1000) }).parse(request.body);
+    assertCan(ctx, body.entity === 'invoice' ? 'invoices.view' : 'purchase.view');
+    const table = { order: purchaseOrder, bill: purchaseBill, credit: vendorCredit, expense, invoice }[body.entity];
     const [found] = await db.select({ id: table.id }).from(table).where(and(eq(table.id, body.entityId), eq(table.workspaceId, ctx.workspace.id)));
     if (!found) throw notFound('Record');
-    if (body.entity !== 'order' && body.entity !== 'expense') money(ctx);
+    if (body.entity === 'bill' || body.entity === 'credit') money(ctx);
     await db.insert(purchaseEvent).values({ workspaceId: ctx.workspace.id, entity: body.entity, entityId: body.entityId, kind: 'comment', text: body.text, userId: ctx.user.id });
     return reply.code(201).send({ ok: true });
   });
