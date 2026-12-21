@@ -35,6 +35,8 @@ export interface Workspace {
   dealValueIncludesGst?: boolean;
   googleReviewUrl?: string | null;
   poApprovalLimit?: number | null;
+  invoiceApprovalLimit?: number | null;
+  invoiceTemplate?: 'standard' | 'compact' | 'detailed';
   logoKey: string | null;
 }
 

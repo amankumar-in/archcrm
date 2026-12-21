@@ -102,7 +102,7 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
     ],
   },
 };
-export const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'] as const;
+export const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card', 'online'] as const;
 
 /** A template from the lead's service: kitchen or wardrobe jobs don't need civil work. */
 function templateFor(service: string | null | undefined) {
@@ -551,6 +551,10 @@ export async function projectRoutes(app: FastifyInstance) {
     if (!ctx.permissions.has('costs.view')) delete body.contractValue;
     await assertMember(ctx, body.managerId, 'project manager');
     await assertMember(ctx, body.supervisorId, 'site supervisor');
+    if (body.status === 'completed' && p.status !== 'completed') {
+      const [open] = await db.select({ n: sql<number>`count(*)::int` }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'done'`));
+      if (open?.n) throw badRequest('Use "Complete project" on the overview: it runs the handover checklist and closes the open stages.');
+    }
     const completedOn = body.status === 'completed' ? (p.completedOn ?? istToday()) : null;
     const [row] = await db.update(project).set({ ...body, completedOn }).where(eq(project.id, p.id)).returning();
     // A finished job makes the client a past client (Buildertrend's warranty stage), ready for a referral ask.

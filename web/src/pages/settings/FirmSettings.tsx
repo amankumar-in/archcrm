@@ -13,6 +13,7 @@ import { allGstRates, defaultGstRates } from '../../lib/quote-math';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { PurchaseApprovalSetting } from '../purchase/ApprovalSetting';
+import { InvoiceSettingsPanel } from '../invoices/InvoiceMore';
 import { useFirmTypes } from '../auth/fields';
 import { BackToSettings } from './SettingsHome';
 
@@ -271,6 +272,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
           </div>
         )}
       </form>
+      <InvoiceSettingsPanel />
       <PurchaseApprovalSetting />
       <ModalTransition>
         {blocker.state === 'blocked' && (

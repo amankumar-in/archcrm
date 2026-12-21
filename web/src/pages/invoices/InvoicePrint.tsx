@@ -34,7 +34,20 @@ export function SharedInvoice() {
   }, [query.data]);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  return <InvoiceSheet data={query.data} logoUrl={`${API_URL}/api/public/invoices/${token}/logo`} showPay />;
+  return <InvoiceSheet data={query.data} logoUrl={`${API_URL}/api/public/invoices/${token}/logo`} showPay token={token} />;
+}
+
+/** The e-invoice's signed QR from the IRP, as GST rules require on the printed invoice. */
+function IrnQr({ value }: { value: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void QRCode.toDataURL(value, { margin: 1, width: 220, errorCorrectionLevel: 'L' }).then((url) => live && setSrc(url));
+    return () => {
+      live = false;
+    };
+  }, [value]);
+  return src ? <img className="print-qr" src={src} alt={t.irnQr} /> : null;
 }
 
 function UpiQr({ value }: { value: string }) {
@@ -49,7 +62,7 @@ function UpiQr({ value }: { value: string }) {
   return src ? <img className="print-qr" src={src} alt={t.scanToPay} /> : null;
 }
 
-export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { data: InvoiceDetail; logoUrl: string; toolbar?: ReactNode; showPay?: boolean; embedded?: boolean }) {
+export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token }: { data: InvoiceDetail; logoUrl: string; toolbar?: ReactNode; showPay?: boolean; embedded?: boolean; token?: string }) {
   usePaperTheme();
   const states = useFirmTypes().data?.states ?? [];
   const { invoice: inv, items, firm } = data;
@@ -63,10 +76,13 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { da
   const upi = firm.bank.upi && due > 0 && inv.status !== 'void' ? upiLink(firm.bank.upi, firm.legalName || firm.name, due, inv.number ?? '') : null;
   const original = isCredit ? data.related?.find((r) => r.kind === 'tax') : null;
   const tds = (data.payments ?? []).reduce((s, p) => s + (p.tds ?? 0), 0);
+  const template = firm.invoiceTemplate ?? 'standard';
+  const isRetainer = inv.kind === 'retainer';
+  const irn = inv.irn && !inv.irnCancelledAt ? inv : null;
   const credited = (data.credits ?? []).filter((c) => c.status !== 'draft' && c.status !== 'void').reduce((s, c) => s + Number(c.total), 0);
 
   const sheet = (
-      <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} {...PAPER}>
+      <article className={`${embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} print-tpl-${template}`} {...PAPER}>
         <header className="print-head">
           <div className="print-firm">
             {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}
@@ -78,7 +94,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { da
             </div>
           </div>
           <div className="print-meta">
-            <h2>{isTax ? t.printTitleTax : isCredit ? t.printTitleCredit : t.printTitleProforma}</h2>
+            <h2>{isTax ? t.printTitleTax : isCredit ? t.printTitleCredit : isRetainer ? t.printTitleRetainer : t.printTitleProforma}</h2>
             {!inv.kind.startsWith('proforma') && <p className="muted">{t.original}</p>}
             <p>{`${isTax ? t.invoiceNo : isCredit ? t.creditNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
             {original && <p>{t.againstInvoice(original.number ?? '')}</p>}
@@ -88,6 +104,15 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { da
             {isTax && inv.status === 'paid' && <p className="print-strong">{t.paidStamp}</p>}
           </div>
         </header>
+        {irn && (
+          <section className="print-irn">
+            <div>
+              <p>{`IRN ${irn.irn}`}</p>
+              <p>{`${t.ackNo} ${irn.irnAckNo ?? ''}${irn.irnAckDate ? ` · ${t.ackDate} ${formatFullDate(irn.irnAckDate.slice(0, 10))}` : ''}`}</p>
+            </div>
+            {irn.irnQr && <IrnQr value={irn.irnQr} />}
+          </section>
+        )}
         <section className="print-to">
           <h3>{t.client}</h3>
           <p className="print-strong">{inv.clientName}</p>
@@ -133,7 +158,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { da
           </tbody>
         </table>
 
-        {taxed.length > 0 && (
+        {taxed.length > 0 && template !== 'compact' && (
           <section className="print-tax">
             <h3>{q.taxTable}</h3>
             <table className="print-table">
@@ -286,6 +311,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { da
     <div className="print-page">
       <div className="print-toolbar">
         {toolbar}
+        {showPay && due > 0 && data.online && token && <PayOnline token={token} label={`${t.payOnline} ${inr2(due)}`} />}
         {showPay && upi && (
           <a className="btn-link btn-link-primary" href={upi}>
             {`${t.payNow} ${inr2(due)}`}
@@ -297,5 +323,33 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded }: { da
       </div>
       {sheet}
     </div>
+  );
+}
+
+/** Pay now by card, UPI or net banking on Razorpay's page (when the firm has set up online payment). */
+function PayOnline({ token, label }: { token: string; label: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <>
+      <Button
+        appearance="primary"
+        isLoading={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            const res = await api<{ url: string }>(`/api/public/invoices/${token}/pay`, { method: 'POST' });
+            window.location.href = res.url;
+          } catch (e) {
+            setError(e as Error);
+            setBusy(false);
+          }
+        }}
+      >
+        {label}
+      </Button>
+      <ErrorNotice error={error} />
+    </>
   );
 }

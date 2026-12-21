@@ -35,6 +35,10 @@ const schema = z.object({
   /** Inbound lead emails: the domain firms forward portal emails to, and the secret the mail worker sends. */
   INBOUND_EMAIL_DOMAIN: z.string().optional(),
   INBOUND_EMAIL_SECRET: z.string().optional(),
+  /** Online payments on invoices (Razorpay Payment Links). Without them the client pays by UPI QR or bank transfer. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   /** Turns off the IndiaMART pull job (tests). */
   DISABLE_JOBS: z.stringbool().optional(),
 });

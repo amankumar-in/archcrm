@@ -19,6 +19,10 @@ export const workspace = pgTable('workspace', {
   googleReviewUrl: text('google_review_url'),
   /** Purchase orders above this total (₹, incl. GST) wait for an owner's approval before they can be sent; null = no approval. */
   poApprovalLimit: integer('po_approval_limit'),
+  /** Invoices above this total (₹) go to an owner before they are issued; null = no approval. */
+  invoiceApprovalLimit: integer('invoice_approval_limit'),
+  /** The look of printed invoices: standard, compact (no GST table) or detailed (HSN summary, signature, UPI QR). */
+  invoiceTemplate: text('invoice_template').notNull().default('standard'),
   /** When the starter quotation catalogue (work types, tiers, brands, templates) was added. */
   quoteCatalogueSeededAt: timestamp('quote_catalogue_seeded_at', { withTimezone: true }),
   gstRates: numeric('gst_rates', { precision: 5, scale: 2, mode: 'number' }).array().notNull().default(sql`'{0,5,18,40}'::numeric[]`),

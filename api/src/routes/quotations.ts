@@ -200,8 +200,13 @@ const serviceWork: Record<string, string[]> = {
 };
 
 /** What a new quotation can start from: the lead's area and kind of work, and the measured rooms of the latest (or given) visit. */
-async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null; leadId: string | null; visitId: string | null }) {
+async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null; leadId: string | null; visitId: string | null; contactId?: string | null }) {
   let leadId = from.leadId;
+  // A quotation started from a contact: their latest enquiry gives the area and kind of work.
+  if (!leadId && !from.dealId && from.contactId) {
+    const [cl] = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, ctx.workspace.id), eq(lead.contactId, from.contactId))).orderBy(desc(lead.createdAt)).limit(1);
+    leadId = cl?.id ?? null;
+  }
   if (!leadId && from.dealId) {
     const [d] = await db.select({ leadId: deal.leadId }).from(deal).where(eq(deal.id, from.dealId));
     leadId = d?.leadId ?? null;
@@ -215,12 +220,12 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
     workTypeId = types.find((w) => names.includes(w.name))?.id ?? null;
   }
   let visitId = from.visitId;
-  if (!visitId && (from.dealId || leadId)) {
+  if (!visitId && (from.dealId || leadId || from.contactId)) {
     const [v] = await db
       .select({ id: siteVisit.id })
       .from(siteVisit)
       .innerJoin(siteRoom, eq(siteRoom.visitId, siteVisit.id))
-      .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), or(from.dealId ? eq(siteVisit.dealId, from.dealId) : undefined, leadId ? eq(siteVisit.leadId, leadId) : undefined)))
+      .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), or(from.dealId ? eq(siteVisit.dealId, from.dealId) : undefined, leadId ? eq(siteVisit.leadId, leadId) : undefined, from.contactId ? eq(siteVisit.contactId, from.contactId) : undefined)))
       .orderBy(desc(siteVisit.scheduledAt))
       .limit(1);
     visitId = v?.id ?? null;
@@ -528,7 +533,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     });
     // Without a template, start from what the team already knows: rooms measured at the site visit,
     // each as a section with its floor area, and the lead's carpet area and kind of work.
-    const ctxInfo = await quoteContext(ctx, { dealId, leadId: leadId ?? null, visitId: body.visitId ?? null });
+    const ctxInfo = await quoteContext(ctx, { dealId, leadId: leadId ?? null, visitId: body.visitId ?? null, contactId });
     if (!fromTemplate && !packageLine && (ctxInfo.area || ctxInfo.workTypeId)) {
       await db.update(quotation).set({ area: created.area ?? ctxInfo.area, workTypeId: created.workTypeId ?? ctxInfo.workTypeId }).where(eq(quotation.id, created.id));
     }
@@ -569,7 +574,14 @@ export async function quotationRoutes(app: FastifyInstance) {
             .innerJoin(deal, eq(deal.id, q.dealId))
             .where(or(eq(siteVisit.dealId, q.dealId), and(sql`${deal.leadId} is not null`, eq(siteVisit.leadId, deal.leadId))))
             .orderBy(desc(siteVisit.scheduledAt), asc(siteRoom.position))
-        : Promise.resolve([]),
+        : q.contactId
+          ? db
+              .select({ name: siteRoom.name, lengthFt: siteRoom.lengthFt, widthFt: siteRoom.widthFt, heightFt: siteRoom.heightFt })
+              .from(siteRoom)
+              .innerJoin(siteVisit, eq(siteVisit.id, siteRoom.visitId))
+              .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), or(eq(siteVisit.contactId, q.contactId), sql`${siteVisit.leadId} in (select id from lead where contact_id = ${q.contactId})`)))
+              .orderBy(desc(siteVisit.scheduledAt), asc(siteRoom.position))
+          : Promise.resolve([]),
       q.createdBy ? db.select({ name: user.name }).from(user).where(eq(user.id, q.createdBy)) : Promise.resolve([]),
     ]);
     const [salesperson] = q.salespersonId ? await db.select({ name: user.name }).from(user).where(eq(user.id, q.salespersonId)) : [];
@@ -836,6 +848,7 @@ export function firmDetails(firm: Workspace) {
       hasLogo: Boolean(firm.logoKey),
       gstRates: firmGstRates(firm),
       dealValueIncludesGst: firm.dealValueIncludesGst,
+      invoiceTemplate: firm.invoiceTemplate,
       bank: { name: firm.bankAccountName, number: firm.bankAccountNumber, ifsc: firm.bankIfsc, bank: firm.bankName, branch: firm.bankBranch, upi: firm.upiId },
   };
 }

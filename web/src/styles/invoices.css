@@ -85,3 +85,58 @@
     flex: none;
   }
 }
+
+/* GST e-invoice block on the printed invoice: IRN, acknowledgement and the IRP's signed QR. */
+.print-irn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-200);
+  margin-block-end: var(--ds-space-200);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-small);
+  font: var(--ds-font-body-small);
+  overflow-wrap: anywhere;
+}
+
+/* Payment receipt */
+.receipt-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ds-space-100) var(--ds-space-300);
+  margin-block: var(--ds-space-300);
+}
+
+.receipt-grid dt {
+  color: var(--ds-text-subtle);
+}
+
+.receipt-grid dd {
+  margin: 0;
+}
+
+.receipt-amount {
+  display: inline-block;
+  padding: var(--ds-space-150) var(--ds-space-300);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-background-success);
+  color: var(--ds-text-success);
+  font: var(--ds-font-heading-small);
+}
+
+/* Client portal */
+.portal-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  max-inline-size: 56rem;
+  margin-inline: auto;
+  padding: var(--ds-space-300) var(--ds-space-200);
+}
+
+.portal-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-200);
+}

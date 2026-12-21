@@ -1,6 +1,6 @@
 // Types and helpers for invoices (GST tax invoices and proformas).
-export type InvoiceStatus = 'draft' | 'issued' | 'partly_paid' | 'paid' | 'written_off' | 'void';
-export type InvoiceKind = 'tax' | 'proforma' | 'credit_note';
+export type InvoiceStatus = 'draft' | 'pending_approval' | 'issued' | 'partly_paid' | 'paid' | 'written_off' | 'void';
+export type InvoiceKind = 'tax' | 'proforma' | 'credit_note' | 'retainer';
 
 export interface InvoiceRow {
   id: string;
@@ -72,7 +72,15 @@ export interface InvoiceDetail {
     writeOffReason?: string | null;
     expectedPaymentDate?: string | null;
     reminderSentAt?: string | null;
+    irn?: string | null;
+    irnAckNo?: string | null;
+    irnAckDate?: string | null;
+    irnQr?: string | null;
+    irnCancelledAt?: string | null;
+    submittedBy?: string | null;
+    approvedAt?: string | null;
   };
+  online?: boolean;
   history?: import('../pages/purchase/pickers').HistoryItem[];
   unbilledExpenses?: Array<{ id: string; number: number; date: string; description: string; costCode: string; amount: number; taxable: number; gstRate: number }>;
   items: InvoiceItem[];
@@ -89,6 +97,7 @@ export interface InvoiceDetail {
   project: { id: string; name: string; number: number } | null;
   firm: {
     name: string;
+    invoiceTemplate?: 'standard' | 'compact' | 'detailed';
     legalName: string | null;
     gstin: string | null;
     pan: string | null;
