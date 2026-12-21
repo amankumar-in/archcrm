@@ -965,3 +965,37 @@ body.ph-sheet-open {
   white-space: nowrap;
 }
 
+
+.ph-more {
+  min-block-size: 2.75rem;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}
+
+.ph-sortline {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.ph-daygroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.ph-dayhead {
+  margin: var(--ds-space-100) 0 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xxsmall);
+  text-transform: uppercase;
+}

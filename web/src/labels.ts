@@ -3,6 +3,9 @@
 
 export const labels = {
   phone: {
+    sortedBy: (what: string) => `Sorted by ${what.toLowerCase()}`,
+    today: 'Today',
+    yesterday: 'Yesterday',
     doneShort: 'Done',
     filters: 'Filters',
     filtersN: (n: number) => `Filters, ${n} on`,
@@ -610,6 +613,10 @@ export const labels = {
     setupFirmBody: 'Firm name, type and city appear on quotations and invoices.',
   },
   leads: {
+    created: (name: string) => `Lead ${name} created`,
+    viewLead: 'View lead',
+    create: 'Create',
+    createAnother: 'Create and add another',
     reopenOld: 'Reopen this lead',
     addToOld: 'Add to this lead',
     returnedNote: 'Enquired again.',
@@ -825,6 +832,17 @@ export const labels = {
     dragHint: 'Drag a card to another stage, or open it to change the stage.',
     filterMine: 'My deals',
     filterAll: 'All deals',
+  },
+  leadBoard: {
+    empty: 'No leads here',
+    add: 'Lead',
+    created: (d: string) => `Created ${d}`,
+    list: 'Table',
+    board: 'Board',
+    count: (n: number) => (n === 1 ? '1 record' : `${n} records`),
+    createNew: 'Create new',
+    importLeads: 'Import',
+    duplicates: 'Manage duplicates',
   },
   hsLead: {
     more: 'More',
@@ -2953,6 +2971,7 @@ export const labels = {
     estimateBody: 'These lines had no purchase rate in your catalogue, so the rate is the quoted rate less 25%. Enter the vendor’s rate, or confirm it, before the order goes to the vendor.',
   },
   leadsList: {
+    countShort: (n: number) => (n === 1 ? '1 lead' : `${n} leads`),
     crumbs: 'Sales',
     views: 'View',
     viewOpen: 'All open leads',

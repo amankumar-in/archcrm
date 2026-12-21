@@ -1,7 +1,11 @@
+import { createPortal } from 'react-dom';
+import { IconButton } from '@atlaskit/button/new';
+import CrossIcon from '@atlaskit/icon/core/cross';
+import { toast } from '../../components/Toast';
 import Button from '@atlaskit/button/new';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { HelperMessage, Label } from '@atlaskit/form';
 import { AsyncSelect } from '@atlaskit/select';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -105,7 +109,33 @@ export function LeadFormPage() {
   return <LeadForm key={id ?? 'new'} lead={lead.data?.lead} referredName={lead.data?.referredBy?.name} />;
 }
 
-function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string | null }) {
+/** The create panel on the Leads page (HubSpot's right-side "Create lead"): Create, Create and add another, Cancel. */
+export function LeadCreatePanel({ onClose }: { onClose: () => void }) {
+  const options = useLeadOptions();
+  const members = useMembers();
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="side-panel-wrap" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="side-panel" role="dialog" aria-modal="true" aria-label={l.newTitle}>
+        <header className="side-panel-head">
+          <h2>{l.newTitle}</h2>
+          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
+        </header>
+        <div className="side-panel-body">
+          {options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} panel={{ onClose, onAnother: () => setRound(round + 1) }} />}
+        </div>
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
+function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: string | null; panel?: { onClose: () => void; onAnother: () => void } }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, workspace } = useSession();
@@ -122,7 +152,7 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
     if (errors[key]) setErrors((e) => ({ ...e, [key]: '' }));
   };
 
-  const save = async (allowDuplicate = false) => {
+  const save = async (allowDuplicate = false, another = false) => {
     const local: Record<string, string> = {};
     if (!draft.name.trim()) local.name = 'Enter a name.';
     if (!draft.phone.trim()) local.phone = 'Enter a phone number.';
@@ -140,6 +170,13 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
         : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, allowDuplicate } });
       await queryClient.invalidateQueries({ queryKey: ['leads'] });
       await queryClient.invalidateQueries({ queryKey: ['lead', res.lead.id] });
+      if (panel) {
+        // HubSpot keeps you on the list: a toast with a link, and "Create and add another" starts a fresh form.
+        toast(l.created(res.lead.name), { actions: [{ label: l.viewLead, run: () => navigate(`/app/leads/${res.lead.id}`) }] });
+        if (another) panel.onAnother();
+        else panel.onClose();
+        return;
+      }
       navigate(`/app/leads/${res.lead.id}`, { replace: true });
     } catch (e) {
       setSaving(false);
@@ -161,8 +198,7 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
 
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: lead ? `${lead.name} (${leadNumber(lead.number)})` : l.title, to: lead ? `/app/leads/${lead.id}` : '/app/leads' }]} title={lead ? l.edit : l.newTitle} />
+      {!panel && <PageHeader crumbs={[{ label: lead ? `${lead.name} (${leadNumber(lead.number)})` : l.title, to: lead ? `/app/leads/${lead.id}` : '/app/leads' }]} title={lead ? l.edit : l.newTitle} />}
       <form
         className="stack"
         noValidate
@@ -291,9 +327,14 @@ function LeadForm({ lead, referredName }: { lead?: Lead; referredName?: string |
 
         <div className="form-actions form-actions-sticky">
           <Button type="submit" appearance="primary" isLoading={saving}>
-            {labels.common.save}
+            {panel ? l.create : labels.common.save}
           </Button>
-          <Button appearance="subtle" onClick={() => navigate(lead ? `/app/leads/${lead.id}` : '/app/leads')}>
+          {panel && (
+            <Button isDisabled={saving} onClick={() => void save(duplicates.length > 0, true)}>
+              {l.createAnother}
+            </Button>
+          )}
+          <Button appearance="subtle" onClick={() => (panel ? panel.onClose() : navigate(lead ? `/app/leads/${lead.id}` : '/app/leads'))}>
             {labels.common.cancel}
           </Button>
         </div>
