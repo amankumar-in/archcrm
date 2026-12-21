@@ -270,3 +270,63 @@ The file stays a description of the leaders. India notes are in a separate §7 l
    - Zoho Custom Dashboards;
    - Reset filters greyed out when no filter is applied.
 10. **Re-word the 45 "Partly" items** so each states only what the image shows, and move the text-only behaviour to a KB citation. RPT-034, 070, 082, 088, 112 and 136 are the most build-critical. Also move the §4 dark-mode directive to §7.
+
+---
+
+## Re-check, 21 December 2026
+
+**Scope.** One pass over the revised file: 207 items and 86 screenshots. I opened every new or replaced image: `-10` and `-61` to `-92`. I also re-read every item that was not Supported last time, and every new item (RPT-181 to RPT-207). I did no new web research and opened no browser.
+
+### Verdict: ready to build from
+
+Every required fix is done, or is done as far as public sources allow. The five items still marked Partly are wording or state details, and none of them blocks the build. The five small corrections listed at the end should be made in passing.
+
+### Status of each fix from the first review
+
+| # | Fix | Status | Notes |
+|---|---|---|---|
+| 1 | Replace `-10`; add the "Add to dashboard" access modal | **Fixed** | `-10` is now GIF frame 0. It shows the Add reports panel, the empty-state card and "+ Add" on hover. `-61` to `-64` add the "Drag to add" tooltip, the drag onto the grid, the access modal (RPT-181) and the toast with "Added ✓" (RPT-182, RPT-183). All match their images. |
+| 2 | Correct the dashboard Actions ▾ list; the gear panel holds details, history, default and theme | **Fixed** | §2.3 now has Actions = Clone, Full screen view, Delete, Share as template. A separate gear-panel paragraph is marked text-only; U-03 and U-04 list what still needs a signed-in check. |
+| 3 | Salesforce filters 5 not 3; 25-widget cap | **Fixed** | S28 is cited for 5 filters. The 25-widget cap is labelled as a secondary source (S31, U-24). S20 notes that the old cheat sheet's 3 is superseded. |
+| 4 | RPT-171 period menus | **Fixed** | The item is split into RPT-171 (Cash Flow, 3 options), RPT-197 (Income and Expense, 4), RPT-198 (Top Expenses, 8) and RPT-199 (no menu on Receivables or Payables). All four match `-75` and `-80` to `-84`. |
+| 5 | Re-capture the Zoho panels from the live demo; ₹; §7 | **Fixed** | `-75` to `-84` are demo captures. The help images are labelled as 2024 with "Rs.". The missing Announcements tab is noted. §7 now describes the mixed digit grouping and says the fiscal year is an organisation setting. One small slip remains (see correction A below). |
+| 6 | Remove the HubSpot funnel claim | **Fixed** | The intro now says no funnel icon is visible. The funnel is credited to Salesforce instead (`-49`, correct). RPT-129 lists the unidentified icon. |
+| 7 | Name the current builder generation | **Fixed** | A new intro paragraph names the current and older generations. RPT-115, 121, 122, 124, 126, 129 and 195 are tagged with their generation. RPT-130 now says the pencil opens Edit date comparison, as `-32` shows. |
+| 8 | Label older and marketing images | **Fixed** | `-15`, `-16`, `-50`, `-47`, `-12`, `-13` and the Zoho help images are flagged in the intro and in their captions. |
+| 9 | Add the missing behaviours | **Partly** | Fully covered, with screenshots: Goals (§2.12, RPT-187 to 194), Zoho Custom Dashboards (§3.3, RPT-201 to 207), "Reset filters" greyed out (RPT-077), Starter gating (RPT-185 to 186), formula fields (RPT-195). Text only, because no public image exists: the gear panel, Salesforce subscriptions and conditional highlighting, and tier numbers (U-04, U-20, U-25, U-26). That is acceptable. |
+| 10 | Re-word the Partly items; move the dark-mode directive to §7 | **Fixed** | Items now say only what the image shows, with "(per S#)" for text-only behaviour; RPT-034, 070, 082, 088, 112 and 136 are re-worded correctly. The dark-mode directive now sits in §7, and §4 only says "unverified". |
+
+### Marks after re-check (207 items)
+
+| Mark | Count |
+|---|---|
+| Supported | 202 |
+| Partly supported | 5 |
+| Not supported | 0 |
+| Wrong | 0 |
+
+| Item | Mark | Reason |
+|---|---|---|
+| RPT-025 | Partly | The item calls "Assigned: …" part of the *older* header. But `-65`, a 2026 Starter account with the current "Add content ▾" header, shows "Assigned: Everyone can edit" and no gear. The difference looks like it depends on tier or account, not age. |
+| RPT-094 | Partly | "Prefilled" cannot be seen in a still image. The image only shows "Sarah's Dashboard" in the subject field. |
+| RPT-184 | Partly | `-64` shows the outline and icons with the cursor beside the card. This is probably a hover state, not "selected". |
+| RPT-185 | Partly | `-66` shows the upward-arrow icons. That they mean "not on your plan" comes from S23 text, and the item does not cite it. |
+| RPT-200 | Partly | The dotted title underline appears only in captures taken while a menu was open or the pointer was over the panel (`-78`, `-80`, `-82`, `-84`). It does not appear in `-76`, `-79` or `-81`, so it is a hover state, not a permanent style. |
+
+### New problems in the revision (small)
+
+- **A. §3.2 "Panel style": "blue-caret period dropdown".** In the live demo (`-75`, `-79`, `-81`, `-83`) the caret is grey. Only the 2024 help images have a blue caret.
+- **B. §3.3 "Up to three favourites; two of them show as tabs next to the default".** This conflicts with `-91`, which shows three dashboard tabs (Sales, Purchases, Reports) and no Default tab in view. Re-read S22 and state the tab rule the image actually shows.
+- **C. §2.3 and RPT-025: "Assigned label may be legacy".** See RPT-025 above. Say instead that the header shows either the gear or "Assigned: …" depending on the account, and that `-65` is a Starter account.
+- **D. A gap shown in `-92`.** The role editor has a checkbox per Home panel: Total Payables, Total Receivables, Cash Flow, Income and Expenses, Your Top Expense, Projects, Bank and Credit Cards, Account Watchlist. In other words, Zoho controls panel visibility by role. Only "Allow Dashboard Management" is recorded. Add one item; this matters for ArchCRM's role design.
+- **E. RPT-200.** Re-word it as a hover state (see the table above).
+
+No new errors of fact were found in §2.12 (Goals), §2.13 (tiers) or §3.3 (Zoho Custom Dashboards). All of `-67` to `-74` and `-85` to `-92` match their items.
+
+### Remaining fixes (none block the build)
+
+1. Change §3.2 to say the period caret is grey in the current UI (A).
+2. Fix the favourites-as-tabs sentence in §3.3 to match `-91` (B).
+3. Re-word RPT-025 and the §2.3 line about the Assigned label (C).
+4. Add an item for Zoho's per-panel role visibility, from `-92` (D).
+5. Re-word RPT-184 and RPT-200 as hover states, add "(per S23)" to RPT-185, and drop "prefilled" from RPT-094.
