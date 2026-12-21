@@ -960,6 +960,9 @@ export const labels = {
     choose: 'Choose',
   },
   deals: {
+    noteBtn: 'Note',
+    activityBtn: 'Activity',
+    visitBtn: 'Site visit',
     phoneViews: 'Deal views',
     phoneView: { timeline: 'Timeline', details: 'Details' } as Record<'timeline' | 'details', string>,
     sections: 'More on this deal',

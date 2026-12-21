@@ -140,10 +140,12 @@ try {
   if (anyDeal) {
     await pp.goto(`${APP}/app/pipeline/${anyDeal.id}`, { waitUntil: 'networkidle' });
     await pp.waitForTimeout(1000);
-    check('phone deal shows the stage stepper', (await pp.locator('.pd-stepper').count()) === 1 && (await pp.locator('.pd-progress, .dprog').count()) === 0);
+    check('phone deal shows the stage stepper', (await pp.locator('.pd-stepper').count()) === 1);
+    check('the deal page uses the shared record shell', (await pp.locator('.hs-phone').count()) === 1);
     check('phone deal has the floating add pill', (await pp.locator('.pd-phone-pill').count()) === 1);
-    await pp.getByRole('tab', { name: 'Details' }).click();
-    check('Details shows the summary and hides the timeline', (await pp.locator('.record-main').isVisible()) === false && (await pp.locator('.record-side').isVisible()));
+    // The deal uses the same record shell as leads and contacts: Activity, Associations, About on a phone.
+    await pp.getByRole('tab', { name: 'About' }).click();
+    check('phone About shows the deal summary', (await pp.getByText('Expected booking date').count()) > 0);
   }
   await phone.close();
 } catch (e) {

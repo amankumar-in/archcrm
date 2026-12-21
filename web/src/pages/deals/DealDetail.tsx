@@ -7,7 +7,7 @@ import TextArea from '@atlaskit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -15,7 +15,11 @@ import { daysInStage, dealNumber, inrShort, usePipelines, type Deal, type Pipeli
 import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
 import { useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
-import { RecordLayout, RecordTabs } from '../../components/Record';
+import { HsCard, HsRecord } from '../../components/HsRecord';
+import EditIcon from '@atlaskit/icon/core/edit';
+import CalendarIcon from '@atlaskit/icon/core/calendar';
+import CommentIcon from '@atlaskit/icon/core/comment';
+import LocationIcon from '@atlaskit/icon/core/location';
 import { DealProgress } from '../../components/DealProgress';
 import { Initials } from '../../components/Initials';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -53,6 +57,7 @@ interface DealResponse {
     budget: string | null;
     possessionDate: string | null;
     requirements: string | null;
+    contactId?: string | null;
   } | null;
   activities: Array<{ asLead?: boolean; id: string; type: string; body: string; createdAt: string; authorName: string | null }>;
   pipeline: Pipeline;
@@ -95,9 +100,7 @@ export function DealDetail() {
   const [historyTab, setHistoryTab] = useState<'all' | 'notes' | 'changes'>('all');
   const [askConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
-  // Pipedrive's phone deal: a Timeline | Details switch instead of a row of tabs.
   const isMobile = useIsMobile();
-  const [phoneView, setPhoneView] = useState<'timeline' | 'details'>('timeline');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [lostTo, setLostTo] = useState('');
   const [lostComment, setLostComment] = useState('');
@@ -175,18 +178,22 @@ export function DealDetail() {
 
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.leadsList.crumbs }, { label: d.title, to: `/app/pipeline?pipeline=${pipeline.id}` }]}
-        title={
-          <span className="title-with-tag">
-            {deal.name}
+      {/* The same record shell as leads and contacts (HubSpot's record, design audit S1): highlight and details on the
+          left, the stage bar, tabs and work in the middle, linked records on the right. */}
+      <HsRecord
+        back={{ to: `/app/pipeline?pipeline=${pipeline.id}`, label: labels.nav.pipeline }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={deal.name} title={false} />
+            </span>
+            <h1 className="hs-name">{deal.name}</h1>
+            <span className="hs-tags">
             {stage?.kind === 'won' && <Lozenge appearance="success">{d.wonPill}</Lozenge>}
             {stage?.kind === 'lost' && <Lozenge appearance="removed">{d.lostPill}</Lozenge>}
-          </span>
-        }
-        description={[dealNumber(deal.number), deal.value != null ? inrShort(deal.value) : null, lead ? [lead.locality, lead.city].filter(Boolean).join(', ') : null].filter(Boolean).join(' · ')}
-        actions={
-          <span className="quick-actions">
+            </span>
+            <span className="hs-sub">{[dealNumber(deal.number), deal.value != null ? inrShort(deal.value) : null, lead ? [lead.locality, lead.city].filter(Boolean).join(', ') : null].filter(Boolean).join(' · ')}</span>
+            <span className="hs-line">
             {/* Pipedrive's deal header: the owner, then Won and Lost (or Reopen once closed), then more. */}
             {deal.ownerName && (
               <span className="pd-owner">
@@ -197,6 +204,33 @@ export function DealDetail() {
                 </span>
               </span>
             )}
+            </span>
+          </>
+        }
+        buttons={[
+          { key: 'note', label: d.noteBtn, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); } },
+          { key: 'activity', label: d.activityBtn, icon: CalendarIcon, onClick: () => { setTab('overview'); setComposer('activity'); } },
+          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, disabled: !lead?.phone },
+          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: lead?.phone ? whatsappUrl(lead.phone) : undefined, external: true, disabled: !lead?.phone },
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: lead?.email ? `mailto:${lead.email}` : undefined, disabled: !lead?.email },
+          ...(can('site_visits.create') ? [{ key: 'visit', label: d.visitBtn, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?dealId=${deal.id}`) }] : []),
+        ]}
+        more={
+            <DropdownMenu<HTMLButtonElement>
+              placement="bottom-end"
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}
+            >
+              <DropdownItemGroup>
+                {lead && <DropdownItem href={`tel:${lead.phone}`}>{`${labels.leads.call} ${formatPhone(lead.phone)}`}</DropdownItem>}
+                {lead && <DropdownItem href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</DropdownItem>}
+                {can('site_visits.create') && <DropdownItem onClick={() => navigate(`/app/site-visits/new?dealId=${deal.id}`)}>{labels.visits.schedule}</DropdownItem>}
+                {can('deals.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</DropdownItem>}
+              </DropdownItemGroup>
+            </DropdownMenu>
+        }
+        primary={
+          <span className="quick-actions">
             {canEdit && stage?.kind === 'open' && wonStage && (
               <button type="button" className="pd-won-btn" onClick={() => startBooking()}>
                 {d.wonButton}
@@ -224,21 +258,151 @@ export function DealDetail() {
                 {labels.quotes.create}
               </Button>
             )}
-            <DropdownMenu<HTMLButtonElement>
-              placement="bottom-end"
-              shouldRenderToParent
-              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}
-            >
-              <DropdownItemGroup>
-                {lead && <DropdownItem href={`tel:${lead.phone}`}>{`${labels.leads.call} ${formatPhone(lead.phone)}`}</DropdownItem>}
-                {lead && <DropdownItem href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</DropdownItem>}
-                {can('site_visits.create') && <DropdownItem onClick={() => navigate(`/app/site-visits/new?dealId=${deal.id}`)}>{labels.visits.schedule}</DropdownItem>}
-                {can('deals.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</DropdownItem>}
-              </DropdownItemGroup>
-            </DropdownMenu>
           </span>
         }
-      />
+        about={
+          <>
+                <Panel title={d.summary} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })}>{labels.common.edit}</Button>}>
+                  {edit ? (
+                    <form
+                      className="form"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const n = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
+                        const ok = await update({
+                          value: n(edit.value),
+                          expectedCloseDate: edit.expectedCloseDate || null,
+                          ...(deal.advanceAmount != null ? { advanceAmount: n(edit.advance) ?? 0 } : {}),
+                        });
+                        if (ok) setEdit(null);
+                      }}
+                    >
+                      <div className="form-grid">
+                        <TextField id="edit-value" label={d.value} inputMode="numeric" value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
+                        {deal.advanceAmount != null ? (
+                          <TextField id="edit-advance" label={d.advance} inputMode="numeric" value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} />
+                        ) : (
+                          <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
+                        )}
+                      </div>
+                      <ErrorNotice error={error} />
+                      <div className="form-actions">
+                        <Button type="submit" appearance="primary">{labels.common.save}</Button>
+                        <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <dl className="details">
+                      <dt>{d.value}</dt>
+                      <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
+                      {!deal.bookedOn && (
+                        <>
+                          <dt>{d.expectedClose}</dt>
+                          <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
+                        </>
+                      )}
+                      {!canEdit && (
+                        <>
+                          <dt>{d.owner}</dt>
+                          <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
+                        </>
+                      )}
+                      {deal.advanceAmount != null && (
+                        <>
+                          <dt>{d.advance}</dt>
+                          <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>
+                        </>
+                      )}
+                      <dt>{d.pipeline}</dt>
+                      <dd>{pipeline.name}</dd>
+                      {deal.lostReason && (
+                        <>
+                          <dt>{d.lostReason}</dt>
+                          <dd>{lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason}</dd>
+                          {deal.lostTo && (
+                            <>
+                              <dt>{d.lostTo}</dt>
+                              <dd>{deal.lostTo}</dd>
+                            </>
+                          )}
+                          {deal.revisitOn && (
+                            <>
+                              <dt>{d.revisitOn}</dt>
+                              <dd>{formatDate(deal.revisitOn)}</dd>
+                            </>
+                          )}
+                        </>
+                      )}
+                      {lead && (
+                        <>
+                          <dt>{d.fromLead}</dt>
+                          <dd>
+                            <Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link>
+                          </dd>
+                        </>
+                      )}
+                    </dl>
+                  )}
+                </Panel>
+                {lead && (
+                  <Panel title={d.requirement}>
+                    <dl className="details">
+                      {[
+                        [labels.leads.service, labelOf(leadOptions?.services, lead.service)],
+                        [labels.leads.propertyType, labelOf(leadOptions?.propertyTypes, lead.propertyType)],
+                        [labels.leads.configuration, labelOf(leadOptions?.configurations, lead.configuration)],
+                        [labels.leads.carpetArea, lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : ''],
+                        [labels.leads.budget, labelOf(leadOptions?.budgets, lead.budget)],
+                        [labels.leads.possessionDate, lead.possessionDate ? formatDate(lead.possessionDate) : ''],
+                        [labels.leads.locality, [lead.locality, lead.city].filter(Boolean).join(', ')],
+                      ]
+                        .filter(([, value]) => value)
+                        .map(([label, value]) => (
+                          <div key={label} className="details-row">
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                    {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
+                    <p className="muted">
+                      <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
+                    </p>
+                  </Panel>
+                )}
+            <Panel title={labels.deals.deal}>
+              <dl className="details">
+                <dt>{d.owner}</dt>
+                <dd>
+                  {canEdit ? (
+                    <span className="inline-select">
+                      <SelectField id="deal-owner" label={d.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={deal.ownerId} onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })} clearable />
+                    </span>
+                  ) : (
+                    (deal.ownerName ?? labels.leads.unassigned)
+                  )}
+                </dd>
+                <dt>{d.stage}</dt>
+                <dd>{stage?.name ?? '—'}</dd>
+                <dt>{d.inStage}</dt>
+                <dd>{d.daysInStage(daysInStage(deal.stageChangedAt))}</dd>
+              </dl>
+            </Panel>
+          </>
+        }
+        tabs={[
+          { key: 'overview', label: labels.leads.tabOverview },
+          ...(can('site_visits.view') ? [{ key: 'site' as const, label: d.tabSite }] : []),
+          ...(can('documents.view') ? [{ key: 'design' as const, label: d.tabDesign }] : []),
+          ...(can('quotations.view') ? [{ key: 'quotations' as const, label: labels.quotes.title }] : []),
+          ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title }] : []),
+          { key: 'activity', label: d.activity, count: activities.length },
+          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
+        ]}
+        active={tab}
+        onTab={(k: string) => setTab(k as typeof tab)}
+        main={
+          <>
       {isMobile && (
         <PhoneStageStepper
           pipeline={pipeline}
@@ -275,34 +439,7 @@ export function DealDetail() {
         }
       />
       )}
-      {!edit && !booking && <ErrorNotice error={error} />}
-      {isMobile && (
-        <div className="seg pd-phone-switch" role="tablist" aria-label={d.phoneViews}>
-          {(['timeline', 'details'] as const).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={phoneView === k} className={phoneView === k ? 'is-on' : ''} onClick={() => { setPhoneView(k); if (k === 'timeline') setTab('overview'); }}>
-              {d.phoneView[k]}
-            </button>
-          ))}
-        </div>
-      )}
-      {!isMobile && <RecordTabs
-        label={deal.name}
-        active={tab}
-        onChange={setTab}
-        tabs={[
-          { key: 'overview', label: labels.leads.tabOverview },
-          ...(can('site_visits.view') ? [{ key: 'site' as const, label: d.tabSite }] : []),
-          ...(can('documents.view') ? [{ key: 'design' as const, label: d.tabDesign }] : []),
-          ...(can('quotations.view') ? [{ key: 'quotations' as const, label: labels.quotes.title }] : []),
-          ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title }] : []),
-          { key: 'activity', label: d.activity, count: activities.length },
-          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
-        ]}
-      />}
-      <div className={isMobile ? `pd-phone-${phoneView}` : undefined}>
-      <RecordLayout
-        main={
-          <>
+            {!edit && !booking && <ErrorNotice error={error} />}
             {tab === 'overview' && (
               <>
                 {/* Pipedrive's main column: a composer, Focus (what is planned) and History. */}
@@ -432,172 +569,36 @@ export function DealDetail() {
             {tab === 'design' && <DealDesign dealId={deal.id} />}
           </>
         }
-        side={
+        right={
           <>
-                <Panel title={d.summary} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })}>{labels.common.edit}</Button>}>
-                  {edit ? (
-                    <form
-                      className="form"
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        const n = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
-                        const ok = await update({
-                          value: n(edit.value),
-                          expectedCloseDate: edit.expectedCloseDate || null,
-                          ...(deal.advanceAmount != null ? { advanceAmount: n(edit.advance) ?? 0 } : {}),
-                        });
-                        if (ok) setEdit(null);
-                      }}
-                    >
-                      <div className="form-grid">
-                        <TextField id="edit-value" label={d.value} inputMode="numeric" value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
-                        {deal.advanceAmount != null ? (
-                          <TextField id="edit-advance" label={d.advance} inputMode="numeric" value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} />
-                        ) : (
-                          <TextField id="edit-close" label={d.expectedClose} type="date" value={edit.expectedCloseDate} onChange={(expectedCloseDate) => setEdit({ ...edit, expectedCloseDate })} />
-                        )}
-                      </div>
-                      <ErrorNotice error={error} />
-                      <div className="form-actions">
-                        <Button type="submit" appearance="primary">{labels.common.save}</Button>
-                        <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
-                      </div>
-                    </form>
-                  ) : (
-                    <dl className="details">
-                      <dt>{d.value}</dt>
-                      <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
-                      {!deal.bookedOn && (
-                        <>
-                          <dt>{d.expectedClose}</dt>
-                          <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
-                        </>
-                      )}
-                      {!canEdit && (
-                        <>
-                          <dt>{d.owner}</dt>
-                          <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
-                        </>
-                      )}
-                      {deal.advanceAmount != null && (
-                        <>
-                          <dt>{d.advance}</dt>
-                          <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>
-                        </>
-                      )}
-                      <dt>{d.pipeline}</dt>
-                      <dd>{pipeline.name}</dd>
-                      {deal.lostReason && (
-                        <>
-                          <dt>{d.lostReason}</dt>
-                          <dd>{lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason}</dd>
-                          {deal.lostTo && (
-                            <>
-                              <dt>{d.lostTo}</dt>
-                              <dd>{deal.lostTo}</dd>
-                            </>
-                          )}
-                          {deal.revisitOn && (
-                            <>
-                              <dt>{d.revisitOn}</dt>
-                              <dd>{formatDate(deal.revisitOn)}</dd>
-                            </>
-                          )}
-                        </>
-                      )}
-                      {lead && (
-                        <>
-                          <dt>{d.fromLead}</dt>
-                          <dd>
-                            <Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link>
-                          </dd>
-                        </>
-                      )}
-                    </dl>
-                  )}
-                </Panel>
-                {lead && (
-                  <Panel title={d.requirement}>
-                    <dl className="details">
-                      {[
-                        [labels.leads.service, labelOf(leadOptions?.services, lead.service)],
-                        [labels.leads.propertyType, labelOf(leadOptions?.propertyTypes, lead.propertyType)],
-                        [labels.leads.configuration, labelOf(leadOptions?.configurations, lead.configuration)],
-                        [labels.leads.carpetArea, lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : ''],
-                        [labels.leads.budget, labelOf(leadOptions?.budgets, lead.budget)],
-                        [labels.leads.possessionDate, lead.possessionDate ? formatDate(lead.possessionDate) : ''],
-                        [labels.leads.locality, [lead.locality, lead.city].filter(Boolean).join(', ')],
-                      ]
-                        .filter(([, value]) => value)
-                        .map(([label, value]) => (
-                          <div key={label} className="details-row">
-                            <dt>{label}</dt>
-                            <dd>{value}</dd>
-                          </div>
-                        ))}
-                    </dl>
-                    {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
-                    <p className="muted">
-                      <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
-                    </p>
-                  </Panel>
-                )}
-            <Panel title={labels.deals.deal}>
-              <dl className="details">
-                <dt>{d.owner}</dt>
-                <dd>
-                  {canEdit ? (
-                    <span className="inline-select">
-                      <SelectField id="deal-owner" label={d.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={deal.ownerId} onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })} clearable />
-                    </span>
-                  ) : (
-                    (deal.ownerName ?? labels.leads.unassigned)
-                  )}
-                </dd>
-                <dt>{d.stage}</dt>
-                <dd>{stage?.name ?? '—'}</dd>
-                <dt>{d.inStage}</dt>
-                <dd>{d.daysInStage(daysInStage(deal.stageChangedAt))}</dd>
-              </dl>
-            </Panel>
-            {can('projects.view') && (
-              <Panel title={labels.projects.title}>
-                <DealProject dealId={deal.id} />
-              </Panel>
+            {lead && (
+              <HsCard title={labels.leads.title} count={1}>
+                <Link to={`/app/leads/${lead.id}`}>{`${leadNumber(lead.number)} ${lead.name}`}</Link>
+                <span className="cell-sub">{formatPhone(lead.phone)}</span>
+              </HsCard>
             )}
-            {/* On a phone, Details also lists the deal's other sections; each opens in the Timeline view. */}
-            {isMobile && (
-              <Panel title={d.sections}>
-                <ul className="pd-phone-sections">
-                  {(
-                    [
-                      ['site', d.tabSite, can('site_visits.view')],
-                      ['design', d.tabDesign, can('documents.view')],
-                      ['quotations', labels.quotes.title, can('quotations.view')],
-                      ['tasks', labels.tasks.title, can('tasks.view')],
-                      ['activity', d.activity, true],
-                      ['documents', labels.documents.title, can('documents.view')],
-                    ] as const
-                  )
-                    .filter(([, , ok]) => ok)
-                    .map(([k, text]) => (
-                      <li key={k}>
-                        <button type="button" onClick={() => { setTab(k); setPhoneView('timeline'); window.scrollTo({ top: 0 }); }}>
-                          {text}
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              </Panel>
+            {lead?.contactId && (
+              <HsCard title={labels.contacts.title} count={1}>
+                <Link to={`/app/contacts/${lead.contactId}`}>{lead.name}</Link>
+              </HsCard>
+            )}
+            {can('projects.view') && (
+              <HsCard title={labels.projects.title}>
+                <DealProject dealId={deal.id} />
+              </HsCard>
+            )}
+            {can('tasks.view') && (
+              <HsCard title={labels.tasks.title}>
+                <RecordTasks dealId={deal.id} />
+              </HsCard>
             )}
           </>
         }
       />
-      </div>
       {/* Pipedrive's floating pill on a phone: add a note, call, e-mail. */}
       {isMobile && (
         <div className="pd-phone-pill" role="group" aria-label={d.quickActions}>
-          <button type="button" aria-label={d.phoneAddNote} onClick={() => { setPhoneView('timeline'); setTab('overview'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); }}>
+          <button type="button" aria-label={d.phoneAddNote} onClick={() => { setTab('overview'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); }}>
             <AddIcon label="" color="currentColor" />
           </button>
           {lead?.phone && (

@@ -480,6 +480,8 @@ export async function dealRoutes(app: FastifyInstance) {
               number: lead.number,
               name: lead.name,
               phone: lead.phone,
+              // The client's contact record, linked from the deal's sidebar.
+              contactId: lead.contactId,
               email: lead.email,
               city: lead.city,
               locality: lead.locality,
