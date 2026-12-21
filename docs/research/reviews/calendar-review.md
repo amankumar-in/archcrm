@@ -204,3 +204,103 @@ I couldn't find whether the public booking page (screen 37, 2022) has been visua
 8. **Replace the old-UI evidence** for CAL-082, CAL-116, CAL-133/142 and CAL-147 with 2024+ captures, or flag them as old style. Extend section 8.5 to include screens 36, 37, 38, 53, 54, 64 and 65. Re-describe CAL-142 as slot tiles, not hatching.
 9. **Mark CAL-033 (unanswered-invitation style) as unverified**, or confirm it. Re-cite CAL-014 to screen 22. Reconcile the sharing-level wording (screen 34) with help 37082 ("See event details").
 10. **Add the missing screens**: the Trash view, the out-of-office form, notification settings, the booker's flow (booking form, confirmation, cancel), and Print. Then cover gaps 12–17 above.
+
+---
+
+## Re-check, 21 December 2026
+
+**What I checked:**
+- The revised file: 222 active items (CAL-001 to CAL-223; CAL-033 withdrawn) and 120 screenshots.
+- I opened every new frame, 79–120, and checked each one against the items that cite it.
+- I re-read the changed sections: 2, 3.1, 3.9, 3.13, 3.19–3.21, 4.3a, 6.1 additions, 6.2 and 8.
+
+**Limits:** I did no new web searching and opened no browser. Help-centre facts are as checked on 20 Dec.
+
+### Verdict: **usable with corrections** (close to ready)
+
+The core interactions now have real 2025–2026 evidence:
+- drag to move and resize
+- the update-email and invitation-email prompts
+- three Undo snackbars
+- the delete-scope dialog for repeating events
+- the Custom recurrence dialog
+- Search (suggestions, results, filters)
+- Year view
+- the signed-in web Month view
+- Print
+- the booker's flow on the booking page
+
+The file is ready to build from once these are done:
+- fix the four wrong statements below
+- capture or knowingly defer the few core items still in 6.2: the *edit*-scope dialog, drag-to-create, the Find a time tab grid, and the Suggested times list
+
+### My original 10 fixes
+
+| # | Fix | Status | Note |
+|---|---|---|---|
+| 1 | Capture the core interactions | **Partly** | Drag move and resize (79, 80, 82), update and invite prompts (83, 85), Undo snackbars (84, 87, 91), delete scope (86) and Custom recurrence (89) are all captured. Still missing: the *edit*-scope dialog (U-02) and drag across slots to create (U-01). |
+| 2 | Find a time, Suggested times, Search, Year | **Partly** | Search (95–97) and Year (99) are done. The inline busy overlay with the two buttons is done (81). The Find a time tab grid and the Suggested times list are still uncaptured (U-08, U-26). |
+| 3 | CAL-057 / CAL-059 | **Fixed** | |
+| 4 | CAL-138 | **Fixed** | Now "in Google's example". Screen 109 shows 60 days maximum and 4 hours minimum, which matches help 10729749. |
+| 5 | Top bar and Gemini | **Partly** | The Gemini button (120) and the meeting-notes rows (35, 105) are added, and the Ask Gemini panel is correctly listed as unevidenced (U-25). But the new text that the circled-check icon was "removed" is wrong; see new issue N1. |
+| 6 | Shortcut claims | **Fixed** | Keeping k/p is right. The in-product Keyboard shortcuts dialog (screen 92, Nov 2026) shows "Previous period P or K". That is first-hand product evidence and outranks the help page's missing row. The file states both sources, and notes the "Agenda view" label for 5/a. |
+| 7 | CAL-115 and custom colours | **Fixed** | 17 swatches. The custom-colours feature is logged as U-24 with no image, and the post topic is corrected. |
+| 8 | Old-UI evidence | **Fixed** | Section 8.5 now lists every pre-Oct-2024 screen. CAL-082, 125 and 147 carry an old-UI flag. CAL-116 now cites screen 90 (Nov 2026). CAL-142 is re-described as slot tiles and cites screen 108 (Aug 2026). |
+| 9 | CAL-033, CAL-014, sharing wording | **Fixed** | CAL-033 is withdrawn to U-23. CAL-014 now cites screen 22. The sharing-wording note was added after 3.13. |
+| 10 | Missing screens | **Partly** | Print (100, 101), the booker's flow (106, 107), the booking form (108), the scheduling window (109), Settings > General (93), time zone settings (94) and calendar settings (113) are added. The Trash page, the Out of office form and notification settings are still only in 6.2 (U-05, U-14, U-16). Import/export, subscribe by URL, visibility, transfer and offline are honestly listed as U-27 to U-31. |
+
+### Checks on the new frames (79–120)
+
+- 43 of the 46 new items (CAL-178 to CAL-223) are **Supported** by their frames.
+- **Partly:**
+  - CAL-205 (see N4)
+  - CAL-223 (see N2)
+- **Wrong:**
+  - CAL-181 (see N3)
+- Where a frame comes from a third-party tutorial video, the frame still shows Google's real UI. The burned-in captions ("7 Does not repeat…") and Chrome's own "Ask Gemini" / "Ask Google" browser buttons are not Calendar UI. The file does not claim they are, but a builder should be told.
+
+### New problems found
+
+- **N1. Circled-check icon "removed": wrong.**
+  - What the file says: section 3.1 item 6, the screen 69 caption and section 8.1 say the icon is absent from all 2025–2026 frames and should be treated as removed.
+  - What the frames show: the icon is present between Search and Help in screens **100, 101 and 102 (Jul–Aug 2026)** and **103 (Oct 2026)**. It is absent in 67, 82–98, 110–111 and 120.
+  - Fix: describe it as present in some accounts or states, purpose unknown. Don't treat it as removed.
+- **N2. Gemini button is not universal.**
+  - What the frames show: it appears only in the Dec 2026 Workspace frames (50, 75, 120). The Aug 2026 Workspace frames (79–81, 110–112) and the Oct–Nov 2026 personal frames (82–104) don't show it.
+  - Fix: CAL-008 and CAL-223 should say "where Gemini in Calendar is available (Workspace, rolling out late 2026)".
+- **N3. CAL-181 and the screen 85 caption are worded wrong.**
+  - The invitation prompt's middle button reads **"Do not send"**, not "Don't send".
+  - The update prompt in screen 83 does read "Don't send", so the two dialogs differ. Copy each exactly.
+- **N4. CAL-205 "Speedy meetings" conflicts with CAL-154.**
+  - Screen 93 (Nov 2026) shows Speedy meetings under General > Event settings.
+  - Help 19029742 and the 16 Nov 2026 post say both settings move into each calendar's "Event duration & buffer", rolling out from 11 Dec 2026.
+  - Fix: state the transition and keep only the per-calendar version as current.
+- **N5. CAL-055 and section 3.9 "six weeks / six-row month grid": wrong.** I missed this in my first pass.
+  - Screens 05, 06 and 07 (embed, Oct 2026) and 98 (signed-in web, Oct 2026) show **five-row** months.
+  - The grid shows as many weeks as the month spans, five or six.
+
+### Counts after re-check (222 active items)
+
+| Mark | Count |
+|---|---|
+| Supported | 205 |
+| Partly supported | 15 |
+| Not supported | 0 |
+| Wrong | 2 (CAL-055, CAL-181) |
+
+The 15 Partly items are 13 older items whose behaviour comes only from text (CAL-002, 003, 004, 009, 012, 015, 016, 037, 042, 082, 125, 147, 158), plus CAL-205 and CAL-223.
+
+### Remaining fixes before building
+
+1. **Correct the four wrong statements:**
+   - N1, the circled-check icon
+   - N3, "Do not send" in the invitation prompt
+   - N4, Speedy meetings moving to "Event duration & buffer"
+   - N5, five- or six-row month grid
+2. **Qualify the Gemini button (N2)** as Workspace-only and rolling out in CAL-008 and CAL-223.
+3. **Capture, or explicitly defer with a build note:**
+   - the *edit*-scope dialog for repeating events (U-02); the delete dialog in screen 86 is a reasonable stand-in, but its title and wording may differ
+   - drag-to-create (U-01)
+   - the Find a time tab grid (U-08)
+   - the Suggested times list (U-26)
+4. **Lower priority, already flagged honestly:** the Trash page, the Out of office form, notification settings and the Ask Gemini panel (U-05, U-14, U-16, U-25).
