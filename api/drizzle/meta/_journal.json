@@ -736,6 +736,13 @@
       "when": 1797883609612,
       "tag": "0104_portal_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797884276256,
+      "tag": "0105_field_rules",
+      "breakpoints": true
     }
   ]
 }

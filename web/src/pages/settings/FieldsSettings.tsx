@@ -17,7 +17,7 @@ import { DataTable, type Column } from '../../components/DataTable';
 import { RecordTabs } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
-import { fieldObjects, fieldTypes, useAllFields, type CustomField, type FieldObject, type FieldType } from '../../lib/fields';
+import { useFields, fieldObjects, fieldTypes, useAllFields, type CustomField, type FieldObject, type FieldType } from '../../lib/fields';
 import { labels } from '../../labels';
 
 const t = labels.fields;
@@ -108,6 +108,13 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
   const [description, setDescription] = useState(field?.description ?? '');
   const [required, setRequired] = useState(field?.required ?? false);
   const [showOnCreate, setShowOnCreate] = useState(field?.showOnCreate ?? false);
+  const [formula, setFormula] = useState(field?.formula ?? '');
+  const [formulaFormat, setFormulaFormat] = useState<'number' | 'currency'>(field?.formulaFormat ?? 'number');
+  const [dependsOn, setDependsOn] = useState<{ field: string; map: Record<string, string[]> } | null>(field?.dependsOn ?? null);
+  const siblings = useFields(object).filter((x) => x.key !== field?.key);
+  const numberFields = siblings.filter((x) => x.type === 'number' || x.type === 'currency' || x.type === 'formula');
+  const selectFields = siblings.filter((x) => x.type === 'select');
+  const parent = selectFields.find((x) => x.key === dependsOn?.field);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasOptions = type === 'select' || type === 'multi_select';
@@ -115,7 +122,18 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
     setSaving(true);
     setError(null);
     try {
-      const json = { label, type, options: hasOptions ? options.filter((o) => o.label.trim()) : undefined, groupName, description: description || null, required, showOnCreate };
+      const json = {
+        label,
+        type,
+        options: hasOptions ? options.filter((o) => o.label.trim()) : undefined,
+        groupName,
+        description: description || null,
+        required: type === 'formula' ? false : required,
+        showOnCreate: type === 'formula' ? false : showOnCreate,
+        formula: type === 'formula' ? formula : null,
+        formulaFormat: type === 'formula' ? formulaFormat : null,
+        dependsOn: type === 'select' ? dependsOn : null,
+      };
       if (field) await api(`/api/custom-fields/${field.id}`, { method: 'PATCH', json });
       else await api('/api/custom-fields', { method: 'POST', json: { ...json, object } });
       await onSaved();
@@ -161,6 +179,48 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
               <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setOptions([...options, { label: '' }])}>{t.addOption}</Button>
             </fieldset>
           )}
+          {type === 'formula' && (
+            <>
+              <div className="field">
+                <Label htmlFor="cf-formula">{t.formula}</Label>
+                <Textfield id="cf-formula" value={formula} placeholder="{carpet_area} * {rate_per_sq_ft}" onChange={(e) => setFormula(e.currentTarget.value)} />
+                <HelperMessage>{t.formulaHelp(numberFields.map((x) => `{${x.key}}`).join(', '))}</HelperMessage>
+              </div>
+              <div className="field">
+                <Label htmlFor="cf-formula-format">{t.formulaFormat}</Label>
+                <Select inputId="cf-formula-format" options={Object.entries(t.formulaFormats).map(([value, l]) => ({ value, label: l }))} value={{ value: formulaFormat, label: t.formulaFormats[formulaFormat]! }} onChange={(o) => o && setFormulaFormat(o.value as 'number' | 'currency')} />
+              </div>
+            </>
+          )}
+          {type === 'select' && selectFields.length > 0 && (
+            <fieldset className="field cf-options">
+              <legend>{t.dependsOn}</legend>
+              <Select
+                inputId="cf-depends"
+                aria-label={t.dependsOn}
+                options={[{ value: '', label: t.dependsNone }, ...selectFields.map((x) => ({ value: x.key, label: x.label }))]}
+                value={parent ? { value: parent.key, label: parent.label } : { value: '', label: t.dependsNone }}
+                onChange={(o) => setDependsOn(o?.value ? { field: o.value, map: {} } : null)}
+              />
+              {parent && (
+                <>
+                  <HelperMessage>{t.dependsHelp}</HelperMessage>
+                  {parent.options.map((po) => (
+                    <div key={po.key} className="field">
+                      <Label htmlFor={`cf-dep-${po.key}`}>{t.dependsFor(po.label)}</Label>
+                      <Select
+                        inputId={`cf-dep-${po.key}`}
+                        isMulti
+                        options={options.filter((o) => o.label.trim()).map((o) => ({ value: o.key ?? o.label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''), label: o.label }))}
+                        value={(dependsOn?.map[po.key] ?? []).map((k) => ({ value: k, label: options.find((o) => (o.key ?? o.label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')) === k)?.label ?? k }))}
+                        onChange={(list) => setDependsOn({ field: parent.key, map: { ...(dependsOn?.map ?? {}), [po.key]: list.map((x) => x.value) } })}
+                      />
+                    </div>
+                  ))}
+                </>
+              )}
+            </fieldset>
+          )}
           <div className="field">
             <Label htmlFor="cf-group">{t.group}</Label>
             <Textfield id="cf-group" list="cf-groups" value={groupName} onChange={(e) => setGroupName(e.currentTarget.value)} />
@@ -175,8 +235,12 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
             <Label htmlFor="cf-desc">{t.description}</Label>
             <Textfield id="cf-desc" value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
           </div>
-          <Checkbox isChecked={required} onChange={(e) => setRequired(e.currentTarget.checked)} label={t.requiredLabel} />
-          <Checkbox isChecked={showOnCreate || required} isDisabled={required} onChange={(e) => setShowOnCreate(e.currentTarget.checked)} label={t.onCreateLabel} />
+          {type !== 'formula' && (
+            <>
+              <Checkbox isChecked={required} onChange={(e) => setRequired(e.currentTarget.checked)} label={t.requiredLabel} />
+              <Checkbox isChecked={showOnCreate || required} isDisabled={required} onChange={(e) => setShowOnCreate(e.currentTarget.checked)} label={t.onCreateLabel} />
+            </>
+          )}
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="form-actions create-panel-foot">
             <Button type="submit" appearance="primary" isLoading={saving}>{field ? labels.common.save : t.createBtn}</Button>

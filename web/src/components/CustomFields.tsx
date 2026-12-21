@@ -17,9 +17,14 @@ import { toast } from './Toast';
 const t = labels.fields;
 
 /** One input for one custom field, by its type (HubSpot's field types). */
-export function FieldInput({ field: f, value, onChange, id, invalid }: { field: CustomField; value: unknown; onChange: (v: unknown) => void; id: string; invalid?: boolean }) {
+export function FieldInput({ field: f, value, onChange, id, invalid, parentValue }: { field: CustomField; value: unknown; onChange: (v: unknown) => void; id: string; invalid?: boolean; parentValue?: unknown }) {
   const members = useMembers().data?.members ?? [];
+  // Dependent choices: only the ones that fit the other field's current choice.
+  const allowed = f.dependsOn && parentValue != null && parentValue !== '' ? f.dependsOn.map[String(parentValue)] : null;
+  const choices = allowed ? f.options.filter((o) => allowed.includes(o.key)) : f.options;
   switch (f.type) {
+    case 'formula':
+      return <span className="muted">{showValue(f, value) || labels.fields.formulaEmpty}</span>;
     case 'long_text':
       return <TextArea id={id} value={String(value ?? '')} isInvalid={invalid} minimumRows={2} onChange={(e) => onChange(e.currentTarget.value)} />;
     case 'number':
@@ -33,7 +38,7 @@ export function FieldInput({ field: f, value, onChange, id, invalid }: { field: 
           inputId={id}
           isClearable
           isInvalid={invalid}
-          options={f.options.map((o) => ({ value: o.key, label: o.label }))}
+          options={choices.map((o) => ({ value: o.key, label: o.label }))}
           value={f.options.filter((o) => o.key === value).map((o) => ({ value: o.key, label: o.label }))[0] ?? null}
           onChange={(o) => onChange(o?.value ?? null)}
           placeholder={t.choose}
@@ -75,7 +80,7 @@ export function FieldInput({ field: f, value, onChange, id, invalid }: { field: 
  * The values go to the server as the record's `custom`.
  */
 export function CustomFieldInputs({ object, value, onChange, error }: { object: FieldObject; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; error?: string | null }) {
-  const fields = useFields(object).filter((f) => f.showOnCreate || f.required);
+  const fields = useFields(object).filter((f) => (f.showOnCreate || f.required) && f.type !== 'formula');
   const base = useId();
   if (!fields.length) return null;
   return (
@@ -88,7 +93,7 @@ export function CustomFieldInputs({ object, value, onChange, error }: { object: 
               {f.required && <span className="required-mark" aria-hidden="true">{' *'}</span>}
             </Label>
           )}
-          <FieldInput field={f} id={`${base}-${f.key}`} value={value[f.key]} invalid={Boolean(error && error.includes(f.label))} onChange={(v) => onChange({ ...value, [f.key]: v })} />
+          <FieldInput field={f} id={`${base}-${f.key}`} value={value[f.key]} parentValue={f.dependsOn ? value[f.dependsOn.field] : undefined} invalid={Boolean(error && error.includes(f.label))} onChange={(v) => onChange({ ...value, [f.key]: v })} />
           {f.description && <span className="cell-sub">{f.description}</span>}
           {error && error.includes(f.label) && <ErrorMessage>{error}</ErrorMessage>}
         </div>
@@ -145,14 +150,14 @@ export function CustomFieldsCard({ object, custom, endpoint, canEdit, queryKey }
                           void save(f, draft);
                         }}
                       >
-                        <FieldInput field={f} id={`${base}-${f.key}`} value={draft} invalid={Boolean(error)} onChange={setDraft} />
+                        <FieldInput field={f} id={`${base}-${f.key}`} value={draft} parentValue={f.dependsOn ? custom?.[f.dependsOn.field] : undefined} invalid={Boolean(error)} onChange={setDraft} />
                         {error && <ErrorMessage>{error}</ErrorMessage>}
                         <span className="quick-actions">
                           <Button type="submit" appearance="primary" spacing="compact" isLoading={saving}>{labels.common.save}</Button>
                           <Button spacing="compact" appearance="subtle" onClick={() => setEditing(null)}>{labels.common.cancel}</Button>
                         </span>
                       </form>
-                    ) : canEdit ? (
+                    ) : canEdit && f.type !== 'formula' ? (
                       <button
                         type="button"
                         className="cf-value"

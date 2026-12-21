@@ -1204,6 +1204,15 @@ export const labels = {
   },
   /** Custom fields (HubSpot's Properties): Settings > Fields, the record card and create forms. */
   fields: {
+    formula: 'Formula',
+    formulaHelp: (fields: string) => (fields ? `Use + - * / and brackets with these fields: ${fields}. For example {carpet_area} * {rate_per_sq_ft}.` : 'Add a number or amount field first; a formula works with those.'),
+    formulaFormat: 'Show the result as',
+    formulaFormats: { number: 'A number', currency: 'An amount (₹)' } as Record<string, string>,
+    formulaEmpty: 'Worked out when its fields are filled',
+    dependsOn: 'Choices depend on',
+    dependsNone: 'Nothing (all choices always)',
+    dependsHelp: 'For each choice of the other field, tick which of this field’s choices fit.',
+    dependsFor: (label: string) => `When it is ${label}`,
     title: 'Fields',
     intro: 'Add your own fields to leads, contacts, deals, projects, tasks and site visits. They show on each record, in the create form if you choose, and as columns and filters in lists, import and export.',
     create: 'Create field',
@@ -1236,7 +1245,7 @@ export const labels = {
     label: 'Field name',
     labelHelp: 'What people see on the record, for example “Kitchen shape”.',
     type: 'Field type',
-    types: { text: 'Single-line text', long_text: 'Multi-line text', number: 'Number', currency: 'Amount (₹)', date: 'Date', select: 'Dropdown (one choice)', multi_select: 'Multiple choice', checkbox: 'Yes / no', phone: 'Phone number', email: 'E-mail', url: 'Web address', user: 'Team member' },
+    types: { text: 'Single-line text', long_text: 'Multi-line text', number: 'Number', currency: 'Amount (₹)', date: 'Date', select: 'Dropdown (one choice)', multi_select: 'Multiple choice', checkbox: 'Yes / no', phone: 'Phone number', email: 'E-mail', url: 'Web address', user: 'Team member', formula: 'Formula (worked out)' },
     typeHelp: {
       text: 'A short answer, up to 500 characters.',
       long_text: 'Notes or a longer answer.',
@@ -1250,6 +1259,7 @@ export const labels = {
       email: 'An e-mail address.',
       url: 'A link, such as a Google Drive folder.',
       user: 'Someone in your firm.',
+      formula: 'Worked out from other number or amount fields, such as area × rate. People can’t type in it.',
     },
     options: 'Options',
     optionN: (n: number) => `Option ${n}`,

@@ -5,7 +5,7 @@ import { formatDate } from './leads';
 
 /** A firm's own field on a kind of record (HubSpot's custom properties). */
 export type FieldObject = 'lead' | 'contact' | 'deal' | 'project' | 'task' | 'site_visit';
-export type FieldType = 'text' | 'long_text' | 'number' | 'currency' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'phone' | 'email' | 'url' | 'user';
+export type FieldType = 'text' | 'long_text' | 'number' | 'currency' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'phone' | 'email' | 'url' | 'user' | 'formula';
 export interface CustomField {
   id: string;
   object: FieldObject;
@@ -19,9 +19,13 @@ export interface CustomField {
   showOnCreate: boolean;
   position: number;
   archivedAt: string | null;
+  /** This select's choices that fit each choice of another select field. */
+  dependsOn?: { field: string; map: Record<string, string[]> } | null;
+  formula?: string | null;
+  formulaFormat?: 'number' | 'currency' | null;
 }
 export const fieldObjects: FieldObject[] = ['lead', 'contact', 'deal', 'project', 'task', 'site_visit'];
-export const fieldTypes: FieldType[] = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user'];
+export const fieldTypes: FieldType[] = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user', 'formula'];
 
 /** Every live custom field of the firm, cached once for the whole app. */
 export function useAllFields() {
@@ -44,6 +48,8 @@ export function showValue(f: CustomField, v: unknown, people: Array<{ userId: st
       return (v as string[]).map((k) => f.options.find((o) => o.key === k)?.label ?? k).join(', ');
     case 'currency':
       return `₹${Number(v).toLocaleString('en-IN')}`;
+    case 'formula':
+      return f.formulaFormat === 'currency' ? `₹${Number(v).toLocaleString('en-IN')}` : Number(v).toLocaleString('en-IN');
     case 'number':
       return Number(v).toLocaleString('en-IN');
     case 'date':

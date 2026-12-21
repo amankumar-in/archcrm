@@ -1,3 +1,4 @@
+import { evaluate } from './formula.js';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -28,14 +29,35 @@ export async function cleanCustom(workspaceId: string, object: FieldObject, inpu
   for (const [key, raw] of Object.entries(input ?? {})) {
     const f = byKey.get(key);
     if (!f) throw badRequest(`There is no field called ${key}.`);
+    // Formula fields are worked out below, never typed.
+    if (f.type === 'formula') continue;
     if (empty(raw)) {
       delete next[key];
       continue;
     }
     next[key] = await valueFor(workspaceId, f, raw);
   }
+  // Dependent choices: the value must be one that fits the other field's current choice.
+  for (const f of fields.filter((x) => x.dependsOn && x.type === 'select')) {
+    const v = next[f.key];
+    if (v == null) continue;
+    const parent = next[f.dependsOn!.field];
+    const allowed = parent == null ? null : f.dependsOn!.map[String(parent)];
+    if (allowed && !allowed.includes(String(v))) throw badRequest(`${f.label}: that choice doesn’t go with the ${byKey.get(f.dependsOn!.field)?.label ?? 'other field'} chosen.`);
+  }
+  // Formula fields follow the fields they use.
+  for (const f of fields.filter((x) => x.type === 'formula' && x.formula)) {
+    let v: number | null = null;
+    try {
+      v = evaluate(f.formula!, next);
+    } catch {
+      v = null;
+    }
+    if (v == null) delete next[f.key];
+    else next[f.key] = v;
+  }
   // Required: on create every required field needs a value; on edit, a required field cannot be cleared.
-  for (const f of fields.filter((x) => x.required)) {
+  for (const f of fields.filter((x) => x.required && x.type !== 'formula')) {
     const touched = input && key(f) in input;
     if ((existing === null || touched) && empty(next[f.key])) throw badRequest(`Enter ${f.label}.`);
   }

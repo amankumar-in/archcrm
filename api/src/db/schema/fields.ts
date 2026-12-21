@@ -6,7 +6,7 @@ import { user } from './auth.js';
 import { workspace } from './core.js';
 
 export const customFieldObjects = ['lead', 'contact', 'deal', 'project', 'task', 'site_visit'] as const;
-export const customFieldTypes = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user'] as const;
+export const customFieldTypes = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user', 'formula'] as const;
 
 export const customField = pgTable(
   'custom_field',
@@ -28,6 +28,15 @@ export const customField = pgTable(
     required: boolean('required').notNull().default(false),
     /** Shown in the create panel as well as on the record. */
     showOnCreate: boolean('show_on_create').notNull().default(false),
+    /**
+     * Dependent choices (Salesforce's dependent picklists): which of this select's options fit each option of another
+     * select field. Keys are the other field's option keys.
+     */
+    dependsOn: jsonb('depends_on').$type<{ field: string; map: Record<string, string[]> } | null>(),
+    /** A formula field's sum, using other number and money fields by key, such as {area} * {rate}. */
+    formula: text('formula'),
+    /** How a formula's result shows: a number or money. */
+    formulaFormat: text('formula_format').$type<'number' | 'currency'>(),
     position: integer('position').notNull().default(0),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
