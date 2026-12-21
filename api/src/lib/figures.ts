@@ -36,6 +36,8 @@ export interface ProjectFigures {
   vendorPaid: number;
   margin: number | null;
   marginPct: number | null;
+  /** Money received on the project that is not on any invoice yet. */
+  unapplied: number;
 }
 export interface ContactFigures {
   id: string;
@@ -44,6 +46,8 @@ export interface ContactFigures {
   due: number;
   overdueInvoices: number;
   advanceUnused: number;
+  /** Project money not on any invoice yet. */
+  unapplied: number;
 }
 export interface DealFigures {
   id: string;
@@ -87,12 +91,13 @@ export const toProject = (x: Record<string, unknown>): ProjectFigures => ({
   vendorPaid: num(x.vendor_paid)!,
   margin: num(x.margin),
   marginPct: num(x.margin_pct),
+  unapplied: num(x.unapplied) ?? 0,
 });
 
 export async function contactFigures(list: string[]): Promise<Map<string, ContactFigures>> {
   if (!list.length) return new Map();
   const r = await rows<Record<string, unknown>>(sql`select * from figures_contact where id in (${ids(list)})`);
-  return new Map(r.map((x) => [x.id as string, { id: x.id as string, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)!, overdueInvoices: Number(x.overdue_invoices ?? 0), advanceUnused: num(x.advance_unused)! }]));
+  return new Map(r.map((x) => [x.id as string, { id: x.id as string, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)!, overdueInvoices: Number(x.overdue_invoices ?? 0), advanceUnused: num(x.advance_unused)!, unapplied: num(x.unapplied) ?? 0 }]));
 }
 
 export async function dealFigures(list: string[]): Promise<Map<string, DealFigures>> {
@@ -127,4 +132,43 @@ export async function bookDealForProject(tx: Pick<typeof db, 'execute'>, dealId:
       values (${moved.workspaceId}, ${dealId}, 'stage', ${`Moved from ${moved.fromName} to ${moved.toName} (project P-${String(projectNumber).padStart(4, '0')} started)`}, ${userId})`);
   }
   return Boolean(moved);
+}
+
+
+export interface BillFigures {
+  id: string;
+  billed: number;
+  tdsDeducted: number;
+  paid: number;
+  /** What the firm still owes the vendor on it. */
+  due: number;
+  overdue: boolean;
+}
+export interface VendorFigures {
+  id: string;
+  billed: number;
+  payables: number;
+  overdue: number;
+  credits: number;
+  openOrders: number;
+}
+
+export async function billFigures(list: string[]): Promise<Map<string, BillFigures>> {
+  if (!list.length) return new Map();
+  const r = await rows<Record<string, unknown>>(sql`select * from figures_bill where id in (${ids(list)})`);
+  return new Map(r.map((x) => [x.id as string, { id: x.id as string, billed: num(x.billed)!, tdsDeducted: num(x.tds_deducted)!, paid: num(x.paid)!, due: num(x.due)!, overdue: Boolean(x.overdue) }]));
+}
+
+export async function vendorFigures(list: string[]): Promise<Map<string, VendorFigures>> {
+  if (!list.length) return new Map();
+  const r = await rows<Record<string, unknown>>(sql`select * from figures_vendor where id in (${ids(list)})`);
+  return new Map(r.map((x) => [x.id as string, { id: x.id as string, billed: num(x.billed)!, payables: num(x.payables)!, overdue: num(x.overdue)!, credits: num(x.credits)!, openOrders: Number(x.open_orders ?? 0) }]));
+}
+
+/** What the firm owes all its vendors: total, late, and due in the next 7 days. */
+export async function payables(workspaceId: string, only: { projectId?: string; vendorId?: string } = {}) {
+  const [r] = await rows<Record<string, unknown>>(sql`select coalesce(sum(due), 0) as owed, coalesce(sum(due) filter (where overdue), 0) as overdue,
+    coalesce(sum(due) filter (where due_date >= (now() at time zone 'Asia/Kolkata')::date and due_date <= (now() at time zone 'Asia/Kolkata')::date + 7), 0) as due_week
+    from figures_bill where workspace_id = ${workspaceId}${only.projectId ? sql` and project_id = ${only.projectId}` : sql``}${only.vendorId ? sql` and vendor_id = ${only.vendorId}` : sql``}`);
+  return { owed: num(r?.owed) ?? 0, overdue: num(r?.overdue) ?? 0, dueWeek: num(r?.due_week) ?? 0 };
 }

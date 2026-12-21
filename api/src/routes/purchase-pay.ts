@@ -17,6 +17,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { addCredit, creditNumber, openCredits, paidThroughOptions } from '../lib/purchase-credits.js';
 import { logPurchase, purchaseHistory, rupees } from '../lib/purchase-log.js';
+import { billFigures, payables, vendorFigures } from '../lib/figures.js';
 import { allGstRates } from '../modules/quote-math.js';
 import { filePath } from './media.js';
 import { costCodes } from './project-tools.js';
@@ -97,7 +98,8 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     const filters: (SQL | undefined)[] = [eq(contact.workspaceId, ctx.workspace.id), isVendorSql, sql`${contact.archivedAt} is null`];
     if (q.q) filters.push(or(ilike(contact.name, `%${q.q}%`), ilike(contact.company, `%${q.q}%`), ilike(contact.phone, `%${q.q}%`), ilike(contact.gstin, `%${q.q}%`)));
     if (q.view === 'msme') filters.push(eq(vendorProfile.msme, true));
-    const payables = sql<number>`coalesce((select sum(b.total - b.tds_amount - b.paid) from purchase_bill b where b.vendor_id = "contact"."id" and b.status in ('open','partially_paid')), 0)::float`;
+    // Payables, overdue, credits and open orders come from the one source of figures (figures_vendor).
+    const fig = (col: string) => sql<number>`coalesce((select f.${sql.raw(col)} from figures_vendor f where f.id = "contact"."id"), 0)::float`;
     const rows = await db
       .select({
         id: contact.id,
@@ -110,10 +112,10 @@ export async function purchasePayRoutes(app: FastifyInstance) {
         msme: vendorProfile.msme,
         paymentTermsDays: vendorProfile.paymentTermsDays,
         tdsSection: vendorProfile.tdsSection,
-        payables,
-        overdue: sql<number>`coalesce((select sum(b.total - b.tds_amount - b.paid) from purchase_bill b where b.vendor_id = "contact"."id" and b.status in ('open','partially_paid') and b.due_date < ${istToday()}), 0)::float`,
-        credits: sql<number>`coalesce((select sum(c.amount - c.refunded - coalesce((select sum(p.amount) from purchase_bill_payment p where p.credit_id = c.id), 0)) from vendor_credit c where c.vendor_id = "contact"."id" and c.voided_at is null), 0)::float`,
-        openOrders: sql<number>`(select count(*) from purchase_order o where o.vendor_id = "contact"."id" and o.status in ('pending_approval','sent','partly_received'))::int`,
+        payables: fig('payables'),
+        overdue: fig('overdue'),
+        credits: fig('credits'),
+        openOrders: sql<number>`coalesce((select f.open_orders from figures_vendor f where f.id = "contact"."id"), 0)::int`,
       })
       .from(contact)
       .leftJoin(vendorProfile, eq(vendorProfile.contactId, contact.id))
@@ -121,7 +123,7 @@ export async function purchasePayRoutes(app: FastifyInstance) {
       .orderBy(asc(contact.name))
       .limit(500);
     const vendors = rows.map((r) => ({ ...r, msme: Boolean(r.msme), payables: r2(r.payables), overdue: r2(r.overdue), credits: r2(r.credits) })).filter((r) => q.view !== 'owed' || r.payables > 0);
-    return { vendors, owed: r2(vendors.reduce((s, v) => s + v.payables, 0)) };
+    return { vendors, owed: (await payables(ctx.workspace.id)).owed };
   });
 
   /** One vendor: profile, payables, orders, bills, advances and credits, and payments made. */
@@ -144,18 +146,19 @@ export async function purchasePayRoutes(app: FastifyInstance) {
         .orderBy(desc(purchaseBillPayment.paidOn))
         .limit(200),
     ]);
-    const open = bills.filter((b) => b.status === 'open' || b.status === 'partially_paid');
+    const vf = (await vendorFigures([c.id])).get(c.id);
+    const bf = await billFigures(bills.map((b) => b.id));
     return {
       vendor: c,
       profile: profile ?? null,
       summary: {
-        payables: r2(open.reduce((s, b) => s + b.total - b.tdsAmount - b.paid, 0)),
-        overdue: r2(open.filter((b) => b.dueDate && b.dueDate < today).reduce((s, b) => s + b.total - b.tdsAmount - b.paid, 0)),
-        credits: r2(credits.filter(({ c: x }) => !x.voidedAt).reduce((s, { c: x, used }) => s + x.amount - x.refunded - used, 0)),
+        payables: vf?.payables ?? 0,
+        overdue: vf?.overdue ?? 0,
+        credits: vf?.credits ?? 0,
         paidThisYear: r2(payments.filter((p) => !p.creditId && p.paidOn >= fyStart(today)).reduce((s, p) => s + p.amount, 0)),
       },
       orders,
-      bills: bills.map((b) => ({ ...b, balance: b.status === 'open' || b.status === 'partially_paid' ? r2(b.total - b.tdsAmount - b.paid) : 0 })),
+      bills: bills.map((b) => ({ ...b, balance: bf.get(b.id)?.due ?? 0 })),
       credits: credits.map(({ c: x, used }) => ({ id: x.id, number: x.number, kind: x.kind, date: x.date, amount: x.amount, used: r2(used), refunded: x.refunded, balance: x.voidedAt ? 0 : r2(x.amount - x.refunded - used), voided: Boolean(x.voidedAt), orderId: x.orderId, reference: x.reference, note: x.note })),
       payments,
     };
