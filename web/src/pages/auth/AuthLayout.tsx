@@ -1,6 +1,6 @@
 import Heading from '@atlaskit/heading';
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '../../components/Logo';
 import { labels } from '../../labels';
@@ -13,6 +13,14 @@ export function AuthLayout({ title, intro, children, footer }: {
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  // Each auth page has its own tab title, not the homepage's.
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${title} | ${labels.appName}`;
+    return () => {
+      document.title = previous;
+    };
+  }, [title]);
   return (
     <div className="auth">
       <aside className="auth-aside">

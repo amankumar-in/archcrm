@@ -10,57 +10,126 @@ import EmptyState from '@atlaskit/empty-state';
 import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
 import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
-import CalendarIcon from '@atlaskit/icon/core/calendar';
 import AddIcon from '@atlaskit/icon/core/add';
 import BoardIcon from '@atlaskit/icon/core/board';
 import ChartBarIcon from '@atlaskit/icon/core/chart-bar';
 import EditIcon from '@atlaskit/icon/core/edit';
 import ListBulletedIcon from '@atlaskit/icon/core/list-bulleted';
-import CheckboxCheckedIcon from '@atlaskit/icon/core/checkbox-checked';
-import HomeIcon from '@atlaskit/icon/core/home';
-import PhoneIcon from '@atlaskit/icon/core/phone';
 import WarningIcon from '@atlaskit/icon/core/warning';
+import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
+import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import FilterIcon from '@atlaskit/icon/core/filter';
+import InfoIcon from '@atlaskit/icon/core/information-circle';
+import LocationIcon from '@atlaskit/icon/core/location';
+import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
+import ScalesIcon from '@atlaskit/icon/core/scales';
+import NotificationIcon from '@atlaskit/icon/core/notification';
+import Popup from '@atlaskit/popup';
+import { Checkbox } from '@atlaskit/checkbox';
+import { BottomSheet, ChipRow, Fab, SheetChoices } from '../../components/Phone';
+import SearchIcon from '@atlaskit/icon/core/search';
+import { toast } from '../../components/Toast';
+import { useVisitOptions } from '../../lib/visits';
 import Toggle from '@atlaskit/toggle';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import { ErrorNotice, Loading } from '../../components/common';
 import { TextField } from '../../components/fields';
 import { api } from '../../lib/api';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import { daysInStage, dealNumber, inrShort, usePipelines, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
-import { API_URL } from '../../config';
-import { activeWorkspace } from '../../lib/api';
-import { labelOf, useLeadOptions, useMembers } from '../../lib/leads';
+import { formatDateTime, labelOf, useLeadOptions, useMembers } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
 const d = labels.deals;
 const t = labels.pipelineView;
-const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
 const FILTERS = ['q', 'owner', 'source', 'close'] as const;
 /** Stage colours in board order, like HubSpot's coloured lanes. */
 const STAGE_TONES = ['blue', 'teal', 'yellow', 'orange', 'lime', 'green', 'red'];
 type View = 'board' | 'list' | 'forecast';
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
 
 /** What the card shows as the next step: the earliest visit or task, else the expected booking date. */
 function nextStep(x: DealCard) {
   const visit = x.nextVisitAt ? new Date(x.nextVisitAt).getTime() : Infinity;
   const task = x.nextTaskAt ? new Date(x.nextTaskAt).getTime() : Infinity;
-  if (visit !== Infinity && visit <= task) return { text: t.visit(shortDate(x.nextVisitAt!)), late: false, call: false };
-  if (task !== Infinity) return { text: t.task(shortDate(x.nextTaskAt!)), late: task < Date.now(), call: true };
-  if (x.expectedCloseDate) return { text: t.closeBy(shortDate(x.expectedCloseDate)), late: new Date(`${x.expectedCloseDate}T23:59:59+05:30`).getTime() < Date.now(), call: false };
+  if (visit !== Infinity && visit <= task)
+    return {
+      text: t.visit(shortDate(x.nextVisitAt!)),
+      late: false,
+      call: false,
+    };
+  if (task !== Infinity)
+    return {
+      text: t.task(shortDate(x.nextTaskAt!)),
+      late: task < Date.now(),
+      call: true,
+    };
+  if (x.expectedCloseDate)
+    return {
+      text: t.closeBy(shortDate(x.expectedCloseDate)),
+      late: new Date(`${x.expectedCloseDate}T23:59:59+05:30`).getTime() < Date.now(),
+      call: false,
+    };
   return null;
 }
 
-type BoardData = { pipeline: Pipeline | null; pipelines: Array<{ id: string; name: string }>; deals: DealCard[] };
+type SortKey = 'activity' | 'title' | 'value' | 'person' | 'close' | 'created' | 'updated' | 'owner';
+
+/** Pipedrive's card status: red overdue, green today, grey later, yellow triangle when nothing is planned. */
+function activityState(x: DealCard): 'overdue' | 'today' | 'future' | 'none' {
+  const times = [x.nextTaskAt, x.nextVisitAt].filter(Boolean).map((v) => new Date(v!).getTime());
+  if (!times.length) return 'none';
+  const next = Math.min(...times);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  if (next < start.getTime()) return 'overdue';
+  return next < start.getTime() + 86_400_000 ? 'today' : 'future';
+}
+
+/** Days past the stage's rotting limit, counted from the last update (Pipedrive), or 0. */
+function rotDays(x: DealCard, pipeline: Pipeline) {
+  const st = pipeline.stages.find((s) => s.id === x.stageId);
+  if (!st?.rottingDays || st.kind !== 'open') return 0;
+  const idle = Math.floor((Date.now() - new Date(x.updatedAt ?? x.stageChangedAt).getTime()) / 86_400_000);
+  return idle > st.rottingDays ? idle : 0;
+}
+
+function sortDeals(list: DealCard[], key: SortKey, desc: boolean) {
+  const next = (x: DealCard) => Math.min(...[x.nextTaskAt, x.nextVisitAt].filter(Boolean).map((v) => new Date(v!).getTime()), Infinity);
+  const val: Record<SortKey, (x: DealCard) => number | string> = {
+    activity: next,
+    title: (x) => x.name.toLowerCase(),
+    value: (x) => x.value ?? -1,
+    person: (x) => (x.clientName ?? '').toLowerCase(),
+    close: (x) => (x.expectedCloseDate ? new Date(x.expectedCloseDate).getTime() : Infinity),
+    created: (x) => (x.createdAt ? new Date(x.createdAt).getTime() : 0),
+    updated: (x) => new Date(x.updatedAt ?? x.stageChangedAt).getTime(),
+    owner: (x) => (x.ownerName ?? '').toLowerCase(),
+  };
+  const f = val[key];
+  // Ties keep the newest deal first, as Pipedrive does.
+  const out = [...list].sort((a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : (b.createdAt ?? '').localeCompare(a.createdAt ?? '')));
+  return desc ? out.reverse() : out;
+}
+
+type BoardData = {
+  pipeline: Pipeline | null;
+  pipelines: Array<{ id: string; name: string }>;
+  deals: DealCard[];
+};
 
 export function PipelineBoard() {
   const navigate = useNavigate();
@@ -72,6 +141,9 @@ export function PipelineBoard() {
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [phoneSheet, setPhoneSheet] = useState(false);
+  const [phoneSearch, setPhoneSearch] = useState(false);
   const view = (params.get('view') as View) || 'board';
 
   const set = (patch: Record<string, string | null>) => {
@@ -90,8 +162,14 @@ export function PipelineBoard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
+  // Pipedrive (Aug 2026): a persistent toggle shows won and lost deals on the board, for a chosen period.
+  const closedPeriod = params.get('closed') ?? localStorage.getItem('archcrm.deals.closed') ?? 'off';
+  const showClosed = closedPeriod !== 'off';
+  const sortKey = (params.get('sort') as SortKey) || 'activity';
+  const sortDesc = params.get('dir') === 'desc';
   const query = new URLSearchParams();
   if (params.get('pipeline')) query.set('pipelineId', params.get('pipeline')!);
+  query.set('closed', showClosed ? closedPeriod : 'none');
   for (const k of FILTERS) if (params.get(k)) query.set(k, params.get(k)!);
   const board = useQuery({
     queryKey: ['deals', query.toString()],
@@ -112,105 +190,261 @@ export function PipelineBoard() {
   const chips: Array<[string, Array<{ value: string; label: string }>, string]> = [
     ['owner', [{ value: '', label: t.any(t.owner) }, { value: 'me', label: labels.leads.me }, { value: 'unassigned', label: labels.leads.unassigned }, ...members.map((m) => ({ value: m.userId, label: m.name }))], t.owner],
     ['source', opt(leadOptions?.sources, t.source), t.source],
-    ['close', [{ value: '', label: t.any(t.close) }, ...Object.entries(t.closeOptions).map(([value, label]) => ({ value, label }))], t.close],
+    [
+      'close',
+      [
+        { value: '', label: t.any(t.close) },
+        ...Object.entries(t.closeOptions).map(([value, label]) => ({
+          value,
+          label,
+        })),
+      ],
+      t.close,
+    ],
   ];
+
+  const setClosed = (v: string) => {
+    localStorage.setItem('archcrm.deals.closed', v);
+    set({ closed: v === 'off' ? null : v });
+  };
+  const activeChips = chips
+    .filter(([k]) => params.get(k))
+    .map(([k, opts, label]) => ({
+      key: k,
+      text: `${label} ${t.is} ${opts.find((o) => o.value === params.get(k))?.label ?? params.get(k)}`,
+    }));
+  const pipelineMenu = (
+    <DropdownMenu<HTMLButtonElement>
+      shouldRenderToParent
+      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+        <Button {...props} ref={triggerRef} iconBefore={BoardIcon} iconAfter={ChevronDownIcon}>
+          <span className="pd-pipe-name">{pipeline.name}</span>
+        </Button>
+      )}
+    >
+      <DropdownItemGroup>
+        {(board.data?.pipelines ?? []).map((p) => (
+          <DropdownItem key={p.id} isSelected={p.id === pipeline.id} onClick={() => set({ pipeline: p.id })}>
+            {p.name}
+          </DropdownItem>
+        ))}
+      </DropdownItemGroup>
+      {can('settings.workspace') && (
+        <DropdownItemGroup hasSeparator>
+          <DropdownItem onClick={() => setEditing(true)}>{t.editPipeline}</DropdownItem>
+          <DropdownItem onClick={() => setCreating(true)}>{t.newPipeline}</DropdownItem>
+        </DropdownItemGroup>
+      )}
+    </DropdownMenu>
+  );
 
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: t.crumbs }, { label: t.crumbPipelines }]}
-        title={
-          <DropdownMenu<HTMLButtonElement>
-            shouldRenderToParent
-            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-              <button type="button" {...props} ref={triggerRef} className="title-switch" aria-label={t.switchPipeline}>
-                {pipeline.name}
-                <ChevronDownIcon label="" color="currentColor" />
-              </button>
-            )}
-          >
-            <DropdownItemGroup>
-              {(board.data?.pipelines ?? []).map((p) => (
-                <DropdownItem key={p.id} isSelected={p.id === pipeline.id} onClick={() => set({ pipeline: p.id })}>
-                  {p.name}
-                </DropdownItem>
-              ))}
-            </DropdownItemGroup>
-            {can('settings.workspace') && (
-              <DropdownItemGroup hasSeparator>
-                <DropdownItem onClick={() => setCreating(true)}>{t.newPipeline}</DropdownItem>
+      <h1 className="visually-hidden">{`${labels.nav.pipeline}: ${pipeline.name}`}</h1>
+      {/* Pipedrive's Deals toolbar: views, + Deal, deal count with totals, then pipeline, pencil, filter and more. */}
+      {isMobile ? (
+        <>
+          {/* Pipedrive's phone app: filter at the left, the pipeline name with a caret as the title, search and more at the right. */}
+          <div className="ph-titlebar">
+            <span className="ph-icon-badge">
+              <IconButton appearance="subtle" icon={FilterIcon} label={t.filter} isSelected={activeChips.length > 0} onClick={() => setPhoneSheet(true)} />
+              {activeChips.length > 0 && <span className="ph-filter-count">{activeChips.length}</span>}
+            </span>
+            <DropdownMenu<HTMLButtonElement>
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                <button {...props} ref={triggerRef} type="button" className="ph-month-toggle">
+                  {pipeline.name}
+                  <ChevronDownIcon label="" color="currentColor" />
+                </button>
+              )}
+            >
+              <DropdownItemGroup>
+                {(board.data?.pipelines ?? []).map((p) => (
+                  <DropdownItem key={p.id} isSelected={p.id === pipeline.id} onClick={() => set({ pipeline: p.id })}>
+                    {p.name}
+                  </DropdownItem>
+                ))}
               </DropdownItemGroup>
-            )}
-          </DropdownMenu>
-        }
-        actions={
-          <span className="quick-actions">
+            </DropdownMenu>
+            <span className="spacer" />
+            <IconButton appearance="subtle" icon={SearchIcon} label={t.search} isSelected={phoneSearch} onClick={() => setPhoneSearch(!phoneSearch)} />
+          </div>
+          {phoneSearch && (
+            <label className="ph-search-field">
+              <SearchIcon label="" color="currentColor" />
+              <input type="search" inputMode="search" autoFocus value={search} placeholder={t.search} aria-label={t.search} onChange={(e) => setSearch(e.currentTarget.value)} />
+            </label>
+          )}
+          <ChipRow
+            chips={activeChips.map((c) => ({
+              key: c.key,
+              label: c.text,
+              onRemove: () => set({ [c.key]: null }),
+            }))}
+            onClearAll={() => set({ owner: null, source: null, close: null })}
+          />
+          <BottomSheet open={phoneSheet} title={t.filter} footer="done" onClose={() => setPhoneSheet(false)} onClear={() => set({ owner: null, source: null, close: null, stale: null })}>
+            {chips.map(([key, opts, label]) => (
+              <SheetChoices key={key} title={label} options={opts.filter((o) => o.value)} value={params.get(key) ? [params.get(key)!] : []} onChange={(v) => set({ [key]: v[0] ?? null })} />
+            ))}
+            <SheetChoices title={t.showClosed} options={(['off', 'month', 'quarter', 'year', 'all'] as const).map((k) => ({ value: k, label: t.periods[k]! }))} value={[closedPeriod]} onChange={(v) => setClosed(v[0] ?? 'off')} />
+            <SheetChoices
+              title={t.sortTitle}
+              options={(Object.keys(t.sorts) as SortKey[]).map((k) => ({
+                value: k,
+                label: t.sorts[k],
+              }))}
+              value={[sortKey]}
+              onChange={(v) => set({ sort: !v[0] || v[0] === 'activity' ? null : v[0] })}
+            />
+          </BottomSheet>
+        </>
+      ) : (
+        <>
+          <div className="pd-toolbar">
             {!isMobile && (
               <span className="seg" role="group" aria-label={t.views}>
                 {(['board', 'list', 'forecast'] as const).map((v) => {
                   const Icon = v === 'board' ? BoardIcon : v === 'list' ? ListBulletedIcon : ChartBarIcon;
                   return (
-                    <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} onClick={() => set({ view: v === 'board' ? null : v })}>
-                      <Icon label="" size="small" color="currentColor" />
-                      {t[v]}
+                    <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} aria-label={t[v]} title={t[v]} onClick={() => set({ view: v === 'board' ? null : v })}>
+                      <Icon label="" color="currentColor" />
                     </button>
                   );
                 })}
               </span>
             )}
-            {can('settings.workspace') && (
-              <Button iconBefore={EditIcon} onClick={() => setEditing(true)}>
-                {t.editStages}
-              </Button>
-            )}
             {can('deals.create') && (
               <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}`)}>
-                {t.addDeal}
+                {t.dealButton}
               </Button>
             )}
-          </span>
-        }
-      />
-      <div className="toolbar">
-        {isMobile && (
-          <span className="seg" role="group" aria-label={t.views}>
-            {(['board', 'list', 'forecast'] as const).map((v) => (
-              <button key={v} type="button" className={view === v ? 'is-on' : undefined} aria-pressed={view === v} onClick={() => set({ view: v === 'board' ? null : v })}>
-                {t[v]}
-              </button>
+            <Popup
+              isOpen={summaryOpen}
+              onClose={() => setSummaryOpen(false)}
+              placement="bottom-start"
+              content={() => (
+                <div className="pd-summary" role="dialog" aria-label={t.summaryTitle}>
+                  <h3>{t.summaryTitle}</h3>
+                  <dl>
+                    <dt>{t.totalValue}</dt>
+                    <dd>{inrShort(openSum)}</dd>
+                    <dt>{t.weightedLabel}</dt>
+                    <dd>{inrShort(weighted)}</dd>
+                    <dt>{t.dealCount}</dt>
+                    <dd>{open.length}</dd>
+                  </dl>
+                </div>
+              )}
+              trigger={(props) => (
+                <button {...props} type="button" className="pd-count" onClick={() => setSummaryOpen(!summaryOpen)}>
+                  {t.nDeals(open.length)}
+                  <InfoIcon label={t.summaryTitle} size="small" color="currentColor" />
+                </button>
+              )}
+            />
+            <span className="spacer" />
+            {!isMobile && (
+              <div className="toolbar-search">
+                <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+              </div>
+            )}
+            {pipelineMenu}
+            {can('settings.workspace') && <IconButton icon={EditIcon} label={t.editPipeline} onClick={() => setEditing(true)} />}
+            <DropdownMenu<HTMLButtonElement>
+              shouldRenderToParent
+              placement="bottom-end"
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                <Button {...props} ref={triggerRef} iconBefore={FilterIcon} iconAfter={ChevronDownIcon} isSelected={activeChips.length > 0}>
+                  {params.get('owner') ? (chips[0]![1].find((o) => o.value === params.get('owner'))?.label ?? t.filter) : t.filter}
+                </Button>
+              )}
+            >
+              {chips.map(([key, opts, label]) => (
+                <DropdownItemGroup key={key} title={label} hasSeparator={key !== 'owner'}>
+                  {opts.map((o) => (
+                    <DropdownItem key={o.value || 'any'} isSelected={(params.get(key) ?? '') === o.value} onClick={() => set({ [key]: o.value || null })}>
+                      {o.label}
+                    </DropdownItem>
+                  ))}
+                </DropdownItemGroup>
+              ))}
+              <DropdownItemGroup title={t.savedFilters} hasSeparator>
+                <DropdownItem isSelected={params.get('stale') === '1'} onClick={() => set({ stale: params.get('stale') === '1' ? null : '1' })}>
+                  {t.rottenDeals}
+                </DropdownItem>
+              </DropdownItemGroup>
+            </DropdownMenu>
+            <DropdownMenu<HTMLButtonElement> shouldRenderToParent placement="bottom-end" trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={t.more} />}>
+              <DropdownItemGroup>
+                <DropdownItem onClick={() => navigate('/app/settings/close-reasons')}>{t.manageLostReasons}</DropdownItem>
+                <DropdownItem onClick={() => navigate('/app/reports/lost')}>{t.lostReport}</DropdownItem>
+              </DropdownItemGroup>
+            </DropdownMenu>
+          </div>
+          <div className="pd-subbar">
+            {activeChips.map((c) => (
+              <span key={c.key} className="pd-chip">
+                {c.text}
+                <button type="button" aria-label={labels.phone.remove(c.text)} onClick={() => set({ [c.key]: null })}>
+                  <CrossIcon label="" size="small" color="currentColor" />
+                </button>
+              </span>
             ))}
-          </span>
-        )}
-        <div className="toolbar-search">
-          <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-        </div>
-        {!isMobile && members.length > 1 && (
-          <span className="avatar-filter" role="group" aria-label={t.owner}>
-            {members.slice(0, 6).map((m) => (
-              <button key={m.userId} type="button" className={params.get('owner') === m.userId ? 'avatar-filter-item is-on' : 'avatar-filter-item'} aria-pressed={params.get('owner') === m.userId} title={m.name} onClick={() => set({ owner: params.get('owner') === m.userId ? null : m.userId })}>
-                <Initials name={m.name} small title={false} />
-              </button>
-            ))}
-            {members.length > 6 && <span className="avatar-filter-more">{`+${members.length - 6}`}</span>}
-          </span>
-        )}
-        {!isMobile &&
-          chips.map(([key, opts, label]) => (
-            <div key={key} className={`toolbar-select${params.get(key) ? ' is-on' : ''}`}>
-              <Select aria-label={label} options={opts} value={opts.find((o) => o.value === (params.get(key) ?? '')) ?? opts[0]} onChange={(o) => set({ [key]: o?.value ?? null })} isSearchable={opts.length > 8} {...sel} />
-            </div>
-          ))}
-        {!isMobile && (
-          <label className="gc-toggle">
-            <Toggle isChecked={params.get('stale') === '1'} onChange={() => set({ stale: params.get('stale') === '1' ? null : '1' })} label={t.staleOnly} />
-            <span>{t.staleOnly}</span>
-          </label>
-        )}
-        <span className="spacer" />
-        <span className="toolbar-note">
-          <strong>{open.length}</strong> {t.openDeals} · <strong>{inrShort(openSum)}</strong> · {t.weightedLabel} <strong>{inrShort(weighted)}</strong>
-        </span>
-      </div>
+            {isMobile && (
+              <div className="toolbar-search">
+                <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+              </div>
+            )}
+            <span className="spacer" />
+            <label className="gc-toggle">
+              <Toggle isChecked={showClosed} onChange={() => setClosed(showClosed ? 'off' : 'month')} label={t.showClosed} />
+              <span>{t.showClosed}</span>
+            </label>
+            {showClosed && (
+              <DropdownMenu<HTMLButtonElement>
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                  <Button {...props} ref={triggerRef} appearance="subtle" iconAfter={ChevronDownIcon}>
+                    {t.periods[closedPeriod]}
+                  </Button>
+                )}
+              >
+                <DropdownItemGroup>
+                  {(['month', 'quarter', 'year', 'all'] as const).map((k) => (
+                    <DropdownItem key={k} isSelected={closedPeriod === k} onClick={() => setClosed(k)}>
+                      {t.periods[k]}
+                    </DropdownItem>
+                  ))}
+                </DropdownItemGroup>
+              </DropdownMenu>
+            )}
+            {view === 'board' && (
+              <span className="pd-sort">
+                <DropdownMenu<HTMLButtonElement>
+                  shouldRenderToParent
+                  placement="bottom-end"
+                  trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                    <Button {...props} ref={triggerRef} appearance="subtle" iconAfter={ChevronDownIcon}>
+                      {t.sortBy(t.sorts[sortKey])}
+                    </Button>
+                  )}
+                >
+                  <DropdownItemGroup>
+                    {(Object.keys(t.sorts) as SortKey[]).map((k) => (
+                      <DropdownItem key={k} isSelected={sortKey === k} onClick={() => set({ sort: k === 'activity' ? null : k })}>
+                        {k === 'activity' ? `${t.sorts[k]} ${t.defaultMark}` : t.sorts[k]}
+                      </DropdownItem>
+                    ))}
+                  </DropdownItemGroup>
+                </DropdownMenu>
+                <IconButton appearance="subtle" icon={sortDesc ? ArrowDownIcon : ArrowUpIcon} label={t.changeOrder} onClick={() => set({ dir: sortDesc ? null : 'desc' })} />
+              </span>
+            )}
+          </div>
+        </>
+      )}
       <ErrorNotice error={board.error} />
       {view === 'forecast' ? (
         <Forecast pipelineId={pipeline.id} query={query} />
@@ -230,7 +464,13 @@ export function PipelineBoard() {
       ) : view === 'list' ? (
         <DealList deals={deals} pipeline={pipeline} />
       ) : (
-        <Board deals={params.get('stale') === '1' ? deals.filter((x) => daysInStage(x.stageChangedAt) >= STALE_DAYS) : deals} pipeline={pipeline} pipelines={board.data?.pipelines ?? []} queryKey={['deals', query.toString()]} />
+        <Board
+          deals={sortDeals(params.get('stale') === '1' ? deals.filter((x) => rotDays(x, pipeline) > 0) : deals, sortKey, sortDesc)}
+          pipeline={pipeline}
+          pipelines={board.data?.pipelines ?? []}
+          queryKey={['deals', query.toString()]}
+          showClosed={showClosed}
+        />
       )}
       {editing && <EditStages pipeline={pipeline} onClose={() => setEditing(false)} />}
       {creating && <NewPipeline onClose={() => setCreating(false)} onCreated={(id) => set({ pipeline: id })} />}
@@ -238,7 +478,7 @@ export function PipelineBoard() {
   );
 }
 
-function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pipeline: Pipeline; pipelines: Array<{ id: string; name: string }>; queryKey: string[] }) {
+function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: DealCard[]; pipeline: Pipeline; pipelines: Array<{ id: string; name: string }>; queryKey: string[]; showClosed: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
@@ -246,15 +486,16 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [phoneStage, setPhoneStage] = useState<string | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const [moving, setMoving] = useState<DealCard | null>(null);
+  const [deleting, setDeleting] = useState<DealCard | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }));
   const openStages = pipeline.stages.filter((s) => s.kind === 'open');
   const won = pipeline.stages.find((s) => s.kind === 'won');
-  // Booked deals stay on the board in their own column (Pipedrive, HubSpot), after the open stages.
-  const boardStages = won ? [...openStages, won] : openStages;
   const lost = pipeline.stages.find((s) => s.kind === 'lost');
+  // Won and lost columns follow the open stages when "Won and lost" is on (Pipedrive, Aug 2026).
+  const boardStages = showClosed ? [...openStages, ...(won ? [won] : []), ...(lost ? [lost] : [])] : openStages;
   const byStage = (id: string) => deals.filter((x) => x.stageId === id);
-  const maxSum = Math.max(1, ...pipeline.stages.filter((st) => st.kind !== 'lost').map((s) => byStage(s.id).reduce((a, x) => a + (x.value ?? 0), 0)));
   const active = deals.find((x) => x.id === activeId);
   const canDrag = can('deals.edit') && !isMobile;
 
@@ -264,6 +505,7 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
     const target = e.over ? String(e.over.id) : null;
     const current = deals.find((x) => x.id === id);
     if (target === 'other-pipeline' && current) return setMoving(current);
+    if (target === 'delete-zone' && current) return setDeleting(current);
     const stage = pipeline.stages.find((s) => s.id === target);
     if (!stage || !current || current.stageId === stage.id) return;
     // Booking and losing ask for details (advance, reason) on the deal page.
@@ -271,9 +513,27 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
     if (stage.kind === 'lost') return navigate(`/app/pipeline/${id}?lose=1`);
     setError(null);
     const previous = queryClient.getQueryData<BoardData>(queryKey);
-    queryClient.setQueryData<BoardData>(queryKey, (old) => old && { ...old, deals: old.deals.map((x) => (x.id === id ? { ...x, stageId: stage.id, stageChangedAt: new Date().toISOString() } : x)) });
+    queryClient.setQueryData<BoardData>(
+      queryKey,
+      (old) =>
+        old && {
+          ...old,
+          deals: old.deals.map((x) =>
+            x.id === id
+              ? {
+                  ...x,
+                  stageId: stage.id,
+                  stageChangedAt: new Date().toISOString(),
+                }
+              : x,
+          ),
+        },
+    );
     try {
-      await api(`/api/deals/${id}`, { method: 'PATCH', json: { stageId: stage.id } });
+      await api(`/api/deals/${id}`, {
+        method: 'PATCH',
+        json: { stageId: stage.id },
+      });
     } catch (err) {
       queryClient.setQueryData(queryKey, previous);
       setError(err as Error);
@@ -282,30 +542,76 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
   };
 
   if (isMobile) {
-    const current = openStages.find((s) => s.id === phoneStage) ?? openStages.find((s) => byStage(s.id).length > 0) ?? openStages[0]!;
+    // Pipedrive's phone app: one stage at a time, its value and count, a segmented line showing where you are; swipe to move.
+    const phoneStages = boardStages;
+    const idx = Math.max(
+      0,
+      phoneStages.findIndex((s) => s.id === phoneStage),
+    );
+    const current = phoneStages[idx] ?? phoneStages[0]!;
     const list = byStage(current.id);
+    const sum = list.reduce((a, x) => a + (x.value ?? 0), 0);
+    const goStage = (i: number) => phoneStages[i] && setPhoneStage(phoneStages[i]!.id);
     return (
-      <>
-        <div className="stage-tabs" role="tablist" aria-label={d.stage}>
-          {openStages.map((s, i) => (
-            <button
-              key={s.id}
-              ref={(el) => {
-                // Keep the open stage in view in the sideways-scrolling tab row.
-                const row = el?.parentElement;
-                if (el && row && s.id === current.id) row.scrollLeft += el.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - el.clientWidth) / 2;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={s.id === current.id} className={s.id === current.id ? 'stage-tab is-active' : 'stage-tab'} onClick={() => setPhoneStage(s.id)}>
-              <span className={`series-dot ${seriesClass(i)}`} aria-hidden="true" />
-              <span>{s.name}</span>
-              <span className="stage-tab-count">{byStage(s.id).length}</span>
-            </button>
+      <div
+        className="pd-phone"
+        onTouchStart={(e) => {
+          swipe.current = {
+            x: e.touches[0]!.clientX,
+            y: e.touches[0]!.clientY,
+          };
+        }}
+        onTouchEnd={(e) => {
+          const st = swipe.current;
+          swipe.current = null;
+          if (!st) return;
+          const dx = e.changedTouches[0]!.clientX - st.x;
+          if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(e.changedTouches[0]!.clientY - st.y) * 1.8) goStage(idx + (dx < 0 ? 1 : -1));
+        }}
+      >
+        <div className="pd-segs" role="tablist" aria-label={d.stage}>
+          {phoneStages.map((s, i) => (
+            <button key={s.id} type="button" role="tab" aria-selected={i === idx} aria-label={s.name} className={`pd-seg${i === idx ? ' is-on' : ''}${i < idx ? ' is-past' : ''}`} onClick={() => goStage(i)} />
           ))}
         </div>
-        <div className="dcol-cards">{list.length ? list.map((x) => <DealCardView key={x.id} deal={x} />) : <p className="muted">{d.empty}</p>}</div>
-      </>
+        <div className="pd-phone-stage">
+          <IconButton appearance="subtle" icon={ChevronLeftIcon} label={t.prevStage} isDisabled={idx === 0} onClick={() => goStage(idx - 1)} />
+          <span className="pd-phone-stage-text">
+            <strong>{current.name}</strong>
+            <span>{`${inrShort(sum)} · ${t.nDeals(list.length)}`}</span>
+          </span>
+          <IconButton appearance="subtle" icon={ChevronRightIcon} label={t.nextStage} isDisabled={idx === phoneStages.length - 1} onClick={() => goStage(idx + 1)} />
+        </div>
+        <ul className="pd-rows">
+          {list.length === 0 && <li className="ph-empty">{t.noDeals}</li>}
+          {list.map((x) => {
+            const rot = rotDays(x, pipeline);
+            return (
+              <li key={x.id}>
+                <Link to={`/app/pipeline/${x.id}`} className={`pd-row${rot > 0 ? ' is-rotting' : ''}`}>
+                  <span className="pd-row-main">
+                    <span className="pd-row-title">{x.name}</span>
+                    <span className="pd-row-sub">{[x.value != null ? inrShort(x.value) : null, x.clientName !== x.name ? x.clientName : null, x.locality || x.city].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  {rot > 0 && <span className="pd-rot">{t.daysShortD(rot)}</span>}
+                  {!x.closedAt && (
+                    <span className={`pd-status is-${activityState(x)}`} aria-label={t.activityStates[activityState(x)]}>
+                      {activityState(x) === 'none' ? (
+                        <WarningIcon label="" size="small" color="currentColor" />
+                      ) : activityState(x) === 'overdue' ? (
+                        <ChevronLeftIcon label="" size="small" color="currentColor" />
+                      ) : (
+                        <ChevronRightIcon label="" size="small" color="currentColor" />
+                      )}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        {can('deals.create') && current.kind === 'open' && <Fab label={t.addDeal} onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${current.id}`)} />}
+      </div>
     );
   }
 
@@ -314,59 +620,96 @@ function Board({ deals, pipeline, pipelines, queryKey }: { deals: DealCard[]; pi
       accessibility={{
         announcements: dragAnnouncements(
           (id) => deals.find((x) => x.id === id)?.name ?? '',
-          (id) => (id === 'other-pipeline' ? t.dropOtherPipeline : pipeline.stages.find((st) => st.id === id)?.name ?? ''),
+          (id) => (id === 'other-pipeline' ? t.dropOtherPipeline : (pipeline.stages.find((st) => st.id === id)?.name ?? '')),
         ),
         screenReaderInstructions: { draggable: labels.drag.instructions },
       }}
       sensors={sensors}
-      onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => setActiveId(null)}>
+      onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))}
+      onDragEnd={(e) => void onDragEnd(e)}
+      onDragCancel={() => setActiveId(null)}
+    >
       <ErrorNotice error={error} />
-      <div className="dboard">
-        {boardStages.map((stage, index) => {
-          const list = byStage(stage.id);
-          const sum = list.reduce((a, x) => a + (x.value ?? 0), 0);
-          return (
-            <StageColumn key={stage.id} stage={stage} tone={STAGE_TONES[index % STAGE_TONES.length]!}>
-              <header className="dcol-head">
-                <span className={`series-dot ${stage.kind === 'won' ? 's-won' : seriesClass(index)}`} aria-hidden="true" />
-                <span className="dcol-name">{stage.name}</span>
-                <span className="spacer" />
-                <span className="dcol-count">{list.length}</span>
-              </header>
-              <div className="dcol-sums">
-                <span className="dcol-sum">{inrShort(sum)}</span>
-                <span className="dcol-weighted">{`${t.weightedLabel} ${inrShort(Math.round((sum * stage.probability) / 100))}`}</span>
-              </div>
-              <meter className={`dcol-bar ${stage.kind === 'won' ? 's-won' : seriesClass(index)}`} min={0} max={maxSum} value={sum} aria-label={`${stage.name} ${inrShort(sum)}`} />
-              {can('deals.create') && stage.kind === 'open' && (
-                <button type="button" className="dcol-add is-top" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${stage.id}`)}>
-                  <AddIcon label="" size="small" color="currentColor" />
-                  {t.addDeal}
-                </button>
-              )}
-              <div className="dcol-cards">
-                {list.length === 0 && <p className="dcol-empty">{t.noDeals}</p>}
-                {list.map((x) => (
-                  <DraggableDeal key={x.id} deal={x} disabled={!canDrag} hidden={x.id === activeId} />
-                ))}
-              </div>
-            </StageColumn>
-          );
-        })}
-      </div>
-      {activeId && active && (
-        <div className="dclose-zones" role="region" aria-label={t.dragging}>
-          <span className="dclose-what">
-            {t.dragging}: <strong>{active.name}</strong>
-            {active.value != null && ` (${inrShort(active.value)})`}
-          </span>
-          {lost && <CloseZone stage={lost} text={t.dropLost} />}
-          {won && <CloseZone stage={won} text={t.dropBooked} />}
-          {pipelines.length > 1 && <MoveZone text={t.dropOtherPipeline} />}
+      <div className="pd-boardwrap">
+        <div className="dboard">
+          {boardStages.map((stage, index) => {
+            const list = byStage(stage.id);
+            const sum = list.reduce((a, x) => a + (x.value ?? 0), 0);
+            return (
+              <StageColumn key={stage.id} stage={stage} tone={STAGE_TONES[index % STAGE_TONES.length]!}>
+                {/* Pipedrive's stage header: a chevron pointing to the next stage, the name, then "value · N deals"; a scale and the weighted value when the stage's probability is under 100%. */}
+                <header className={`dcol-head pd-chevron${stage.kind !== 'open' ? ` is-${stage.kind}` : ''}`} title={`${stage.name}\n${t.totalLine(inrShort(sum), list.length)}`}>
+                  <span className="dcol-name">{stage.name}</span>
+                  <span className="dcol-meta">
+                    {stage.kind === 'open' && stage.probability < 100 ? (
+                      <>
+                        <ScalesIcon label={t.weightedLabel} size="small" color="currentColor" />
+                        {inrShort(Math.round((sum * stage.probability) / 100))}
+                      </>
+                    ) : (
+                      inrShort(sum)
+                    )}
+                    {` · ${t.nDeals(list.length)}`}
+                  </span>
+                </header>
+                {can('deals.create') && stage.kind === 'open' && (
+                  <button type="button" className="dcol-add is-top" onClick={() => navigate(`/app/pipeline/new?pipeline=${pipeline.id}&stage=${stage.id}`)}>
+                    <AddIcon label="" size="small" color="currentColor" />
+                    {t.addDeal}
+                  </button>
+                )}
+                <div className="dcol-cards">
+                  {list.length === 0 && <p className="dcol-empty">{t.noDeals}</p>}
+                  {list.map((x) => (
+                    <DraggableDeal key={x.id} deal={x} disabled={!canDrag} hidden={x.id === activeId} rot={rotDays(x, pipeline)} />
+                  ))}
+                </div>
+              </StageColumn>
+            );
+          })}
         </div>
+        {activeId && active && (
+          <div className="dclose-zones" role="region" aria-label={t.dragging}>
+            {can('deals.delete') && <DropZone id="delete-zone" kind="delete" text={t.zoneDelete} />}
+            {lost && <DropZone id={lost.id} kind="lost" text={t.zoneLost} />}
+            {won && <DropZone id={won.id} kind="won" text={t.zoneWon} />}
+            {pipelines.length > 1 && <DropZone id="other-pipeline" kind="move" text={t.zoneMove} />}
+          </div>
+        )}
+      </div>
+      {deleting && (
+        <ModalDialog onClose={() => setDeleting(null)} width="small">
+          <ModalHeader>
+            <ModalTitle appearance="danger">{t.deleteTitle(deleting.name)}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <p>{t.deleteBody}</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setDeleting(null)}>
+              {labels.common.cancel}
+            </Button>
+            <Button
+              appearance="danger"
+              onClick={async () => {
+                const x = deleting;
+                setDeleting(null);
+                try {
+                  await api(`/api/deals/${x.id}`, { method: 'DELETE' });
+                  toast(t.closedToast);
+                } catch (err) {
+                  setError(err as Error);
+                }
+                await queryClient.invalidateQueries({ queryKey: ['deals'] });
+              }}
+            >
+              {labels.common.delete}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
       )}
       {moving && <MovePipelineModal deal={moving} current={pipeline.id} onClose={() => setMoving(null)} />}
-      <DragOverlay dropAnimation={null}>{active ? <DealCardView deal={active} overlay /> : null}</DragOverlay>
+      <DragOverlay dropAnimation={null}>{active ? <DealCardView deal={active} overlay rot={rotDays(active, pipeline)} /> : null}</DragOverlay>
     </DndContext>
   );
 }
@@ -380,19 +723,11 @@ function StageColumn({ stage, tone, children }: { stage: Stage; tone: string; ch
   );
 }
 
-function CloseZone({ stage, text }: { stage: Stage; text: string }) {
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id });
+/** Pipedrive's drop bar while dragging: DELETE, LOST, WON and MOVE TO, dashed until a card is over them. */
+function DropZone({ id, kind, text }: { id: string; kind: 'delete' | 'lost' | 'won' | 'move'; text: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
   return (
-    <div ref={setNodeRef} className={`dclose dclose-${stage.kind}${isOver ? ' is-over' : ''}`}>
-      {text}
-    </div>
-  );
-}
-
-function MoveZone({ text }: { text: string }) {
-  const { setNodeRef, isOver } = useDroppable({ id: 'other-pipeline' });
-  return (
-    <div ref={setNodeRef} className={`dclose dclose-move${isOver ? ' is-over' : ''}`}>
+    <div ref={setNodeRef} className={`dclose dclose-${kind}${isOver ? ' is-over' : ''}`}>
       {text}
     </div>
   );
@@ -420,8 +755,13 @@ function MovePipelineModal({ deal, current, onClose }: { deal: DealCard; current
                 isDisabled={!first}
                 onClick={async () => {
                   try {
-                    await api(`/api/deals/${deal.id}`, { method: 'PATCH', json: { stageId: first!.id } });
-                    await queryClient.invalidateQueries({ queryKey: ['deals'] });
+                    await api(`/api/deals/${deal.id}`, {
+                      method: 'PATCH',
+                      json: { stageId: first!.id },
+                    });
+                    await queryClient.invalidateQueries({
+                      queryKey: ['deals'],
+                    });
                     onClose();
                   } catch (e) {
                     setError(e as Error);
@@ -443,83 +783,162 @@ function MovePipelineModal({ deal, current, onClose }: { deal: DealCard; current
   );
 }
 
-function DraggableDeal({ deal, disabled, hidden }: { deal: DealCard; disabled: boolean; hidden: boolean }) {
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: deal.id, disabled });
+function DraggableDeal({ deal, disabled, hidden, rot }: { deal: DealCard; disabled: boolean; hidden: boolean; rot: number }) {
+  const { setNodeRef, listeners, attributes } = useDraggable({
+    id: deal.id,
+    disabled,
+  });
   return (
     <div ref={setNodeRef} {...listeners} {...attributes} className={hidden ? 'dcard-slot is-dragging' : 'dcard-slot'}>
-      <DealCardView deal={deal} />
+      <DealCardView deal={deal} rot={rot} />
     </div>
   );
 }
 
-/** Deals untouched in one stage for two weeks are flagged, like Pipedrive's rotting deals. */
-const STALE_DAYS = 14;
+/** The planned activities behind a card's status icon (Pipedrive): tick to finish, or schedule another. */
+function ActivityPopover({ deal, state }: { deal: DealCard; state: ReturnType<typeof activityState> }) {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const tasks = useQuery({
+    queryKey: ['deal-card-tasks', deal.id],
+    queryFn: () =>
+      api<{
+        tasks: Array<{
+          id: string;
+          title: string;
+          dueAt: string | null;
+          status: string;
+        }>;
+      }>(`/api/tasks?dealId=${deal.id}&assigned=all&view=open`),
+    enabled: open,
+  });
+  const visits = useQuery({
+    queryKey: ['deal-card-visits', deal.id],
+    queryFn: () =>
+      api<{
+        visits: Array<{
+          id: string;
+          purpose: string;
+          status: string;
+          scheduledAt: string;
+        }>;
+      }>(`/api/site-visits?range=upcoming&dealId=${deal.id}`),
+    enabled: open,
+  });
+  const purposes = useVisitOptions().data?.purposes ?? [];
+  const Icon = state === 'none' ? WarningIcon : state === 'overdue' ? ChevronLeftIcon : ChevronRightIcon;
+  const rows = [
+    ...(visits.data?.visits ?? [])
+      .filter((v) => v.status === 'scheduled')
+      .map((v) => ({
+        key: `v${v.id}`,
+        kind: 'visit' as const,
+        id: v.id,
+        title: purposes.find((p) => p.key === v.purpose)?.label ?? t.siteVisit,
+        at: v.scheduledAt,
+      })),
+    ...(tasks.data?.tasks ?? []).map((x) => ({
+      key: `t${x.id}`,
+      kind: 'task' as const,
+      id: x.id,
+      title: x.title,
+      at: x.dueAt,
+    })),
+  ].sort((x, y) => (x.at ?? '9').localeCompare(y.at ?? '9'));
+  return (
+    <Popup
+      isOpen={open}
+      onClose={() => setOpen(false)}
+      placement="bottom-end"
+      content={() => (
+        <div className="pd-acts" role="dialog" aria-label={t.plannedActivities}>
+          {state === 'none' || (rows.length === 0 && !tasks.isPending) ? (
+            <p className="pd-acts-empty">{t.noActivitiesHint}</p>
+          ) : (
+            <ul>
+              {rows.map((r) => (
+                <li key={r.key}>
+                  {r.kind === 'task' ? (
+                    <Checkbox
+                      aria-label={t.markDone}
+                      onChange={async () => {
+                        await api(`/api/tasks/${r.id}`, {
+                          method: 'PATCH',
+                          json: { status: 'done' },
+                        });
+                        await queryClient.invalidateQueries({
+                          queryKey: ['deal-card-tasks', deal.id],
+                        });
+                        await queryClient.invalidateQueries({
+                          queryKey: ['deals'],
+                        });
+                      }}
+                    />
+                  ) : (
+                    <LocationIcon label={t.siteVisit} size="small" color="currentColor" />
+                  )}
+                  <button type="button" className="pd-acts-title" onClick={() => navigate(r.kind === 'task' ? `/app/tasks?task=${r.id}` : `/app/site-visits/${r.id}`)}>
+                    {r.title}
+                  </button>
+                  {r.at && <span className={new Date(r.at).getTime() < Date.now() ? 'pd-acts-when is-late' : 'pd-acts-when'}>{formatDateTime(r.at)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button iconBefore={AddIcon} onClick={() => navigate(`/app/pipeline/${deal.id}?schedule=1`)}>
+            {t.scheduleActivity}
+          </Button>
+        </div>
+      )}
+      trigger={(props) => (
+        <button
+          {...props}
+          type="button"
+          className={`pd-status is-${state}`}
+          aria-label={t.activityStates[state]}
+          title={t.activityStates[state]}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(!open);
+          }}
+        >
+          <Icon label="" size="small" color="currentColor" />
+        </button>
+      )}
+    />
+  );
+}
 
-function DealCardView({ deal, overlay }: { deal: DealCard; overlay?: boolean }) {
+function DealCardView({ deal, overlay, rot = 0 }: { deal: DealCard; overlay?: boolean; rot?: number }) {
   const options = useLeadOptions().data;
   const config = labelOf(options?.configurations, deal.configuration ?? null);
   const ptype = labelOf(options?.propertyTypes, deal.propertyType ?? null);
-  const area = deal.carpetArea ? `${deal.carpetArea.toLocaleString('en-IN')} sq ft` : null;
-  const service = labelOf(options?.services, deal.service ?? null);
   const place = deal.locality || deal.city;
-  const step = nextStep(deal);
-  const age = daysInStage(deal.stageChangedAt);
-  const total = deal.tasksTotal ?? 0;
-  const done = deal.tasksDone ?? 0;
-  const pct = total ? Math.round((done / total) * 100) : 0;
+  const state = activityState(deal);
+  // Pipedrive's card: bold title, "organisation, person" in grey, then owner, value and the activity status.
+  const sub = [deal.clientName !== deal.name ? deal.clientName : null, [config, ptype].filter(Boolean).join(' '), place].filter(Boolean).join(', ') || dealNumber(deal.number);
   const body = (
     <>
       <span className="dcard-name">{deal.name}</span>
-      <span className="dcard-sub">
-        <HomeIcon label="" size="small" color="currentColor" />
-        <span>{[[config, ptype].filter(Boolean).join(' ') || service || (deal.clientName !== deal.name ? deal.clientName : null), area, place].filter(Boolean).join(' · ') || dealNumber(deal.number)}</span>
+      <span className="dcard-sub" title={sub}>
+        {sub}
       </span>
-      {deal.coverId && <img className="dcard-cover" src={`${API_URL}/api/media/${deal.coverId}?ws=${activeWorkspace.get() ?? ''}`} alt="" loading="lazy" />}
       <span className="dcard-row">
+        {deal.ownerName && <Initials name={deal.ownerName} small />}
+        {rot > 0 && <span className="pd-rot">{t.daysShortD(rot)}</span>}
         <span className={deal.value != null ? 'dcard-value' : 'dcard-value is-empty'}>{deal.value != null ? inrShort(deal.value) : d.noValue}</span>
         <span className="spacer" />
-        {deal.ownerName && <Initials name={deal.ownerName} small />}
+        {deal.closedAt ? <span className="dchip is-next">{d.closedOn(formatDate(deal.closedAt))}</span> : overlay ? null : <ActivityPopover deal={deal} state={state} />}
       </span>
-      <span className="dcard-chips">
-        {step ? (
-          <span className={`dchip${step.late ? ' is-late' : ' is-next'}`}>
-            {step.call ? <PhoneIcon label="" size="small" color="currentColor" /> : <CalendarIcon label="" size="small" color="currentColor" />}
-            {step.text}
-          </span>
-        ) : deal.closedAt ? (
-          // A booked or lost deal needs no next step, so it never shows "No activity".
-          <span className="dchip is-next">{d.closedOn(formatDate(deal.closedAt))}</span>
-        ) : (
-          <span className="dchip is-none">
-            <WarningIcon label="" size="small" color="currentColor" />
-            {t.noActivity}
-          </span>
-        )}
-        <span className="spacer" />
-        <span className={age >= STALE_DAYS ? 'dchip-age is-stale' : 'dchip-age'}>{t.daysShort(age)}</span>
-      </span>
-      {(service || config) && (
-        <span className="dcard-labels">
-          {service && <span className="tlabel tlabel-blue">{service}</span>}
-          {config && <span className="tlabel tlabel-teal">{config}</span>}
-        </span>
-      )}
-      {total > 0 && (
-        <span className="dcard-check">
-          <span className="dcard-check-row">
-            <CheckboxCheckedIcon label="" size="small" color="currentColor" />
-            <span>{t.checklist(done, total)}</span>
-            <span className="spacer" />
-            <span>{`${pct}%`}</span>
-          </span>
-          <meter className={`dcard-meter${pct === 100 ? ' is-full' : ''}`} min={0} max={100} value={pct} aria-label={t.checklist(done, total)} />
-        </span>
-      )}
     </>
   );
-  if (overlay) return <div className="dcard is-overlay">{body}</div>;
+  const cls = `dcard${rot > 0 ? ' is-rotting' : ''}`;
+  if (overlay) return <div className={`${cls} is-overlay`}>{body}</div>;
   return (
-    <Link to={`/app/pipeline/${deal.id}`} className="dcard" draggable={false}>
+    <Link to={`/app/pipeline/${deal.id}`} className={cls} draggable={false}>
       {body}
     </Link>
   );
@@ -546,10 +965,34 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
         rowKey={(x) => x.id}
         rowHref={(x) => `/app/pipeline/${x.id}`}
         exportName="deals"
-        views={[{ key: 'winback', label: labels.lost.winBack, state: { filters: [{ col: 'revisit', op: 'filled', value: '' }], match: 'all', sort: { key: 'revisit', dir: 1 }, cols: null } }]}
+        views={[
+          {
+            key: 'winback',
+            label: labels.lost.winBack,
+            state: {
+              filters: [{ col: 'revisit', op: 'filled', value: '' }],
+              match: 'all',
+              sort: { key: 'revisit', dir: 1 },
+              cols: null,
+            },
+          },
+        ]}
         columns={[
-          { key: 'revisit', label: d.revisitOn, hidden: true, value: (x) => x.revisitOn ?? null, filter: 'date', render: (x) => (x.revisitOn ? formatDate(x.revisitOn) : '—') },
-          { key: 'lostTo', label: d.lostTo, hidden: true, value: (x) => x.lostTo ?? null, render: (x) => x.lostTo ?? '—' },
+          {
+            key: 'revisit',
+            label: d.revisitOn,
+            hidden: true,
+            value: (x) => x.revisitOn ?? null,
+            filter: 'date',
+            render: (x) => (x.revisitOn ? formatDate(x.revisitOn) : '—'),
+          },
+          {
+            key: 'lostTo',
+            label: d.lostTo,
+            hidden: true,
+            value: (x) => x.lostTo ?? null,
+            render: (x) => x.lostTo ?? '—',
+          },
           {
             key: 'deal',
             label: t.col.deal!,
@@ -557,17 +1000,27 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
             value: (x) => x.name,
             render: (x) => (
               <>
-                <Link to={`/app/pipeline/${x.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>{x.name}</Link>
+                <Link to={`/app/pipeline/${x.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>
+                  {x.name}
+                </Link>
                 <span className="cell-sub">{dealNumber(x.number)}</span>
               </>
             ),
           },
-          { key: 'client', label: t.col.client!, value: (x) => x.clientName, render: (x) => x.clientName ?? '—' },
+          {
+            key: 'client',
+            label: t.col.client!,
+            value: (x) => x.clientName,
+            render: (x) => x.clientName ?? '—',
+          },
           {
             key: 'stage',
             label: t.col.stage!,
             value: (x) => stageOf(x)?.name,
-            filter: pipeline.stages.map((st) => ({ value: st.name, label: st.name })),
+            filter: pipeline.stages.map((st) => ({
+              value: st.name,
+              label: st.name,
+            })),
             render: (x) => {
               const st = stageOf(x);
               const i = openStages.findIndex((o) => o.id === st?.id);
@@ -579,19 +1032,90 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
               );
             },
           },
-          { key: 'value', label: t.col.value!, align: 'end', value: (x) => x.value, filter: 'number', render: (x) => inrShort(x.value) },
-          { key: 'weighted', label: t.col.weighted!, align: 'end', value: (x) => (stageOf(x)?.kind === 'open' ? w(x) : null), filter: 'number', render: (x) => (stageOf(x)?.kind === 'open' ? inrShort(w(x)) : '—') },
-          { key: 'close', label: t.col.close!, value: (x) => x.expectedCloseDate, filter: 'date', render: (x) => (x.expectedCloseDate ? shortDate(x.expectedCloseDate) : '—') },
-          { key: 'next', label: t.col.next!, value: (x) => nextStep(x)?.text, render: (x) => { const step = nextStep(x); return <span className={step?.late ? 'text-danger' : undefined}>{step?.text ?? '—'}</span>; } },
-          { key: 'age', label: t.col.age!, value: (x) => daysInStage(x.stageChangedAt), filter: 'number', render: (x) => d.daysInStage(daysInStage(x.stageChangedAt)) },
-          { key: 'source', label: t.col.source!, value: (x) => labelOf(options?.sources, x.source ?? null), render: (x) => labelOf(options?.sources, x.source ?? null) || '—' },
-          { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
+          {
+            key: 'value',
+            label: t.col.value!,
+            align: 'end',
+            value: (x) => x.value,
+            filter: 'number',
+            render: (x) => inrShort(x.value),
+          },
+          {
+            key: 'weighted',
+            label: t.col.weighted!,
+            align: 'end',
+            value: (x) => (stageOf(x)?.kind === 'open' ? w(x) : null),
+            filter: 'number',
+            render: (x) => (stageOf(x)?.kind === 'open' ? inrShort(w(x)) : '—'),
+          },
+          {
+            key: 'close',
+            label: t.col.close!,
+            value: (x) => x.expectedCloseDate,
+            filter: 'date',
+            render: (x) => (x.expectedCloseDate ? shortDate(x.expectedCloseDate) : '—'),
+          },
+          {
+            key: 'next',
+            label: t.col.next!,
+            value: (x) => nextStep(x)?.text,
+            render: (x) => {
+              const step = nextStep(x);
+              return <span className={step?.late ? 'text-danger' : undefined}>{step?.text ?? '—'}</span>;
+            },
+          },
+          {
+            key: 'age',
+            label: t.col.age!,
+            value: (x) => daysInStage(x.stageChangedAt),
+            filter: 'number',
+            render: (x) => d.daysInStage(daysInStage(x.stageChangedAt)),
+          },
+          {
+            key: 'source',
+            label: t.col.source!,
+            value: (x) => labelOf(options?.sources, x.source ?? null),
+            render: (x) => labelOf(options?.sources, x.source ?? null) || '—',
+          },
+          {
+            key: 'owner',
+            label: t.col.owner!,
+            value: (x) => x.ownerName,
+            filter: members.map((m) => ({ value: m.name, label: m.name })),
+            render: (x) =>
+              x.ownerName ? (
+                <span className="cell-person">
+                  <Initials name={x.ownerName} small title={false} />
+                  {x.ownerName}
+                </span>
+              ) : (
+                '—'
+              ),
+          },
         ]}
         bulk={
           can('deals.edit')
             ? [
-                { label: d.bulkOwner, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: DealCard[], v?: string) => patchAll(list, { ownerId: v }) },
-                { label: d.bulkStage, choices: openStages.map((st) => ({ value: st.id, label: st.name })), run: (list: DealCard[], v?: string) => patchAll(list.filter((x) => stageOf(x)?.kind === 'open'), { stageId: v }) },
+                {
+                  label: d.bulkOwner,
+                  choices: members.map((m) => ({
+                    value: m.userId,
+                    label: m.name,
+                  })),
+                  run: (list: DealCard[], v?: string) => patchAll(list, { ownerId: v }),
+                },
+                {
+                  label: d.bulkStage,
+                  choices: openStages.map((st) => ({
+                    value: st.id,
+                    label: st.name,
+                  })),
+                  run: (list: DealCard[], v?: string) =>
+                    patchAll(
+                      list.filter((x) => stageOf(x)?.kind === 'open'),
+                      { stageId: v },
+                    ),
+                },
               ]
             : []
         }
@@ -601,14 +1125,25 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
 }
 
 interface ForecastData {
-  open: Array<{ id: string; name: string; value: number | null; expectedCloseDate: string | null; probability: number; ownerId: string | null; ownerName: string | null }>;
+  open: Array<{
+    id: string;
+    name: string;
+    value: number | null;
+    expectedCloseDate: string | null;
+    probability: number;
+    ownerId: string | null;
+    ownerName: string | null;
+  }>;
   booked: Array<{ month: string; count: number; value: number }>;
 }
 
 function Forecast({ pipelineId, query }: { pipelineId: string; query: URLSearchParams }) {
   const q = new URLSearchParams(query);
   q.set('pipelineId', pipelineId);
-  const data = useQuery({ queryKey: ['deals', 'forecast', q.toString()], queryFn: () => api<ForecastData>(`/api/deals/forecast?${q}`) });
+  const data = useQuery({
+    queryKey: ['deals', 'forecast', q.toString()],
+    queryFn: () => api<ForecastData>(`/api/deals/forecast?${q}`),
+  });
   const [nowMs] = useState(() => Date.now());
   if (data.isPending) return <Loading />;
   if (!data.data) return <ErrorNotice error={data.error} />;
@@ -618,14 +1153,24 @@ function Forecast({ pipelineId, query }: { pipelineId: string; query: URLSearchP
   const thisMonth = monthAt(0);
   const months = [0, 1, 2, 3, 4, 5].map(monthAt);
   const pastMonths = [-5, -4, -3, -2, -1, 0].map(monthAt);
-  const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const monthLabel = (m: string) =>
+    new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', {
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
   const bucketOf = (date: string | null) => (!date ? 'none' : date.slice(0, 7) < thisMonth ? 'overdue' : months.includes(date.slice(0, 7)) ? date.slice(0, 7) : 'later');
   const buckets = ['overdue', ...months, 'none'];
   const bucketName = (b: string) => (b === 'overdue' ? t.fOverdue : b === 'none' ? t.fNoDate : monthLabel(b));
   const wOf = (x: ForecastData['open'][number]) => Math.round(((x.value ?? 0) * x.probability) / 100);
   const sums = buckets.map((b) => {
     const list = open.filter((x) => bucketOf(x.expectedCloseDate) === b);
-    return { b, count: list.length, value: list.reduce((s, x) => s + (x.value ?? 0), 0), weighted: list.reduce((s, x) => s + wOf(x), 0) };
+    return {
+      b,
+      count: list.length,
+      value: list.reduce((s, x) => s + (x.value ?? 0), 0),
+      weighted: list.reduce((s, x) => s + wOf(x), 0),
+    };
   });
   const max = Math.max(1, ...sums.map((s) => s.value));
   const owners = [...new Map(open.map((x) => [x.ownerId ?? '', x.ownerName ?? t.fUnassigned])).entries()];
@@ -719,7 +1264,16 @@ function Forecast({ pipelineId, query }: { pipelineId: string; query: URLSearchP
 function EditStages({ pipeline, onClose }: { pipeline: Pipeline; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(pipeline.name);
-  const [stages, setStages] = useState(pipeline.stages.map((s) => ({ id: s.id as string | undefined, key: s.id, name: s.name, probability: s.probability, kind: s.kind })));
+  const [stages, setStages] = useState(
+    pipeline.stages.map((s) => ({
+      id: s.id as string | undefined,
+      key: s.id,
+      name: s.name,
+      probability: s.probability,
+      kind: s.kind,
+      rottingDays: s.rottingDays ?? null,
+    })),
+  );
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   const patch = (i: number, p: Partial<(typeof stages)[number]>) => setStages((list) => list.map((s, j) => (j === i ? { ...s, ...p } : s)));
@@ -752,11 +1306,40 @@ function EditStages({ pipeline, onClose }: { pipeline: Pipeline; onClose: () => 
                     max={100}
                     aria-label={`${t.probability} ${s.name}`}
                     value={String(s.probability)}
-                    onChange={(e) => patch(i, { probability: Math.max(0, Math.min(100, Number(e.currentTarget.value) || 0)) })}
+                    onChange={(e) =>
+                      patch(i, {
+                        probability: Math.max(0, Math.min(100, Number(e.currentTarget.value) || 0)),
+                      })
+                    }
                     elemAfterInput={<span className="input-suffix">%</span>}
                   />
                 ) : (
                   <span className="muted">{kindLabel[s.kind]}</span>
+                )}
+                {/* Pipedrive: "Rotting in (days)" per stage. Empty turns it off. */}
+                {s.kind === 'open' ? (
+                  <Textfield
+                    isCompact
+                    type="number"
+                    min={1}
+                    max={365}
+                    aria-label={t.rottingIn(s.name)}
+                    placeholder={t.rottingOff}
+                    value={s.rottingDays ? String(s.rottingDays) : ''}
+                    onChange={(e) =>
+                      patch(i, {
+                        rottingDays: Number(e.currentTarget.value) > 0 ? Math.min(365, Math.round(Number(e.currentTarget.value))) : null,
+                      })
+                    }
+                    elemBeforeInput={
+                      <span className="input-suffix">
+                        <NotificationIcon label="" size="small" color="currentColor" />
+                      </span>
+                    }
+                    elemAfterInput={<span className="input-suffix">{t.daysWord}</span>}
+                  />
+                ) : (
+                  <span />
                 )}
                 <span className="quick-actions">
                   <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={t.moveUp(s.name)} isDisabled={i === 0} onClick={() => swap(i, i - 1)} />
@@ -771,7 +1354,14 @@ function EditStages({ pipeline, onClose }: { pipeline: Pipeline; onClose: () => 
               onClick={() => {
                 const at = stages.findIndex((s) => s.kind !== 'open');
                 const next = [...stages];
-                next.splice(at === -1 ? next.length : at, 0, { id: undefined, key: `new-${Date.now()}`, name: '', probability: 50, kind: 'open' });
+                next.splice(at === -1 ? next.length : at, 0, {
+                  id: undefined,
+                  key: `new-${Date.now()}`,
+                  name: '',
+                  probability: 100,
+                  kind: 'open',
+                  rottingDays: null,
+                });
                 setStages(next);
               }}
             >
@@ -791,7 +1381,19 @@ function EditStages({ pipeline, onClose }: { pipeline: Pipeline; onClose: () => 
             setSaving(true);
             setError(null);
             try {
-              await api(`/api/pipelines/${pipeline.id}`, { method: 'PUT', json: { name: name.trim(), stages: stages.map(({ id, name: n, probability, kind }) => ({ id, name: n.trim(), probability, kind })) } });
+              await api(`/api/pipelines/${pipeline.id}`, {
+                method: 'PUT',
+                json: {
+                  name: name.trim(),
+                  stages: stages.map(({ id, name: n, probability, kind, rottingDays }) => ({
+                    id,
+                    name: n.trim(),
+                    probability,
+                    kind,
+                    rottingDays,
+                  })),
+                },
+              });
               await Promise.all([queryClient.invalidateQueries({ queryKey: ['deals'] }), queryClient.invalidateQueries({ queryKey: ['pipelines'] })]);
               onClose();
             } catch (e) {

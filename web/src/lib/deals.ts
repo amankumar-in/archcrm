@@ -7,6 +7,8 @@ export interface Stage {
   position: number;
   probability: number;
   kind: 'open' | 'won' | 'lost';
+  /** Days without an update before a deal in this stage is flagged red (Pipedrive rotting). */
+  rottingDays?: number | null;
 }
 
 export interface Pipeline {
@@ -28,6 +30,7 @@ export interface DealCard {
   phone: string | null;
   leadId: string | null;
   closedAt?: string | null;
+  updatedAt?: string | null;
   lostReason?: string | null;
   lostTo?: string | null;
   revisitOn?: string | null;

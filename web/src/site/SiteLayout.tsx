@@ -1,6 +1,8 @@
 import CrossIcon from '@atlaskit/icon/core/cross';
 import MenuIcon from '@atlaskit/icon/core/menu';
+import { useSetColorMode } from '@atlaskit/app-provider';
 import { useEffect, useState } from 'react';
+import { storedColorMode } from '../theme/color-mode';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Logo } from '../components/Logo';
 import { company, modules, organizationJsonLd, site, whatsappLink } from './content';
@@ -11,6 +13,12 @@ export function SiteLayout() {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
   const wa = whatsappLink();
+  // The marketing site is designed for light only (third-party logos are dark ink); the app keeps the person's choice.
+  const setColorMode = useSetColorMode();
+  useEffect(() => {
+    setColorMode('light');
+    return () => setColorMode(storedColorMode());
+  }, [setColorMode]);
 
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0);
@@ -59,6 +67,7 @@ export function SiteLayout() {
             <nav className="site-menu-links" aria-label="Main">{links}</nav>
             <div className="site-menu-actions">
               {actions}
+              <Link to="/demo" className="site-btn">{site.requestDemo}</Link>
               {wa && (
                 <a href={wa} target="_blank" rel="noreferrer" className="site-btn">WhatsApp {company.whatsapp}</a>
               )}
