@@ -23,7 +23,7 @@ All pages below were opened on 20 December 2026 with a headless browser (no sign
 | …/home-project/tutorials/view-my-open-items-from-the-project-overview-in-the-projects-home-page | Open Items card with My Open Items / All Open Items and Group by |
 | …/home-project/tutorials/search-for-items-within-a-project-using-procore-search | Header search box "Search Project" with Ctrl K hint |
 | …/home-project/tutorials/add-modify-or-remove-project-links-on-the-project-home-page, …/view-recently-changed-items-on-a-project, …/show-or-hide-project-weather-on-the-project-home-page, …/add-favorites-to-the-project-tools-menu | Project links (+New, empty state), recently changed items, weather toggle, favourites in the Project Tools menu |
-| https://v2.support.procore.com/product-manuals/daily-log-project/tutorials/daily-log-types | All 21 log sections, which are on by default, List / Calendar / Change History tabs |
+| https://v2.support.procore.com/product-manuals/daily-log-project/tutorials/daily-log-types | All 20 log types (the help page lists 20), which are on by default, List / Calendar / Change History tabs |
 | …/daily-log-project/tutorials/view-a-daily-log-in-the-list-view | Anchor navigation menu on the left, collapsible sections, sticky toolbar (date, filters, segment), single date or date range, Reports dropdown |
 | …/daily-log-project/tutorials/view-daily-logs-in-the-calendar-view | Calendar colours (blue current, green+check complete, yellow pending, grey approved), date picker, Go To Today, View Day, right side panel, Total Hours hover on People icon, no future dates |
 | …/daily-log-project/tutorials/mark-a-daily-log-as-complete | Accuracy checkbox, Complete vs Complete & Distribute, banner "who completed and when", Re-Open Day, needs one entry other than weather/photos, pending entries must be approved first |
@@ -44,7 +44,7 @@ All pages below were opened on 20 December 2026 with a headless browser (no sign
 
 | Source | Confirmed |
 |---|---|
-| https://www.procore.com/project-management/rfis | Real RFI detail screen (desktop and phone), RFI Agent chat |
+| https://www.procore.com/project-management/rfis | Real RFI detail screen (desktop and phone), RFI Agent chat (legacy Agent Builder agent) |
 | https://www.procore.com/quality-safety/punch-list | Real Project Overview screen with Open Items and Insights |
 | https://www.procore.com/project-management | Real phone RFI list, portfolio health table, Scheduling Gantt |
 | https://www.procore.com/quality-safety | Real Observations list with mobile Create Observation; Inspections |
@@ -65,7 +65,10 @@ All pages below were opened on 20 December 2026 with a headless browser (no sign
 | https://buildertrend.com/help-article/schedule-overview/ | Work days, workday exceptions, Calendar / List / Gantt, New Schedule Item, click or drag across days to create, import from template, notes by audience, files with viewing permissions, schedule history, predecessors FS/SS by dragging circles, lag/lead, baseline, online/offline mode, notify + shift reason, print/export, copy to template |
 | https://buildertrend.com/help-article/to-dos-overview/ | To-Do fields, checklist with drag handles and per-item assignee, due date linked to schedule item (n days before/after), related items, created from daily log or schedule item; note that Tasks replace To-Do's on 6 May 2026 |
 | https://buildertrend.com/help-article/warranty-overview/ | Claim fields, Service Coordinator, Classification, Show client, Follow-up date, service appointments (log completed / schedule), client feedback, builder override |
-| https://buildertrend.com/help-article/change-orders-overview/ | Page returned "We can't find this page" (not used) |
+| https://buildertrend.com/help-article/change-order-overview/ | Change orders article (the slug `change-orders-overview` tried first returns "We can't find this page"); change orders belong to the financial module and are not described here |
+| https://buildertrend.com/help-article/tasks-overview/ | Tasks (replaced To-Do's on 6 May 2026): All tasks / My tasks / custom tabs, Punch list tab for accounts created before 11 Nov 2026, inline subtasks, task panel, Link to Schedule, bulk edit, private or shared custom tabs, filters, watchers, comments with @mentions, subs and clients as assignees, tasks in Client Updates |
+| https://buildertrend.com/help-article/messaging-overview/ | Buildertrend RFIs under Messaging: + RFI, select job, fields (Title, ID #, Assignee, Viewers, Due Date, Reminder, Related, Question, Attachments), Save then Send, Approve a response or Mark Complete, subs submit RFIs from their portal |
+| https://buildertrend.com/help-article/client-updates-overview/, https://buildertrend.com/help-article/client-portal-faqs/, https://buildertrend.com/help-article/navigating-the-client-portal/ | Opened only; not studied in detail (owner asked to limit time on public pages). See section 2.13 and the Unevidenced list |
 | https://apps.apple.com/us/app/buildertrend/id504370616 (iPhone and iPad screenshots) | Daily Log Details, To-Do Details with OVERDUE banner and checklist, Home summary, Schedule Gantt, Time Clock, iPad split views |
 
 ---
@@ -88,7 +91,7 @@ The walkthrough follows the order a firm meets the screens: the list of projects
 *Procore Company Home projects table. Proves the toolbar (Search, More Filters, Active, filter chip, group-by, Configure), the column set with Stage pills, Create Project / Reports / Export, and "+ Notes" actions. Source: YouTube InP6Rv31Chs at 1:09.*
 
 ![Procore portfolio health table](img/projects-45-procore-portfolio-health-table.png)
-*Procore company-level project health table: a health score ring per project (72, 67, 58, 45, coloured green to red), schedule progress bar, and a money column (over/under, negative values in brackets). Source: procore.com/project-management.*
+*Marketing composite (mock data). Procore company-level project health table: a health score ring per project (72, 67, 58, 45, coloured green to red), schedule progress bar, and a money column (over/under, negative values in brackets). Source: procore.com/project-management.*
 
 **Interactions.** Typing in Search filters the table. The group-by select groups rows by a chosen column. Configure opens column show/hide (same pattern as the Punch List Configure panel, section 2.7). Clicking a project name or number opens that project's home. "+ Notes" adds a note to the project row (a toast "Your note was successfully added" with a close × appears at the bottom of the screen in the same video, frame 0:53, not saved as a separate screenshot; treat the toast copy as **unverified**).
 
@@ -145,10 +148,10 @@ The **Jobs** menu contains: Summary, Job Info, Job Price Summary, Jobs List, Job
 
 ### 2.3 Project home (Procore "Project Overview", replacing the legacy "Project Home")
 
-**Purpose and path.** The landing page of a single project. Reached by picking a project in the header project picker or clicking a project in the company list. Procore has two versions: the new **Project Overview** (on by default) and the legacy **Project Home** (sunset in 2027). A company admin switches between them from an "Introducing Hubs: Your Homepage Has a New Look" banner with **Manage Settings**, which opens two toggles: "Procore Home — Turns Procore Home on or off for your company" and "Project Overview — Turns Project Overview on or off for all projects at once", each with **Learn More**.
+**Purpose and path.** The landing page of a single project. Reached by picking a project in the header project picker or clicking a project in the company list. Procore has two versions: the new **Project Overview**, the default for new customers since 21 Apr 2026 and for all customers since 21 Jul 2026, and the legacy **Project Home** (retired, sunset in 2027). Build against Project Overview: its current screens are img/projects-03 and 99 (real) and 02 (marketing composite of the hub cards). A company admin switches between them from an "Introducing Hubs: Your Homepage Has a New Look" banner with **Manage Settings**, which opens two toggles: "Procore Home — Turns Procore Home on or off for your company" and "Project Overview — Turns Project Overview on or off for all projects at once", each with **Learn More**.
 
 ![Procore Hubs banner with Manage Settings toggles](img/projects-11-procore-hubs-banner-toggles.png)
-*"Introducing Hubs" banner with Procore Home and Project Overview toggles. Source: about-the-project-home-page help article.*
+*"Introducing Hubs" banner with Procore Home and Project Overview toggles, from the opt-in period before full release on 21 Jul 2026 (whether the toggle still exists is unverified). Source: about-the-project-home-page help article.*
 
 **New Project Overview, layout.**
 - Header bar: "Menu" (hamburger) at the far left, PROCORE logo, project picker (company name above project name, with thumbnail), a central **Search or Ask a Question** box with a Procore AI spark icon and "Ctrl K" hint, Apps selector, help, conversations, notifications, avatar, company logo.
@@ -158,41 +161,41 @@ The **Jobs** menu contains: Summary, Job Info, Job Price Summary, Jobs List, Job
 - **Insights** card: "View actionable insights to help increase productivity and reduce risk." with a widget "Your Project's RFI Response Time", a "Quick Insight" callout comparing the project to the industry, a horizontal bar chart "Average days to complete RFIs" for Project / Company / Industry, "Default days to respond: 7 days", link "Assignees with longest response times", and **Go to Report** / **View All RFIs** buttons. Widgets carry a kebab menu.
 
 ![Procore Project Overview with Open Items grouped by due date and an RFI insight](img/projects-03-procore-project-overview-open-items-insights.png)
-*Project Overview: banner with stage pill, weather and project links; Open Items with My/All toggle and Overdue/Due Today/Due Soon groups; Insights widget. Source: procore.com/quality-safety/punch-list.*
+*Marketing composite (mock data). Project Overview: banner with stage pill, weather and project links; Open Items with My/All toggle and Overdue/Due Today/Due Soon groups; Insights widget. Source: procore.com/quality-safety/punch-list.*
 
 **Hub variant with "My Work" side navigation.** A newer layout shows a dark left navigation titled **My Work** with Edit at the top: Account Home, Overview, Team, Company Documents, Conversations (count badge 9); a **Favorites** group (Change Events, Punch List, Daily Log, Observations, Drawings); a **More Tools** group (Action Plans, Announcements, Commitments, Coordination Issues, Correspondence, Crews, Directory…). The body titled **Project Overview** with gear and filter icons has cards: Project Information (address, "7 Project Links", "6 Team Members"), **Bookmarks** (bookmarked items with Open / Overdue pills and kebab), **My Open Items** with counts (Overdue 120, Due today, Next 7 days, each with a coloured dot and chevron), **Recents** (drawings, RFIs, submittals recently opened), **Conversations** and **Photos**. The phone version shows the user's profile card with a QR code, "Safety ID — Emergency Contacts", and a "My Account" list (Home with badge, Team, Company Documents with NEW tag).
 
 ![Procore Project Overview hub with My Work navigation and phone profile](img/projects-02-procore-project-overview-hub-mywork.png)
-*Project Overview hub: My Work navigation with Favorites and More Tools groups, Bookmarks, My Open Items counts, Recents, Conversations, Photos; phone profile with Safety ID. Source: procore.com/project-management/rfis (bento image).*
+*Marketing composite (mock data). Project Overview hub: My Work navigation with Favorites and More Tools groups, Bookmarks, My Open Items counts, Recents, Conversations, Photos; phone profile with Safety ID. Source: procore.com/project-management/rfis (bento image).*
 
-**Legacy Project Home, layout and sections.** A single scrolling column of collapsible sections with orange rules and a right sidebar (address, weather, links). Sections in order: Project Message (rich text banner, for example "Welcome to the Home page for the Lakefront Expansion Project…"), **Project Team** table (Role, Name, Email, Office, Mobile), **Project Dates** (Name, Date), **Project Overview** bar chart, **My Open Items**, **Recently Changed Items**, **Today's Schedule** (ID, Task Name, Resource, Start, Finish, % Complete bar), **Project Milestones**, **My Dashboards**, **Project Address**, **Project Weather**, **Project Links**.
+**Legacy Project Home (retired 21 Jul 2026, sunset 2027), layout and sections.** Kept for reference; build against Project Overview above. A single scrolling column of collapsible sections with orange rules and a right sidebar (address, weather, links). Sections in order: Project Message (rich text banner, for example "Welcome to the Home page for the Lakefront Expansion Project…"), **Project Team** table (Role, Name, Email, Office, Mobile), **Project Dates** (Name, Date), **Project Overview** bar chart, **My Open Items**, **Recently Changed Items**, **Today's Schedule** (ID, Task Name, Resource, Start, Finish, % Complete bar), **Project Milestones**, **My Dashboards**, **Project Address**, **Project Weather**, **Project Links**.
 
 ![Procore legacy Project Home layout](img/projects-04-procore-legacy-project-home-layout.png)
-*Legacy Project Home: tables and the coloured bar chart in one column with a right sidebar. Source: about-the-project-home-page help article (simplified figure).*
+*Legacy Project Home: tables and the coloured bar chart in one column with a right sidebar. **Legacy Project Home** (replaced by Project Overview for all customers on 21 Jul 2026). Source: about-the-project-home-page help article (simplified figure).*
 
 The **Project Overview** section is a table: tool name as a link (RFIs, Inspections, Observations, Punch List, Meetings), a stacked bar per tool coloured red for **Overdue**, yellow for **Next 7 Days**, green for **> 7 Days** (legend at the top), and **Total Open** count at the right.
 
 ![Procore project overview bar chart per tool](img/projects-05-procore-project-overview-bar-chart.png)
-*Per-tool open-item bars with Overdue / Next 7 Days / > 7 Days legend and Total Open. Source: about-the-project-home-page help article.*
+*Per-tool open-item bars with Overdue / Next 7 Days / > 7 Days legend and Total Open. **Legacy Project Home** (replaced by Project Overview for all customers on 21 Jul 2026). Source: about-the-project-home-page help article.*
 
 **My Open Items** (legacy) is a table with Item Type icon and name, Details link ("#3: Clarify OSHA Training Requirements"), Status and Due Date.
 
 ![Procore legacy My Open Items table](img/projects-06-procore-my-open-items-table.png)
-*My Open Items with item type, details link, status, due date. Source: about-the-project-home-page help article.*
+*My Open Items with item type, details link, status, due date. **Legacy Project Home** (replaced by Project Overview for all customers on 21 Jul 2026). Source: about-the-project-home-page help article.*
 
 ![Procore Open Items card with Group by Due Date](img/projects-09-procore-open-items-card-groupby.png)
 *Open Items card: "My open items / All open items", "Group by: Due Date", item rows with Open pill and View button (help-centre figure, item text blurred by Procore). Source: view-my-open-items help article.*
 
 ![Procore Project Team section](img/projects-12-procore-project-team-section.png)
-*Project Team table (Role, Name, Email, Office, Mobile). Source: about-the-project-home-page help article.*
+*Project Team table (Role, Name, Email, Office, Mobile). **Legacy Project Home** (replaced by Project Overview for all customers on 21 Jul 2026). Source: about-the-project-home-page help article.*
 
 ![Procore Project Address section](img/projects-13-procore-project-address-section.png)
-*Project Address block in the sidebar. Source: about-the-project-home-page help article.*
+*Project Address block in the sidebar. **Legacy Project Home** (replaced by Project Overview for all customers on 21 Jul 2026). Source: about-the-project-home-page help article.*
 
 **Empty state.** Project Links with no links shows the heading "PROJECT LINKS", an orange **+ New** link at the right and the centred text "No links to display."
 
 ![Procore Project Links empty state](img/projects-07-procore-project-links-empty.png)
-*Empty state "No links to display." with + New. Source: about-the-project-home-page help article.*
+*Empty state "No links to display." with + New. **Legacy Project Home** (replaced by Project Overview for all customers on 21 Jul 2026). Source: about-the-project-home-page help article.*
 
 ![Procore Project Overview empty states: no project message and no open items](img/projects-99-procore-project-overview-empty-open-items.png)
 *Project Overview for a new project: grey camera placeholder instead of a photo, "Set Stage ▾" in place of a stage pill, weather 45°F with high/low, "+ Project Links". **Project Message** empty state: "Add a Persistent Project Message — Adding a project message is a great way to ensure the team is aware of critical project information or updates." with an orange **Add Message** button. **Open Items** empty state: illustration of an open file box, heading "You Have No Open Items", body "When items are created for each tool in this project, they'll show up here grouped by due date. Once there are open items, you can view and open them here." URL ends /tools/projecthome. Source: YouTube AdmHg5d__Ow at 20:40.*
@@ -200,7 +203,7 @@ The **Project Overview** section is a table: tool name as a link (RFIs, Inspecti
 **Settings.** "Project Home Settings" (Admin) has checkboxes "Show current weather conditions", "Show today's schedule", "Show project milestones", a "Persistent project message" with Title and a rich-text editor, "Public notes (visible to non-admins)" and an **Update** button; a right sidebar links Project Home Settings, Project Dates and Permissions Table.
 
 ![Procore Project Home Settings](img/projects-08-procore-project-home-settings.png)
-*Project Home Settings: weather / schedule / milestones checkboxes, persistent message editor, Update. Source: configure-advanced-settings-project-home help article.*
+*Project Home Settings: weather / schedule / milestones checkboxes, persistent message editor, Update. **Legacy Project Home** (replaced by Project Overview for all customers on 21 Jul 2026). Source: configure-advanced-settings-project-home help article.*
 
 **Permissions.** Read Only can view; linked items need permission on their own tool (help article).
 
@@ -226,9 +229,9 @@ For a selected job, the **Project Management** menu lists: Schedule, Daily Logs,
 
 **Path and URL.** Project Tools > Daily Log. URL pattern seen in the browser bar: `…/projects/<project_id>/tools/dailylog/list?date=2025-10-16&sort=-created_at` (the selected date is in the query string).
 
-**Tabs.** **List** (default), **Calendar**, **Change History**.
+**Tabs.** **List** (default), **Calendar**, **Change History** (in the 2021 UI Change History was a collapsible section inside List). Section headers also show a summary such as "0 Workers | 0 Total Hours".
 
-**The 21 log sections** (asterisk = on by default for a new project, per the "Daily Log Types" help page): Observed Weather Conditions*, Manpower*, Notes*, Timecards*, Equipment*, Visitors*, Phone Calls*, Inspections*, Deliveries*, Scheduled Work*, Daily Construction Report, Safety Violations*, Plan Revisions, Accidents*, Quantities*, Productivity*, Dumpster*, Waste*, Photos*, Delays. Admins switch sections on or off and drag them into a different order in settings (2.6.6).
+**The 20 log sections** (asterisk = on by default for a new project, per the "Daily Log Types" help page): Observed Weather Conditions*, Manpower*, Notes*, Timecards*, Equipment*, Visitors*, Phone Calls*, Inspections*, Deliveries*, Scheduled Work*, Daily Construction Report, Safety Violations*, Plan Revisions, Accidents*, Quantities*, Productivity*, Dumpster*, Waste*, Photos*, Delays. Admins switch sections on or off and drag them into a different order in settings (2.6.6).
 
 #### 2.6.1 List view (one day)
 
@@ -241,7 +244,7 @@ For a selected job, the **Project Management** menu lists: Schedule, Daily Logs,
 - Footer: a checkbox "I, <user name>, acknowledge that the information in this report is accurate." then **Complete** and **Complete & Distribute** (the latter only when a default distribution exists).
 
 ![Procore daily log date picker with Single Day and Date Range](img/projects-14-procore-dailylog-date-picker-single-range.png)
-*Date control: < > arrows, "Mon Oct 8, 2018 ▾", Single Day / Date Range toggle, month calendar with today highlighted, future dates greyed. Source: enter-logs-for-a-previous-day help article.*
+*2018 help figure (current styling not captured; the 2021 figure adds a Today button). Date control: < > arrows, "Mon Oct 8, 2018 ▾", Single Day / Date Range toggle, month calendar with today highlighted, future dates greyed. Source: enter-logs-for-a-previous-day help article.*
 
 ![Procore daily log list with inline Manpower entry row and company dropdown](img/projects-90-procore-dailylog-list-inline-manpower-company.png)
 *List view of one day: Manpower (Company, Workers*, Hours*, Total Hours, Location, Comments, Attachments) with the inline entry row (steppers 11 × 8 = 88), the company search dropdown listing directory companies, Delays, Deliveries (Time*, Delivery From, Tracking Number, Contents, Comments), Visitors (Visitor, Start*, End*, Comments), and the accuracy acknowledgement at the bottom. Source: YouTube AdmHg5d__Ow at 4:06.*
@@ -278,7 +281,7 @@ For a selected job, the **Project Management** menu lists: Schedule, Daily Logs,
 | Waste | Company, Time, Material, Disposed By, Location, Method of Disposal, Disposal Location |
 | Notes | Company, Issue (checkbox to mark a note as an issue for issue reports), Location |
 | Photos | Upload dialog (see below) |
-| Delays | Delay Type* (list above, categories configurable), Start Time, End Time, Duration (Hours, computed), Location |
+| Delays | Delay Type (no required marker in the screenshot; list above, categories configurable), Start Time, End Time, Duration (Hours, computed), Location |
 
 ![Procore Workforce Hours dialog for the Daily Construction Report](img/projects-19-procore-dailylog-workforce-hours.png)
 *Workforce Hours dialog with labour categories and Cancel / Add Hours. Source: create-daily-construction-report-entries help article.*
@@ -291,7 +294,10 @@ For a selected job, the **Project Management** menu lists: Schedule, Daily Logs,
 **Related items.** Each entry can link "related items" (other Procore records). A checkbox on the row reveals the action; the "Add Related Items" panel has a back arrow and ×, **Item Type** (for example Change Event), **Item Name** (#001), **Date**, a **Notes** box and **Cancel / Add**. A "Related Items" side panel lists them with a trash icon to remove.
 
 ![Procore Add Related Items panel](img/projects-17-procore-dailylog-add-related-items.png)
-*Add Related Items: Item Type, Item Name, Date, Notes, Cancel / Add. Source: add-a-related-item-to-a-daily-log-entry help article.*
+*Add Related Items form only: Item Type, Item Name, Date, Notes, Cancel / Add. Source: add-a-related-item-to-a-daily-log-entry help article.*
+
+![Procore Related Items panel with trash icon](img/projects-104-procore-dailylog-related-items-panel-trash.png)
+*Related Items panel listing a linked item with a trash icon to remove it (wireframe). Source: add-a-related-item-to-a-daily-log-entry help article.*
 
 **Interactions.**
 - Inline create: fill the blank row and click **Create**; the entry appears as a saved row above.
@@ -324,7 +330,7 @@ A month grid. Each day cell shows counts by status with coloured dots: "1 Approv
 A table of every change to the log: No., Modification Date, User, Description (for example "Added scheduled work log 1 was set", "Complete Day was set", "Last updated work logs at was set"), filterable by date.
 
 ![Procore daily log change history](img/projects-21-procore-dailylog-change-history.png)
-*Change History table under the Daily Log header, which shows Export, Reports, Email, Copy and the date control. Source: view-daily-log-change-history help article.*
+*2021 help figure: Change History shown as a collapsible section inside List (today it is a tab), under a header with Export, Reports, Email, Copy, Today and the date control. Source: view-daily-log-change-history help article.*
 
 #### 2.6.5 Segments
 
@@ -374,7 +380,7 @@ Buildertrend's daily log is simpler and more social than Procore's: **one free-t
 
 #### 2.8.1 Roles, statuses and the workflow
 
-Three roles on every item: **Punch Item Manager** (oversees the item; defaults to the project's default manager, else the creator), **Assignee(s)** (one or more people who must do the work; each has their own response), and **Final Approver** (the only non-admin who can close; defaults to the creator). Admins can act at any step.
+Three roles on every item: **Punch Item Manager** (oversees the item; defaults to the project's default manager, else the creator), **Assignee(s)** (one or more people who must do the work; each has their own response), and **Final Approver** (the only non-admin who can close; defaults to the creator). Admins can act at any step. Defaulting to the creator applies only when the creator has Admin permission; a Standard creator must pick a manager.
 
 Item **statuses**: Draft, Initiated, In Dispute, Work Required, Work Not Accepted, Ready for Review, Ready to Close, Not Accepted, Closed. Per-assignee **responses**: Work Required, Ready for Review, Work Not Accepted, Resolved.
 
@@ -414,10 +420,10 @@ Full page with breadcrumb "Punch List > New Punch List Item", card **General Inf
 After saving, notifications are not sent until the user clicks **Send** (single item banner) or **Send All Items** (list banner); "Date Notified" then records the date.
 
 ![Procore New Punch List Item form, upper part](img/projects-95-procore-punch-new-item-form-assignee-groups.png)
-*New Punch List Item: Title*, Number*, Punch Item Manager*, Assignee(s) dropdown with search and "Distribution Groups", Due Date pre-filled, Distribution List; URL ends /tools/punchlist/create. Source: YouTube rokbByRunzo at 9:28.*
+*New Punch List Item (the help centre now labels the field "Punch Manager"): Title*, Number*, Punch Item Manager*, Assignee(s) dropdown with search and "Distribution Groups", Due Date pre-filled, Distribution List; URL ends /tools/punchlist/create. Source: YouTube rokbByRunzo at 9:28.*
 
 ![Procore New Punch List Item form, lower part](img/projects-96-procore-punch-new-item-form-lower.png)
-*Lower part: Assignee chip, Final Approver*, Priority (Low), Reference, Schedule Impact, Cost Impact, Private, Description* rich text, Attachments drop zone. Source: YouTube rokbByRunzo at 10:20.*
+*Lower part: Assignee(s) chip, Due Date, Final Approver*, Distribution List chip, Priority (Low), Reference, Schedule Impact, Cost Impact, Private, Description* with rich-text toolbar, Attachments drop zone. Source: YouTube rokbByRunzo at 10:20 (small text).*
 
 #### 2.8.4 Item page
 
@@ -431,7 +437,7 @@ The Change History tab lists each change (action, from, to, user, date), with pr
 #### 2.8.5 Settings (gear, Admin)
 
 - Punch List Settings: Standard users who can act as Punch Item Manager; **Default Punch Item Manager**; **Default Final Approver**; **Default Distribution**; **Punch List Items Private By Default**; **Punch Item Response Will Be Due** (days). Precedence: template defaults > tool defaults > creator (Admin creator).
-- Emails: "Enable overdue emails for assignees" checkbox and a table **Configure emails by role** with an **Action** column. Actions (rows) seen: Item Created, Item Initiated, Item Disputed by Punch Item Manager, Item sent to Assignees (Work Required), Assignee is Ready for Review, Item is Ready for Review, Assignee is Work Not Accepted, Assignee is Resolved, Item is Ready to Close, Item Not Accepted by Final Approver, Item is Closed, Comment added, Due Date Changed. Role columns seen: Creator, Punch Item Manager, Assignee, then further role columns to the right. Dimmed (greyed, pre-ticked) checkboxes cannot be changed; a small black "?" icon marks some assignee emails (Item is Closed, Comment added, Due Date Changed); "* required field" note and **Update** button at the bottom.
+- Emails: "Enable overdue emails for assignees" checkbox and a table **Configure emails by role** with an **Action** column. Actions (rows) seen: Item Created, Item Initiated, Item Disputed by Punch Item Manager, Item sent to Assignees (Work Required), Assignee is Ready for Review, Item is Ready for Review, Assignee is Work Not Accepted, Assignee is Resolved, Item is Ready to Close, Item Not Accepted by Final Approver, Item is Closed, Comment added, Due Date Changed. Role columns: Creator, Punch Item Manager, Assignee, Final Approver, Distribution Group. A **Reset to Default** button restores the default ticks. Dimmed (greyed, pre-ticked) checkboxes cannot be changed; a small black "?" icon marks some assignee emails (Item is Closed, Comment added, Due Date Changed); "* required field" note and **Update** button at the bottom.
 - **Punch Types**: type name + **+Add** (types cannot be created on the fly when creating an item).
 - **Punch List Templates** sub-tab: rows with Template Name, Default Trade, Default Punch Item Manager, Default Assignee, Default Final Approver, Active checkbox; company templates show a key icon; **Create Category** in the right panel.
 - **Permissions Table**: None / Read Only / Standard / Admin per user.
@@ -457,10 +463,10 @@ The Change History tab lists each change (action, from, to, user, date), with pr
 *All tab: Download Attachments row, items with Ball in Court, Due Date, Work Required / Ready to Close pills, offline check marks. Source: YouTube rokbByRunzo at 18:39.*
 
 ![Procore iOS quick capture punch by voice](img/projects-27-procore-ios-appstore-punch-quick-capture-voice.png)
-*Quick Capture: "Create punch items faster with your voice", spoken description becomes text ("Cleanout access is blocked by the new framing. Assign to Delta Plumbing."), microphone button. Source: Procore App Store listing.*
+*Marketing composite (mock data). Quick Capture: "Create punch items faster with your voice", spoken description becomes text ("Cleanout access is blocked by the new framing. Assign to Delta Plumbing."), microphone button. Source: Procore App Store listing.*
 
 ![Procore iOS punch items on a map](img/projects-26-procore-ios-appstore-punch-map.png)
-*Map with "Tool: Punch List" selector, numbered pins and a sheet "8 items here" listing items with Ball in Court, Due Date and status. Source: Procore App Store listing.*
+*Marketing composite (mock data). Map with "Tool: Punch List" selector, numbered pins and a sheet "8 items here" listing items with Ball in Court, Due Date and status. Source: Procore App Store listing.*
 
 ![Procore iOS punch review banner](img/projects-29-procore-ios-punch-review-banner.png)
 *Punch list with a yellow warning row and Review button (wireframe). Source: notify-assignees-of-punch-items-ios help article.*
@@ -471,32 +477,69 @@ The Change History tab lists each change (action, from, to, user, date), with pr
 ![Procore iOS drawings markup](img/projects-32-procore-ios-appstore-drawings-markup.png)
 *Drawing viewer with markup tools, linked item pins and handwritten notes; punch items and RFIs can be pinned on drawings. Source: Procore App Store listing.*
 
-### 2.9 Snag list in Buildertrend (To-Do's with checklists; Warranty after handover)
+### 2.9 Snag list in Buildertrend: Tasks with a Punch list tab (and Warranty after handover)
 
-Buildertrend has no separate punch-list tool. Its own App Store page says "create and assign punch list items" over a **To-Do** screen, and the help article recommends To-Do checklists "for punch lists, walkthroughs". (From 6 May 2026 Buildertrend renamed To-Do's to "Tasks"; the help pages and screens still show To-Do's.)
+**Current feature: Tasks.** On 6 May 2026 Buildertrend replaced To-Do's with **Tasks** for every account. Accounts created before 11 November 2026 keep a ready-made **Punch list** tab; newer accounts build the same view as a custom tab. So Buildertrend does have a punch list, as a filtered view of Tasks rather than a separate tool.
 
-**To-Do form.** Modal "To-Do" with tabs **To-Do Information**, **Checklist**, **Related Items**. Fields: a **Complete** circle toggle, **Title***, **Notes**, icon actions **Attach**, **Priority**, **Tags**, **Reminder** (disabled until a due date exists), **Assigned to** (internal users, subs/vendors and/or clients), **Due Date** with a segmented control **Choose Date | Link to Schedule Item**, Due Date and Time fields. Footer **…** and split **Save ▾**.
+**Path.** Project Management > Tasks (the menu showed "Tasks — New" during rollout). Page title: job name above "Tasks" with a "Saved" indicator (inline edits save without a Save button). A blue split **+ Task ▾** (the arrow offers Import from template and Import from file). An "Introducing Tasks" banner has **Leave feedback** and **How it works**.
 
-![Buildertrend To-Do form](img/projects-65-buildertrend-todo-form.png)
-*To-Do Information: Complete, Title*, Notes, Attach / Priority / Tags / Reminder, Assigned to, Due Date Choose Date or Link to Schedule Item. Source: to-dos-overview help article.*
+**Tabs.** **All tasks**, **My tasks**, **Punch list**, plus **custom tabs** (the + adds one). A custom tab's menu has Rename, Duplicate, Share, Set as default and Remove; sharing asks "Share this tab? This tab will be shared with all internal users in your account." with Cancel / Share. Filters, columns, column order and sort are saved per tab.
 
-**Due date linked to a schedule item.** Choosing "Link to Schedule Item" shows **Schedule Item*** (dropdown of the job's schedule items, with Add / Edit), **Due**: a number of days with **Before / After** radio, and the computed Due Date. If the schedule moves, the due date moves.
+**Punch list tab.** A table with columns **Task**, **Due date**, **Assignees** (avatar and name, or an empty assignee icon), **Tags**, and a **+** to add columns (Created By, Created, Updated By, Updated, New custom field). Rows are punch items written as short defect descriptions ("Touch-up paint needed on living room south wall—visible roller mark…", "Cabinet door misaligned on kitchen island…"), each with a round complete check at the left. The tab is the filter "Task type includes Punch list"; the filter list offers Task title, Assignee, Due date, Status, Task type, Tag and Modified on.
 
-![Buildertrend To-Do due date linked to schedule](img/projects-66-buildertrend-todo-due-linked-schedule.png)
-*Link to Schedule Item: schedule item "Permits", 1 Day Before, computed date May 7, 2025. Source: to-dos-overview help article.*
+![Buildertrend Tasks Punch list tab](img/projects-105-buildertrend-tasks-punch-list-tab.png)
+*Tasks page with All tasks / My tasks / Punch list tabs, Introducing Tasks banner, punch items with due dates and assignees, and the add-column menu. Source: tasks-overview help article.*
 
-**Checklist.** "Checklist Items" with **Complete All** and **Remove Checklist**; each item has a drag handle at the left, a checkbox, text, and a kebab for **Add Assignees** / **Add Attachments** / **Delete Item**; "+ Add checklist item" at the bottom.
+![Buildertrend Tasks filter for punch list](img/projects-106-buildertrend-tasks-filter-task-type-punch.png)
+*Punch list tab filter "Task type includes Punch list" and the filter field list. Source: tasks-overview help article.*
 
-![Buildertrend To-Do checklist](img/projects-67-buildertrend-todo-checklist.png)
-*Checklist tab: items with drag handles, Complete All, Remove Checklist, add item. Source: to-dos-overview help article.*
+**Inline editing and subtasks.** Typing in "Add task…" at the bottom creates a task; assignee, due date and subtasks are set inline. A **+** on a row adds a subtask ("Add subtask…"); subtasks show indented with their own due date and assignee. Admins can require all subtasks done before the parent can be completed (Company Settings > Tasks).
 
-**To-Do on the phone.** "To-Do Details" shows a priority tag ("High Priority"), title "Gutter and downspout check", job name, an orange **OVERDUE** box "Due Mon, Sep 19 at 5:00 PM — Before 'Install Roof' begins — Remind assignees 2 days before", Assignee, Checklist items with circles, Attachments with "0 of 2 checklist items complete" and a full-width **Mark Complete** button. The iPad version shows the To-Do's list on the left (filter chips "Assigned to Me", "Not Complete", "Due Today"; red **PAST DUE** tags; job and assignee lines) and details on the right.
+![Buildertrend Tasks inline subtasks](img/projects-107-buildertrend-tasks-subtasks-inline.png)
+*Inline subtask under a task; Due date and Assignees columns. Source: tasks-overview help article.*
 
-![Buildertrend iOS To-Do details](img/projects-79-buildertrend-ios-appstore-todo-details.png)
-*Phone To-Do Details with OVERDUE box linked to a schedule item, checklist and Mark Complete. Source: Buildertrend App Store listing.*
+**Task panel.** The row arrow opens a right panel: header icons (…, history, notifications, comments), blue **Mark complete ▾**, close ×; job link, title, "Created by … at Nov 12, 2026, 3:11 PM"; **Assignees** chips; **Choose date | Link to Schedule**; Due date; **Tags** (Add / Edit); **Description**; **Fields** (Priority None / Low / Medium / High / Highest, Approval Initials, Date Created and other custom fields); **Subtasks**; **Attachments** (Add, Create new doc, camera icon).
 
-![Buildertrend iPad To-Do's split view](img/projects-81-buildertrend-ipad-todos-split.png)
-*iPad To-Do's: list with filter chips and PAST DUE tags, detail pane with checklist and comments. Source: Buildertrend App Store listing (iPad).*
+![Buildertrend task panel with priority options](img/projects-108-buildertrend-tasks-panel-priority.png)
+*Task panel with Mark complete, Choose date / Link to Schedule, tags, description, Priority options, subtasks and attachments. Source: tasks-overview help article.*
+
+**Due date linked to the schedule.** "Link to Schedule" shows a **Schedule item** picker (Add / Edit), **Due** "n Days" with **Before / After**, and the computed date (2 days before "Permits" = Mar 6, 2026). A linked task appears inside the schedule item.
+
+![Buildertrend task linked to a schedule item](img/projects-109-buildertrend-tasks-link-to-schedule.png)
+*Link to Schedule: schedule item Permits, 2 Days Before, computed due date. Source: tasks-overview help article.*
+
+**Bulk actions.** Ticking rows shows a dark action bar (edit, copy, delete, Mark complete); edit opens "Edit 3 Tasks" for Assignees, Due Date, Priority, Tags or Task Type. Copy opens "Copy Tasks — Select a destination job or template". Tasks can also be imported from CSV.
+
+![Buildertrend bulk edit of tasks](img/projects-110-buildertrend-tasks-bulk-edit.png)
+*Three tasks selected, action bar, "Edit 3 Tasks" with field list. Source: tasks-overview help article.*
+
+![Buildertrend custom tab menu](img/projects-111-buildertrend-tasks-custom-tab-menu.png)
+*Custom tab menu: Rename, Duplicate, Share, Set as default, Remove. Source: tasks-overview help article.*
+
+**Collaboration.** Comments panel with **Internal**, **Clients** and **Subs/vendors** tabs, rich-text box and @mentions; a **Watch** control adds watchers (assignees, commenters and @mentioned users become watchers automatically). Subs and clients can be assigned tasks and mark them complete; tasks can be included in Client Updates; a task can be created from a daily log.
+
+![Buildertrend task comments with mention](img/projects-112-buildertrend-tasks-comments-mention.png)
+*Task comments with Internal / Clients / Subs/vendors tabs and an @mention. Source: tasks-overview help article.*
+
+![Buildertrend watch task](img/projects-113-buildertrend-tasks-watch.png)
+*"Watch task" popover with the watchers list. Source: tasks-overview help article.*
+
+**Legacy To-Do screens (retired 6 May 2026).** Kept only for history: the To-Do checklist became Tasks subtasks; the schedule-linked due date survives in Tasks.
+
+![Buildertrend To-Do form (legacy)](img/projects-65-buildertrend-todo-form.png)
+*Legacy To-Do form. Source: to-dos-overview help article.*
+
+![Buildertrend To-Do due date linked to schedule (legacy)](img/projects-66-buildertrend-todo-due-linked-schedule.png)
+*Legacy To-Do: schedule item "Permits", 1 Day Before. Source: to-dos-overview help article.*
+
+![Buildertrend To-Do checklist (legacy)](img/projects-67-buildertrend-todo-checklist.png)
+*Legacy To-Do checklist with drag handles, Complete All, Remove Checklist. Source: to-dos-overview help article.*
+
+![Buildertrend iOS To-Do details (legacy)](img/projects-79-buildertrend-ios-appstore-todo-details.png)
+*Legacy phone To-Do Details with OVERDUE box and Mark Complete (App Store marketing image). Source: Buildertrend App Store listing.*
+
+![Buildertrend iPad To-Do's split view (legacy)](img/projects-81-buildertrend-ipad-todos-split.png)
+*Legacy iPad To-Do's with 2022 data. Source: Buildertrend App Store listing (iPad).*
 
 **Warranty (after handover).** Project Management > Warranties > **+ Claim**. Claim form sections: Information (**Claim #** auto-assign or custom, **Title***, **Category** with Add / Edit, **Priority** (Low default), **Problem Description**, **Internal Comments**); Assigned Information (**Service Coordinator**, **Show client?** checkbox, **Classification*** (coverage type), **Orig. Item/User**, **Added Cost** ($ 0.00), **Follow-Up Date**); Attachments (Add, Create new doc); split **Save**. After saving, a **Service Appointments** card shows the empty state "No service appointments have been scheduled" with **Log Completed Service** and **Schedule Service Appointment**. The "Warranty Service" form has Assigned to* (sub), "Sub/Vendor Schedule Appointment (Sub/Vendor Will Be Notified)", Service on*, Start/End Time, Notes to Sub/Vendor, Internal Appointment Notes, Attachments, Appointment Status checkboxes "Submit this appointment to Sub/Vendor for acceptance?" and "…to CLIENT for acceptance?", and Final Work Approval (Builder Override, Client Feedback "Not Submitted", Appointment Notes). Clients can submit claims from their portal; subs see assigned claims in theirs.
 
@@ -521,7 +564,7 @@ Buildertrend has no separate punch-list tool. Its own App Store page says "creat
 - **Assignees**: people asked to respond; an Admin can tick each assignee as a **required responder** (a setting can make all responses required by default). Assignees can **add assignees** (they share the Ball In Court) or **Forward for Review** to one person at a time (that person gets the Ball In Court until they reply, then it returns).
 - **Distribution List**: people kept informed by email.
 - **Creator / Received From / Responsible Contractor** fields record origin.
-- Statuses: **Draft**, **Open**, **Closed**, **Closed-Draft** (a draft closed without opening; reopening returns it to Draft). Visibility differs by status and the **Private** flag (help "What user roles can view which types of RFIs?": creators, RFI managers and tool admins see all; assignees and distribution members see open RFIs and closed RFIs that were once open; private RFIs need role membership or a "same company" granular permission).
+- Statuses: **Draft**, **Open**, **Closed**, **Closed-Draft** (a draft closed without opening; reopening returns it to Draft) and **Closed – Revised** (an RFI superseded by a newer revision). Revisions are on by default for projects created after 23 Sep 2025. Visibility differs by status and the **Private** flag (help "What user roles can view which types of RFIs?": creators, RFI managers and tool admins see all; assignees and distribution members see open RFIs and closed RFIs that were once open; private RFIs need role membership or a "same company" granular permission).
 - **Ball In Court** moves: creator (Standard) clicks **Send for Review** → RFI Manager; manager opens → assignees; after all required responses → RFI Manager. Manual buttons **Return to Assignee's Court** and **Return to RFI Manager's Court**. Overdue RFIs can trigger reminder emails to whoever holds the ball.
 
 #### 2.10.2 List view
@@ -540,7 +583,7 @@ Toolbar: **Views** (toggles a left **Saved Views** panel with "?" help, **+ Crea
 
 The create page has sections **Request** (Subject, **Question** rich text, attachments; the AI "Draft an RFI" can fill it), **Responses** (empty state while drafting: "There Are No Responses to Display Right Now — Once your team creates responses, you can view them here." with **Add Response**), **General Information** and **Links**.
 
-General Information fields in a four-column grid: **Number*** (auto-incremented; prefix by project stage possible; duplicates not allowed), **Due Date*** (pre-filled from "Days to Answer RFI Questions", respects working days), **RFI Manager*** (pre-filled default), **Status** (read-only pill, Draft), **Received From** (person, with company), **Assignees*** (chips; tick = required responder), **Distribution List*** (chips), **Ball In Court** (read-only), **Responsible Contractor**, **Specification** (spec section, for example "09 51 23 - Acoustical Tile Ceilings"), **Location** (multi-tier "1975 - Training Academy > 5&6 - Building 5 & 6"), **Created By** (read-only), **Drawing Number**, **Sub Job**, **Cost Code**, **Date Initiated** (read-only), **Schedule Impact*** and **Cost Impact*** (Select…; values Yes, Yes (Unknown), No, TBD, N/A), **Reference**, **Private** checkbox, then **Project Stage** and custom fields. **Links > Drawings** shows linked drawing numbers (A1.2) as links. Footer: "* required fields", **Cancel**, **Save as Draft**, orange **Save as Open**. (The help article names the buttons "Create a Draft" / "Create as Open"; Standard users without the manager permission see only **Send for Review**.) Required fields to save as Open: Number, Subject, Assignees, Due Date, Question. Fields can be made required, optional or hidden through a company **configurable fieldset**.
+General Information fields in a four-column grid: **Number*** (auto-incremented; prefix by project stage possible; duplicates not allowed), **Due Date*** (pre-filled from "Days to Answer RFI Questions", respects working days), **RFI Manager*** (pre-filled default), **Status** (read-only pill, Draft), **Received From** (person, with company), **Assignees*** (chips; tick = required responder), **Distribution List*** (chips), **Ball In Court** (read-only), **Responsible Contractor**, **Specification** (spec section, for example "09 51 23 - Acoustical Tile Ceilings"), **Location** (multi-tier "1975 - Training Academy > 5&6 - Building 5 & 6"), **Created By** (read-only), **Drawing Number**, **Sub Job**, **Cost Code**, **Date Initiated** (read-only), **Schedule Impact** and **Cost Impact** (Select…; values Yes, Yes (Unknown), No, TBD, N/A; shown with * in the screenshot because that company's fieldset made them required), **Reference**, **Private** checkbox, then **Project Stage** and custom fields. **Links > Drawings** shows linked drawing numbers (A1.2) as links. Footer: "* required fields", **Cancel**, **Save as Draft**, orange **Save as Open**. (The help article names the buttons "Create a Draft" / "Create as Open"; Standard users without the manager permission see only **Send for Review**.) Required fields to save as Open: Number, Subject, Assignees, Due Date, Question. Fields can be made required, optional or hidden through a company **configurable fieldset**.
 
 ![Procore create RFI general information](img/projects-82-procore-rfi-create-general-information.png)
 *Create RFI: empty Responses state, General Information grid with required markers, Draft status, Ball In Court, Links > Drawings, Cancel / Save as Draft / Save as Open. Source: YouTube zZzU9VeGrD4 at 17:10.*
@@ -553,13 +596,13 @@ General Information fields in a four-column grid: **Number*** (auto-incremented;
 ![Procore Draft RFI pin on a drawing](img/projects-87-procore-drawing-draft-rfi-pin.png)
 *Drawing viewer with a markup cloud and a red "Draft RFI" tag linking the area to an RFI; markup toolbar on the left. Source: YouTube zZzU9VeGrD4 at 13:30.*
 
-**AI drafting.** "Assist (Beta)" panel with **New**, **History**, **Learn More**: the user asks "Draft an RFI", Assist asks for the specific question and any cost or schedule impact, then writes a full question; thumbs up/down and copy icons; disclaimer "AI-generated responses should be verified for accuracy." Procore also markets an **RFI Agent** chat ("How can I help you today?", Use Knowledge, Execute, Actions, Prompts).
+**AI drafting.** "Assist (Beta)" panel with **New**, **History**, **Learn More**: the user asks "Draft an RFI", Assist asks for the specific question and any cost or schedule impact, then writes a full question; thumbs up/down and copy icons; disclaimer "AI-generated responses should be verified for accuracy." Procore also showed an **RFI Agent** chat ("How can I help you today?", Use Knowledge, Execute, Actions, Prompts); it was built with Agent Builder, which is now legacy and closed to new activations, so treat it as retired. Current AI on RFIs, submittals and daily logs also includes **AI Shortcuts** (Summarize, Translate, Extract details; released 10 Nov 2026; help text only, see Unevidenced).
 
 ![Procore Assist drafting an RFI](img/projects-37-procore-rfi-assist-draft.png)
 *Assist (Beta) drafting an RFI question. Source: draft-an-rfi-with-ai help article.*
 
 ![Procore RFI Agent chat](img/projects-36-procore-rfi-agent-chat.png)
-*RFI Agent chat with a request to draft an RFI about a structural/architectural conflict. Source: procore.com/project-management/rfis.*
+*Legacy RFI Agent chat (Agent Builder, closed to new activations); marketing composite. Source: procore.com/project-management/rfis.*
 
 #### 2.10.4 RFI detail page
 
@@ -577,13 +620,13 @@ Breadcrumb "RFIs > RFI #2: Clarify Finish Treatment at Op…". Title "RFI #2: <s
 *RFI detail: Create Revision, Edit, Create, Export, tabs with counts, Request with suggested resolution, two responses with the first tagged OFFICIAL RESPONSE, Status Closed with timestamp. Source: YouTube zZzU9VeGrD4 at 22:44.*
 
 ![Procore open RFI with Return to RFI Manager's Court](img/projects-84-procore-rfi-open-no-responses-return-court.png)
-*Open RFI before responses: empty Responses state with Add Response, General Information, Links, and "Return to RFI Manager's Court" button at the bottom right. Source: YouTube zZzU9VeGrD4 at 19:03.*
+*Open RFI before responses: a red "Response Required" tag beside the assignee, empty Responses state with Add Response, General Information, Links, and "Return to RFI Manager's Court" button at the bottom right. Source: YouTube zZzU9VeGrD4 at 19:03.*
 
 ![Procore RFI revision with previous request and Copy to Current](img/projects-38-procore-rfi-revision-copy-to-current.png)
 *Revision: "Previous Request and Official Response" with Copy to Current (wireframe). Source: revise-an-rfi help article.*
 
 ![Procore RFI detail on desktop and phone](img/projects-33-procore-rfi-detail-desktop-phone.png)
-*WAR-30 (Revision 1) detail with Previous Request and Official Response and Copy to Current buttons, plus phone RFI list and phone create screen ("Show Previous Request and Official Responses"). Source: procore.com/project-management/rfis.*
+*Marketing composite (mock data). WAR-30 (Revision 1) detail with Previous Request and Official Response and Copy to Current buttons, plus phone RFI list and phone create screen ("Show Previous Request and Official Responses"). Source: procore.com/project-management/rfis.*
 
 #### 2.10.5 RFI settings (gear, Admin)
 
@@ -593,7 +636,7 @@ Breadcrumb "RFIs > RFI #2: Clarify Finish Treatment at Op…". Title "RFI #2: <s
 - Custom fields (255-character limit each).
 - RFI Number Prefixes: "Prefix RFI Numbers by Project Stage" with a prefix per stage; starting number.
 - **RFI Emails**: **Default Distribution** (marked "Recommended Setup"; search users), "Enable email reminders for overdue RFIs", **Reset to Default**, and an event × role matrix. Events: Ball In Court Shift, Closed, Created, Draft Created, Due Date Changed, Reassigned, Reopened, Response Added. Columns: Enable Email, Creator, Manager, Assignee, Distribution Group. **Cancel / Update**.
-- Enable Revisions (one-way switch).
+- Enable Revisions (one-way switch; appears only on projects created before revisions became the default on 23 Sep 2025).
 - Permissions Table.
 
 ![Procore RFI emails settings matrix](img/projects-85-procore-rfi-email-settings-matrix.png)
@@ -612,7 +655,26 @@ List rows show "12: External Gas Pipes Location", "Revision: 0", "Ball in Court:
 ![Procore phone mark official toggle](img/projects-39-procore-ios-rfi-mark-official-toggle.png)
 *"OFFICIAL RESPONSE" header and "Mark as Official Response" toggle on a response (wireframe). Source: mark-an-rfi-response-as-official-ios help article.*
 
-Buildertrend has RFIs too (the job Prefix applies to "RFI" items per its help), but no public Buildertrend RFI screens were found (**unverified**).
+#### 2.10.7 Buildertrend RFIs (Messaging > RFIs)
+
+Buildertrend keeps RFIs under the **Messaging** menu (Comments, Messages, RFIs, Notification History, Surveys). The **RFIs** page lists RFIs across open jobs ("All 22 Open Jobs") with Job, ID (job prefix, for example "VED - 0001") and Title columns, a **Filter** and a blue **+ RFI**; creating from this page first asks **Select a Job**. RFIs can also be created from a Bid Package, Change Order, File, Purchase Order, Schedule Item or Warranty claim (its RFIs section > Create RFI).
+
+Form "RFI": **RFI information** with Title, **ID #** (Auto Assign or custom), **Assignee** (internal user or sub/vendor), **Viewers** (more sub/vendor contacts), **Due date** with **Choose date | Link to Schedule Item** (Schedule item, n Days Before/After), **Reminder** (for example 2 Days Before), **Related**; **Question** (rich text); **Attachments** (Add, Create new doc); **Save**. After saving the status reads **Not sent** and the footer offers …, edit, **Mark complete** and **Send**. The assignee answers in a **New Answer** box (with "Reassign RFI to"). Each response has an **Approve** link and a delete icon; **Approve** on the right answer or **Mark complete** closes the RFI. Subs can raise RFIs from their portal.
+
+![Buildertrend Messaging menu with RFIs](img/projects-114-buildertrend-messaging-menu-rfis.png)
+*Messaging menu: Comments, Messages, RFIs, Notification History, Surveys. Source: messaging-overview help article.*
+
+![Buildertrend RFIs list with Select a Job](img/projects-115-buildertrend-rfis-list-select-job.png)
+*RFIs list across open jobs, Filter, + RFI and the Select a Job prompt. Source: messaging-overview help article.*
+
+![Buildertrend RFI form](img/projects-116-buildertrend-rfi-form.png)
+*RFI form: Title, ID #, Assignee, Viewers, due date linked to a schedule item (14 Days Before), Reminder, Related, Question, Attachments, Save. Source: messaging-overview help article.*
+
+![Buildertrend saved RFI with Send](img/projects-117-buildertrend-rfi-saved-send.png)
+*Saved RFI with status "Not sent", Mark complete and Send. Source: messaging-overview help article.*
+
+![Buildertrend RFI responses with Approve](img/projects-118-buildertrend-rfi-responses-approve.png)
+*Question and responses, each with Approve and delete, New Answer with Reassign RFI to, Mark complete. Source: messaging-overview help article.*
 
 ### 2.11 Schedule
 
@@ -671,13 +733,26 @@ Buildertrend has RFIs too (the job Prefix applies to "RFI" items per its help), 
 ![Procore Inspections on desktop and phone](img/projects-42-procore-inspections-desktop-mobile.png)
 *Site Safety Inspection with status rings and phone checklist with ✓ / × / NA buttons. Source: procore.com/quality-safety.*
 
+### 2.13 Other areas raised in review (short; mostly unevidenced)
+
+- **Procore Project Overview is the current project home.** It became the default for new customers on 21 Apr 2026 and for all customers on 21 Jul 2026; legacy Project Home sunsets in 2027. Its cards are those in img/projects-02, 03 and 99 (Project Information, Open Items with My/All and Group by, Insights, Bookmarks, Recents, Conversations, Photos, Project Message). Admins can standardise the card layout (16 Jun 2026) and a "Recently Changed Items" card was added on 15 Dec 2026 (help/release notes only; not captured).
+- **Buildertrend Client Portal and Client Updates.** The client sees the job in a portal (daily logs shared to Client, schedule items, photos, change orders, selections, warranty claims, tasks assigned to them). **Client Updates** are weekly owner updates, AI-drafted since 29 Sep 2026 from daily logs, schedule, change orders and invoices. The only screen captured is the header counter "Updates shared with clients this month" with Client Updates and Daily Logs links.
+
+![Buildertrend client updates counter](img/projects-119-buildertrend-client-updates-counter.png)
+*Header popover: "0 Updates shared with clients this month", Client Updates and Daily Logs. Source: messaging-overview help article.*
+
+- **Procore project creation and templates.** "+ Create Project" (img/projects-01) opens a create form (name, number, stage, type, address, dates, and a project template that copies tools, settings and directory). Not captured.
+- **Procore project Directory.** The source of every company and person picker in the daily log, punch and RFI forms (img/projects-90 shows the company dropdown fed by it). The Directory screens were not captured.
+- **Procore Daily Log changes Oct–Dec 2026** (release notes): attach existing photos from the Photos tool (13 Oct 2026); a reason is required to reject a collaborator entry, bulk reject on mobile, and new custom field types (15 Dec 2026). Not captured.
+- Not covered for lack of time: Procore lookahead schedules (the "Lookahead" selector is visible in img/projects-40), Meetings, Photos tool, Buildertrend Time Clock and Job Summary, Buildertrend's "Jordan, AI Agent" panel and Reports menu (visible in img/projects-51, 71, 101, 102).
+
 ---
 
 ## 3. Phone and tablet apps
 
 ### 3.1 Procore iOS / Android
 
-**Navigation pattern.** After picking a project the app opens the **Tools** screen (list of the project's tools). A bottom tab bar is always present: **Tools**, **Drawings**, **Camera**, **Conversations** (Conversations carries a red count badge); some screens show a fifth "+"/quick-create tab between them. Each tool list has an orange square **+** floating button bottom right. Lists use a top **Search** field and a **Filter** button; Punch List and My Open Items have **Ball in Court / All** tabs or sort/filter chips ("Sort By: Due Date ▾", "Company: …", "Item Type ▾", "Progress ▾", "Clear Filters").
+**Navigation pattern.** After picking a project the app opens the **Tools** screen (list of the project's tools). A bottom tab bar is always present, but its set varies by app version: **Tools, Drawings, Camera, Conversations** (img/projects-28, 34); **Overview, Tools, Drawings, Camera, Conversations** in the newer navigation (img/projects-33); **Tools, Drawings, Create, Camera, Dashboard** in another (img/projects-42). Each tool list has an orange square **+** floating button bottom right. Lists use a top **Search** field and a **Filter** button; Punch List and My Open Items have **Ball in Court / All** tabs or sort/filter chips ("Sort By: Due Date ▾", "Company: …", "Item Type ▾", "Progress ▾", "Clear Filters").
 
 **Screens covered by evidence.**
 - **My Open Items**: "See only what's in your court." List of cards from every tool (Punch Item, Observation) with "#103: Ceiling grid out of level", Due Date with red alert icon when overdue, Company Name, Project Name, status pills (Under Review, Overdue, Open). Filter chips across the top. The iPad shows the same list full width.
@@ -703,7 +778,7 @@ Buildertrend has RFIs too (the job Prefix applies to "RFI" items per its help), 
 *Day screen with a floating "Complete Day" pill above the tab bar (wireframe). Source: mark-a-daily-log-as-complete-ios help article.*
 
 ![Procore App Store daily log types](img/projects-24-procore-ios-appstore-dailylog-types.png)
-*"Log everything. From deliveries to delays." Tiles per log type with check marks and a "Logged" pill. Source: Procore App Store listing.*
+*Marketing composite. "Log everything. From deliveries to delays." Tiles with check marks and a "Logged" pill; the art includes Meetings and Observations, which are separate tools, not Daily Log types. Source: Procore App Store listing.*
 
 ![Procore App Store My Open Items](img/projects-28-procore-ios-appstore-my-open-items.png)
 *My Open Items on the phone with search, filter chips, cards with due date, company, project and status pills; tab bar Tools / Drawings / Camera / Conversations. Source: Procore App Store listing.*
@@ -712,7 +787,7 @@ Buildertrend has RFIs too (the job Prefix applies to "RFI" items per its help), 
 *iPad My Open Items: same list full width with more filter chips. Source: Procore App Store listing (iPad).*
 
 ![Procore App Store offline sync and dark mode](img/projects-43-procore-ios-appstore-offline-dark-mode.png)
-*"The whole jobsite. Powered by Procore." tiles including Offline Sync and Dark Mode. Source: Procore App Store listing.*
+*Marketing composite (mock data). "The whole jobsite. Powered by Procore." tiles including Offline Sync and Dark Mode. Source: Procore App Store listing.*
 
 **Tablet.** The Procore iPad app uses the same screens at larger size (one App Store reviewer calls it "a full screen version of the iPhone app"); the iPad RFI and My Open Items screenshots confirm the same layouts with more columns of text.
 
@@ -742,7 +817,7 @@ Buildertrend has RFIs too (the job Prefix applies to "RFI" items per its help), 
 *Detail lower half: tags, share line, Comments with View All Comments, Related Items To-Do's with Add Related To-Do. Source: daily-logs-on-mobile help article.*
 
 ![Buildertrend App Store daily log details](img/projects-78-buildertrend-ios-appstore-daily-log-details.png)
-*"Daily project documentation": Daily Log Details with notes, photo attachments, equipment custom field, Approval checkbox and weather card. Source: Buildertrend App Store listing.*
+*Marketing image. "Daily project documentation": Daily Log Details with notes, photo attachments, custom fields (Equipment, Approval checkbox) and weather card. Source: Buildertrend App Store listing.*
 
 ![Buildertrend iPad Daily Logs split view](img/projects-80-buildertrend-ipad-daily-logs-split.png)
 *iPad: Daily Logs list on the left, Daily Log Details on the right with attachments, weather, comments and related items. Source: Buildertrend App Store listing (iPad).*
@@ -764,7 +839,7 @@ Buildertrend has RFIs too (the job Prefix applies to "RFI" items per its help), 
 | Views | Saved views (personal/project/company) with columns, filters, grouping, sorting; row height; column toggles | Jobs List saved views (personal and shared); saved filters |
 | Notifications | Email matrices per tool (event × role), overdue reminders, weather delay phone/email alerts | Notify Users on daily logs; schedule notify and confirmation requests; client notification settings |
 | Permissions | None / Read Only / Standard / Admin per tool + granular permissions (Collaborator Entry Only, Act as RFI Manager, view private items of same company…) | Daily log Share per audience (Internal, Subs/Vendors, Client, Private); client permissions with "Edit from Client Portal" preview; file viewing permissions |
-| AI | "Search or Ask a Question" (AI answers about project data), Assist, RFI Agent, Quick Capture voice-to-item | Voice-to-text via device dictation (help tip) |
+| AI | "Search or Ask a Question" (AI answers about project data), Assist with Draft an RFI with AI (Beta), AI Shortcuts (Summarize / Translate / Extract), Quick Capture voice-to-item; the Agent Builder RFI Agent is legacy | Voice-to-text via device dictation (help tip) |
 
 Evidence for each row is in the screenshots cited in section 2 (fieldset: projects-86; categories: projects-91; templates: projects-54; saved views: projects-51, projects-89; email matrices: projects-31, projects-85; share permissions: projects-57).
 
@@ -772,247 +847,257 @@ Evidence for each row is in the screenshots cited in section 2 (fieldset: projec
 
 ## 5. Checklist
 
-Each item is one behaviour a tester can perform in a running product and mark **Pass / Fail / Partial / Out of scope**. Every item cites the screenshot of the leader's real screen (or the leader's own help-centre figure) that shows the behaviour. Items are grouped by screen. 200 items.
+Each item is one behaviour a tester can perform in a running product and mark **Pass / Fail / Partial / Out of scope**. Each item is tagged with its leader ([Procore] or [BT] = Buildertrend) and cites the screenshot of the leader's screen (or the leader's own help-centre figure) that shows it. Items marked "Legacy" describe screens the leader has since replaced; they are kept for reference and should not be built as-is. Items are grouped by screen. 206 items. Numbering was kept stable after the review: PRJ-123–131 now describe Buildertrend Tasks, and PRJ-201–206 are new.
 
 ### Company list of projects
 
-- [ ] **PRJ-001** The company home shows a table of projects with columns Project Name, Number, Stage, State, Start Date, Completion Date, Project Type, Region, Program, Department, Client and a pinned Actions column. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-002** Stage values render as coloured pills (for example "003 - Construction", "2 - Opportunity"). Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-003** A Search box filters the projects table as the user types. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-004** A status dropdown defaults to "Active" and changes which projects are listed. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-005** "More Filters" opens a left filter drawer with one field per project attribute and a "Clear All Filters" link. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-006** Applied filters appear as removable chips (for example "Program: … ×"); clicking × removes the filter. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-007** A "Select a column to group" control groups the table rows by the chosen column. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-008** A Configure button lets the user choose which columns show. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-009** Clicking a column header sorts by that column and shows an arrow for the direction. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-010** Header actions include a primary "+ Create Project" button, a Reports dropdown and an Export dropdown. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-011** Each project row has a "+ Notes" action to add a note to that project. Evidence: img/projects-01-procore-company-projects-list.png
-- [ ] **PRJ-012** A portfolio health view shows a score ring per project coloured from green to red, a progress bar and a money column with negative values in brackets. Evidence: img/projects-45-procore-portfolio-health-table.png
+- [ ] **PRJ-001** [Procore] The company home shows a table of projects with columns Project Name, Number, Stage, State, Start Date, Completion Date, Project Type, Region, Program, Department, Client and a pinned Actions column. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-002** [Procore] Stage values render as coloured pills (for example "003 - Construction", "2 - Opportunity"). Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-003** [Procore] A Search box filters the projects table as the user types. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-004** [Procore] A status dropdown defaults to "Active" and changes which projects are listed. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-005** [Procore] "More Filters" opens a left filter drawer with one field per project attribute and a "Clear All Filters" link. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-006** [Procore] Applied filters appear as removable chips (for example "Program: … ×"); clicking × removes the filter. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-007** [Procore] A "Select a column to group" control groups the table rows by the chosen column. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-008** [Procore] A Configure button lets the user choose which columns show. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-009** [Procore] Clicking a column header sorts by that column and shows an arrow for the direction. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-010** [Procore] Header actions include a primary "+ Create Project" button, a Reports dropdown and an Export dropdown. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-011** [Procore] Each project row has a "+ Notes" action to add a note to that project. Evidence: img/projects-01-procore-company-projects-list.png
+- [ ] **PRJ-012** [Procore] A portfolio health view shows a score ring per project coloured from green to red, a progress bar and a money column with negative values in brackets. Evidence: img/projects-45-procore-portfolio-health-table.png
 
 ### Job record (residential job model)
 
-- [ ] **PRJ-013** A Jobs menu offers Summary, Job Info, Job Price Summary, Jobs List, Jobs Map, New Job From Scratch and New Job From Template. Evidence: img/projects-46-buildertrend-jobs-menu.png
-- [ ] **PRJ-014** The selected job card shows status pill, client, address and running total, with Info, message and client-portal icons. Evidence: img/projects-46-buildertrend-jobs-menu.png
-- [ ] **PRJ-015** "New Job" opens a modal with two tiles: From scratch and Your templates. Evidence: img/projects-47-buildertrend-new-job-modal.png
-- [ ] **PRJ-016** The job form requires Title, Type and Contract type, and offers Prefix, Job group (Add/Edit) and Status. Evidence: img/projects-48-buildertrend-job-info-title-type-contract.png
-- [ ] **PRJ-017** Contract type is a radio with Fixed price and Open book, each with an explanation line. Evidence: img/projects-48-buildertrend-job-info-title-type-contract.png
-- [ ] **PRJ-018** Job status options are Presale, Open, Warranty and Closed. Evidence: img/projects-50-buildertrend-jobs-filter-status.png
-- [ ] **PRJ-019** The address block requires a Zip/PIN code and shows a map pin icon. Evidence: img/projects-49-buildertrend-job-info-address-schedule-workdays.png
-- [ ] **PRJ-020** The schedule block has projected and actual start and completion dates, "Update actual dates based on Schedule", a schedule colour and required work-day chips. Evidence: img/projects-49-buildertrend-job-info-address-schedule-workdays.png
-- [ ] **PRJ-021** Creating from a template shows a checklist of features to import with item counts (schedule items, to-dos, folders, selections, purchase orders, bills…). Evidence: img/projects-54-buildertrend-job-from-template-import.png
-- [ ] **PRJ-022** The Jobs List filter has Job Status multi-select with Update Results, Reset Filters and Save Filter, and shows "1 FILTER APPLIED" with a clear link. Evidence: img/projects-50-buildertrend-jobs-filter-status.png
-- [ ] **PRJ-023** The Jobs List supports saved views: pick columns, save personal views, see shared views; empty state reads "You have no saved views". Evidence: img/projects-51-buildertrend-jobs-list-saved-views.png
-- [ ] **PRJ-024** Saving a client contact with an email prompts "Send invite to client" with Not now and Send invite. Evidence: img/projects-52-buildertrend-send-invite-client.png
-- [ ] **PRJ-025** An invited client shows a Pending badge with Resend Invite until they create a login, then Active. Evidence: img/projects-53-buildertrend-client-pending-resend.png
+- [ ] **PRJ-013** [BT] A Jobs menu offers Summary, Job Info, Job Price Summary, Jobs List, Jobs Map, New Job From Scratch and New Job From Template. Evidence: img/projects-46-buildertrend-jobs-menu.png
+- [ ] **PRJ-014** [BT] The selected job card shows status pill, client, address and running total, with Info, message and client-portal icons. Evidence: img/projects-55-buildertrend-pm-menu.png
+- [ ] **PRJ-015** [BT] "New Job" opens a modal with two tiles: From scratch and Your templates. Evidence: img/projects-47-buildertrend-new-job-modal.png
+- [ ] **PRJ-016** [BT] The job form requires Title, Type and Contract type, and offers Prefix (info icon) and Job group (Add/Edit). Evidence: img/projects-48-buildertrend-job-info-title-type-contract.png
+- [ ] **PRJ-017** [BT] Contract type is a radio with Fixed price and Open book, each with an explanation line. Evidence: img/projects-48-buildertrend-job-info-title-type-contract.png
+- [ ] **PRJ-018** [BT] Job status options are Presale, Open, Warranty and Closed. Evidence: img/projects-50-buildertrend-jobs-filter-status.png
+- [ ] **PRJ-019** [BT] The address block requires a Zip code, which has an info icon explaining its use. Evidence: img/projects-49-buildertrend-job-info-address-schedule-workdays.png
+- [ ] **PRJ-020** [BT] The schedule block has projected and actual start and completion dates, "Update actual dates based on Schedule", a schedule colour and required work-day chips. Evidence: img/projects-49-buildertrend-job-info-address-schedule-workdays.png
+- [ ] **PRJ-021** [BT] Creating from a template shows a checklist of features to import with item counts (schedule items, to-dos, folders, selections, purchase orders, bills…). Evidence: img/projects-54-buildertrend-job-from-template-import.png
+- [ ] **PRJ-022** [BT] The Jobs List filter has Job Status multi-select with Update Results, Reset Filters and Save Filter, and shows "1 FILTER APPLIED" with a clear link. Evidence: img/projects-50-buildertrend-jobs-filter-status.png
+- [ ] **PRJ-023** [BT] The Jobs List supports saved views: pick columns, save personal views, see shared views; empty state reads "You have no saved views". Evidence: img/projects-51-buildertrend-jobs-list-saved-views.png
+- [ ] **PRJ-024** [BT] Saving a client contact with an email prompts "Send invite to client" with Not now and Send invite. Evidence: img/projects-52-buildertrend-send-invite-client.png
+- [ ] **PRJ-025** [BT] An invited client shows a Pending badge with Resend Invite until they create a login, then Active. Evidence: img/projects-53-buildertrend-client-pending-resend.png
 
 ### Project home
 
-- [ ] **PRJ-026** The project banner shows photo, project name, a stage pill dropdown, address link with map pin, weather (current, high, low) and project link chips. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
-- [ ] **PRJ-027** A new project with no photo shows a camera placeholder and "Set Stage ▾" instead of a stage pill. Evidence: img/projects-99-procore-project-overview-empty-open-items.png
-- [ ] **PRJ-028** A Quick Create split button on the banner creates items without opening each tool. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
-- [ ] **PRJ-029** The Open Items card has a My Open Items / All Open Items toggle. Evidence: img/projects-03-procore-project-overview-open-items-insights.png, img/projects-09-procore-open-items-card-groupby.png
-- [ ] **PRJ-030** Open Items can be grouped by due date into collapsible Overdue, Due Today and Due Soon groups with counts. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
-- [ ] **PRJ-031** Each open item row shows tool icon and name, "#number - title", a red due date with alert icon when overdue, a status pill and a View button. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
-- [ ] **PRJ-032** With no open items, the card shows an illustration, "You Have No Open Items" and an explanatory sentence. Evidence: img/projects-99-procore-project-overview-empty-open-items.png
-- [ ] **PRJ-033** With no project message, an "Add a Persistent Project Message" prompt with an Add Message button is shown. Evidence: img/projects-99-procore-project-overview-empty-open-items.png
-- [ ] **PRJ-034** An Insights card shows RFI response time for project vs company vs industry with Go to Report and View All RFIs. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
-- [ ] **PRJ-035** A per-tool overview shows a stacked bar of open items split into Overdue, Next 7 Days and > 7 Days with a Total Open count. Evidence: img/projects-05-procore-project-overview-bar-chart.png
-- [ ] **PRJ-036** A My Open Items table lists item type, details link, status and due date across tools. Evidence: img/projects-06-procore-my-open-items-table.png
-- [ ] **PRJ-037** The hub layout shows Bookmarks, My Open Items counts (Overdue, Due today, Next 7 days), Recents, Conversations and Photos. Evidence: img/projects-02-procore-project-overview-hub-mywork.png
-- [ ] **PRJ-038** The hub left navigation has a My Work section, a Favorites group and a More Tools group, with Edit to customise. Evidence: img/projects-02-procore-project-overview-hub-mywork.png
-- [ ] **PRJ-039** A Project Team section lists Role, Name, Email, Office and Mobile. Evidence: img/projects-12-procore-project-team-section.png
-- [ ] **PRJ-040** Project Links empty state shows "No links to display." and a + New link. Evidence: img/projects-07-procore-project-links-empty.png
-- [ ] **PRJ-041** Project Home settings let an admin show or hide weather, today's schedule and milestones, and edit a persistent message. Evidence: img/projects-08-procore-project-home-settings.png
-- [ ] **PRJ-042** A company admin can switch between the new overview and the legacy home with toggles in a banner. Evidence: img/projects-11-procore-hubs-banner-toggles.png
-- [ ] **PRJ-043** The header has a project picker, a Project Tools dropdown naming the current tool, a project search with Ctrl K, and Favorites links. Evidence: img/projects-10-procore-header-project-tools-search.png, img/projects-88-procore-rfi-list-items-tab.png
-- [ ] **PRJ-044** The header search accepts natural-language questions about the project (placeholder shows example questions). Evidence: img/projects-97-procore-dailylog-weather-snapshot-detail.png, img/projects-98-procore-dailylog-completed-banner.png
+- [ ] **PRJ-026** [Procore] The project banner shows photo, project name, a stage pill dropdown, address link with map pin, weather (current, high, low) and project link chips. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
+- [ ] **PRJ-027** [Procore] A new project with no photo shows a camera placeholder and "Set Stage ▾" instead of a stage pill. Evidence: img/projects-99-procore-project-overview-empty-open-items.png
+- [ ] **PRJ-028** [Procore] A Quick Create split button on the banner creates items without opening each tool. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
+- [ ] **PRJ-029** [Procore] The Open Items card has a My Open Items / All Open Items toggle. Evidence: img/projects-03-procore-project-overview-open-items-insights.png, img/projects-09-procore-open-items-card-groupby.png
+- [ ] **PRJ-030** [Procore] Open Items can be grouped by due date into collapsible Overdue, Due Today and Due Soon groups with counts. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
+- [ ] **PRJ-031** [Procore] Each open item row shows tool icon and name, "#number - title", a red due date with alert icon when overdue, a status pill and a View button. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
+- [ ] **PRJ-032** [Procore] With no open items, the card shows an illustration, "You Have No Open Items" and an explanatory sentence. Evidence: img/projects-99-procore-project-overview-empty-open-items.png
+- [ ] **PRJ-033** [Procore] With no project message, an "Add a Persistent Project Message" prompt with an Add Message button is shown. Evidence: img/projects-99-procore-project-overview-empty-open-items.png
+- [ ] **PRJ-034** [Procore] An Insights card shows RFI response time for project vs company vs industry with Go to Report and View All RFIs. Evidence: img/projects-03-procore-project-overview-open-items-insights.png
+- [ ] **PRJ-035** [Procore] Legacy Project Home (replaced by Project Overview on 21 Jul 2026): a per-tool overview shows a stacked bar of open items split into Overdue, Next 7 Days and > 7 Days with a Total Open count. Evidence: img/projects-05-procore-project-overview-bar-chart.png
+- [ ] **PRJ-036** [Procore] Legacy Project Home: a My Open Items table lists item type, details link, status and due date across tools. Evidence: img/projects-06-procore-my-open-items-table.png
+- [ ] **PRJ-037** [Procore] The hub layout shows Bookmarks, My Open Items counts (Overdue, Due today, Next 7 days), Recents, Conversations and Photos. Evidence: img/projects-02-procore-project-overview-hub-mywork.png
+- [ ] **PRJ-038** [Procore] The hub left navigation has a My Work section, a Favorites group and a More Tools group, with Edit to customise. Evidence: img/projects-02-procore-project-overview-hub-mywork.png
+- [ ] **PRJ-039** [Procore] Legacy Project Home: a Project Team section lists Role, Name, Email, Office and Mobile. Evidence: img/projects-12-procore-project-team-section.png
+- [ ] **PRJ-040** [Procore] Legacy Project Home: Project Links empty state shows "No links to display." and a + New link. Evidence: img/projects-07-procore-project-links-empty.png
+- [ ] **PRJ-041** [Procore] Legacy Project Home: settings let an admin show or hide weather, today's schedule and milestones, and edit a persistent message. Evidence: img/projects-08-procore-project-home-settings.png
+- [ ] **PRJ-042** [Procore] During the opt-in period (before 21 Jul 2026) a company admin could switch between Project Overview and the legacy home with toggles in an "Introducing Hubs" banner. Evidence: img/projects-11-procore-hubs-banner-toggles.png
+- [ ] **PRJ-043** [Procore] The header has a project picker, a Project Tools dropdown naming the current tool, a project search with Ctrl K, and Favorites links. Evidence: img/projects-10-procore-header-project-tools-search.png, img/projects-88-procore-rfi-list-items-tab.png
+- [ ] **PRJ-044** [Procore] The header search accepts natural-language questions about the project (placeholder shows example questions). Evidence: img/projects-97-procore-dailylog-weather-snapshot-detail.png, img/projects-98-procore-dailylog-completed-banner.png
 
 ### Daily log: day view
 
-- [ ] **PRJ-045** The daily log has List, Calendar and Change History tabs. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-98-procore-dailylog-completed-banner.png
-- [ ] **PRJ-046** The selected date is part of the URL so a day can be bookmarked or shared. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-047** The date control has previous/next arrows and a date field. Evidence: img/projects-14-procore-dailylog-date-picker-single-range.png
-- [ ] **PRJ-048** The date popover offers Single Day and Date Range modes and a month calendar. Evidence: img/projects-14-procore-dailylog-date-picker-single-range.png
-- [ ] **PRJ-049** A weather snapshot shows conditions and temperature at several times of day. Evidence: img/projects-97-procore-dailylog-weather-snapshot-detail.png
-- [ ] **PRJ-050** The weather snapshot also shows humidity (low, avg, high, dew), precipitation since midnight / 2 / 3 days ago and temperature low/avg/high. Evidence: img/projects-97-procore-dailylog-weather-snapshot-detail.png
-- [ ] **PRJ-051** Each log section is a collapsible card with a chevron and a table of entries. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-052** Each section table has a select-all checkbox and a help icon in the header row. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-053** Required columns are marked with a red asterisk (for example Workers*, Hours*, Time*). Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-054** A blank entry row is always present at the bottom of each section to add a new entry inline. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-91-procore-dailylog-delay-types-dropdown.png
-- [ ] **PRJ-055** Manpower has Company, Workers, Hours, a read-only Total Hours (workers × hours), Location, Comments and Attachments. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-056** Workers and Hours fields have + and − steppers. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-057** The Company field is a searchable dropdown listing directory companies. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-058** Time fields are split into hour and minute selects. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-91-procore-dailylog-delay-types-dropdown.png
-- [ ] **PRJ-059** Delays capture Delay Type, Start Time, End Time, computed Duration (Hours), Location and comments. Evidence: img/projects-91-procore-dailylog-delay-types-dropdown.png
-- [ ] **PRJ-060** Delay Type offers Existing Conditions, Material, Non-Conformance, Owner Directive, Quality, Safety Event and Weather. Evidence: img/projects-91-procore-dailylog-delay-types-dropdown.png
-- [ ] **PRJ-061** Deliveries capture Time, Delivery From, Tracking Number, Contents and comments. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-062** Visitors capture Visitor, Start, End and comments. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-063** Each entry row has an Attach File(s) button. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
-- [ ] **PRJ-064** The Daily Construction Report Add Hours dialog captures workforce categories (Women, Veteran, Minority, First-Year Apprentice, Local City, Local County). Evidence: img/projects-19-procore-dailylog-workforce-hours.png
-- [ ] **PRJ-065** The Photos section opens an Upload Photos dialog with drop zone, Location, Album (default "Photos From Daily Log") and Trade; Upload stays disabled until a file is added. Evidence: img/projects-18-procore-dailylog-upload-photos-dialog.png
-- [ ] **PRJ-066** An entry can link related items through an Add Related Items panel (Item Type, Item Name, Date, Notes, Cancel/Add). Evidence: img/projects-17-procore-dailylog-add-related-items.png
-- [ ] **PRJ-067** A Related Items panel lists linked items with a delete (trash) icon. Evidence: img/projects-17-procore-dailylog-add-related-items.png
-- [ ] **PRJ-068** The page offers a Copy Daily Log action that copies the previous day's entries. Evidence: img/projects-20-procore-dailylog-weather-snapshot-copy.png
-- [ ] **PRJ-069** The day footer shows an accuracy acknowledgement checkbox naming the current user. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-91-procore-dailylog-delay-types-dropdown.png
-- [ ] **PRJ-070** Completing a day shows a banner naming who completed it and when, with Re-Open Day and View Day. Evidence: img/projects-15-procore-dailylog-day-completed-reopen.png, img/projects-98-procore-dailylog-completed-banner.png
-- [ ] **PRJ-071** A completed day's entries are shown read-only (no entry row) with a Created By column at the right. Evidence: img/projects-98-procore-dailylog-completed-banner.png
-- [ ] **PRJ-072** The Change History tab lists each change with number, modification date, user and description. Evidence: img/projects-21-procore-dailylog-change-history.png
-- [ ] **PRJ-073** The header offers Export, Reports, Email and Copy actions. Evidence: img/projects-21-procore-dailylog-change-history.png
+- [ ] **PRJ-045** [Procore] The daily log has List, Calendar and Change History tabs. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-98-procore-dailylog-completed-banner.png
+- [ ] **PRJ-046** [Procore] The selected date is part of the URL so a day can be bookmarked or shared. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-047** [Procore] The date control has previous/next arrows and a date field (2018 help figure; current styling not captured). Evidence: img/projects-14-procore-dailylog-date-picker-single-range.png
+- [ ] **PRJ-048** [Procore] The date popover offers Single Day and Date Range modes and a month calendar (2018 help figure). Evidence: img/projects-14-procore-dailylog-date-picker-single-range.png
+- [ ] **PRJ-049** [Procore] A weather snapshot shows conditions and temperature at several times of day. Evidence: img/projects-97-procore-dailylog-weather-snapshot-detail.png
+- [ ] **PRJ-050** [Procore] The weather snapshot also shows humidity (low, avg, high, dew), precipitation since midnight / 2 / 3 days ago and temperature low/avg/high. Evidence: img/projects-97-procore-dailylog-weather-snapshot-detail.png
+- [ ] **PRJ-051** [Procore] Each log section is a collapsible card with a chevron and a table of entries. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-052** [Procore] Each section table has a select-all checkbox and a help icon in the header row. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-053** [Procore] Required columns are marked with a red asterisk (for example Workers*, Hours*, Time*). Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-054** [Procore] A blank entry row is always present at the bottom of each section to add a new entry inline. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-91-procore-dailylog-delay-types-dropdown.png
+- [ ] **PRJ-055** [Procore] Manpower has Company, Workers, Hours, a read-only Total Hours (workers × hours), Location, Comments and Attachments. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-056** [Procore] Workers and Hours fields have + and − steppers. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-057** [Procore] The Company field is a searchable dropdown listing directory companies. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-058** [Procore] Time fields are split into hour and minute selects. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-91-procore-dailylog-delay-types-dropdown.png
+- [ ] **PRJ-059** [Procore] Delays capture Delay Type, Start Time, End Time, computed Duration (Hours), Location and comments. Evidence: img/projects-91-procore-dailylog-delay-types-dropdown.png
+- [ ] **PRJ-060** [Procore] Delay Type offers Existing Conditions, Material, Non-Conformance, Owner Directive, Quality, Safety Event and Weather. Evidence: img/projects-91-procore-dailylog-delay-types-dropdown.png
+- [ ] **PRJ-061** [Procore] Deliveries capture Time, Delivery From, Tracking Number, Contents and comments. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-062** [Procore] Visitors capture Visitor, Start, End and comments. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-063** [Procore] Each entry row has an Attach File(s) button. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-064** [Procore] The Daily Construction Report Add Hours dialog captures workforce categories (Women, Veteran, Minority, First-Year Apprentice, Local City, Local County). Evidence: img/projects-19-procore-dailylog-workforce-hours.png
+- [ ] **PRJ-065** [Procore] The Photos section opens an Upload Photos dialog with drop zone, Location, Album (default "Photos From Daily Log") and Trade; Upload stays disabled until a file is added. Evidence: img/projects-18-procore-dailylog-upload-photos-dialog.png
+- [ ] **PRJ-066** [Procore] An entry can link related items through an Add Related Items panel (Item Type, Item Name, Date, Notes, Cancel/Add). Evidence: img/projects-17-procore-dailylog-add-related-items.png
+- [ ] **PRJ-067** [Procore] A Related Items panel lists linked items with a delete (trash) icon. Evidence: img/projects-104-procore-dailylog-related-items-panel-trash.png
+- [ ] **PRJ-068** [Procore] The page offers a Copy Daily Log action that copies the previous day's entries. Evidence: img/projects-20-procore-dailylog-weather-snapshot-copy.png
+- [ ] **PRJ-069** [Procore] The day footer shows an accuracy acknowledgement checkbox naming the current user. Evidence: img/projects-90-procore-dailylog-list-inline-manpower-company.png, img/projects-91-procore-dailylog-delay-types-dropdown.png
+- [ ] **PRJ-070** [Procore] Completing a day shows a banner naming who completed it and when, with Re-Open Day and View Day. Evidence: img/projects-15-procore-dailylog-day-completed-reopen.png, img/projects-98-procore-dailylog-completed-banner.png
+- [ ] **PRJ-071** [Procore] A completed day's entries are shown read-only (no entry row) with a Created By column at the right. Evidence: img/projects-98-procore-dailylog-completed-banner.png
+- [ ] **PRJ-072** [Procore] Change History lists each change with number, modification date, user and description (in the 2021 figure it is a collapsible section inside List; today it is a tab, whose table was not captured). Evidence: img/projects-21-procore-dailylog-change-history.png, img/projects-90-procore-dailylog-list-inline-manpower-company.png
+- [ ] **PRJ-073** [Procore] The header offers Export, Reports, Email and Copy actions and a Today button by the date (2021 figure). Evidence: img/projects-21-procore-dailylog-change-history.png
 
 ### Daily log: calendar and approvals
 
-- [ ] **PRJ-074** The calendar shows a month grid with per-day counts of entries by status (Approved, Pending, Rejected) and coloured dots. Evidence: img/projects-16-procore-dailylog-calendar-pending-approved.png
-- [ ] **PRJ-075** Pending entries are shown with a yellow dot and rejected with a red dot. Evidence: img/projects-16-procore-dailylog-calendar-pending-approved.png
-- [ ] **PRJ-076** On the phone the calendar shows completed days in green and the current day outlined. Evidence: img/projects-22-procore-ios-dailylog-calendar-review-pending.png
-- [ ] **PRJ-077** The phone calendar footer shows Approved and Pending counts with View Day and Review Pending buttons. Evidence: img/projects-22-procore-ios-dailylog-calendar-review-pending.png
-- [ ] **PRJ-078** The phone calendar has a Refresh action. Evidence: img/projects-22-procore-ios-dailylog-calendar-review-pending.png
+- [ ] **PRJ-074** [Procore] The calendar shows a month grid with per-day counts of entries by status (Approved, Pending, Rejected) and coloured dots. Evidence: img/projects-16-procore-dailylog-calendar-pending-approved.png
+- [ ] **PRJ-075** [Procore] Pending entries are shown with a yellow dot and rejected with a red dot. Evidence: img/projects-16-procore-dailylog-calendar-pending-approved.png
+- [ ] **PRJ-076** [Procore] On the phone the calendar shows completed days in green and the current day outlined. Evidence: img/projects-22-procore-ios-dailylog-calendar-review-pending.png
+- [ ] **PRJ-077** [Procore] The phone calendar footer shows Approved and Pending counts with View Day and Review Pending buttons. Evidence: img/projects-22-procore-ios-dailylog-calendar-review-pending.png
+- [ ] **PRJ-078** [Procore] The phone calendar has a Refresh action. Evidence: img/projects-22-procore-ios-dailylog-calendar-review-pending.png
 
 ### Daily log: Buildertrend style feed
 
-- [ ] **PRJ-079** The daily logs page shows a feed of cards titled "date | title" with an author chip. Evidence: img/projects-56-buildertrend-daily-logs-list.png
-- [ ] **PRJ-080** Each card shows visibility chips (Client, Subs/vendors, Internal). Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-58-buildertrend-daily-log-detail.png
-- [ ] **PRJ-081** Each card shows that day's weather with high and low. Evidence: img/projects-56-buildertrend-daily-logs-list.png
-- [ ] **PRJ-082** Each card shows a photo mosaic with "View all (n)" on the last tile. Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-58-buildertrend-daily-log-detail.png
-- [ ] **PRJ-083** Each card shows reaction count, comment count with an unread dot, and attachment count. Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-59-buildertrend-daily-log-reactions-seen-by.png
-- [ ] **PRJ-084** Each card shows tag pills and "Seen by" avatars with a +n overflow. Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-59-buildertrend-daily-log-reactions-seen-by.png
-- [ ] **PRJ-085** Long notes are truncated with a fade and a Read more link. Evidence: img/projects-56-buildertrend-daily-logs-list.png
-- [ ] **PRJ-086** The create form has Job, required Date, Title and Tags (Add / Edit). Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-087** The create form has a Permissions block with Share checkboxes for Internal Users, Subs/Vendors, Client and Private. Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-088** The create form has Notify Users to pick people to notify. Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-089** The create form has Attachments with Add and Create New Doc. Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-090** The create form has Weather with "Include Weather Conditions" showing condition, high/low, wind, humidity and precipitation for the job location. Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-091** The create form has "Include Weather Notes" for describing weather impact. Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-092** The create form has a collapsible Custom fields section with a count. Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-093** The create form is submitted with Publish. Evidence: img/projects-57-buildertrend-daily-log-form.png
-- [ ] **PRJ-094** The detail page has a breadcrumb, "date | title" heading, Back to Daily Logs link and copy-link, edit (pencil) and info icons. Evidence: img/projects-58-buildertrend-daily-log-detail.png
-- [ ] **PRJ-095** The detail page shows weather notes text under the weather block. Evidence: img/projects-58-buildertrend-daily-log-detail.png
-- [ ] **PRJ-096** The detail page lists documents as file tiles with type icons and visibility icons. Evidence: img/projects-58-buildertrend-daily-log-detail.png
-- [ ] **PRJ-097** The detail page shows to-dos grouped as Action items, Upcoming and Completed, with + Add. Evidence: img/projects-58-buildertrend-daily-log-detail.png
-- [ ] **PRJ-098** The detail page has a comments box with a rich-text toolbar (bold, italic, underline, mention, link, image, emoji) and a send button. Evidence: img/projects-58-buildertrend-daily-log-detail.png
-- [ ] **PRJ-099** The detail page shows video tiles with duration alongside photos. Evidence: img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-079** [BT] The daily logs page shows a feed of cards titled "date | title" with an author chip. Evidence: img/projects-56-buildertrend-daily-logs-list.png
+- [ ] **PRJ-080** [BT] Each card shows visibility chips (Client, Subs/vendors, Internal). Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-081** [BT] Each card shows that day's weather with high and low. Evidence: img/projects-56-buildertrend-daily-logs-list.png
+- [ ] **PRJ-082** [BT] Each card shows a photo mosaic with "View all (n)" on the last tile. Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-083** [BT] Each card shows reaction count, comment count with an unread dot, and attachment count. Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-59-buildertrend-daily-log-reactions-seen-by.png
+- [ ] **PRJ-084** [BT] Each card shows tag pills and "Seen by" avatars with a +n overflow. Evidence: img/projects-56-buildertrend-daily-logs-list.png, img/projects-59-buildertrend-daily-log-reactions-seen-by.png
+- [ ] **PRJ-085** [BT] Long notes are truncated with a fade and a Read more link. Evidence: img/projects-56-buildertrend-daily-logs-list.png
+- [ ] **PRJ-086** [BT] The create form has Job, required Date, Title and Tags (Add / Edit). Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-087** [BT] The create form has a Permissions block with Share checkboxes for Internal Users, Subs/Vendors, Client and Private. Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-088** [BT] The create form has Notify Users to pick people to notify. Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-089** [BT] The create form has Attachments with Add and Create New Doc. Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-090** [BT] The create form has Weather with "Include Weather Conditions" showing condition, high/low, wind, humidity and precipitation for the job location. Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-091** [BT] The create form has "Include Weather Notes" for describing weather impact. Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-092** [BT] The create form has a collapsible Custom fields section with a count. Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-093** [BT] The create form is submitted with Publish. Evidence: img/projects-57-buildertrend-daily-log-form.png
+- [ ] **PRJ-094** [BT] The detail page has a breadcrumb, "date | title" heading, Back to Daily Logs link and copy-link, edit (pencil) and info icons. Evidence: img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-095** [BT] The detail page shows weather notes text under the weather block. Evidence: img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-096** [BT] The detail page lists documents as file tiles with type icons and visibility icons. Evidence: img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-097** [BT] The detail page shows to-dos grouped as Action items, Upcoming and Completed, with + Add. Evidence: img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-098** [BT] The detail page has a comments box with a rich-text toolbar (bold, italic, underline, mention, link, image, emoji) and a send button. Evidence: img/projects-58-buildertrend-daily-log-detail.png
+- [ ] **PRJ-099** [BT] The detail page shows video tiles with duration alongside photos. Evidence: img/projects-58-buildertrend-daily-log-detail.png
 
 ### Snag (punch) list
 
-- [ ] **PRJ-100** Punch items follow statuses Draft, Initiated, In Dispute, Work Required, Work Not Accepted, Ready for Review, Ready to Close, Not Accepted and Closed as in the leader's workflow diagram. Evidence: img/projects-25-procore-punch-workflow-diagram.png
-- [ ] **PRJ-101** Each punch item has a Punch Item Manager, one or more Assignees and a Final Approver. Evidence: img/projects-25-procore-punch-workflow-diagram.png, img/projects-95-procore-punch-new-item-form-assignee-groups.png, img/projects-96-procore-punch-new-item-form-lower.png
-- [ ] **PRJ-102** The create form requires Title, Number and Punch Item Manager. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
-- [ ] **PRJ-103** The Assignee picker is searchable and lists Distribution Groups as well as people. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
-- [ ] **PRJ-104** Due Date shows a date with a clear (×) button. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
-- [ ] **PRJ-105** The create form has Distribution List, Final Approver, Priority (default Low), Reference, Schedule Impact, Cost Impact and Private. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png, img/projects-96-procore-punch-new-item-form-lower.png
-- [ ] **PRJ-106** Description is required and uses a rich-text editor. Evidence: img/projects-96-procore-punch-new-item-form-lower.png
-- [ ] **PRJ-107** Attachments use a drop zone "Attach Files or Drag & Drop". Evidence: img/projects-96-procore-punch-new-item-form-lower.png
-- [ ] **PRJ-108** The create page has a breadcrumb back to the list and its own URL. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
-- [ ] **PRJ-109** The item page shows a full-width status banner stating the status and whose response is awaited (for example "Work Required … Awaiting responses from: Anthony Tran"). Evidence: img/projects-94-procore-punch-item-loading-work-required-banner.png
-- [ ] **PRJ-110** The item page has tabs General, Related Items (count), Emails and Change History. Evidence: img/projects-94-procore-punch-item-loading-work-required-banner.png
-- [ ] **PRJ-111** While the item page loads, grey skeleton blocks are shown in place of the cards. Evidence: img/projects-94-procore-punch-item-loading-work-required-banner.png
-- [ ] **PRJ-112** Punch email settings have an "Enable overdue emails for assignees" checkbox. Evidence: img/projects-31-procore-punch-email-settings-matrix.png
-- [ ] **PRJ-113** Punch email settings show a table of actions × roles with checkboxes; fixed combinations are greyed. Evidence: img/projects-31-procore-punch-email-settings-matrix.png
-- [ ] **PRJ-114** Phone punch list has Ball in Court and All tabs, Search and Filter. Evidence: img/projects-92-procore-ios-punch-empty-no-items.png, img/projects-93-procore-ios-punch-list-all-bic-status.png
-- [ ] **PRJ-115** Phone punch list shows the empty state "No Punch Items" with the + button still available. Evidence: img/projects-92-procore-ios-punch-empty-no-items.png
-- [ ] **PRJ-116** Phone punch rows show number and title, Ball in Court person, due date and a status pill coloured by status. Evidence: img/projects-93-procore-ios-punch-list-all-bic-status.png
-- [ ] **PRJ-117** Phone punch list has a Download Attachments row to make items available offline, and rows show a check when downloaded. Evidence: img/projects-93-procore-ios-punch-list-all-bic-status.png
-- [ ] **PRJ-118** The phone filter screen has Reset All Filters. Evidence: img/projects-30-procore-ios-punch-filters-reset.png
-- [ ] **PRJ-119** The phone list shows a warning row with a Review button for items needing review before sending. Evidence: img/projects-29-procore-ios-punch-review-banner.png
-- [ ] **PRJ-120** Punch items can be created by speaking: the spoken text becomes the item text. Evidence: img/projects-27-procore-ios-appstore-punch-quick-capture-voice.png
-- [ ] **PRJ-121** Punch items can be shown as numbered pins on a site map with a sheet listing items at a pin. Evidence: img/projects-26-procore-ios-appstore-punch-map.png
-- [ ] **PRJ-122** Items can be pinned on drawings in the drawing viewer. Evidence: img/projects-32-procore-ios-appstore-drawings-markup.png, img/projects-87-procore-drawing-draft-rfi-pin.png
+- [ ] **PRJ-100** [Procore] Punch items follow statuses Draft, Initiated, In Dispute, Work Required, Work Not Accepted, Ready for Review, Ready to Close, Not Accepted and Closed as in the leader's workflow diagram. Evidence: img/projects-25-procore-punch-workflow-diagram.png
+- [ ] **PRJ-101** [Procore] Each punch item has a Punch Item Manager, one or more Assignees and a Final Approver. Evidence: img/projects-25-procore-punch-workflow-diagram.png, img/projects-95-procore-punch-new-item-form-assignee-groups.png, img/projects-96-procore-punch-new-item-form-lower.png
+- [ ] **PRJ-102** [Procore] The create form requires Title, Number and Punch Item Manager. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
+- [ ] **PRJ-103** [Procore] The Assignee picker is searchable and lists Distribution Groups as well as people. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
+- [ ] **PRJ-104** [Procore] Due Date shows a date with a clear (×) button. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
+- [ ] **PRJ-105** [Procore] The create form has Distribution List, Final Approver, Priority (default Low), Reference, Schedule Impact, Cost Impact and Private. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png, img/projects-96-procore-punch-new-item-form-lower.png
+- [ ] **PRJ-106** [Procore] Description is required and uses a rich-text editor. Evidence: img/projects-96-procore-punch-new-item-form-lower.png
+- [ ] **PRJ-107** [Procore] Attachments use a drop zone "Attach Files or Drag & Drop". Evidence: img/projects-96-procore-punch-new-item-form-lower.png
+- [ ] **PRJ-108** [Procore] The create page has a breadcrumb back to the list and its own URL. Evidence: img/projects-95-procore-punch-new-item-form-assignee-groups.png
+- [ ] **PRJ-109** [Procore] The item page shows a full-width status banner stating the status and whose response is awaited (for example "Work Required … Awaiting responses from: Anthony Tran"). Evidence: img/projects-94-procore-punch-item-loading-work-required-banner.png
+- [ ] **PRJ-110** [Procore] The item page has tabs General, Related Items (count), Emails and Change History. Evidence: img/projects-94-procore-punch-item-loading-work-required-banner.png
+- [ ] **PRJ-111** [Procore] While the item page loads, grey skeleton blocks are shown in place of the cards. Evidence: img/projects-94-procore-punch-item-loading-work-required-banner.png
+- [ ] **PRJ-112** [Procore] Punch email settings have an "Enable overdue emails for assignees" checkbox. Evidence: img/projects-31-procore-punch-email-settings-matrix.png
+- [ ] **PRJ-113** [Procore] Punch email settings show a table of actions × roles (Creator, Punch Item Manager, Assignee, Final Approver, Distribution Group) with checkboxes; fixed combinations are greyed; a Reset to Default button restores defaults. Evidence: img/projects-31-procore-punch-email-settings-matrix.png
+- [ ] **PRJ-114** [Procore] Phone punch list has Ball in Court and All tabs, Search and Filter. Evidence: img/projects-92-procore-ios-punch-empty-no-items.png, img/projects-93-procore-ios-punch-list-all-bic-status.png
+- [ ] **PRJ-115** [Procore] Phone punch list shows the empty state "No Punch Items" with the + button still available. Evidence: img/projects-92-procore-ios-punch-empty-no-items.png
+- [ ] **PRJ-116** [Procore] Phone punch rows show number and title, Ball in Court person, due date and a status pill coloured by status. Evidence: img/projects-93-procore-ios-punch-list-all-bic-status.png
+- [ ] **PRJ-117** [Procore] Phone punch list has a Download Attachments row to make items available offline, and rows show a check when downloaded. Evidence: img/projects-93-procore-ios-punch-list-all-bic-status.png
+- [ ] **PRJ-118** [Procore] The phone filter screen has Reset All Filters. Evidence: img/projects-30-procore-ios-punch-filters-reset.png
+- [ ] **PRJ-119** [Procore] The phone list shows a warning row with a Review button for items needing review before sending. Evidence: img/projects-29-procore-ios-punch-review-banner.png
+- [ ] **PRJ-120** [Procore] Punch items can be created by speaking: the spoken text becomes the item text. Evidence: img/projects-27-procore-ios-appstore-punch-quick-capture-voice.png
+- [ ] **PRJ-121** [Procore] Punch items can be shown as numbered pins on a site map with a sheet listing items at a pin. Evidence: img/projects-26-procore-ios-appstore-punch-map.png
+- [ ] **PRJ-122** [Procore] Items can be pinned on drawings in the drawing viewer. Evidence: img/projects-32-procore-ios-appstore-drawings-markup.png, img/projects-87-procore-drawing-draft-rfi-pin.png
 
-### Snag list in to-do form (residential pattern)
+### Snag list in Buildertrend Tasks (replaced To-Do's on 6 May 2026)
 
-- [ ] **PRJ-123** A to-do has a Complete toggle, required Title, Notes, Attach, Priority, Tags and Reminder. Evidence: img/projects-65-buildertrend-todo-form.png
-- [ ] **PRJ-124** A to-do due date can be chosen directly or linked to a schedule item. Evidence: img/projects-65-buildertrend-todo-form.png, img/projects-66-buildertrend-todo-due-linked-schedule.png
-- [ ] **PRJ-125** A linked due date is set as n days Before or After the schedule item and recalculated. Evidence: img/projects-66-buildertrend-todo-due-linked-schedule.png
-- [ ] **PRJ-126** A to-do has a Checklist tab with items that can be reordered by drag handle. Evidence: img/projects-67-buildertrend-todo-checklist.png
-- [ ] **PRJ-127** The checklist has Complete All and Remove Checklist actions. Evidence: img/projects-67-buildertrend-todo-checklist.png
-- [ ] **PRJ-128** Each checklist item has a menu to add assignees and attachments. Evidence: img/projects-67-buildertrend-todo-checklist.png
-- [ ] **PRJ-129** On the phone an overdue to-do shows an orange OVERDUE box with the due date and the linked schedule item. Evidence: img/projects-79-buildertrend-ios-appstore-todo-details.png
-- [ ] **PRJ-130** On the phone a to-do shows checklist progress and a Mark Complete button. Evidence: img/projects-79-buildertrend-ios-appstore-todo-details.png
-- [ ] **PRJ-131** On the tablet the to-do list and details show side by side, with PAST DUE tags and filter chips. Evidence: img/projects-81-buildertrend-ipad-todos-split.png
+- [ ] **PRJ-123** [BT] Tasks has tabs All tasks, My tasks and, on accounts created before 11 Nov 2026, a Punch list tab listing punch items with Due date, Assignees and Tags. Evidence: img/projects-105-buildertrend-tasks-punch-list-tab.png
+- [ ] **PRJ-124** [BT] The Punch list tab is a filtered view (Task type includes Punch list) that can be edited with filters on Task title, Assignee, Due date, Status, Tag, Task type and Modified on. Evidence: img/projects-106-buildertrend-tasks-filter-task-type-punch.png
+- [ ] **PRJ-125** [BT] A task can have subtasks added inline ("Add subtask…") with their own due date and assignee. Evidence: img/projects-107-buildertrend-tasks-subtasks-inline.png
+- [ ] **PRJ-126** [BT] Opening a task shows a side panel with Mark complete, assignees, Choose date / Link to Schedule, tags, description, fields (Priority None/Low/Medium/High/Highest), subtasks and attachments. Evidence: img/projects-108-buildertrend-tasks-panel-priority.png
+- [ ] **PRJ-127** [BT] A task due date can be linked to a schedule item as n days Before or After it. Evidence: img/projects-109-buildertrend-tasks-link-to-schedule.png
+- [ ] **PRJ-128** [BT] Selecting several tasks opens bulk edit of Assignees, Due Date, Priority, Tags and Task Type. Evidence: img/projects-110-buildertrend-tasks-bulk-edit.png
+- [ ] **PRJ-129** [BT] A custom tab's menu offers Rename, Duplicate, Share, Set as default and Remove. Evidence: img/projects-111-buildertrend-tasks-custom-tab-menu.png
+- [ ] **PRJ-130** [BT] Task comments have Internal, Clients and Subs/vendors tabs and support @mentions. Evidence: img/projects-112-buildertrend-tasks-comments-mention.png
+- [ ] **PRJ-131** [BT] A Watch control lets users add watchers who are notified without being assigned. Evidence: img/projects-113-buildertrend-tasks-watch.png
 
 ### RFIs
 
-- [ ] **PRJ-132** The RFIs page has Items and Recycle Bin tabs and Export, Reports and Create buttons. Evidence: img/projects-88-procore-rfi-list-items-tab.png
-- [ ] **PRJ-133** The RFI list has Views, Search, All Filters and Configure in its toolbar. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-134** A default "Current Revisions" filter pill hides older revisions and can be removed. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-135** Each RFI row has Edit and View buttons. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-136** Overdue RFI values (number, dates, people) are shown in red. Evidence: img/projects-88-procore-rfi-list-items-tab.png
-- [ ] **PRJ-137** Status pills are blue for Open and green for Closed. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-138** A Saved Views panel lists All, Company Views, Project Views and Personal Views with + Create. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-139** A saved view has a copy-link icon and a kebab menu. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-140** Table Settings lists every column with a show/hide toggle and Show All. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-141** The create form has Request (Subject, Question), Responses and General Information sections. Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-84-procore-rfi-open-no-responses-return-court.png
-- [ ] **PRJ-142** Number, Due Date, RFI Manager, Assignees and Distribution List are marked required. Evidence: img/projects-82-procore-rfi-create-general-information.png
-- [ ] **PRJ-143** Status and Ball In Court are shown read-only on the form (Draft and the RFI Manager while drafting). Evidence: img/projects-82-procore-rfi-create-general-information.png
-- [ ] **PRJ-144** The form records Received From, Responsible Contractor, Specification, Location (tiered), Drawing Number, Sub Job, Cost Code, Reference and Private. Evidence: img/projects-82-procore-rfi-create-general-information.png
-- [ ] **PRJ-145** Schedule Impact and Cost Impact are required selects. Evidence: img/projects-82-procore-rfi-create-general-information.png
-- [ ] **PRJ-146** Linked drawings are listed under Links > Drawings as links. Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-84-procore-rfi-open-no-responses-return-court.png
-- [ ] **PRJ-147** The create form footer has Cancel, Save as Draft and Save as Open. Evidence: img/projects-82-procore-rfi-create-general-information.png
-- [ ] **PRJ-148** The responses area shows "There Are No Responses to Display Right Now" and Add Response when empty. Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-84-procore-rfi-open-no-responses-return-court.png
-- [ ] **PRJ-149** An open RFI offers a "Return to RFI Manager's Court" button. Evidence: img/projects-84-procore-rfi-open-no-responses-return-court.png
-- [ ] **PRJ-150** The RFI detail header has Create Revision, Edit, Create (related items) and Export. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
-- [ ] **PRJ-151** The RFI detail has tabs General, Related Items, Emails and Change History with counts. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
-- [ ] **PRJ-152** Each response shows author, company and timestamp; official responses carry an OFFICIAL RESPONSE tag. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
-- [ ] **PRJ-153** A closed RFI shows a Closed pill with the closing date and time. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
-- [ ] **PRJ-154** A revision shows the previous request and official response with Copy to Current buttons. Evidence: img/projects-33-procore-rfi-detail-desktop-phone.png, img/projects-38-procore-rfi-revision-copy-to-current.png
-- [ ] **PRJ-155** Admins can set which fields are required, optional or hidden, and add custom fields, through a fieldset. Evidence: img/projects-86-procore-rfi-configurable-fieldset.png
-- [ ] **PRJ-156** RFI email settings have a default distribution, overdue reminder toggle and an event × role matrix with Reset to Default. Evidence: img/projects-85-procore-rfi-email-settings-matrix.png
-- [ ] **PRJ-157** An AI assistant can draft an RFI question from a short request. Evidence: img/projects-36-procore-rfi-agent-chat.png, img/projects-37-procore-rfi-assist-draft.png
-- [ ] **PRJ-158** On the phone the RFI list shows revision, Ball in Court, due date and a due-status pill (Due in > 7 days, Due within 7 days, Overdue). Evidence: img/projects-34-procore-ios-rfi-list.png
-- [ ] **PRJ-159** On the phone the RFI detail shows the question and an OFFICIAL RESPONSE card with attachments. Evidence: img/projects-35-procore-ios-appstore-rfi-official-response.png
-- [ ] **PRJ-160** On the phone a response can be marked official with a toggle. Evidence: img/projects-39-procore-ios-rfi-mark-official-toggle.png
-- [ ] **PRJ-161** A drawing markup can be linked to a draft RFI and shows a "Draft RFI" tag on the sheet. Evidence: img/projects-87-procore-drawing-draft-rfi-pin.png
+- [ ] **PRJ-132** [Procore] The RFIs page has Items and Recycle Bin tabs and Export, Reports and Create buttons. Evidence: img/projects-88-procore-rfi-list-items-tab.png
+- [ ] **PRJ-133** [Procore] The RFI list has Views, Search, All Filters and Configure in its toolbar. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
+- [ ] **PRJ-134** [Procore] A default "Current Revisions" filter pill hides older revisions and can be removed. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
+- [ ] **PRJ-135** [Procore] Each RFI row has Edit and View buttons. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
+- [ ] **PRJ-136** [Procore] Overdue RFI values (number, dates, people) are shown in red. Evidence: img/projects-88-procore-rfi-list-items-tab.png
+- [ ] **PRJ-137** [Procore] Status pills are blue for Open and green for Closed. Evidence: img/projects-88-procore-rfi-list-items-tab.png, img/projects-89-procore-rfi-saved-views-table-settings.png
+- [ ] **PRJ-138** [Procore] A Saved Views panel lists All, Company Views, Project Views and Personal Views with + Create. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
+- [ ] **PRJ-139** [Procore] A saved view has a copy-link icon and a kebab menu. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
+- [ ] **PRJ-140** [Procore] Table Settings lists every column with a show/hide toggle and Show All. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
+- [ ] **PRJ-141** [Procore] The create form has Request (Subject, Question), Responses and General Information sections. Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-84-procore-rfi-open-no-responses-return-court.png
+- [ ] **PRJ-142** [Procore] Number, Due Date, RFI Manager, Assignees and Distribution List are marked required. Evidence: img/projects-82-procore-rfi-create-general-information.png
+- [ ] **PRJ-143** [Procore] Status and Ball In Court are shown read-only on the form (Draft and the RFI Manager while drafting). Evidence: img/projects-82-procore-rfi-create-general-information.png
+- [ ] **PRJ-144** [Procore] The form records Received From, Responsible Contractor, Specification, Location (tiered), Drawing Number, Sub Job, Cost Code, Reference and Private. Evidence: img/projects-82-procore-rfi-create-general-information.png
+- [ ] **PRJ-145** [Procore] Schedule Impact and Cost Impact are selects that a company fieldset can make required (shown required in this company; the default required set is Number, Subject, Assignees, Due Date, Question and RFI Manager). Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-86-procore-rfi-configurable-fieldset.png
+- [ ] **PRJ-146** [Procore] Linked drawings are listed under Links > Drawings as links. Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-84-procore-rfi-open-no-responses-return-court.png
+- [ ] **PRJ-147** [Procore] The create form footer has Cancel, Save as Draft and Save as Open. Evidence: img/projects-82-procore-rfi-create-general-information.png
+- [ ] **PRJ-148** [Procore] The responses area shows "There Are No Responses to Display Right Now" and Add Response when empty. Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-84-procore-rfi-open-no-responses-return-court.png
+- [ ] **PRJ-149** [Procore] An open RFI offers a "Return to RFI Manager's Court" button. Evidence: img/projects-84-procore-rfi-open-no-responses-return-court.png
+- [ ] **PRJ-150** [Procore] The RFI detail header has Create Revision, Edit, Create (related items) and Export. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
+- [ ] **PRJ-151** [Procore] The RFI detail has tabs General, Related Items, Emails and Change History with counts. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
+- [ ] **PRJ-152** [Procore] Each response shows author, company and timestamp; official responses carry an OFFICIAL RESPONSE tag. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
+- [ ] **PRJ-153** [Procore] A closed RFI shows a Closed pill with the closing date and time. Evidence: img/projects-83-procore-rfi-detail-official-response-closed.png
+- [ ] **PRJ-154** [Procore] A revision shows the previous request and official response with Copy to Current buttons. Evidence: img/projects-33-procore-rfi-detail-desktop-phone.png, img/projects-38-procore-rfi-revision-copy-to-current.png
+- [ ] **PRJ-155** [Procore] Admins can set which fields are required, optional or hidden, and add custom fields, through a fieldset. Evidence: img/projects-86-procore-rfi-configurable-fieldset.png
+- [ ] **PRJ-156** [Procore] RFI email settings have a default distribution, overdue reminder toggle and an event × role matrix with Reset to Default. Evidence: img/projects-85-procore-rfi-email-settings-matrix.png
+- [ ] **PRJ-157** [Procore] "Draft an RFI with AI (Beta)" in Assist drafts an RFI question from a short request. Evidence: img/projects-37-procore-rfi-assist-draft.png
+- [ ] **PRJ-158** [Procore] On the phone the RFI list shows revision, Ball in Court, due date and a due-status pill (Due in > 7 days, Due within 7 days, Overdue). Evidence: img/projects-34-procore-ios-rfi-list.png
+- [ ] **PRJ-159** [Procore] On the phone the RFI detail shows the question and an OFFICIAL RESPONSE card with attachments. Evidence: img/projects-35-procore-ios-appstore-rfi-official-response.png
+- [ ] **PRJ-160** [Procore] On the phone a response can be marked official with a toggle. Evidence: img/projects-39-procore-ios-rfi-mark-official-toggle.png
+- [ ] **PRJ-161** [Procore] A drawing markup can be linked to a draft RFI and shows a "Draft RFI" tag on the sheet. Evidence: img/projects-87-procore-drawing-draft-rfi-pin.png
 
 ### Schedule
 
-- [ ] **PRJ-162** The schedule has tabs Schedule, Baseline and Workday Exceptions. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png
-- [ ] **PRJ-163** A banner warns when the schedule is offline and hidden from subs and clients. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png
-- [ ] **PRJ-164** The schedule switches between Calendar, List and Gantt views. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png
-- [ ] **PRJ-165** The toolbar has a Schedule Offline/Online toggle, More Actions, Filter and New Schedule Item. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png, img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
-- [ ] **PRJ-166** The Gantt toolbar has a zoom select (Day/Week), Today, and Phases, Critical Path and Baseline toggles. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png, img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
-- [ ] **PRJ-167** The Gantt groups items into collapsible phases with summary bars. Evidence: img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
-- [ ] **PRJ-168** The Gantt draws dependency connectors between items and a vertical today line. Evidence: img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
-- [ ] **PRJ-169** Hovering a Gantt bar shows a card with dates, completion, work days and assignee. Evidence: img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
-- [ ] **PRJ-170** Clicking a dependency line asks to break the link with Cancel and Break. Evidence: img/projects-70-buildertrend-gantt-remove-link.png
-- [ ] **PRJ-171** The calendar shows multi-day bars coloured by phase and "+ n more" when a day overflows. Evidence: img/projects-101-buildertrend-schedule-calendar-bars.png
-- [ ] **PRJ-172** The calendar marks non-working days and highlights days while dragging to create an item. Evidence: img/projects-68-buildertrend-schedule-calendar.png
-- [ ] **PRJ-173** A schedule item has Title, Display Color, Assignees, Start Date, Work Days, computed End Date and an Hourly toggle. Evidence: img/projects-69-buildertrend-schedule-item-form.png
-- [ ] **PRJ-174** The baseline shows who set it and when, expected vs actual dates and slips in workdays and schedule days. Evidence: img/projects-72-buildertrend-schedule-baseline.png
-- [ ] **PRJ-175** Moving an item on an online schedule asks whom to notify and records a shift reason and notes. Evidence: img/projects-73-buildertrend-schedule-notify-shift-reason.png
-- [ ] **PRJ-176** Turning the schedule online shows a confirmation listing what changes (notifications sent, subs and client can see items). Evidence: img/projects-74-buildertrend-schedule-online-confirm.png
-- [ ] **PRJ-177** A WBS-style Gantt shows % complete rings and status pills in the grid and Today and Export in the toolbar. Evidence: img/projects-40-procore-schedule-gantt.png
+- [ ] **PRJ-162** [BT] The schedule has tabs Schedule, Baseline and Workday Exceptions. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png
+- [ ] **PRJ-163** [BT] A banner warns when the schedule is offline and hidden from subs and clients. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png
+- [ ] **PRJ-164** [BT] The schedule switches between Calendar, List and Gantt views. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png
+- [ ] **PRJ-165** [BT] The toolbar has a Schedule Offline/Online toggle, More Actions, Filter and New Schedule Item. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png, img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
+- [ ] **PRJ-166** [BT] The Gantt toolbar has a zoom select (Day/Week), Today, and Phases, Critical Path and Baseline toggles. Evidence: img/projects-71-buildertrend-gantt-view-toolbar.png, img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
+- [ ] **PRJ-167** [BT] The Gantt groups items into collapsible phases with summary bars. Evidence: img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
+- [ ] **PRJ-168** [BT] The Gantt draws dependency connectors between items and a vertical today line. Evidence: img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
+- [ ] **PRJ-169** [BT] Hovering a Gantt bar shows a card with dates, completion, work days and assignee. Evidence: img/projects-102-buildertrend-schedule-gantt-grid-dependencies.png
+- [ ] **PRJ-170** [BT] Clicking a dependency line asks to break the link with Cancel and Break. Evidence: img/projects-70-buildertrend-gantt-remove-link.png
+- [ ] **PRJ-171** [BT] The calendar shows multi-day bars coloured by phase and "+ n more" when a day overflows. Evidence: img/projects-101-buildertrend-schedule-calendar-bars.png
+- [ ] **PRJ-172** [BT] The calendar marks non-working days and highlights days while dragging to create an item. Evidence: img/projects-68-buildertrend-schedule-calendar.png
+- [ ] **PRJ-173** [BT] A schedule item has Title, Display Color, Assignees, Start Date, Work Days, computed End Date and an Hourly toggle. Evidence: img/projects-69-buildertrend-schedule-item-form.png
+- [ ] **PRJ-174** [BT] The baseline shows who set it and when, expected vs actual dates and slips in workdays and schedule days. Evidence: img/projects-72-buildertrend-schedule-baseline.png
+- [ ] **PRJ-175** [BT] Moving an item on an online schedule asks whom to notify and records a shift reason and notes. Evidence: img/projects-73-buildertrend-schedule-notify-shift-reason.png
+- [ ] **PRJ-176** [BT] Turning the schedule online shows a confirmation listing what changes (notifications sent, subs and client can see items). Evidence: img/projects-74-buildertrend-schedule-online-confirm.png
+- [ ] **PRJ-177** [Procore] A WBS-style Gantt shows % complete rings and status pills in the grid and Today and Export in the toolbar. Evidence: img/projects-40-procore-schedule-gantt.png
 
 ### Warranty and observations
 
-- [ ] **PRJ-178** A warranty claim has Claim # (auto-assign), required Title, Category (Add/Edit), Priority, Problem Description and Internal Comments. Evidence: img/projects-75-buildertrend-warranty-claim-form.png
-- [ ] **PRJ-179** A saved claim shows Service Appointments with the empty state "No service appointments have been scheduled" and Log Completed Service / Schedule Service Appointment. Evidence: img/projects-77-buildertrend-warranty-service-empty.png
-- [ ] **PRJ-180** A service appointment has Assigned to, Service on, Start/End Time, notes to sub and internal notes, acceptance requests to sub and client, and Final Work Approval. Evidence: img/projects-76-buildertrend-warranty-service-appointment.png
-- [ ] **PRJ-181** Observations list has List, Grouped by Type and Recycle Bin tabs, Bulk Actions and Edit/View per row. Evidence: img/projects-41-procore-observations-list-mobile-create.png
-- [ ] **PRJ-182** On the phone an observation is created with Title, required Type, Camera/Library/Files attachments, status chip and Create. Evidence: img/projects-41-procore-observations-list-mobile-create.png
-- [ ] **PRJ-183** Inspection checklist items are answered on the phone with ✓, × and NA buttons. Evidence: img/projects-42-procore-inspections-desktop-mobile.png
+- [ ] **PRJ-178** [BT] A warranty claim has Claim # (auto-assign), required Title, Category (Add/Edit), Priority, Problem Description and Internal Comments. Evidence: img/projects-75-buildertrend-warranty-claim-form.png
+- [ ] **PRJ-179** [BT] A saved claim shows Service Appointments with the empty state "No service appointments have been scheduled" and Log Completed Service / Schedule Service Appointment. Evidence: img/projects-77-buildertrend-warranty-service-empty.png
+- [ ] **PRJ-180** [BT] A service appointment has Assigned to, Service on, Start/End Time, notes to sub and internal notes, acceptance requests to sub and client, and Final Work Approval. Evidence: img/projects-76-buildertrend-warranty-service-appointment.png
+- [ ] **PRJ-181** [Procore] Observations list has List, Grouped by Type and Recycle Bin tabs, Bulk Actions and Edit/View per row. Evidence: img/projects-41-procore-observations-list-mobile-create.png
+- [ ] **PRJ-182** [Procore] On the phone an observation is created with Title, required Type, Camera/Library/Files attachments, status chip and Create. Evidence: img/projects-41-procore-observations-list-mobile-create.png
+- [ ] **PRJ-183** [Procore] Inspection checklist items are answered on the phone with ✓, × and NA buttons. Evidence: img/projects-42-procore-inspections-desktop-mobile.png
 
 ### Phone app and tablet
 
-- [ ] **PRJ-184** The phone app has a bottom tab bar with Tools, Drawings, Camera and Conversations. Evidence: img/projects-28-procore-ios-appstore-my-open-items.png, img/projects-34-procore-ios-rfi-list.png
-- [ ] **PRJ-185** Tool lists have an orange + floating button. Evidence: img/projects-34-procore-ios-rfi-list.png, img/projects-92-procore-ios-punch-empty-no-items.png, img/projects-93-procore-ios-punch-list-all-bic-status.png
-- [ ] **PRJ-186** My Open Items on the phone lists items from all tools with search, sort and filter chips and status pills. Evidence: img/projects-28-procore-ios-appstore-my-open-items.png
-- [ ] **PRJ-187** The tablet shows My Open Items full width with more filter chips. Evidence: img/projects-44-procore-ipad-my-open-items.png
-- [ ] **PRJ-188** The phone daily log shows the date with previous/next arrows, a Calendar View link and one row per log section. Evidence: img/projects-100-procore-ios-dailylog-sections-list.png
-- [ ] **PRJ-189** The phone daily log has a floating Complete Day button. Evidence: img/projects-23-procore-ios-dailylog-complete-day.png
-- [ ] **PRJ-190** The phone shows logged log types with check marks and a Logged confirmation. Evidence: img/projects-24-procore-ios-appstore-dailylog-types.png
-- [ ] **PRJ-191** The phone camera has album selection, zoom, 360°/Markup/Photo modes and tagging icons. Evidence: img/projects-103-procore-ios-appstore-camera.png
-- [ ] **PRJ-192** The leader markets Offline Sync and Dark Mode for the phone app. Evidence: img/projects-43-procore-ios-appstore-offline-dark-mode.png
-- [ ] **PRJ-193** The residential phone app has tabs Home, Schedule, Time Clock, Daily Logs and More, and a + button that opens a Quick Add sheet (photo, files, daily log, to-do, message, receipt). Evidence: img/projects-60-buildertrend-mobile-quick-add.png
-- [ ] **PRJ-194** Adding a daily log on the phone offers Close draft and Save; drafts stay on the device. Evidence: img/projects-61-buildertrend-mobile-add-daily-log-voice.png, img/projects-62-buildertrend-mobile-draft-camera.png
-- [ ] **PRJ-195** The daily log notes field supports keyboard dictation. Evidence: img/projects-61-buildertrend-mobile-add-daily-log-voice.png
-- [ ] **PRJ-196** Phone daily log attachments offer Camera, Choose Media (multi-select) and More. Evidence: img/projects-61-buildertrend-mobile-add-daily-log-voice.png, img/projects-62-buildertrend-mobile-draft-camera.png
-- [ ] **PRJ-197** The phone daily logs list has search and a floating Filters pill. Evidence: img/projects-63-buildertrend-mobile-daily-logs-list-detail.png
-- [ ] **PRJ-198** Phone daily log details show notes, attachments with See All, "Who Was On Site?", comments and related to-dos with Add Related To-Do. Evidence: img/projects-63-buildertrend-mobile-daily-logs-list-detail.png, img/projects-64-buildertrend-mobile-daily-log-comments-related.png
-- [ ] **PRJ-199** The phone daily log detail shows a weather card and extra fields such as Equipment and an Approval checkbox. Evidence: img/projects-78-buildertrend-ios-appstore-daily-log-details.png
-- [ ] **PRJ-200** On the tablet the daily logs list and details show side by side. Evidence: img/projects-80-buildertrend-ipad-daily-logs-split.png
+- [ ] **PRJ-184** [Procore] The phone app has a bottom tab bar whose set varies by app version (for example Tools, Drawings, Camera, Conversations; or Overview, Tools, Drawings, Camera, Conversations). Evidence: img/projects-28-procore-ios-appstore-my-open-items.png, img/projects-33-procore-rfi-detail-desktop-phone.png, img/projects-34-procore-ios-rfi-list.png
+- [ ] **PRJ-185** [Procore] Tool lists have an orange + floating button. Evidence: img/projects-34-procore-ios-rfi-list.png, img/projects-92-procore-ios-punch-empty-no-items.png, img/projects-93-procore-ios-punch-list-all-bic-status.png
+- [ ] **PRJ-186** [Procore] My Open Items on the phone lists items from all tools with search, sort and filter chips and status pills. Evidence: img/projects-28-procore-ios-appstore-my-open-items.png
+- [ ] **PRJ-187** [Procore] The tablet shows My Open Items full width with more filter chips. Evidence: img/projects-44-procore-ipad-my-open-items.png
+- [ ] **PRJ-188** [Procore] The phone daily log shows the date with previous/next arrows, a Calendar View link and one row per log section. Evidence: img/projects-100-procore-ios-dailylog-sections-list.png
+- [ ] **PRJ-189** [Procore] The phone daily log has a floating Complete Day button. Evidence: img/projects-23-procore-ios-dailylog-complete-day.png
+- [ ] **PRJ-190** [Procore] The phone shows logged log types with check marks and a Logged confirmation. Evidence: img/projects-24-procore-ios-appstore-dailylog-types.png
+- [ ] **PRJ-191** [Procore] The phone camera has album selection, zoom, 360°/Markup/Photo modes and tagging icons. Evidence: img/projects-103-procore-ios-appstore-camera.png
+- [ ] **PRJ-192** [Procore] The leader markets Offline Sync and Dark Mode for the phone app. Evidence: img/projects-43-procore-ios-appstore-offline-dark-mode.png
+- [ ] **PRJ-193** [BT] The residential phone app has tabs Home, Schedule, Time Clock, Daily Logs and More, and a + button that opens a Quick Add sheet (photo, files, daily log, to-do, message, receipt). Evidence: img/projects-60-buildertrend-mobile-quick-add.png
+- [ ] **PRJ-194** [BT] Adding a daily log on the phone offers Close draft and Save; drafts stay on the device. Evidence: img/projects-61-buildertrend-mobile-add-daily-log-voice.png, img/projects-62-buildertrend-mobile-draft-camera.png
+- [ ] **PRJ-195** [BT] The daily log notes field supports keyboard dictation. Evidence: img/projects-61-buildertrend-mobile-add-daily-log-voice.png
+- [ ] **PRJ-196** [BT] Phone daily log attachments offer Camera, Choose Media and More. Evidence: img/projects-61-buildertrend-mobile-add-daily-log-voice.png, img/projects-62-buildertrend-mobile-draft-camera.png
+- [ ] **PRJ-197** [BT] The phone daily logs list has search and a floating Filters pill. Evidence: img/projects-63-buildertrend-mobile-daily-logs-list-detail.png
+- [ ] **PRJ-198** [BT] Phone daily log details show notes, attachments with See All, "Who Was On Site?", comments and related to-dos with Add Related To-Do. Evidence: img/projects-63-buildertrend-mobile-daily-logs-list-detail.png, img/projects-64-buildertrend-mobile-daily-log-comments-related.png
+- [ ] **PRJ-199** [BT] The phone daily log detail shows a weather card and custom fields such as Equipment and an Approval checkbox. Evidence: img/projects-78-buildertrend-ios-appstore-daily-log-details.png
+- [ ] **PRJ-200** [BT] On the tablet the daily logs list and details show side by side. Evidence: img/projects-80-buildertrend-ipad-daily-logs-split.png
+
+### Buildertrend RFIs and client updates
+
+- [ ] **PRJ-201** [BT] Buildertrend RFIs sit under the Messaging menu with Comments, Messages, Notification History and Surveys. Evidence: img/projects-114-buildertrend-messaging-menu-rfis.png
+- [ ] **PRJ-202** [BT] The RFIs list spans open jobs with a Filter and + RFI; creating from the dashboard first asks to Select a Job. Evidence: img/projects-115-buildertrend-rfis-list-select-job.png
+- [ ] **PRJ-203** [BT] The RFI form has Title, auto ID #, Assignee, Viewers, Due date (Choose date or Link to Schedule Item with n days Before/After), Reminder, Related, rich-text Question and Attachments. Evidence: img/projects-116-buildertrend-rfi-form.png
+- [ ] **PRJ-204** [BT] A saved RFI shows status "Not sent" with Send and Mark complete buttons. Evidence: img/projects-117-buildertrend-rfi-saved-send.png
+- [ ] **PRJ-205** [BT] Responses on an RFI each have an Approve link; Approve or Mark complete closes the RFI; a New Answer can reassign the RFI. Evidence: img/projects-118-buildertrend-rfi-responses-approve.png
+- [ ] **PRJ-206** [BT] A header popover counts "Updates shared with clients this month" with Client Updates and Daily Logs links. Evidence: img/projects-119-buildertrend-client-updates-counter.png
+
 
 ### Unevidenced (needs a signed-in check)
 
-These behaviours are stated in the leaders' help text but no screenshot in this file shows them. They are not counted in the 200.
+These behaviours are stated in the leaders' help text but no screenshot in this file shows them. They are not counted in the 206.
 
 - **PRJ-U01** Future dates cannot be opened in the daily log calendar or chosen for a new daily log (Procore calendar help; Buildertrend mobile help says "Daily Logs cannot be created on a future date").
 - **PRJ-U02** A daily log cannot be completed unless it has at least one entry other than weather or photos, and all pending entries are approved or rejected (Procore help).
@@ -1046,6 +1131,17 @@ These behaviours are stated in the leaders' help text but no screenshot in this 
 - **PRJ-U30** The web Quick Create menu lists item types (Procore); exact list not seen.
 - **PRJ-U31** Toast "Your note was successfully added" after adding a project note (seen only at very small size in a video frame).
 - **PRJ-U32** Dark mode on the web apps of either leader.
+- **PRJ-U33** [Procore] RFI status "Closed – Revised" for an RFI superseded by a revision; revisions on by default for projects created after 23 Sep 2025 (help "Revise an RFI").
+- **PRJ-U34** [Procore] AI Shortcuts (Summarize, Translate, Extract details) on RFIs, submittals and daily logs (10 Nov 2026).
+- **PRJ-U35** [Procore] Project Overview admin-standardised card layout (16 Jun 2026) and the "Recently Changed Items" card (15 Dec 2026).
+- **PRJ-U36** [Procore] Create Project form with project template (copies tools, settings, directory) and stage.
+- **PRJ-U37** [Procore] Project Directory: companies and people that feed every picker; add person/company, permission template.
+- **PRJ-U38** [Procore] Daily Log: attach existing photos from the Photos tool (13 Oct 2026); reason required to reject a collaborator entry; bulk reject on mobile; new custom field types (15 Dec 2026).
+- **PRJ-U39** [BT] Client Portal: the client sees shared daily logs, schedule, photos, change orders, selections, warranty claims and tasks assigned to them.
+- **PRJ-U40** [BT] Client Updates: weekly owner updates, AI-drafted since 29 Sep 2026 from logs, schedule, change orders and invoices.
+- **PRJ-U41** [BT] Tasks: admin setting to require all subtasks complete before the parent; CSV import; tasks created from the All Jobs list go to a "General" job.
+- **PRJ-U42** [BT] Subs can submit RFIs from their portal and are alerted when a reply is posted.
+- **PRJ-U43** [Procore] Lookahead schedules (the selector is visible in img/projects-40, behaviour not captured).
 
 ---
 
@@ -1070,12 +1166,12 @@ These notes say where the leaders' behaviour above has to change for Indian inte
 
 ## 7. Open questions and unverified items
 
-1. A desktop screenshot of Procore's modernised Punch List list view (with the dashboard charts) was not found publicly; its exact layout is described from help text only.
+1. A desktop screenshot of Procore's modernised Punch List list view (released 10 Nov 2026, with dashboard charts) was not found publicly; its exact layout is described from help text only.
 2. Procore's web Quick Create menu contents were not captured.
 3. Procore's Daily Log calendar on the web was described from help text and a help-centre figure of day cells; the full month page and side panel were not captured.
-4. Buildertrend's RFI feature exists (job Prefix applies to RFIs) but no Buildertrend RFI screen was found.
-5. Buildertrend renamed To-Do's to Tasks on 6 May 2026; the screens in this file are the To-Do versions. The Tasks screens may differ.
-6. The Buildertrend change-orders help article returned "We can't find this page"; change orders are out of scope here but should be researched in the financial module.
+4. Buildertrend RFIs are now covered (2.10.7); its RFI list columns beyond Job, ID and Title were not captured.
+5. Buildertrend Tasks are covered from the help centre (2.9); the mobile Tasks screens and the new Buildertrend mobile app announced 29 Sep 2026 were not captured.
+6. Buildertrend change orders live at /help-article/change-order-overview/ (the slug tried first was wrong); they belong to the financial module.
 7. Several Procore help-centre figures are wireframes with blurred or grey text (captions say so). Behaviour in them is confirmed by the help text, but colours and spacing are not.
 8. Loading, error and permission-denied states: only the punch item skeleton (img/projects-94) and empty states (img/projects-07, 77, 82, 92, 99) were captured. Error and permission-denied screens need a signed-in check.
 9. Dark mode on the web for both leaders is unverified; Procore advertises dark mode on its phone app only.
