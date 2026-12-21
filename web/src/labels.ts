@@ -1,7 +1,8 @@
-// All user-facing text in one place, in plain industry language.
-// Keeping strings here makes Hindi and regional languages a translation job later.
+// All user-facing text in one place, in plain industry language. Hindi (labels.hi.ts) replaces what it has
+// translated; anything it doesn't have stays in English.
+import { hi } from './labels.hi';
 
-export const labels = {
+const en = {
   phone: {
     sortedBy: (what: string) => `Sorted by ${what.toLowerCase()}`,
     today: 'Today',
@@ -1106,6 +1107,7 @@ export const labels = {
     details: 'Details',
     addFieldsHint: 'Add fields for this object in Settings, Fields.',
   },
+  language: { label: 'Language', english: 'English', hindi: 'हिन्दी', note: 'Only some screens are in Hindi so far; the rest show in English.', switchTo: 'हिन्दी' },
   snagPublic: {
     from: (firm: string, project: string) => `${firm} · ${project}`,
     title: (who: string) => `Snags for ${who}`,
@@ -5193,3 +5195,27 @@ export const labels = {
     action: { view: 'View', create: 'Create', edit: 'Edit', delete: 'Delete' } as Record<string, string>,
   },
 } as const;
+
+/** A translation has the same shape as the English text, with any part left out. */
+type Widen<T> = T extends string ? string : T extends (...a: infer A) => unknown ? (...a: A) => string : T extends readonly unknown[] ? T : T extends object ? { -readonly [K in keyof T]?: Widen<T[K]> } : T;
+export type Translation = Widen<typeof en>;
+
+export type Language = 'en' | 'hi';
+const LANG_KEY = 'archcrm.lang';
+/** The person's language on this device, picked in Your profile (the page reloads to apply it). */
+export const language: Language = typeof localStorage !== 'undefined' && localStorage.getItem(LANG_KEY) === 'hi' ? 'hi' : 'en';
+export function setLanguage(lang: Language) {
+  localStorage.setItem(LANG_KEY, lang);
+  window.location.reload();
+}
+
+function merge(base: unknown, over: unknown): unknown {
+  if (over === undefined) return base;
+  if (typeof base !== 'object' || base === null || Array.isArray(base) || typeof over !== 'object' || over === null || Array.isArray(over)) return over;
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(over as Record<string, unknown>)) out[k] = merge((base as Record<string, unknown>)[k], v);
+  return out;
+}
+
+export const labels = (language === 'hi' ? merge(en, hi) : en) as typeof en;
+if (typeof document !== 'undefined') document.documentElement.lang = language;

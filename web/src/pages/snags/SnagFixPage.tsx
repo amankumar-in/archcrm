@@ -8,7 +8,7 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
-import { labels } from '../../labels';
+import { labels, language, setLanguage } from '../../labels';
 
 const t = labels.snagPublic;
 const pt = labels.ptools;
@@ -54,6 +54,11 @@ export function SnagFixPage() {
   return (
     <div className="booking">
       <header className="booking-head">
+        <span>
+          <Button appearance="subtle" spacing="compact" onClick={() => setLanguage(language === 'hi' ? 'en' : 'hi')}>
+            {labels.language.switchTo}
+          </Button>
+        </span>
         <p className="muted">{t.from(d.firm, d.project)}</p>
         <h1 className="booking-title">{t.title(d.contractor)}</h1>
         {d.address && <p className="muted">{d.address}</p>}

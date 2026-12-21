@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
 import { TwoFactorSetup } from './TwoFactorSetup';
 import { authClient } from '../../lib/auth-client';
-import { labels } from '../../labels';
+import { labels, language, setLanguage, type Language } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useColorModePreference, type ColorModePreference } from '../../theme/color-mode';
 import { BackToSettings } from './SettingsHome';
@@ -97,6 +97,19 @@ export function ProfileSettings() {
               { name: 'theme', value: 'auto', label: s.themeAuto },
             ]}
           />
+        </Panel>
+
+        <Panel title={labels.language.label}>
+          <RadioGroup
+            name="language"
+            value={language}
+            onChange={(e) => setLanguage(e.currentTarget.value as Language)}
+            options={[
+              { name: 'language', value: 'en', label: labels.language.english },
+              { name: 'language', value: 'hi', label: labels.language.hindi },
+            ]}
+          />
+          <p className="muted">{labels.language.note}</p>
         </Panel>
       </div>
     </>
