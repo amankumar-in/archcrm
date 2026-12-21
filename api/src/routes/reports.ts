@@ -10,6 +10,7 @@ import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden } from '../lib/errors.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
+import { overdueTaskSql } from '../lib/counts.js';
 import { lostReasons } from '../modules/deal-options.js';
 import { allocate } from '../lib/milestones.js';
 
@@ -61,7 +62,7 @@ async function leadCohort(q: Q) {
   return rows<{ source: string; total: number; contacted: number; visited: number; deals: number; booked: number; booked_value: number }>(sql`
     with l as (
       select id, source, status from lead
-      where workspace_id = ${q.ws} and ${inRange(sql`created_at`, q)} ${ownerIs(sql`owner_id`, q)}
+      where workspace_id = ${q.ws} and archived_at is null and ${inRange(sql`created_at`, q)} ${ownerIs(sql`owner_id`, q)}
     ), f as (
       select l.id, l.source,
         (l.status <> 'new' or exists (select 1 from lead_activity a where a.lead_id = l.id and a.type in ('call', 'note'))) as contacted,
@@ -157,14 +158,14 @@ async function sources(q: Q, p: Q): Promise<Report> {
 async function teamRows(q: Q) {
   return rows<{ id: string; name: string; email: string; leads: number; calls: number; visits: number; deals: number; booked: number; booked_value: number; tasks_done: number; tasks_overdue: number }>(sql`
     select u.id, u.name, u.email,
-      (select count(*) from lead l where l.workspace_id = ${q.ws} and l.owner_id = u.id and ${inRange(sql`l.created_at`, q)})::int as leads,
+      (select count(*) from lead l where l.workspace_id = ${q.ws} and l.archived_at is null and l.owner_id = u.id and ${inRange(sql`l.created_at`, q)})::int as leads,
       (select count(*) from lead_activity a where a.workspace_id = ${q.ws} and a.created_by = u.id and a.type = 'call' and ${inRange(sql`a.created_at`, q)})::int as calls,
       (select count(*) from site_visit v where v.workspace_id = ${q.ws} and v.assigned_to = u.id and v.status = 'completed' and ${inRange(sql`v.scheduled_at`, q)})::int as visits,
-      (select count(*) from deal d where d.workspace_id = ${q.ws} and d.owner_id = u.id and ${inRange(sql`d.created_at`, q)})::int as deals,
-      (select count(*) from deal d join pipeline_stage s on s.id = d.stage_id where d.workspace_id = ${q.ws} and d.owner_id = u.id and s.kind = 'won' and ${inRange(sql`d.closed_at`, q)})::int as booked,
-      (select coalesce(sum(d.value), 0) from deal d join pipeline_stage s on s.id = d.stage_id where d.workspace_id = ${q.ws} and d.owner_id = u.id and s.kind = 'won' and ${inRange(sql`d.closed_at`, q)})::bigint as booked_value,
+      (select count(*) from deal d where d.workspace_id = ${q.ws} and d.archived_at is null and d.owner_id = u.id and ${inRange(sql`d.created_at`, q)})::int as deals,
+      (select count(*) from deal d join pipeline_stage s on s.id = d.stage_id where d.workspace_id = ${q.ws} and d.archived_at is null and d.owner_id = u.id and s.kind = 'won' and ${inRange(sql`d.closed_at`, q)})::int as booked,
+      (select coalesce(sum(d.value), 0) from deal d join pipeline_stage s on s.id = d.stage_id where d.workspace_id = ${q.ws} and d.archived_at is null and d.owner_id = u.id and s.kind = 'won' and ${inRange(sql`d.closed_at`, q)})::bigint as booked_value,
       (select count(*) from task t where t.workspace_id = ${q.ws} and t.assigned_to = u.id and t.status = 'done' and ${inRange(sql`t.completed_at`, q)})::int as tasks_done,
-      (select count(*) from task t where t.workspace_id = ${q.ws} and t.assigned_to = u.id and t.status = 'open' and t.due_at < ${now()})::int as tasks_overdue
+      (select count(*) from task t where t.workspace_id = ${q.ws} and t.assigned_to = u.id and ${overdueTaskSql('t')})::int as tasks_overdue
     from membership m join "user" u on u.id = m.user_id
     where m.workspace_id = ${q.ws} and m.status = 'active' ${ownerIs(sql`u.id`, q)}
     order by u.name`);
@@ -249,7 +250,7 @@ async function closedDeals(q: Q) {
   return rows<{ value: number | null; created_at: string; closed_at: string; lost_reason: string | null; kind: 'won' | 'lost'; owner_name: string | null }>(sql`
     select d.value, d.created_at, d.closed_at, d.lost_reason, s.kind, u.name as owner_name
     from deal d join pipeline_stage s on s.id = d.stage_id left join "user" u on u.id = d.owner_id
-    where d.workspace_id = ${q.ws} and s.kind in ('won', 'lost') and ${inRange(sql`d.closed_at`, q)}
+    where d.workspace_id = ${q.ws} and d.archived_at is null and s.kind in ('won', 'lost') and ${inRange(sql`d.closed_at`, q)}
       ${ownerIs(sql`d.owner_id`, q)} ${q.pipelineId ? sql`and d.pipeline_id = ${q.pipelineId}` : sql``}`);
 }
 
