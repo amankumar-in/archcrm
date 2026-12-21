@@ -4,7 +4,6 @@ import Button from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';
-import SectionMessage from '@atlaskit/section-message';
 import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
 import { TextField } from '../../components/fields';
@@ -169,10 +168,13 @@ export function WhatsNext({ q, shown, actions }: { q: Quotation; shown: string; 
     shown === 'draft' ? t.nextDraft : shown === 'viewed' && q.viewedAt ? t.nextViewed(ago(q.viewedAt)) : shown === 'expired' ? t.nextExpired : shown === 'accepted' ? t.nextAccepted : shown === 'sent' ? t.nextSent : null;
   if (!text) return null;
   return (
-    <SectionMessage appearance={shown === 'expired' ? 'warning' : shown === 'accepted' ? 'success' : 'information'} title={t.whatsNext}>
-      <p>{text}</p>
-      {actions && <div className="quick-actions">{actions}</div>}
-    </SectionMessage>
+    // One slim line with the action inline (Zoho's What's next), the same strip as invoices and bills.
+    <div className={`next-strip${shown === 'expired' ? ' next-strip-warn' : shown === 'accepted' ? ' next-strip-good' : ''}`} role="status">
+      <span className="next-strip-text">
+        <span className="strong">{t.whatsNext}</span> {text}
+      </span>
+      {actions && <span className="quick-actions">{actions}</span>}
+    </div>
   );
 }
 

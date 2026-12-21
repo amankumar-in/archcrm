@@ -10,6 +10,7 @@ import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../compo
 import { MoreActions, RecordLayout } from '../../components/Record';
 import { EmailQuoteModal, QuoteActivity, QuoteApprovalBanner, QuoteFiles } from './QuoteExtras';
 import { QuoteVisuals } from './QuoteVisuals';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
@@ -145,7 +146,7 @@ function Editor({ data }: { data: QuoteDetail }) {
   const [booking, setBooking] = useState<'accept' | 'start' | null>(null);
   const [emailing, setEmailing] = useState(false);
   const [savedToLibrary, setSavedToLibrary] = useState<Record<string, boolean>>({});
-  const [linkCopied, setLinkCopied] = useState(false);
+  const isMobile = useIsMobile();
 
   const sections = [...new Set(rows.map((r) => r.section))];
   const items = rows.map((r) => ({ ...toItem(r), section: r.section }));
@@ -330,7 +331,7 @@ function Editor({ data }: { data: QuoteDetail }) {
     try {
       const { url } = await shareLink();
       await navigator.clipboard.writeText(url);
-      setLinkCopied(true);
+      toast(t.linkCopied);
     } catch (e) {
       setError(e as Error);
     }
@@ -375,59 +376,64 @@ function Editor({ data }: { data: QuoteDetail }) {
           </span>
         }
         description={[quoteNumber(q.number, q.version), q.clientName, inr2(editable ? totals.total : q.total)].filter(Boolean).join(' · ')}
-        actions={
-          <span className="quick-actions">
-            <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
-            {q.status !== 'draft' && q.status !== 'pending_approval' && (
-              <>
-                <Button onClick={() => void shareOnWhatsApp()}>{t.share}</Button>
-                <Button appearance="subtle" onClick={() => void copyLink()}>{linkCopied ? t.linkCopied : t.copyLink}</Button>
-                {can('quotations.edit') && <Button onClick={() => setEmailing(true)}>{labels.quoteX.email}</Button>}
-              </>
-            )}
-            {q.status === 'draft' && can('quotations.edit') && (
+        actions={(() => {
+          // Zoho's flat toolbar: a few outline buttons, one primary for the next step, and the rest in More.
+          // On a phone only the primary and More stay, so the bar is one row.
+          const sent = q.status !== 'draft' && q.status !== 'pending_approval';
+          const toInvoice = async () => {
+            try {
+              const res = await api<{ invoice: { id: string } }>(`/api/quotations/${q.id}/invoice`, { method: 'POST' });
+              navigate(`/app/invoices/${res.invoice.id}`);
+            } catch (e) {
+              setError(e as Error);
+            }
+          };
+          const canInvoice = (q.status === 'accepted' || q.status === 'sent') && can('invoices.create');
+          const primary =
+            q.status === 'draft' && can('quotations.edit') ? (
               <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.markSent}</Button>
-            )}
-            {q.status === 'accepted' && (q.projectId ? (
-              <LinkButton appearance="primary" href={`/app/projects/${q.projectId}`}>{t.openProject}</LinkButton>
-            ) : (
-              can('projects.create') && <Button appearance="primary" onClick={() => setBooking('start')}>{t.startProjectBtn}</Button>
-            ))}
-            {(q.status === 'accepted' || q.status === 'sent') && can('invoices.create') && (
-              <Button
-                onClick={async () => {
-                  try {
-                    const res = await api<{ invoice: { id: string } }>(`/api/quotations/${q.id}/invoice`, { method: 'POST' });
-                    navigate(`/app/invoices/${res.invoice.id}`);
-                  } catch (e) {
-                    setError(e as Error);
-                  }
-                }}
-              >
-                {labels.quoteX.toInvoice}
-              </Button>
-            )}
-            {q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && (
-              <Button onClick={() => (q.status === 'accepted' ? setConfirm('revise') : void revise())}>{t.newVersion}</Button>
-            )}
-            <MoreActions
-              label={labels.quoteX.more}
-              items={[
-                can('quotations.create') && { label: t.clone, onClick: () => void clone() },
-                can('quotations.create') && { label: t.saveAsTemplate, onClick: () => setTemplateOpen(true) },
-                can('quotations.edit') &&
-                  data.quotation.shared && {
-                    label: labels.quoteX.disableLink,
-                    onClick: async () => {
-                      await api(`/api/quotations/${q.id}/link`, { method: 'POST', json: { disable: true } });
-                      toast(labels.quoteX.linkOff);
-                      await refresh();
+            ) : q.status === 'accepted' ? (
+              q.projectId ? (
+                <LinkButton appearance="primary" href={`/app/projects/${q.projectId}`}>{t.openProject}</LinkButton>
+              ) : can('projects.create') ? (
+                <Button appearance="primary" onClick={() => setBooking('start')}>{t.startProjectBtn}</Button>
+              ) : null
+            ) : q.status === 'sent' && canInvoice ? (
+              <Button appearance="primary" onClick={() => void toInvoice()}>{labels.quoteX.toInvoice}</Button>
+            ) : null;
+          const reviseItem = q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && { label: t.newVersion, onClick: () => (q.status === 'accepted' ? setConfirm('revise') : void revise()) };
+          return (
+            <span className="quick-actions">
+              {!isMobile && reviseItem && <Button onClick={reviseItem.onClick}>{t.newVersion}</Button>}
+              {!isMobile && sent && can('quotations.edit') && <Button onClick={() => setEmailing(true)}>{labels.quoteX.email}</Button>}
+              {!isMobile && sent && <Button onClick={() => void shareOnWhatsApp()}>{t.share}</Button>}
+              {!isMobile && <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>}
+              {primary}
+              <MoreActions
+                label={labels.quoteX.more}
+                items={[
+                  isMobile && reviseItem,
+                  isMobile && sent && can('quotations.edit') && { label: labels.quoteX.email, onClick: () => setEmailing(true) },
+                  isMobile && sent && { label: t.share, onClick: () => void shareOnWhatsApp() },
+                  isMobile && { label: t.print, onClick: () => navigate(`/app/quotations/${q.id}/print`) },
+                  sent && { label: t.copyLink, onClick: () => void copyLink() },
+                  q.status === 'accepted' && canInvoice && { label: labels.quoteX.toInvoice, onClick: () => void toInvoice() },
+                  can('quotations.create') && { label: t.clone, onClick: () => void clone() },
+                  can('quotations.create') && { label: t.saveAsTemplate, onClick: () => setTemplateOpen(true) },
+                  can('quotations.edit') &&
+                    data.quotation.shared && {
+                      label: labels.quoteX.disableLink,
+                      onClick: async () => {
+                        await api(`/api/quotations/${q.id}/link`, { method: 'POST', json: { disable: true } });
+                        toast(labels.quoteX.linkOff);
+                        await refresh();
+                      },
                     },
-                  },
-              ]}
-            />
-          </span>
-        }
+                ]}
+              />
+            </span>
+          );
+        })()}
       />
       {editable && missing.length > 0 && can('settings.workspace') && (
         <SectionMessage appearance="warning">
