@@ -26,7 +26,7 @@ export const invoice = pgTable(
     seq: integer('seq'),
     /** As printed: INV/2026-27/0001 or PI/2026-27/0001. */
     number: text('number'),
-    status: text('status').$type<'draft' | 'issued' | 'partly_paid' | 'paid' | 'void'>().notNull().default('draft'),
+    status: text('status').$type<'draft' | 'issued' | 'partly_paid' | 'paid' | 'written_off' | 'void'>().notNull().default('draft'),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
@@ -62,6 +62,14 @@ export const invoice = pgTable(
     issuedAt: timestamp('issued_at', { withTimezone: true }),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidReason: text('void_reason'),
+    /** When the client first opened the shared link (Zoho's eye icon). */
+    viewedAt: timestamp('viewed_at', { withTimezone: true }),
+    /** A balance the firm gave up on (Zoho's Write Off), with the date and reason; Cancel Write Off reopens it. */
+    writtenOffOn: date('written_off_on'),
+    writeOffAmount: money('write_off_amount'),
+    writeOffReason: text('write_off_reason'),
+    expectedPaymentDate: date('expected_payment_date'),
+    reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -112,6 +120,9 @@ export const invoicePayment = pgTable(
     mode: text('mode').notNull(),
     reference: text('reference'),
     note: text('note'),
+    /** Bank charges taken by the client's bank; they settle the invoice but are an expense to the firm. */
+    bankCharges: money('bank_charges').notNull().default(0),
+    depositTo: text('deposit_to'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },

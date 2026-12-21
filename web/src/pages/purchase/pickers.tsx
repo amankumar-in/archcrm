@@ -76,11 +76,11 @@ export function ProjectSelect({ id, label, value, onChange }: { id: string; labe
 }
 
 /** Bank account, cash, petty cash, or a new account typed in. */
-export function PaidThroughField({ id, value, onChange, options }: { id: string; value: string; onChange: (v: string) => void; options: string[] }) {
+export function PaidThroughField({ id, value, onChange, options, label, hint }: { id: string; value: string; onChange: (v: string) => void; options: string[]; label?: string; hint?: string | null }) {
   const opts = options.map((o) => ({ value: o, label: o }));
   return (
     <div className="field">
-      <Label htmlFor={id}>{t.paidThrough}</Label>
+      <Label htmlFor={id}>{label ?? t.paidThrough}</Label>
       <CreatableSelect
         inputId={id}
         options={opts}
@@ -90,7 +90,7 @@ export function PaidThroughField({ id, value, onChange, options }: { id: string;
         formatCreateLabel={(v) => `+ ${v}`}
         {...menu}
       />
-      <span className="muted">{t.paidThroughHint}</span>
+      {hint !== null && <span className="muted">{hint ?? t.paidThroughHint}</span>}
     </div>
   );
 }
@@ -147,7 +147,7 @@ export interface HistoryItem {
 }
 
 /** Comments & History: newest first, with a box to add a comment. */
-export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'order' | 'bill' | 'credit' | 'expense'; entityId: string; items: HistoryItem[]; onChange: () => Promise<unknown> }) {
+export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'order' | 'bill' | 'credit' | 'expense' | 'invoice'; entityId: string; items: HistoryItem[]; onChange: () => Promise<unknown> }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);

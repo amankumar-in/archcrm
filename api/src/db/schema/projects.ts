@@ -173,6 +173,8 @@ export const projectPayment = pgTable(
     /** upi, neft, rtgs, imps, cheque, cash, card */
     mode: text('mode').notNull(),
     reference: text('reference'),
+    depositTo: text('deposit_to'),
+    bankCharges: bigint('bank_charges', { mode: 'number' }).notNull().default(0),
     note: text('note'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),

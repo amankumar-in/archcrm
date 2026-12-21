@@ -1,5 +1,5 @@
 // Types and helpers for invoices (GST tax invoices and proformas).
-export type InvoiceStatus = 'draft' | 'issued' | 'partly_paid' | 'paid' | 'void';
+export type InvoiceStatus = 'draft' | 'issued' | 'partly_paid' | 'paid' | 'written_off' | 'void';
 export type InvoiceKind = 'tax' | 'proforma' | 'credit_note';
 
 export interface InvoiceRow {
@@ -16,6 +16,10 @@ export interface InvoiceRow {
   paid: number;
   balance: number;
   overdue: boolean;
+  overdueDays?: number;
+  dueToday?: boolean;
+  viewedAt?: string | null;
+  writeOffAmount?: number | null;
 }
 
 export interface InvoiceItem {
@@ -62,9 +66,17 @@ export interface InvoiceDetail {
     terms: string | null;
     voidReason: string | null;
     shared: boolean;
+    viewedAt?: string | null;
+    writtenOffOn?: string | null;
+    writeOffAmount?: number | null;
+    writeOffReason?: string | null;
+    expectedPaymentDate?: string | null;
+    reminderSentAt?: string | null;
   };
+  history?: import('../pages/purchase/pickers').HistoryItem[];
+  unbilledExpenses?: Array<{ id: string; number: number; date: string; description: string; costCode: string; amount: number; taxable: number; gstRate: number }>;
   items: InvoiceItem[];
-  payments: Array<{ id: string; amount: number; tds?: number; receivedOn: string; mode: string; reference: string | null; byName?: string | null }>;
+  payments: Array<{ id: string; amount: number; tds?: number; bankCharges?: number; depositTo?: string | null; receivedOn: string; mode: string; reference: string | null; byName?: string | null }>;
   credits?: Array<{ id: string; number: string | null; total: number; status: InvoiceStatus; invoiceDate: string }>;
   related?: Array<{ id: string; number: string | null; kind: InvoiceKind; status: InvoiceStatus }>;
   projectBilling?: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null;
