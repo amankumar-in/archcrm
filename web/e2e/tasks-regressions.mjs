@@ -25,6 +25,7 @@ let taskId = null;
 let leadId = null;
 let dealId = null;
 let snagId = null;
+let lateId = null;
 let snagProject = null;
 try {
   // A deal with a task due today, assigned to me.
@@ -97,10 +98,30 @@ try {
     const cal2 = (await call('GET', `/api/calendar?from=${encodeURIComponent(from2)}&to=${encodeURIComponent(to2)}`)).json.items ?? [];
     check('the snag is on the calendar on its due date', cal2.some((x) => x.workKind === 'snag' && x.title === `Snag: E2E snag ${stamp}`));
   } else check('snag checks need a project and my user id', false, `${Boolean(proj)} ${Boolean(myId)}`);
+
+  // Home: greeting, the late task under Needs your attention with its action, the work widget, and Customise Home.
+  const late = (await call('POST', '/api/tasks', { title: `E2E late ${stamp}`, dueAt: new Date(Date.now() - 3600_000).toISOString() })).json.task;
+  lateId = late.id;
+  await p.goto(`${APP}/app`, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(1500);
+  check('Home greets by first name', /Good (morning|afternoon|evening), /.test(await p.locator('.home-greeting').innerText()));
+  const att = p.locator('.panel', { hasText: 'Needs your attention' });
+  check('a late task is under Needs your attention with Open', (await att.locator('.hw-row', { hasText: `E2E late ${stamp}` }).getByRole('link', { name: 'Open' }).count()) === 1);
+  const tw = p.locator('.panel', { hasText: 'Tasks •' });
+  await tw.getByRole('button', { name: `Mark E2E late ${stamp} done` }).click();
+  await p.waitForTimeout(800);
+  check('completing a task on Home marks it done everywhere', (await call('GET', `/api/tasks/${late.id}`)).json?.task?.status === 'done');
+  await p.getByRole('button', { name: 'Customise Home' }).click();
+  await p.getByLabel('Recent activity').uncheck({ force: true });
+  await p.getByRole('button', { name: 'Save' }).click();
+  await p.waitForTimeout(400);
+  check('Customise Home hides a card', (await p.locator('.home-slot.w-recent').count()) === 0);
+  await p.evaluate(() => localStorage.removeItem('archcrm.home.layout'));
 } catch (e) {
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
   if (taskId) await call('DELETE', `/api/tasks/${taskId}`);
+  if (lateId) await call('DELETE', `/api/tasks/${lateId}`);
   if (snagId) await call('DELETE', `/api/projects/${snagProject}/punch/${snagId}`);
   if (dealId) await call('DELETE', `/api/deals/${dealId}`);
   if (leadId) await call('DELETE', `/api/leads/${leadId}`);

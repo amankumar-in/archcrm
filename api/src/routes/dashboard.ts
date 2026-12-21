@@ -421,6 +421,58 @@ export async function dashboardRoutes(app: FastifyInstance) {
     };
   });
 
+  /**
+   * HubSpot's homepage lists, built from the same records as every other screen:
+   * - attention: what needs acting on now (overdue follow-ups, overdue tasks, quotations waiting a week, overdue invoices),
+   *   each with the action and the record it opens;
+   * - recent: records I worked on lately (notes, calls, stage changes), newest first, one row per record.
+   */
+  app.get('/api/dashboard/home', async (request) => {
+    const ctx = await requireMember(request);
+    const ws = ctx.workspace.id;
+    const seeAll = ctx.role.recordAccess === 'all';
+    const q = async <T,>(query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: T[] }).rows;
+    type Item = { kind: string; id: string; title: string; sub: string | null; href: string; at: string | null };
+    const attention: Item[] = [];
+    if (ctx.permissions.has('leads.view')) {
+      const rows = await q<{ id: string; name: string; phone: string; at: string }>(sql`select id, name, phone, next_follow_up_at as at from lead
+        where workspace_id = ${ws} and archived_at is null and status not in ('converted','unqualified') and next_follow_up_at < ${sqlNow()}
+        ${seeAll ? sql`` : sql`and owner_id = ${ctx.user.id}`} order by next_follow_up_at limit 8`);
+      for (const r of rows) attention.push({ kind: 'follow_up', id: r.id, title: r.name, sub: r.phone, href: `/app/leads/${r.id}?log=call`, at: r.at });
+    }
+    if (ctx.permissions.has('tasks.view')) {
+      const rows = await q<{ id: string; title: string; at: string }>(sql`select id, title, due_at as at from task
+        where workspace_id = ${ws} and assigned_to = ${ctx.user.id} and status = 'open' and due_at < ${sqlNow()} order by due_at limit 8`);
+      for (const r of rows) attention.push({ kind: 'task', id: r.id, title: r.title, sub: null, href: `/app/tasks?task=${r.id}`, at: r.at });
+    }
+    if (ctx.permissions.has('quotations.view')) {
+      const rows = await q<{ id: string; title: string; client: string; at: string }>(sql`select id, title, client_name as client, sent_at as at from quotation
+        where workspace_id = ${ws} and status = 'sent' and sent_at < ${sqlNow()} - interval '7 days'
+        ${seeAll ? sql`` : sql`and created_by = ${ctx.user.id}`} order by sent_at limit 6`);
+      for (const r of rows) attention.push({ kind: 'quote', id: r.id, title: r.title, sub: r.client, href: `/app/quotations/${r.id}`, at: r.at });
+    }
+    if (ctx.permissions.has('invoices.view')) {
+      const rows = await q<{ id: string; number: string | null; client: string; at: string; due: number }>(sql`select i.id, i.number, i.client_name as client, i.due_date as at,
+          (i.total - coalesce((select sum(p.amount) from invoice_payment p where p.invoice_id = i.id), 0))::float as due
+        from invoice i where i.workspace_id = ${ws} and i.status in ('issued','partly_paid') and i.due_date < (${sqlNow()} at time zone 'Asia/Kolkata')::date
+        order by i.due_date limit 6`);
+      for (const r of rows) if (r.due > 0) attention.push({ kind: 'invoice', id: r.id, title: r.number ?? r.client, sub: `${r.client} · ₹${Math.round(r.due).toLocaleString('en-IN')}`, href: `/app/invoices/${r.id}`, at: r.at });
+    }
+    const recent = await q<{ kind: string; id: string; title: string; status: string | null; at: string }>(sql`
+      select distinct on (kind, id) kind, id, title, status, at from (
+        select 'lead' as kind, l.id, l.name as title, l.status, a.created_at as at from lead_activity a join lead l on l.id = a.lead_id where a.workspace_id = ${ws} and a.created_by = ${ctx.user.id}
+        union all
+        select 'deal', d.id, d.name, null, a.created_at from deal_activity a join deal d on d.id = a.deal_id where a.workspace_id = ${ws} and a.created_by = ${ctx.user.id}
+        union all
+        select 'contact', c.id, c.name, c.type, a.created_at from contact_activity a join contact c on c.id = a.contact_id where a.workspace_id = ${ws} and a.created_by = ${ctx.user.id}
+        union all
+        select 'task', t.id, t.title, t.status, t.updated_at from task t where t.workspace_id = ${ws} and t.created_by = ${ctx.user.id}
+      ) x order by kind, id, at desc`);
+    recent.sort((a, b) => +new Date(b.at) - +new Date(a.at));
+    const hrefOf = (k: string, id: string) => (k === 'lead' ? `/app/leads/${id}` : k === 'deal' ? `/app/pipeline/${id}` : k === 'contact' ? `/app/contacts/${id}` : `/app/tasks?task=${id}`);
+    return { attention, recent: recent.slice(0, 8).map((r) => ({ ...r, href: hrefOf(r.kind, r.id) })) };
+  });
+
   /** Counts for the bell in the top bar. */
   app.get('/api/dashboard/attention', async (request) => {
     const ctx = await requireMember(request);

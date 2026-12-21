@@ -2,7 +2,9 @@ import BoardIcon from '@atlaskit/icon/core/board';
 import FileIcon from '@atlaskit/icon/core/file';
 import LocationIcon from '@atlaskit/icon/core/location';
 import PersonAddIcon from '@atlaskit/icon/core/person-add';
-import { LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '@atlaskit/button/new';
+import SidebarIcon from '@atlaskit/icon/core/layout-two-columns-sidebar-right';
+import { AttentionWidget, CustomiseHome, DayPanel, HomeWidget, loadLayout, MeetingsWidget, RecentWidget, saveLayoutTo, TasksWidget, type WidgetKey } from './HomeWidgets';
 import { Initials } from '../components/Initials';
 import { BarChart, ColumnChart } from '../components/Charts';
 import { useIsMobile } from '../shell/use-is-mobile';
@@ -10,7 +12,7 @@ import Lozenge from '../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ErrorNotice, Loading, PageHeader } from '../components/common';
+import { ErrorNotice, Loading } from '../components/common';
 import { api } from '../lib/api';
 import { formatDate, labelOf, statusAppearance, useLeadOptions } from '../lib/leads';
 import { inrShort } from '../lib/money';
@@ -38,13 +40,28 @@ interface Dashboard {
   leadsBySource: Array<{ source: string; count: number }> | null;
 }
 
-const kindAppearance: Record<string, 'success' | 'inprogress' | 'moved' | 'default'> = { visit: 'success', meeting: 'default', task: 'moved', follow_up: 'inprogress' };
-const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
 const weekFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
-const dayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+
+const dateFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+const greetingWord = () => {
+  const hr = new Date().getHours();
+  return hr < 12 ? h.morning : hr < 17 ? h.afternoon : h.evening;
+};
+const setupLinks = { firm: '/app/settings/firm', team: '/app/settings/users', source: '/app/settings/lead-sources', rates: '/app/quotations/catalogue', lead: '/app/leads/new' } as const;
 
 export function Home() {
-  const { can } = useSession();
+  const { can, user } = useSession();
+  const [layout, setLayout] = useState(loadLayout);
+  const saveLayout = (l: typeof layout) => {
+    saveLayoutTo(l);
+    setLayout(l);
+  };
+  const [customising, setCustomising] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('archcrm.home.panel') !== '0' && window.matchMedia('(min-width: 75rem)').matches);
+  const setPanel = (on: boolean) => {
+    localStorage.setItem('archcrm.home.panel', on ? '1' : '0');
+    setPanelOpen(on);
+  };
   const options = useLeadOptions().data;
   const isMobile = useIsMobile();
   const { role } = useSession();
@@ -52,11 +69,10 @@ export function Home() {
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
   const overview = useQuery({ queryKey: ['dashboard', 'overview', range], queryFn: () => api<Overview>(`/api/dashboard/overview?range=${range}`) });
   const setup = useQuery({ queryKey: ['setup'], queryFn: () => api<{ steps: Record<string, boolean> }>('/api/setup'), enabled: can('settings.workspace') });
-  const attention = useQuery({ queryKey: ['notifications', 'due'], queryFn: () => api<{ tasks: { overdue: number; today: number }; followUps: { overdue: number; today: number }; visitsToday: number }>('/api/dashboard/attention') });
   const [hideSetup, setHideSetup] = useState(() => localStorage.getItem('archcrm.setup.hidden') === '1');
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { kpis, pipelineStages, todayItems, newLeads, leads, leadsByWeek, leadsBySource } = query.data;
+  const { kpis, pipelineStages, newLeads, leads, leadsByWeek, leadsBySource } = query.data;
 
   const o = overview.data;
   // Always against the same part of the previous period (HubSpot's comparison): a % when there is a base, else the difference.
@@ -71,15 +87,6 @@ export function Home() {
         o.collections && { label: h.k.due, value: inrShort(o.collections.due), sub: o.collections.overdue ? h.overdueAmt(inrShort(o.collections.overdue)) : h.nothingOverdue, up: !o.collections.overdue, to: '/app/invoices?tab=unpaid' },
       ] as Array<{ label: string; value: string; sub: string; up: boolean; to: string } | undefined | null>).filter((k): k is NonNullable<typeof k> => Boolean(k))
     : [];
-  const a = attention.data;
-  const focus: Array<[string, string, number]> = a
-    ? ([
-        [h.f.followUps, '/app/leads?followUp=overdue', a.followUps.overdue + a.followUps.today],
-        [h.f.visits, '/app/site-visits?range=today', a.visitsToday],
-        [h.f.overdueTasks, '/app/tasks?due=overdue', a.tasks.overdue],
-        [h.f.todayTasks, '/app/tasks?due=today', a.tasks.today],
-      ] as Array<[string, string, number]>)
-    : [];
   const steps = setup.data?.steps;
   const setupLeft = steps ? Object.values(steps).filter((v) => !v).length : 0;
   type Card = { label: string; value: string; sub: string; to: string; tone: string; Icon: typeof PersonAddIcon; up?: boolean };
@@ -90,51 +97,14 @@ export function Home() {
     kpis?.wonValue !== undefined && { label: h.kpiWon, value: inrShort(kpis.wonValue), sub: h.kpiWonSub(kpis.wonCount ?? 0), to: '/app/pipeline', tone: 'blue', Icon: BoardIcon, up: (kpis.wonCount ?? 0) > 0 },
   ] as Array<Card | null | false | undefined>).filter((c): c is Card => Boolean(c));
 
-  return (
-    <div className="dash">
-      <PageHeader
-        crumbs={[{ label: h.title }]}
-        title={h.dashboard}
-        actions={can('leads.create') && <LinkButton appearance="primary" href="/app/leads/new">{labels.leads.add}</LinkButton>}
-      />
-      {steps && setupLeft > 0 && !hideSetup && (
-        <section className="rcard setup">
-          <div className="rcard-head">
-            <h2 className="rcard-title">{h.setupProgress(5 - setupLeft, 5)}</h2>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                localStorage.setItem('archcrm.setup.hidden', '1');
-                setHideSetup(true);
-              }}
-            >
-              {h.hideSetup}
-            </button>
-          </div>
-          <meter className="setup-meter" min={0} max={5} value={5 - setupLeft} aria-label={h.setupProgress(5 - setupLeft, 5)} />
-          <ol className="setup-steps">
-            {(
-              [
-                ['firm', '/app/settings/firm'],
-                ['team', '/app/settings/users'],
-                ['source', '/app/settings/lead-sources'],
-                ['rates', '/app/quotations/catalogue'],
-                ['lead', '/app/leads/new'],
-              ] as const
-            ).map(([k, to]) => (
-              <li key={k} className={steps[k] ? 'is-done' : undefined}>
-                <span className="setup-check" aria-hidden="true">{steps[k] ? '✓' : ''}</span>
-                <span className="setup-text">
-                  <span className="setup-name">{h.setup[k]!.name}</span>
-                  <span className="muted">{h.setup[k]!.about}</span>
-                </span>
-                {!steps[k] && <Link to={to}>{h.setup[k]!.action}</Link>}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+  // HubSpot's homepage: date and greeting, Customize Home, widgets in the order you choose, and "Your day at a glance".
+  const widgets: Record<WidgetKey, React.ReactNode> = {
+    meetings: <MeetingsWidget />,
+    tasks: <TasksWidget />,
+    attention: <AttentionWidget />,
+    recent: <RecentWidget />,
+    metrics: (
+      <HomeWidget title={h.w.metrics}>
       <div className="dash-range seg" role="group" aria-label={h.rangeLabel}>
         {(['week', 'month', 'quarter'] as const).map((r) => (
           <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'is-on' : undefined} onClick={() => setRange(r)}>
@@ -165,26 +135,9 @@ export function Home() {
           </div>
         )
       )}
-      {focus.some(([, , n]) => n > 0) && (
-        <section className="panel">
-          <div className="panel-head">
-            <h2 className="panel-title">{h.focusTitle(role?.name ?? '')}</h2>
-          </div>
-          <ul className="focus-list">
-            {focus
-              .filter(([, , n]) => n > 0)
-              .map(([label, to, n]) => (
-                <li key={to}>
-                  <Link to={to} className="list-item">
-                    <span className="focus-num">{n}</span>
-                    <span className="grow">{label}</span>
-                  </Link>
-                </li>
-              ))}
-          </ul>
-        </section>
-      )}
-      {(leadsByWeek || leadsBySource) && (
+      </HomeWidget>
+    ),
+    charts: (leadsByWeek || leadsBySource) ? (
         <div className="dash-charts">
           {leadsByWeek && (
             <section className="panel">
@@ -205,9 +158,8 @@ export function Home() {
             </section>
           )}
         </div>
-      )}
-      <div className="dash-main">
-        {pipelineStages && (
+    ) : null,
+    pipeline: pipelineStages ? (
           <section className="panel">
             <div className="panel-head">
               <h2 className="panel-title">{h.pipelineTitle}</h2>
@@ -215,33 +167,8 @@ export function Home() {
             </div>
             <BarChart colours label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count), won: st.kind === 'won' }))} />
           </section>
-        )}
-        <section className="panel">
-          <div className="panel-head">
-            <h2 className="panel-title">{h.todayPanel}</h2>
-            <span className="muted">{dayFmt.format(new Date())}</span>
-          </div>
-          {todayItems.length === 0 ? (
-            <p className="muted">{h.todayNothing}</p>
-          ) : (
-            <ul className="today-list">
-              {todayItems.map((i) => (
-                <li key={`${i.kind}-${i.id}-${i.time}`}>
-                  <Link to={i.to} className="list-item">
-                    <span className="time">{i.time ? timeFmt.format(new Date(i.time)) : h.allDay}</span>
-                    <span className="grow">
-                      <span className="cell-main">{i.title}</span>
-                      {i.sub && <span className="cell-sub">{i.sub}</span>}
-                    </span>
-                    <Lozenge appearance={kindAppearance[i.kind] ?? 'default'}>{h.kind[i.kind] ?? i.kind}</Lozenge>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-      {o?.team && o.team.length > 0 && (role?.key === 'owner' || role?.key === 'admin') && (
+    ) : null,
+    team: o?.team && o.team.length > 0 && (role?.key === 'owner' || role?.key === 'admin') ? (
         <section className="panel">
           <div className="panel-head">
             <h2 className="panel-title">{h.teamTitle}</h2>
@@ -273,8 +200,8 @@ export function Home() {
             </tbody>
           </table>
         </section>
-      )}
-      {newLeads && (
+    ) : null,
+    newLeads: newLeads ? (
         <section className="panel">
           <div className="panel-head">
             <h2 className="panel-title">{h.newLeads}</h2>
@@ -319,7 +246,76 @@ export function Home() {
             </div>
           )}
         </section>
+    ) : null,
+  };
+  return (
+    <div className="home">
+      <header className="home-head">
+        <div>
+          <p className="home-date">{dateFmt.format(new Date())}</p>
+          <h1 className="home-greeting">{h.greetingTime(greetingWord(), (user?.name ?? '').split(' ')[0] ?? '')}</h1>
+        </div>
+        <span className="quick-actions">
+          <Button onClick={() => setCustomising(true)}>{h.customise}</Button>
+          <IconButton icon={SidebarIcon} label={panelOpen ? h.hidePanel : h.showPanel} isSelected={panelOpen} onClick={() => setPanel(!panelOpen)} />
+        </span>
+      </header>
+      {steps && setupLeft > 0 && !hideSetup && setupLeft > 1 && (
+        <section className="rcard setup">
+          <div className="rcard-head">
+            <h2 className="rcard-title">{h.setupProgress(5 - setupLeft, 5)}</h2>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                localStorage.setItem('archcrm.setup.hidden', '1');
+                setHideSetup(true);
+              }}
+            >
+              {h.hideSetup}
+            </button>
+          </div>
+          <meter className="setup-meter" min={0} max={5} value={5 - setupLeft} aria-label={h.setupProgress(5 - setupLeft, 5)} />
+          <ol className="setup-steps">
+            {(
+              [
+                ['firm', '/app/settings/firm'],
+                ['team', '/app/settings/users'],
+                ['source', '/app/settings/lead-sources'],
+                ['rates', '/app/quotations/catalogue'],
+                ['lead', '/app/leads/new'],
+              ] as const
+            ).map(([k, to]) => (
+              <li key={k} className={steps[k] ? 'is-done' : undefined}>
+                <span className="setup-check" aria-hidden="true">{steps[k] ? '✓' : ''}</span>
+                <span className="setup-text">
+                  <span className="setup-name">{h.setup[k]!.name}</span>
+                  <span className="muted">{h.setup[k]!.about}</span>
+                </span>
+                {!steps[k] && <Link to={to}>{h.setup[k]!.action}</Link>}
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
+      {steps && setupLeft === 1 && !hideSetup && (
+        // Nearly set up: one line, not a full card on every visit (design audit).
+        <p className="setup-line">
+          <meter className="setup-meter" min={0} max={5} value={4} aria-label={h.setupProgress(4, 5)} />
+          <span>{h.setupProgress(4, 5)}</span>
+          {(['firm', 'team', 'source', 'rates', 'lead'] as const).filter((k) => !steps[k]).map((k) => (
+            <Link key={k} to={setupLinks[k]}>{h.setup[k]!.action}</Link>
+          ))}
+          <button type="button" className="link-button" onClick={() => { localStorage.setItem('archcrm.setup.hidden', '1'); setHideSetup(true); }}>{h.hideSetup}</button>
+        </p>
+      )}
+      <div className={panelOpen ? 'home-grid has-panel' : 'home-grid'}>
+        <div className="home-main">
+          {layout.filter((w) => w.on).map((w) => (widgets[w.key] ? <div key={w.key} className={`home-slot w-${w.key}`}>{widgets[w.key]}</div> : null))}
+        </div>
+        {panelOpen && <DayPanel />}
+      </div>
+      {customising && <CustomiseHome layout={layout} onSave={(l) => { saveLayout(l); setCustomising(false); }} onClose={() => setCustomising(false)} />}
     </div>
   );
 }

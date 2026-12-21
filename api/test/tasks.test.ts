@@ -133,3 +133,17 @@ describe('snags and RFIs are work items', () => {
     expect(cal2.some((x: { workKind?: string }) => x.workKind === 'snag')).toBe(false); // a closed snag leaves the calendar
   });
 });
+
+describe('home lists', () => {
+  it('lists overdue tasks under Needs your attention and my recent records', async () => {
+    const o = await signUp(app, 'Home Owner', 'home-owner@example.com');
+    o.workspaceId = (await call(app, o, 'POST', '/api/workspaces', { name: 'Home Studio', firmType: 'interior_design' })).json().workspace.id;
+    const late = new Date(Date.now() - 3600_000).toISOString();
+    const tk = (await call(app, o, 'POST', '/api/tasks', { title: 'Late measurement', dueAt: late })).json().task;
+    const l = (await call(app, o, 'POST', '/api/leads', { name: 'Recent Lead', phone: '9844400001', source: 'website' })).json().lead;
+    await call(app, o, 'POST', `/api/leads/${l.id}/activities`, { type: 'note', body: 'Asked for 3D' });
+    const home = (await call(app, o, 'GET', '/api/dashboard/home')).json();
+    expect(home.attention.some((x: { kind: string; id: string; href: string }) => x.kind === 'task' && x.id === tk.id && x.href === `/app/tasks?task=${tk.id}`)).toBe(true);
+    expect(home.recent.some((x: { kind: string; id: string }) => x.kind === 'lead' && x.id === l.id)).toBe(true);
+  });
+});
