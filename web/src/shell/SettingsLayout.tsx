@@ -23,6 +23,7 @@ export function useSettingsPages() {
         { to: '/app/settings/messages', label: labels.messages.title, show: can('settings.workspace') },
         { to: '/app/settings/sequences', label: labels.sequences.title, show: can('settings.workspace') },
         { to: '/app/settings/ad-conversions', label: labels.adConversions.title, show: can('settings.workspace') },
+        { to: '/app/settings/setup', label: labels.setup.title, show: can('settings.workspace') },
         { to: '/app/settings/developer', label: labels.developer.title, show: can('settings.workspace') },
         { to: '/app/settings/checklists', label: labels.checklists.title, show: can('settings.workspace') && has('siteChecklists') },
         { to: '/app/settings/lead-sources', label: labels.capture.title, show: can('settings.workspace') },

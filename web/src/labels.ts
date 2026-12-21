@@ -1031,6 +1031,26 @@ export const labels = {
     none: 'No linked contacts yet.',
     remove: (name: string) => `Remove the link with ${name}`,
   },
+  setup: {
+    title: 'Setup templates',
+    intro: 'Ready setups for each kind of firm, and your own setup as a file. Adding a setup only adds what you don’t have yet: nothing you made is changed or removed.',
+    templates: 'Industry setups',
+    yours: 'Your firm',
+    counts: (c: { pipelines: number; fields: number; checklists: number; messages: number; sequences: number }) =>
+      [c.pipelines ? `${c.pipelines} pipeline` : null, c.fields ? `${c.fields} fields` : null, c.checklists ? `${c.checklists} site checklist` : null, c.messages ? `${c.messages} message` : null, c.sequences ? `${c.sequences} sequence` : null].filter(Boolean).join(', '),
+    add: 'Add to my firm',
+    addTitle: (name: string) => `Add the ${name} setup?`,
+    addBody: 'Pipelines, fields, checklists and messages you don’t have yet are added. Anything with the same name stays as it is.',
+    added: (c: { pipelines: number; fields: number; checklists: number; messages: number; sequences: number }) => {
+      const parts = [c.pipelines ? `${c.pipelines} pipeline${c.pipelines === 1 ? '' : 's'}` : null, c.fields ? `${c.fields} field${c.fields === 1 ? '' : 's'}` : null, c.checklists ? `${c.checklists} checklist${c.checklists === 1 ? '' : 's'}` : null, c.messages ? `${c.messages} message${c.messages === 1 ? '' : 's'}` : null, c.sequences ? `${c.sequences} sequence${c.sequences === 1 ? '' : 's'}` : null].filter(Boolean);
+      return parts.length ? `Added ${parts.join(', ')}.` : 'You already have everything in this setup.';
+    },
+    yourType: 'Matches your firm',
+    export: 'Download my setup',
+    exportHelp: 'Pipelines, fields, site checklists, saved messages and sequences as one file. Records and people are not in it.',
+    import: 'Add from a setup file',
+    importHelp: 'Pick a file downloaded from ArchCRM, from this or another firm.',
+  },
   checklists: {
     title: 'Site checklists',
     intro: 'Your own lists of what to check, measure and photograph on site, for example a measurement visit or a handover inspection. They show on site visits of the purposes you pick.',
