@@ -113,6 +113,7 @@ const LeadSources = lazy(() => import('./pages/settings/LeadSources').then((m) =
 const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetail').then((m) => ({ default: m.LeadSourceDetailPage })));
 const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
 const BookingPage = lazy(() => import('./pages/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
+const DayRoute = lazy(() => import('./pages/visits/DayRoute').then((m) => ({ default: m.DayRoute })));
 const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
 
 /** Only for signed-in members of a firm. */
@@ -226,6 +227,7 @@ const router = createBrowserRouter([
           { path: '/app/pipeline/new', element: <RequirePermission permission="deals.create"><NewDealRedirect /></RequirePermission> },
           { path: '/app/pipeline/:id', element: <RequirePermission permission="deals.view"><DealDetail /></RequirePermission> },
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
+          { path: '/app/site-visits/route', element: <RequirePermission permission="site_visits.view">{withSuspense(<DayRoute />)}</RequirePermission> },
           { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
           { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
           { path: '/app/projects', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectsList />)}</RequirePermission> },

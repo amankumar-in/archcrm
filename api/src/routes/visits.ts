@@ -145,9 +145,14 @@ export async function visitRoutes(app: FastifyInstance) {
         dealId: z.uuid().optional(),
         projectId: z.uuid().optional(),
         q: z.string().trim().max(100).optional(),
+        /** One day's visits (India date), for the day route. */
+        day: z.iso.date().optional(),
+        person: z.string().max(60).optional(),
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(siteVisit.workspaceId, ctx.workspace.id), scope(ctx)];
+    if (q.day) filters.push(sql`(${siteVisit.scheduledAt} at time zone 'Asia/Kolkata')::date = ${q.day}::date`);
+    if (q.person) filters.push(eq(siteVisit.assignedTo, q.person));
     if (q.q) {
       const n = recordNumber(q.q, 'SV|V');
       filters.push(or(ilike(siteVisit.contactName, likeTerm(q.q)), ilike(siteVisit.address, likeTerm(q.q)), n ? eq(siteVisit.number, n) : undefined));
@@ -157,6 +162,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
     if (q.projectId) filters.push(eq(siteVisit.projectId, q.projectId));
     // Today also shows overdue visits that are still open, so nothing booked is forgotten.
+    if (q.day) q.range = 'all';
     if (q.range === 'today') filters.push(or(and(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`)), and(lt(siteVisit.scheduledAt, sqlStartOfTodayIst()), sql`${siteVisit.status} in ('scheduled','checked_in')`)));
     // Upcoming: still to happen (scheduled or in progress) from today on.
     // Past: anything before today, plus visits already finished today (completed, cancelled, not available).

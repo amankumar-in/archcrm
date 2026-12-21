@@ -54,7 +54,7 @@ export function VisitsList() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.work }]} title={v.title} actions={can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>} />
+      <PageHeader crumbs={[{ label: labels.sections.work }]} title={v.title} actions={<span className="quick-actions"><Button onClick={() => navigate('/app/site-visits/route')}>{labels.dayRoute.open}</Button>{can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>}</span>} />
       <ErrorNotice error={visits.error} />
       <div className="list-panel">
         {visits.isPending && !visits.data ? (

@@ -742,3 +742,50 @@
 .subtask-due {
   flex: 0 1 10rem;
 }
+
+/* Day route: numbered stops down the page, the time to the next site under each. */
+.route-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.route-summary p {
+  margin: 0;
+}
+
+.route-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+.route-stop {
+  display: flex;
+  gap: var(--ds-space-150);
+  align-items: flex-start;
+}
+
+.route-num {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.route-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+}
