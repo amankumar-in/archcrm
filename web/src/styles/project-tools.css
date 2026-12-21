@@ -717,3 +717,8 @@
   align-items: center;
   gap: var(--ds-space-100);
 }
+
+/* A long address (a webhook URL) wraps instead of pushing the row wider. */
+.break-anywhere {
+  overflow-wrap: anywhere;
+}

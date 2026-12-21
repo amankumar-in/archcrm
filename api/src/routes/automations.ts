@@ -1,3 +1,5 @@
+import { deliverWebhooks } from './developer.js';
+import { publicUrl } from '../lib/public-url.js';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -9,21 +11,6 @@ import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 
 const objects = ['lead', 'deal', 'contact', 'project', 'task'] as const;
-/** A webhook may only go to a public https address, never to this server or a private network. */
-const publicUrl = z
-  .string()
-  .trim()
-  .url('Enter the web address.')
-  .refine((u) => {
-    try {
-      const h = new URL(u);
-      if (h.protocol !== 'https:') return false;
-      const host = h.hostname.toLowerCase();
-      return !(host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal') || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || host === '[::1]' || /^\[?(fc|fd|fe80)/i.test(host));
-    } catch {
-      return false;
-    }
-  }, 'Use a public https address.');
 const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('assign'), userIds: z.array(z.string()).min(1, 'Choose who to assign.').max(50) }),
   z.object({ type: z.literal('create_task'), title: z.string().trim().min(1, 'Name the task.').max(300), dueInDays: z.number().int().min(0).max(365).nullish(), assignTo: z.string().nullish(), priority: z.enum(['low', 'medium', 'high']).nullish() }),
@@ -161,6 +148,14 @@ export function automationHooks(app: FastifyInstance) {
       const before = (request as FastifyRequest & { autoBefore?: Record<string, unknown> & { id: string } }).autoBefore ?? null;
       const actorId = (request as FastifyRequest & { user?: { id: string } }).user?.id ?? null;
       await runAutomations({ workspaceId: after.workspaceId, actorId, object: m.object, event: m.id ? 'updated' : 'created', before, after });
+      // Webhook subscribers (Zapier, Make, the firm's own systems) hear about the same change.
+      const events = [`${m.object}.${m.id ? 'updated' : 'created'}`];
+      if (m.object === 'deal' && before && before.stageId !== after.stageId) {
+        events.push('deal.stage_changed');
+        const [st] = (await db.execute(sql`select kind from pipeline_stage where id = ${after.stageId as string}`)).rows as Array<{ kind: string }>;
+        if (st?.kind === 'won') events.push('deal.won');
+      }
+      void deliverWebhooks(after.workspaceId, events, after, request.log).catch(() => undefined);
     }
     return payload;
   });

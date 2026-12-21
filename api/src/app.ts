@@ -27,6 +27,7 @@ import { payuRoutes } from './routes/payu.js';
 import { messageRoutes } from './routes/messages.js';
 import { siteOpsRoutes } from './routes/site-ops.js';
 import { marketingRoutes } from './routes/marketing.js';
+import { developerRoutes } from './routes/developer.js';
 import { auditHooks, auditRoutes } from './routes/audit.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { automationHooks, automationRoutes } from './routes/automations.js';
@@ -161,6 +162,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(messageRoutes);
   await app.register(siteOpsRoutes);
   await app.register(marketingRoutes);
+  await app.register(developerRoutes);
   await app.register(importRoutes);
   await app.register(recordRoutes);
   await app.register(quotationRoutes);

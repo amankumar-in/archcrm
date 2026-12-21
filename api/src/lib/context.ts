@@ -1,11 +1,12 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyRequest } from 'fastify';
 import { isPermission, type Permission } from '../access/permissions.js';
 import { standing } from './billing.js';
 import { auth } from '../auth/auth.js';
 import { db } from '../db/client.js';
-import { membership, role, user, workspace } from '../db/schema/index.js';
+import { apiKey, membership, role, user, workspace } from '../db/schema/index.js';
+import { sha256 } from './secrets.js';
 import { forbidden, HttpError, unauthenticated } from './errors.js';
 
 export type SessionUser = { id: string; name: string; email: string; image?: string | null };
@@ -35,6 +36,9 @@ export async function requireUser(request: FastifyRequest): Promise<SessionUser>
  * x-workspace-id header; without it, the user's first workspace is used.
  */
 export async function requireMember(request: FastifyRequest): Promise<WorkspaceContext> {
+  // Another system with an API key works as the person who made the key (Settings > API and webhooks).
+  const bearer = String(request.headers.authorization ?? '');
+  if (bearer.startsWith('Bearer ak_')) return keyContext(request, bearer.slice(7));
   const user = await requireUser(request);
   // Images and videos (<img>, <video>) cannot send headers, so they pass the workspace as ?ws=.
   const fromQuery = (request.query as Record<string, unknown> | undefined)?.ws;
@@ -98,4 +102,19 @@ export async function teammates(workspaceId: string, userId: string): Promise<st
   const r = await db.execute(sql`select distinct m2.user_id as id from team_member m1 join team t on t.id = m1.team_id and t.workspace_id = ${workspaceId}
     join team_member m2 on m2.team_id = t.id where m1.user_id = ${userId}`);
   return [...new Set([userId, ...(r.rows as Array<{ id: string }>).map((x) => x.id)])];
+}
+
+/** The member an API key stands for, with its read-only limit. Keys never manage keys or people. */
+async function keyContext(request: FastifyRequest, token: string): Promise<WorkspaceContext> {
+  const [key] = await db.select().from(apiKey).where(and(eq(apiKey.hash, sha256(token)), isNull(apiKey.revokedAt)));
+  if (!key) throw new HttpError(401, 'bad_key', 'This API key is not valid or was revoked.');
+  const ctx = await memberContext(key.userId, key.workspaceId);
+  if (!ctx) throw new HttpError(401, 'bad_key', 'The person who made this API key is no longer active in the firm.');
+  if (ctx.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This firm’s ArchCRM account is paused.');
+  if (key.access === 'read' && request.method !== 'GET') throw forbidden('This API key can only read. Make a key with write access to change records.');
+  if (/^\/api\/(api-keys|members|roles|account|billing|platform|privacy)/.test(request.url)) throw forbidden('API keys cannot manage keys, people, billing or privacy.');
+  if (request.method !== 'GET' && standing(ctx.workspace).blocked) throw new HttpError(402, 'billing', 'Your ArchCRM trial or subscription has ended.');
+  // Note when it was last used, at most once a minute.
+  if (!key.lastUsedAt || Date.now() - key.lastUsedAt.getTime() > 60_000) await db.update(apiKey).set({ lastUsedAt: new Date() }).where(eq(apiKey.id, key.id));
+  return ctx;
 }
