@@ -140,7 +140,9 @@ try {
   // A step that throws is a failed check; the checks before it still print.
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
-  for (const c of madeContacts) await call('DELETE', `/api/contacts/${c.id}`).catch(() => undefined);
+  // Leads made here also made contacts (imported people join Contacts): remove every E2E contact too.
+  const e2e = (await call('GET', '/api/contacts?pageSize=200&q=E2E')).json?.contacts ?? [];
+  for (const c of [...madeContacts, ...e2e.filter((x) => x.name.startsWith('E2E '))]) await call('DELETE', `/api/contacts/${c.id}`).catch(() => undefined);
   for (const l of made) {
     const ts = (await call('GET', `/api/tasks?leadId=${l.id}`)).json?.tasks ?? [];
     for (const t of ts) await call('DELETE', `/api/tasks/${t.id}`);

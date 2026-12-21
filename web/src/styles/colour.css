@@ -88,10 +88,8 @@
   background-color: var(--ds-background-neutral);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-bold);
-  letter-spacing: 0.02em;
+  font-weight: var(--ds-font-weight-medium);
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -446,6 +444,37 @@
 .avatar-initials.av-6 {
   background-color: var(--ds-background-accent-yellow-bolder);
   color: var(--ds-text-inverse);
+}
+
+/* Dark mode: ADS's dark "subtler" accents match the light "bolder" ones, so a person keeps the same colour in both themes. */
+html[data-color-mode="dark"] .avatar-initials.av-1 {
+  background-color: var(--ds-background-accent-blue-subtler);
+  color: var(--ds-text);
+}
+
+html[data-color-mode="dark"] .avatar-initials.av-2 {
+  background-color: var(--ds-background-accent-teal-subtler);
+  color: var(--ds-text);
+}
+
+html[data-color-mode="dark"] .avatar-initials.av-3 {
+  background-color: var(--ds-background-accent-green-subtler);
+  color: var(--ds-text);
+}
+
+html[data-color-mode="dark"] .avatar-initials.av-4 {
+  background-color: var(--ds-background-accent-orange-subtler);
+  color: var(--ds-text);
+}
+
+html[data-color-mode="dark"] .avatar-initials.av-5 {
+  background-color: var(--ds-background-accent-red-subtler);
+  color: var(--ds-text);
+}
+
+html[data-color-mode="dark"] .avatar-initials.av-6 {
+  background-color: var(--ds-background-accent-yellow-subtler);
+  color: var(--ds-text);
 }
 
 /* A status tag that opens a menu to change it (Jira status button). */

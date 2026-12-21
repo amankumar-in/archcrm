@@ -1410,16 +1410,23 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
               </span>
             )}
           </div>
-          <div className="tcard-foot">
-            <span className="tcard-meta" title={b.comments}>
-              <CommentIcon label={b.comments} size="small" />
-              {task.comments}
-            </span>
-            <span className="tcard-meta" title={b.attachments}>
-              <AttachmentIcon label={b.attachments} size="small" />
-              {task.attachments}
-            </span>
-          </div>
+          {/* Zero counts are hidden, as Jira does (design audit S16). */}
+          {(task.comments > 0 || task.attachments > 0) && (
+            <div className="tcard-foot">
+              {task.comments > 0 && (
+                <span className="tcard-meta" title={b.comments}>
+                  <CommentIcon label={b.comments} size="small" />
+                  {task.comments}
+                </span>
+              )}
+              {task.attachments > 0 && (
+                <span className="tcard-meta" title={b.attachments}>
+                  <AttachmentIcon label={b.attachments} size="small" />
+                  {task.attachments}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         {task.assignedName && <Initials name={task.assignedName} image={task.assignedImage} />}
       </div>

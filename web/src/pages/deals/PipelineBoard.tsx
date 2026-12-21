@@ -662,7 +662,6 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
                   </button>
                 )}
                 <div className="dcol-cards">
-                  {list.length === 0 && <p className="dcol-empty">{t.noDeals}</p>}
                   {list.map((x) => (
                     <DraggableDeal key={x.id} deal={x} disabled={!canDrag} hidden={x.id === activeId} rot={rotDays(x, pipeline)} />
                   ))}

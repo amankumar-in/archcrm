@@ -20,6 +20,14 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>ArchCRM: CRM software for interior designers &amp; architects</title>
+    <style>
+      /* The error screen must look like the app even when the theme or stylesheet files failed to load
+         (a release swapped them): these fallbacks apply only where the design tokens are missing. */
+      .route-error { font: var(--ds-font-body, 400 14px/20px "IBM Plex Sans", ui-sans-serif, -apple-system, "Segoe UI", sans-serif); color: var(--ds-text, #172b4d); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 80px 24px; text-align: center; }
+      .route-error h1 { margin: 0; font: var(--ds-font-heading-large, 653 24px/28px "IBM Plex Sans", ui-sans-serif, -apple-system, "Segoe UI", sans-serif); }
+      .route-error p { margin: 0; color: var(--ds-text-subtle, #44546f); }
+      .route-error-btn { height: 32px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--ds-background-brand-bold, #0c66e4); color: var(--ds-text-inverse, #fff); font: inherit; font-weight: 500; cursor: pointer; }
+    </style>
   </head>
   <body>
     <div id="root"></div>

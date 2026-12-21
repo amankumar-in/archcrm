@@ -731,30 +731,7 @@ form,
   gap: var(--ds-space-100);
 }
 
-.route-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-150);
-  padding: var(--ds-space-1000) var(--ds-space-300);
-  text-align: center;
-}
-
-.route-error h1 {
-  margin: 0;
-  font: var(--ds-font-heading-large);
-}
-
-.route-error-btn {
-  padding: var(--ds-space-100) var(--ds-space-200);
-  border: 0;
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-medium);
-  cursor: pointer;
-}
+/* .route-error is styled in index.html, so it still looks right when this stylesheet or the theme failed to load. */
 
 /* Recent projects under Projects in the side menu (Jira's recent projects). */
 .nav-recent {
@@ -796,4 +773,9 @@ form,
   body:has(.ph-fab) .top-create {
     display: none;
   }
+}
+
+/* Dark mode: the selected side-nav item uses a subtle tint instead of the brand theme's saturated navy (design audit S12). */
+html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]) {
+  background-color: var(--ds-background-neutral-subtle-pressed);
 }

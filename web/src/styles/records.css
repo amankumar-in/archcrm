@@ -180,8 +180,10 @@
 .data-table td,
 .dtable td {
   box-sizing: border-box;
-  block-size: 2rem;
-  padding: var(--ds-space-050) var(--ds-space-100);
+
+  /* One row height in every list (design audit S4): 40px, room for a name and a grey second line. */
+  block-size: 2.5rem;
+  padding: var(--ds-space-025) var(--ds-space-100);
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
   vertical-align: middle;
 }
@@ -196,6 +198,17 @@
   white-space: nowrap;
 }
 
+/* Long text ends in an ellipsis so the default columns fit at 1440 with the sidebar open (S4). */
+.dtable td:not(.col-check, .col-expand, .dt-row-actions) {
+  max-inline-size: 15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dtable.is-compact td {
+  block-size: 2rem;
+}
+
 .dtable .r,
 .data-table .r {
   text-align: end;
@@ -203,6 +216,8 @@
 }
 
 .dtable a.cell-main {
+  /* The first column is the record's link in every list (S4): blue name or number, grey second line. */
+  color: var(--ds-link);
   text-decoration: none;
 }
 

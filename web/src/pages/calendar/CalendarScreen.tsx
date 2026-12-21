@@ -56,6 +56,7 @@ import { formatPhone, useMembers } from '../../lib/leads';
 import { useVisitOptions } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { useFoldedSideNav } from '../../shell/useFoldedSideNav';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { FeedModal, NotifyBanner } from './CalendarPage';
 import { BottomSheet, Fab } from '../../components/Phone';
@@ -144,6 +145,8 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
+  // Google Calendar has no product menu: fold ours to give the week grid the room (design audit S9).
+  useFoldedSideNav(!isMobile);
   const { can, role, user } = useSession();
   const [askConfirm, confirmDialog] = useConfirm();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');

@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { useIsMobile } from './use-is-mobile';
+import { useFoldedSideNav } from './useFoldedSideNav';
 
 const s = labels.settings;
 
@@ -9,6 +10,7 @@ const s = labels.settings;
 export function SettingsLayout() {
   const { can } = useSession();
   const isMobile = useIsMobile();
+  useFoldedSideNav(!isMobile);
   const groups = [
     {
       title: s.groupFirm,

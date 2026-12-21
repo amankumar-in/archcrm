@@ -123,17 +123,13 @@
   text-align: center;
 }
 
-/* In progress columns tinted blue and Done green (reference board). */
-.tcol.tone-blue {
-  background-color: var(--ds-background-information);
-}
-
+/* Columns stay neutral (Jira, design audit S12); only the column name carries its colour. */
 .tcol.tone-blue .tcol-name {
   color: var(--ds-text-information);
 }
 
-.tcol.tone-green {
-  background-color: var(--ds-background-success);
+.tcol.tone-green .tcol-name {
+  color: var(--ds-text-success);
 }
 
 .tcol-cards {

@@ -484,9 +484,67 @@ export function DataTable<R>({
           </span>
         )}
         {toolbar}
-        <Button iconBefore={FilterIcon} isSelected={showFilters || activeFilters > 0} onClick={() => setShowFilters((x) => !x)}>
-          {activeFilters ? t.filtersCount(activeFilters) : t.filter}
+        {/* One toolbar band (HubSpot): search, the module's scope control, quick filters, All filters, sort, columns. */}
+          {quick.map((key) => {
+          const col = byKey.get(key);
+          if (!col) return null;
+          const cond = quickCond(key);
+          const kind = col.filter ?? 'text';
+          const picked = cond?.op === 'in' ? cond.value.split('|') : [];
+          const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? picked[0] : t.nSelected(picked.length)}`;
+          return (
+            <DropdownMenu<HTMLButtonElement>
+              key={key}
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                <button {...props} ref={triggerRef} type="button" className={cond ? 'dt-quick-btn is-on' : 'dt-quick-btn'}>
+                  {text}
+                  <ChevronDownIcon label="" size="small" color="currentColor" />
+                </button>
+              )}
+            >
+              {Array.isArray(kind) ? (
+                <DropdownItemCheckboxGroup id={`${id}-q-${key}`}>
+                  {kind.map((o) => (
+                    <DropdownItemCheckbox
+                      key={o.value}
+                      id={o.value}
+                      isSelected={picked.includes(o.value)}
+                      onClick={() => {
+                        const next = picked.includes(o.value) ? picked.filter((x) => x !== o.value) : [...picked, o.value];
+                        setQuick(key, next.length ? { col: key, op: 'in', value: next.join('|') } : null);
+                      }}
+                    >
+                      {o.label}
+                    </DropdownItemCheckbox>
+                  ))}
+                </DropdownItemCheckboxGroup>
+              ) : (
+                <DropdownItemRadioGroup id={`${id}-q-${key}`}>
+                  {QUICK_DAYS.map((n) => (
+                    <DropdownItemRadio key={n} id={String(n)} isSelected={cond?.value === String(n)} onClick={() => setQuick(key, { col: key, op: 'lastDays', value: String(n) })}>
+                      {t.lastNDays(n)}
+                    </DropdownItemRadio>
+                  ))}
+                </DropdownItemRadioGroup>
+              )}
+              {cond && (
+                <DropdownItemGroup hasSeparator>
+                  <DropdownItem onClick={() => setQuick(key, null)}>{t.clear}</DropdownItem>
+                </DropdownItemGroup>
+              )}
+            </DropdownMenu>
+          );
+        })}
+        <Button iconBefore={FilterIcon} isSelected={showFilters || advancedCount > 0} onClick={() => setShowFilters((x) => !x)}>
+          {advancedCount ? t.allFiltersN(advancedCount) : t.allFilters}
         </Button>
+        {activeFilters > 0 && (
+          <Button appearance="subtle" spacing="compact" onClick={() => update({ filters: [] })}>
+            {t.clearAll}
+          </Button>
+        )}
+
         <DropdownMenu<HTMLButtonElement>
           shouldRenderToParent
           trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
@@ -516,79 +574,6 @@ export function DataTable<R>({
         {columnsMenu('icon')}
       </div>
       </div>
-
-      {quick.length > 0 && (
-        <div className="dt-quick" role="group" aria-label={t.quickFilters}>
-          {quick.map((key) => {
-            const col = byKey.get(key);
-            if (!col) return null;
-            const cond = quickCond(key);
-            const kind = col.filter ?? 'text';
-            const picked = cond?.op === 'in' ? cond.value.split('|') : [];
-            const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? picked[0] : t.nSelected(picked.length)}`;
-            return (
-              <DropdownMenu<HTMLButtonElement>
-                key={key}
-                shouldRenderToParent
-                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                  <button {...props} ref={triggerRef} type="button" className={cond ? 'dt-quick-btn is-on' : 'dt-quick-btn'}>
-                    {text}
-                    <ChevronDownIcon label="" size="small" color="currentColor" />
-                  </button>
-                )}
-              >
-                {Array.isArray(kind) ? (
-                  <DropdownItemCheckboxGroup id={`${id}-q-${key}`}>
-                    {kind.map((o) => (
-                      <DropdownItemCheckbox
-                        key={o.value}
-                        id={o.value}
-                        isSelected={picked.includes(o.value)}
-                        onClick={() => {
-                          const next = picked.includes(o.value) ? picked.filter((x) => x !== o.value) : [...picked, o.value];
-                          setQuick(key, next.length ? { col: key, op: 'in', value: next.join('|') } : null);
-                        }}
-                      >
-                        {o.label}
-                      </DropdownItemCheckbox>
-                    ))}
-                  </DropdownItemCheckboxGroup>
-                ) : (
-                  <DropdownItemRadioGroup id={`${id}-q-${key}`}>
-                    {QUICK_DAYS.map((n) => (
-                      <DropdownItemRadio key={n} id={String(n)} isSelected={cond?.value === String(n)} onClick={() => setQuick(key, { col: key, op: 'lastDays', value: String(n) })}>
-                        {t.lastNDays(n)}
-                      </DropdownItemRadio>
-                    ))}
-                  </DropdownItemRadioGroup>
-                )}
-                {cond && (
-                  <DropdownItemGroup hasSeparator>
-                    <DropdownItem onClick={() => setQuick(key, null)}>{t.clear}</DropdownItem>
-                  </DropdownItemGroup>
-                )}
-              </DropdownMenu>
-            );
-          })}
-          <span className="dt-quick-sep" aria-hidden="true" />
-          <Button appearance="subtle" spacing="compact" iconBefore={FilterIcon} onClick={() => setShowFilters((x) => !x)}>
-            {t.allFilters}
-          </Button>
-          {advancedCount > 0 && (
-            <span className="pd-chip">
-              {t.allFiltersN(advancedCount)}
-              <button type="button" aria-label={t.clearAdvanced} onClick={() => update({ filters: state.filters.filter((f) => f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col))) })}>
-                <CrossIcon label="" size="small" color="currentColor" />
-              </button>
-            </span>
-          )}
-          {activeFilters > 0 && (
-            <Button appearance="subtle" spacing="compact" onClick={() => update({ filters: [] })}>
-              {t.clearAll}
-            </Button>
-          )}
-        </div>
-      )}
 
       {showFilters &&
         createPortal(
@@ -746,7 +731,6 @@ export function DataTable<R>({
                   </th>
                 ))}
                 {rowActions && <th className="dt-row-actions-head" aria-label={t.actions} />}
-                <th className="col-add">{columnsMenu('add')}</th>
               </tr>
             </thead>
             <tbody>
@@ -797,11 +781,10 @@ export function DataTable<R>({
                         {rowActions(r)}
                       </td>
                     )}
-                    <td className="col-add" />
                   </tr>
                   {expand && isOpen && (
                     <tr className="dt-expanded">
-                      <td colSpan={visible.length + 3 + (rowActions ? 1 : 0)}>{expand(r)}</td>
+                      <td colSpan={visible.length + 2 + (rowActions ? 1 : 0)}>{expand(r)}</td>
                     </tr>
                   )}
                   </Fragment>
@@ -812,53 +795,53 @@ export function DataTable<R>({
         </div>
       )}
 
-      {filtered.length > 0 && (
-        <nav className="dt-pages" aria-label={t.pagination}>
-          <Button appearance="subtle" spacing="compact" iconBefore={ChevronLeftIcon} isDisabled={current <= 1} onClick={() => setPage(current - 1)}>
-            {t.prevShort}
-          </Button>
-          {pageList(current, pages).map((n, i) =>
-            n === '…' ? (
-              <span key={`gap${i}`} className="dt-page-gap">…</span>
-            ) : (
-              <button key={n} type="button" className={n === current ? 'dt-page is-current' : 'dt-page'} aria-current={n === current ? 'page' : undefined} onClick={() => setPage(n)}>
-                {n}
-              </button>
-            ),
-          )}
-          <Button appearance="subtle" spacing="compact" iconAfter={ChevronRightIcon} isDisabled={current >= pages} onClick={() => setPage(current + 1)}>
-            {t.nextShort}
-          </Button>
-          <DropdownMenu<HTMLButtonElement>
-            shouldRenderToParent
-            placement="top"
-            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-              <Button {...props} ref={triggerRef} appearance="subtle" spacing="compact" iconAfter={ChevronDownIcon}>
-                {t.perPageN(pageSize)}
-              </Button>
-            )}
-          >
-            <DropdownItemRadioGroup id={`${id}-size`} title={t.perPage}>
-              {[25, 50, 100].map((n) => (
-                <DropdownItemRadio
-                  key={n}
-                  id={String(n)}
-                  isSelected={pageSize === n}
-                  onClick={() => {
-                    setPageSize(n);
-                    setPage(1);
-                  }}
-                >
-                  {t.perPageN(n)}
-                </DropdownItemRadio>
-              ))}
-            </DropdownItemRadioGroup>
-          </DropdownMenu>
-        </nav>
-      )}
-
+      {/* One footer band: count, pages, page size, export and the view's save buttons. */}
       <div className="dt-bottom">
         <span className="dt-count">{noun(filtered.length)}</span>
+        {filtered.length > 0 && (
+        <nav className="dt-pages" aria-label={t.pagination}>
+            <Button appearance="subtle" spacing="compact" iconBefore={ChevronLeftIcon} isDisabled={current <= 1} onClick={() => setPage(current - 1)}>
+              {t.prevShort}
+            </Button>
+            {pageList(current, pages).map((n, i) =>
+              n === '…' ? (
+                <span key={`gap${i}`} className="dt-page-gap">…</span>
+              ) : (
+                <button key={n} type="button" className={n === current ? 'dt-page is-current' : 'dt-page'} aria-current={n === current ? 'page' : undefined} onClick={() => setPage(n)}>
+                  {n}
+                </button>
+              ),
+            )}
+            <Button appearance="subtle" spacing="compact" iconAfter={ChevronRightIcon} isDisabled={current >= pages} onClick={() => setPage(current + 1)}>
+              {t.nextShort}
+            </Button>
+            <DropdownMenu<HTMLButtonElement>
+              shouldRenderToParent
+              placement="top"
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                <Button {...props} ref={triggerRef} appearance="subtle" spacing="compact" iconAfter={ChevronDownIcon}>
+                  {t.perPageN(pageSize)}
+                </Button>
+              )}
+            >
+              <DropdownItemRadioGroup id={`${id}-size`} title={t.perPage}>
+                {[25, 50, 100].map((n) => (
+                  <DropdownItemRadio
+                    key={n}
+                    id={String(n)}
+                    isSelected={pageSize === n}
+                    onClick={() => {
+                      setPageSize(n);
+                      setPage(1);
+                    }}
+                  >
+                    {t.perPageN(n)}
+                  </DropdownItemRadio>
+                ))}
+              </DropdownItemRadioGroup>
+            </DropdownMenu>
+          </nav>
+        )}
         <span className="spacer" />
         <Button iconBefore={DownloadIcon} onClick={exportCsv}>
           {t.export}

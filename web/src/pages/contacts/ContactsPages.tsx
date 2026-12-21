@@ -25,8 +25,8 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { Initials } from '../../components/Initials';
-import { MoreActions } from '../../components/Record';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
+import { MoreActions } from '../../components/Record';
 import { ImportWizard } from '../../components/ImportWizard';
 import { SwipeRow } from '../../components/SwipeRow';
 import { DataTable } from '../../components/DataTable';
@@ -76,11 +76,12 @@ export function ContactsList() {
           <h1 className="ph-title">{c.title}</h1>
           <span className="muted">{list.data ? c.count(rows.length) : ''}</span>
         </div>
-      ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
+      ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} description={list.data ? c.count(rows.length) : undefined} actions={
           <span className="quick-actions">
-            <Button onClick={() => navigate('/app/contacts/duplicates')}>{labels.contactRecord.duplicates}</Button>
             {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
             {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>}
+            {/* HubSpot's ⋮ next to the create button holds Manage duplicates (LDC-004), as on Leads. */}
+            <MoreActions label={labels.invoices.more} items={[{ label: labels.duplicates.title, onClick: () => navigate('/app/contacts/duplicates') }]} />
           </span>
         } />}
       {importing && <ImportWizard object="contacts" options={{ sources: [], types }} onClose={() => setImporting(false)} />}

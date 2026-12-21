@@ -151,7 +151,9 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-weight: var(--ds-font-weight-semibold);
+
+  /* Card titles at medium weight (Pipedrive, design audit S13): a list of items, not a wall of headings. */
+  font-weight: var(--ds-font-weight-medium);
 }
 
 .dcard-value.is-empty {
@@ -1315,4 +1317,16 @@
   align-items: center;
   gap: var(--ds-space-075);
   margin: 0 0 var(--ds-space-100);
+}
+
+/* "+ Add deal" shows on hover, as Pipedrive does (design audit S16); touch screens and keyboard focus still see it. */
+@media (hover: hover) {
+  .dcol .dcol-add.is-top {
+    opacity: 0;
+  }
+
+  .dcol:hover .dcol-add.is-top,
+  .dcol .dcol-add.is-top:focus-visible {
+    opacity: 1;
+  }
 }
