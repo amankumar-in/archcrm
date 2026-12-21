@@ -212,3 +212,9 @@
 .form-capped {
   max-inline-size: 60rem;
 }
+
+/* Inside a record page the printed document keeps its A4 layout and scrolls sideways in the middle column. */
+.hs-main .invoice-preview {
+  overflow-x: auto;
+  min-inline-size: 0;
+}

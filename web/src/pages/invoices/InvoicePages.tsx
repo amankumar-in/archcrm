@@ -25,6 +25,8 @@ import { labels } from '../../labels';
 import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
+import { HsCard, HsRecord } from '../../components/HsRecord';
+import { Initials } from '../../components/Initials';
 import { MenuButton } from '../../components/MenuButton';
 import { toast } from '../../components/Toast';
 import { DataTable } from '../../components/DataTable';
@@ -506,22 +508,28 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
 
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, ...(data.project ? [{ label: data.project.name, to: `/app/projects/${data.project.id}` }] : [])]}
-        title={
-          <span className="title-with-tag">
-            {h.clientName ? `${title} · ${h.clientName}` : title}
-            <Lozenge appearance={data.overdue ? 'removed' : (invoiceStatusAppearance[inv.status] ?? 'default')}>{data.overdue ? t.overdue : t.status[inv.status]}</Lozenge>
-          </span>
-        }
-        description={[
+      <HsRecord
+        back={data.project ? { to: `/app/projects/${data.project.id}/money`, label: data.project.name } : { to: '/app/invoices', label: labels.invoices.module }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={h.clientName || title} title={false} />
+            </span>
+            <h1 className="hs-name">{title}</h1>
+            <span className="hs-tags">
+              <Lozenge appearance={data.overdue ? 'removed' : (invoiceStatusAppearance[inv.status] ?? 'default')}>{data.overdue ? t.overdue : t.status[inv.status]}</Lozenge>
+            </span>
+            <span className="hs-sub">{h.clientName}</span>
+            <span className="hs-line">{[
           inr2(editable ? totals.total : Number(inv.total)),
           inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' ? `${t.balanceLine(inr2(data.paid), inr2(balanceNow))}${data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}` : null,
         ]
           .filter(Boolean)
-          .join(' · ')}
-        actions={
-          <span className="quick-actions">
+          .join(' · ')}</span>
+          </>
+        }
+        buttons={[]}
+        primary={<span className="quick-actions">
             {editIssued ? (
               <>
                 <Button appearance="subtle" onClick={() => setEditIssued(false)}>{labels.common.cancel}</Button>
@@ -636,9 +644,42 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 {t.convert}
               </Button>
             )}
-          </span>
+          </span>}
+        about={
+          <HsCard title={t.billTo}>
+            <dl className="details">
+              <dt>{t.col.client}</dt>
+              <dd>{inv.contactId ? <Link to={`/app/contacts/${inv.contactId}`}>{h.clientName}</Link> : h.clientName}</dd>
+              {inv.clientGstin && (
+                <>
+                  <dt>GSTIN</dt>
+                  <dd>{inv.clientGstin}</dd>
+                </>
+              )}
+              <dt>{t.col.date}</dt>
+              <dd>{formatFullDate(inv.invoiceDate)}</dd>
+              {inv.dueDate && (
+                <>
+                  <dt>{t.col.due}</dt>
+                  <dd>{formatFullDate(inv.dueDate)}</dd>
+                </>
+              )}
+              {data.project && (
+                <>
+                  <dt>{t.col.project}</dt>
+                  <dd>
+                    <Link to={`/app/projects/${data.project.id}`}>{data.project.name}</Link>
+                  </dd>
+                </>
+              )}
+            </dl>
+          </HsCard>
         }
-      />
+        tabs={[{ key: 'document', label: kindLabel(inv.kind) }]}
+        active="document"
+        onTab={() => undefined}
+        main={
+          <div className="stack">
       <ApprovalBanner data={data} onChange={refresh} />
       <AdvancesBanner data={data} onChange={refresh} />
       {editIssued && (
@@ -730,7 +771,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         </p>
       )}
       <ErrorNotice error={error} />
-      <div className="invoice-layout">
         {!editable ? (
           <div className="invoice-preview">
             <InvoiceSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
@@ -861,7 +901,10 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           )}
         </form>
         )}
-        <aside className="stack">
+          </div>
+        }
+        right={
+          <div className="stack">
           <Panel>
             <dl className="details quote-totals">
               <dt>{q.taxable}</dt>
@@ -946,8 +989,9 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               </ul>
             </Panel>
           )}
-        </aside>
-      </div>
+          </div>
+        }
+      />
       {modal === 'issue' && (
         <ModalDialog onClose={() => setModal(null)} width="small">
           <ModalHeader>
