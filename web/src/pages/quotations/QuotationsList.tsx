@@ -2,6 +2,7 @@ import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import SearchIcon from '@atlaskit/icon/core/search';
 import Lozenge from '../../components/Lozenge';
+import { ViewPicker } from '../../components/ViewPicker';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -93,27 +94,21 @@ export function QuotationsList() {
       setError(e as Error);
     }
   };
+  // Zoho's view picker, the same control as every money list.
   const tabs = (
-    <div className="stage-tabs quote-tabs" role="tablist" aria-label={t.title}>
-      {tabKeys.map((k) => (
-        <button
-          key={k}
-          type="button"
-          role="tab"
-          aria-selected={tab === k}
-          className={`stage-tab${tab === k ? ' is-active' : ''}`}
-          onClick={() => setParams((p) => {
-            const next = new URLSearchParams(p);
-            if (k === 'all') next.delete('view');
-            else next.set('view', k);
-            return next;
-          })}
-        >
-          {t.tabs[k]}
-          {k !== 'superseded' && tab !== 'superseded' && <span className="stage-tab-count">{counts[k]}</span>}
-        </button>
-      ))}
-    </div>
+    <ViewPicker
+      label={t.title}
+      views={tabKeys.map((k) => ({ key: k, label: t.tabs[k] ?? k, count: k !== 'superseded' && tab !== 'superseded' ? counts[k] : undefined }))}
+      active={tab}
+      onChange={(k) =>
+        setParams((p) => {
+          const next = new URLSearchParams(p);
+          if (k === 'all') next.delete('view');
+          else next.set('view', k);
+          return next;
+        })
+      }
+    />
   );
   const search_ = (
     <div className="toolbar-search">
@@ -138,13 +133,12 @@ export function QuotationsList() {
         }
       />
       <ErrorNotice error={error ?? list.error} />
-      {tabs}
       <div className="list-panel">
         {list.isPending && !list.data ? (
           <Loading />
         ) : isMobile ? (
           <>
-            <div className="toolbar">{search_}</div>
+            <div className="toolbar">{tabs}{search_}</div>
             {rows.length === 0 ? (
               empty
             ) : (
@@ -177,7 +171,7 @@ export function QuotationsList() {
             rowHref={(x) => `/app/quotations/${x.id}`}
             exportName="quotations"
             empty={empty}
-            toolbar={search_}
+            toolbar={<>{tabs}{search_}</>}
             columns={[
               { key: 'date', label: t.colDate, value: (x) => x.quoteDate, filter: 'date', render: (x) => formatDate(x.quoteDate) },
               { key: 'number', label: t.colNumber, fixed: true, value: (x) => quoteNumber(x.number, x.version), render: (x) => (
