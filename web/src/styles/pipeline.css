@@ -1709,3 +1709,114 @@
   gap: var(--ds-space-050);
   margin: 0 0 var(--ds-space-100);
 }
+
+/* ---------- Phone deal page (Pipedrive app) ---------- */
+.pd-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  margin-block: var(--ds-space-100);
+  padding: var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.pd-stepper-mid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+  text-align: center;
+}
+
+.pd-stepper-mid > strong,
+.pd-stepper-mid > .muted {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pd-stepper-bar {
+  display: flex;
+  gap: var(--ds-space-025);
+  inline-size: 100%;
+}
+
+.pd-stepper-bar span {
+  flex: 1;
+  block-size: 0.25rem;
+  border-radius: var(--ds-radius-xsmall);
+  background-color: var(--ds-background-neutral);
+}
+
+.pd-stepper-bar span.is-on {
+  background-color: var(--ds-background-success-bold);
+}
+
+.seg.pd-phone-switch {
+  display: flex;
+  margin-block-end: var(--ds-space-150);
+}
+
+.pd-phone-switch > button {
+  flex: 1;
+}
+
+.pd-phone-timeline .record-side,
+.pd-phone-details .record-main {
+  display: none;
+}
+
+.pd-phone-sections {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pd-phone-sections button {
+  inline-size: 100%;
+  padding: var(--ds-space-150) 0;
+  border: 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.pd-phone-pill {
+  position: fixed;
+  z-index: 40;
+  inset-block-end: calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
+  inset-inline-end: var(--ds-space-200);
+  display: flex;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-050);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-brand-bold);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.pd-phone-pill > * {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text-inverse);
+  cursor: pointer;
+}
+
+.pd-phone-pill > *:hover {
+  background-color: var(--ds-background-brand-bold-hovered);
+}

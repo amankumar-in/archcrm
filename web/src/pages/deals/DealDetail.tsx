@@ -27,6 +27,11 @@ import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments, UploadModal } from '../documents/DocumentsPages';
 import AddIcon from '@atlaskit/icon/core/add';
+import PhoneIcon from '@atlaskit/icon/core/phone';
+import EmailIcon from '@atlaskit/icon/core/email';
+import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
+import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { DealProject } from '../projects/ProjectsPages';
 
 const d = labels.deals;
@@ -90,6 +95,9 @@ export function DealDetail() {
   const [historyTab, setHistoryTab] = useState<'all' | 'notes' | 'changes'>('all');
   const [askConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
+  // Pipedrive's phone deal: a Timeline | Details switch instead of a row of tabs.
+  const isMobile = useIsMobile();
+  const [phoneView, setPhoneView] = useState<'timeline' | 'details'>('timeline');
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [lostTo, setLostTo] = useState('');
   const [lostComment, setLostComment] = useState('');
@@ -231,6 +239,22 @@ export function DealDetail() {
           </span>
         }
       />
+      {isMobile && (
+        <PhoneStageStepper
+          pipeline={pipeline}
+          currentId={deal.stageId}
+          onMove={
+            canEdit && stage?.kind === 'open'
+              ? (v) => {
+                  if (v === lostStage?.id) openLose();
+                  else if (v === wonStage?.id) startBooking();
+                  else void update({ stageId: v });
+                }
+              : undefined
+          }
+        />
+      )}
+      {!isMobile && (
       <DealProgress
         pipeline={pipeline}
         currentId={deal.stageId}
@@ -250,8 +274,18 @@ export function DealDetail() {
             : undefined
         }
       />
+      )}
       {!edit && !booking && <ErrorNotice error={error} />}
-      <RecordTabs
+      {isMobile && (
+        <div className="seg pd-phone-switch" role="tablist" aria-label={d.phoneViews}>
+          {(['timeline', 'details'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={phoneView === k} className={phoneView === k ? 'is-on' : ''} onClick={() => { setPhoneView(k); if (k === 'timeline') setTab('overview'); }}>
+              {d.phoneView[k]}
+            </button>
+          ))}
+        </div>
+      )}
+      {!isMobile && <RecordTabs
         label={deal.name}
         active={tab}
         onChange={setTab}
@@ -264,7 +298,8 @@ export function DealDetail() {
           { key: 'activity', label: d.activity, count: activities.length },
           ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
         ]}
-      />
+      />}
+      <div className={isMobile ? `pd-phone-${phoneView}` : undefined}>
       <RecordLayout
         main={
           <>
@@ -530,9 +565,53 @@ export function DealDetail() {
                 <DealProject dealId={deal.id} />
               </Panel>
             )}
+            {/* On a phone, Details also lists the deal's other sections; each opens in the Timeline view. */}
+            {isMobile && (
+              <Panel title={d.sections}>
+                <ul className="pd-phone-sections">
+                  {(
+                    [
+                      ['site', d.tabSite, can('site_visits.view')],
+                      ['design', d.tabDesign, can('documents.view')],
+                      ['quotations', labels.quotes.title, can('quotations.view')],
+                      ['tasks', labels.tasks.title, can('tasks.view')],
+                      ['activity', d.activity, true],
+                      ['documents', labels.documents.title, can('documents.view')],
+                    ] as const
+                  )
+                    .filter(([, , ok]) => ok)
+                    .map(([k, text]) => (
+                      <li key={k}>
+                        <button type="button" onClick={() => { setTab(k); setPhoneView('timeline'); window.scrollTo({ top: 0 }); }}>
+                          {text}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </Panel>
+            )}
           </>
         }
       />
+      </div>
+      {/* Pipedrive's floating pill on a phone: add a note, call, e-mail. */}
+      {isMobile && (
+        <div className="pd-phone-pill" role="group" aria-label={d.quickActions}>
+          <button type="button" aria-label={d.phoneAddNote} onClick={() => { setPhoneView('timeline'); setTab('overview'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); }}>
+            <AddIcon label="" color="currentColor" />
+          </button>
+          {lead?.phone && (
+            <a href={`tel:${lead.phone}`} aria-label={`${labels.leads.call} ${formatPhone(lead.phone)}`}>
+              <PhoneIcon label="" color="currentColor" />
+            </a>
+          )}
+          {lead?.email && (
+            <a href={`mailto:${lead.email}`} aria-label={labels.leadRecord.email}>
+              <EmailIcon label="" color="currentColor" />
+            </a>
+          )}
+        </div>
+      )}
 
       <ModalTransition>
         {losing && lostStage && (
@@ -850,5 +929,29 @@ function BriefEditor({ dealId, initial, suggestedBudget, styles, editable, label
         )}
       </fieldset>
     </Panel>
+  );
+}
+
+/** Pipedrive's phone stage stepper: ‹ the current stage (n of N, pipeline) ›. The arrows move the deal one stage. */
+function PhoneStageStepper({ pipeline, currentId, onMove }: { pipeline: Pipeline; currentId: string; onMove?: (stageId: string) => void }) {
+  const open = pipeline.stages.filter((s) => s.kind === 'open');
+  const i = open.findIndex((s) => s.id === currentId);
+  const current = pipeline.stages.find((s) => s.id === currentId);
+  const prev = i > 0 ? open[i - 1] : undefined;
+  const next = i >= 0 && i < open.length - 1 ? open[i + 1] : undefined;
+  return (
+    <div className="pd-stepper">
+      <IconButton appearance="subtle" icon={ChevronLeftIcon} label={prev ? d.moveBackTo(prev.name) : d.firstStage} isDisabled={!onMove || !prev} onClick={() => prev && onMove?.(prev.id)} />
+      <span className="pd-stepper-mid">
+        <strong>{current?.name}</strong>
+        <span className="muted">{i >= 0 ? d.stageOf(i + 1, open.length, pipeline.name) : pipeline.name}</span>
+        <span className="pd-stepper-bar" aria-hidden="true">
+          {open.map((s, k) => (
+            <span key={s.id} className={k <= i || current?.kind === 'won' ? 'is-on' : ''} />
+          ))}
+        </span>
+      </span>
+      <IconButton appearance="subtle" icon={ChevronRightIcon} label={next ? d.moveOnTo(next.name) : d.lastStage} isDisabled={!onMove || !next} onClick={() => next && onMove?.(next.id)} />
+    </div>
   );
 }

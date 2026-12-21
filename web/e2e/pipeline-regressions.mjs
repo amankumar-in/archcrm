@@ -132,6 +132,20 @@ try {
   await p.waitForTimeout(500);
   check('cards show the added field', (await p.locator('.dcard-extra', { hasText: /^D-\d+/ }).count()) > 0);
   await p.evaluate((id) => localStorage.removeItem(`archcrm.cardFields.${id}`), before.id);
+
+  // Phone deal page: stage stepper, Timeline | Details, floating pill.
+  const phone = await b.newContext({ viewport: { width: 390, height: 844 }, storageState: STATE, hasTouch: true });
+  const pp = await phone.newPage();
+  const anyDeal = ((await call('GET', `/api/deals?pipelineId=${before.id}`)).json?.deals ?? [])[0];
+  if (anyDeal) {
+    await pp.goto(`${APP}/app/pipeline/${anyDeal.id}`, { waitUntil: 'networkidle' });
+    await pp.waitForTimeout(1000);
+    check('phone deal shows the stage stepper', (await pp.locator('.pd-stepper').count()) === 1 && (await pp.locator('.pd-progress, .dprog').count()) === 0);
+    check('phone deal has the floating add pill', (await pp.locator('.pd-phone-pill').count()) === 1);
+    await pp.getByRole('tab', { name: 'Details' }).click();
+    check('Details shows the summary and hides the timeline', (await pp.locator('.record-main').isVisible()) === false && (await pp.locator('.record-side').isVisible()));
+  }
+  await phone.close();
 } catch (e) {
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
