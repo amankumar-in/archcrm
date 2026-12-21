@@ -11,9 +11,11 @@ import type { BoardData } from '../lib/taskboard';
 import { labels } from '../labels';
 import { UploadModal } from '../pages/documents/DocumentsPages';
 import { NewTask } from '../pages/tasks/TaskPanel';
+import { LeadCreatePanel } from '../pages/leads/LeadForm';
+import { ContactCreatePanel } from '../pages/contacts/ContactsPages';
 import { useSession } from '../session/SessionProvider';
 
-export type CreateKind = 'task' | 'visit' | 'invoice' | 'po' | 'document';
+export type CreateKind = 'task' | 'visit' | 'invoice' | 'po' | 'document' | 'lead' | 'contact';
 interface Owner {
   type: 'lead' | 'deal' | 'project';
   id: string;
@@ -51,6 +53,9 @@ export function GlobalCreate() {
   const { pathname } = useLocation();
   const [owner, setOwner] = useState<Owner | null>(null);
   if (!kind) return null;
+  // Leads and contacts open the shared create panel over the page you are on (HubSpot's quick create).
+  if (kind === 'lead') return <LeadCreatePanel onClose={close} />;
+  if (kind === 'contact') return <ContactCreatePanel onClose={close} />;
   const fromPage = ownerFromPath(pathname);
   const chosen = owner ?? (fromPage ? { ...fromPage, name: '' } : null);
   const finish = () => {

@@ -6,12 +6,10 @@ import { useFoldedSideNav } from './useFoldedSideNav';
 
 const s = labels.settings;
 
-/** Settings pages with their own menu on the left, as in Jira and HubSpot settings. Phones use the settings list instead. */
-export function SettingsLayout() {
+/** Every settings page the user may open, grouped; the settings menu and search both use it. */
+export function useSettingsPages() {
   const { can } = useSession();
-  const isMobile = useIsMobile();
-  useFoldedSideNav(!isMobile);
-  const groups = [
+  return [
     {
       title: s.groupFirm,
       items: [
@@ -26,6 +24,13 @@ export function SettingsLayout() {
     },
     { title: s.groupYou, items: [{ to: '/app/settings/profile', label: s.profile, show: true }, { to: '/app/settings/notifications', label: labels.notifySettings.title, show: true }] },
   ];
+}
+
+/** Settings pages with their own menu on the left, as in Jira and HubSpot settings. Phones use the settings list instead. */
+export function SettingsLayout() {
+  const isMobile = useIsMobile();
+  useFoldedSideNav(!isMobile);
+  const groups = useSettingsPages();
   if (isMobile) return <Outlet />;
   return (
     <div className="settings-layout">

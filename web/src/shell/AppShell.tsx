@@ -29,6 +29,7 @@ import { ProfileMenu } from './ProfileMenu';
 import { CreateMenu, GlobalSearch, HelpMenu, NotificationsMenu } from './TopBar';
 import { useIsMobile, useIsTablet } from './use-is-mobile';
 import { TabletRail } from './TabletRail';
+import { ShellOverlays } from './Search';
 import { GlobalCreate } from './GlobalCreate';
 import { Toaster } from '../components/Toast';
 
@@ -170,6 +171,7 @@ export function AppShell() {
         <MobileTabBar />
         <Toaster />
       <GlobalCreate />
+      <ShellOverlays />
       </Main>
     </Root>
   );

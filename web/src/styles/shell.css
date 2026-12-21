@@ -322,10 +322,16 @@ nav[data-layout-slot][aria-label='Main menu'] {
   display: flex;
   align-items: center;
   gap: var(--ds-space-150);
+  inline-size: 100%;
   padding: var(--ds-space-075) var(--ds-space-100);
+  border: 0;
   border-radius: var(--ds-radius-medium);
+  background: none;
   color: var(--ds-text);
+  font: inherit;
+  text-align: start;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .search-hit:hover,
@@ -778,4 +784,228 @@ form,
 /* Dark mode: the selected side-nav item uses a subtle tint instead of the brand theme's saturated navy (design audit S12). */
 html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]) {
   background-color: var(--ds-background-neutral-subtle-pressed);
+}
+
+/* ---------- Global search panel and command menu (Jira, HubSpot) ---------- */
+.find-wrap {
+  position: fixed;
+  z-index: 600;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--ds-space-100) var(--ds-space-200);
+  background-color: var(--ds-blanket);
+}
+
+.find-wrap.is-centred {
+  padding-block-start: 12vh;
+}
+
+.find {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(62rem, 100%);
+  max-block-size: calc(100dvh - var(--ds-space-400));
+  overflow: hidden;
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.find.cmd {
+  inline-size: min(40rem, 100%);
+  max-block-size: 70vh;
+}
+
+.find-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  color: var(--ds-icon-subtle);
+}
+
+.find-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body-large);
+}
+
+.find-input::placeholder {
+  color: var(--ds-text-subtlest);
+}
+
+.find-chips {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-100) var(--ds-space-200);
+  overflow-x: auto;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.find-chips.is-wrap {
+  flex-wrap: wrap;
+  padding: 0 0 var(--ds-space-150);
+  border: 0;
+}
+
+.find-chip {
+  flex: 0 0 auto;
+  padding: var(--ds-space-025) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.find-chip:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.find-chip.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.find-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  min-block-size: 0;
+  flex: 1 1 auto;
+}
+
+.find-results,
+.cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-150) var(--ds-space-150);
+  overflow-y: auto;
+}
+
+.find-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-150) var(--ds-space-200);
+  overflow-y: auto;
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.find-count {
+  margin-inline-start: var(--ds-space-075);
+  padding: 0 var(--ds-space-050);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  text-transform: none;
+}
+
+.find-when {
+  margin-inline-start: auto;
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  white-space: nowrap;
+}
+
+.find-more {
+  align-self: flex-start;
+  margin-block-start: var(--ds-space-050);
+  padding: var(--ds-space-025) var(--ds-space-100);
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.find-more:hover {
+  text-decoration: underline;
+}
+
+.find-empty {
+  padding: var(--ds-space-200) var(--ds-space-100);
+}
+
+.find-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  padding-block-start: var(--ds-space-200);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.find-preview-title {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+.find-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ds-space-050) var(--ds-space-150);
+  margin: var(--ds-space-100) 0;
+  font: var(--ds-font-body-small);
+}
+
+.find-facts dt {
+  color: var(--ds-text-subtlest);
+}
+
+.find-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.find-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-100) var(--ds-space-200);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.find-foot .find-more {
+  margin: 0 0 0 auto;
+}
+
+/* Phone: the panel fills the screen and the filter column moves under the results. */
+@media (width < 48rem) {
+  .find-wrap {
+    padding: 0;
+  }
+
+  .find {
+    max-block-size: 100dvh;
+    block-size: 100dvh;
+    border-radius: 0;
+  }
+
+  .find-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .find-side {
+    border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+    border-inline-start: 0;
+  }
+
+  .find-foot {
+    display: none;
+  }
 }
