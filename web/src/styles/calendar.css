@@ -1123,7 +1123,30 @@
 }
 
 .notify-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
   margin-block-end: var(--ds-space-200);
+  padding: var(--ds-space-050) var(--ds-space-050) var(--ds-space-050) var(--ds-space-100);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.notify-banner-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.notify-banner-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: inherit;
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
 }
 
 /* Overlapping meetings share the day column side by side, like Google Calendar. */

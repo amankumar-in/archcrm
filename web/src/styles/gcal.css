@@ -78,10 +78,10 @@
   color: var(--ds-text-subtlest);
 }
 
-.gc-mini-day.is-range {
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-neutral);
-  color: var(--ds-text);
+.gc-mini-day.is-selected {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .gc-mini-day.is-today {
@@ -216,8 +216,12 @@
 }
 
 .gc-head.is-today {
-  background-color: var(--ds-background-selected);
   color: var(--ds-text-brand);
+}
+
+.gc-head.is-selected .gc-head-date {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
 }
 
 .gc-head.is-today .gc-head-date {
@@ -1603,12 +1607,6 @@
   flex: 1 1 auto;
 }
 
-/* Outside working hours. */
-.gc-offhours {
-  grid-column: 1;
-  background-color: var(--ds-background-neutral-subtle-hovered);
-  pointer-events: none;
-}
 
 .gc-head:focus:not(:focus-visible) {
   outline: none;
@@ -2287,4 +2285,23 @@
 
 .gc-phone .gc-allday-more {
   padding: 0;
+}
+
+/* ---------- Project stages in the all-day row ---------- */
+.gc-stage-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.gc-stage-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gc-stage-sum {
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
 }
