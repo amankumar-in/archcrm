@@ -63,7 +63,7 @@ export function PaymentsMade() {
               { key: 'date', label: t.paidOn, value: (p) => p.paidOn, filter: 'date', render: (p) => formatDate(p.paidOn) },
               { key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => <span className="strong">{p.number ?? '—'}</span> },
               { key: 'vendor', label: t.colVendor, value: (p) => p.vendorName, render: (p) => (p.vendorId ? <Link to={`/app/purchase/vendors/${p.vendorId}`}>{p.vendorName}</Link> : p.vendorName) },
-              { key: 'bill', label: t.colBill, value: (p) => p.billNumber, render: (p) => <Link to={`/app/purchase/bills/${p.billId}`}>{p.vendorBillNumber ? `${p.billNumber} · ${p.vendorBillNumber}` : p.billNumber}</Link> },
+              { tabletHidden: true, key: 'bill', label: t.colBill, value: (p) => p.billNumber, render: (p) => <Link to={`/app/purchase/bills/${p.billId}`}>{p.vendorBillNumber ? `${p.billNumber} · ${p.vendorBillNumber}` : p.billNumber}</Link> },
               { secondary: true, key: 'mode', label: t.mode, value: (p) => (p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode)), render: (p) => (p.fromCredit ? t.paidFromCredit : [modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')) },
               { hidden: true, key: 'reference', label: t.reference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
               { secondary: true, key: 'tds', label: t.tdsWithheld, align: 'end', value: (p) => p.tds, filter: 'number', render: (p) => (p.tds ? inr2(p.tds) : '—') },

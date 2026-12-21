@@ -926,11 +926,17 @@
 
 /* Secondary columns and the row-action column step aside below a wide laptop, so the amount, balance and status
    columns at the end of a money list are never cut off on a 1366 px laptop or a 768 px tablet. */
-@media (max-width: 1439px) {
+@media (max-width: 1599px) {
   .dtable .dt-secondary,
   .dtable .dt-row-actions,
   .dtable .dt-row-actions-head,
   .dtable .col-add {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .dtable .dt-tablet-hide {
     display: none;
   }
 }
