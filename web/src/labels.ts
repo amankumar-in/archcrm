@@ -2183,6 +2183,8 @@ export const labels = {
     exportRegister: 'Sales register (CSV)',
     exportTitle: 'Export sales register',
     exportBody: 'One row per issued tax invoice with taxable value, CGST, SGST and IGST, for your accountant or GSTR-1.',
+    tallyBody: 'Using TallyPrime? Download one file with the period’s sales, credit notes, vendor bills, money received and paid, and their party ledgers. In Tally: Import, Transactions, and pick the file.',
+    downloadTally: 'Download for Tally',
     from: 'From',
     to: 'To',
     download: 'Download CSV',

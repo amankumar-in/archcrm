@@ -1,3 +1,4 @@
+import { tallyExport } from '../lib/tally.js';
 import { recordNumber } from '../lib/search.js';
 // Invoices: GST tax invoices and proforma invoices for clients. A draft gets its number only when it is
 // issued, so numbers run without gaps inside each financial year (GST rule 46). Payments on a project's
@@ -18,7 +19,7 @@ import { notify } from '../lib/notify.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { isValidGstin, stateKeys, stateFromAddress, stateFromGstin } from '../modules/india.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { filePath } from './media.js';
@@ -919,6 +920,18 @@ export async function invoiceRoutes(app: FastifyInstance) {
     reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
     reply.header('Cache-Control', 'private, max-age=300');
     return reply.send(createReadStream(full));
+  });
+
+  /** TallyPrime import file for a period: party ledgers and the sales, credit note, purchase, receipt and payment vouchers. */
+  app.get('/api/exports/tally', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    if (!ctx.permissions.has('data.export') || !ctx.permissions.has('costs.view')) throw forbidden('Your role cannot export the books. Ask the owner.');
+    const { from, to } = z.object({ from: z.iso.date(), to: z.iso.date() }).refine((x) => x.from <= x.to, 'The start date is after the end date.').parse(request.query);
+    const { xml } = await tallyExport(ctx.workspace.id, ctx.workspace.legalName || ctx.workspace.name, ctx.workspace.state, from, to);
+    reply.header('Content-Type', 'application/xml; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="archcrm-tally-${from}-to-${to}.xml"`);
+    return reply.send(xml);
   });
 
   /** Sales register for the accountant: one row per issued tax invoice, with GST split (GSTR-1 style). */

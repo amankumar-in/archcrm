@@ -311,6 +311,7 @@ function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma' | 'retain
 }
 
 function ExportModal({ onClose }: { onClose: () => void }) {
+  const { can } = useSession();
   const today = todayIst();
   const fyStart = (() => {
     const [y, m] = today.split('-').map(Number) as [number, number];
@@ -330,12 +331,18 @@ function ExportModal({ onClose }: { onClose: () => void }) {
             <TextField id="ex-from" label={t.from} type="date" value={from} onChange={setFrom} />
             <TextField id="ex-to" label={t.to} type="date" value={to} onChange={setTo} />
           </div>
+          {can('costs.view') && <p className="muted">{t.tallyBody}</p>}
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>
           {labels.common.cancel}
         </Button>
+        {can('costs.view') && (
+          <a className="btn-link" href={`${API_URL}/api/exports/tally?from=${from}&to=${to}&ws=${activeWorkspace.get() ?? ''}`} onClick={() => setTimeout(onClose, 300)}>
+            {t.downloadTally}
+          </a>
+        )}
         <a className="btn-link btn-link-primary" href={`${API_URL}/api/invoices/export?from=${from}&to=${to}&ws=${activeWorkspace.get() ?? ''}`} onClick={() => setTimeout(onClose, 300)}>
           {t.download}
         </a>

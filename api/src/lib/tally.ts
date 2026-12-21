@@ -1,0 +1,205 @@
+import { sql } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import { indianStates } from '../modules/india.js';
+
+/**
+ * TallyPrime export: one XML file for Gateway of Tally > Import > Transactions. It carries the party ledgers (clients
+ * under Sundry Debtors, vendors under Sundry Creditors, with GSTIN and state), the ledgers the vouchers post to, and the
+ * period's vouchers: Sales (tax invoices), Credit Note, Purchase (vendor bills), Receipt (money received) and Payment
+ * (bills paid and site expenses). In Tally's XML a debit is a negative amount marked ISDEEMEDPOSITIVE Yes.
+ */
+
+export const tallyLedgers = {
+  sales: { name: 'Sales', parent: 'Sales Accounts' },
+  purchase: { name: 'Purchase', parent: 'Purchase Accounts' },
+  outCgst: { name: 'Output CGST', parent: 'Duties & Taxes' },
+  outSgst: { name: 'Output SGST', parent: 'Duties & Taxes' },
+  outIgst: { name: 'Output IGST', parent: 'Duties & Taxes' },
+  inCgst: { name: 'Input CGST', parent: 'Duties & Taxes' },
+  inSgst: { name: 'Input SGST', parent: 'Duties & Taxes' },
+  inIgst: { name: 'Input IGST', parent: 'Duties & Taxes' },
+  roundOff: { name: 'Round Off', parent: 'Indirect Expenses' },
+  tdsReceivable: { name: 'TDS Receivable', parent: 'Current Assets' },
+  tdsPayable: { name: 'TDS Payable', parent: 'Duties & Taxes' },
+  bankCharges: { name: 'Bank Charges', parent: 'Indirect Expenses' },
+  siteExpenses: { name: 'Site Expenses', parent: 'Indirect Expenses' },
+  bank: { name: 'Bank', parent: 'Bank Accounts' },
+  cash: { name: 'Cash', parent: 'Cash-in-Hand' },
+} as const;
+const L = tallyLedgers;
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
+const amt = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
+const tdate = (d: string) => d.replace(/-/g, '').slice(0, 8);
+const stateName = (key: string | null) => indianStates.find((s) => s.key === key)?.label ?? '';
+const moneyLedger = (mode: string | null) => (mode === 'cash' ? L.cash.name : L.bank.name);
+
+type Entry = { ledger: string; debit: number };
+/** A debit is positive here; Tally wants it as a negative amount with ISDEEMEDPOSITIVE Yes. */
+const entry = (e: Entry) =>
+  `<ALLLEDGERENTRIES.LIST><LEDGERNAME>${esc(e.ledger)}</LEDGERNAME><ISDEEMEDPOSITIVE>${e.debit > 0 ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE><AMOUNT>${amt(-e.debit)}</AMOUNT></ALLLEDGERENTRIES.LIST>`;
+
+function voucher(v: { type: string; date: string; number: string; party: string; narration: string; reference?: string | null; entries: Entry[] }) {
+  const entries = v.entries.filter((e) => Math.abs(e.debit) >= 0.005);
+  const balance = entries.reduce((s, e) => s + e.debit, 0);
+  // Rounding left over from stored figures goes to Round Off, so every voucher balances in Tally.
+  if (Math.abs(balance) >= 0.005) entries.push({ ledger: L.roundOff.name, debit: -balance });
+  return `<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER VCHTYPE="${esc(v.type)}" ACTION="Create"><DATE>${tdate(v.date)}</DATE><VOUCHERTYPENAME>${esc(v.type)}</VOUCHERTYPENAME><VOUCHERNUMBER>${esc(v.number)}</VOUCHERNUMBER>${v.reference ? `<REFERENCE>${esc(v.reference)}</REFERENCE>` : ''}<PARTYLEDGERNAME>${esc(v.party)}</PARTYLEDGERNAME><NARRATION>${esc(v.narration)}</NARRATION>${entries.map(entry).join('')}</VOUCHER></TALLYMESSAGE>`;
+}
+
+function ledger(name: string, parent: string, extra: { gstin?: string | null; state?: string | null } = {}) {
+  const st = extra.state ? stateName(extra.state) : '';
+  return `<TALLYMESSAGE xmlns:UDF="TallyUDF"><LEDGER NAME="${esc(name)}" ACTION="Create"><NAME.LIST><NAME>${esc(name)}</NAME></NAME.LIST><PARENT>${esc(parent)}</PARENT>${extra.gstin ? `<PARTYGSTIN>${esc(extra.gstin)}</PARTYGSTIN><GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>` : ''}${st ? `<LEDSTATENAME>${esc(st)}</LEDSTATENAME>` : ''}<ISBILLWISEON>${parent.startsWith('Sundry') ? 'Yes' : 'No'}</ISBILLWISEON></LEDGER></TALLYMESSAGE>`;
+}
+
+type Row = Record<string, unknown>;
+const q = async (query: ReturnType<typeof sql>) => (await db.execute(query)).rows as Row[];
+const n = (v: unknown) => Number(v ?? 0);
+const s = (v: unknown) => (v == null ? '' : String(v));
+
+export async function tallyExport(workspaceId: string, companyName: string, firmState: string | null, from: string, to: string) {
+  const firmCode = indianStates.find((x) => x.key === firmState)?.code ?? '';
+  const [invoices, bills, received, paidBills, expenses] = await Promise.all([
+    q(sql`select i.kind, i.number, i.invoice_date as date, i.client_name as party, i.client_gstin as gstin, i.place_of_supply as state, i.taxable, i.cgst, i.sgst, i.igst, i.round_off, i.total, (select number from invoice c where c.id = i.credit_for_id) as against
+      from invoice i where i.workspace_id = ${workspaceId} and i.kind in ('tax', 'credit_note') and i.number is not null and i.status not in ('draft', 'void', 'pending_approval')
+        and i.invoice_date between ${from} and ${to} order by i.invoice_date, i.number`),
+    q(sql`select b.number, b.vendor_bill_number, b.bill_date as date, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.taxable, b.cgst, b.sgst, b.igst, b.round_off, b.total, b.tds_amount
+      from purchase_bill b where b.workspace_id = ${workspaceId} and b.status <> 'void' and b.bill_date between ${from} and ${to} order by b.bill_date, b.number`),
+    // Money received: project payments, and invoice payments that are not project payments (as the figures count it).
+    q(sql`select * from (
+        select x.number, x.received_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, (x.bank_charges)::float as charges, coalesce(c.company, c.name, p.name) as party, c.gstin, c.state, p.name as project
+        from project_payment x join project p on p.id = x.project_id left join contact c on c.id = p.contact_id where p.workspace_id = ${workspaceId}
+        union all
+        select x.number, x.received_on, x.mode, x.reference, (x.amount)::float, (x.tds)::float, (x.bank_charges)::float, i.client_name, i.client_gstin, i.place_of_supply, i.number
+        from invoice_payment x join invoice i on i.id = x.invoice_id where i.workspace_id = ${workspaceId} and x.advance_id is null
+      ) r where r.date between ${from} and ${to} order by r.date`),
+    q(sql`select x.number, x.paid_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.number as bill
+      from purchase_bill_payment x join purchase_bill b on b.id = x.bill_id where b.workspace_id = ${workspaceId} and x.credit_id is null and x.paid_on between ${from} and ${to} order by x.paid_on`),
+    q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.mode, e.reference, e.vendor_gstin as gstin from expense e where e.workspace_id = ${workspaceId} and e.date between ${from} and ${to} order by e.date`),
+  ]);
+
+  const parties = new Map<string, { parent: string; gstin: string | null; state: string | null }>();
+  const party = (name: string, parent: 'Sundry Debtors' | 'Sundry Creditors', gstin: unknown, state: unknown) => {
+    const key = name.trim() || (parent === 'Sundry Debtors' ? 'Cash client' : 'Cash vendor');
+    if (!parties.has(key)) parties.set(key, { parent, gstin: gstin ? String(gstin) : null, state: state ? String(state) : null });
+    return key;
+  };
+  const vouchers: string[] = [];
+
+  for (const i of invoices) {
+    const name = party(s(i.party), 'Sundry Debtors', i.gstin, i.state);
+    const sign = i.kind === 'credit_note' ? -1 : 1;
+    vouchers.push(
+      voucher({
+        type: i.kind === 'credit_note' ? 'Credit Note' : 'Sales',
+        date: s(i.date),
+        number: s(i.number),
+        party: name,
+        reference: i.against ? s(i.against) : null,
+        narration: i.kind === 'credit_note' ? `Credit note against ${s(i.against)}` : `Invoice ${s(i.number)}`,
+        entries: [
+          { ledger: name, debit: sign * n(i.total) },
+          { ledger: L.sales.name, debit: -sign * n(i.taxable) },
+          { ledger: L.outCgst.name, debit: -sign * n(i.cgst) },
+          { ledger: L.outSgst.name, debit: -sign * n(i.sgst) },
+          { ledger: L.outIgst.name, debit: -sign * n(i.igst) },
+          { ledger: L.roundOff.name, debit: -sign * n(i.round_off) },
+        ],
+      }),
+    );
+  }
+  for (const b of bills) {
+    const name = party(s(b.party), 'Sundry Creditors', b.gstin, b.state);
+    vouchers.push(
+      voucher({
+        type: 'Purchase',
+        date: s(b.date),
+        number: `PB-${String(b.number).padStart(4, '0')}`,
+        party: name,
+        reference: b.vendor_bill_number ? s(b.vendor_bill_number) : null,
+        narration: `Vendor bill ${s(b.vendor_bill_number) || s(b.number)}`,
+        entries: [
+          { ledger: L.purchase.name, debit: n(b.taxable) },
+          { ledger: L.inCgst.name, debit: n(b.cgst) },
+          { ledger: L.inSgst.name, debit: n(b.sgst) },
+          { ledger: L.inIgst.name, debit: n(b.igst) },
+          { ledger: L.roundOff.name, debit: n(b.round_off) },
+          // TDS deducted on the bill is owed to the government, not the vendor.
+          { ledger: L.tdsPayable.name, debit: -n(b.tds_amount) },
+          { ledger: name, debit: -(n(b.total) - n(b.tds_amount)) },
+        ],
+      }),
+    );
+  }
+  for (const r of received) {
+    const name = party(s(r.party), 'Sundry Debtors', r.gstin, r.state);
+    vouchers.push(
+      voucher({
+        type: 'Receipt',
+        date: s(r.date),
+        number: r.number ? `PR-${String(r.number).padStart(4, '0')}` : '',
+        party: name,
+        reference: r.reference ? s(r.reference) : null,
+        narration: `Received ${s(r.mode)}${r.project ? ` for ${s(r.project)}` : ''}`,
+        entries: [
+          { ledger: moneyLedger(s(r.mode)), debit: n(r.amount) },
+          { ledger: L.tdsReceivable.name, debit: n(r.tds) },
+          { ledger: L.bankCharges.name, debit: n(r.charges) },
+          { ledger: name, debit: -(n(r.amount) + n(r.tds) + n(r.charges)) },
+        ],
+      }),
+    );
+  }
+  for (const p of paidBills) {
+    const name = party(s(p.party), 'Sundry Creditors', p.gstin, p.state);
+    vouchers.push(
+      voucher({
+        type: 'Payment',
+        date: s(p.date),
+        number: p.number ? `PM-${String(p.number).padStart(4, '0')}` : '',
+        party: name,
+        reference: p.reference ? s(p.reference) : null,
+        narration: `Paid against bill PB-${String(p.bill).padStart(4, '0')}`,
+        entries: [
+          { ledger: name, debit: n(p.amount) + n(p.tds) },
+          { ledger: moneyLedger(s(p.mode)), debit: -n(p.amount) },
+          { ledger: L.tdsPayable.name, debit: -n(p.tds) },
+        ],
+      }),
+    );
+  }
+  for (const e of expenses) {
+    // GST on a site expense is claimed only when the bill allows it; otherwise it is part of the expense.
+    const itc = Boolean(e.itc_eligible);
+    vouchers.push(
+      voucher({
+        type: 'Payment',
+        date: s(e.date),
+        number: `EXP-${String(e.number).padStart(4, '0')}`,
+        party: moneyLedger(s(e.mode)),
+        reference: e.reference ? s(e.reference) : null,
+        narration: [s(e.description), s(e.party)].filter(Boolean).join(', '),
+        entries: [
+          { ledger: L.siteExpenses.name, debit: itc ? n(e.taxable) : n(e.amount) },
+          // The vendor's GSTIN starts with its state code: the same state as the firm splits GST into CGST and SGST.
+          ...(itc && (!e.gstin || s(e.gstin).slice(0, 2) === firmCode)
+            ? [{ ledger: L.inCgst.name, debit: n(e.gst) / 2 }, { ledger: L.inSgst.name, debit: n(e.gst) / 2 }]
+            : [{ ledger: L.inIgst.name, debit: itc ? n(e.gst) : 0 }]),
+          { ledger: moneyLedger(s(e.mode)), debit: -n(e.amount) },
+        ],
+      }),
+    );
+  }
+
+  const masters = [
+    ...Object.values(L).map((x) => ledger(x.name, x.parent)),
+    ...[...parties.entries()].map(([name, p]) => ledger(name, p.parent, { gstin: p.gstin, state: p.state })),
+  ];
+  // Ledgers first, then vouchers, in one import: Tally creates the ledgers it doesn't have and skips the ones it has.
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>${esc(companyName)}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA>
+${[...masters, ...vouchers].join('\n')}
+</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>
+`;
+  return { xml, counts: { invoices: invoices.length, bills: bills.length, received: received.length, paid: paidBills.length, expenses: expenses.length, parties: parties.size } };
+}
