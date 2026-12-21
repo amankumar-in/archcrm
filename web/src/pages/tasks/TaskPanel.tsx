@@ -16,7 +16,7 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
-import { formatDateTime, fromLocalInput, toLocalInput, useMembers } from '../../lib/leads';
+import { formatDateTime, fromLocalInput, timeAgo, toLocalInput, useMembers } from '../../lib/leads';
 import { taskKey, type BoardData, type BoardStatus, type TaskDetail } from '../../lib/taskboard';
 import { formatSize, uploadForm } from '../../lib/documents';
 import { labels } from '../../labels';
@@ -28,6 +28,9 @@ import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
+import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
+import { toast } from '../../components/Toast';
+import { PriorityIcon } from '../../components/PriorityIcon';
 
 const t = labels.tasks;
 const b = t.board;
@@ -250,6 +253,38 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
   };
 
   const done = data.checklist.filter((i) => i.done).length;
+  const [feed, setFeed] = useState<'all' | 'comments' | 'history'>('all');
+  const [editing, setEditing] = useState<'assignee' | 'due' | 'priority' | 'location' | 'labels' | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const statusNow = board.statuses.find((x) => x.id === task.statusId);
+  const isDone = statusNow?.category === 'done';
+  const assigneeName = members.find((m) => m.userId === task.assignedTo)?.name ?? null;
+  const late = Boolean(task.dueAt && new Date(task.dueAt) < new Date() && !isDone);
+  const watching = Boolean(user?.id && task.watchers.includes(user.id));
+  const toggleDone = () => {
+    const target = isDone ? board.statuses.find((x) => x.category === 'todo') : board.statuses.find((x) => x.category === 'done');
+    if (target) return patch({ statusId: target.id });
+  };
+  const duplicate = async () => {
+    try {
+      const res = await api<{ task: { id: string } }>('/api/tasks', {
+        method: 'POST',
+        quiet: true,
+        json: { title: `${task.title} ${b.copySuffix}`, notes: task.notes, priority: task.priority, assignedTo: task.assignedTo, dueAt: task.dueAt, leadId: task.leadId, dealId: task.dealId, projectId: task.projectId, labels: task.labels, location: task.location },
+      });
+      await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      toast(b.duplicated, { actions: [{ label: b.openCopy, run: () => window.location.assign(`/app/tasks?task=${res.task.id}`) }] });
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  // One feed for comments and history, newest first (Jira's Activity: All / Comments / History).
+  const entries = [
+    ...(feed !== 'history' ? data.comments.map((c) => ({ kind: 'comment' as const, id: c.id, who: c.authorName, at: c.createdAt, body: c.body, mentions: c.mentions, mine: c.createdBy === user?.id })) : []),
+    ...(feed !== 'comments'
+      ? (data.activity.length ? data.activity.map((a) => ({ kind: 'history' as const, id: a.id, who: a.byName, at: a.createdAt, body: a.body, mentions: [] as string[], mine: false })) : [{ kind: 'history' as const, id: 'created', who: data.reporterName, at: task.createdAt, body: b.createdThis, mentions: [] as string[], mine: false }])
+      : []),
+  ].sort((x, y) => +new Date(y.at) - +new Date(x.at));
   // Linked records, each once: a deal or project named after its lead is not listed again.
   const links = [
     task.projectId && data.projectName ? { to: `/app/projects/${task.projectId}`, name: data.projectName } : null,
@@ -302,22 +337,36 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
   return (
     <>
       <ModalHeader>
+        {/* Jira's breadcrumb: the record this task belongs to, then its own key. */}
         <ModalTitle>
-          <span className="tpanel-key">{taskKey(task.number)}</span>
+          <span className="tp-crumbs">
+            {links[0] && (
+              <>
+                <Link to={links[0].to}>{links[0].name}</Link>
+                <span aria-hidden="true">/</span>
+              </>
+            )}
+            <span className="tpanel-key">{taskKey(task.number)}</span>
+          </span>
         </ModalTitle>
         <span className="quick-actions">
-          {isMobile && (
-            <DropdownMenu<HTMLButtonElement>
-              placement="bottom-end"
-              shouldRenderToParent
-              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={b.more} />}
-            >
-              <DropdownItemGroup>
-                <DropdownItem onClick={() => void navigator.clipboard?.writeText(window.location.href).catch(() => undefined)}>{b.share}</DropdownItem>
-                {can('tasks.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{b.deleteTask}</DropdownItem>}
+          <DropdownMenu<HTMLButtonElement>
+            placement="bottom-end"
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={b.more} />}
+          >
+            <DropdownItemGroup>
+              <DropdownItem onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}/app/tasks?task=${task.id}`).catch(() => undefined); toast(b.taskLinkCopied); }}>{b.copyLink}</DropdownItem>
+              <DropdownItem onClick={() => { void navigator.clipboard?.writeText(taskKey(task.number)).catch(() => undefined); toast(b.keyCopied); }}>{b.copyKey}</DropdownItem>
+              <DropdownItem onClick={() => void patch({ watchers: watching ? task.watchers.filter((w) => w !== user?.id) : [...task.watchers, user?.id] })}>{watching ? b.stopWatching : b.watch}</DropdownItem>
+              {can('tasks.create') && <DropdownItem onClick={() => void duplicate()}>{b.duplicate}</DropdownItem>}
+            </DropdownItemGroup>
+            {can('tasks.delete') && (
+              <DropdownItemGroup hasSeparator>
+                <DropdownItem onClick={() => setConfirmDelete(true)}>{b.deleteTask}</DropdownItem>
               </DropdownItemGroup>
-            </DropdownMenu>
-          )}
+            )}
+          </DropdownMenu>
           <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
         </span>
       </ModalHeader>
@@ -325,7 +374,12 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         <ErrorNotice error={error} />
         <div className="tpanel">
           <div className="tpanel-main">
+            {confirmDelete && deleteConfirm}
             <div className="tpanel-title">
+              {/* Trello's completion circle: one click marks the task done (or opens it again). */}
+              <button type="button" className={isDone ? 'tp-done is-on' : 'tp-done'} aria-pressed={isDone} aria-label={isDone ? b.markOpen : b.markDone} disabled={!editable} onClick={() => void toggleDone()}>
+                <CheckCircleIcon label="" color="currentColor" />
+              </button>
               <TextArea
                 aria-label={b.title}
                 value={title}
@@ -338,7 +392,6 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), (e.currentTarget as HTMLTextAreaElement).blur())}
               />
             </div>
-            {isMobile && confirmDelete && deleteConfirm}
             {isMobile && (
               <div className="tp-keys">
                 <button type="button" className="tp-key is-status" disabled={!editable} onClick={() => setSheet('status')}>
@@ -469,24 +522,18 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 </>
               )}
             </section>
+            {/* Jira's Activity: one feed with All, Comments and History, newest first; the comment box on top. */}
             <section className="tpanel-section">
-              <h3>{b.comments}</h3>
-              <ul className="tcomments">
-                {data.comments.map((c) => (
-                  <li key={c.id} className="tcomment">
-                    <Initials name={c.authorName} small />
-                    <div className="grow">
-                      <span className="tcomment-head">
-                        <strong>{c.authorName ?? ''}</strong>
-                        <span className="muted">{formatDateTime(c.createdAt)}</span>
-                      </span>
-                      <p className="prewrap-inline">{c.body}</p>
-                      {c.mentions.length > 0 && <span className="muted">{c.mentions.map((m) => `@${members.find((x) => x.userId === m)?.name ?? ''}`).join(' ')}</span>}
-                    </div>
-                    {c.createdBy === user?.id && <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={labels.common.delete} onClick={() => void call(`/comments/${c.id}`, { method: 'DELETE' })} />}
-                  </li>
-                ))}
-              </ul>
+              <div className="tp-activity-head">
+                <h3>{b.activityTitle}</h3>
+                <div className="seg" role="tablist" aria-label={b.activityTitle}>
+                  {(['all', 'comments', 'history'] as const).map((k) => (
+                    <button key={k} type="button" role="tab" aria-selected={feed === k} className={feed === k ? 'is-on' : ''} onClick={() => setFeed(k)}>
+                      {b.feeds[k]}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <form
                 className="tcomment-new"
                 onSubmit={async (e) => {
@@ -510,73 +557,211 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                   </Button>
                 </div>
               </form>
-            </section>
-            <section className="tpanel-section">
-              <h3>{b.activity}</h3>
-              {data.activity.length === 0 && (
-                <ul className="tactivity">
-                  <li>
-                    <strong>{data.reporterName ?? ''}</strong> {b.createdThis} <span className="muted">{formatDateTime(task.createdAt)}</span>
-                  </li>
-                </ul>
-              )}
               <ul className="tactivity">
-                {data.activity.map((a) => (
-                  <li key={a.id}>
-                    <strong>{a.byName ?? ''}</strong> {a.body} <span className="muted">{formatDateTime(a.createdAt)}</span>
-                  </li>
-                ))}
+                {entries.map((x) =>
+                  x.kind === 'comment' ? (
+                    <li key={x.id} className="tcomment">
+                      <Initials name={x.who} small />
+                      <div className="grow">
+                        <span className="tcomment-head">
+                          <strong>{x.who ?? ''}</strong>
+                          <span className="muted">{formatDateTime(x.at)}</span>
+                        </span>
+                        <p className="prewrap-inline">{x.body}</p>
+                        {x.mentions.length > 0 && <span className="muted">{x.mentions.map((m) => `@${members.find((y) => y.userId === m)?.name ?? ''}`).join(' ')}</span>}
+                      </div>
+                      {x.mine && <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={labels.common.delete} onClick={() => void call(`/comments/${x.id}`, { method: 'DELETE' })} />}
+                    </li>
+                  ) : (
+                    <li key={x.id} className="tp-history">
+                      <strong>{x.who ?? ''}</strong> {x.body} <span className="muted">{formatDateTime(x.at)}</span>
+                    </li>
+                  ),
+                )}
+                {entries.length === 0 && <li className="muted">{b.noActivity}</li>}
               </ul>
             </section>
           </div>
           <aside className="tpanel-side">
             {!isMobile && (
               <>
-                <Field label={b.status}>
-                  <Select aria-label={b.status} isDisabled={!editable} options={statusOptions} value={statusOptions.find((o) => o.value === task.statusId) ?? null} onChange={(o) => o && void patch({ statusId: o.value })} {...sel} />
-                </Field>
-                <Field label={b.assignee}>
-                  <Select
-                    aria-label={b.assignee}
-                    isDisabled={!editable}
-                    isClearable
-                    options={memberOptions}
-                    value={memberOptions.find((o) => o.value === task.assignedTo) ?? null}
-                    onChange={(o) => void patch({ assignedTo: o?.value ?? null })}
-                    {...sel}
-                  />
-                </Field>
-                <Field label={b.due}>
-                  <DateTimePicker
-                    id="tp-due"
-                    isDisabled={!editable}
-                    value={toLocalInput(task.dueAt)}
-                    locale="en-IN"
-                    spacing="compact"
-                    clearControlLabel={`Clear ${b.due}`}
-                    datePickerProps={{
-                      dateFormat: 'D MMM YYYY',
-                      weekStartDay: 1,
-                      placeholder: 'Date',
-                      shouldShowCalendarButton: true,
-                      label: b.due,
-                    }}
-                    timePickerProps={{
-                      placeholder: 'Time',
-                      label: `${b.due} time`,
-                      timeIsEditable: true,
-                    }}
-                    onChange={(iso) => {
-                      const v = iso ? fromLocalInput(iso.slice(0, 16)) : null;
-                      if (v !== (task.dueAt ? new Date(task.dueAt).toISOString() : null)) void patch({ dueAt: v });
-                    }}
-                  />
-                </Field>
-                <Field label={b.priority}>
-                  <Select aria-label={b.priority} isDisabled={!editable} options={prioOptions} value={prioOptions.find((o) => o.value === task.priority) ?? null} onChange={(o) => o && void patch({ priority: o.value })} {...sel} />
-                </Field>
+                {/* Jira: the status is a coloured button at the top of the side, opening the other statuses. */}
+                <DropdownMenu<HTMLButtonElement>
+                  shouldRenderToParent
+                  trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                    <button {...props} ref={triggerRef} type="button" className={`tp-status cat-${statusNow?.category ?? 'todo'}`} disabled={!editable}>
+                      {statusNow?.name}
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </button>
+                  )}
+                >
+                  <DropdownItemGroup>
+                    {board.statuses.map((st) => (
+                      <DropdownItem key={st.id} isSelected={st.id === task.statusId} onClick={() => void patch({ statusId: st.id })}>
+                        <span className={`tp-status-opt cat-${st.category}`}>{st.name}</span>
+                      </DropdownItem>
+                    ))}
+                  </DropdownItemGroup>
+                </DropdownMenu>
+                <section className="tp-details">
+                  <button type="button" className="tp-details-head" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                    {b.details}
+                  </button>
+                  {detailsOpen && (
+                    <dl className="details tp-dl">
+                      <dt>{b.assignee}</dt>
+                      <dd>
+                        {editing === 'assignee' ? (
+                          <Select autoFocus defaultMenuIsOpen aria-label={b.assignee} isClearable options={memberOptions} value={memberOptions.find((o) => o.value === task.assignedTo) ?? null} onChange={(o) => { setEditing(null); void patch({ assignedTo: o?.value ?? null }); }} onBlur={() => setEditing(null)} {...sel} />
+                        ) : (
+                          <button type="button" className="tp-read" disabled={!editable} onClick={() => setEditing('assignee')}>
+                            {assigneeName ? <Initials name={assigneeName} small title={false} /> : null}
+                            {assigneeName ?? labels.leads.unassigned}
+                          </button>
+                        )}
+                        {editable && task.assignedTo !== user?.id && editing !== 'assignee' && (
+                          <button type="button" className="tp-link" onClick={() => void patch({ assignedTo: user?.id })}>{b.assignToMe}</button>
+                        )}
+                      </dd>
+                      <dt>{b.due}</dt>
+                      <dd>
+                        {editing === 'due' ? (
+                          <DateTimePicker
+                            id="tp-due"
+                            value={toLocalInput(task.dueAt)}
+                            locale="en-IN"
+                            spacing="compact"
+                            clearControlLabel={`Clear ${b.due}`}
+                            datePickerProps={{ dateFormat: 'D MMM YYYY', weekStartDay: 1, placeholder: 'Date', shouldShowCalendarButton: true, label: b.due }}
+                            timePickerProps={{ placeholder: 'Time', label: `${b.due} time`, timeIsEditable: true }}
+                            onChange={(iso) => {
+                              const v = iso ? fromLocalInput(iso.slice(0, 16)) : null;
+                              if (v !== (task.dueAt ? new Date(task.dueAt).toISOString() : null)) void patch({ dueAt: v });
+                            }}
+                          />
+                        ) : (
+                          <button type="button" className={`tp-read${late ? ' is-late' : ''}`} disabled={!editable} onClick={() => setEditing('due')}>
+                            {task.dueAt ? formatDateTime(task.dueAt) : b.none}
+                          </button>
+                        )}
+                        {editing === 'due' && <button type="button" className="tp-link" onClick={() => setEditing(null)}>{b.doneEditing}</button>}
+                      </dd>
+                      <dt>{b.priority}</dt>
+                      <dd>
+                        {editing === 'priority' ? (
+                          <Select autoFocus defaultMenuIsOpen aria-label={b.priority} options={prioOptions} value={prioOptions.find((o) => o.value === task.priority) ?? null} onChange={(o) => { setEditing(null); if (o) void patch({ priority: o.value }); }} onBlur={() => setEditing(null)} {...sel} />
+                        ) : (
+                          <button type="button" className="tp-read" disabled={!editable} onClick={() => setEditing('priority')}>
+                            <PriorityIcon priority={task.priority} label="" />
+                            {t.priorities[task.priority]}
+                          </button>
+                        )}
+                      </dd>
+                      <dt>{b.location}</dt>
+                      <dd>
+                        {editing === 'location' ? (
+                          <Textfield
+                            autoFocus
+                            isCompact
+                            aria-label={b.location}
+                            placeholder={b.locationPlaceholder}
+                            defaultValue={task.location ?? ''}
+                            onBlur={(e) => {
+                              setEditing(null);
+                              const v = e.currentTarget.value.trim() || null;
+                              if (v !== (task.location ?? null)) void patch({ location: v });
+                            }}
+                            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                          />
+                        ) : (
+                          <button type="button" className="tp-read" disabled={!editable} onClick={() => setEditing('location')}>
+                            {task.location || b.none}
+                          </button>
+                        )}
+                      </dd>
+                      <dt>{b.labels}</dt>
+                      <dd>
+                        {editing === 'labels' ? (
+                          <Select autoFocus defaultMenuIsOpen isMulti aria-label={b.labels} options={labelOptions} value={labelOptions.filter((o) => task.labels.includes(o.value))} onChange={(list) => void patch({ labels: list.map((o) => o.value) })} onBlur={() => setEditing(null)} {...sel} />
+                        ) : (
+                          <button type="button" className="tp-read" disabled={!editable} onClick={() => setEditing('labels')}>
+                            {task.labels.length ? (
+                              <span className="tp-chips">
+                                {task.labels.map((id) => {
+                                  const l = board.labels.find((x) => x.id === id);
+                                  return l ? <span key={id} className={`tlabel tlabel-${l.color}`}>{l.name}</span> : null;
+                                })}
+                              </span>
+                            ) : (
+                              b.none
+                            )}
+                          </button>
+                        )}
+                        {editable && !newLabel && <button type="button" className="tp-link" onClick={() => setNewLabel({ name: '', color: 'blue' })}>{b.newLabel}</button>}
+                        {editable && newLabel && (
+                          <form
+                      className="tlabel-new"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!newLabel.name.trim()) return;
+                        try {
+                          const res = await api<{ label: { id: string } }>('/api/task-labels', {
+                            method: 'POST',
+                            json: {
+                              name: newLabel.name.trim(),
+                              color: newLabel.color,
+                            },
+                          });
+                          await patch({ labels: [...task.labels, res.label.id] });
+                          setNewLabel(null);
+                        } catch (err) {
+                          setError(err as Error);
+                        }
+                      }}
+                    >
+                      <Textfield
+                        isCompact
+                        aria-label={b.labelName}
+                        placeholder={b.labelName}
+                        value={newLabel.name}
+                        onChange={(e) =>
+                          setNewLabel({
+                            ...newLabel,
+                            name: e.currentTarget.value,
+                          })
+                        }
+                      />
+                      <div className="tlabel-colors" role="radiogroup" aria-label={b.labelColor}>
+                        {colorNames.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            role="radio"
+                            aria-checked={newLabel.color === c}
+                            aria-label={b.colors[c]}
+                            className={`tlabel-swatch tlabel-${c}${newLabel.color === c ? ' is-on' : ''}`}
+                            onClick={() => setNewLabel({ ...newLabel, color: c })}
+                          />
+                        ))}
+                      </div>
+                      <Button type="submit" spacing="compact">
+                        {labels.common.save}
+                      </Button>
+                    </form>
+                        )}
+                      </dd>
+                      <dt>{b.createdLabel}</dt>
+                      <dd>
+                        <span className="tp-read is-static">{`${data.reporterName ?? '—'} · ${b.ago(timeAgo(task.createdAt))}`}</span>
+                      </dd>
+                    </dl>
+                  )}
+                </section>
               </>
             )}
+            {isMobile && (
+              <>
             <Field label={b.location}>
               <Textfield
                 isCompact
@@ -652,6 +837,8 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                   </div>
                 ))}
             </Field>
+              </>
+            )}
             {links.length > 0 && (
               <Field label={b.linked}>
                 <div className="stack-sm">
@@ -663,22 +850,13 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 </div>
               </Field>
             )}
-            <Field label={b.reporter}>
-              <span>{data.reporterName ?? '—'}</span>
-              <span className="muted">{formatDateTime(task.createdAt)}</span>
-            </Field>
+            {isMobile && (
+              <Field label={b.reporter}>
+                <span>{data.reporterName ?? '—'}</span>
+                <span className="muted">{formatDateTime(task.createdAt)}</span>
+              </Field>
+            )}
             {task.watchers.length > 0 && <p className="muted">{b.watchers(task.watchers.length)}</p>}
-            {can('tasks.delete') &&
-              !isMobile &&
-              (confirmDelete ? (
-                deleteConfirm
-              ) : (
-                <div className="tpanel-field">
-                  <Button spacing="compact" iconBefore={DeleteIcon} onClick={() => setConfirmDelete(true)}>
-                    {b.deleteTask}
-                  </Button>
-                </div>
-              ))}
           </aside>
         </div>
         {isMobile && (

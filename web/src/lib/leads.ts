@@ -172,3 +172,13 @@ export const priorityAppearance: Record<string, 'removed' | 'moved' | 'default' 
   warm: 'moved',
   cold: 'inprogress',
 };
+
+/** "3 days ago", "just now": one relative time for every record in the app. */
+export function timeAgo(iso: string) {
+  const mins = Math.max(1, Math.round((new Date().getTime() - new Date(iso).getTime()) / 60_000));
+  if (mins < 60) return mins === 1 ? '1 minute' : `${mins} minutes`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return hours === 1 ? '1 hour' : `${hours} hours`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? '1 day' : `${days} days`;
+}

@@ -16,6 +16,7 @@ import { Initials } from '../../components/Initials';
 import Lozenge from '../../components/Lozenge';
 import { MoreActions } from '../../components/Record';
 import { MergeReview } from './Duplicates';
+import { RecordTasks } from '../tasks/TaskParts';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import EmailIcon from '@atlaskit/icon/core/email';
@@ -336,6 +337,11 @@ export function ContactRecord() {
             {d.company && assoc(r.company, 1, [{ key: d.company.id, to: `/app/contacts/${d.company.id}`, text: d.company.name }])}
             {assoc(r.leadsTitle, d.leads.length, d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, text: `${leadNumber(l.number)} ${l.name}`, sub: labelOf(leadOptions?.statuses, l.status) })), can('leads.create') ? { label: r.newLead, to: `/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}` } : undefined)}
             {assoc(r.dealsTitle, d.deals.length, d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, text: `${dealNumber(dl.number)} ${dl.name}`, sub: [inrShort(dl.value), dl.closedAt ? r.closed : r.open].join(' · ') })))}
+            {can('tasks.view') && (
+              <HsCard title={labels.tasks.title}>
+                <RecordTasks contactId={x.id} />
+              </HsCard>
+            )}
             {assoc(r.projects, d.projects.length, d.projects.map((p) => ({ key: p.id, to: `/app/projects/${p.id}`, text: String(p.name), sub: r.projectStatus[String(p.status)] ?? String(p.status) })))}
             {assoc(r.visits, d.visits.length, d.visits.map((v) => ({ key: v.id, to: `/app/site-visits/${v.id}`, text: `SV-${String(v.number).padStart(4, '0')}`, sub: formatDateTime(String(v.scheduledAt)) })))}
             {assoc(r.quotes, d.quotations.length, d.quotations.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, text: `Q-${String(q.number).padStart(4, '0')} ${q.title}`, sub: rupees(q.total) })))}

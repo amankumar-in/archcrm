@@ -244,7 +244,19 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
     const myTasks = ctx.permissions.has('tasks.view')
       ? await db
-          .select({ id: task.id, title: task.title, dueAt: task.dueAt, priority: task.priority, leadId: task.leadId, leadName: lead.name })
+          .select({
+            id: task.id,
+            title: task.title,
+            dueAt: task.dueAt,
+            priority: task.priority,
+            leadId: task.leadId,
+            leadName: lead.name,
+            // A task on a deal or project names it too, so the dashboard reads the same as My work.
+            dealId: task.dealId,
+            dealName: sql<string | null>`(select name from deal where id = ${task.dealId})`,
+            projectId: task.projectId,
+            projectName: sql<string | null>`(select name from project where id = ${task.projectId})`,
+          })
           .from(task)
           .leftJoin(lead, eq(lead.id, task.leadId))
           .where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), eq(task.status, 'open'), lt(task.dueAt, sqlStartOfTomorrowIst())))

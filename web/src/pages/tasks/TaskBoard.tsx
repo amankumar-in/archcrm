@@ -30,6 +30,7 @@ import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { API_URL } from '../../config';
 import Button, { IconButton } from '@atlaskit/button/new';
+import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
 import { PriorityIcon } from '../../components/PriorityIcon';
 import { Initials } from '../../components/Initials';
 import AttachmentIcon from '@atlaskit/icon/core/attachment';
@@ -319,6 +320,180 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     );
   }
 
+  const taskFilters = (
+    <>
+        <form
+          className="toolbar-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            set({ q: search.trim() || null });
+          }}
+        >
+          <Textfield
+            isCompact
+            aria-label={b.search}
+            placeholder={b.searchDots}
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            onBlur={() => set({ q: search.trim() || null })}
+            elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>}
+          />
+        </form>
+        <span className="tb-filters-toggle">
+          <Button iconBefore={FilterIcon} isSelected={showFilters} onClick={() => setShowFilters(!showFilters)}>
+            {b.filters}
+          </Button>
+        </span>
+        <span className={showFilters ? 'tb-extras is-open' : 'tb-extras'}>
+        {members.length > 0 && (
+          <span className="avatar-filter" role="group" aria-label={b.assignee}>
+            <button type="button" className={!params.get('assignee') ? 'avatar-filter-all is-on' : 'avatar-filter-all'} aria-pressed={!params.get('assignee')} onClick={() => set({ assignee: null })}>
+              {b.all}
+            </button>
+            {members.slice(0, 6).map((m) => (
+              <button key={m.userId} type="button" className={params.get('assignee') === m.userId ? 'avatar-filter-item is-on' : 'avatar-filter-item'} aria-pressed={params.get('assignee') === m.userId} title={m.name} onClick={() => set({ assignee: params.get('assignee') === m.userId ? null : m.userId })}>
+                <Initials name={m.name} image={m.image} title={false} />
+              </button>
+            ))}
+            {members.length > 6 && (
+              <DropdownMenu<HTMLButtonElement>
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                  <button {...props} ref={triggerRef} type="button" className="avatar-filter-more">
+                    {`+${members.length - 6}`}
+                  </button>
+                )}
+              >
+                <DropdownItemGroup>
+                  {members.slice(6).map((m) => (
+                    <DropdownItem key={m.userId} elemBefore={<Initials name={m.name} image={m.image} small title={false} />} onClick={() => set({ assignee: m.userId })}>
+                      {m.name}
+                    </DropdownItem>
+                  ))}
+                </DropdownItemGroup>
+              </DropdownMenu>
+            )}
+          </span>
+        )}
+        {user && scope === 'project' && (
+          <label className="gc-toggle">
+            <Toggle isChecked={params.get('assignee') === user.id} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
+            <span>{b.onlyMine}</span>
+          </label>
+        )}
+        {/* The list sorts by its column headers and Sort by; this sort is for the board, calendar and backlog. */}
+        {view !== 'list' && (
+        <DropdownMenu<HTMLButtonElement>
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} iconBefore={SortIcon} iconAfter={ChevronDownIcon}>
+              {b.sorts[sort]}
+            </Button>
+          )}
+        >
+          <DropdownItemRadioGroup id="task-sort" title={b.sortBy}>
+            {(Object.keys(b.sorts) as Sort[]).map((k) => (
+              <DropdownItemRadio key={k} id={k} isSelected={sort === k} onClick={() => set({ sort: k === 'updated' ? null : k })}>
+                {b.sorts[k]}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+        </DropdownMenu>
+        )}
+        <DropdownMenu<HTMLButtonElement>
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} iconBefore={TagIcon} iconAfter={ChevronDownIcon} isSelected={pickedLabels.length > 0}>
+              {pickedLabels.length === 1 ? (data?.labels.find((x) => x.id === pickedLabels[0])?.name ?? b.label) : pickedLabels.length > 1 ? `${b.label} (${pickedLabels.length})` : b.label}
+            </Button>
+          )}
+        >
+          <DropdownItemCheckboxGroup id="task-label" title={b.label}>
+            {(data?.labels ?? []).map((x) => (
+              <DropdownItemCheckbox
+                key={x.id}
+                id={x.id}
+                isSelected={pickedLabels.includes(x.id)}
+                onClick={() => {
+                  const next = pickedLabels.includes(x.id) ? pickedLabels.filter((k) => k !== x.id) : [...pickedLabels, x.id];
+                  set({ label: next.join(',') || null });
+                }}
+              >
+                <span className="dd-label">
+                  <span className={`tlabel tlabel-${x.color}`}>{x.name}</span>
+                </span>
+              </DropdownItemCheckbox>
+            ))}
+          </DropdownItemCheckboxGroup>
+          {pickedLabels.length > 0 && (
+            <DropdownItemGroup hasSeparator>
+              <DropdownItem onClick={() => set({ label: null })}>{b.clear}</DropdownItem>
+            </DropdownItemGroup>
+          )}
+        </DropdownMenu>
+        <DropdownMenu<HTMLButtonElement>
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} iconBefore={FilterIcon} iconAfter={ChevronDownIcon} isSelected={Boolean(params.get('priority') || params.get('due'))}>
+              {b.more}
+            </Button>
+          )}
+        >
+          <DropdownItemRadioGroup id="task-priority" title={b.priority}>
+            <DropdownItemRadio id="any" isSelected={!params.get('priority')} onClick={() => set({ priority: null })}>{b.anyPriority}</DropdownItemRadio>
+            {Object.entries(t.priorities).map(([k, name]) => (
+              <DropdownItemRadio key={k} id={k} isSelected={params.get('priority') === k} onClick={() => set({ priority: k })}>
+                {name}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+          <DropdownItemRadioGroup id="task-due" title={b.due} hasSeparator>
+            <DropdownItemRadio id="any" isSelected={!params.get('due')} onClick={() => set({ due: null })}>{b.anyDue}</DropdownItemRadio>
+            {Object.entries(b.dues).map(([k, name]) => (
+              <DropdownItemRadio key={k} id={k} isSelected={params.get('due') === k} onClick={() => set({ due: k })}>
+                {name}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+        </DropdownMenu>
+        {(view === 'board' || view === 'timeline') && (
+          <DropdownMenu<HTMLButtonElement>
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+              <Button {...props} ref={triggerRef} iconBefore={LayersIcon} iconAfter={ChevronDownIcon}>
+                {b.groups[group] ?? b.groupNone}
+              </Button>
+            )}
+          >
+            <DropdownItemRadioGroup id="task-group" title={b.groupBy}>
+              <DropdownItemRadio id="none" isSelected={!group} onClick={() => set({ group: 'none' })}>{b.groupNone}</DropdownItemRadio>
+              {Object.entries(b.groups).map(([k, name]) => (
+                <DropdownItemRadio key={k} id={k} isSelected={group === k} onClick={() => set({ group: k })}>
+                  {name}
+                </DropdownItemRadio>
+              ))}
+            </DropdownItemRadioGroup>
+          </DropdownMenu>
+        )}
+        {anyFilter && (
+          <Button
+            appearance="subtle"
+            onClick={() => {
+              setSearch('');
+              set({ assignee: null, label: null, priority: null, due: null, q: null });
+            }}
+          >
+            {b.clear}
+          </Button>
+        )}
+        <span className="spacer" />
+        <Button iconBefore={ChartIcon} isSelected={insights} onClick={() => setInsights(!insights)}>
+          {b.insights}
+        </Button>
+        </span>
+    </>
+  );
   return (
     <div className="taskboard-page">
       {!embedded && (<PageHeader
@@ -422,184 +597,16 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
           ))}
         </div>
       )}
-      <div className="toolbar tb-filters">
-        <form
-          className="toolbar-search"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            set({ q: search.trim() || null });
-          }}
-        >
-          <Textfield
-            isCompact
-            aria-label={b.search}
-            placeholder={b.searchDots}
-            value={search}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-            onBlur={() => set({ q: search.trim() || null })}
-            elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>}
-          />
-        </form>
-        <span className="tb-filters-toggle">
-          <Button iconBefore={FilterIcon} isSelected={showFilters} onClick={() => setShowFilters(!showFilters)}>
-            {b.filters}
-          </Button>
-        </span>
-        <span className={showFilters ? 'tb-extras is-open' : 'tb-extras'}>
-        {members.length > 0 && (
-          <span className="avatar-filter" role="group" aria-label={b.assignee}>
-            <button type="button" className={!params.get('assignee') ? 'avatar-filter-all is-on' : 'avatar-filter-all'} aria-pressed={!params.get('assignee')} onClick={() => set({ assignee: null })}>
-              {b.all}
-            </button>
-            {members.slice(0, 6).map((m) => (
-              <button key={m.userId} type="button" className={params.get('assignee') === m.userId ? 'avatar-filter-item is-on' : 'avatar-filter-item'} aria-pressed={params.get('assignee') === m.userId} title={m.name} onClick={() => set({ assignee: params.get('assignee') === m.userId ? null : m.userId })}>
-                <Initials name={m.name} image={m.image} title={false} />
-              </button>
-            ))}
-            {members.length > 6 && (
-              <DropdownMenu<HTMLButtonElement>
-                shouldRenderToParent
-                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                  <button {...props} ref={triggerRef} type="button" className="avatar-filter-more">
-                    {`+${members.length - 6}`}
-                  </button>
-                )}
-              >
-                <DropdownItemGroup>
-                  {members.slice(6).map((m) => (
-                    <DropdownItem key={m.userId} elemBefore={<Initials name={m.name} image={m.image} small title={false} />} onClick={() => set({ assignee: m.userId })}>
-                      {m.name}
-                    </DropdownItem>
-                  ))}
-                </DropdownItemGroup>
-              </DropdownMenu>
-            )}
-          </span>
-        )}
-        {user && scope === 'project' && (
-          <label className="gc-toggle">
-            <Toggle isChecked={params.get('assignee') === user.id} onChange={() => set({ assignee: params.get('assignee') === user.id ? null : user.id })} label={b.onlyMine} />
-            <span>{b.onlyMine}</span>
-          </label>
-        )}
-        <DropdownMenu<HTMLButtonElement>
-          shouldRenderToParent
-          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-            <Button {...props} ref={triggerRef} iconBefore={SortIcon} iconAfter={ChevronDownIcon}>
-              {b.sorts[sort]}
-            </Button>
-          )}
-        >
-          <DropdownItemRadioGroup id="task-sort" title={b.sortBy}>
-            {(Object.keys(b.sorts) as Sort[]).map((k) => (
-              <DropdownItemRadio key={k} id={k} isSelected={sort === k} onClick={() => set({ sort: k === 'updated' ? null : k })}>
-                {b.sorts[k]}
-              </DropdownItemRadio>
-            ))}
-          </DropdownItemRadioGroup>
-        </DropdownMenu>
-        <DropdownMenu<HTMLButtonElement>
-          shouldRenderToParent
-          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-            <Button {...props} ref={triggerRef} iconBefore={TagIcon} iconAfter={ChevronDownIcon} isSelected={pickedLabels.length > 0}>
-              {pickedLabels.length === 1 ? (data?.labels.find((x) => x.id === pickedLabels[0])?.name ?? b.label) : pickedLabels.length > 1 ? `${b.label} (${pickedLabels.length})` : b.label}
-            </Button>
-          )}
-        >
-          <DropdownItemCheckboxGroup id="task-label" title={b.label}>
-            {(data?.labels ?? []).map((x) => (
-              <DropdownItemCheckbox
-                key={x.id}
-                id={x.id}
-                isSelected={pickedLabels.includes(x.id)}
-                onClick={() => {
-                  const next = pickedLabels.includes(x.id) ? pickedLabels.filter((k) => k !== x.id) : [...pickedLabels, x.id];
-                  set({ label: next.join(',') || null });
-                }}
-              >
-                <span className="dd-label">
-                  <span className={`tlabel tlabel-${x.color}`}>{x.name}</span>
-                </span>
-              </DropdownItemCheckbox>
-            ))}
-          </DropdownItemCheckboxGroup>
-          {pickedLabels.length > 0 && (
-            <DropdownItemGroup hasSeparator>
-              <DropdownItem onClick={() => set({ label: null })}>{b.clear}</DropdownItem>
-            </DropdownItemGroup>
-          )}
-        </DropdownMenu>
-        <DropdownMenu<HTMLButtonElement>
-          shouldRenderToParent
-          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-            <Button {...props} ref={triggerRef} iconBefore={FilterIcon} iconAfter={ChevronDownIcon} isSelected={Boolean(params.get('priority') || params.get('due'))}>
-              {b.more}
-            </Button>
-          )}
-        >
-          <DropdownItemRadioGroup id="task-priority" title={b.priority}>
-            <DropdownItemRadio id="any" isSelected={!params.get('priority')} onClick={() => set({ priority: null })}>{b.anyPriority}</DropdownItemRadio>
-            {Object.entries(t.priorities).map(([k, name]) => (
-              <DropdownItemRadio key={k} id={k} isSelected={params.get('priority') === k} onClick={() => set({ priority: k })}>
-                {name}
-              </DropdownItemRadio>
-            ))}
-          </DropdownItemRadioGroup>
-          <DropdownItemRadioGroup id="task-due" title={b.due} hasSeparator>
-            <DropdownItemRadio id="any" isSelected={!params.get('due')} onClick={() => set({ due: null })}>{b.anyDue}</DropdownItemRadio>
-            {Object.entries(b.dues).map(([k, name]) => (
-              <DropdownItemRadio key={k} id={k} isSelected={params.get('due') === k} onClick={() => set({ due: k })}>
-                {name}
-              </DropdownItemRadio>
-            ))}
-          </DropdownItemRadioGroup>
-        </DropdownMenu>
-        {(view === 'board' || view === 'timeline') && (
-          <DropdownMenu<HTMLButtonElement>
-            shouldRenderToParent
-            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-              <Button {...props} ref={triggerRef} iconBefore={LayersIcon} iconAfter={ChevronDownIcon}>
-                {b.groups[group] ?? b.groupNone}
-              </Button>
-            )}
-          >
-            <DropdownItemRadioGroup id="task-group" title={b.groupBy}>
-              <DropdownItemRadio id="none" isSelected={!group} onClick={() => set({ group: 'none' })}>{b.groupNone}</DropdownItemRadio>
-              {Object.entries(b.groups).map(([k, name]) => (
-                <DropdownItemRadio key={k} id={k} isSelected={group === k} onClick={() => set({ group: k })}>
-                  {name}
-                </DropdownItemRadio>
-              ))}
-            </DropdownItemRadioGroup>
-          </DropdownMenu>
-        )}
-        {anyFilter && (
-          <Button
-            appearance="subtle"
-            onClick={() => {
-              setSearch('');
-              set({ assignee: null, label: null, priority: null, due: null, q: null });
-            }}
-          >
-            {b.clear}
-          </Button>
-        )}
-        <span className="spacer" />
-        <Button iconBefore={ChartIcon} isSelected={insights} onClick={() => setInsights(!insights)}>
-          {b.insights}
-        </Button>
-        </span>
-      </div>
+      {/* In the list view these filters join the table's own toolbar, so there is one filter row (one app, one list). */}
+      {view !== 'list' && <div className="toolbar tb-filters">{taskFilters}</div>}
       <ErrorNotice error={query.error} />
       <div className={insights ? 'tb-body has-insights' : 'tb-body'}>
         <div className="tb-main">
           {!data ? (
             <Loading />
-          ) : view === 'list' && scope !== 'project' ? (
-            <MyWorkList data={data} projects={projects.data?.projects ?? []} onOpen={(id) => set({ task: id })} />
           ) : view === 'list' ? (
-            <TaskList data={data} onOpen={(id) => set({ task: id })} />
+            // One task list everywhere (My work and a project board): the shared table, grouped by linked record in My work.
+            <TaskList data={data} onOpen={(id) => set({ task: id })} mine={scope !== 'project'} toolbar={taskFilters} />
           ) : view === 'calendar' ? (
             <TaskCalendar data={data} onOpen={(id) => set({ task: id })} />
           ) : view === 'backlog' ? (
@@ -1474,7 +1481,7 @@ function QuickAdd({ onAdd }: { onAdd: (text: string) => Promise<void> }) {
 
 const prioRank: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
 
-function TaskList({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
+function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; onOpen: (id: string) => void; mine?: boolean; toolbar?: React.ReactNode }) {
   const queryClient = useQueryClient();
   const { can } = useSession();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
@@ -1484,10 +1491,35 @@ function TaskList({ data, onOpen }: { data: BoardData; onOpen: (id: string) => v
     await queryClient.invalidateQueries({ queryKey: ['task-board'] });
   };
   const prio = Object.entries(t.priorities).map(([value, label]) => ({ value, label }));
+  const status = (x: BoardTask) => data.statuses.find((s) => s.id === x.statusId);
+  const toggleDone = async (x: BoardTask) => {
+    await api(`/api/tasks/${x.id}`, { method: 'PATCH', quiet: true, json: { status: x.status === 'done' ? 'open' : 'done' } });
+    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+  };
+  // What each task belongs to: project, deal or lead, linked both ways (the record shows the task too).
+  const linked = (x: BoardTask) =>
+    x.projectId
+      ? { key: `p${x.projectId}`, label: x.projectName ?? '', to: `/app/projects/${x.projectId}/board`, kind: 'project' as const, order: 0 }
+      : x.dealId
+        ? { key: `d${x.dealId}`, label: x.dealName ?? '', to: `/app/pipeline/${x.dealId}`, kind: 'deal' as const, order: 1 }
+        : x.leadId
+          ? { key: `l${x.leadId}`, label: x.leadName ?? '', to: `/app/leads/${x.leadId}`, kind: 'lead' as const, order: 2 }
+          : { key: 'none', label: b.noProject, to: null, kind: 'none' as const, order: 3 };
   return (
     <div className="list-panel">
       <DataTable
-        id="tasks"
+        id={mine ? 'mywork' : 'tasks'}
+        defaultGroup={mine ? 'linked' : undefined}
+        toolbar={toolbar}
+        groupBy={[
+          { key: 'linked', label: b.groupLinked, of: (x) => { const l = linked(x); return { key: l.key, order: l.order, label: <span className="dt-group-label"><span className={`mw-kind k-${l.kind}`}>{b.groupKinds[l.kind]}</span>{l.label}</span> }; } },
+          { key: 'status', label: b.status, of: (x) => ({ key: x.statusId, order: data.statuses.findIndex((st) => st.id === x.statusId), label: status(x)?.name ?? '' }) },
+          { key: 'assignee', label: b.assignee, of: (x) => ({ key: x.assignedTo ?? 'none', label: x.assignedName ?? labels.leads.unassigned }) },
+          { key: 'priority', label: b.priority, of: (x) => ({ key: x.priority, order: -(prioRank[x.priority] ?? 0), label: t.priorities[x.priority] ?? x.priority }) },
+        ]}
+        rowActions={(x) => (
+          <IconButton appearance="subtle" spacing="compact" icon={CheckCircleIcon} label={x.status === 'done' ? b.markOpen : b.markDone} isSelected={x.status === 'done'} onClick={() => void toggleDone(x)} />
+        )}
         noun={b.count}
         rows={data.tasks}
         rowKey={(x) => x.id}
@@ -1496,8 +1528,8 @@ function TaskList({ data, onOpen }: { data: BoardData; onOpen: (id: string) => v
         empty={<p className="muted">{b.noCards}</p>}
         columns={[
           { key: 'key', label: b.key, value: (x) => x.number ?? 0, render: (x) => <span className="muted">{taskKey(x.number)}</span> },
-          { key: 'title', label: b.title, fixed: true, value: (x) => x.title, render: (x) => <span className="cell-main">{x.title}</span> },
-          { key: 'status', label: b.status, value: (x) => statusName(x.statusId), filter: data.statuses.map((s) => ({ value: s.name, label: s.name })), render: (x) => statusName(x.statusId) },
+          { key: 'title', label: b.title, fixed: true, value: (x) => x.title, render: (x) => <span className={x.status === 'done' ? 'cell-main is-done' : 'cell-main'}>{x.title}</span> },
+          { key: 'status', label: b.status, value: (x) => statusName(x.statusId), filter: data.statuses.map((s) => ({ value: s.name, label: s.name })), render: (x) => <span className={`tp-status-opt cat-${status(x)?.category ?? 'todo'}`}>{statusName(x.statusId)}</span> },
           { key: 'assignee', label: b.assignee, value: (x) => x.assignedName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
           { key: 'due', label: b.due, value: (x) => x.dueAt, filter: 'date', render: (x) => <span className={isOverdueTask(x) ? 'text-danger' : undefined}>{x.dueAt ? formatDate(x.dueAt) : '—'}</span> },
           {
@@ -1523,7 +1555,15 @@ function TaskList({ data, onOpen }: { data: BoardData; onOpen: (id: string) => v
                 return l ? <span key={id} className={`tlabel tlabel-${l.color}`}>{l.name}</span> : null;
               }),
           },
-          { key: 'project', label: b.project, value: (x) => x.projectName ?? x.dealName ?? x.leadName, render: (x) => x.projectName ?? x.dealName ?? x.leadName ?? '—' },
+          {
+            key: 'project',
+            label: b.linkedTo,
+            value: (x) => x.projectName ?? x.dealName ?? x.leadName,
+            render: (x) => {
+              const l = linked(x);
+              return l.to ? <Link to={l.to} onClick={(e) => e.stopPropagation()}>{l.label}</Link> : '—';
+            },
+          },
         ]}
         bulk={
           can('tasks.edit')

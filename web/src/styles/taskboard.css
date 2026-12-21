@@ -502,6 +502,9 @@
 }
 
 .tpanel-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-050);
   margin-inline-start: calc(-1 * var(--ds-space-075));
 }
 
@@ -1441,12 +1444,11 @@
   grid-column-end: span 35;
 }
 
-/* Trade chips as on the reference board: small uppercase tags. */
+/* Trade chips: small tags in sentence case, like every other badge in the app. */
 .tcard .tlabel,
 .tbl-labels .tlabel {
   font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-bold);
-  text-transform: uppercase;
+  font-weight: var(--ds-font-weight-medium);
 }
 
 .tcol-head > :last-child {
@@ -1642,6 +1644,11 @@
   min-block-size: 0;
 }
 
+/* An empty cell in a swimlane stays blank (no grey block) until a card is dragged over it. */
+.tboard.is-lane .tcol:not(:has(.tcard), .is-over) {
+  background-color: transparent;
+}
+
 .tboard.is-lane .tcol-add {
   display: none;
 }
@@ -1661,4 +1668,184 @@
 
 .tlanes:has(.tboard-head) .tlane-head {
   margin-block: var(--ds-space-050) 0;
+}
+
+/* ---------- Task view (Jira issue layout) ---------- */
+.tp-crumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  font: var(--ds-font-body);
+}
+
+.tp-crumbs a {
+  color: var(--ds-link);
+}
+
+.tp-done {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin-block-start: var(--ds-space-050);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-icon-subtle);
+  cursor: pointer;
+}
+
+.tp-done:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.tp-done.is-on {
+  color: var(--ds-icon-success);
+}
+
+.tp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-150);
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}
+
+.tp-status.cat-todo {
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+}
+
+.tp-status.cat-doing {
+  background-color: var(--ds-background-information-bold);
+  color: var(--ds-text-inverse);
+}
+
+.tp-status.cat-done {
+  background-color: var(--ds-background-success-bold);
+  color: var(--ds-text-inverse);
+}
+
+.tp-status-opt {
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-xsmall);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.tp-status-opt.cat-todo {
+  background-color: var(--ds-background-neutral);
+}
+
+.tp-status-opt.cat-doing {
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+}
+
+.tp-status-opt.cat-done {
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.tp-details {
+  margin-block-start: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+}
+
+.tp-details-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  inline-size: 100%;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-xsmall);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tp-details-head[aria-expanded="false"] {
+  border-block-end: 0;
+}
+
+.tp-details-head[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.tp-dl {
+  padding: var(--ds-space-150);
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+}
+
+.tp-dl dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-025);
+}
+
+/* A value that turns into an editor on click (no boxed inputs at rest, design audit S7). */
+.tp-read {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-block-size: 2rem;
+  margin-inline-start: calc(-1 * var(--ds-space-075));
+  padding: 0 var(--ds-space-075);
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tp-read:hover:not(:disabled, .is-static) {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.tp-read.is-late {
+  color: var(--ds-text-danger);
+}
+
+.tp-read.is-static {
+  cursor: default;
+}
+
+.tp-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.tp-activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.tp-history {
+  color: var(--ds-text-subtle);
+}
+
+.tp-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
 }

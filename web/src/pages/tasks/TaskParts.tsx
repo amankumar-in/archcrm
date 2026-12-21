@@ -1,4 +1,5 @@
 import Button from '@atlaskit/button/new';
+import AddIcon from '@atlaskit/icon/core/add';
 import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
@@ -27,7 +28,7 @@ export function useRefreshTasks() {
 }
 
 /** One-line quick add: title, due and (optionally) who. Links to a lead or deal when given. */
-export function QuickAddTask({ leadId, dealId }: { leadId?: string; dealId?: string }) {
+export function QuickAddTask({ leadId, dealId, contactId, onDone }: { leadId?: string; dealId?: string; contactId?: string; onDone?: () => void }) {
   const { user, can } = useSession();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const refresh = useRefreshTasks();
@@ -46,7 +47,8 @@ export function QuickAddTask({ leadId, dealId }: { leadId?: string; dealId?: str
         setSaving(true);
         setError(null);
         try {
-          await api('/api/tasks', { method: 'POST', json: { title, dueAt: fromLocalInput(due), assignedTo: assignee, leadId, dealId } });
+          await api('/api/tasks', { method: 'POST', json: { title, dueAt: fromLocalInput(due), assignedTo: assignee, leadId, dealId, contactId } });
+          onDone?.();
           setTitle('');
           setDue('');
           await refresh();
@@ -62,8 +64,8 @@ export function QuickAddTask({ leadId, dealId }: { leadId?: string; dealId?: str
         <div className="task-add-title">
           <Textfield aria-label={t.placeholder} placeholder={t.placeholder} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
         </div>
-        <TextField id={`task-due-${leadId ?? dealId ?? 'list'}`} label={t.due} type="datetime-local" value={due} onChange={setDue} />
-        <SelectField id={`task-assignee-${leadId ?? dealId ?? 'list'}`} label={t.assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={assignee} onChange={setAssignee} />
+        <TextField id={`task-due-${leadId ?? dealId ?? contactId ?? 'list'}`} label={t.due} type="datetime-local" value={due} onChange={setDue} />
+        <SelectField id={`task-assignee-${leadId ?? dealId ?? contactId ?? 'list'}`} label={t.assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={assignee} onChange={setAssignee} />
         <div className="task-add-submit">
           <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!title.trim()}>{t.add}</Button>
         </div>
@@ -199,16 +201,29 @@ export function TaskList({ tasks, showLinks = true, emptyText = t.empty }: { tas
   );
 }
 
-/** Tasks section for a lead or deal page. */
-export function RecordTasks({ leadId, dealId }: { leadId?: string; dealId?: string }) {
-  const q = leadId ? `leadId=${leadId}` : `dealId=${dealId}`;
+/**
+ * Tasks section for a lead, deal or contact page: the record's open tasks first, then recent done ones, and
+ * "+ Add task" which opens the composer only when wanted (no form sitting in the sidebar, design audit S7).
+ * A contact lists the tasks on its leads and deals too.
+ */
+export function RecordTasks({ leadId, dealId, contactId }: { leadId?: string; dealId?: string; contactId?: string }) {
+  const [adding, setAdding] = useState(false);
+  const q = leadId ? `leadId=${leadId}` : dealId ? `dealId=${dealId}` : `contactId=${contactId}`;
   const tasks = useQuery({ queryKey: ['tasks', q], queryFn: () => api<{ tasks: Task[] }>(`/api/tasks?${q}`) });
   const open = (tasks.data?.tasks ?? []).filter((x) => x.status === 'open');
   const done = (tasks.data?.tasks ?? []).filter((x) => x.status === 'done').slice(0, 5);
   return (
     <div className="stack">
-      <QuickAddTask leadId={leadId} dealId={dealId} />
-      <TaskList tasks={[...open, ...done]} showLinks={false} emptyText={t.empty} />
+      <TaskList tasks={[...open, ...done]} showLinks={Boolean(contactId)} emptyText={t.empty} />
+      {adding ? (
+        <QuickAddTask leadId={leadId} dealId={dealId} contactId={contactId} onDone={() => setAdding(false)} />
+      ) : (
+        <span>
+          <Button spacing="compact" appearance="subtle" iconBefore={AddIcon} onClick={() => setAdding(true)}>
+            {t.add}
+          </Button>
+        </span>
+      )}
     </div>
   );
 }

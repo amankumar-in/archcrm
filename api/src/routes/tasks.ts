@@ -121,7 +121,15 @@ export async function taskRoutes(app: FastifyInstance) {
       filters.push(or(ilike(task.title, likeTerm(q.q)), ilike(task.notes, likeTerm(q.q)), n ? eq(task.number, n) : undefined));
     } else if (q.leadId || q.dealId || q.visitId || q.contactId) {
       if (q.leadId) filters.push(eq(task.leadId, q.leadId));
-      if (q.contactId) filters.push(eq(task.contactId, q.contactId));
+      // A person's tasks include those on their leads and deals, so the contact page shows all of them.
+      if (q.contactId)
+        filters.push(
+          or(
+            eq(task.contactId, q.contactId),
+            sql`${task.leadId} in (select id from lead where contact_id = ${q.contactId})`,
+            sql`${task.dealId} in (select id from deal where contact_id = ${q.contactId})`,
+          ),
+        );
       if (q.dealId) filters.push(eq(task.dealId, q.dealId));
       if (q.visitId) filters.push(eq(task.visitId, q.visitId));
     } else {

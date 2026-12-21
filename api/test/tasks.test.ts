@@ -64,6 +64,11 @@ describe('bulk Create tasks', () => {
     expect(forLead.map((t: { title: string }) => t.title)).toEqual(['Call back']);
     const forContact = (await call(app, o, 'GET', `/api/tasks?contactId=${c1.id}`)).json().tasks;
     expect(forContact).toHaveLength(1);
+    // A task on a lead also shows on that lead's contact.
+    const leadContact = (await call(app, o, 'GET', `/api/leads/${l1.id}`)).json().lead.contactId;
+    expect(leadContact).toBeTruthy();
+    const viaLead = (await call(app, o, 'GET', `/api/tasks?contactId=${leadContact}`)).json().tasks;
+    expect(viaLead.map((t: { title: string }) => t.title)).toContain('Call back');
     const numbers = (await call(app, o, 'GET', '/api/tasks?view=open')).json().tasks.map((t: { number: number }) => t.number);
     expect(new Set(numbers).size).toBe(numbers.length);
   });

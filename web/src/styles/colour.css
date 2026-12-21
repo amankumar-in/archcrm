@@ -983,3 +983,43 @@ html[data-color-mode="dark"] .avatar-initials.av-6 {
   overflow-x: auto;
   scrollbar-width: thin;
 }
+
+/* ---------- Grouped rows in lists (Jira's Group) ---------- */
+.dtable tr.dt-group-row td {
+  block-size: auto;
+  max-inline-size: none;
+  padding: var(--ds-space-150) var(--ds-space-100) var(--ds-space-050);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface-sunken);
+}
+
+.dt-group-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-xsmall);
+  cursor: pointer;
+}
+
+.dt-group-count {
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.dt-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.dtable .cell-main.is-done {
+  color: var(--ds-text-subtlest);
+  text-decoration: line-through;
+}

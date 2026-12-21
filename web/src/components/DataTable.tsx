@@ -166,6 +166,8 @@ export function DataTable<R>({
   quick = [],
   search,
   expand,
+  groupBy = [],
+  defaultGroup,
 }: {
   /** Module key: saved views and column choices are stored under it. */
   id: string;
@@ -190,6 +192,9 @@ export function DataTable<R>({
   search?: { value: string; onChange: (v: string) => void; placeholder: string };
   /** A row that opens below to show what the record is linked to (HubSpot's expand arrow). */
   expand?: (row: R) => ReactNode;
+  /** Jira's Group: ways to group rows under headings (status, assignee, linked record); one is picked in the toolbar. */
+  groupBy?: Array<{ key: string; label: string; of: (row: R) => { key: string; label: ReactNode; order?: number } }>;
+  defaultGroup?: string;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -275,9 +280,24 @@ export function DataTable<R>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, state.filters, state.match, state.sort, columns]);
 
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  // Grouping keeps the sort inside each group; groups follow their own order, then their name.
+  const [groupKey, setGroupKey] = useState<string>(() => localStorage.getItem(`${storeKey}.group`) ?? defaultGroup ?? '');
+  const grouper = groupBy.find((g) => g.key === groupKey);
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
+  const groupedRows = useMemo(() => {
+    if (!grouper) return filtered;
+    const info = new Map(filtered.map((r) => [r, grouper.of(r)]));
+    const nameOf = (r: R) => { const l = info.get(r)!.label; return typeof l === 'string' ? l : info.get(r)!.key; };
+    return [...filtered].sort((a, b) => (info.get(a)!.order ?? 0) - (info.get(b)!.order ?? 0) || nameOf(a).localeCompare(nameOf(b), 'en-IN'));
+  }, [filtered, grouper]);
+  const groupCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    if (grouper) for (const r of groupedRows) m.set(grouper.of(r).key, (m.get(grouper.of(r).key) ?? 0) + 1);
+    return m;
+  }, [groupedRows, grouper]);
+  const pages = Math.max(1, Math.ceil(groupedRows.length / pageSize));
   const current = Math.min(page, pages);
-  const shown = filtered.slice((current - 1) * pageSize, current * pageSize);
+  const shown = groupedRows.slice((current - 1) * pageSize, current * pageSize);
   const pickedRows = allMatching ? filtered : filtered.filter((r) => selected.has(rowKey(r)));
   const allOnPage = shown.length > 0 && shown.every((r) => selected.has(rowKey(r)));
   const activeFilters = state.filters.filter((f) => !needsValue(f.op) || f.value !== '').length;
@@ -577,6 +597,25 @@ export function DataTable<R>({
             </DropdownItemGroup>
           )}
         </DropdownMenu>
+        {groupBy.length > 0 && (
+          <DropdownMenu<HTMLButtonElement>
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+              <Button {...props} ref={triggerRef} isSelected={Boolean(grouper)} iconAfter={ChevronDownIcon}>
+                {grouper ? t.groupedBy(grouper.label) : t.group}
+              </Button>
+            )}
+          >
+            <DropdownItemRadioGroup id={`${id}-group`} title={t.group}>
+              <DropdownItemRadio id="none" isSelected={!grouper} onClick={() => { setGroupKey(''); localStorage.setItem(`${storeKey}.group`, ''); }}>{t.noGroup}</DropdownItemRadio>
+              {groupBy.map((g) => (
+                <DropdownItemRadio key={g.key} id={g.key} isSelected={groupKey === g.key} onClick={() => { setGroupKey(g.key); localStorage.setItem(`${storeKey}.group`, g.key); }}>
+                  {g.label}
+                </DropdownItemRadio>
+              ))}
+            </DropdownItemRadioGroup>
+          </DropdownMenu>
+        )}
         <span className="spacer" />
         {columnsMenu('icon')}
       </div>
@@ -741,12 +780,31 @@ export function DataTable<R>({
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => {
+              {shown.map((r, i) => {
                 const key = rowKey(r);
                 const on = allMatching || selected.has(key);
                 const isOpen = open.has(key);
+                const g = grouper?.of(r);
+                const newGroup = g && (i === 0 || grouper!.of(shown[i - 1]!).key !== g.key);
+                const hidden = g ? closedGroups.has(g.key) : false;
                 return (
                   <Fragment key={key}>
+                  {newGroup && g && (
+                    <tr className="dt-group-row">
+                      <td colSpan={visible.length + 2 + (expand ? 1 : 0) + (rowActions ? 1 : 0)}>
+                        <button
+                          type="button"
+                          aria-expanded={!hidden}
+                          onClick={() => setClosedGroups((c) => { const n = new Set(c); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}
+                        >
+                          {hidden ? <ChevronRightIcon label="" size="small" color="currentColor" /> : <ChevronDownIcon label="" size="small" color="currentColor" />}
+                          {g.label}
+                          <span className="dt-group-count">{groupCounts.get(g.key) ?? 0}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                  {!hidden && (<>
                   <tr className={`${rowHref || onRowClick ? 'is-clickable' : ''}${on ? ' is-selected' : ''}`} onClick={onRowClick ? () => onRowClick(r) : rowHref ? () => navigate(rowHref(r)) : undefined}>
                     <td className="col-check" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
@@ -794,6 +852,7 @@ export function DataTable<R>({
                       <td colSpan={visible.length + 2 + (rowActions ? 1 : 0)}>{expand(r)}</td>
                     </tr>
                   )}
+                  </>)}
                   </Fragment>
                 );
               })}

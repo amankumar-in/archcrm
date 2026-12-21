@@ -24,6 +24,7 @@ import {
   type Lead,
   type LeadOptions,
   type LeadActivity,
+  timeAgo,
 } from '../../lib/leads';
 import { dealNumber, usePipelines } from '../../lib/deals';
 import { RecordTasks } from '../tasks/TaskParts';
@@ -108,14 +109,6 @@ function CopyText({ text, label }: { text: string; label: string }) {
 }
 
 /** "8 minutes", "3 days": how long the lead has been in its stage. */
-function timeAgo(iso: string) {
-  const mins = Math.max(1, Math.round((new Date().getTime() - new Date(iso).getTime()) / 60_000));
-  if (mins < 60) return mins === 1 ? '1 minute' : `${mins} minutes`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return hours === 1 ? '1 hour' : `${hours} hours`;
-  const days = Math.round(hours / 24);
-  return days === 1 ? '1 day' : `${days} days`;
-}
 
 export function LeadDetail() {
   const { id = '' } = useParams();
