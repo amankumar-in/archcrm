@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { homeCrops, homePhotos, homeScreens, tour, type HomeScreen } from './content';
 
 const base = '/site/home';
+/** Appended to every image URL so a new build shows new pictures at once. */
+const v = `?v=${__SITE_V__}`;
 
 const photoFile = {
   room: 'room',
@@ -10,6 +12,9 @@ const photoFile = {
   sanding: 'sanding',
   carpenter: 'carpenter',
   drawings: 'drawings',
+  kitchenPrep: 'kitchen-prep',
+  ceilingFraming: 'ceiling-framing',
+  ceilingSanding: 'ceiling-sanding',
 } as const;
 
 /** A licensed photo for the homepage, as WebP at the widths it was exported in. */
@@ -31,8 +36,8 @@ export function HomePhoto({
   return (
     <img
       className={className}
-      src={`${base}/${f}-${largest}.webp`}
-      srcSet={widths.map((w) => `${base}/${f}-${w}.webp ${w}w`).join(', ')}
+      src={`${base}/${f}-${largest}.webp${v}`}
+      srcSet={widths.map((w) => `${base}/${f}-${w}.webp${v} ${w}w`).join(', ')}
       sizes={sizes}
       alt={homePhotos[name].alt}
       loading={eager ? 'eager' : 'lazy'}
@@ -46,18 +51,29 @@ export function HomePhoto({
  * card with a hairline and a soft shadow, the way HubSpot and Atlassian show product UI. No device frame.
  */
 export function UiCard({ name, className, eager }: { name: keyof typeof homeCrops; className?: string; eager?: boolean }) {
-  const c = homeCrops[name];
+  const c: { file: string; w: number; h: number; alt: string; phone?: { w: number; h: number } } = homeCrops[name];
+  const img = (
+    <img
+      src={`${base}/ui-${c.file}-1x.webp${v}`}
+      srcSet={`${base}/ui-${c.file}-1x.webp${v} 1x, ${base}/ui-${c.file}-2x.webp${v} 2x`}
+      width={c.w}
+      height={c.h}
+      alt={c.alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+    />
+  );
   return (
     <figure className={className ? `home-ui ${className}` : 'home-ui'}>
-      <img
-        src={`${base}/ui-${c.file}-1x.webp`}
-        srcSet={`${base}/ui-${c.file}-1x.webp 1x, ${base}/ui-${c.file}-2x.webp 2x`}
-        width={c.w}
-        height={c.h}
-        alt={c.alt}
-        loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
-      />
+      {c.phone ? (
+        // Phones get the same screen captured on a phone, so it fits without shrinking or cutting off.
+        <picture>
+          <source media="(width < 48rem)" srcSet={`${base}/ui-${c.file}-phone.webp${v}`} width={c.phone.w} height={c.phone.h} />
+          {img}
+        </picture>
+      ) : (
+        img
+      )}
     </figure>
   );
 }
@@ -66,10 +82,10 @@ export function UiCard({ name, className, eager }: { name: keyof typeof homeCrop
 export function HomeScreenShot({ name, eager }: { name: HomeScreen; eager?: boolean }) {
   return (
     <picture>
-      <source media="(width < 48rem)" srcSet={`${base}/ui-${name}-phone.webp`} width={780} height={1120} />
+      <source media="(width < 48rem)" srcSet={`${base}/ui-${name}-phone.webp${v}`} width={780} height={1120} />
       <img
-        src={`${base}/ui-${name}-1x.webp`}
-        srcSet={`${base}/ui-${name}-1x.webp 1x, ${base}/ui-${name}-2x.webp 2x`}
+        src={`${base}/ui-${name}-1x.webp${v}`}
+        srcSet={`${base}/ui-${name}-1x.webp${v} 1x, ${base}/ui-${name}-2x.webp${v} 2x`}
         width={972}
         height={600}
         alt={homeScreens[name]}

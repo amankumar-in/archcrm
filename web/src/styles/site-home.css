@@ -420,7 +420,7 @@
 
 .home-visit-photo {
   inline-size: 82%;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 4 / 3;
   object-fit: cover;
   object-position: center 40%;
   border-radius: var(--home-radius);
@@ -507,6 +507,10 @@
   .home-bento > .home-bento-main {
     grid-row: span 2;
     min-block-size: 34rem;
+  }
+
+  .home-bento > li:not(.home-bento-main) {
+    grid-column: span 2;
   }
 
   .home-bento-ui {
@@ -885,5 +889,405 @@
 @media (width < 48rem) {
   .home-source:last-child:nth-child(odd) {
     grid-column: span 2;
+  }
+}
+
+/* A site-work photo with a short label saying what it shows. */
+.home-bento-figure {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+
+.home-bento-figure figcaption {
+  position: absolute;
+  inset-inline-start: var(--ds-space-200);
+  inset-block-end: var(--ds-space-200);
+  padding: var(--ds-space-075) var(--ds-space-150);
+  border-radius: var(--ds-radius-small, 3px);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+@media (width < 56rem) {
+  /* Each heading comes before its picture on a phone. */
+  .home-split-text {
+    order: -1;
+  }
+}
+
+@media (width < 48rem) {
+  /* Module pills wrap onto rows instead of scrolling off the edge. */
+  .home-tour-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  .home-tour-tab {
+    padding: var(--ds-space-100) var(--ds-space-200);
+  }
+
+  /* One client view is enough on a phone: the quotation they accept. */
+  .home-approval-drawing {
+    display: none;
+  }
+
+  .home-bento > .home-bento-main {
+    min-block-size: 22rem;
+  }
+
+  .home-bento > li:not(.home-bento-main) {
+    grid-column: span 1;
+    min-block-size: 9rem;
+  }
+
+  .home-source {
+    padding: var(--ds-space-150);
+  }
+
+  .home-visit-media {
+    padding-block-end: 0;
+  }
+}
+
+/* Product page blocks: what the module is for and its screen, then the named features in a grid. */
+.product-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-500);
+  align-items: start;
+}
+
+.product-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-300);
+}
+
+.product-intro .home-lede {
+  margin: 0;
+}
+
+.product-features {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-300) var(--ds-space-500);
+  margin: var(--ds-space-600) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product-features > li {
+  display: flex;
+  gap: var(--ds-space-150);
+  margin: 0;
+}
+
+.product-features svg {
+  flex-shrink: 0;
+  margin-block-start: var(--ds-space-025);
+  color: var(--ds-icon-brand);
+}
+
+.product-features h3 {
+  margin: 0;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-xsmall);
+}
+
+.product-features p {
+  margin: var(--ds-space-050) 0 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+@media (width >= 48rem) {
+  .product-features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 64rem) {
+  .product-block {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+    gap: var(--ds-space-600);
+  }
+
+  .product-features {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Pricing comparison table. On a phone it scrolls sideways inside its own frame, with the feature column fixed. */
+.compare-wrap {
+  overflow-x: auto;
+  margin-block-start: var(--ds-space-500);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--home-radius);
+  background-color: var(--ds-surface);
+}
+
+.compare {
+  inline-size: 100%;
+  min-inline-size: 40rem;
+  border-collapse: collapse;
+  font: var(--ds-font-body);
+}
+
+.compare th,
+.compare td {
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.compare thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font-size: var(--site-h3-size);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.compare tbody th[scope='row'] {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: 40%;
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-regular);
+  text-align: start;
+}
+
+.compare-group th {
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: start;
+}
+
+.compare td svg {
+  color: var(--ds-icon-success);
+}
+
+.compare-no {
+  color: var(--ds-text-subtlest);
+}
+
+.compare td {
+  color: var(--ds-text-subtle);
+}
+
+/* Contact page: Sales and Support cards, then the demo form. */
+.contact-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-300);
+}
+
+@media (width >= 48rem) {
+  .contact-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.contact-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-400);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--home-radius);
+  background-color: var(--ds-surface);
+}
+
+.contact-card-title {
+  margin: 0;
+  font-size: var(--site-h3-size);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.contact-card-for {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-large);
+}
+
+.contact-card-list {
+  display: grid;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+}
+
+.contact-card-list dt {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.contact-card-list dd {
+  margin: var(--ds-space-025) 0 0;
+  color: var(--ds-text);
+  font: var(--ds-font-body-large);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.contact-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+  margin-block-start: auto;
+  padding-block-start: var(--ds-space-100);
+}
+
+.contact-demo {
+  max-inline-size: 44rem;
+}
+
+@media (width < 48rem) {
+  /* On a phone the report sits under its photo instead of on top of it. */
+  .home-bento > .home-bento-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-150);
+    min-block-size: 0;
+    overflow: visible;
+    background: none;
+  }
+
+  .home-bento-main > .home-bento-photo {
+    position: static;
+    block-size: 13rem;
+    border-radius: var(--home-radius);
+  }
+
+  .home-bento-main > .home-bento-ui {
+    position: static;
+    max-inline-size: none;
+  }
+}
+
+/* Request a demo: what the demo covers and what happens next on the left, the form on the right. */
+.demo-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-600);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .demo-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: var(--ds-space-800, 4rem);
+  }
+
+  .demo-form {
+    position: sticky;
+    inset-block-start: 6rem;
+  }
+}
+
+.demo-about .site-lead {
+  margin-block-start: var(--ds-space-200);
+}
+
+.demo-sub {
+  margin: var(--ds-space-500) 0 0;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-small);
+}
+
+.demo-covers {
+  display: grid;
+  gap: var(--ds-space-150);
+  margin: var(--ds-space-200) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-covers > li {
+  display: flex;
+  gap: var(--ds-space-150);
+  margin: 0;
+  color: var(--ds-text);
+  font: var(--ds-font-body-large);
+}
+
+.demo-covers svg {
+  flex-shrink: 0;
+  margin-block-start: var(--ds-space-025);
+  color: var(--ds-icon-success);
+}
+
+.demo-steps {
+  display: grid;
+  gap: var(--ds-space-150);
+  margin: var(--ds-space-200) 0 0;
+  padding-inline-start: var(--ds-space-300);
+  color: var(--ds-text);
+  font: var(--ds-font-body-large);
+}
+
+.demo-steps > li {
+  margin: 0;
+  padding-inline-start: var(--ds-space-050);
+}
+
+.demo-shot {
+  margin-block-start: var(--ds-space-500);
+}
+
+.demo-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-200) var(--ds-space-400);
+  margin: var(--ds-space-200) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-marks > li {
+  display: flex;
+  margin: 0;
+}
+
+.demo-marks svg {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.demo-marks img {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+@media (width < 48rem) {
+  /* All three plans fit on a phone: a narrower feature column and smaller type. */
+  .compare {
+    min-inline-size: 0;
+    font: var(--ds-font-body-small);
+  }
+
+  .compare th,
+  .compare td {
+    padding: var(--ds-space-100);
+  }
+
+  .compare thead th {
+    font: var(--ds-font-body-small);
+    font-weight: var(--ds-font-weight-bold);
+  }
+
+  .compare tbody th[scope='row'] {
+    position: static;
+    inline-size: 42%;
   }
 }

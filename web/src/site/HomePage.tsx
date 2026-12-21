@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { home, homeFaq, homeSections, modules, pricing, site } from './content';
+import { home, homeFaq, homeSections, pricing, site } from './content';
 import { HomePhoto, ProductTour, Reveal, UiCard } from './home-media';
 import { LeadSourceGrid } from './lead-sources';
 import { usePageMeta } from './meta';
@@ -14,7 +14,6 @@ import { CallBand, Faq } from './sections';
 export function HomePage() {
   usePageMeta(site.heroTitle, site.heroBody, '/');
   const visit = homeSections[2]!;
-  const reports = modules[5]!;
   return (
     <>
       <section className="home-hero">
@@ -71,22 +70,25 @@ export function HomePage() {
       <section className="home-chapter home-ground-surface" id="work">
         <div className="site-container">
           <Reveal>
-            <h2 className="home-h2">{reports.lines[1]}</h2>
-            <p className="home-lede">{reports.lines[2]}</p>
+            <h2 className="home-h2">{home.reportsTitle}</h2>
+            <p className="home-lede">{home.reportsLede}</p>
           </Reveal>
           <ul className="home-bento">
             <li className="home-bento-main">
-              <HomePhoto name="siteTeam" widths={[800, 1600, 2400]} sizes="(width >= 48rem) 50vw, 100vw" className="home-bento-photo" />
+              <HomePhoto name="kitchenPrep" widths={[800, 1600]} sizes="(width >= 48rem) 50vw, 100vw" className="home-bento-photo" />
               <UiCard name="report" className="home-bento-ui" />
             </li>
             <li>
-              <HomePhoto name="sanding" widths={[800, 1400]} sizes="(width >= 48rem) 25vw, 50vw" className="home-bento-photo" />
+              <figure className="home-bento-figure">
+                <HomePhoto name="ceilingFraming" widths={[800, 1400]} sizes="(width >= 48rem) 50vw, 100vw" className="home-bento-photo" />
+                <figcaption>{home.captionFraming}</figcaption>
+              </figure>
             </li>
             <li>
-              <HomePhoto name="drawings" widths={[800, 1600]} sizes="(width >= 48rem) 25vw, 50vw" className="home-bento-photo" />
-            </li>
-            <li className="home-bento-wide">
-              <HomePhoto name="carpenter" widths={[800, 1400]} sizes="(width >= 48rem) 50vw, 100vw" className="home-bento-photo home-bento-photo-top" />
+              <figure className="home-bento-figure">
+                <HomePhoto name="ceilingSanding" widths={[800, 1400]} sizes="(width >= 48rem) 50vw, 100vw" className="home-bento-photo home-bento-photo-top" />
+                <figcaption>{home.captionSanding}</figcaption>
+              </figure>
             </li>
           </ul>
         </div>
