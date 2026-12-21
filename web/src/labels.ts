@@ -1582,6 +1582,7 @@ export const labels = {
     panoFailed: 'This 360° picture could not be opened.',
   },
   hub: {
+    finishStages: (n: number) => `The work is finished: mark the ${n === 1 ? 'open stage' : `${n} open stages`} done`,
     associated: 'Linked records',
     moreTabs: 'More tabs',
     dealValue: (amount: string, inclGst: boolean) => `Deal value ${amount} ${inclGst ? 'incl. GST' : 'before GST'}`,

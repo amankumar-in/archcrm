@@ -51,6 +51,7 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
   const queryClient = useQueryClient();
   const items = labels.hub.handoverItems;
   const [done, setDone] = useState<Set<string>>(new Set());
+  const [finishStages, setFinishStages] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const warnings = [
@@ -96,6 +97,7 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
               />
             ))}
           </fieldset>
+          {closeout.openStages > 0 && <Checkbox label={labels.hub.finishStages(closeout.openStages)} isChecked={finishStages} onChange={(e) => setFinishStages(e.currentTarget.checked)} />}
         </div>
       </ModalBody>
       <ModalFooter>
@@ -103,11 +105,11 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
         <Button
           appearance="primary"
           isLoading={busy}
-          isDisabled={done.size < items.length}
+          isDisabled={done.size < items.length || (closeout.openStages > 0 && !finishStages)}
           onClick={async () => {
             setBusy(true);
             try {
-              await api(`/api/projects/${projectId}/complete`, { method: 'POST', json: { checklist: [...done] } });
+              await api(`/api/projects/${projectId}/complete`, { method: 'POST', json: { checklist: [...done], finishStages } });
               await queryClient.invalidateQueries();
               onClose();
             } catch (e) {

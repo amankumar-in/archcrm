@@ -937,8 +937,12 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
     const p = await loadProject(ctx, request.params.id);
-    const { checklist } = z.object({ checklist: z.array(z.string().trim().max(120)).max(20).default([]) }).parse(request.body ?? {});
+    const { checklist, finishStages } = z.object({ checklist: z.array(z.string().trim().max(120)).max(20).default([]), finishStages: z.boolean().default(false) }).parse(request.body ?? {});
     if (p.status === 'completed') return { ok: true };
+    // A job is not complete while its schedule says work is still to do: finish the stages first, or confirm here.
+    const open = await db.select({ id: projectStage.id }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'done'`));
+    if (open.length && !finishStages) throw badRequest(`${open.length} ${open.length === 1 ? 'stage is' : 'stages are'} not done. Mark them done, or confirm that the work is finished.`);
+    if (open.length) await db.update(projectStage).set({ status: 'done', progress: 100 }).where(inArray(projectStage.id, open.map((o) => o.id)));
     const today = new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
     await db.update(project).set({ status: 'completed', completedOn: today, notes: [p.notes, checklist.length ? `Handover checklist (${today}): ${checklist.join('; ')}` : null].filter(Boolean).join('\n') || null }).where(eq(project.id, p.id));
     if (p.contactId) await tagPastClient(ctx.workspace.id, p.contactId);
