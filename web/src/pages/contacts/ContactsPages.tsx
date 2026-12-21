@@ -24,6 +24,7 @@ import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { Initials } from '../../components/Initials';
 import { MoreActions } from '../../components/Record';
+import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { DataTable } from '../../components/DataTable';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
@@ -233,6 +234,7 @@ export function ContactsList() {
                     { label: c.bulkType, choices: types.map((ty) => ({ value: ty.key, label: ty.label })), run: (list: ContactSummary[], v?: string) => bulkPatch(list, { type: v }) },
                   ]
                 : []),
+              ...(can('tasks.create') ? [{ label: labels.bulkTasks.action, run: () => undefined, dialog: (list: ContactSummary[], done: (saved: boolean) => void) => <BulkTaskDialog targets={list.map((x) => ({ contactId: x.id }))} noun={labels.bulkTasks.contacts} onClose={done} /> }] : []),
               ...(can('contacts.delete') ? [{ label: labels.common.archive, confirm: c.bulkArchiveTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
             ]}
             search={{ value: search, onChange: setSearch, placeholder: c.search }}

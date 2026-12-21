@@ -50,6 +50,32 @@ describe('tasks', () => {
   });
 });
 
+describe('bulk Create tasks', () => {
+  it('makes one task per selected lead or contact, each linked to its record', async () => {
+    const { owner: o } = await firmWithMember(app, 'admin');
+    const l1 = (await call(app, o, 'POST', '/api/leads', { name: 'Bulk One', phone: '9822334401', source: 'facebook' })).json().lead;
+    const l2 = (await call(app, o, 'POST', '/api/leads', { name: 'Bulk Two', phone: '9822334402', source: 'facebook' })).json().lead;
+    const c1 = (await call(app, o, 'POST', '/api/contacts', { name: 'Bulk Contact', phone: '9822334403', type: 'client' })).json().contact;
+    const due = new Date(Date.now() + 86_400_000).toISOString();
+    const res = await call(app, o, 'POST', '/api/tasks/bulk', { title: 'Call back', dueAt: due, targets: [{ leadId: l1.id }, { leadId: l2.id }, { contactId: c1.id }] });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().created).toBe(3);
+    const forLead = (await call(app, o, 'GET', `/api/tasks?leadId=${l1.id}`)).json().tasks;
+    expect(forLead.map((t: { title: string }) => t.title)).toEqual(['Call back']);
+    const forContact = (await call(app, o, 'GET', `/api/tasks?contactId=${c1.id}`)).json().tasks;
+    expect(forContact).toHaveLength(1);
+    const numbers = (await call(app, o, 'GET', '/api/tasks?view=open')).json().tasks.map((t: { number: number }) => t.number);
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
+  it("refuses a record from another firm", async () => {
+    const { owner: a } = await firmWithMember(app, 'accounts');
+    const { owner: b } = await firmWithMember(app, 'site_supervisor');
+    const other = (await call(app, b, 'POST', '/api/leads', { name: 'Not yours', phone: '9822334404', source: 'facebook' })).json().lead;
+    expect((await call(app, a, 'POST', '/api/tasks/bulk', { title: 'x', targets: [{ leadId: other.id }] })).statusCode).toBe(400);
+  });
+});
+
 describe('server clock running fast', () => {
   it('stores corrected times and keeps today and overdue right', async () => {
     const { setClockOffset } = await import('../src/lib/clock.js');

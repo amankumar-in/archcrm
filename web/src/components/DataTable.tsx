@@ -28,7 +28,7 @@ import UndoIcon from '@atlaskit/icon/core/undo';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../lib/api';
 import { labels } from '../labels';
@@ -62,6 +62,8 @@ export interface BulkAction<R> {
   run: (rows: R[], value?: string) => Promise<unknown> | void;
   /** Asks first, naming how many records it touches. */
   confirm?: string;
+  /** Opens a dialog of its own (Create tasks) with the picked rows; call done(true) after it saved to clear the selection. */
+  dialog?: (rows: R[], done: (saved: boolean) => void) => ReactNode;
 }
 
 type Op = 'contains' | 'is' | 'not' | 'empty' | 'filled' | 'gt' | 'lt' | 'before' | 'after' | 'lastDays' | 'in';
@@ -198,6 +200,13 @@ export function DataTable<R>({
   });
   const [viewId, setViewId] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  // Esc closes the All filters panel, as every side panel should.
+  useEffect(() => {
+    if (!showFilters) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setShowFilters(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showFilters]);
   const QUICK_KEYS = new Set(quick);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
@@ -287,8 +296,10 @@ export function DataTable<R>({
     URL.revokeObjectURL(url);
   };
 
+  const [bulkDialog, setBulkDialog] = useState<{ b: BulkAction<R>; rows: R[] } | null>(null);
   const runBulk = async (b: BulkAction<R>, value?: string) => {
     const list = pickedRows;
+    if (b.dialog) return setBulkDialog({ b, rows: list });
     if (b.confirm && !(await askConfirm({ title: b.confirm, body: t.confirmCount(noun(list.length)), action: b.label }))) return;
     setBusy(true);
     try {
@@ -864,6 +875,13 @@ export function DataTable<R>({
         )}
       </div>
       {confirmDialog}
+      {bulkDialog?.b.dialog?.(bulkDialog.rows, (saved) => {
+        setBulkDialog(null);
+        if (saved) {
+          setSelected(new Set());
+          setAllMatching(false);
+        }
+      })}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'd
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskLabel, taskStatus, user } from '../db/schema/index.js';
+import { contact, deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskLabel, taskStatus, user } from '../db/schema/index.js';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
@@ -34,8 +34,9 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   if (!m) throw badRequest('Assign the task to an active user in your firm.');
 }
 
-async function assertLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; visitId?: string | null }) {
+async function assertLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; visitId?: string | null; contactId?: string | null }) {
   const checks: Array<Promise<unknown[]>> = [];
+  if (body.contactId) checks.push(db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id))));
   if (body.leadId) checks.push(db.select({ id: lead.id }).from(lead).where(and(eq(lead.id, body.leadId), eq(lead.workspaceId, ctx.workspace.id))));
   if (body.dealId) checks.push(db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id))));
   if (body.visitId) checks.push(db.select({ id: siteVisit.id }).from(siteVisit).where(and(eq(siteVisit.id, body.visitId), eq(siteVisit.workspaceId, ctx.workspace.id))));
@@ -58,6 +59,7 @@ const fields = {
   assignedTo: z.string().nullish(),
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
+  contactId: z.uuid().nullish(),
   visitId: z.uuid().nullish(),
   projectId: z.uuid().nullish(),
   statusId: z.uuid().nullish(),
@@ -104,6 +106,7 @@ export async function taskRoutes(app: FastifyInstance) {
         assigned: z.enum(['me', 'all', 'created_by_me']).default('me'),
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
+        contactId: z.uuid().optional(),
         visitId: z.uuid().optional(),
         projectId: z.uuid().optional(),
         q: z.string().trim().max(100).optional(),
@@ -116,8 +119,9 @@ export async function taskRoutes(app: FastifyInstance) {
     if (q.q) {
       const n = recordNumber(q.q, 'T');
       filters.push(or(ilike(task.title, likeTerm(q.q)), ilike(task.notes, likeTerm(q.q)), n ? eq(task.number, n) : undefined));
-    } else if (q.leadId || q.dealId || q.visitId) {
+    } else if (q.leadId || q.dealId || q.visitId || q.contactId) {
       if (q.leadId) filters.push(eq(task.leadId, q.leadId));
+      if (q.contactId) filters.push(eq(task.contactId, q.contactId));
       if (q.dealId) filters.push(eq(task.dealId, q.dealId));
       if (q.visitId) filters.push(eq(task.visitId, q.visitId));
     } else {
@@ -199,6 +203,67 @@ export async function taskRoutes(app: FastifyInstance) {
     await logTask(created.id, 'created this task', ctx.user.id);
     await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: taskLabelOf(created), link: `/app/tasks?task=${created.id}` });
     return reply.code(201).send({ task: created });
+  });
+
+  // Bulk "Create tasks" from a table's selection (HubSpot's bulk action): one task per lead or contact,
+  // same title, due date, priority and owner. Each gets its own number and its own history line.
+  app.post('/api/tasks/bulk', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.create');
+    const body = z
+      .object({
+        title: fields.title,
+        notes: fields.notes,
+        dueAt: fields.dueAt,
+        priority: fields.priority.default('normal'),
+        assignedTo: fields.assignedTo,
+        targets: z
+          .array(z.union([z.object({ leadId: z.uuid() }), z.object({ contactId: z.uuid() })]))
+          .min(1)
+          .max(500),
+      })
+      .parse(request.body);
+    const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
+    if (assignedTo) await assertActiveMember(ctx, assignedTo);
+    const leadIds = body.targets.flatMap((x) => ('leadId' in x ? [x.leadId] : []));
+    const contactIds = body.targets.flatMap((x) => ('contactId' in x ? [x.contactId] : []));
+    const [okLeads, okContacts] = await Promise.all([
+      leadIds.length ? db.select({ id: lead.id }).from(lead).where(and(inArray(lead.id, leadIds), eq(lead.workspaceId, ctx.workspace.id))) : [],
+      contactIds.length ? db.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, contactIds), eq(contact.workspaceId, ctx.workspace.id))) : [],
+    ]);
+    if (okLeads.length !== new Set(leadIds).size || okContacts.length !== new Set(contactIds).size) throw badRequest('The linked record does not exist.');
+    const statuses = await boardStatuses(ctx.workspace.id);
+    const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
+    const start = await endOfColumn(ctx.workspace.id, column.id);
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tasks:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, ctx.workspace.id));
+      return tx
+        .insert(task)
+        .values(
+          body.targets.map((x, i) => ({
+            title: body.title,
+            notes: body.notes,
+            priority: body.priority,
+            assignedTo,
+            leadId: 'leadId' in x ? x.leadId : null,
+            contactId: 'contactId' in x ? x.contactId : null,
+            statusId: column.id,
+            status: 'open' as const,
+            position: start + i,
+            number: (max?.n ?? 0) + 1 + i,
+            dueAt: body.dueAt ? new Date(body.dueAt) : null,
+            labels: [],
+            workspaceId: ctx.workspace.id,
+            createdBy: ctx.user.id,
+          })),
+        )
+        .returning({ id: task.id });
+    });
+    for (const c of created) await logTask(c.id, 'created this task', ctx.user.id);
+    if (assignedTo && assignedTo !== ctx.user.id)
+      await notify([assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you ${created.length} tasks`, recordType: 'task', recordLabel: body.title, link: '/app/tasks' });
+    return reply.code(201).send({ created: created.length });
   });
 
   app.patch<{ Params: { id: string } }>('/api/tasks/:id', async (request) => {

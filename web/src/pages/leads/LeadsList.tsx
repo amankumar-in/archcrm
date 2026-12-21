@@ -11,6 +11,7 @@ import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
 import AddIcon from '@atlaskit/icon/core/add';
 import CommentIcon from '@atlaskit/icon/core/comment';
+import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { DataTable } from '../../components/DataTable';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import Lozenge from '../../components/Lozenge';
@@ -183,6 +184,7 @@ function LeadsTable() {
                     { label: t.bulkPriority, choices: (options?.priorities ?? []).map((x) => ({ value: x.key, label: x.label })), run: (list: LeadSummary[], v?: string) => bulk(list, 'priority', v ?? null) },
                   ]
                 : []),
+              ...(can('tasks.create') ? [{ label: labels.bulkTasks.action, run: () => undefined, dialog: (list: LeadSummary[], done: (saved: boolean) => void) => <BulkTaskDialog targets={list.map((x) => ({ leadId: x.id }))} noun={labels.bulkTasks.leads} onClose={done} /> }] : []),
               ...(can('leads.delete') ? [{ label: labels.common.archive, confirm: labels.leads.deleteTitle, run: (list: LeadSummary[]) => bulk(list, 'delete', null) }] : []),
             ]}
           />
