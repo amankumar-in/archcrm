@@ -1192,3 +1192,127 @@
 .pd-composer > .seg {
   align-self: flex-start;
 }
+
+/* ---------- Forecast (Pipedrive): columns by period, open + won totals, cards with a progress bar ---------- */
+.pd-fc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.pd-fc-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.pd-fc-cols {
+  display: grid;
+  grid-template-columns: repeat(var(--fc-n, 4), minmax(13rem, 1fr));
+  gap: var(--ds-space-150);
+  overflow-x: auto;
+}
+
+.pd-fc-n3 {
+  --fc-n: 3;
+}
+
+.pd-fc-n4 {
+  --fc-n: 4;
+}
+
+.pd-fc-n5 {
+  --fc-n: 5;
+}
+
+.pd-fc-n6 {
+  --fc-n: 6;
+}
+
+.pd-fc-col.is-nodate {
+  background-color: var(--ds-background-neutral);
+}
+
+.pd-fc-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  min-block-size: 20rem;
+  padding: var(--ds-space-100);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.pd-fc-col.is-over {
+  outline: var(--ds-border-width-selected, 2px) dashed var(--ds-border-selected);
+}
+
+.pd-fc-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  padding: var(--ds-space-050);
+  font: var(--ds-font-body-small);
+}
+
+.pd-fc-head strong {
+  font: var(--ds-font-heading-xsmall);
+}
+
+.pd-fc-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.pd-fc-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  cursor: pointer;
+}
+
+.pd-fc-card.is-won {
+  border-color: var(--ds-border-success);
+  background-color: var(--ds-background-success);
+}
+
+.pd-fc-card.is-dragging {
+  opacity: 0.4;
+}
+
+.pd-fc-card.is-overlay {
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.pd-fc-meter {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.25rem;
+}
+
+.pd-fc-meter::-webkit-meter-bar {
+  block-size: 0.25rem;
+  border: 0;
+  border-radius: var(--ds-radius-xsmall);
+  background: var(--ds-background-neutral);
+}
+
+.pd-fc-meter::-webkit-meter-optimum-value {
+  background: var(--ds-background-success-bold);
+}
+
+.pd-fc-meter::-moz-meter-bar {
+  background: var(--ds-background-success-bold);
+}
+
+.pd-list-sum {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin: 0 0 var(--ds-space-100);
+}
