@@ -48,6 +48,34 @@ try {
   await p.waitForTimeout(1200);
   const tasks = await Promise.all(made.map((l) => call('GET', `/api/tasks?leadId=${l.id}`)));
   check('bulk Create tasks links one task to each lead', tasks.every((r) => r.json?.tasks?.some((t) => t.title === `E2E follow-up ${stamp}`)));
+
+  // Import wizard: Type, Upload (paste), Map, Details, duplicate review, finish. Row 1 matches an existing lead.
+  await p.goto(`${APP}/app/leads`, { waitUntil: 'networkidle' });
+  await p.getByRole('button', { name: 'Import', exact: true }).click();
+  const wiz = p.locator('.imp-page');
+  await wiz.getByRole('button', { name: 'Next', exact: true }).click();
+  const csv = `Full name\tMobile\tCity\nE2E Bulk ${stamp}-1\t${made[0].phone}\tNashik\nE2E Import ${stamp}\t97${stamp}55\tThane`;
+  await p.getByLabel('Or paste directly from your spreadsheet').fill(csv);
+  await wiz.getByRole('button', { name: 'Next', exact: true }).click();
+  const mappedTicks = await p.locator('.imp-tick').count();
+  check('import guesses the column mapping', mappedTicks === 3, String(mappedTicks));
+  await wiz.getByRole('button', { name: 'Next', exact: true }).click();
+  await p.getByLabel(/expect to hear from us/).check({ force: true });
+  await wiz.getByRole('button', { name: 'Check for duplicates', exact: true }).click();
+  await p.waitForTimeout(1200);
+  const summary = await p.locator('.imp-summary').innerText();
+  check('import preview finds 1 new and 1 duplicate', /1\s*new records/.test(summary) && /1\s*rows match/.test(summary), summary.replace(/\s+/g, ' '));
+  await p.locator('.imp-group-head').first().click();
+  check('duplicate group compares ArchCRM and the file', (await p.locator('.imp-compare').count()) === 1);
+  await wiz.getByRole('button', { name: 'Finish import', exact: true }).click();
+  await p.waitForTimeout(1500);
+  const done = await p.locator('.imp-page').innerText();
+  check('import creates 1 and updates 1', /1 leads created, 1 updated/.test(done), done.slice(0, 80));
+  const updated = (await call('GET', `/api/leads/${made[0].id}`)).json?.lead;
+  check('merge filled the empty city', updated?.city === 'Nashik', updated?.city);
+  await wiz.getByRole('button', { name: 'Done', exact: true }).click();
+  const imported = (await call('GET', `/api/leads?q=${encodeURIComponent(`E2E Import ${stamp}`)}`)).json?.leads ?? [];
+  made.push(...imported);
 } finally {
   for (const l of made) {
     const ts = (await call('GET', `/api/tasks?leadId=${l.id}`)).json?.tasks ?? [];

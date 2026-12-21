@@ -14,6 +14,7 @@ import { accountRoutes } from './routes/account.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { reasonRoutes } from './routes/reasons.js';
+import { importRoutes } from './routes/imports.js';
 import { contactRoutes } from './routes/contacts.js';
 import { quoteLibraryRoutes, quotationRoutes } from './routes/quotations.js';
 import { quoteCatalogueRoutes } from './routes/quote-catalogue.js';
@@ -130,6 +131,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(reasonRoutes);
   await app.register(dealRoutes);
   await app.register(contactRoutes);
+  await app.register(importRoutes);
   await app.register(quotationRoutes);
   await app.register(quotationMoreRoutes);
   await app.register(quoteLibraryRoutes);

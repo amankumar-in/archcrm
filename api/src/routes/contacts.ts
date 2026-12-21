@@ -57,7 +57,7 @@ const fields = {
   ownerId: z.string().nullish(),
 };
 
-async function nextNumber(tx: typeof db, workspaceId: string) {
+export async function nextNumber(tx: typeof db, workspaceId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${workspaceId}`}))`);
   const [max] = await tx.select({ value: sql<number>`coalesce(max(${contact.number}), 0)::int` }).from(contact).where(eq(contact.workspaceId, workspaceId));
   return (max?.value ?? 0) + 1;

@@ -25,6 +25,7 @@ import { useFirmTypes } from '../auth/fields';
 import { Initials } from '../../components/Initials';
 import { MoreActions } from '../../components/Record';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
+import { ImportWizard } from '../../components/ImportWizard';
 import { DataTable } from '../../components/DataTable';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
@@ -51,6 +52,7 @@ export function ContactsList() {
   const rows = list.data?.contacts ?? [];
   const isMobile = useIsMobile();
   const [sheet, setSheet] = useState(false);
+  const [importing, setImporting] = useState(false);
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const tagList = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
   const tagColour = (name: string) => tagList.data?.tags.find((t) => t.name === name)?.color ?? 'gray';
@@ -74,9 +76,11 @@ export function ContactsList() {
       ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
           <span className="quick-actions">
             <Button onClick={() => navigate('/app/contacts/duplicates')}>{labels.contactRecord.duplicates}</Button>
+            {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
             {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/contacts/new')}>{c.add}</Button>}
           </span>
         } />}
+      {importing && <ImportWizard object="contacts" options={{ sources: [], types }} onClose={() => setImporting(false)} />}
       <div className="list-panel">
       {isMobile && (
         <>

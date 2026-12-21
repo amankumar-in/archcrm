@@ -12,17 +12,15 @@ import EmptyState from '@atlaskit/empty-state';
 import AddIcon from '@atlaskit/icon/core/add';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
+import { ImportWizard } from '../../components/ImportWizard';
 import { DataTable } from '../../components/DataTable';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
-import { SelectField } from '../../components/fields';
 import { api } from '../../lib/api';
 import {
   formatDate,
@@ -190,7 +188,7 @@ function LeadsTable() {
           />
         )}
       </div>
-      {importing && <ImportModal options={options} onClose={() => setImporting(false)} />}
+      {importing && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => setImporting(false)} />}
       {params.get('create') === '1' && <LeadCreatePanel onClose={() => setParams((p) => { p.delete('create'); return p; }, { replace: true })} />}
     </>
   );
@@ -453,183 +451,3 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
 }
 
 
-/** Parse CSV text (quotes, commas and new lines inside quotes). */
-function parseCsv(text: string): string[][] {
-  const out: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  const src = text.replace(/^\uFEFF/, '');
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i]!;
-    if (quoted) {
-      if (ch === '"' && src[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ',') {
-      row.push(cell);
-      cell = '';
-    } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && src[i + 1] === '\n') i++;
-      row.push(cell);
-      if (row.some((c) => c.trim())) out.push(row);
-      row = [];
-      cell = '';
-    } else cell += ch;
-  }
-  row.push(cell);
-  if (row.some((c) => c.trim())) out.push(row);
-  return out;
-}
-
-const FIELD_GUESS: Record<string, RegExp> = {
-  name: /^(full\s*)?name|client|customer|contact\s*name/i,
-  phone: /phone|mobile|contact\s*(no|number)|whatsapp/i,
-  email: /e-?mail/i,
-  city: /^city|town/i,
-  locality: /area|locality|location|address/i,
-  source: /source|channel|platform/i,
-  service: /requirement|service|scope|project\s*type|interest/i,
-  budget: /budget/i,
-  requirements: /note|remark|comment|message|description/i,
-};
-
-function ImportModal({ options, onClose }: { options?: LeadOptions; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const { user } = useSession();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const input = useRef<HTMLInputElement>(null);
-  const [table, setTable] = useState<string[][] | null>(null);
-  const [map, setMap] = useState<Record<number, string>>({});
-  const [source, setSource] = useState('other');
-  const [owner, setOwner] = useState<string | null>(user?.id ?? null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ created: number; duplicates: number; errors: Array<{ row: number; message: string }> } | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const head = table?.[0] ?? [];
-  const body = table?.slice(1) ?? [];
-  const fieldOptions = [{ key: '', label: t.importIgnore }, ...Object.entries(t.fields).map(([key, label]) => ({ key, label }))];
-  const mapped = Object.values(map);
-  const ready = mapped.includes('name') && mapped.includes('phone');
-  return (
-    <ModalDialog onClose={onClose} width="large" shouldCloseOnEscapePress={false}>
-      <ModalHeader>
-        <ModalTitle>{t.importTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          {result ? (
-            <>
-              <SectionMessage appearance="success">
-                <p>{t.importResult(result.created, result.duplicates)}</p>
-              </SectionMessage>
-              {result.errors.length > 0 && (
-                <SectionMessage appearance="warning" title={t.importErrors}>
-                  <ul className="plain-list">
-                    {result.errors.slice(0, 20).map((e) => (
-                      <li key={e.row}>{t.importRow(e.row, e.message)}</li>
-                    ))}
-                  </ul>
-                </SectionMessage>
-              )}
-            </>
-          ) : !table ? (
-            <>
-              <p>{t.importStep1}</p>
-              <input
-                ref={input}
-                type="file"
-                accept=".csv,text/csv"
-                className="visually-hidden"
-                onChange={async (e) => {
-                  const f = e.currentTarget.files?.[0];
-                  if (!f) return;
-                  const rows = parseCsv(await f.text());
-                  setTable(rows);
-                  const guess: Record<number, string> = {};
-                  const used = new Set<string>();
-                  (rows[0] ?? []).forEach((h, i) => {
-                    const hit = Object.entries(FIELD_GUESS).find(([field, re]) => !used.has(field) && re.test(h.trim()));
-                    if (hit) {
-                      guess[i] = hit[0];
-                      used.add(hit[0]);
-                    }
-                  });
-                  setMap(guess);
-                }}
-              />
-              <div>
-                <Button onClick={() => input.current?.click()}>{t.chooseFile}</Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <h3 className="panel-title">{t.importMap}</h3>
-              <div className="import-map">
-                {head.map((h, i) => (
-                  <SelectField key={`${h}-${i}`} id={`map-${i}`} label={h || `#${i + 1}`} options={fieldOptions} value={map[i] ?? ''} onChange={(v) => setMap((m) => ({ ...m, [i]: v ?? '' }))} />
-                ))}
-              </div>
-              <p className="muted">{t.importPreview(body.length)}</p>
-              <div className="table-wrap">
-                <table className="dtable">
-                  <thead>
-                    <tr>
-                      {head.map((h, i) => (
-                        <th key={i}>{map[i] ? t.fields[map[i]!] : h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {body.slice(0, 5).map((r, ri) => (
-                      <tr key={ri}>
-                        {head.map((_, i) => (
-                          <td key={i}>{r[i] ?? ''}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="form-grid">
-                <SelectField id="imp-source" label={t.importDefaultSource} options={options?.sources ?? []} value={source} onChange={(v) => setSource(v ?? 'other')} />
-                <SelectField id="imp-owner" label={t.importOwner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={owner} onChange={setOwner} />
-              </div>
-              {!ready && <p className="text-danger">{t.importNeed}</p>}
-            </>
-          )}
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{result ? labels.common.close : labels.common.cancel}</Button>
-        {table && !result && (
-          <Button
-            appearance="primary"
-            isDisabled={!ready}
-            isLoading={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                const rows = body.map((r) => Object.fromEntries(Object.entries(map).filter(([, f]) => f).map(([i, f]) => [f, r[Number(i)] ?? ''])));
-                const res = await api<{ created: number; duplicates: number; errors: Array<{ row: number; message: string }> }>('/api/leads/import', { method: 'POST', json: { rows, source, ownerId: owner } });
-                setResult(res);
-                await queryClient.invalidateQueries({ queryKey: ['leads'] });
-              } catch (e) {
-                setError(e as Error);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {t.importRun(body.length)}
-          </Button>
-        )}
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
