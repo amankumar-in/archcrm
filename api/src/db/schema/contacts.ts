@@ -110,3 +110,24 @@ export const duplicateDecision = pgTable(
   },
   (t) => [index('duplicate_decision_ws_idx').on(t.workspaceId, t.createdAt)],
 );
+
+/** Notes, calls, WhatsApp messages, e-mails and meetings logged on a contact itself (HubSpot's record composer). */
+export const contactActivity = pgTable(
+  'contact_activity',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contact.id, { onDelete: 'cascade' }),
+    type: text('type').$type<'note' | 'call' | 'email' | 'whatsapp' | 'meeting'>().notNull(),
+    body: text('body').notNull().default(''),
+    /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back (the lead call outcomes). */
+    outcome: text('outcome'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('contact_activity_contact_idx').on(t.contactId, t.createdAt)],
+);

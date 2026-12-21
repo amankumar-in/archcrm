@@ -113,12 +113,21 @@ export type LogKind = 'call' | 'note' | 'email' | 'whatsapp' | 'task' | 'meeting
 const logIcons: Record<LogKind, typeof PhoneIcon> = { call: PhoneIcon, note: EditNoteIcon, email: EmailIcon, whatsapp: CommentIcon, task: TaskIcon, meeting: CalendarIcon };
 
 /** "Log an activity" on the reference: one card with a tab per kind of touch, outcome chips for calls, and Save. */
-export function LogActivity({ lead, options, onSaved, initialKind = 'call' }: { lead: Lead; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind }) {
+/** Who the composer logs against: a lead, or a contact (notes and calls on the person themselves). */
+export interface ContactTarget {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+
+export function LogActivity({ lead, contact, options, onSaved, initialKind = 'call' }: { lead?: Lead; contact?: ContactTarget; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind }) {
+  const who = (lead ?? contact)!;
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<LogKind>(initialKind);
   const [body, setBody] = useState('');
   const [outcome, setOutcome] = useState<string | null>(null);
-  const initial = toLocalInput(lead.nextFollowUpAt);
+  const initial = toLocalInput(lead?.nextFollowUpAt ?? null);
   const [next, setNext] = useState(initial);
   const [due, setDue] = useState('');
   const [error, setError] = useState<Error | null>(null);
@@ -129,12 +138,12 @@ export function LogActivity({ lead, options, onSaved, initialKind = 'call' }: { 
     setError(null);
     try {
       if (kind === 'task') {
-        await api('/api/tasks', { method: 'POST', json: { title: body.trim(), leadId: lead.id, priority: 'normal', dueAt: due ? fromLocalInput(due) : null } });
+        await api('/api/tasks', { method: 'POST', json: { title: body.trim(), ...(lead ? { leadId: lead.id } : { contactId: who.id }), priority: 'normal', dueAt: due ? fromLocalInput(due) : null } });
         await queryClient.invalidateQueries({ queryKey: ['tasks'] });
       } else {
-        await api(`/api/leads/${lead.id}/activities`, {
+        await api(lead ? `/api/leads/${lead.id}/activities` : `/api/contacts/${who.id}/activities`, {
           method: 'POST',
-          json: { type: kind, body: body.trim(), ...(kind === 'call' ? { outcome } : {}), ...(next !== initial ? { nextFollowUpAt: fromLocalInput(next) } : {}) },
+          json: { type: kind, body: body.trim(), ...(kind === 'call' ? { outcome } : {}), ...(lead && next !== initial ? { nextFollowUpAt: fromLocalInput(next) } : {}) },
         });
         toast(r.logged[kind]);
       }
@@ -177,16 +186,16 @@ export function LogActivity({ lead, options, onSaved, initialKind = 'call' }: { 
         <span className="lform-date">
         {kind === 'task' ? (
           <TextField id="log-due" label={labels.tasks.board.due} type="datetime-local" value={due} onChange={setDue} />
-        ) : kind !== 'note' ? (
+        ) : kind !== 'note' && lead ? (
           <TextField id="log-next" label={l.nextFollowUp} type="datetime-local" value={next} onChange={setNext} />
         ) : null}
         </span>
         <span className="quick-actions">
           {kind === 'whatsapp' && (
-            <Button onClick={() => window.open(whatsappUrl(lead.phone), '_blank', 'noopener')}>{r.openWhatsApp}</Button>
+            <Button onClick={() => window.open(whatsappUrl(who.phone ?? ''), '_blank', 'noopener')}>{r.openWhatsApp}</Button>
           )}
-          {kind === 'email' && lead.email && <Button onClick={() => window.open(`mailto:${lead.email}`, '_self')}>{r.openEmail}</Button>}
-          {kind === 'meeting' && <Button onClick={() => window.open(`/app/calendar?new=1&leadId=${lead.id}&client=${encodeURIComponent(lead.name)}`, '_self')}>{r.scheduleMeeting}</Button>}
+          {kind === 'email' && who.email && <Button onClick={() => window.open(`mailto:${who.email}`, '_self')}>{r.openEmail}</Button>}
+          {kind === 'meeting' && <Button onClick={() => window.open(`/app/calendar?new=1${lead ? `&leadId=${lead.id}` : ''}&client=${encodeURIComponent(who.name)}`, '_self')}>{r.scheduleMeeting}</Button>}
           <Button appearance="primary" isDisabled={!ready} isLoading={busy} onClick={() => void save()}>
             {kind === 'task' ? r.addTask : labels.common.save}
           </Button>

@@ -101,6 +101,17 @@ try {
   const byOld = (await call('GET', `/api/contacts?q=C-${String(gone?.number).padStart(4, '0')}`)).json?.contacts ?? [];
   check('the merged C-number finds the kept contact', byOld.some((x) => x.id === kept?.id));
 
+  // Contact composer: log a call with an outcome on the contact itself; it shows on the timeline.
+  await p.goto(`${APP}/app/contacts/${kept.id}?log=call`, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(800);
+  const comp = p.locator('#contact-composer');
+  check('contact page opens the composer on Call', (await comp.getByRole('tab', { name: 'Log call' }).getAttribute('aria-selected')) === 'true');
+  await comp.getByRole('button', { name: 'No answer' }).click();
+  await comp.getByRole('textbox').first().fill(`E2E call ${stamp}`);
+  await comp.getByRole('button', { name: 'Save' }).click();
+  await p.waitForTimeout(1200);
+  check('the logged call shows on the contact timeline', (await p.getByText(`E2E call ${stamp}`).count()) > 0);
+
   // Phone: swiping a lead card left reveals Call, WhatsApp, Log call and Task; Log call opens the lead on the call composer.
   const phone = await b.newContext({ viewport: { width: 390, height: 844 }, storageState: STATE, hasTouch: true });
   const pp = await phone.newPage();

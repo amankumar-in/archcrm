@@ -4,7 +4,8 @@ import { useRecent } from '../../lib/recent';
 import Button, { LinkButton, LinkIconButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import CommentIcon from '@atlaskit/icon/core/comment';
-import EmailIcon from '@atlaskit/icon/core/email';
+import EditIcon from '@atlaskit/icon/core/edit';
+import NoteIcon from '@atlaskit/icon/core/page';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import ShortcutIcon from '@atlaskit/icon/core/link-external';
@@ -137,7 +138,7 @@ export function ContactsList() {
                 className="lead-card-item"
                 actions={[
                   ...(x.phone ? [{ key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, tone: 'success' as const }, { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: whatsappUrl(x.phone), external: true, tone: 'success' as const }] : []),
-                  ...(x.email ? [{ key: 'email', label: labels.swipe.email, icon: EmailIcon, href: `mailto:${x.email}`, tone: 'brand' as const }] : []),
+                  ...(can('contacts.edit') ? [{ key: 'log', label: labels.swipe.logCall, icon: EditIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=call`), tone: 'brand' as const }, { key: 'note', label: labels.swipe.note, icon: NoteIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=note`), tone: 'neutral' as const }] : []),
                 ]}
               >
                 <Link to={`/app/contacts/${x.id}`} className="lead-card has-avatar">

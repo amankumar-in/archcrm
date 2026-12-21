@@ -4,12 +4,13 @@ import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import EditIcon from '@atlaskit/icon/core/edit';
+import TaskIcon from '@atlaskit/icon/core/task';
 import FileIcon from '@atlaskit/icon/core/file';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { Initials } from '../../components/Initials';
 import Lozenge from '../../components/Lozenge';
@@ -27,7 +28,7 @@ import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOp
 import { useRecent } from '../../lib/recent';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { RecordCard } from '../leads/LeadParts';
+import { LogActivity, RecordCard, type LogKind } from '../leads/LeadParts';
 
 const c = labels.contacts;
 const r = labels.contactRecord;
@@ -111,9 +112,24 @@ export function ContactRecord() {
   const [tab, setTab] = useState<Tab>('overview');
   const [archiving, setArchiving] = useState(false);
   const [merging, setMerging] = useState(false);
+  // HubSpot's record buttons open the composer on that activity; ?log=note also does (phone swipe, links).
+  const [params, setParams] = useSearchParams();
+  const logParam = params.get('log') as LogKind | null;
+  const [composer, setComposer] = useState<LogKind>(logParam && ['call', 'note', 'email', 'whatsapp', 'task', 'meeting'].includes(logParam) ? logParam : 'note');
+  const compose = (k: LogKind) => {
+    setComposer(k);
+    setTab('overview');
+    requestAnimationFrame(() => document.getElementById('contact-composer')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const query = useQuery({ queryKey: ['contact', id], queryFn: () => api<Detail>(`/api/contacts/${id}`) });
   const allTags = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
   useRecent(query.data ? { to: `/app/contacts/${id}`, title: query.data.contact.name, sub: contactNumber(query.data.contact.number), path: '/app/contacts' } : null);
+  const loaded = Boolean(query.data);
+  useEffect(() => {
+    if (!loaded || !logParam) return;
+    requestAnimationFrame(() => document.getElementById('contact-composer')?.scrollIntoView({ block: 'start' }));
+    setParams((p) => { p.delete('log'); return p; }, { replace: true });
+  }, [loaded, logParam, setParams]);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const d = query.data;
@@ -196,16 +212,18 @@ export function ContactRecord() {
           </>
         }
         buttons={[
+          ...(can('contacts.edit') ? [{ key: 'note', label: r.noteBtn, icon: EditIcon, onClick: () => compose('note') }] : []),
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: x.phone ? `tel:${x.phone}` : undefined, disabled: !x.phone },
           { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: x.phone ? whatsappUrl(x.phone) : undefined, external: true, disabled: !x.phone },
           { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: x.email ? `mailto:${x.email}` : undefined, disabled: !x.email },
           ...(can('leads.create') ? [{ key: 'lead', label: r.newLead, icon: AddIcon, onClick: () => navigate(`/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}`) }] : []),
-          ...(can('contacts.edit') ? [{ key: 'edit', label: labels.common.edit, icon: EditIcon, onClick: () => navigate(`/app/contacts/${x.id}/edit`) }] : []),
+          ...(can('tasks.create') ? [{ key: 'task', label: r.taskBtn, icon: TaskIcon, onClick: () => compose('task') }] : []),
+          ...(can('contacts.edit') ? [{ key: 'log', label: r.logCallBtn, icon: PhoneIcon, onClick: () => compose('call') }] : []),
         ]}
         more={
           <MoreActions
             label={labels.invoices.more}
-            items={[can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
+            items={[can('contacts.edit') && { label: labels.common.edit, onClick: () => navigate(`/app/contacts/${x.id}/edit`) }, can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
           />
         }
         about={
@@ -268,6 +286,11 @@ export function ContactRecord() {
         onTab={(k) => setTab(k as Tab)}
         main={
           <>
+            {(tab === 'overview' || tab === 'activity') && can('contacts.edit') && (
+              <div id="contact-composer">
+                <LogActivity key={`${x.id}-${composer}`} contact={x} options={leadOptions} onSaved={async () => { await refresh(); }} initialKind={composer} />
+              </div>
+            )}
             {(tab === 'overview' || tab === 'activity') && <Timeline items={d.activity} />}
       {tab === 'sales' && (
         <RecordCard title={r.sales}>

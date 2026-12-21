@@ -59,4 +59,17 @@ describe('duplicates manager', () => {
     expect((await call(app, owner, 'GET', `/api/contacts/${older.id}`)).json().contact.archivedAt).toBeNull();
     expect((await call(app, owner, 'GET', `/api/contacts/${newer.id}`)).json().contact.archivedAt).not.toBeNull();
   });
+
+  it('logs a call with its outcome on a contact, shows it on the timeline, and moves it with a merge', async () => {
+    const x = await make('Pooja Nair', { phone: '9822000031' });
+    const y = await make('Pooja N', { phone: '9822000031' });
+    const res = await call(app, owner, 'POST', `/api/contacts/${y.id}/activities`, { type: 'call', outcome: 'no_answer', body: 'Will try after 6' });
+    expect(res.statusCode).toBe(201);
+    expect((await call(app, owner, 'POST', `/api/contacts/${y.id}/activities`, { type: 'note', body: '' })).statusCode).toBe(400);
+    await call(app, owner, 'POST', `/api/contacts/${x.id}/merge`, { otherId: y.id });
+    const detail = (await call(app, owner, 'GET', `/api/contacts/${x.id}`)).json();
+    expect(detail.activity.some((a: { type: string; body: string }) => a.type === 'call' && a.body.includes('Will try after 6'))).toBe(true);
+    const list = (await call(app, owner, 'GET', '/api/contacts?q=Pooja')).json().contacts;
+    expect(list.find((c: { id: string }) => c.id === x.id).lastActivityAt).not.toBeNull();
+  });
 });

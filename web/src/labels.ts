@@ -243,6 +243,9 @@ export const labels = {
   },
   navGroups: { sales: 'Sales', projects: 'Projects', money: 'Money', allProjects: 'View all projects' },
   contactRecord: {
+    noteBtn: 'Note',
+    taskBtn: 'Task',
+    logCallBtn: 'Log call',
     noneLinked: 'Nothing linked yet.',
     andMore: (n: number) => `and ${n} more`,
     newLead: 'New lead',

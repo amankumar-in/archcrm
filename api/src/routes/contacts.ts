@@ -1,10 +1,11 @@
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
+import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { now } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
+import { contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -95,6 +96,7 @@ async function mergeContacts(ctx: WorkspaceContext, keep: Contact, other: Contac
     }
     await tx.execute(sql`update lead set referred_by_id = ${keep.id} where referred_by_id = ${other.id}`);
     await tx.execute(sql`update purchase_order set vendor_id = ${keep.id} where vendor_id = ${other.id}`);
+    await tx.execute(sql`update contact_activity set contact_id = ${keep.id} where contact_id = ${other.id}`);
     await tx.execute(sql`insert into contact_tag_link (contact_id, tag_id) select ${keep.id}, tag_id from contact_tag_link where contact_id = ${other.id} on conflict do nothing`);
     const pick = <K extends (typeof MERGE_FIELDS)[number]>(f: K) => (values[f] === 'other' ? (other[f] ?? keep[f]) : (keep[f] ?? other[f]));
     const phone = pick('phone');
@@ -181,7 +183,7 @@ export async function contactRoutes(app: FastifyInstance) {
     const contacts = await db
       .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt,
         // HubSpot's Last activity date and the expand arrow's linked records.
-        lastActivityAt: sql<string | null>`greatest((select max(la.created_at) from lead_activity la join lead l on l.id = la.lead_id where l.contact_id = ${contact.id}), (select max(da.created_at) from deal_activity da join deal d on d.id = da.deal_id where d.contact_id = ${contact.id}))`,
+        lastActivityAt: sql<string | null>`greatest((select max(la.created_at) from lead_activity la join lead l on l.id = la.lead_id where l.contact_id = ${contact.id}), (select max(da.created_at) from deal_activity da join deal d on d.id = da.deal_id where d.contact_id = ${contact.id}), (select max(ca.created_at) from contact_activity ca where ca.contact_id = ${contact.id}))`,
         leadCount: sql<number>`(select count(*)::int from lead l where l.contact_id = ${contact.id})`,
         dealCount: sql<number>`(select count(*)::int from deal d where d.contact_id = ${contact.id})`,
         projectCount: sql<number>`(select count(*)::int from project p where p.contact_id = ${contact.id})`,
@@ -244,6 +246,8 @@ export async function contactRoutes(app: FastifyInstance) {
           select a.id, a.type, a.body, a.created_at as "createdAt", 'lead' as "on", l.id as "recordId", u.name as "authorName" from lead_activity a join lead l on l.id = a.lead_id left join "user" u on u.id = a.created_by where l.contact_id = ${row.id}
           union all
           select a.id, a.type, a.body, a.created_at, 'deal', d.id, u.name from deal_activity a join deal d on d.id = a.deal_id left join "user" u on u.id = a.created_by where d.contact_id = ${row.id}
+          union all
+          select a.id, a.type, case when a.outcome is not null then a.outcome || ': ' || a.body else a.body end, a.created_at, 'contact', a.contact_id, u.name from contact_activity a left join "user" u on u.id = a.created_by where a.contact_id = ${row.id}
         ) x order by "createdAt" desc limit 100`),
       row.companyId ? q<{ id: string; name: string }>(sql`select id, name from company where id = ${row.companyId}`) : Promise.resolve([]),
     ]);
@@ -311,6 +315,24 @@ export async function contactRoutes(app: FastifyInstance) {
     assertCan(ctx, 'settings.workspace');
     await db.delete(contactTag).where(and(eq(contactTag.id, request.params.id), eq(contactTag.workspaceId, ctx.workspace.id)));
     return reply.code(204).send();
+  });
+
+  /** Log a note, call (with outcome), WhatsApp, e-mail or meeting on the contact (HubSpot's record composer). */
+  app.post<{ Params: { id: string } }>('/api/contacts/:id/activities', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.edit');
+    const row = await loadContact(ctx, request.params.id);
+    const body = z
+      .object({
+        type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting']),
+        body: z.string().trim().max(4000).default(''),
+        outcome: z.enum(leadOptionKeys.callOutcome).nullish(),
+      })
+      .refine((b) => b.body || b.outcome, 'Write what happened.')
+      .parse(request.body);
+    const outcome = body.type === 'call' && body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : null;
+    const [created] = await db.insert(contactActivity).values({ workspaceId: ctx.workspace.id, contactId: row.id, type: body.type, body: body.body, outcome, createdBy: ctx.user.id }).returning();
+    return reply.code(201).send({ activity: created });
   });
 
   /**
