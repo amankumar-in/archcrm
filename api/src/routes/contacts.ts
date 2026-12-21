@@ -240,7 +240,7 @@ export async function contactRoutes(app: FastifyInstance) {
       q(sql`select v.id, v.number, v.purpose, v.status, v.scheduled_at as "scheduledAt" from site_visit v where v.contact_id = ${row.id} or v.lead_id in (select id from lead where contact_id = ${row.id}) order by v.scheduled_at desc limit 50`),
       q(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt" from quotation where contact_id = ${row.id} or deal_id in (select id from deal where contact_id = ${row.id}) order by created_at desc limit 50`),
       q(sql`select id, number, kind, status, total::float as total, invoice_date as "invoiceDate", due_date as "dueDate" from invoice where contact_id = ${row.id} order by created_at desc limit 50`),
-      q<{ received: number }>(sql`select coalesce(sum(p.amount), 0)::float as received from invoice_payment p join invoice i on i.id = p.invoice_id where i.contact_id = ${row.id}`),
+      q<{ received: number; billed: number; due: number; overdue: number; advance: number }>(sql`select received::float as received, billed::float as billed, due::float as due, overdue_invoices as overdue, advance_unused::float as advance from figures_contact where id = ${row.id}`),
       q(sql`select id, number, status, total::float as total, order_date as "orderDate" from purchase_order where vendor_id = ${row.id} order by created_at desc limit 50`),
       q(sql`select id, title, category, status, updated_at as "updatedAt" from document where contact_id = ${row.id} or lead_id in (select id from lead where contact_id = ${row.id}) or deal_id in (select id from deal where contact_id = ${row.id}) order by updated_at desc limit 50`),
       q(sql`select * from (
@@ -252,8 +252,8 @@ export async function contactRoutes(app: FastifyInstance) {
         ) x order by "createdAt" desc limit 100`),
       row.companyId ? q<{ id: string; name: string }>(sql`select id, name from company where id = ${row.companyId}`) : Promise.resolve([]),
     ]);
-    const invoiced = (invoices as Array<{ total: number; kind: string; status: string }>).filter((i) => i.kind === 'tax' && i.status !== 'void' && i.status !== 'draft').reduce((a, i) => a + i.total, 0);
-    const received = payments[0]?.received ?? 0;
+    // Billed, received and due come from the one source of figures, so they match the invoices, projects and Reports.
+    const fig = payments[0];
     return {
       contact: row,
       tags,
@@ -269,7 +269,14 @@ export async function contactRoutes(app: FastifyInstance) {
       orders,
       documents,
       activity,
-      money: { invoiced, received, due: Math.max(0, invoiced - received), contractValue: (projects as Array<{ contractValue: number | null }>).reduce((a, p) => a + (p.contractValue ?? 0), 0) },
+      money: {
+        invoiced: Number(fig?.billed ?? 0),
+        received: Number(fig?.received ?? 0),
+        due: Number(fig?.due ?? 0),
+        overdueInvoices: Number(fig?.overdue ?? 0),
+        advanceUnused: Number(fig?.advance ?? 0),
+        contractValue: Number((await db.execute(sql`select coalesce(sum(contract), 0)::float as v from figures_project where contact_id = ${row.id}`)).rows[0]?.v ?? 0),
+      },
     };
   });
 

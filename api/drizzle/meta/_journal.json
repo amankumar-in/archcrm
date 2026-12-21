@@ -554,6 +554,13 @@
       "when": 1797862897860,
       "tag": "0078_documents_bin_star_label",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797863690761,
+      "tag": "0079_figures",
+      "breakpoints": true
     }
   ]
 }

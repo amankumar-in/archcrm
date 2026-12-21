@@ -13,6 +13,7 @@ import { and, isNull, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'd
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { bookDealForProject, projectFigures } from '../lib/figures.js';
 import { allocate } from '../lib/milestones.js';
 import { contact, contactTag, contactTagLink, deal, pipelineStage, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
 import { serviceTypes } from '../modules/lead-options.js';
@@ -444,6 +445,7 @@ export async function projectRoutes(app: FastifyInstance) {
         }
       }
       await carryToProject(tx, ctx.workspace.id, row!.id, { dealId: fromDeal.dealId ?? null, leadId: leadId ?? null });
+      if (fromDeal.dealId) await bookDealForProject(tx, fromDeal.dealId, row!.number, row!.contractValue, ctx.user.id);
       return row!;
     });
     if (fromDeal.dealId) {
@@ -548,7 +550,9 @@ export async function projectRoutes(app: FastifyInstance) {
         payments.map((x) => ({ ...x.pay, amount: x.pay.amount + x.pay.tds })),
       ),
       milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
-      received: money ? payments.reduce((sum, x) => sum + x.pay.amount + x.pay.tds, 0) : null,
+      received: money ? ((await projectFigures([p.id])).get(p.id)?.received ?? 0) : null,
+      // Every money figure for the project from the one source (also used by Reports, Home and the client's contact).
+      figures: money ? ((await projectFigures([p.id])).get(p.id) ?? null) : null,
       ...summarise(stages, p, today),
     };
   });

@@ -7,6 +7,7 @@ import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { dealFigures } from '../lib/figures.js';
 import { deal, dealActivity, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -519,7 +520,9 @@ export async function dealRoutes(app: FastifyInstance) {
         ).map((a) => ({ ...a, asLead: true }))
       : [];
     const merged = [...activities.map((a) => ({ ...a, asLead: false })), ...leadHistory].sort((a, z) => +new Date(z.createdAt) - +new Date(a.createdAt));
-    return { deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId) };
+    // Quoted, billed, received and due for the deal, from the one source of figures.
+    const figures = (await dealFigures([row.id])).get(row.id) ?? null;
+    return { deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId), figures };
   });
 
   app.patch<{ Params: { id: string } }>('/api/deals/:id', async (request) => {

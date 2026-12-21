@@ -325,7 +325,7 @@ async function visits(q: Q, p: Q): Promise<Report> {
 
 async function received(q: Q) {
   const [r] = await rows<{ total: number }>(sql`
-    select coalesce(sum(p.amount), 0)::bigint as total from project_payment p join project pr on pr.id = p.project_id
+    select coalesce(sum(p.amount + p.tds + p.bank_charges), 0)::bigint as total from project_payment p join project pr on pr.id = p.project_id
     where pr.workspace_id = ${q.ws} and p.received_on between ${q.from}::date and ${q.to}::date ${ownerIs(sql`pr.manager_id`, q)}`);
   return n(r?.total);
 }
@@ -373,10 +373,9 @@ async function collections(q: Q, p: Q): Promise<Report> {
   }
   // Clients who paid more than the contract: the firm owes them a credit or refund.
   const credits = await rows<{ id: string; number: number; name: string; client_name: string; credit: number }>(sql`
-    select pr.id, pr.number, pr.name, pr.client_name, (sum(pay.amount + pay.tds) - pr.contract_value)::bigint as credit
-    from project pr join project_payment pay on pay.project_id = pr.id
-    where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and pr.contract_value is not null ${ownerIs(sql`pr.manager_id`, q)}
-    group by pr.id having sum(pay.amount + pay.tds) > pr.contract_value`);
+    select pr.id, pr.number, pr.name, pr.client_name, (-f.balance)::bigint as credit
+    from project pr join figures_project f on f.id = pr.id
+    where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and f.balance < 0 ${ownerIs(sql`pr.manager_id`, q)}`);
   const outstanding = open.reduce((s, r) => s + r.balance, 0);
   const over60 = open.filter((r) => r.days > 60).reduce((s, r) => s + r.balance, 0);
   return {
@@ -412,20 +411,18 @@ async function margin(q: Q): Promise<Report> {
   // Projects active in the period (started before it ended, not finished before it began).
   // GST is not the firm's money, so margin compares values before GST: the accepted quotation's
   // taxable share of the contract (18% assumed when there is no quotation), and purchases before GST.
-  const list = await rows<{ id: string; number: number; name: string; contract: number | null; taxable_share: number | null; received: number; purchases: number; po_count: number }>(sql`
-    select pr.id, pr.number, pr.name, pr.contract_value as contract,
-      (select qt.taxable / nullif(qt.total, 0) from quotation qt where qt.deal_id = pr.deal_id and qt.status = 'accepted' order by qt.version desc limit 1)::float as taxable_share,
-      coalesce((select sum(pay.amount + pay.tds) from project_payment pay where pay.project_id = pr.id), 0)::bigint as received,
-      coalesce((select sum(po.taxable) from purchase_order po where po.project_id = pr.id and po.status not in ('draft', 'cancelled')), 0)::float as purchases,
-      (select count(*) from purchase_order po where po.project_id = pr.id and po.status not in ('draft', 'cancelled'))::int as po_count
-    from project pr
+  const list = await rows<{ id: string; number: number; name: string; contract: number | null; before_gst: number | null; received: number; purchases: number; po_count: number; margin: number | null; margin_pct: number | null }>(sql`
+    select pr.id, pr.number, pr.name, f.contract::float as contract, f.contract_before_gst::float as before_gst, f.received::float as received,
+      f.purchases::float as purchases, f.purchase_orders as po_count, f.margin::float as margin, f.margin_pct::float as margin_pct
+    from project pr join figures_project f on f.id = pr.id
     where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled'
       and (pr.created_at at time zone 'Asia/Kolkata')::date <= ${q.to}::date
       and (pr.completed_on is null or pr.completed_on >= ${q.from}::date) ${ownerIs(sql`pr.manager_id`, q)}
     order by pr.number desc`);
   const data = list.map((r) => {
+    // Every figure comes from figures_project, the one source the project page and Home also read.
     const contract = r.contract == null ? null : n(r.contract);
-    const beforeGst = contract == null ? null : Math.round(contract * (r.taxable_share ?? 1 / 1.18));
+    const beforeGst = r.before_gst == null ? null : n(r.before_gst);
     const purchases = Math.round(n(r.purchases));
     const balance = contract == null ? null : contract - n(r.received);
     return {
@@ -436,8 +433,8 @@ async function margin(q: Q): Promise<Report> {
       received: n(r.received),
       purchases,
       hasPurchases: n(r.po_count) > 0,
-      margin: beforeGst == null || !n(r.po_count) ? null : beforeGst - purchases,
-      marginPct: beforeGst && n(r.po_count) ? pct(beforeGst - purchases, beforeGst) : null,
+      margin: r.margin == null ? null : n(r.margin),
+      marginPct: r.margin_pct == null ? null : n(r.margin_pct),
       balance,
     };
   });

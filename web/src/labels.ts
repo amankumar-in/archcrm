@@ -998,6 +998,11 @@ export const labels = {
     choose: 'Choose',
   },
   deals: {
+    figQuoted: 'Quoted',
+    figAccepted: 'Accepted quotation',
+    figBilled: 'Invoiced',
+    figReceived: 'Received',
+    figDue: 'Client owes',
     noteBtn: 'Note',
     activityBtn: 'Activity',
     visitBtn: 'Site visit',

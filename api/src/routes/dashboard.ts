@@ -2,6 +2,7 @@ import { nowMs, sqlNow, sqlStartOfTodayIst, sqlStartOfTomorrowIst } from '../lib
 import { isNull, and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/client.js';
+import { receivables } from '../lib/figures.js';
 import { calendarEvent, deal, dealActivity, lead, leadActivity, pipeline, pipelineStage, project, projectStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
 import { summarise } from './projects.js';
 import { z } from 'zod';
@@ -153,17 +154,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
     }
     if (can('invoices.view')) {
       const today = new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10);
-      const [sum] = (
-        await db.execute(sql`
-          with i as (
-            select inv.total::float as total, inv.due_date,
-              coalesce((select sum(amount + tds) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount + tds) from invoice_payment ip where ip.invoice_id = inv.id), 0)
-                + coalesce((select sum(c.total) from invoice c where c.credit_for_id = inv.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0) as paid
-            from invoice inv where inv.workspace_id = ${ws} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
-          )
-          select coalesce(sum(total - paid), 0)::float as due, count(*) filter (where due_date < ${today})::int as overdue from i`)
-      ).rows as Array<{ due: number; overdue: number }>;
-      out.collections = { due: Number(sum?.due ?? 0), overdue: Number(sum?.overdue ?? 0) };
+      const sum = await receivables(ws);
+      out.collections = { due: sum.due, overdue: sum.overdueDue, overdueCount: sum.overdue };
     }
     if (can('projects.view')) {
       const today = new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10);
@@ -454,8 +446,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
     }
     if (ctx.permissions.has('invoices.view')) {
       const rows = await q<{ id: string; number: string | null; client: string; at: string; due: number }>(sql`select i.id, i.number, i.client_name as client, i.due_date as at,
-          (i.total - coalesce((select sum(p.amount) from invoice_payment p where p.invoice_id = i.id), 0))::float as due
-        from invoice i where i.workspace_id = ${ws} and i.status in ('issued','partly_paid') and i.due_date < (${sqlNow()} at time zone 'Asia/Kolkata')::date
+          f.due::float as due
+        from invoice i join figures_invoice f on f.id = i.id where i.workspace_id = ${ws} and f.overdue
         order by i.due_date limit 6`);
       for (const r of rows) if (r.due > 0) attention.push({ kind: 'invoice', id: r.id, title: r.number ?? r.client, sub: `${r.client} · ₹${Math.round(r.due).toLocaleString('en-IN')}`, href: `/app/invoices/${r.id}`, at: r.at });
     }

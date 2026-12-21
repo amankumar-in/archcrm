@@ -9,6 +9,7 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { invoiceFigures } from '../lib/figures.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { contact, customerAdvance, expense, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, quotationItem, user, workspace } from '../db/schema/index.js';
@@ -72,18 +73,9 @@ const headerBody = z.object({
 
 /** Money received against an invoice, from both payment tables. */
 export async function paidByInvoice(ids: string[]) {
-  if (!ids.length) return new Map<string, number>();
-  const rows = (
-    await db.execute(sql`
-      select invoice_id, sum(amount)::float as paid from (
-        select invoice_id, amount + tds + bank_charges as amount from project_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
-        union all
-        select invoice_id, amount + tds + bank_charges from invoice_payment where invoice_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
-        union all
-        select credit_for_id, total from invoice where kind = 'credit_note' and status not in ('draft', 'void') and credit_for_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
-      ) p group by invoice_id`)
-  ).rows as Array<{ invoice_id: string; paid: number }>;
-  return new Map(rows.map((r) => [r.invoice_id, Number(r.paid)]));
+  // What has settled each invoice (money, TDS, bank charges and credit notes), from the one source of figures.
+  const f = await invoiceFigures(ids);
+  return new Map([...f.values()].map((x) => [x.id, x.received + x.credited]));
 }
 
 /** Who may see an invoice: everyone with invoices.view and all records, else invoices they made or on their projects. */
@@ -209,8 +201,8 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
         select p.contract_value::float as contract,
           coalesce((select sum(i.total) from invoice i where i.project_id = p.id and i.kind = 'tax' and i.status <> 'void' and i.id <> ${inv.id}), 0)::float
             - coalesce((select sum(c.total) from invoice c join invoice t on t.id = c.credit_for_id where t.project_id = p.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0)::float as invoiced_other,
-          coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id), 0)::float as received,
-          coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id and pp.invoice_id is null), 0)::float as unapplied
+          (select f.received from figures_project f where f.id = p.id)::float as received,
+          coalesce((select sum(pp.amount + pp.tds + pp.bank_charges) from project_payment pp where pp.project_id = p.id and pp.invoice_id is null), 0)::float as unapplied
         from project p where p.id = ${inv.projectId}`)
     ).rows as Array<{ contract: number | null; invoiced_other: number; received: number; unapplied: number }>;
     if (pb) projectBilling = { contract: pb.contract == null ? null : Number(pb.contract), invoicedOther: Number(pb.invoiced_other), received: Number(pb.received), unapplied: Number(pb.unapplied) };
@@ -287,7 +279,7 @@ export async function recordInvoicePayment(workspaceId: string, userId: string |
     const [pb] = (
       await db.execute(sql`
         select p.contract_value::float as contract,
-          coalesce((select sum(pp.amount + pp.tds) from project_payment pp where pp.project_id = p.id), 0)::float as received,
+          (select f.received from figures_project f where f.id = p.id)::float as received,
           coalesce((select sum(i.total) from invoice i where i.project_id = p.id and i.kind = 'tax' and i.status not in ('draft', 'void')), 0)::float as invoiced
         from project p where p.id = ${inv.projectId}`)
     ).rows as Array<{ contract: number | null; received: number; invoiced: number }>;
@@ -440,20 +432,15 @@ export async function invoiceRoutes(app: FastifyInstance) {
       };
     });
     // Firm-wide money at a glance (not limited by the tab).
+    // From the one source of figures (figures_invoice), so Home, Reports and the contact show the same amounts.
     const [sum] = (
       await db.execute(sql`
-        with i as (
-          select inv.id, inv.total::float as total, inv.due_date,
-            coalesce((select sum(amount + tds + bank_charges) from project_payment pp where pp.invoice_id = inv.id), 0) + coalesce((select sum(amount + tds + bank_charges) from invoice_payment ip where ip.invoice_id = inv.id), 0)
-              + coalesce((select sum(c.total) from invoice c where c.credit_for_id = inv.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0) as paid
-          from invoice inv where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status in ('issued', 'partly_paid')
-        )
-        select coalesce(sum(total - paid), 0)::float as outstanding,
-          coalesce(sum(total - paid) filter (where due_date < ${today}), 0)::float as overdue,
-          count(*) filter (where due_date < ${today})::int as overdue_count,
-          coalesce(sum(total - paid) filter (where due_date = ${today}), 0)::float as due_today,
-          coalesce(sum(total - paid) filter (where due_date > ${today} and due_date <= ${today}::date + 30), 0)::float as due_30
-        from i`)
+        select coalesce(sum(f.due), 0)::float as outstanding,
+          coalesce(sum(f.due) filter (where f.overdue), 0)::float as overdue,
+          count(*) filter (where f.overdue)::int as overdue_count,
+          coalesce(sum(f.due) filter (where f.due_date = ${today}), 0)::float as due_today,
+          coalesce(sum(f.due) filter (where f.due_date > ${today} and f.due_date <= ${today}::date + 30), 0)::float as due_30
+        from figures_invoice f where f.workspace_id = ${ctx.workspace.id} and f.due > 0`)
     ).rows as Array<{ outstanding: number; overdue: number; overdue_count: number; due_today: number; due_30: number }>;
     // Average days from invoice date to the payment that settled it, over the last year (Zoho's days for getting paid).
     const [speed] = (
@@ -465,9 +452,9 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const [month] = (
       await db.execute(sql`
         select coalesce(sum(amount), 0)::float as received from (
-          select pp.amount from project_payment pp join invoice inv on inv.id = pp.invoice_id where inv.workspace_id = ${ctx.workspace.id} and pp.received_on >= date_trunc('month', ${today}::date)
+          select pp.amount + pp.tds + pp.bank_charges as amount from project_payment pp join project pr on pr.id = pp.project_id where pr.workspace_id = ${ctx.workspace.id} and pp.received_on >= date_trunc('month', ${today}::date)
           union all
-          select ip.amount from invoice_payment ip join invoice inv on inv.id = ip.invoice_id where inv.workspace_id = ${ctx.workspace.id} and ip.received_on >= date_trunc('month', ${today}::date)
+          select ip.amount + ip.tds + ip.bank_charges from invoice_payment ip join invoice inv on inv.id = ip.invoice_id where inv.workspace_id = ${ctx.workspace.id} and ip.advance_id is null and ip.received_on >= date_trunc('month', ${today}::date)
         ) x`)
     ).rows as Array<{ received: number }>;
     return { invoices, summary: { outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), dueToday: Number(sum?.due_today ?? 0), dueIn30: Number(sum?.due_30 ?? 0), avgDaysToPay: speed?.days == null ? null : Math.round(Number(speed.days)), receivedThisMonth: Number(month?.received ?? 0) } };

@@ -60,6 +60,8 @@ interface DealResponse {
     contactId?: string | null;
   } | null;
   activities: Array<{ asLead?: boolean; id: string; type: string; body: string; createdAt: string; authorName: string | null }>;
+  /** Quoted, billed, received and due from the server's one source of figures. */
+  figures: { value: number | null; acceptedQuote: number | null; latestQuote: number | null; contract: number; billed: number; received: number; due: number } | null;
   pipeline: Pipeline;
 }
 
@@ -117,7 +119,7 @@ export function DealDetail() {
   useRecent(query.data ? { to: `/app/pipeline/${id}`, title: query.data.deal.name, sub: dealNumber(query.data.deal.number), path: '/app/pipeline' } : null);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { deal, lead, activities, pipeline } = query.data;
+  const { deal, lead, activities, pipeline, figures: fig } = query.data;
   const stage = pipeline.stages.find((s) => s.id === deal.stageId);
   const lostStage = pipeline.stages.find((s) => s.kind === 'lost');
   // The stages this deal really passed through, from its "Moved from A to B" history.
@@ -295,6 +297,23 @@ export function DealDetail() {
                     <dl className="details">
                       <dt>{d.value}</dt>
                       <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
+                      {/* The deal's money as the project and invoices see it, from the one source of figures. */}
+                      {fig && (fig.acceptedQuote ?? fig.latestQuote) != null && (
+                        <>
+                          <dt>{fig.acceptedQuote != null ? d.figAccepted : d.figQuoted}</dt>
+                          <dd>{`₹${Math.round(fig.acceptedQuote ?? fig.latestQuote ?? 0).toLocaleString('en-IN')}`}</dd>
+                        </>
+                      )}
+                      {fig && (fig.billed > 0 || fig.received > 0) && (
+                        <>
+                          <dt>{d.figBilled}</dt>
+                          <dd>{`₹${Math.round(fig.billed).toLocaleString('en-IN')}`}</dd>
+                          <dt>{d.figReceived}</dt>
+                          <dd>{`₹${Math.round(fig.received).toLocaleString('en-IN')}`}</dd>
+                          <dt>{d.figDue}</dt>
+                          <dd className={fig.due > 0 ? 'text-danger' : undefined}>{`₹${Math.round(fig.due).toLocaleString('en-IN')}`}</dd>
+                        </>
+                      )}
                       {!deal.bookedOn && (
                         <>
                           <dt>{d.expectedClose}</dt>

@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { projectFigures } from '../lib/figures.js';
 import {
   changeOrder,
   membership,
@@ -915,19 +916,18 @@ export async function projectToolRoutes(app: FastifyInstance) {
     assertCan(ctx, 'projects.view');
     const p = await loadProject(ctx, request.params.id);
     const money = ctx.permissions.has('costs.view');
-    const [[stages], [snags], [tasks], [paid], approved] = await Promise.all([
+    const [[stages], [snags], [tasks], figs] = await Promise.all([
       db.select({ n: sql<number>`count(*)::int` }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'done'`)),
       db.select({ n: sql<number>`count(*)::int` }).from(punchItem).where(and(eq(punchItem.projectId, p.id), sql`${punchItem.status} <> 'closed'`)),
       db.select({ n: sql<number>`count(*)::int` }).from(task).where(and(eq(task.projectId, p.id), eq(task.status, 'open'))),
-      db.select({ sum: sql<number>`coalesce(sum(${projectPayment.amount} + ${projectPayment.tds}), 0)::float` }).from(projectPayment).where(eq(projectPayment.projectId, p.id)),
-      approvedChanges(p.id),
+      projectFigures([p.id]),
     ]);
-    const contract = p.contractValue === null ? null : p.contractValue + approved;
+    const fig = figs.get(p.id);
     return {
       openStages: stages?.n ?? 0,
       openSnags: snags?.n ?? 0,
       openTasks: tasks?.n ?? 0,
-      balance: money && contract !== null ? Math.max(0, Math.round(contract - Number(paid?.sum ?? 0))) : null,
+      balance: money && fig?.balance != null ? Math.max(0, Math.round(fig.balance)) : null,
       reviewUrl: ctx.workspace.googleReviewUrl,
     };
   });
@@ -988,7 +988,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
       stages,
       payments: {
         contract,
-        received: payments.reduce((s, x) => s + x.amount + x.tds, 0),
+        received: (await projectFigures([p.id])).get(p.id)?.received ?? payments.reduce((s, x) => s + x.amount + x.tds, 0),
         schedule: milestones.map((m) => ({ label: m.label, percent: Number(m.percent), amount: contract ? Math.round((contract * Number(m.percent)) / 100) : null })),
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),

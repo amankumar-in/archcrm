@@ -88,6 +88,8 @@ export interface ProjectDetail {
   deal?: { id: string; number: number; name: string; stage: string | null; value: number | null } | null;
   lead?: { id: string; number: number; name: string } | null;
   received: number | null;
+  /** Every money figure for the project from the server's one source (GET /api/figures uses the same). */
+  figures: ProjectFigures | null;
   canSeeMoney: boolean;
   deliveries: Array<{ id: string; receivedOn: string; challanNumber: string | null; orderId: string; orderNumber: number; vendorName: string; lines: Array<{ description: string; unit: string; quantity: number; rejected: number }> }>;
   payments: Array<{ id: string; milestoneId: string | null; amount: number; receivedOn: string; mode: string; reference: string | null; note: string | null; byName: string | null }>;
@@ -146,3 +148,22 @@ export function uploadPhoto(projectId: string, fields: Record<string, string>, f
   });
 }
 
+
+/** Money figures from the one source on the server (figures_project): the same numbers on every page and report. */
+export interface ProjectFigures {
+  contract: number | null;
+  contractBeforeGst: number | null;
+  billed: number;
+  credited: number;
+  received: number;
+  due: number;
+  overdueInvoices: number;
+  toBill: number | null;
+  balance: number | null;
+  purchases: number;
+  purchaseOrders: number;
+  vendorBilled: number;
+  vendorPaid: number;
+  margin: number | null;
+  marginPct: number | null;
+}

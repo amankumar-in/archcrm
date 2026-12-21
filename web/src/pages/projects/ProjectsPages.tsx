@@ -354,7 +354,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     const text = t.teamText(p.name, formatFullDate(r.reportDate), r.workDone, workersText(r), r.materials ?? '', r.issues ?? '', r.nextPlan ?? '');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
-  const balance = (p.contractValue ?? 0) - (data.received ?? 0);
+  // From the one source of figures (includes approved change orders), never worked out here.
+  const balance = data.figures?.balance ?? 0;
   // Tabs this person may open (money, quotes, purchase, visits and documents follow their permissions).
   const allowedTabs: Tab[] = tabKeys.filter(
     (k) =>
