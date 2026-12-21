@@ -117,3 +117,38 @@ export const googleCalendarLink = pgTable(
   },
   (t) => [uniqueIndex('google_calendar_link_idx').on(t.workspaceId, t.userId)],
 );
+
+/**
+ * A booking link (Calendly, HubSpot meetings): a client opens it, picks a free slot of the host's, and the meeting or
+ * site visit lands on the host's calendar and the lead.
+ */
+export const bookingPage = pgTable(
+  'booking_page',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    hostId: text('host_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    token: text('token').notNull(),
+    name: text('name').notNull(),
+    /** meeting: a calendar meeting (office or video); site_visit: a visit to the client's site. */
+    kind: text('kind').$type<'meeting' | 'site_visit'>().notNull().default('meeting'),
+    durationMinutes: integer('duration_minutes').notNull().default(60),
+    bufferMinutes: integer('buffer_minutes').notNull().default(15),
+    /** Weekdays (0 Sunday to 6 Saturday) and hours (India time) the host takes bookings. */
+    days: integer('days').array().notNull().default([1, 2, 3, 4, 5, 6]),
+    startTime: text('start_time').notNull().default('10:00'),
+    endTime: text('end_time').notNull().default('18:00'),
+    noticeHours: integer('notice_hours').notNull().default(4),
+    daysAhead: integer('days_ahead').notNull().default(14),
+    location: text('location'),
+    intro: text('intro'),
+    enabled: boolean('enabled').notNull().default(true),
+    bookings: integer('bookings').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('booking_page_token_idx').on(t.token), index('booking_page_ws_idx').on(t.workspaceId)],
+);

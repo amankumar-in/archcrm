@@ -112,6 +112,7 @@ const AppShell = lazy(() => import('./shell/AppShell').then((m) => ({ default: m
 const LeadSources = lazy(() => import('./pages/settings/LeadSources').then((m) => ({ default: m.LeadSources })));
 const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetail').then((m) => ({ default: m.LeadSourceDetailPage })));
 const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
+const BookingPage = lazy(() => import('./pages/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
 const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
 
 /** Only for signed-in members of a firm. */
@@ -202,6 +203,7 @@ const router = createBrowserRouter([
   { path: '/portal/:token', element: withSuspense(<ClientPortal />) },
   { path: '/d/:token', element: <SharedDocument /> },
   { path: '/f/:token', element: withSuspense(<HostedForm />) },
+  { path: '/book/:token', element: withSuspense(<BookingPage />) },
   {
     element: <RequireMember />,
     children: [

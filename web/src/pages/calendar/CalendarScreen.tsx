@@ -1,3 +1,4 @@
+import { BookingLinksPanel } from './BookingLinks';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -172,6 +173,7 @@ export function CalendarPage() {
   const [morePopup, setMorePopup] = useState<string | null>(null);
   // Back from Google's consent screen (?google=connected or failed): reopen the sync panel to say how it went.
   const [feedOpen, setFeedOpen] = useState(() => Boolean(params.get('google')));
+  const [bookingOpen, setBookingOpen] = useState(false);
   const [miniMonth, setMiniMonth] = useState(() => new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   const colRefs = useRef<Array<HTMLDivElement | null>>([]);
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -1490,6 +1492,11 @@ export function CalendarPage() {
       </section>
       {calSections}
       <NotifyBanner />
+      {can('calendar.create') && (
+        <Button appearance="subtle" onClick={() => setBookingOpen(true)}>
+          {labels.booking.manage}
+        </Button>
+      )}
       <Button appearance="subtle" onClick={() => setFeedOpen(true)}>
         {t.subscribe}
       </Button>
@@ -1541,6 +1548,7 @@ export function CalendarPage() {
           />
         )}
         {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
+        {bookingOpen && <BookingLinksPanel onClose={() => setBookingOpen(false)} />}
         {feedOpen && <FeedModal result={params.get('google')} onClose={() => {
             setFeedOpen(false);
             if (params.get('google')) {
@@ -1934,6 +1942,7 @@ export function CalendarPage() {
         />
       )}
       {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
+      {bookingOpen && <BookingLinksPanel onClose={() => setBookingOpen(false)} />}
       {feedOpen && <FeedModal result={params.get('google')} onClose={() => {
             setFeedOpen(false);
             if (params.get('google')) {
