@@ -1,5 +1,5 @@
 {
-  "id": "01bda1c3-78aa-4263-b502-5ba4e0075e18",
+  "id": "eabdc981-102e-4b3b-bea8-1ba844d52326",
   "prevId": "445115c0-b17a-4c3a-8ea2-3f9b8ef89c91",
   "version": "7",
   "dialect": "postgresql",
@@ -825,19 +825,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "invoice_approval_limit": {
-          "name": "invoice_approval_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_template": {
-          "name": "invoice_template",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'standard'"
         },
         "quote_catalogue_seeded_at": {
           "name": "quote_catalogue_seeded_at",
@@ -6189,6 +6176,60 @@
           "primaryKey": false,
           "notNull": false
         },
+        "recurrence_interval": {
+          "name": "recurrence_interval",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "recurrence_days": {
+          "name": "recurrence_days",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "recurrence_count": {
+          "name": "recurrence_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "show_as": {
+          "name": "show_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'busy'"
+        },
+        "visibility": {
+          "name": "visibility",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Asia/Kolkata'"
+        },
+        "reminders": {
+          "name": "reminders",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "recurrence_until": {
           "name": "recurrence_until",
           "type": "date",
@@ -10942,350 +10983,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.client_portal": {
-      "name": "client_portal",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token": {
-          "name": "token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "last_seen_at": {
-          "name": "last_seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "client_portal_contact_idx": {
-          "name": "client_portal_contact_idx",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "client_portal_workspace_id_workspace_id_fk": {
-          "name": "client_portal_workspace_id_workspace_id_fk",
-          "tableFrom": "client_portal",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "client_portal_contact_id_contact_id_fk": {
-          "name": "client_portal_contact_id_contact_id_fk",
-          "tableFrom": "client_portal",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "client_portal_token_unique": {
-          "name": "client_portal_token_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.customer_advance": {
-      "name": "customer_advance",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_name": {
-          "name": "client_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retainer_id": {
-          "name": "retainer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_on": {
-          "name": "received_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deposit_to": {
-          "name": "deposit_to",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "place_of_supply": {
-          "name": "place_of_supply",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refunded": {
-          "name": "refunded",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "gateway_payment_id": {
-          "name": "gateway_payment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "customer_advance_ws_idx": {
-          "name": "customer_advance_ws_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "customer_advance_contact_idx": {
-          "name": "customer_advance_contact_idx",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "customer_advance_workspace_id_workspace_id_fk": {
-          "name": "customer_advance_workspace_id_workspace_id_fk",
-          "tableFrom": "customer_advance",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "customer_advance_contact_id_contact_id_fk": {
-          "name": "customer_advance_contact_id_contact_id_fk",
-          "tableFrom": "customer_advance",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "customer_advance_project_id_project_id_fk": {
-          "name": "customer_advance_project_id_project_id_fk",
-          "tableFrom": "customer_advance",
-          "tableTo": "project",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "customer_advance_retainer_id_invoice_id_fk": {
-          "name": "customer_advance_retainer_id_invoice_id_fk",
-          "tableFrom": "customer_advance",
-          "tableTo": "invoice",
-          "columnsFrom": [
-            "retainer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "customer_advance_created_by_user_id_fk": {
-          "name": "customer_advance_created_by_user_id_fk",
-          "tableFrom": "customer_advance",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "customer_advance_gateway_payment_id_unique": {
-          "name": "customer_advance_gateway_payment_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "gateway_payment_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.invoice": {
       "name": "invoice",
       "schema": "",
@@ -11559,72 +11256,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "recurring_id": {
-          "name": "recurring_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "submitted_by": {
-          "name": "submitted_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by": {
-          "name": "approved_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_at": {
-          "name": "approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn": {
-          "name": "irn",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_ack_no": {
-          "name": "irn_ack_no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_ack_date": {
-          "name": "irn_ack_date",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_qr": {
-          "name": "irn_qr",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_cancelled_at": {
-          "name": "irn_cancelled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pay_link_id": {
-          "name": "pay_link_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pay_link_url": {
-          "name": "pay_link_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -11789,32 +11420,6 @@
           "tableTo": "project_milestone",
           "columnsFrom": [
             "milestone_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "invoice_submitted_by_user_id_fk": {
-          "name": "invoice_submitted_by_user_id_fk",
-          "tableFrom": "invoice",
-          "tableTo": "user",
-          "columnsFrom": [
-            "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "invoice_approved_by_user_id_fk": {
-          "name": "invoice_approved_by_user_id_fk",
-          "tableFrom": "invoice",
-          "tableTo": "user",
-          "columnsFrom": [
-            "approved_by"
           ],
           "columnsTo": [
             "id"
@@ -12036,18 +11641,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "advance_id": {
-          "name": "advance_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gateway_payment_id": {
-          "name": "gateway_payment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -12096,253 +11689,6 @@
         "invoice_payment_created_by_user_id_fk": {
           "name": "invoice_payment_created_by_user_id_fk",
           "tableFrom": "invoice_payment",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "invoice_payment_gateway_payment_id_unique": {
-          "name": "invoice_payment_gateway_payment_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "gateway_payment_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.recurring_invoice": {
-      "name": "recurring_invoice",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "profile_name": {
-          "name": "profile_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_name": {
-          "name": "client_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_address": {
-          "name": "client_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_gstin": {
-          "name": "client_gstin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_phone": {
-          "name": "client_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_email": {
-          "name": "client_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "place_of_supply": {
-          "name": "place_of_supply",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "every": {
-          "name": "every",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "unit": {
-          "name": "unit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'month'"
-        },
-        "start_on": {
-          "name": "start_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_on": {
-          "name": "ends_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_on": {
-          "name": "next_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_on": {
-          "name": "last_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_terms_days": {
-          "name": "payment_terms_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 15
-        },
-        "auto_issue": {
-          "name": "auto_issue",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'active'"
-        },
-        "items": {
-          "name": "items",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "recurring_invoice_next_idx": {
-          "name": "recurring_invoice_next_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "next_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "recurring_invoice_workspace_id_workspace_id_fk": {
-          "name": "recurring_invoice_workspace_id_workspace_id_fk",
-          "tableFrom": "recurring_invoice",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "recurring_invoice_contact_id_contact_id_fk": {
-          "name": "recurring_invoice_contact_id_contact_id_fk",
-          "tableFrom": "recurring_invoice",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "recurring_invoice_project_id_project_id_fk": {
-          "name": "recurring_invoice_project_id_project_id_fk",
-          "tableFrom": "recurring_invoice",
-          "tableTo": "project",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "recurring_invoice_created_by_user_id_fk": {
-          "name": "recurring_invoice_created_by_user_id_fk",
-          "tableFrom": "recurring_invoice",
           "tableTo": "user",
           "columnsFrom": [
             "created_by"

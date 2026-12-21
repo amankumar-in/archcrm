@@ -35,7 +35,23 @@ export const calendarEvent = pgTable(
     /** Minutes before the start to remind the organiser and attendees; null for no reminder. */
     reminderMinutes: integer('reminder_minutes'),
     /** Repeats: daily, weekly or monthly, until the given date (inclusive). Edits apply to the whole series. */
-    recurrence: text('recurrence').$type<'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'>(),
+    recurrence: text('recurrence').$type<'daily' | 'weekdays' | 'weekly' | 'monthly' | 'monthly_nth' | 'yearly'>(),
+    /** Custom repeat (Google's "Custom…"): every N days, weeks, months or years. */
+    recurrenceInterval: integer('recurrence_interval').notNull().default(1),
+    /** Weekly repeats on these weekdays (0 Sunday to 6 Saturday); empty means the start's weekday. */
+    recurrenceDays: integer('recurrence_days').array().notNull().default([]),
+    /** Stop after this many meetings (Google's "Ends after N occurrences"). */
+    recurrenceCount: integer('recurrence_count'),
+    /** Google's event colour: one of the named swatches; null uses the calendar's colour. */
+    color: text('color'),
+    /** Busy or free: free meetings never count as a clash. */
+    showAs: text('show_as').$type<'busy' | 'free'>().notNull().default('busy'),
+    /** default, public or private: private shows only "Busy" to people who are not invited. */
+    visibility: text('visibility').$type<'default' | 'public' | 'private'>().notNull().default('default'),
+    /** The time zone the times were entered in (IANA name). */
+    timeZone: text('time_zone').notNull().default('Asia/Kolkata'),
+    /** Notifications, minutes before (Google's "Add notification"); reminderMinutes holds the earliest. */
+    reminders: integer('reminders').array().notNull().default([]),
     recurrenceUntil: date('recurrence_until'),
     /** Days (in India) skipped in a repeating series: one meeting deleted or moved on its own. */
     exceptions: date('exceptions').array().notNull().default([]),

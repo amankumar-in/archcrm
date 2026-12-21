@@ -63,13 +63,13 @@ import SearchIcon from '@atlaskit/icon/core/search';
 import { EventModal } from './EventModal';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { toast } from '../../components/Toast';
-import { repeatWords } from '../../lib/calendar';
+import { repeatWords, type CalendarEvent } from '../../lib/calendar';
 import { isOverdueTask } from '../../lib/taskboard';
 
 const t = labels.calendar;
 const VIEWS = ['day', '3day', '4day', 'week', 'month', 'year', 'agenda', 'team'] as const;
 /** Google Calendar's view letters (CAL-044). */
-const VIEW_KEYS: Record<string, string> = { day: 'D', week: 'W', month: 'M', year: 'Y', agenda: 'A', '4day': 'X', team: 'T' };
+const VIEW_KEYS: Record<string, string> = { day: 'D', week: 'W', month: 'M', year: 'Y', agenda: 'A', '4day': 'X' };
 /** The display time zone in words and as an offset, as Google Calendar's footer and gutter show it (CAL-121, CAL-022). */
 const zonePart = (type: 'long' | 'longOffset') => new Intl.DateTimeFormat('en-IN', { timeZoneName: type }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value ?? '';
 const ZONE_CITY = (Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop() ?? '').replace(/_/g, ' ').replace(/^Calcutta$/, 'Kolkata');
@@ -104,6 +104,12 @@ interface Col {
  * create popover with "More options", drag to move, drag the bottom edge to resize, an event popover with actions,
  * a mini month, calendars and teammates to show or hide, the current-time line and keyboard shortcuts.
  */
+/** The fields that recreate a deleted meeting (Undo). */
+function pickEvent(e: Record<string, unknown>) {
+  const keys = ['title', 'type', 'startAt', 'endAt', 'allDay', 'location', 'notes', 'leadId', 'dealId', 'ownerId', 'attendees', 'recurrence', 'recurrenceUntil', 'recurrenceInterval', 'recurrenceDays', 'recurrenceCount', 'color', 'showAs', 'visibility', 'timeZone', 'reminders'];
+  return Object.fromEntries(keys.filter((k) => e[k] !== undefined && e[k] !== null).map((k) => [k, e[k]]));
+}
+
 /** Event detail on a phone: a full page with close at the top left and the actions pinned at the bottom (CAL-164). */
 function PhoneDetail({ onClose, label, children }: { onClose: () => void; label: string; children: ReactNode }) {
   useEffect(() => {
@@ -160,6 +166,8 @@ export function CalendarPage() {
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [stripOpen, setStripOpen] = useState(false);
   const [alldayOpen, setAlldayOpen] = useState(false);
+  const [deleteAsk, setDeleteAsk] = useState<CalendarItem | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [scopeAsk, setScopeAsk] = useState<{ item: CalendarItem; start: Date; end?: Date } | null>(null);
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -206,6 +214,7 @@ export function CalendarPage() {
   const pendingQ = useQuery({ queryKey: ['task-board', 'pending-chip'], queryFn: () => api<{ tasks: Array<{ id: string; title: string; dueAt: string | null; status: string }> }>('/api/task-board?scope=mine'), enabled: !hidden.has('task') });
   const pending = (pendingQ.data?.tasks ?? []).filter(isOverdueTask).sort((x, y) => (x.dueAt ?? '').localeCompare(y.dueAt ?? ''));
   const [pendingOpen, setPendingOpen] = useState(false);
+  const [pendingSel, setPendingSel] = useState<string | null>(null);
   const allItems = query.data?.items ?? [];
   // With teammates shown, the ticked people filter whose items appear.
   const needle = search.trim().toLowerCase();
@@ -248,6 +257,12 @@ export function CalendarPage() {
         m: () => setView('month'),
         y: () => setView('year'),
         '/': () => setSearchOpen(true),
+        '?': () => setKeysOpen(true),
+        // g: go to a date, through the title's month picker (Google).
+        g: () => {
+          setMiniMonth(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
+          setJumpOpen(true);
+        },
         a: () => setView('agenda'),
         j: () => go(1),
         n: () => go(1),
@@ -263,11 +278,13 @@ export function CalendarPage() {
       const fn = map[e.key];
       if (fn) {
         e.preventDefault();
+        // The calendar's own keys win over the app's global ones (? and /).
+        e.stopImmediatePropagation();
         fn();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   });
 
   const recordPath = (item: CalendarItem) =>
@@ -285,7 +302,7 @@ export function CalendarPage() {
   const label = (item: CalendarItem) => (item.kind === 'visit' ? (purposes.find((p) => p.key === item.type)?.label ?? t.kindOne.visit) : item.kind === 'event' ? (t.types[item.type] ?? t.kindOne.event) : t.kindOne[item.kind]);
   const subOf = (item: CalendarItem) => [label(item), item.client !== item.title ? item.client : null, item.location].filter(Boolean).join(' · ');
   const when = (item: CalendarItem) => (item.allDay ? t.allDay : item.start === item.end ? formatTime(item.start) : formatRange(item.start, item.end));
-  const kindClass = (item: CalendarItem) => [`cal-kind-${item.kind}`, item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
+  const kindClass = (item: CalendarItem) => [`cal-kind-${item.kind}`, item.color ? `cal-color-${item.color}` : '', item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
 
   /** Save a move or resize, showing it at once and putting it back if the server refuses. */
   type Undo = { seriesId: string; startAt: string; endAt: string; exceptions: string[]; recurrenceUntil: string | null; createdId: string | null };
@@ -301,7 +318,7 @@ export function CalendarPage() {
     queryClient.setQueryData<{ items: CalendarItem[] }>(queryKey, (old) => old && { items: old.items.map((i) => (itemKey(i) === itemKey(item) ? { ...i, start: start.toISOString(), end: newEnd.toISOString() } : i)) });
     try {
       const res = await api<{ undo?: Undo }>('/api/calendar/move', { method: 'POST', json: { kind: item.kind, id: item.id, start: start.toISOString(), end: end ? end.toISOString() : undefined, occurrence: item.repeats ? item.start : undefined, scope } });
-      toast(t.moved, {
+      toast(t.rescheduled(`${formatShortDay(start)}, ${formatTime(start.toISOString())}`), {
         actions: [
           {
             label: t.undo,
@@ -320,12 +337,33 @@ export function CalendarPage() {
     await queryClient.invalidateQueries({ queryKey: ['calendar'] });
   };
 
-  const removeEvent = async (item: CalendarItem) => {
-    if (!(await askConfirm({ title: t.deleteConfirm, action: t.remove }))) return;
+  /** Delete a meeting. A repeating one asks this / following / all first; every delete offers Undo (Google). */
+  const removeEvent = async (item: CalendarItem, scope?: 'one' | 'following' | 'all') => {
+    if (item.repeats && !scope) return setDeleteAsk(item);
+    if (!item.repeats && !(await askConfirm({ title: t.deleteConfirm, action: t.remove }))) return;
     try {
-      await api(`/api/calendar/events/${item.id}${item.repeats ? `?scope=one&occurrence=${encodeURIComponent(item.start)}` : ''}`, { method: 'DELETE' });
+      const before = (await api<{ event: CalendarEvent }>(`/api/calendar/events/${item.id}`)).event;
+      await api(`/api/calendar/events/${item.id}${item.repeats ? `?scope=${scope}&occurrence=${encodeURIComponent(item.start)}` : ''}`, { method: 'DELETE' });
       setOpenKey(null);
       await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+      const day = item.start.slice(0, 10);
+      toast(t.eventDeleted, {
+        actions: [
+          {
+            label: t.undo,
+            run: async () => {
+              if (item.repeats && scope === 'one') await api(`/api/calendar/events/${item.id}/restore-day`, { method: 'POST', json: { day: new Date(new Date(item.start).getTime() + 330 * 60_000).toISOString().slice(0, 10) || day } });
+              else if (item.repeats && scope === 'following' && before.startAt.slice(0, 10) < day)
+                await api('/api/calendar/undo-move', { method: 'POST', json: { seriesId: item.id, startAt: before.startAt, endAt: before.endAt, exceptions: (before as unknown as { exceptions?: string[] }).exceptions ?? [], recurrenceUntil: before.recurrenceUntil, createdId: null } });
+              else {
+                const { id: _id, ...rest } = before as CalendarEvent & { [k: string]: unknown };
+                await api('/api/calendar/events', { method: 'POST', json: { ...pickEvent(rest) } });
+              }
+              await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+            },
+          },
+        ],
+      });
     } catch (e) {
       setError(e as Error);
     }
@@ -390,10 +428,19 @@ export function CalendarPage() {
                       await queryClient.invalidateQueries({ queryKey: ['calendar'] });
                     }}
                   />
-                  <button type="button" className="gc-pending-title" onClick={() => navigate(`/app/tasks?task=${x.id}`)}>
+                  <button type="button" className="gc-pending-title" aria-expanded={pendingSel === x.id} onClick={() => setPendingSel(pendingSel === x.id ? null : x.id)}>
                     {x.title}
                   </button>
                   {x.dueAt && <span className="gc-pending-due">{ago(x.dueAt)}</span>}
+                  {/* The task opens in place, as Google's pending list does; the full task is one more click. */}
+                  {pendingSel === x.id && (
+                    <div className="gc-pending-card">
+                      <span className="gc-pop-sub">{x.dueAt ? t.dueOn(formatDay(new Date(x.dueAt)), formatTime(x.dueAt)) : ''}</span>
+                      <span className="quick-actions">
+                        <Button spacing="compact" onClick={() => navigate(`/app/tasks?task=${x.id}`)}>{t.openTask}</Button>
+                      </span>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -425,8 +472,9 @@ export function CalendarPage() {
   const teamCols: Col[] = teamPeople.map((m) => ({
     key: m.userId,
     day: days[0]!,
-    today: false,
-    items: itemsOn(days[0]!).filter((i) => i.people.includes(m.userId)),
+    // Side-by-side Day view: the now line crosses every person's column (CAL-026).
+    today: sameDay(days[0]!, now),
+    items: itemsOn(days[0]!).filter((i) => i.people.includes(m.userId) || (i.allDay && i.people.length === 0)),
     head: (
       <span className="gc-head-person">
         <Initials name={m.name} small title={false} />
@@ -1074,7 +1122,7 @@ export function CalendarPage() {
                 className={`gc-month-day gc-mc-${i + 1}${d.getMonth() !== anchor.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}`}
                 onDoubleClick={() => canCreate && update({ new: '1', newDay: dayKey(d) })}
               >
-                <button type="button" className="gc-month-num" onClick={() => update({ view: 'day', date: dayKey(d) })}>
+                <button type="button" className={`gc-month-num${isMobile && sameDay(d, anchor) ? ' is-picked' : ''}`} onClick={() => update(isMobile ? { date: dayKey(d) } : { view: 'day', date: dayKey(d) })}>
                   {d.getDate() === 1 ? formatShortDay(d) : d.getDate()}
                 </button>
               </div>
@@ -1158,7 +1206,7 @@ export function CalendarPage() {
                   {anchored(
                     item,
                     (props) => (
-                      <button {...props} type="button" className={`gc-schedule-item ${kindClass(item)}`} onClick={() => tapItem(item)}>
+                      <button {...props} type="button" className={`gc-schedule-item ${kindClass(item)}${item.allDay ? ' is-allday' : ''}`} onClick={() => tapItem(item)}>
                         <span className="gc-dot" aria-hidden="true" />
                         <span className="gc-schedule-time">{when(item)}</span>
                         <span className="gc-schedule-title">
@@ -1343,6 +1391,25 @@ export function CalendarPage() {
         )}
         {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
         {feedOpen && <FeedModal onClose={() => setFeedOpen(false)} />}
+        {deleteAsk && (
+          <ModalDialog onClose={() => setDeleteAsk(null)} width="small">
+            <ModalHeader>
+              <ModalTitle>{t.scopeDeleteTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <div className="stack-sm">
+                {(['one', 'following', 'all'] as const).map((k) => (
+                  <Button key={k} shouldFitContainer appearance={k === 'one' ? 'default' : 'danger'} onClick={() => { const it = deleteAsk; setDeleteAsk(null); void removeEvent(it, k); }}>
+                    {t.scopeEvent[k]}
+                  </Button>
+                ))}
+              </div>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setDeleteAsk(null)}>{labels.common.cancel}</Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
         {scopeAsk && (
           <ModalDialog onClose={() => setScopeAsk(null)} width="small">
             <ModalHeader>
@@ -1392,21 +1459,17 @@ export function CalendarPage() {
       >
         <div className="gc-phone-bar">
           <IconButton appearance="subtle" icon={MenuIcon} label={t.calendars} onClick={() => setRailSheet(true)} />
-          {view === 'month' ? (
-            <span className="ph-month-toggle">{phoneTitle}</span>
-          ) : (
-            <button type="button" className="ph-month-toggle" aria-expanded={stripOpen} onClick={() => setStripOpen(!stripOpen)}>
-              {phoneTitle}
-              <ChevronDownIcon label="" color="currentColor" />
-            </button>
-          )}
+          <button type="button" className="ph-month-toggle" aria-expanded={stripOpen} onClick={() => setStripOpen(!stripOpen)}>
+            {phoneTitle}
+            <ChevronDownIcon label="" color="currentColor" />
+          </button>
           <span className="spacer" />
           <IconButton appearance="subtle" icon={SearchIcon} label={t.search} isSelected={searchOpen} onClick={() => { setSearchOpen(!searchOpen); setSearch(''); }} />
           <button type="button" className="gc-phone-today" aria-label={t.today} onClick={() => update({ date: null })}>
             {new Date().getDate()}
           </button>
         </div>
-        {stripOpen && view !== 'month' && (
+        {stripOpen && (
           <div className="ph-month">
             <div className="ph-month-head">
               <IconButton appearance="subtle" icon={ChevronLeftIcon} label={t.previous} onClick={() => setMiniMonth(new Date(miniMonth.getFullYear(), miniMonth.getMonth() - 1, 1))} />
@@ -1446,30 +1509,8 @@ export function CalendarPage() {
         {needle.length < 2 && view === 'agenda' && schedule}
         {needle.length < 2 && view === 'month' && (
           <>
-            {/* Month on a phone: dots for busy days, tap a day to see its list underneath (Google Calendar app). */}
-            <div className="ph-month-grid gc-phone-month">
-              {days.slice(0, 7).map((d) => (
-                <span key={`h${dayKey(d)}`} className="ph-month-wd">{formatWeekday(d).slice(0, 1)}</span>
-              ))}
-              {days.map((d) => {
-                const n = itemsOn(d).length;
-                return (
-                  <button
-                    key={dayKey(d)}
-                    type="button"
-                    className={`ph-month-day${d.getMonth() !== anchor.getMonth() ? ' is-out' : ''}${sameDay(d, today) ? ' is-today' : ''}${sameDay(d, anchor) ? ' is-picked' : ''}`}
-                    aria-label={`${formatDay(d)}${n ? `, ${t.itemsCount(n)}` : ''}`}
-                    onClick={() => update({ date: dayKey(d) })}
-                  >
-                    <span>{d.getDate()}</span>
-                    {itemsOn(d).slice(0, 2).map((it) => (
-                      <b key={itemKey(it)} className={`ph-month-chip ${kindClass(it)}`}>{it.title}</b>
-                    ))}
-                    {n > 2 && <small className="ph-month-more">{`+${n - 2}`}</small>}
-                  </button>
-                );
-              })}
-            </div>
+            {/* Month on a phone: the same week rows as on a computer, so a stage is one bar; tap a day for its list. */}
+            <div className="gc-phone-monthwrap">{month}</div>
             <section className="ph-agenda-day">
               <h3 className={sameDay(anchor, today) ? 'ph-agenda-date is-today' : 'ph-agenda-date'}>{formatDay(anchor)}</h3>
               {selected.length === 0 ? (
@@ -1478,7 +1519,7 @@ export function CalendarPage() {
                 <ul>
                   {selected.map((item) => (
                     <li key={itemKey(item)}>
-                      <button type="button" className="ph-agenda-item" onClick={() => tapItem(item)}>
+                      <button type="button" className={`ph-agenda-item ${kindClass(item)}`} onClick={() => tapItem(item)}>
                         <span className="ph-agenda-time">{item.allDay ? t.allDay : formatTime(item.start)}</span>
                         <span className="ph-agenda-main">
                           <span className="ph-agenda-title">{item.title}</span>
@@ -1721,7 +1762,26 @@ export function CalendarPage() {
       )}
       {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
       {feedOpen && <FeedModal onClose={() => setFeedOpen(false)} />}
-      {scopeAsk && (
+      {deleteAsk && (
+          <ModalDialog onClose={() => setDeleteAsk(null)} width="small">
+            <ModalHeader>
+              <ModalTitle>{t.scopeDeleteTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <div className="stack-sm">
+                {(['one', 'following', 'all'] as const).map((k) => (
+                  <Button key={k} shouldFitContainer appearance={k === 'one' ? 'default' : 'danger'} onClick={() => { const it = deleteAsk; setDeleteAsk(null); void removeEvent(it, k); }}>
+                    {t.scopeEvent[k]}
+                  </Button>
+                ))}
+              </div>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setDeleteAsk(null)}>{labels.common.cancel}</Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+        {scopeAsk && (
         <ModalDialog onClose={() => setScopeAsk(null)} width="small">
           <ModalHeader>
             <ModalTitle>{t.scopeMoveTitle}</ModalTitle>
@@ -1745,6 +1805,26 @@ export function CalendarPage() {
           </ModalBody>
           <ModalFooter>
             <Button appearance="subtle" onClick={() => setScopeAsk(null)}>{labels.common.cancel}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+      {keysOpen && (
+        <ModalDialog onClose={() => setKeysOpen(false)} width="medium">
+          <ModalHeader>
+            <ModalTitle>{t.keysTitle}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <dl className="gc-keys">
+              {t.keyList.map(([k, what]) => (
+                <div key={k} className="gc-keys-row">
+                  <dt><kbd className="gc-kbd">{k}</kbd></dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="primary" onClick={() => setKeysOpen(false)}>{labels.common.close}</Button>
           </ModalFooter>
         </ModalDialog>
       )}

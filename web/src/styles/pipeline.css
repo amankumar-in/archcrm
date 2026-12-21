@@ -1021,3 +1021,174 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------- Deal page (Pipedrive): owner, Won and Lost, progress with days per stage ---------- */
+.pd-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin-inline-end: var(--ds-space-100);
+}
+
+.pd-owner > span:last-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.pd-owner .muted {
+  font: var(--ds-font-body-small);
+}
+
+.pd-won-btn,
+.pd-lost-btn {
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-200);
+  border: none;
+  border-radius: var(--ds-radius-medium);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+.pd-won-btn {
+  background-color: var(--ds-background-success-bold);
+}
+
+.pd-won-btn:hover {
+  background-color: var(--ds-background-success-bold-hovered);
+}
+
+.pd-lost-btn {
+  background-color: var(--ds-background-danger-bold);
+}
+
+.pd-lost-btn:hover {
+  background-color: var(--ds-background-danger-bold-hovered);
+}
+
+.pd-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  margin-block-end: var(--ds-space-150);
+}
+
+.pd-progress {
+  display: flex;
+  gap: var(--ds-space-025);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pd-step {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.pd-step button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: var(--ds-space-050) var(--ds-space-200);
+  border: none;
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 0.625rem) 0, 100% 50%, calc(100% - 0.625rem) 100%, 0 100%, 0.625rem 50%);
+}
+
+.pd-step:first-child button {
+  clip-path: polygon(0 0, calc(100% - 0.625rem) 0, 100% 50%, calc(100% - 0.625rem) 100%, 0 100%);
+}
+
+.pd-step button:disabled {
+  cursor: default;
+}
+
+.pd-step.is-done button,
+.pd-step.is-current button {
+  background-color: var(--ds-background-success-bold);
+  color: var(--ds-text-inverse);
+}
+
+.pd-step.is-current button {
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.pd-progress.is-lost .pd-step.is-done button,
+.pd-progress.is-lost .pd-step.is-current button {
+  background-color: var(--ds-background-danger-bold);
+}
+
+.pd-step-days,
+.pd-step-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pd-step-days {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.pd-crumb {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.pd-move {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  inline-size: 22rem;
+  padding: var(--ds-space-200);
+}
+
+.pd-move p {
+  margin: 0;
+}
+
+.pd-move-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.pd-move-stages button {
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.pd-move-stages button.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.pd-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.pd-composer > .seg {
+  align-self: flex-start;
+}

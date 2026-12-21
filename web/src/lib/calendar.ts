@@ -8,6 +8,8 @@ export interface CalendarItem {
   repeats?: boolean;
   recurrence?: string | null;
   ownerId?: string | null;
+  color?: string | null;
+  showAs?: string;
   responses?: Record<string, 'yes' | 'no' | 'maybe'>;
   title: string;
   start: string;
@@ -38,9 +40,45 @@ export interface CalendarEvent {
   ownerId: string | null;
   attendees: string[];
   reminderMinutes: number | null;
-  recurrence: 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly' | null;
+  recurrence: 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'monthly_nth' | 'yearly' | null;
   recurrenceUntil: string | null;
+  recurrenceInterval?: number;
+  recurrenceDays?: number[];
+  recurrenceCount?: number | null;
+  color?: string | null;
+  showAs?: 'busy' | 'free';
+  visibility?: 'default' | 'public' | 'private';
+  timeZone?: string;
+  reminders?: number[];
+  responses?: Record<string, 'yes' | 'no' | 'maybe'>;
 }
+
+/** Google's event colours, mapped to ADS accent tokens in calendar.css. */
+export const EVENT_COLORS = ['tomato', 'flamingo', 'tangerine', 'banana', 'sage', 'basil', 'peacock', 'blueberry', 'graphite'] as const;
+
+/** Minutes between a time zone and UTC at an instant (IST gives 330). */
+export function zoneOffset(at: Date, zone: string) {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(at);
+  const g = (k: string) => Number(p.find((x) => x.type === k)?.value ?? 0);
+  return Math.round((Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - Math.floor(at.getTime() / 60_000) * 60_000) / 60_000);
+}
+
+/** A day and time read in a time zone, as an instant. */
+export function zonedInstant(day: string, time: string, zone: string) {
+  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
+  const [h = 0, mi = 0] = time.split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  return new Date(guess - zoneOffset(new Date(guess), zone) * 60_000);
+}
+
+/** An instant shown as a day and time in a time zone. */
+export function inZone(at: Date, zone: string) {
+  const local = new Date(at.getTime() + zoneOffset(at, zone) * 60_000);
+  return { day: local.toISOString().slice(0, 10), time: local.toISOString().slice(11, 16) };
+}
+
+/** Which week of the month a date falls in, 1 to 5 (5 is shown as "last"). */
+export const nthOfMonth = (d: Date) => Math.ceil(d.getDate() / 7);
 
 export interface BusySlot {
   userId: string;
@@ -257,6 +295,10 @@ export function repeatWords(rule: string | null | undefined, day: Date): string 
       return `Weekly on ${weekday}`;
     case 'monthly':
       return `Monthly on day ${day.getDate()}`;
+    case 'monthly_nth': {
+      const n = nthOfMonth(day);
+      return `Monthly on the ${n >= 5 ? 'last' : ['first', 'second', 'third', 'fourth'][n - 1]} ${weekday}`;
+    }
     case 'yearly':
       return `Annually on ${dayMonth}`;
     default:
