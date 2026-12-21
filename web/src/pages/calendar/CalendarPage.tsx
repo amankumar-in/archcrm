@@ -18,7 +18,7 @@ const t = labels.calendar;
 
 export { CalendarPage } from './CalendarScreen';
 
-type GoogleState = { available: boolean; connected: boolean; email: string | null; lastSyncAt: string | null; lastError: string | null };
+type GoogleState = { available: boolean; connected: boolean; email: string | null; lastSyncAt: string | null; lastError: string | null; gmail?: boolean; gmailSyncedAt?: string | null };
 
 /** Two-way Google Calendar sync for the signed-in person (Pipedrive's and HubSpot's "Calendar sync"). */
 function GoogleSync({ result }: { result: string | null }) {
@@ -53,6 +53,11 @@ function GoogleSync({ result }: { result: string | null }) {
         </p>
       )}
       {g?.lastError && <SectionMessage appearance="warning"><p>{g.lastError}</p></SectionMessage>}
+      {g?.connected && (
+        <p className="muted">
+          {g.gmail ? t.gmailActive(g.gmailSyncedAt ? new Date(g.gmailSyncedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : null) : t.gmailIntro}
+        </p>
+      )}
       {done && <p className="muted">{done}</p>}
       {g?.available && (
         <div className="form-actions">
@@ -63,8 +68,8 @@ function GoogleSync({ result }: { result: string | null }) {
                 isLoading={busy}
                 onClick={() =>
                   run(async () => {
-                    const r = await api<{ pushed: number; pulled: { added: number; changed: number; removed: number } | null }>('/api/calendar/google/sync', { method: 'POST', json: {} });
-                    setDone(t.googleSynced(r.pulled?.added ?? 0, r.pulled?.changed ?? 0, r.pulled?.removed ?? 0, r.pushed));
+                    const r = await api<{ pushed: number; pulled: { added: number; changed: number; removed: number } | null; emails?: number }>('/api/calendar/google/sync', { method: 'POST', json: {} });
+                    setDone([t.googleSynced(r.pulled?.added ?? 0, r.pulled?.changed ?? 0, r.pulled?.removed ?? 0, r.pushed), t.gmailLogged(r.emails ?? 0)].filter(Boolean).join(' '));
                     await queryClient.invalidateQueries({ queryKey: ['calendar'] });
                     await queryClient.invalidateQueries({ queryKey: ['calendar-google'] });
                   })
@@ -72,6 +77,19 @@ function GoogleSync({ result }: { result: string | null }) {
               >
                 {t.googleSyncNow}
               </Button>
+              {!g.gmail && (
+                <Button
+                  isDisabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const r = await api<{ url: string }>('/api/calendar/google/connect', { method: 'POST', json: { gmail: true } });
+                      window.location.assign(r.url);
+                    })
+                  }
+                >
+                  {t.gmailOn}
+                </Button>
+              )}
               <Button
                 appearance="subtle"
                 isDisabled={busy}

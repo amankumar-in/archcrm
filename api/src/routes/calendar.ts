@@ -3,6 +3,7 @@ import { cleanAddress } from '../lib/address.js';
 import { notify } from '../lib/notify.js';
 import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
+import { syncGmail } from '../lib/gmail.js';
 import { connectUrl, disconnect, finishConnect, googleConfigured, linkFor, pushDelete, pushEvent, pushExisting, readState, syncLink } from '../lib/google-calendar.js';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -986,13 +987,16 @@ export async function calendarRoutes(app: FastifyInstance) {
       email: link?.googleEmail ?? null,
       lastSyncAt: link?.lastSyncAt ?? null,
       lastError: link?.lastError ?? null,
+      gmail: link?.gmail ?? false,
+      gmailSyncedAt: link?.gmailSyncedAt ?? null,
     };
   });
 
   app.post('/api/calendar/google/connect', async (request) => {
     const ctx = await requireMember(request);
     if (!googleConfigured()) throw badRequest('Google Calendar is not set up on this server.');
-    return { url: connectUrl(ctx.workspace.id, ctx.user.id) };
+    const { gmail } = z.object({ gmail: z.boolean().default(false) }).parse(request.body ?? {});
+    return { url: connectUrl(ctx.workspace.id, ctx.user.id, gmail) };
   });
 
   /** Google sends the person back here after they allow access. */
@@ -1005,6 +1009,7 @@ export async function calendarRoutes(app: FastifyInstance) {
       const link = await finishConnect(q.code, who.workspaceId, who.userId);
       await pushExisting(link, request.log);
       await syncLink(link, request.log);
+      if (link.gmail) await syncGmail(link, request.log);
       return reply.redirect(`${web}/app/calendar?google=connected`);
     } catch (err) {
       request.log.warn({ err }, 'Google Calendar connect failed');
@@ -1018,7 +1023,8 @@ export async function calendarRoutes(app: FastifyInstance) {
     if (!link) throw badRequest('Connect Google Calendar first.');
     const pushed = await pushExisting(link, request.log);
     const pulled = await syncLink(link, request.log);
-    return { pushed, pulled };
+    const emails = await syncGmail(link, request.log);
+    return { pushed, pulled, emails };
   });
 
   app.delete('/api/calendar/google', async (request) => {

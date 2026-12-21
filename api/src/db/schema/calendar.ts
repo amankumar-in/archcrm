@@ -112,6 +112,10 @@ export const googleCalendarLink = pgTable(
     /** Google's incremental sync token: only changes since the last pull come back. */
     syncToken: text('sync_token'),
     lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
+    /** Gmail logging (HubSpot's inbox logging): e-mails with the firm's leads and contacts go on their timelines. */
+    gmail: boolean('gmail').notNull().default(false),
+    gmailHistoryId: text('gmail_history_id'),
+    gmailSyncedAt: timestamp('gmail_synced_at', { withTimezone: true }),
     lastError: text('last_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
@@ -151,4 +155,21 @@ export const bookingPage = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [uniqueIndex('booking_page_token_idx').on(t.token), index('booking_page_ws_idx').on(t.workspaceId)],
+);
+
+/** Each Gmail message already logged, so a message is logged once per person. */
+export const gmailLog = pgTable(
+  'gmail_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    messageId: text('message_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('gmail_log_msg_idx').on(t.workspaceId, t.userId, t.messageId)],
 );

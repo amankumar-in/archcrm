@@ -37,37 +37,39 @@ function sign(payload: string): string {
   return createHmac('sha256', env.BETTER_AUTH_SECRET).update(payload).digest('base64url');
 }
 
-export function makeState(workspaceId: string, userId: string): string {
-  const payload = Buffer.from(JSON.stringify({ w: workspaceId, u: userId, t: Date.now() })).toString('base64url');
+export function makeState(workspaceId: string, userId: string, gmail = false): string {
+  const payload = Buffer.from(JSON.stringify({ w: workspaceId, u: userId, t: Date.now(), g: gmail })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
-export function readState(state: string): { workspaceId: string; userId: string } | null {
+export function readState(state: string): { workspaceId: string; userId: string; gmail: boolean } | null {
   const [payload, mac] = state.split('.');
   if (!payload || !mac) return null;
   const expected = Buffer.from(sign(payload));
   const given = Buffer.from(mac);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
-  const body = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { w: string; u: string; t: number };
+  const body = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { w: string; u: string; t: number; g?: boolean };
   if (Date.now() - body.t > 15 * 60 * 1000) return null;
-  return { workspaceId: body.w, userId: body.u };
+  return { workspaceId: body.w, userId: body.u, gmail: Boolean(body.g) };
 }
 
-export function connectUrl(workspaceId: string, userId: string): string {
+export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+
+export function connectUrl(workspaceId: string, userId: string, gmail = false): string {
   const q = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID ?? '',
     redirect_uri: redirectUri(),
     response_type: 'code',
-    scope: SCOPES.join(' '),
+    scope: [...SCOPES, ...(gmail ? [GMAIL_SCOPE] : [])].join(' '),
     access_type: 'offline',
     prompt: 'consent',
     include_granted_scopes: 'true',
-    state: makeState(workspaceId, userId),
+    state: makeState(workspaceId, userId, gmail),
   });
   return `${AUTH_URL}?${q}`;
 }
 
-type TokenReply = { access_token: string; refresh_token?: string; expires_in: number; id_token?: string; error?: string };
+type TokenReply = { access_token: string; refresh_token?: string; expires_in: number; id_token?: string; scope?: string; error?: string };
 
 async function tokenRequest(body: Record<string, string>): Promise<TokenReply> {
   const res = await fetch(TOKEN_URL, {
@@ -90,7 +92,10 @@ function emailFromIdToken(idToken?: string): string | null {
 /** Finish connecting: swap the code for tokens and remember the calendar. */
 export async function finishConnect(code: string, workspaceId: string, userId: string): Promise<Link> {
   const t = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: redirectUri() });
+  // Gmail logging is on only if the person allowed reading their mail on Google's screen.
+  const gmail = (t.scope ?? '').split(' ').includes(GMAIL_SCOPE);
   const values = {
+    gmail,
     workspaceId,
     userId,
     googleEmail: emailFromIdToken(t.id_token),
@@ -119,9 +124,9 @@ async function accessToken(link: Link): Promise<string> {
   return t.access_token;
 }
 
-async function google<T>(link: Link, path: string, init: RequestInit = {}): Promise<T | null> {
+export async function google<T>(link: Link, path: string, init: RequestInit = {}, base = API): Promise<T | null> {
   const token = await accessToken(link);
-  const res = await fetch(`${API}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers } });
+  const res = await fetch(`${base}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers } });
   if (res.status === 404 || res.status === 410) return null;
   if (res.status === 204) return null;
   if (!res.ok) throw new Error(`Google Calendar answered ${res.status}: ${(await res.text()).slice(0, 200)}`);

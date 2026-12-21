@@ -43,7 +43,8 @@ const base: Event = {
 describe('Google Calendar sync', () => {
   it('signs the connect state and refuses a tampered one', () => {
     const s = makeState('w1', 'u1');
-    expect(readState(s)).toEqual({ workspaceId: 'w1', userId: 'u1' });
+    expect(readState(s)).toEqual({ workspaceId: 'w1', userId: 'u1', gmail: false });
+    expect(readState(makeState('w1', 'u1', true))?.gmail).toBe(true);
     const [payload] = s.split('.');
     const forged = Buffer.from(JSON.stringify({ w: 'w1', u: 'someone-else', t: Date.now() })).toString('base64url');
     expect(readState(`${forged}.${s.split('.')[1]}`)).toBeNull();
