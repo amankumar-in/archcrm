@@ -1,0 +1,129 @@
+/* Purchase to pay: bills, vendors, advances, expenses and purchase-order history. Tokens only. */
+
+.cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+}
+
+.field-static {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--ds-space-400);
+  font: var(--ds-font-body);
+  color: var(--ds-text);
+}
+
+.panel-subtitle {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+  color: var(--ds-text);
+}
+
+/* Zoho's coloured status text in the bills list: overdue in warning, paid in success. */
+.status-text {
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+  color: var(--ds-text-subtle);
+}
+
+.status-text.is-overdue {
+  color: var(--ds-text-warning);
+}
+
+.status-text.is-paid,
+.status-text.is-partially_paid {
+  color: var(--ds-text-success);
+}
+
+.status-text.is-open {
+  color: var(--ds-text-information);
+}
+
+/* New bill: the line table scrolls sideways on a phone; selects and numbers keep a usable width. */
+.bill-lines td {
+  vertical-align: top;
+}
+
+.bill-line-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: calc(var(--ds-space-1000) * 3);
+}
+
+.bill-line-select {
+  min-inline-size: calc(var(--ds-space-1000) * 1.5);
+}
+
+.bill-line-select .field > label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.bill-line-num {
+  min-inline-size: var(--ds-space-1000);
+}
+
+.bill-totals-row {
+  display: grid;
+  gap: var(--ds-space-300);
+  margin-block-start: var(--ds-space-200);
+}
+
+@media (min-width: 64rem) {
+  .bill-totals-row {
+    grid-template-columns: 1fr minmax(20rem, 28rem);
+    align-items: start;
+  }
+}
+
+.bill-totals-row .qdoc-totals dt .field {
+  margin: 0;
+}
+
+.credit-use {
+  inline-size: calc(var(--ds-space-1000) * 1.75);
+}
+
+/* Comments & History */
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  padding-inline-start: var(--ds-space-150);
+  border-inline-start: var(--ds-border-width-selected) solid var(--ds-border);
+}
+
+.history-item.is-comment {
+  border-inline-start-color: var(--ds-border-brand);
+}
+
+.history-text {
+  font: var(--ds-font-body);
+  color: var(--ds-text);
+  overflow-wrap: anywhere;
+}
+
+.purchase-kpis {
+  margin-block-end: var(--ds-space-200);
+}
+
+.purchase-kpis button.kpi {
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}

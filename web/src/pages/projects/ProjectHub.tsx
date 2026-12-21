@@ -17,7 +17,7 @@ import type { ProjectDetail } from '../../lib/projects';
 import { displayStatus, inr0, inr2, quoteNumber, roomArea, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import type { Tools } from './ProjectTools';
+import { type Tools, useProjectTools } from './ProjectTools';
 import { useVisitOptions } from '../../lib/visits';
 
 const t = labels.hub;
@@ -125,6 +125,7 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
 }
 
 export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: Tools; base: string }) {
+  const queryClient = useQueryClient();
   const p = data.project;
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
   const next = current ? data.stages[data.stages.indexOf(current) + 1] : undefined;
@@ -155,7 +156,7 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
       )}
       {can('projects.edit') && p.status !== 'completed' && (
         <div className="quick-actions">
-          {can('tasks.create') && (
+          {can('tasks.create') && tools && !tools.tradeTasksMade && (
             <Button
               isLoading={making}
               onClick={async () => {
@@ -163,6 +164,7 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
                 try {
                   const res = await api<{ created: number }>(`/api/projects/${p.id}/tasks/from-quote`, { method: 'POST' });
                   toast(labels.hub.tasksMade(res.created));
+                  await queryClient.invalidateQueries({ queryKey: ['project-tools'] });
                 } catch (e) {
                   toast((e as Error).message);
                 } finally {
@@ -357,16 +359,19 @@ export function Quotes({ data }: { data: ProjectDetail }) {
   const newQuote = useNewQuote();
   const q = useQuery({ queryKey: ['quotations', `projectId=${data.project.id}`], queryFn: () => api<{ quotations: QuoteRow[] }>(`/api/quotations?projectId=${data.project.id}`) });
   const rows = q.data?.quotations ?? [];
+  const tools = useProjectTools(data.project.id);
+  const tradeDone = tools.data?.tradeTasksMade ?? true;
   return (
     <Panel
       title={labels.quotes.title}
       actions={
         <span className="quick-actions">
-          {can('tasks.create') && rows.some((x) => x.status === 'accepted') && (
+          {can('tasks.create') && rows.some((x) => x.status === 'accepted') && !tradeDone && (
             <Button
               onClick={async () => {
                 const res = await api<{ created: number }>(`/api/projects/${data.project.id}/tasks/from-quote`, { method: 'POST' });
                 toast(t.tasksMade(res.created));
+                await tools.refetch();
               }}
             >
               {t.tasksFromQuote}

@@ -48,7 +48,7 @@ interface Item {
   /** Where the quantity came from (shown under it), for example "Floor 13 × 11 ft". */
   qtyNote?: string;
   /** The measured room this line started from (kept when units change, so switching back restores it). */
-  room?: { l: number; b: number; h: number };
+  room?: Room;
   lengthFt: string;
   widthFt: string;
   optional: boolean;
@@ -103,6 +103,77 @@ function withSections(lines: Line[]) {
   return out;
 }
 
+/** A measured room on a line: sizes, height (0 when not measured), door and window area to leave out, and whether the
+ *  ceiling is painted too. Kept in the line's details, so it survives a reload. */
+interface Room {
+  l: number;
+  b: number;
+  h: number;
+  openings: number;
+  ceiling: boolean;
+}
+type Measure = 'count' | 'twoWalls' | 'floor' | 'walls' | 'front' | null;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export function measureOf(item: { unit: string; category?: string; material?: string | null; description: string }): Measure {
+  const text = `${item.category ?? ''} ${item.material ?? ''} ${item.description}`.toLowerCase();
+  if (['nos', 'set', 'pair', 'lumpsum', 'lot', 'point'].includes(item.unit)) return 'count';
+  if (item.unit === 'rft') return 'twoWalls';
+  if (item.unit !== 'sqft') return null;
+  if (/paint|putty|emulsion|wallpaper|texture/.test(text)) return 'walls';
+  if (/floor|tile|ceiling|gypsum|rug|carpet|waterproof/.test(text)) return 'floor';
+  return 'front';
+}
+
+export function parseRoom(i: { lengthFt?: number | null; widthFt?: number | null; details?: string | null; description: string }): Room | undefined {
+  const d = i.details ?? '';
+  if (!i.lengthFt || !i.widthFt || !(/Room /.test(d) || /, measured /.test(i.description))) return undefined;
+  return {
+    l: Number(i.lengthFt),
+    b: Number(i.widthFt),
+    h: Number(/height ([\d.]+) ft/i.exec(d)?.[1] ?? 0),
+    openings: Number(/less ([\d.]+) sq ft/.exec(d)?.[1] ?? 0),
+    ceiling: /ceiling included/.test(d),
+  };
+}
+
+export function roomDetails(room: Room, measure: Measure) {
+  const parts = [`Room ${room.l} × ${room.b} ft, ${room.h ? `height ${room.h} ft` : 'height not measured'}`];
+  if (measure === 'walls' && room.openings) parts.push(`less ${room.openings} sq ft doors and windows`);
+  if (measure === 'walls' && room.ceiling) parts.push('ceiling included');
+  return parts.join(', ');
+}
+
+/** The quantity a measured room gives an item of this kind, and the note shown with it. */
+export function fromRoom(room: Room, measure: Measure): { quantity: string; qtyNote: string; showSize: boolean; lengthFt: string; widthFt: string } {
+  const L = String(room.l);
+  const B = String(room.b);
+  const none = { showSize: false, lengthFt: '', widthFt: '' };
+  if (measure === 'count') return { ...none, quantity: '1', qtyNote: '' };
+  if (measure === 'twoWalls') return { ...none, quantity: String(r2(room.l + room.b)), qtyNote: t.qtyFromTwoWalls(L, B) };
+  if (measure === 'floor') return { showSize: true, lengthFt: L, widthFt: B, quantity: String(r2(room.l * room.b)), qtyNote: t.qtyFromFloor(L, B) };
+  if (measure === 'walls') {
+    if (!room.h) return { ...none, quantity: '', qtyNote: t.qtyNeedHeight };
+    const walls = 2 * (room.l + room.b) * room.h;
+    const total = r2(Math.max(0, walls - room.openings) + (room.ceiling ? room.l * room.b : 0));
+    return { ...none, quantity: String(total), qtyNote: t.qtyFromWallsFull(L, B, String(room.h), room.openings, room.ceiling) };
+  }
+  if (measure === 'front') {
+    const w = Math.min(room.l, room.b);
+    return { ...none, quantity: String(r2(w * 7)), qtyNote: t.qtyFront(String(w)) };
+  }
+  return { ...none, quantity: '', qtyNote: '' };
+}
+
+/** A saved line's room, and the note and size boxes that go with its measure (the saved quantity is kept). */
+function roomState(i: QuoteDetail['items'][number]) {
+  const room = parseRoom(i);
+  if (!room) return { showSize: Boolean(i.lengthFt || i.widthFt), room: undefined, qtyNote: undefined };
+  const measure = /, measured /.test(i.description) ? 'floor' : measureOf({ unit: i.unit, material: i.material, description: i.description });
+  const calc = fromRoom(room, measure);
+  return { room, showSize: measure === 'floor', qtyNote: calc.qtyNote };
+}
+
 function fromData(data: QuoteDetail): Line[] {
   const lines: Line[] = [];
   let section = '';
@@ -120,15 +191,16 @@ function fromData(data: QuoteDetail): Line[] {
       libraryItemId: i.libraryItemId ?? '',
       details: i.details ?? '',
       showDetails: Boolean(i.details),
-      showSize: Boolean(i.lengthFt || i.widthFt),
-      qtyNote: i.lengthFt && i.widthFt && /, measured /.test(i.description) && i.unit === 'sqft' ? t.qtyFromFloor(String(i.lengthFt), String(i.widthFt)) : undefined,
-      room: i.lengthFt && i.widthFt && (/Room height/.test(i.details ?? '') || /, measured /.test(i.description)) ? { l: Number(i.lengthFt), b: Number(i.widthFt), h: Number(/Room height ([\d.]+)/.exec(i.details ?? '')?.[1] ?? 0) } : undefined,
+      ...roomState(i),
       lengthFt: i.lengthFt ? String(i.lengthFt) : '',
       widthFt: i.widthFt ? String(i.widthFt) : '',
       optional: Boolean(i.optional),
       hsnSac: i.hsnSac ?? '',
       unit: i.unit,
-      quantity: String(i.quantity),
+      quantity: (() => {
+        const r = parseRoom(i);
+        return r && !r.h && measureOf({ unit: i.unit, material: i.material, description: i.description }) === 'walls' ? '' : String(i.quantity);
+      })(),
       rate: i.rate ? String(i.rate) : '',
       discountPercent: i.discountPercent ? String(i.discountPercent) : '',
       gstRate: String(i.gstRate),
@@ -280,29 +352,15 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
    * counts start at 1; running feet and front areas (wardrobes, TV units) are left for the designer, with a note.
    */
   const quantityFor = (l: Item, item: { unit: string; category?: string; material?: string | null; description: string }): Partial<Item> => {
-    const room = l.room;
-    const text = `${item.category ?? ''} ${item.material ?? ''} ${item.description}`.toLowerCase();
-    if (['nos', 'set', 'pair', 'lumpsum', 'lot', 'point'].includes(item.unit)) return { quantity: room ? '1' : l.quantity || '1', showSize: false, lengthFt: '', widthFt: '', qtyNote: '' };
-    if (!room) return { quantity: l.quantity || '' };
-    const L = String(room.l);
-    const B = String(room.b);
-    if (item.unit === 'rft') {
-      // Counters and wall units run along two walls of the room (an L): the two wall lengths, to be checked.
-      const run = Math.round((room.l + room.b) * 100) / 100;
-      return { quantity: String(run), showSize: false, lengthFt: '', widthFt: '', qtyNote: t.qtyFromTwoWalls(L, B) };
-    }
-    if (item.unit === 'sqft' && /floor|tile|ceiling|gypsum|false ceiling|rug|carpet|waterproof|flooring/.test(text)) {
-      return { quantity: product(L, B), showSize: true, lengthFt: L, widthFt: B, qtyNote: t.qtyFromFloor(L, B) };
-    }
-    if (item.unit === 'sqft' && /paint|putty|emulsion|wallpaper|wall/.test(text) && room.h) {
-      return { quantity: String(Math.round(2 * (room.l + room.b) * room.h * 100) / 100), showSize: false, lengthFt: '', widthFt: '', qtyNote: t.qtyFromWalls(L, B, String(room.h)) };
-    }
-    if (item.unit === 'sqft' || item.unit === 'sqm') {
-      // Front areas (wardrobes, TV units) are not the floor: the designer enters them, with the room's sizes shown.
-      const hint = t.qtyFrontHint(product(L, B));
-      return { quantity: '', showSize: true, lengthFt: '', widthFt: '', qtyNote: hint };
-    }
-    return { quantity: l.quantity, qtyNote: '' };
+    const measure = measureOf(item);
+    if (!l.room) return measure === 'count' ? { quantity: l.quantity || '1' } : { quantity: l.quantity || '' };
+    return { ...fromRoom(l.room, measure), details: roomDetails(l.room, measure) };
+  };
+  /** Height, doors and windows, or ceiling changed on a painted line: work the wall area out again. */
+  const setRoom = (l: Item, patch: Partial<Room>) => {
+    if (!l.room) return;
+    const room = { ...l.room, ...patch };
+    setLine(l.key, { room, ...fromRoom(room, 'walls'), details: roomDetails(room, 'walls') });
   };
   const fromCatalogue = (item: LibraryItem): Partial<Item> => ({
     description: item.description,
@@ -342,7 +400,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     // Autosave keeps half-typed rows on screen and saves only complete ones.
     items: items
       .filter((r) => (strict ? isFilled(r) : r.description.trim() && num(r.quantity) > 0))
-      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || null, widthFt: num(r.widthFt) || null, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, ...toNums(r) })),
+      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, ...toNums(r) })),
   });
 
   const save = async (strict: boolean) => {
@@ -377,10 +435,19 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   }, [state, h, lines]);
 
   /** Lines or rooms still at ₹0 are usually forgotten rates: ask before the client sees them. */
-  const zeroCheck = async () => {
+  /** Lines that would show ₹0 to the client: say for each whether the rate or the quantity is missing, with a way to go to it. */
+  const [zeroAsk, setZeroAsk] = useState<{ rows: Item[]; resolve: (ok: boolean) => void } | null>(null);
+  const [flashKey, setFlashKey] = useState<string | null>(null);
+  const zeroCheck = () => {
     const zero = items.filter((r) => isFilled(r) && !r.optional && lineAmount(toNums(r)) === 0);
-    if (!zero.length) return true;
-    return askConfirm({ title: t.zeroTitle(zero.length), body: t.zeroBody(zero.slice(0, 5).map((r) => r.description || r.section).join(', ')), action: t.zeroSendAnyway });
+    if (!zero.length) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => setZeroAsk({ rows: zero, resolve }));
+  };
+  const goToLine = (k: string, field: 'qty' | 'rate') => {
+    const row = document.getElementById(`qd-row-${k}`);
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row?.querySelector<HTMLInputElement>(`input[aria-label="${field === 'qty' ? t.qty : t.rate}"]`)?.focus({ preventScroll: true });
+    setFlashKey(k);
   };
   const markSent = async () => {
     if (!(await zeroCheck())) return;
@@ -620,7 +687,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               ) : (
                 <div
                   key={l.key}
-                  className={`qt-row${l.optional ? ' is-optional' : ''}${dragKey === l.key ? ' is-dragging' : ''}`}
+                  id={`qd-row-${l.key}`}
+                  className={`qt-row${l.optional ? ' is-optional' : ''}${dragKey === l.key ? ' is-dragging' : ''}${flashKey === l.key ? ' is-flagged' : ''}`}
                   role="row"
                   onDragOver={(e) => dragKey && e.preventDefault()}
                   onDrop={() => dropOn(l.key)}
@@ -645,6 +713,20 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     {l.showDetails && (
                       <TextArea aria-label={t.itemDescription} placeholder={t.itemDescription} value={l.details} minimumRows={1} resize="smart" onChange={(e) => setLine(l.key, { details: e.currentTarget.value })} />
                     )}
+                    {l.room && measureOf({ unit: l.unit, material: l.material, description: l.description }) === 'walls' && (
+                      <div className="qt-walls">
+                        <label className="qt-walls-field">
+                          <span>{t.roomHeight}</span>
+                          <Textfield aria-label={t.roomHeight} inputMode="decimal" value={l.room.h ? String(l.room.h) : ''} isInvalid={!l.room.h} onChange={(e) => setRoom(l, { h: num(e.currentTarget.value) })} isCompact />
+                        </label>
+                        <label className="qt-walls-field">
+                          <span>{t.openings}</span>
+                          <Textfield aria-label={t.openings} inputMode="decimal" value={l.room.openings ? String(l.room.openings) : ''} placeholder="0" onChange={(e) => setRoom(l, { openings: num(e.currentTarget.value) })} isCompact />
+                        </label>
+                        <Checkbox label={t.paintCeiling} isChecked={l.room.ceiling} onChange={(e) => setRoom(l, { ceiling: e.currentTarget.checked })} />
+                      </div>
+                    )}
+                    {l.qtyNote && <span className="qt-note">{l.qtyNote}</span>}
                     <div className="qt-sub">
                       {l.optional && <span className="tier-tag tier-tag-2">{t.optional}</span>}
                       {l.material && <span className="material-tag">{l.material}</span>}
@@ -665,7 +747,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         <Textfield aria-label={t.widthFt} placeholder={t.bShort} inputMode="decimal" value={l.widthFt} onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => { const widthFt = e.currentTarget.value; setLine(l.key, { widthFt, ...(l.lengthFt && widthFt ? { quantity: product(l.lengthFt, widthFt) } : {}) }); }} />
                       </span>
                     )}
-                    {l.qtyNote && <span className="qt-note">{l.qtyNote}</span>}
                     <Textfield
                       aria-label={t.qty}
                       inputMode="decimal"
@@ -828,6 +909,66 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         />
       )}
       {confirmDialog}
+      {zeroAsk && (
+        <ModalDialog
+          onClose={() => {
+            zeroAsk.resolve(false);
+            setZeroAsk(null);
+          }}
+          width="medium"
+        >
+          <ModalHeader>
+            <ModalTitle appearance="warning">{t.zeroTitle(zeroAsk.rows.length)}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <p>{t.zeroIntro}</p>
+            <ul className="tool-list">
+              {zeroAsk.rows.map((r) => {
+                const noQty = num(r.quantity) === 0;
+                const noRate = num(r.rate) === 0;
+                return (
+                  <li key={r.key} className="tool-row">
+                    <span className="tool-main">
+                      <span className="strong">{r.description || t.untitledLine}</span>
+                      <span className="text-warning">{noQty && noRate ? t.zeroBoth : noQty ? t.zeroQty : t.zeroRate}</span>
+                    </span>
+                    <Button
+                      spacing="compact"
+                      onClick={() => {
+                        zeroAsk.resolve(false);
+                        setZeroAsk(null);
+                        goToLine(r.key, noQty ? 'qty' : 'rate');
+                      }}
+                    >
+                      {t.goToLine}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </ModalBody>
+          <ModalFooter>
+            <Button
+              appearance="subtle"
+              onClick={() => {
+                zeroAsk.resolve(false);
+                setZeroAsk(null);
+              }}
+            >
+              {labels.common.cancel}
+            </Button>
+            <Button
+              appearance="warning"
+              onClick={() => {
+                zeroAsk.resolve(true);
+                setZeroAsk(null);
+              }}
+            >
+              {t.zeroSendAnyway}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
     </>
   );
 }

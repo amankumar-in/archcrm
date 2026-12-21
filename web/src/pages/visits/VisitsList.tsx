@@ -16,6 +16,7 @@ import { DataTable } from '../../components/DataTable';
 import { Initials } from '../../components/Initials';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
+import { oneLineAddress } from '../../lib/quotations';
 
 const v = labels.visits;
 
@@ -86,7 +87,7 @@ export function VisitsList() {
                     <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge>
                   </span>
                   <span className={isLate(x) ? 'lead-card-sub text-danger' : 'lead-card-sub'}>{`${isLate(x) ? `${v.overdue} · ` : ''}${formatDateTime(x.scheduledAt)} · ${purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose}`}</span>
-                  {x.address && <span className="lead-card-sub">{x.address}</span>}
+                  {x.address && <span className="lead-card-sub">{oneLineAddress(x.address)}</span>}
                   <span className="lead-card-meta">
                     <span>{visitNumber(x.number)}</span>
                     {x.assignedName && <span>{x.assignedName}</span>}
@@ -128,7 +129,7 @@ export function VisitsList() {
               { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => <Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link> },
               { key: 'linked', label: labels.linked.col, value: (x) => linkedName(x), filter: [...new Set(visits.data?.visits.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => <LinkedTo record={x} /> },
               { key: 'purpose', label: v.purpose, value: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose },
-              { key: 'address', label: v.address, value: (x) => x.address, render: (x) => <span className="cell-clip">{x.address ?? '—'}</span> },
+              { key: 'address', label: v.address, value: (x) => oneLineAddress(x.address), render: (x) => <span className="cell-clip">{oneLineAddress(x.address) || '—'}</span> },
               { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
               { key: 'number', label: v.colNumber, hidden: true, value: (x) => visitNumber(x.number), render: (x) => visitNumber(x.number) },
               { key: 'status', label: labels.leads.status, value: (x) => v.status[x.status], filter: Object.values(v.status).map((s) => ({ value: s, label: s })), render: (x) => <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge> },

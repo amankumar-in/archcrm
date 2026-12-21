@@ -17,6 +17,11 @@ const PurchaseDetail = lazy(() => import('./pages/purchase/PurchasePages').then(
 const SharedPurchase = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.SharedPurchase })));
 const BillsList = lazy(() => import('./pages/purchase/BillPages').then((m) => ({ default: m.BillsList })));
 const BillPage = lazy(() => import('./pages/purchase/BillPages').then((m) => ({ default: m.BillPage })));
+const BillFormPage = lazy(() => import('./pages/purchase/BillPages').then((m) => ({ default: m.BillFormPage })));
+const VendorsList = lazy(() => import('./pages/purchase/VendorPages').then((m) => ({ default: m.VendorsList })));
+const VendorPage = lazy(() => import('./pages/purchase/VendorPages').then((m) => ({ default: m.VendorPage })));
+const CreditsList = lazy(() => import('./pages/purchase/VendorPages').then((m) => ({ default: m.CreditsList })));
+const ExpensesList = lazy(() => import('./pages/purchase/ExpensePages').then((m) => ({ default: m.ExpensesList })));
 const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
 const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardRoute })));
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
@@ -196,7 +201,13 @@ const router = createBrowserRouter([
           { path: '/app/projects/:id/:tab', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectDetailPage />)}</RequirePermission> },
           { path: '/app/purchase', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseList />)}</RequirePermission> },
           { path: '/app/purchase/bills', element: <RequirePermission permission="purchase.view">{withSuspense(<BillsList />)}</RequirePermission> },
+          { path: '/app/purchase/bills/new', element: <RequirePermission permission="purchase.create">{withSuspense(<BillFormPage />)}</RequirePermission> },
+          { path: '/app/purchase/bills/:id/edit', element: <RequirePermission permission="purchase.edit">{withSuspense(<BillFormPage />)}</RequirePermission> },
           { path: '/app/purchase/bills/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<BillPage />)}</RequirePermission> },
+          { path: '/app/purchase/vendors', element: <RequirePermission permission="costs.view">{withSuspense(<VendorsList />)}</RequirePermission> },
+          { path: '/app/purchase/vendors/:id', element: <RequirePermission permission="costs.view">{withSuspense(<VendorPage />)}</RequirePermission> },
+          { path: '/app/purchase/credits', element: <RequirePermission permission="costs.view">{withSuspense(<CreditsList />)}</RequirePermission> },
+          { path: '/app/purchase/expenses', element: <RequirePermission permission="purchase.view">{withSuspense(<ExpensesList />)}</RequirePermission> },
           { path: '/app/invoices', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceList />)}</RequirePermission> },
           { path: '/app/invoices/:id', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePage />)}</RequirePermission> },
           { path: '/app/reports/lost', element: <RequirePermission permission="reports.view">{withSuspense(<LostReport />)}</RequirePermission> },

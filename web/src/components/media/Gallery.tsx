@@ -5,6 +5,9 @@ import Button, { IconButton } from '@atlaskit/button/new';
 import CrossIcon from '@atlaskit/icon/core/close';
 import ChevronLeft from '@atlaskit/icon/core/chevron-left';
 import ChevronRight from '@atlaskit/icon/core/chevron-right';
+import AddIcon from '@atlaskit/icon/core/add';
+import MinusIcon from '@atlaskit/icon/core/minus';
+import LinkExternalIcon from '@atlaskit/icon/core/link-external';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
@@ -208,21 +211,53 @@ function Lightbox({
 }) {
   const item = items[index]!;
   const startX = useRef<number | null>(null);
+  const strip = useRef<HTMLDivElement | null>(null);
+  // Zoom like Google Photos: + / − buttons, double-click or double-tap, and drag to move around a zoomed picture.
+  const [zoom, setZoom] = useState({ id: item.id, scale: 1, x: 0, y: 0 });
+  const z = zoom.id === item.id ? zoom : { id: item.id, scale: 1, x: 0, y: 0 };
+  const pan = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const zoomable = item.kind === 'photo' || item.kind === 'render';
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  // The zoom and pan go to the picture as CSS variables (the stylesheet holds the transform).
+  useEffect(() => {
+    const el = imgRef.current;
+    if (!el) return;
+    el.style.setProperty('--lb-x', `${z.x}px`);
+    el.style.setProperty('--lb-y', `${z.y}px`);
+    el.style.setProperty('--lb-scale', String(z.scale));
+  }, [z.x, z.y, z.scale, item.id]);
+  const setScale = (scale: number) => setZoom({ id: item.id, scale: Math.max(1, Math.min(4, scale)), x: scale <= 1 ? 0 : z.x, y: scale <= 1 ? 0 : z.y });
   const go = (d: number) => onIndex((index + d + items.length) % items.length);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      // Keys typed in a field or an open dropdown belong to it: Escape closes the menu, not the whole viewer.
+      const el = e.target instanceof Element ? e.target : null;
+      if (e.defaultPrevented || document.querySelector('.modal-select__menu') || el?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') onIndex((index + 1) % items.length);
       else if (e.key === 'ArrowLeft') onIndex((index - 1 + items.length) % items.length);
+      else if (e.key === '+' || e.key === '=') setZoom((cur) => ({ ...cur, id: items[index]!.id, scale: Math.min(4, (cur.id === items[index]!.id ? cur.scale : 1) + 0.5) }));
+      else if (e.key === '-') setZoom((cur) => ({ id: items[index]!.id, scale: Math.max(1, (cur.id === items[index]!.id ? cur.scale : 1) - 0.5), x: 0, y: 0 }));
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [index, items.length, onClose, onIndex]);
-  const swipeStart = (e: RPointerEvent) => {
+  }, [index, items, onClose, onIndex]);
+  useEffect(() => {
+    strip.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [index]);
+  const pointerDown = (e: RPointerEvent) => {
     if (item.kind === 'model' || item.kind === 'pano') return;
-    startX.current = e.clientX;
+    if (z.scale > 1) {
+      pan.current = { x: e.clientX, y: e.clientY, ox: z.x, oy: z.y };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } else startX.current = e.clientX;
   };
-  const swipeEnd = (e: RPointerEvent) => {
+  const pointerMove = (e: RPointerEvent) => {
+    if (!pan.current) return;
+    setZoom({ ...z, x: pan.current.ox + e.clientX - pan.current.x, y: pan.current.oy + e.clientY - pan.current.y });
+  };
+  const pointerUp = (e: RPointerEvent) => {
+    pan.current = null;
     if (startX.current === null) return;
     const dx = e.clientX - startX.current;
     startX.current = null;
@@ -237,14 +272,25 @@ function Lightbox({
   return createPortal(
     <div className="lightbox" role="dialog" aria-modal="true" aria-label={item.caption ?? item.fileName}>
       <div className="lightbox-top">
-        <span className="lightbox-title">{`${index + 1} / ${items.length} · ${item.caption ?? item.fileName}`}</span>
+        <span className="lightbox-title">
+          <span className="lightbox-count">{`${index + 1} / ${items.length}`}</span>
+          <span className="lightbox-caption">{item.caption ?? item.fileName}</span>
+        </span>
         <span className="lightbox-actions">
-          <a className="lightbox-link" href={mediaSrc(item.url)} target="_blank" rel="noopener noreferrer">{t.openOriginal}</a>
+          {zoomable && (
+            <>
+              <IconButton appearance="subtle" icon={MinusIcon} label={t.zoomOut} isDisabled={z.scale <= 1} onClick={() => setScale(z.scale - 0.5)} />
+              <span className="lightbox-zoom" aria-live="polite">{`${Math.round(z.scale * 100)}%`}</span>
+              <IconButton appearance="subtle" icon={AddIcon} label={t.zoomIn} isDisabled={z.scale >= 4} onClick={() => setScale(z.scale + 0.5)} />
+            </>
+          )}
+          <a className="lightbox-link" href={mediaSrc(item.url)} target="_blank" rel="noopener noreferrer" aria-label={t.openOriginal} title={t.openOriginal}>
+            <LinkExternalIcon label="" />
+          </a>
           <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
         </span>
       </div>
-      <div className="lightbox-stage" onPointerDown={swipeStart} onPointerUp={swipeEnd}>
-        <IconButton icon={ChevronLeft} label={t.previous} onClick={() => go(-1)} />
+      <div className={`lightbox-stage${z.scale > 1 ? ' is-zoomed' : ''}`} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
         <div className="lightbox-media">
           {item.kind === 'model' ? (
             <ModelViewer src={mediaSrc(item.url)} alt={item.caption ?? item.fileName} />
@@ -253,11 +299,36 @@ function Lightbox({
           ) : item.kind === 'video' ? (
             <video className="lightbox-img" src={mediaSrc(item.url)} controls />
           ) : (
-            <img className="lightbox-img" src={mediaSrc(item.url)} alt={item.caption ?? ''} />
+            <img
+              className="lightbox-img"
+              src={mediaSrc(item.url)}
+              alt={item.caption ?? ''}
+              draggable={false}
+              onDoubleClick={() => setScale(z.scale > 1 ? 1 : 2)}
+              ref={imgRef}
+            />
           )}
         </div>
-        <IconButton icon={ChevronRight} label={t.next} onClick={() => go(1)} />
+        {items.length > 1 && (
+          <>
+            <button type="button" className="lightbox-nav is-prev" aria-label={t.previous} onPointerDown={(e) => e.stopPropagation()} onClick={() => go(-1)}>
+              <ChevronLeft label="" />
+            </button>
+            <button type="button" className="lightbox-nav is-next" aria-label={t.next} onPointerDown={(e) => e.stopPropagation()} onClick={() => go(1)}>
+              <ChevronRight label="" />
+            </button>
+          </>
+        )}
       </div>
+      {items.length > 1 && (
+        <div className="lightbox-strip" ref={strip} role="listbox" aria-label={t.title}>
+          {items.map((x, i) => (
+            <button key={x.id} type="button" role="option" aria-selected={i === index} aria-current={i === index ? 'true' : undefined} className={`lightbox-thumb${i === index ? ' is-current' : ''}`} onClick={() => onIndex(i)} aria-label={`${i + 1}: ${x.caption ?? x.fileName}`}>
+              {x.kind === 'model' ? <span className="lightbox-thumb-label">3D</span> : x.kind === 'pano' ? <span className="lightbox-thumb-label">360°</span> : x.kind === 'video' ? <span className="lightbox-thumb-label">▶</span> : <img src={mediaSrc(x.url)} alt="" loading="lazy" />}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="lightbox-foot">
         <span className="muted">{[formatDate(item.takenAt), t.sources[item.source], item.room, item.stage, item.byName].filter(Boolean).join(' · ')}</span>
         {canEdit && item.editable && (

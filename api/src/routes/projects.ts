@@ -149,7 +149,8 @@ export function stageTriggers(rows: Array<{ label: string; percent: number; stag
     if (i === 0 || /advance|booking|signing|order confirm/.test(l)) return { ...r, stage: null };
     if (/handover|completion|finish/.test(l)) return { ...r, stage: last };
     if (/design|drawing|3d/.test(l)) return { ...r, stage: find(/design/i) ?? 0 };
-    if (/material|delivery|site/.test(l)) return { ...r, stage: find(/carpentry|modular|installation|civil/i) ?? (last !== null ? Math.max(0, Math.floor(last / 2)) : null) };
+    // Materials reach site when the factory work is done (the end of the carpentry or production stage), not at civil work.
+    if (/material|delivery|reach/.test(l)) return { ...r, stage: find(/carpentry|modular|factory|production/i) ?? find(/installation/i) ?? (last !== null ? Math.max(0, Math.floor(last / 2)) : null) };
     if (/installation|fitting/.test(l)) return { ...r, stage: find(/installation/i) ?? last };
     if (/false ceiling/.test(l)) return { ...r, stage: find(/ceiling/i) };
     if (/foundation|slab|plinth/.test(l)) return { ...r, stage: find(/civil|structure|foundation/i) ?? 0 };

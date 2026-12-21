@@ -17,6 +17,8 @@ export const workspace = pgTable('workspace', {
   dealValueIncludesGst: boolean('deal_value_includes_gst').notNull().default(false),
   /** The firm's Google review link, used in the review ask when a project is completed. */
   googleReviewUrl: text('google_review_url'),
+  /** Purchase orders above this total (₹, incl. GST) wait for an owner's approval before they can be sent; null = no approval. */
+  poApprovalLimit: integer('po_approval_limit'),
   /** When the starter quotation catalogue (work types, tiers, brands, templates) was added. */
   quoteCatalogueSeededAt: timestamp('quote_catalogue_seeded_at', { withTimezone: true }),
   gstRates: numeric('gst_rates', { precision: 5, scale: 2, mode: 'number' }).array().notNull().default(sql`'{0,5,18,40}'::numeric[]`),

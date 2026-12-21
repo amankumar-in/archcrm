@@ -227,31 +227,80 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
   }
   const rooms = visitId ? await db.select().from(siteRoom).where(eq(siteRoom.visitId, visitId)).orderBy(asc(siteRoom.position)) : [];
   const rate18 = firmGstRates(ctx.workspace).includes(18) ? 18 : firmGstRates(ctx.workspace)[0] ?? 0;
+  // Each measured room becomes the lines its kind of room usually needs, each with the measure that fits it
+  // (kitchen units along two walls, wardrobe front, ceiling and floor area, painted walls), priced from the catalogue.
+  if (rooms.length) await ensureCatalogue(ctx.workspace, ctx.user.id);
+  const library = rooms.length ? await db.select().from(quoteLibraryItem).where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), eq(quoteLibraryItem.active, true))).orderBy(desc(quoteLibraryItem.preferred), asc(quoteLibraryItem.rate)) : [];
+  const service = l?.service ?? null;
   return {
     area: l?.carpetArea ?? null,
     workTypeId,
-    rooms: rooms.map((r) => {
-      const area = r.lengthFt && r.widthFt ? Math.round(r.lengthFt * r.widthFt * 100) / 100 : null;
-      const size = r.lengthFt && r.widthFt ? `${r.lengthFt} × ${r.widthFt} ft` : null;
-      return {
-        section: r.name,
-        description: [`${r.name}${size ? `, measured ${size}` : ''}`, r.notes].filter(Boolean).join('. '),
-        // The room's sizes travel with the line, so picking an item can take the measurement that fits its unit.
-        lengthFt: r.lengthFt ?? null,
-        widthFt: r.widthFt ?? null,
-        details: r.heightFt ? `Room height ${r.heightFt} ft` : null,
-        material: null,
-        brand: null,
-        libraryItemId: null,
-        hsnSac: null,
-        unit: area ? 'sqft' : 'lumpsum',
-        quantity: area ?? 1,
-        rate: 0,
-        discountPercent: 0,
-        gstRate: rate18,
-      };
-    }),
+    rooms: rooms.flatMap((r) => roomLines(r, library, service, rate18)),
   };
+}
+
+type Measure = 'floor' | 'walls' | 'twoWalls' | 'front';
+/** What a room of this name usually needs, and how each is measured. */
+function roomPlan(name: string, service: string | null): Array<{ material: string; measure: Measure }> {
+  const n = name.toLowerCase();
+  const kitchen = /kitchen|pantry/.test(n);
+  const bedroom = /bed|master|kid|guest|children/.test(n);
+  const wet = /bath|toilet|wash|powder|wc\b|utility/.test(n);
+  if (service === 'modular_kitchen') return kitchen ? [{ material: 'Kitchen base units', measure: 'twoWalls' }, { material: 'Kitchen wall units', measure: 'twoWalls' }] : [];
+  if (service === 'wardrobes') return bedroom ? [{ material: 'Wardrobe', measure: 'front' }] : [];
+  if (kitchen) return [{ material: 'Kitchen base units', measure: 'twoWalls' }, { material: 'Kitchen wall units', measure: 'twoWalls' }, { material: 'False ceiling', measure: 'floor' }, { material: 'Paint, interior emulsion', measure: 'walls' }];
+  if (bedroom) return [{ material: 'Wardrobe', measure: 'front' }, { material: 'False ceiling', measure: 'floor' }, { material: 'Paint, interior emulsion', measure: 'walls' }];
+  if (wet) return [{ material: 'Floor tiles, vitrified', measure: 'floor' }];
+  if (/living|hall|drawing|lounge|family/.test(n)) return [{ material: 'TV unit', measure: 'front' }, { material: 'False ceiling', measure: 'floor' }, { material: 'Paint, interior emulsion', measure: 'walls' }];
+  return [{ material: 'False ceiling', measure: 'floor' }, { material: 'Paint, interior emulsion', measure: 'walls' }];
+}
+
+const r2q = (n: number) => Math.round(n * 100) / 100;
+
+interface RoomLine {
+  section: string;
+  description: string;
+  details: string | null;
+  lengthFt: number | null;
+  widthFt: number | null;
+  material: string | null;
+  brand: string | null;
+  libraryItemId: string | null;
+  hsnSac: string | null;
+  unit: string;
+  quantity: number;
+  rate: number;
+  discountPercent: number;
+  gstRate: number;
+}
+
+function roomLines(r: typeof siteRoom.$inferSelect, library: Array<typeof quoteLibraryItem.$inferSelect>, service: string | null, gst: number): RoomLine[] {
+  const L = r.lengthFt ?? null;
+  const B = r.widthFt ?? null;
+  const H = r.heightFt ?? null;
+  const size = L && B ? `${L} × ${B} ft` : null;
+  // The room's sizes travel with each line, so the editor can recompute when the unit or height changes.
+  const roomNote = size ? `Room ${size}, ${H ? `height ${H} ft` : 'height not measured'}` : null;
+  const base = { section: r.name, lengthFt: L, widthFt: B, brand: null, discountPercent: 0 };
+  const plan = L && B ? roomPlan(r.name, service) : [];
+  const lines = plan.flatMap((p): RoomLine[] => {
+    const item = library.find((i) => i.material === p.material);
+    if (!item) return [];
+    let quantity = 0;
+    if (p.measure === 'floor') quantity = r2q(L! * B!);
+    // Units run along two walls; painted walls wait for a height when none was measured (the editor asks for it);
+    // a wardrobe or TV unit front is the shorter wall at a usual 7 ft height, for the designer to adjust.
+    else if (p.measure === 'twoWalls') quantity = r2q(L! + B!);
+    else if (p.measure === 'walls') quantity = H ? r2q(2 * (L! + B!) * H) : 0;
+    else quantity = r2q(Math.min(L!, B!) * 7);
+    // The site notes for the room ("Counter 18.5 rft") go with its first line, so nothing measured on site is lost.
+    const notes = p === plan[0] && r.notes ? `${roomNote ?? ''}. Site note: ${r.notes}` : roomNote;
+    return [{ ...base, description: item.description, details: notes, material: item.material, libraryItemId: item.id, hsnSac: item.hsnSac, unit: item.unit, quantity: quantity || 1, rate: item.rate, gstRate: Number(item.gstRate) }];
+  });
+  if (lines.length) return lines;
+  // A room without sizes, or with no matching catalogue items: one line with its floor area to price by hand.
+  const area = L && B ? r2q(L * B) : null;
+  return [{ ...base, description: [`${r.name}${size ? `, measured ${size}` : ''}`, r.notes].filter(Boolean).join('. '), details: roomNote, material: null, libraryItemId: null, hsnSac: null, unit: area ? 'sqft' : 'lumpsum', quantity: area ?? 1, rate: 0, gstRate: gst }];
 }
 
 export async function quotationRoutes(app: FastifyInstance) {

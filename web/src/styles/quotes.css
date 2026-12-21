@@ -1175,7 +1175,8 @@
 
 .qt-size {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* Each box fits "10.5" or "12.25" whole, even in the narrow quantity column. */
+  grid-template-columns: minmax(4.5rem, 1fr) auto minmax(4.5rem, 1fr);
   align-items: center;
   gap: var(--ds-space-050);
   margin-block-end: var(--ds-space-050);
@@ -1254,4 +1255,28 @@
   margin-block-end: var(--ds-space-050);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
+}
+
+/* Painted walls of a measured room: height, doors and windows, ceiling. */
+.qt-walls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ds-space-100);
+  margin-block: var(--ds-space-050);
+}
+
+.qt-walls-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  inline-size: 9rem;
+  font: var(--ds-font-body-small);
+  color: var(--ds-text-subtle);
+}
+
+/* A line the ₹0 check sent the user to. */
+.qt-row.is-flagged {
+  box-shadow: inset var(--ds-border-width-selected, 2px) 0 0 var(--ds-border-warning);
+  background: var(--ds-background-warning);
 }

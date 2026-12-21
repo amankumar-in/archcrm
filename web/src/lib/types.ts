@@ -34,6 +34,7 @@ export interface Workspace {
   gstRates?: number[];
   dealValueIncludesGst?: boolean;
   googleReviewUrl?: string | null;
+  poApprovalLimit?: number | null;
   logoKey: string | null;
 }
 

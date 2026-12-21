@@ -111,14 +111,14 @@
   white-space: nowrap;
 }
 
-/* Lightbox */
+/* Lightbox (Google Photos style): one-line header, large edge arrows, zoom, and a thumbnail strip. */
 .lightbox {
   position: fixed;
   /* Under ADS layers (menus, flags) so the viewer's dropdowns open above it; above the app's own chrome. */
   z-index: 300;
   inset: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   background: var(--ds-background-neutral-bold);
   color: var(--ds-text-inverse);
 }
@@ -126,23 +126,49 @@
 .lightbox-top,
 .lightbox-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-150);
-  padding: var(--ds-space-150) var(--ds-space-200);
+  padding: var(--ds-space-100) var(--ds-space-200);
   background: var(--ds-surface-overlay);
   color: var(--ds-text);
 }
 
+.lightbox-top {
+  flex-wrap: nowrap;
+}
+
+.lightbox-foot {
+  flex-wrap: wrap;
+}
+
 .lightbox-title {
-  overflow: hidden;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--ds-space-100);
+  min-inline-size: 0;
   font-weight: var(--ds-font-weight-semibold);
+}
+
+.lightbox-count {
+  flex: none;
+  color: var(--ds-text-subtle);
+}
+
+.lightbox-caption {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.lightbox-actions,
+.lightbox-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
 .lightbox-edit {
   display: flex;
   flex-wrap: wrap;
@@ -154,13 +180,44 @@
   min-inline-size: 10rem;
 }
 
-.lightbox-stage {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+.lightbox-zoom {
+  min-inline-size: 3rem;
+  font: var(--ds-font-body-small);
+  text-align: center;
+  color: var(--ds-text-subtle);
+}
+
+@media (width < 40rem) {
+  .lightbox-zoom {
+    display: none;
+  }
+}
+
+.lightbox-link {
+  display: inline-flex;
   align-items: center;
-  gap: var(--ds-space-100);
+  justify-content: center;
+  inline-size: var(--ds-space-400);
+  block-size: var(--ds-space-400);
+  border-radius: var(--ds-radius-medium);
+  color: var(--ds-icon);
+}
+
+.lightbox-link:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+}
+
+.lightbox-stage {
+  position: relative;
+  display: grid;
+  overflow: hidden;
   padding: var(--ds-space-150);
   touch-action: pan-y;
+}
+
+.lightbox-stage.is-zoomed {
+  cursor: grab;
+  touch-action: none;
 }
 
 .lightbox-media {
@@ -177,13 +234,92 @@
   object-fit: contain;
   border-radius: var(--ds-radius-medium);
   user-select: none;
+  transform: translate(var(--lb-x, 0), var(--lb-y, 0)) scale(var(--lb-scale, 1));
+  transition: transform var(--ds-duration-fast, 0.12s) ease-out;
 }
 
-.lightbox-link {
+.lightbox-stage.is-zoomed .lightbox-img {
+  transition: none;
+}
+
+/* Large round arrows on the picture's edges, clear on any photo. */
+.lightbox-nav {
+  position: absolute;
+  inset-block-start: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ds-space-600);
+  block-size: var(--ds-space-600);
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+  color: var(--ds-icon);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.lightbox-nav:hover {
+  background: var(--ds-surface-overlay-hovered);
+}
+
+.lightbox-nav:focus-visible {
+  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
+}
+
+.lightbox-nav.is-prev {
+  inset-inline-start: var(--ds-space-200);
+}
+
+.lightbox-nav.is-next {
+  inset-inline-end: var(--ds-space-200);
+}
+
+.lightbox-strip {
+  display: flex;
+  gap: var(--ds-space-075);
+  overflow-x: auto;
+  padding: var(--ds-space-100) var(--ds-space-200);
+  background: var(--ds-surface-overlay);
+  scrollbar-width: thin;
+}
+
+.lightbox-thumb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ds-space-800);
+  block-size: var(--ds-space-600);
+  overflow: hidden;
+  padding: 0;
+  border: var(--ds-border-width-selected, 2px) solid transparent;
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-background-neutral);
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.lightbox-thumb.is-current {
+  border-color: var(--ds-border-selected);
+  opacity: 1;
+}
+
+.lightbox-thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.lightbox-thumb-label {
   font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-text-subtle);
 }
 
 .model-frame {
+  position: relative;
   display: block;
   inline-size: 100%;
   block-size: 100%;
@@ -272,4 +408,45 @@
   block-size: var(--ds-space-600);
   object-fit: cover;
   border-radius: var(--ds-radius-medium);
+}
+
+.pano-frame canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--ds-radius-medium);
+  cursor: grab;
+  touch-action: none;
+}
+
+.pano-status,
+.pano-hint {
+  position: absolute;
+  inset-inline-start: 50%;
+  padding: var(--ds-space-050) var(--ds-space-150);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface-overlay);
+  font: var(--ds-font-body-small);
+  color: var(--ds-text);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.pano-status {
+  inset-block-start: 50%;
+}
+
+.pano-hint {
+  inset-block-end: var(--ds-space-150);
+}
+
+/* Album tabs wrap onto a second row on narrow screens instead of running off the edge half-named. */
+.gallery-albums {
+  flex-wrap: wrap;
+  overflow: visible;
+  row-gap: 0;
+}
+
+.gallery-albums .stage-tab {
+  white-space: nowrap;
 }
