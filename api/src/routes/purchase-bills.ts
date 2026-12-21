@@ -10,7 +10,7 @@ import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, project, purchaseBill, purchaseBillItem, purchaseBillPayment, purchaseOrder, purchaseOrderItem, user, vendorCredit, vendorProfile, workspace } from '../db/schema/index.js';
+import { contact, project, purchaseBill, vendorBillUpload, purchaseBillItem, purchaseBillPayment, purchaseOrder, purchaseOrderItem, user, vendorCredit, vendorProfile, workspace } from '../db/schema/index.js';
 import { logPurchase, nextPaymentMadeNumber, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { emailEnabled, sendMail } from '../lib/mail.js';
 import { billFigures, payables } from '../lib/figures.js';
@@ -22,6 +22,7 @@ import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
+import { rateLimit } from './public.js';
 import { filePath } from './media.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { paymentModes } from './projects.js';
@@ -135,6 +136,51 @@ function ageing(b: { status: string; dueDate: string | null; billDate: string; t
 
 const ATTACH_MAX = 20 * 1024 * 1024;
 const attachTypes: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
+
+/** Convert to bill: the received (or else ordered) quantities not yet billed, at the order's rates. The vendor's
+ *  usual terms and TDS apply, and advances paid against the order are used up first (Zoho: apply advance to bill).
+ *  A bill the vendor sent from their link brings its number, date and file. */
+export async function billFromOrder(ctx: WorkspaceContext, orderId: string, opts: { billDate?: string; vendorBillNumber?: string; attachment?: { attachmentKey: string; attachmentName: string; attachmentType: string } } = {}) {
+    const [o] = await db.select().from(purchaseOrder).where(and(eq(purchaseOrder.id, orderId), eq(purchaseOrder.workspaceId, ctx.workspace.id)));
+    if (!o) throw notFound('Purchase order');
+    if (o.status === 'draft' || o.status === 'pending_approval' || o.status === 'cancelled') throw badRequest('Send the order before billing it.');
+    const lines = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id)).orderBy(asc(purchaseOrderItem.position));
+    const anyReceived = lines.some((l) => Number(l.receivedQty) > 0);
+    const items = lines
+      .map((l) => ({ l, qty: r2((anyReceived ? Number(l.receivedQty) : Number(l.quantity) - Number(l.cancelledQty)) - Number(l.billedQty)) }))
+      .filter((x) => x.qty > 0)
+      .map(({ l, qty }) => ({ orderItemId: l.id, description: l.description, hsnSac: l.hsnSac, unit: l.unit, quantity: qty, rate: l.rate, discountPercent: Number(l.discountPercent), gstRate: Number(l.gstRate), itcEligible: true, costCode: (costCodes as readonly string[]).includes(o.costCode ?? '') ? (o.costCode as (typeof costCodes)[number]) : null }));
+    if (!items.length) throw badRequest('Everything on this order has already been billed.');
+    const terms = await vendorTerms(o.vendorId);
+    const { stored } = billTotals(items, ctx.workspace.state, o.vendorState, { tdsRate: terms?.tdsRate ?? null, tdsAmount: null });
+    const date = opts.billDate ?? istToday();
+    const termsDays = terms?.paymentTermsDays ?? 15;
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bill:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseBill.number}), 0)::int` }).from(purchaseBill).where(eq(purchaseBill.workspaceId, ctx.workspace.id));
+      const [b] = await tx
+        .insert(purchaseBill)
+        .values({ workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, orderId: o.id, projectId: o.projectId, vendorId: o.vendorId, vendorName: o.vendorName, vendorGstin: o.vendorGstin, vendorState: o.vendorState, costCode: o.costCode, billDate: date, vendorBillNumber: opts.vendorBillNumber ?? null, ...(opts.attachment ?? {}), paymentTermsDays: termsDays, dueDate: addDays(date, termsDays), tdsSection: terms?.tdsSection ?? null, tdsRate: terms?.tdsRate ?? null, reverseCharge: terms?.gstTreatment === 'unregistered', ...stored, createdBy: ctx.user.id })
+        .returning();
+      await tx.insert(purchaseBillItem).values(items.map((i, position) => ({ ...i, billId: b!.id, position, amount: lineAmount(i) })));
+      return b!;
+    });
+    await syncBilled(o.id);
+    await logPurchase(ctx.workspace.id, 'bill', created.id, `Bill created from ${`PO-${String(o.number).padStart(4, '0')}`}`, ctx.user.id);
+    await logPurchase(ctx.workspace.id, 'order', o.id, `Converted to ${billNumber(created.number)}`, ctx.user.id);
+    // Advances paid against this order go towards the new bill.
+    const advances = await openCredits(ctx.workspace.id, { orderId: o.id, kind: 'advance' });
+    let due = r2(created.total - created.tdsAmount);
+    for (const a of advances) {
+      if (due <= 0) break;
+      const use = r2(Math.min(a.balance, due));
+      await db.insert(purchaseBillPayment).values({ billId: created.id, amount: use, tds: 0, paidOn: date, mode: 'advance', creditId: a.id, reference: `Advance ${creditNumber(a.number)}`, createdBy: ctx.user.id });
+      due = r2(due - use);
+      await logPurchase(ctx.workspace.id, 'bill', created.id, `${rupees(use)} of advance ${creditNumber(a.number)} applied`, ctx.user.id);
+    }
+    if (advances.length) await settle(created.id);
+    return created;
+}
 
 export async function purchaseBillRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: ATTACH_MAX, files: 1, fields: 2 } });
@@ -282,53 +328,13 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     return reply.code(201).send({ bill: created });
   });
 
-  /** Convert to bill: the received (or else ordered) quantities not yet billed, at the order's rates. The vendor's
-   *  usual terms and TDS apply, and advances paid against the order are used up first (Zoho: apply advance to bill). */
   app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/bill', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.create');
     money(ctx);
     const parsed = z.uuid().safeParse(request.params.id);
     if (!parsed.success) throw notFound('Purchase order');
-    const [o] = await db.select().from(purchaseOrder).where(and(eq(purchaseOrder.id, parsed.data), eq(purchaseOrder.workspaceId, ctx.workspace.id)));
-    if (!o) throw notFound('Purchase order');
-    if (o.status === 'draft' || o.status === 'pending_approval' || o.status === 'cancelled') throw badRequest('Send the order before billing it.');
-    const lines = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id)).orderBy(asc(purchaseOrderItem.position));
-    const anyReceived = lines.some((l) => Number(l.receivedQty) > 0);
-    const items = lines
-      .map((l) => ({ l, qty: r2((anyReceived ? Number(l.receivedQty) : Number(l.quantity) - Number(l.cancelledQty)) - Number(l.billedQty)) }))
-      .filter((x) => x.qty > 0)
-      .map(({ l, qty }) => ({ orderItemId: l.id, description: l.description, hsnSac: l.hsnSac, unit: l.unit, quantity: qty, rate: l.rate, discountPercent: Number(l.discountPercent), gstRate: Number(l.gstRate), itcEligible: true, costCode: (costCodes as readonly string[]).includes(o.costCode ?? '') ? (o.costCode as (typeof costCodes)[number]) : null }));
-    if (!items.length) throw badRequest('Everything on this order has already been billed.');
-    const terms = await vendorTerms(o.vendorId);
-    const { stored } = billTotals(items, ctx.workspace.state, o.vendorState, { tdsRate: terms?.tdsRate ?? null, tdsAmount: null });
-    const date = istToday();
-    const termsDays = terms?.paymentTermsDays ?? 15;
-    const created = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bill:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseBill.number}), 0)::int` }).from(purchaseBill).where(eq(purchaseBill.workspaceId, ctx.workspace.id));
-      const [b] = await tx
-        .insert(purchaseBill)
-        .values({ workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, orderId: o.id, projectId: o.projectId, vendorId: o.vendorId, vendorName: o.vendorName, vendorGstin: o.vendorGstin, vendorState: o.vendorState, costCode: o.costCode, billDate: date, paymentTermsDays: termsDays, dueDate: addDays(date, termsDays), tdsSection: terms?.tdsSection ?? null, tdsRate: terms?.tdsRate ?? null, reverseCharge: terms?.gstTreatment === 'unregistered', ...stored, createdBy: ctx.user.id })
-        .returning();
-      await tx.insert(purchaseBillItem).values(items.map((i, position) => ({ ...i, billId: b!.id, position, amount: lineAmount(i) })));
-      return b!;
-    });
-    await syncBilled(o.id);
-    await logPurchase(ctx.workspace.id, 'bill', created.id, `Bill created from ${`PO-${String(o.number).padStart(4, '0')}`}`, ctx.user.id);
-    await logPurchase(ctx.workspace.id, 'order', o.id, `Converted to ${billNumber(created.number)}`, ctx.user.id);
-    // Advances paid against this order go towards the new bill.
-    const advances = await openCredits(ctx.workspace.id, { orderId: o.id, kind: 'advance' });
-    let due = r2(created.total - created.tdsAmount);
-    for (const a of advances) {
-      if (due <= 0) break;
-      const use = r2(Math.min(a.balance, due));
-      await db.insert(purchaseBillPayment).values({ billId: created.id, amount: use, tds: 0, paidOn: date, mode: 'advance', creditId: a.id, reference: `Advance ${creditNumber(a.number)}`, createdBy: ctx.user.id });
-      due = r2(due - use);
-      await logPurchase(ctx.workspace.id, 'bill', created.id, `${rupees(use)} of advance ${creditNumber(a.number)} applied`, ctx.user.id);
-    }
-    if (advances.length) await settle(created.id);
-    return reply.code(201).send({ bill: created });
+    return reply.code(201).send({ bill: await billFromOrder(ctx, parsed.data) });
   });
 
   app.get<{ Params: { id: string } }>('/api/purchase-bills/:id', async (request) => {
@@ -595,6 +601,105 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       await db.update(purchaseOrder).set({ shareToken: token }).where(eq(purchaseOrder.id, o!.id));
     }
     return { token, phone: o!.vendorPhone };
+  });
+
+  // ---------- Bills sent by the vendor from their link (vendor portal) ----------
+  app.post<{ Params: { token: string } }>('/api/public/purchase-orders/:token/bills', async (request, reply) => {
+    rateLimit(`vbill:${request.ip}`, 10);
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(request.params.token)) throw notFound('Purchase order');
+    const [o] = await db.select().from(purchaseOrder).where(eq(purchaseOrder.shareToken, request.params.token));
+    if (!o || o.status === 'draft' || o.status === 'cancelled' || o.status === 'pending_approval') throw notFound('Purchase order');
+    const file = await request.file({ limits: { fileSize: ATTACH_MAX, files: 1, fields: 6 } });
+    if (!file) throw badRequest('Attach your bill.');
+    const ext = attachTypes[file.mimetype];
+    if (!ext) {
+      file.file.resume();
+      throw badRequest('Attach a PDF or a photo (JPG, PNG, WebP, HEIC).');
+    }
+    const key = path.join(o.workspaceId, 'vendor-bills', `${randomUUID()}.${ext}`);
+    const target = filePath(key);
+    await mkdir(path.dirname(target), { recursive: true });
+    await pipeline(file.file, createWriteStream(target));
+    const { size } = await stat(target);
+    if (file.file.truncated || size > ATTACH_MAX) {
+      await rm(target, { force: true });
+      throw new HttpError(413, 'too_large', 'Files can be up to 20 MB.');
+    }
+    const field = (k: string) => {
+      const f = file.fields[k] as { value?: unknown } | undefined;
+      return typeof f?.value === 'string' ? f.value : '';
+    };
+    const parsed = z
+      .object({
+        name: z.string().trim().min(1, 'Enter your name.').max(120),
+        billNumber: z.string().trim().min(1, 'Enter the bill number.').max(60),
+        billDate: z.iso.date('Enter the bill date.'),
+        amount: z.coerce.number().positive('Enter the bill amount.').max(1_000_000_000),
+      })
+      .safeParse({ name: field('name'), billNumber: field('billNumber'), billDate: field('billDate'), amount: field('amount') });
+    if (!parsed.success) {
+      await rm(target, { force: true });
+      throw badRequest(parsed.error.issues[0]?.message ?? 'Check the bill details.');
+    }
+    const b = parsed.data;
+    const [row] = await db
+      .insert(vendorBillUpload)
+      .values({ workspaceId: o.workspaceId, orderId: o.id, billNumber: b.billNumber, billDate: b.billDate, amount: b.amount, fileKey: key, fileName: file.filename.slice(0, 200) || `bill.${ext}`, fileType: file.mimetype, submittedBy: b.name })
+      .returning();
+    await logPurchase(o.workspaceId, 'order', o.id, `Vendor sent bill ${b.billNumber} for ${rupees(b.amount)}`, null);
+    await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, kind: 'payment', action: 'sent a bill', recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: `${b.billNumber}, ${rupees(b.amount)}` }).catch(() => undefined);
+    return reply.code(201).send({ ok: true, id: row!.id });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/purchase-orders/:id/vendor-bills', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    money(ctx);
+    const parsed = z.uuid().safeParse(request.params.id);
+    if (!parsed.success) throw notFound('Purchase order');
+    const rows = await db.select().from(vendorBillUpload).where(and(eq(vendorBillUpload.orderId, parsed.data), eq(vendorBillUpload.workspaceId, ctx.workspace.id))).orderBy(desc(vendorBillUpload.createdAt));
+    return { bills: rows.map(({ fileKey: _k, ...r }) => r) };
+  });
+
+  const loadUpload = async (ctx: WorkspaceContext, orderId: string, uploadId: string) => {
+    if (!z.uuid().safeParse(orderId).success || !z.uuid().safeParse(uploadId).success) throw notFound('Bill');
+    const [u] = await db.select().from(vendorBillUpload).where(and(eq(vendorBillUpload.id, uploadId), eq(vendorBillUpload.orderId, orderId), eq(vendorBillUpload.workspaceId, ctx.workspace.id)));
+    if (!u) throw notFound('Bill');
+    return u;
+  };
+
+  app.get<{ Params: { id: string; uploadId: string } }>('/api/purchase-orders/:id/vendor-bills/:uploadId/file', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    money(ctx);
+    const u = await loadUpload(ctx, request.params.id, request.params.uploadId);
+    reply.header('Content-Type', u.fileType);
+    reply.header('Content-Disposition', `inline; filename="${u.fileName.replace(/"/g, '')}"`);
+    return reply.send(createReadStream(filePath(u.fileKey)));
+  });
+
+  /** Record the vendor's bill: a bill from the order's quantities with the vendor's number, date and file. */
+  app.post<{ Params: { id: string; uploadId: string } }>('/api/purchase-orders/:id/vendor-bills/:uploadId/record', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.create');
+    money(ctx);
+    const u = await loadUpload(ctx, request.params.id, request.params.uploadId);
+    if (u.status !== 'new') throw badRequest('This bill was already handled.');
+    const bill = await billFromOrder(ctx, u.orderId, { billDate: u.billDate, vendorBillNumber: u.billNumber, attachment: { attachmentKey: u.fileKey, attachmentName: u.fileName, attachmentType: u.fileType } });
+    await db.update(vendorBillUpload).set({ status: 'recorded', billId: bill.id }).where(eq(vendorBillUpload.id, u.id));
+    // The vendor's total and ours should match; a difference is for the office to check on the bill.
+    return reply.code(201).send({ bill, difference: r2(u.amount - bill.total) });
+  });
+
+  app.post<{ Params: { id: string; uploadId: string } }>('/api/purchase-orders/:id/vendor-bills/:uploadId/reject', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    money(ctx);
+    const u = await loadUpload(ctx, request.params.id, request.params.uploadId);
+    const { reason } = z.object({ reason: z.string().trim().min(1, 'Say why, for the vendor.').max(300) }).parse(request.body);
+    await db.update(vendorBillUpload).set({ status: 'rejected', rejectReason: reason }).where(eq(vendorBillUpload.id, u.id));
+    await logPurchase(ctx.workspace.id, 'order', u.orderId, `Vendor bill ${u.billNumber} sent back: ${reason}`, ctx.user.id);
+    return { ok: true };
   });
 
   /** The vendor acknowledges the order on their link and commits a delivery date. */

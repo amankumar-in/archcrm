@@ -28,6 +28,7 @@ import { ItemTable } from '../../components/ItemTable';
 import { BoqOrderDialog } from './BoqOrderDialog';
 import { billNumber, creditNumber, PurchaseTabs } from './BillPages';
 import { DateNoteModal, HistoryPanel, nowIst } from './pickers';
+import { mediaSrc } from '../../components/media/Gallery';
 import { CreditModal } from './VendorPages';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import { PAPER, usePaperTheme } from '../../components/paper';
@@ -698,6 +699,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           </ul>
         </Panel>
       )}
+      {data.seeCosts && <VendorBillsPanel orderId={o.id} onChange={refresh} />}
       <HistoryPanel entity="order" entityId={o.id} items={data.history} onChange={refresh} />
           </div>
         }
@@ -1011,6 +1013,8 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
 export function SharedPurchase() {
   const { token = '' } = useParams();
   const [open, setOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
   const query = useQuery({
     queryKey: ['shared-po', token],
     queryFn: async () => {
@@ -1031,10 +1035,17 @@ export function SharedPurchase() {
         ) : (
           <Button appearance="primary" onClick={() => setOpen(true)}>{t.acknowledge}</Button>
         )}
+        {o.status !== 'cancelled' && <Button onClick={() => setSending(true)}>{labels.vendorBills.send}</Button>}
         <Button onClick={() => window.print()}>{t.print}</Button>
       </div>
+      {sent && (
+        <SectionMessage appearance="success">
+          <p>{labels.vendorBills.sent}</p>
+        </SectionMessage>
+      )}
       <PoSheet data={{ ...query.data, receipts: [], project: null, seeCosts: true }} />
       {open && <AckModal token={token} onClose={() => setOpen(false)} onDone={() => void query.refetch()} />}
+      {sending && <SendBillModal token={token} onClose={() => setSending(false)} onDone={() => setSent(true)} />}
     </div>
   );
 }
@@ -1172,5 +1183,150 @@ function CancelItemsModal({ data, onClose, onDone }: { data: PoDetail; onClose: 
         </Button>
       </ModalFooter>
     </ModalDialog>
+  );
+}
+
+const vb = labels.vendorBills;
+
+/** The vendor sends their bill from the order link (vendor portal): the file with its number, date and amount. */
+function SendBillModal({ token, onClose, onDone }: { token: string; onClose: () => void; onDone: () => void }) {
+  const [v, setV] = useState({ name: '', billNumber: '', billDate: '', amount: '' });
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{vb.sendTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <p>{vb.sendBody}</p>
+          <ErrorNotice error={error} />
+          <TextField id="vb-name" label={vb.name} required value={v.name} onChange={(name) => setV({ ...v, name })} autoComplete="name" />
+          <TextField id="vb-number" label={vb.number} required value={v.billNumber} onChange={(billNumber) => setV({ ...v, billNumber })} />
+          <TextField id="vb-date" label={vb.date} type="date" required value={v.billDate} onChange={(billDate) => setV({ ...v, billDate })} />
+          <TextField id="vb-amount" label={vb.amount} inputMode="decimal" required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+          <div className="field">
+            <label htmlFor="vb-file">{vb.file}</label>
+            <input id="vb-file" type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} />
+          </div>
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          isDisabled={!v.name.trim() || !v.billNumber.trim() || !v.billDate || !v.amount.trim() || !file}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              const body = new FormData();
+              body.set('name', v.name.trim());
+              body.set('billNumber', v.billNumber.trim());
+              body.set('billDate', v.billDate);
+              body.set('amount', v.amount.replace(/[^0-9.]/g, ''));
+              body.set('file', file!);
+              const res = await fetch(`${API_URL}/api/public/purchase-orders/${encodeURIComponent(token)}/bills`, { method: 'POST', body });
+              if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
+              onDone();
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {vb.send}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+interface VendorBill {
+  id: string;
+  billNumber: string;
+  billDate: string;
+  amount: number;
+  fileName: string;
+  submittedBy: string;
+  status: 'new' | 'recorded' | 'rejected';
+  rejectReason: string | null;
+  billId: string | null;
+  createdAt: string;
+}
+
+/** On the order: bills the vendor sent from their link, to record as a bill or send back. */
+function VendorBillsPanel({ orderId, onChange }: { orderId: string; onChange: () => unknown }) {
+  const navigate = useNavigate();
+  const q = useQuery({ queryKey: ['vendor-bills', orderId], queryFn: () => api<{ bills: VendorBill[] }>(`/api/purchase-orders/${orderId}/vendor-bills`) });
+  const [rejecting, setRejecting] = useState<VendorBill | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const bills = q.data?.bills ?? [];
+  if (!bills.length) return null;
+  return (
+    <Panel title={vb.panel}>
+      <ErrorNotice error={error ?? q.error} />
+      <ul className="site-list">
+        {bills.map((x) => (
+          <li key={x.id} className="site-list-item">
+            <span className="site-list-head">
+              <strong>{`${x.billNumber} · ${inr2(x.amount)}`}</strong>
+              <Lozenge appearance={x.status === 'recorded' ? 'success' : x.status === 'rejected' ? 'removed' : 'inprogress'}>{vb.status[x.status]}</Lozenge>
+            </span>
+            <span className="muted">{[formatDate(x.billDate), x.submittedBy, x.rejectReason].filter(Boolean).join(' · ')}</span>
+            <span className="quick-actions">
+              <a className="btn-link" href={mediaSrc(`/api/purchase-orders/${orderId}/vendor-bills/${x.id}/file`)} target="_blank" rel="noopener noreferrer">
+                {vb.view}
+              </a>
+              {x.status === 'new' && (
+                <>
+                  <Button
+                    spacing="compact"
+                    appearance="primary"
+                    onClick={async () => {
+                      setError(null);
+                      try {
+                        const r = await api<{ bill: { id: string }; difference: number }>(`/api/purchase-orders/${orderId}/vendor-bills/${x.id}/record`, { method: 'POST', json: {} });
+                        toast(vb.recorded(Math.abs(r.difference) >= 1 ? inr2(Math.abs(r.difference)) : null), { kind: Math.abs(r.difference) >= 1 ? 'warning' : 'success' });
+                        await onChange();
+                        navigate(`/app/purchase/bills/${r.bill.id}`);
+                      } catch (e) {
+                        setError(e as Error);
+                      }
+                    }}
+                  >
+                    {vb.record}
+                  </Button>
+                  <Button spacing="compact" appearance="subtle" onClick={() => setRejecting(x)}>
+                    {vb.sendBack}
+                  </Button>
+                </>
+              )}
+              {x.billId && (
+                <Button spacing="compact" appearance="subtle" onClick={() => navigate(`/app/purchase/bills/${x.billId}`)}>
+                  {vb.openBill}
+                </Button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {rejecting && (
+        <DateNoteReason
+          title={`${vb.sendBack}: ${rejecting.billNumber}`}
+          label={vb.sendBackReason}
+          onClose={() => setRejecting(null)}
+          onSave={async (reason) => {
+            await api(`/api/purchase-orders/${orderId}/vendor-bills/${rejecting.id}/reject`, { method: 'POST', json: { reason } });
+            await q.refetch();
+          }}
+        />
+      )}
+    </Panel>
   );
 }

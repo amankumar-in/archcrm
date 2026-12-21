@@ -131,3 +131,32 @@ export const purchaseEvent = pgTable(
   },
   (t) => [index('purchase_event_entity_idx').on(t.entity, t.entityId, t.at)],
 );
+
+/**
+ * A bill the vendor sent from their purchase order link (vendor portal): their invoice file with its number, date and
+ * amount, for the office to record as a bill or send back.
+ */
+export const vendorBillUpload = pgTable(
+  'vendor_bill_upload',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => purchaseOrder.id, { onDelete: 'cascade' }),
+    billNumber: text('bill_number').notNull(),
+    billDate: date('bill_date').notNull(),
+    amount: money('amount').notNull(),
+    fileKey: text('file_key').notNull(),
+    fileName: text('file_name').notNull(),
+    fileType: text('file_type').notNull(),
+    submittedBy: text('submitted_by').notNull(),
+    status: text('status').$type<'new' | 'recorded' | 'rejected'>().notNull().default('new'),
+    rejectReason: text('reject_reason'),
+    billId: uuid('bill_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('vendor_bill_upload_order_idx').on(t.orderId)],
+);
