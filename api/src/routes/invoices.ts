@@ -9,7 +9,7 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { invoiceFigures } from '../lib/figures.js';
+import { invoiceFigures, projectFigures } from '../lib/figures.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { contact, customerAdvance, expense, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, quotationItem, user, workspace } from '../db/schema/index.js';
@@ -198,15 +198,10 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
   // How much of the project's contract is already billed, so a new invoice can warn before going past it.
   let projectBilling: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null = null;
   if (inv.projectId) {
-    const [pb] = (
-      await db.execute(sql`
-        select p.contract_value::float as contract,
-          coalesce((select sum(i.total) from invoice i where i.project_id = p.id and i.kind = 'tax' and i.status <> 'void' and i.id <> ${inv.id}), 0)::float
-            - coalesce((select sum(c.total) from invoice c join invoice t on t.id = c.credit_for_id where t.project_id = p.id and c.kind = 'credit_note' and c.status not in ('draft', 'void')), 0)::float as invoiced_other,
-          (select f.received from figures_project f where f.id = p.id)::float as received,
-          coalesce((select sum(pp.amount + pp.tds + pp.bank_charges) from project_payment pp where pp.project_id = p.id and pp.invoice_id is null), 0)::float as unapplied
-        from project p where p.id = ${inv.projectId}`)
-    ).rows as Array<{ contract: number | null; invoiced_other: number; received: number; unapplied: number }>;
+    // From the one source of figures: the project's contract, what else is billed on it, and money not yet on an invoice.
+    const pf = (await projectFigures([inv.projectId])).get(inv.projectId);
+    const own = fig && inv.kind === 'tax' ? fig.billed - fig.credited : 0;
+    const pb = pf ? { contract: pf.contract, invoiced_other: pf.billed - pf.credited - own, received: pf.received, unapplied: pf.unapplied } : null;
     if (pb) projectBilling = { contract: pb.contract == null ? null : Number(pb.contract), invoicedOther: Number(pb.invoiced_other), received: Number(pb.received), unapplied: Number(pb.unapplied) };
   }
   const { shareToken: _t, ...rest } = inv;
@@ -871,16 +866,15 @@ export async function invoiceRoutes(app: FastifyInstance) {
           coalesce(sum(due), 0)::float as total
         from i where due > 0.005 group by client_name order by total desc`)
     ).rows as Array<{ clientName: string; current: number; d15: number; d30: number; d45: number; over45: number; total: number }>;
-    // Money a client paid that is not on an invoice yet (project advances, unused customer advances) is netted off.
+    // Money a client paid that is not on an invoice yet (project money, unused advances) is netted off, from the one
+    // source of figures (figures_contact).
     const credits = (
       await db.execute(sql`
-        select client, sum(amt)::float as credit from (
-          select p.client_name as client, (pp.amount + pp.tds + pp.bank_charges) as amt from project_payment pp join project p on p.id = pp.project_id where p.workspace_id = ${ctx.workspace.id} and pp.invoice_id is null
-          union all
-          select a.client_name, a.amount - a.refunded - coalesce((select sum(ip.amount) from invoice_payment ip where ip.advance_id = a.id), 0) from customer_advance a where a.workspace_id = ${ctx.workspace.id}
-        ) x group by client having sum(amt) > 0.005`)
-    ).rows as Array<{ client: string; credit: number }>;
-    return { rows: rows.map((r) => { const credit = Number(credits.find((c) => c.client === r.clientName)?.credit ?? 0); return { ...r, credit, net: Math.max(0, Math.round((r.total - credit) * 100) / 100) }; }) };
+        select c.company as company, c.name as client, (f.advance_unused + f.unapplied)::float as credit
+        from figures_contact f join contact c on c.id = f.id
+        where f.workspace_id = ${ctx.workspace.id} and f.advance_unused + f.unapplied > 0.005`)
+    ).rows as Array<{ client: string; company: string | null; credit: number }>;
+    return { rows: rows.map((r) => { const credit = Number(credits.find((c) => c.client === r.clientName || c.company === r.clientName)?.credit ?? 0); return { ...r, credit, net: Math.max(0, Math.round((r.total - credit) * 100) / 100) }; }) };
   });
 
   /** View-only link for the client (WhatsApp), with UPI and bank details for paying. */

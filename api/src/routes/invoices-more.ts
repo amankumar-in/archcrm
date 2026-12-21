@@ -6,6 +6,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { contactFigures } from '../lib/figures.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
 import { clientPortal, contact, customerAdvance, invoice, invoiceItem, invoicePayment, project, projectPayment, recurringInvoice, workspace } from '../db/schema/index.js';
@@ -550,14 +551,9 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       return { number: i.number, kind: i.kind, invoiceDate: i.invoiceDate, dueDate: i.dueDate, status: i.status, total: Number(i.total), balance: open && i.kind !== 'credit_note' ? r2(Number(i.total) - (paid.get(i.id) ?? 0)) : 0, token: i.shareToken };
     });
     const projects = await db.select({ id: project.id, name: project.name, status: project.status, clientToken: project.clientToken }).from(project).where(and(eq(project.workspaceId, row.w.id), eq(project.contactId, row.c.id)));
-    // Money the client paid that is not on an invoice yet counts towards what they owe.
-    const [cr] = (
-      await db.execute(sql`select coalesce(sum(amt), 0)::float as credit from (
-        select (pp.amount + pp.tds + pp.bank_charges) as amt from project_payment pp join project p on p.id = pp.project_id where p.contact_id = ${row.c.id} and pp.invoice_id is null
-        union all
-        select a.amount - a.refunded - coalesce((select sum(ip.amount) from invoice_payment ip where ip.advance_id = a.id), 0) from customer_advance a where a.contact_id = ${row.c.id}) x`)
-    ).rows as Array<{ credit: number }>;
-    const credit = r2(Number(cr?.credit ?? 0));
+    // Money the client paid that is not on an invoice yet counts towards what they owe (one source of figures).
+    const cf = (await contactFigures([row.c.id])).get(row.c.id);
+    const credit = r2((cf?.advanceUnused ?? 0) + (cf?.unapplied ?? 0));
     const payments = (
       await db.execute(sql`select * from (
         select pp.number, pp.received_on as date, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float as amount from project_payment pp join project p on p.id = pp.project_id where p.contact_id = ${row.c.id}

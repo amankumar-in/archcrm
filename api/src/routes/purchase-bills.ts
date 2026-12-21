@@ -13,6 +13,7 @@ import { db } from '../db/client.js';
 import { contact, project, purchaseBill, purchaseBillItem, purchaseBillPayment, purchaseOrder, purchaseOrderItem, user, vendorCredit, vendorProfile, workspace } from '../db/schema/index.js';
 import { logPurchase, nextPaymentMadeNumber, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { emailEnabled, sendMail } from '../lib/mail.js';
+import { billFigures, payables } from '../lib/figures.js';
 import { addCredit, creditNumber, openCredits, paidThroughOptions } from '../lib/purchase-credits.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { costCodes } from './project-tools.js';
@@ -237,17 +238,11 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       .where(and(...filters))
       .orderBy(q.dir === 'asc' ? asc(col) : desc(col), desc(purchaseBill.number))
       .limit(500);
-    const bills = rows.map((b) => ({ ...b, msme: Boolean(b.msme), ...ageing(b, Boolean(b.msme), today) }));
-    // The summary always covers every open bill, whatever view is shown.
-    const [sum] = await db
-      .select({
-        owed: sql<number>`coalesce(sum(${balanceSql}), 0)::float`,
-        overdue: sql<number>`coalesce(sum(case when ${purchaseBill.dueDate} < ${today} then ${balanceSql} else 0 end), 0)::float`,
-        dueWeek: sql<number>`coalesce(sum(case when ${purchaseBill.dueDate} >= ${today} and ${purchaseBill.dueDate} <= ${addDays(today, 7)} then ${balanceSql} else 0 end), 0)::float`,
-      })
-      .from(purchaseBill)
-      .where(and(eq(purchaseBill.workspaceId, ctx.workspace.id), q.projectId ? eq(purchaseBill.projectId, q.projectId) : undefined, q.vendorId ? eq(purchaseBill.vendorId, q.vendorId) : undefined));
-    return { bills, owed: r2(sum?.owed ?? 0), overdue: r2(sum?.overdue ?? 0), dueWeek: r2(sum?.dueWeek ?? 0) };
+    const due = await billFigures(rows.map((b) => b.id));
+    const bills = rows.map((b) => ({ ...b, msme: Boolean(b.msme), ...ageing(b, Boolean(b.msme), today), balance: due.get(b.id)?.due ?? 0 }));
+    // The summary covers every open bill, whatever view is shown, from the one source of figures (figures_bill).
+    const sum = await payables(ctx.workspace.id, { projectId: q.projectId, vendorId: q.vendorId });
+    return { bills, owed: sum.owed, overdue: sum.overdue, dueWeek: sum.dueWeek };
   });
 
   /** A bill typed in from the vendor's invoice, with or without an order (Zoho's New Bill). */
@@ -368,6 +363,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       credits: credits.map((c) => ({ id: c.id, number: c.number, kind: c.kind, date: c.date, balance: c.balance })),
       itc: { claimable: r2(b.cgst + b.sgst + b.igst - blockedItc), blocked: blockedItc },
       ...ageing(b, Boolean(profile?.msme), today),
+      balance: (await billFigures([b.id])).get(b.id)?.due ?? 0,
       paidThrough: await paidThroughOptions(ctx.workspace.id),
     };
   });
