@@ -75,6 +75,7 @@ const fields = {
   labels: z.array(z.uuid()).max(20).optional(),
   flagged: z.boolean().optional(),
   location: z.string().trim().max(120).nullish().transform((v) => v || null),
+  parentId: z.uuid().nullish(),
 };
 
 const ATTACH_MAX = 25 * 1024 * 1024;
@@ -194,6 +195,12 @@ export async function taskRoutes(app: FastifyInstance) {
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
     if (assignedTo) await assertActiveMember(ctx, assignedTo);
     await assertLinks(ctx, body);
+    // A subtask belongs to the same record as its parent, and a subtask can't have subtasks of its own.
+    if (body.parentId) {
+      const parent = await loadTask(ctx, body.parentId);
+      if (parent.parentId) throw badRequest('A subtask cannot have subtasks of its own.');
+      Object.assign(body, { leadId: body.leadId ?? parent.leadId, dealId: body.dealId ?? parent.dealId, contactId: body.contactId ?? parent.contactId, projectId: body.projectId ?? parent.projectId });
+    }
     const statuses = await boardStatuses(ctx.workspace.id);
     const column = statuses.find((st) => st.id === body.statusId) ?? statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
     const position = await endOfColumn(ctx.workspace.id, column.id);
@@ -220,6 +227,7 @@ export async function taskRoutes(app: FastifyInstance) {
       return row!;
     });
     await logTask(created.id, 'created this task', ctx.user.id);
+    if (created.parentId) await logTask(created.parentId, `added subtask "${created.title}"`, ctx.user.id);
     await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: taskLabelOf(created), link: `/app/tasks?task=${created.id}` });
     return reply.code(201).send({ task: created });
   });
@@ -299,6 +307,12 @@ export async function taskRoutes(app: FastifyInstance) {
     if (customNext) await db.update(task).set({ custom: customNext }).where(eq(task.id, current.id));
     if (body.assignedTo) await assertActiveMember(ctx, body.assignedTo);
     await assertLinks(ctx, body);
+    if (body.parentId) {
+      const parent = await loadTask(ctx, body.parentId);
+      if (parent.id === current.id || parent.parentId) throw badRequest('Choose a task that is not a subtask.');
+      const [child] = await db.select({ id: task.id }).from(task).where(eq(task.parentId, current.id)).limit(1);
+      if (child) throw badRequest('This task has subtasks, so it cannot become a subtask.');
+    }
     const { dueAt, ...rest } = body;
     const statuses = await boardStatuses(ctx.workspace.id);
     // Status and board column stay in step: ticking done moves the card to the Done column, and the other way round.
@@ -531,7 +545,7 @@ export async function taskRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'tasks.view');
     const t = await loadTask(ctx, request.params.id);
-    const [checklist, comments, attachments, activity, [links]] = await Promise.all([
+    const [checklist, comments, attachments, activity, [links], subtasks, [parent]] = await Promise.all([
       db.select().from(taskCheckItem).where(eq(taskCheckItem.taskId, t.id)).orderBy(asc(taskCheckItem.position)),
       db
         .select({ id: taskComment.id, body: taskComment.body, mentions: taskComment.mentions, createdAt: taskComment.createdAt, editedAt: taskComment.editedAt, createdBy: taskComment.createdBy, authorName: user.name })
@@ -555,8 +569,15 @@ export async function taskRoutes(app: FastifyInstance) {
         .leftJoin(project, eq(project.id, task.projectId))
         .leftJoin(user, eq(user.id, task.createdBy))
         .where(eq(task.id, t.id)),
+      db
+        .select({ id: task.id, number: task.number, title: task.title, status: task.status, dueAt: task.dueAt, assignedTo: task.assignedTo, assigneeName: user.name })
+        .from(task)
+        .leftJoin(user, eq(user.id, task.assignedTo))
+        .where(eq(task.parentId, t.id))
+        .orderBy(asc(task.number)),
+      t.parentId ? db.select({ id: task.id, number: task.number, title: task.title }).from(task).where(eq(task.id, t.parentId)) : Promise.resolve([]),
     ]);
-    return { task: t, checklist, comments, attachments, activity, ...links };
+    return { task: t, checklist, comments, attachments, activity, ...links, subtasks, parent: parent ?? null };
   });
 
   // ---------- Checklist ----------

@@ -69,6 +69,7 @@ export interface TaskDetail {
     dealId: string | null;
     watchers: string[];
     createdAt: string;
+    parentId?: string | null;
   };
   checklist: Array<{ id: string; text: string; done: boolean; position: number }>;
   comments: Array<{ id: string; body: string; mentions: string[]; createdAt: string; createdBy: string | null; authorName: string | null }>;
@@ -78,6 +79,9 @@ export interface TaskDetail {
   dealName: string | null;
   projectName: string | null;
   reporterName: string | null;
+  /** Subtasks (their own person, due date and status), and the parent when this is a subtask. */
+  subtasks?: Array<{ id: string; number: number | null; title: string; status: 'open' | 'done'; dueAt: string | null; assignedTo: string | null; assigneeName: string | null }>;
+  parent?: { id: string; number: number | null; title: string } | null;
 }
 
 export const taskKey = (n: number | null) => (n ? `T-${n}` : 'T-');

@@ -12,12 +12,12 @@ import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
-import { formatDateTime, fromLocalInput, timeAgo, toLocalInput, useMembers } from '../../lib/leads';
+import { formatDate, formatDateTime, fromLocalInput, timeAgo, toLocalInput, useMembers } from '../../lib/leads';
 import { taskKey, type BoardData, type BoardStatus, type TaskDetail } from '../../lib/taskboard';
 import { formatSize, uploadForm } from '../../lib/documents';
 import { labels } from '../../labels';
@@ -347,6 +347,13 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 <span aria-hidden="true">/</span>
               </>
             )}
+            {/* A subtask's parent, as Jira shows it in the breadcrumb. */}
+            {data.parent && (
+              <>
+                <Link to={`?task=${data.parent.id}`} title={`${b.subtaskOf} ${taskKey(data.parent.number)} ${data.parent.title}`}>{taskKey(data.parent.number)}</Link>
+                <span aria-hidden="true">/</span>
+              </>
+            )}
             <span className="tpanel-key">{taskKey(task.number)}</span>
           </span>
         </ModalTitle>
@@ -472,6 +479,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 </form>
               )}
             </section>
+            {!task.parentId && <Subtasks data={data} editable={editable} members={members} onChanged={refresh} />}
             <section className="tpanel-section">
               <h3>{b.attachments}</h3>
               <ul className="tfiles">
@@ -987,5 +995,71 @@ export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; o
         </Button>
       </ModalFooter>
     </ModalDialog>
+  );
+}
+
+/** Subtasks (Jira and Asana): smaller pieces of the task, each with its own person and due date, in their owners' work. */
+function Subtasks({ data, editable, members, onChanged }: { data: TaskDetail; editable: boolean; members: Array<{ userId: string; name: string }>; onChanged: () => Promise<unknown> }) {
+  const [, setParams] = useSearchParams();
+  const [v, setV] = useState({ title: '', assignedTo: data.task.assignedTo ?? '', due: '' });
+  const [error, setError] = useState<Error | null>(null);
+  const list = data.subtasks ?? [];
+  const done = list.filter((x) => x.status === 'done').length;
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      await onChanged();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  return (
+    <section className="tpanel-section">
+      <h3>{`${b.subtasks}${list.length ? ` · ${b.subtasksProgress(done, list.length)}` : ''}`}</h3>
+      <ErrorNotice error={error} />
+      <ul className="tcheck">
+        {list.map((x) => (
+          <li key={x.id}>
+            <Checkbox isChecked={x.status === 'done'} isDisabled={!editable} label={`${taskKey(x.number)} ${x.title}`} onChange={(e) => void run(() => api(`/api/tasks/${x.id}`, { method: 'PATCH', json: { status: e.currentTarget.checked ? 'done' : 'open' } }))} />
+            <span className="muted">{[x.assigneeName, x.dueAt ? formatDate(x.dueAt) : null].filter(Boolean).join(' · ')}</span>
+            <Button spacing="compact" appearance="subtle" onClick={() => setParams((p) => { const n = new URLSearchParams(p); n.set('task', x.id); return n; })}>
+              {b.subtaskOpen}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {editable && (
+        <form
+          className="subtask-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!v.title.trim()) return;
+            void run(async () => {
+              await api('/api/tasks', { method: 'POST', json: { title: v.title.trim(), parentId: data.task.id, assignedTo: v.assignedTo || null, dueAt: v.due ? new Date(`${v.due}T18:00:00+05:30`).toISOString() : null } });
+              setV({ ...v, title: '', due: '' });
+            });
+          }}
+        >
+          <Textfield isCompact aria-label={b.addSubtask} placeholder={b.addSubtask} value={v.title} onChange={(e) => setV({ ...v, title: e.currentTarget.value })} />
+          <div className="subtask-person">
+            <Select
+              aria-label={b.subtaskPerson}
+              spacing="compact"
+              options={members.map((m) => ({ value: m.userId, label: m.name }))}
+              value={members.filter((m) => m.userId === v.assignedTo).map((m) => ({ value: m.userId, label: m.name }))[0] ?? null}
+              onChange={(o) => setV({ ...v, assignedTo: o?.value ?? '' })}
+              {...sel}
+            />
+          </div>
+          <div className="subtask-due">
+            <Textfield isCompact type="date" aria-label={b.subtaskDue} value={v.due} onChange={(e) => setV({ ...v, due: e.currentTarget.value })} />
+          </div>
+          <Button type="submit" spacing="compact" isDisabled={!v.title.trim()}>
+            {b.subtaskAdd}
+          </Button>
+        </form>
+      )}
+    </section>
   );
 }

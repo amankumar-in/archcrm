@@ -1,6 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Tasks: to-dos for a person, optionally linked to a lead, deal or site visit.
 import { bigint, boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { project, projectStage } from './projects.js';
 import { user } from './auth.js';
 import { workspace } from './core.js';
@@ -38,6 +39,8 @@ export const task = pgTable(
     dueAt: timestamp('due_at', { withTimezone: true }),
     priority: text('priority').$type<'urgent' | 'high' | 'normal' | 'low'>().notNull().default('normal'),
     status: text('status').$type<'open' | 'done'>().notNull().default('open'),
+    /** A subtask's parent task (Jira and Asana subtasks: their own person, due date and status). One level only. */
+    parentId: uuid('parent_id').references((): AnyPgColumn => task.id, { onDelete: 'cascade' }),
     assignedTo: text('assigned_to').references(() => user.id, { onDelete: 'set null' }),
     // Set null, not cascade: deleting a lead must never delete project work that carries it (spine rule).
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),

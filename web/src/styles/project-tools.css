@@ -722,3 +722,23 @@
 .break-anywhere {
   overflow-wrap: anywhere;
 }
+
+/* Adding a subtask: title, person and due date on one line that wraps on a phone. */
+.subtask-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.subtask-add > :first-child {
+  flex: 1 1 12rem;
+}
+
+.subtask-person {
+  flex: 0 1 11rem;
+}
+
+.subtask-due {
+  flex: 0 1 10rem;
+}
