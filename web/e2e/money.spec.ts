@@ -58,3 +58,36 @@ test('the printed invoice counts a credit note once (review 2, blocker 2)', asyn
   await expect(totals.getByRole('row').filter({ hasText: /credit/i })).toContainText('₹23,600.00');
   await expect(totals.getByRole('row').filter({ hasText: /balance/i })).toContainText('₹0.00');
 });
+
+test('editing a paid invoice shows the new balance while editing (review 3)', async ({ page, request }) => {
+  const id = await issuedInvoice(request);
+  await api(request, 'POST', `/api/invoices/${id}/payments`, { amount: 59000, receivedOn: today(), mode: 'neft' });
+  await page.goto(`/app/invoices/${id}`);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const rate = page.getByRole('textbox', { name: 'Rate 1' });
+  await rate.fill('55000');
+  // ₹55,000 + 18% = ₹64,900, of which ₹59,000 is paid.
+  await expect(page.getByText(/Balance ₹5,900\.00/).first()).toBeVisible();
+});
+
+test('"Add to invoice" puts the unbilled expense on the draft at once (review 3)', async ({ page, request }) => {
+  const { project } = await api<{ project: { id: string } }>(request, 'POST', '/api/projects', { name: 'Kharadi flat', clientName: 'Asha Kulkarni', siteAddress: 'Kharadi, Pune 411014' });
+  await api(request, 'POST', '/api/expenses', { date: today(), projectId: project.id, costCode: 'Labour', description: 'Site cleaning', amount: 1200, mode: 'cash', paidThrough: 'Petty cash', billable: true });
+  const { invoice } = await api<{ invoice: { id: string } }>(request, 'POST', '/api/invoices', { kind: 'tax', projectId: project.id });
+  await page.goto(`/app/invoices/${invoice.id}`);
+  await page.getByRole('button', { name: 'Add to invoice' }).click();
+  await expect(page.getByRole('textbox', { name: 'Item 1' })).toHaveValue(/Site cleaning/);
+});
+
+test('dark mode stays set across pages and reloads (review 3)', async ({ page, request }) => {
+  const id = await issuedInvoice(request);
+  await page.goto('/app');
+  await page.evaluate(() => localStorage.setItem('archcrm.colorMode', 'dark'));
+  for (const url of ['/app/invoices', `/app/invoices/${id}`, `/app/invoices/${id}/print`, '/app/purchase', '/app/invoices']) {
+    await page.goto(url);
+    await page.waitForLoadState('networkidle');
+  }
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-color-mode', 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('archcrm.colorMode'))).toBe('dark');
+});

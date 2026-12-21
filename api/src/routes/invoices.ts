@@ -275,6 +275,7 @@ export interface PaymentInput {
 /** Record money received on an issued invoice: on the project for project invoices, else on the invoice. A paid
  *  retainer becomes an advance the client can draw on later invoices. Used by the form and the payment gateway. */
 export async function recordInvoicePayment(workspaceId: string, userId: string | null, inv: Invoice, body: PaymentInput) {
+  const receiptNumber = await nextReceiptNumber(workspaceId);
   if (inv.kind !== 'tax' && inv.kind !== 'retainer') throw badRequest('Record payments on the tax invoice. Turn this proforma into a tax invoice first.');
   if (inv.status === 'draft' || inv.status === 'pending_approval' || inv.status === 'void') throw badRequest('Issue the invoice before recording a payment.');
     const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
@@ -295,10 +296,10 @@ export async function recordInvoicePayment(workspaceId: string, userId: string |
       const room = Math.max(0, cap - Number(pb.received));
       throw badRequest(room > 0 ? `The project can only take ${inr(room)} more: its contract is ${inr(Number(pb.contract))} and ${inr(Number(pb.received))} is already received.` : `This project is already paid in full (${inr(Number(pb.received))} received on a ${inr(Number(pb.contract))} contract). Raise a credit note or record a refund instead.`);
     }
-    await db.insert(projectPayment).values({ number: await nextReceiptNumber(workspaceId), projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv.id, amount: body.amount, tds: body.tds, bankCharges: Math.round(body.bankCharges), depositTo: body.depositTo, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note: body.note ?? `Against ${inv.number}`, createdBy: userId });
+    await db.insert(projectPayment).values({ number: receiptNumber, projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv.id, amount: body.amount, tds: body.tds, bankCharges: Math.round(body.bankCharges), depositTo: body.depositTo, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note: body.note ?? `Against ${inv.number}`, createdBy: userId });
   } else {
     const { note, ...rest } = body;
-    await db.insert(invoicePayment).values({ ...rest, number: await nextReceiptNumber(workspaceId), note: note ?? null, invoiceId: inv.id, createdBy: userId });
+    await db.insert(invoicePayment).values({ ...rest, number: receiptNumber, note: note ?? null, invoiceId: inv.id, createdBy: userId });
   }
   if (inv.kind === 'retainer') {
     // The retainer's money is held as an advance, to be used on the tax invoices that follow.
@@ -309,7 +310,7 @@ export async function recordInvoicePayment(workspaceId: string, userId: string |
     });
   }
   await settle(inv);
-  await logPurchase(workspaceId, 'invoice', inv.id, `Payment of ₹${body.amount.toLocaleString('en-IN')} received (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})${body.tds ? `, TDS ₹${body.tds.toLocaleString('en-IN')}` : ''}${body.bankCharges ? `, bank charges ₹${body.bankCharges.toLocaleString('en-IN')}` : ''}`, userId);
+  await logPurchase(workspaceId, 'invoice', inv.id, `Payment PR-${String(receiptNumber).padStart(4, '0')} of ₹${body.amount.toLocaleString('en-IN')} received (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})${body.tds ? `, TDS ₹${body.tds.toLocaleString('en-IN')}` : ''}${body.bankCharges ? `, bank charges ₹${body.bankCharges.toLocaleString('en-IN')}` : ''}`, userId);
 }
 
 /**
@@ -335,8 +336,13 @@ export async function applyProjectCredits(projectId: string, onlyInvoiceId?: str
       for (const pay of free) {
         if (left <= 0) break;
         const value = pay.amount + pay.tds + pay.bankCharges;
+        // A part of the same payment already on this invoice takes the new money, so one payment stays one row.
+        const [same] = pay.number ? await tx.select().from(projectPayment).where(and(eq(projectPayment.invoiceId, inv.id), eq(projectPayment.projectId, projectId), eq(projectPayment.number, pay.number))) : [];
         if (value <= left) {
-          await tx.update(projectPayment).set({ invoiceId: inv.id }).where(eq(projectPayment.id, pay.id));
+          if (same) {
+            await tx.update(projectPayment).set({ amount: same.amount + pay.amount, tds: same.tds + pay.tds, bankCharges: same.bankCharges + pay.bankCharges }).where(eq(projectPayment.id, same.id));
+            await tx.delete(projectPayment).where(eq(projectPayment.id, pay.id));
+          } else await tx.update(projectPayment).set({ invoiceId: inv.id }).where(eq(projectPayment.id, pay.id));
           left -= value;
           applied += value;
         } else {
@@ -345,14 +351,16 @@ export async function applyProjectCredits(projectId: string, onlyInvoiceId?: str
           const chargesPart = left - cashPart - tdsPart;
           const { id: _i, createdAt: _c, number: _n, ...rest } = pay;
           await tx.update(projectPayment).set({ amount: pay.amount - cashPart, tds: pay.tds - tdsPart, bankCharges: pay.bankCharges - chargesPart }).where(eq(projectPayment.id, pay.id));
-          await tx.insert(projectPayment).values({ ...rest, amount: cashPart, tds: tdsPart, bankCharges: chargesPart, invoiceId: inv.id, number: pay.number });
+          if (same) await tx.update(projectPayment).set({ amount: same.amount + cashPart, tds: same.tds + tdsPart, bankCharges: same.bankCharges + chargesPart }).where(eq(projectPayment.id, same.id));
+          else await tx.insert(projectPayment).values({ ...rest, amount: cashPart, tds: tdsPart, bankCharges: chargesPart, invoiceId: inv.id, number: pay.number });
           applied += left;
           left = 0;
         }
       }
     });
     await settle(inv);
-    await logPurchase(inv.workspaceId, 'invoice', inv.id, 'Money already received on the project was applied to this invoice', null);
+    const here = Math.round((Number(inv.total) - settled - left) * 100) / 100;
+    if (here > 0) await logPurchase(inv.workspaceId, 'invoice', inv.id, `${inr(here)} already received on the project was applied to this invoice`, null);
   }
   return applied;
 }

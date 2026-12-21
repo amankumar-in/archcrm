@@ -98,7 +98,9 @@ export async function paymentRoutes(app: FastifyInstance) {
             .leftJoin(invoice, eq(invoice.id, projectPayment.invoiceId))
             .where(and(eq(projectPayment.projectId, r.projectId!), eq(projectPayment.number, Number(r.number.slice(3)))))
         : [];
-    const history = r.invoiceId ? (await purchaseHistory('invoice', r.invoiceId)).filter((h) => /payment|receipt|refund|applied/i.test(h.text)) : [];
+    // Only this payment's own events: by its number, or (for lines logged before numbers) by its amount.
+    const amountText = rupees(r.amount);
+    const history = r.invoiceId ? (await purchaseHistory('invoice', r.invoiceId)).filter((h) => (r.number && h.text.includes(r.number)) || (!/PR-\d{4}/.test(h.text) && h.text.includes(amountText) && /payment|receipt|refund/i.test(h.text))) : [];
     return { receipt: r, parts: parts.map((p) => ({ ...p, total: p.amount + p.tds + p.bankCharges })), history, firm: firmDetails(ctx.workspace), emailOn: emailEnabled() };
   });
 

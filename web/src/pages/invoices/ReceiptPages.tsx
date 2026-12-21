@@ -68,8 +68,6 @@ export function ReceiptPage() {
   if (!q.data) return <ErrorNotice error={q.error} />;
   const { receipt: r, parts } = q.data;
   const total = r.amount + r.tds + r.bankCharges;
-  // A payment split across invoices is one payment: the header shows all of it.
-  const whole = parts.length > 1 ? parts.reduce((x, p) => x + p.total, 0) : total;
   const label = r.number ?? t.paymentNo;
   const refresh = () => queryClient.invalidateQueries();
   const edit = can('invoices.edit');
@@ -78,7 +76,7 @@ export function ReceiptPage() {
       <PageHeader
         crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.payments, to: '/app/invoices/payments' }]}
         title={`${label} · ${r.clientName}`}
-        description={[formatFullDate(r.receivedOn), inr2(parts.length > 1 ? whole : r.amount), t.modes[r.mode] ?? r.mode].join(' · ')}
+        description={[formatFullDate(r.receivedOn), inr2(r.amount), t.modes[r.mode] ?? r.mode].join(' · ')}
         actions={
           <span className="quick-actions">
             <LinkButton href={`${receiptHref(r.src, r.id)}/print`}>{t.receipt}</LinkButton>

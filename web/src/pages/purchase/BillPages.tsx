@@ -133,7 +133,7 @@ export function BillsList() {
             bulk={can('purchase.edit') ? [{ label: t.bulkPay, run: (sel) => setPaying(sel.filter((b) => b.balance > 0)) }] : undefined}
             empty={<EmptyState header={labels.purchase.noBills} description={labels.purchase.noBillsBody} />}
             columns={[
-              { key: 'date', label: t.billDate, value: (b) => b.billDate, filter: 'date', render: (b) => formatDate(b.billDate) },
+              { tabletHidden: true, key: 'date', label: t.billDate, value: (b) => b.billDate, filter: 'date', render: (b) => formatDate(b.billDate) },
               { key: 'number', label: labels.purchase.billNo, fixed: true, value: (b) => billNumber(b.number), render: (b) => <Link to={`/app/purchase/bills/${b.id}`}>{billNumber(b.number)}</Link> },
               { secondary: true, key: 'vendorBill', label: t.vendorBillNo, value: (b) => b.vendorBillNumber, render: (b) => b.vendorBillNumber ?? '—' },
               {
@@ -529,10 +529,10 @@ export function BillPage() {
                   <thead>
                     <tr>
                       <th scope="col">{t.colItem}</th>
-                      <th scope="col">{t.colHead}</th>
+                      <th scope="col" className="hide-phone">{t.colHead}</th>
                       <th scope="col" className="num">{t.colQty}</th>
-                      <th scope="col" className="num">{t.colRate}</th>
-                      <th scope="col" className="num">{t.colGst}</th>
+                      <th scope="col" className="num hide-phone">{t.colRate}</th>
+                      <th scope="col" className="num hide-phone">{t.colGst}</th>
                       <th scope="col" className="num">{t.colAmount}</th>
                     </tr>
                   </thead>
@@ -545,10 +545,10 @@ export function BillPage() {
                             <span className="muted">{[i.hsnSac ? `${t.colHsn} ${i.hsnSac}` : null, i.itcEligible ? null : t.itcBlocked].filter(Boolean).join(' · ')}</span>
                           </span>
                         </th>
-                        <td>{i.costCode ?? '—'}</td>
+                        <td className="hide-phone">{i.costCode ?? '—'}</td>
                         <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
-                        <td className="num">{inr2(i.rate)}</td>
-                        <td className="num">{`${Number(i.gstRate)}%`}</td>
+                        <td className="num hide-phone">{inr2(i.rate)}</td>
+                        <td className="num hide-phone">{`${Number(i.gstRate)}%`}</td>
                         <td className="num">{inr2(i.amount)}</td>
                       </tr>
                     ))}
@@ -617,8 +617,8 @@ export function BillPage() {
                         <tr>
                           <th scope="col">{t.paymentNo}</th>
                           <th scope="col">{t.paidOn}</th>
-                          <th scope="col">{t.mode}</th>
-                          <th scope="col">{t.reference}</th>
+                          <th scope="col" className="hide-phone">{t.mode}</th>
+                          <th scope="col" className="hide-phone">{t.reference}</th>
                           <th scope="col" className="num">{t.colAmount}</th>
                           <th scope="col">
                             <span className="visually-hidden">{labels.common.delete}</span>
@@ -632,8 +632,8 @@ export function BillPage() {
                               <Link to={`/app/purchase/payments/${p.id}`} className="strong">{paymentMadeNumber(p.number)}</Link>
                             </td>
                             <td>{formatDate(p.paidOn)}</td>
-                            <td>{p.creditId ? t.viaCredit(p.reference ?? '') : [labels.quotes.modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')}</td>
-                            <td>{p.creditId ? '—' : (p.reference ?? '—')}</td>
+                            <td className="hide-phone">{p.creditId ? t.viaCredit(p.reference ?? '') : [labels.quotes.modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')}</td>
+                            <td className="hide-phone">{p.creditId ? '—' : (p.reference ?? '—')}</td>
                             <td className="num">{inr2(p.amount + p.tds)}</td>
                             <td>
                               {can('purchase.delete') && (

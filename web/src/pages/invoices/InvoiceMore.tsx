@@ -97,9 +97,9 @@ export function PaymentsReceived() {
             columns={[
               { key: 'date', label: t.col.date, value: (p) => p.date, filter: 'date', render: (p) => formatDate(p.date) },
               { key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => <span className="strong">{p.number ?? '—'}</span> },
-              { key: 'type', label: t.colType, value: (p) => t.paymentTypes[p.type], render: (p) => t.paymentTypes[p.type] ?? p.type },
+              { tabletHidden: true, key: 'type', label: t.colType, value: (p) => t.paymentTypes[p.type], render: (p) => t.paymentTypes[p.type] ?? p.type },
               { key: 'client', label: t.col.client, value: (p) => p.clientName, render: (p) => <span className="strong">{p.clientName}</span> },
-              { key: 'invoice', label: t.col.number, value: (p) => p.invoiceNumber, render: (p) => (p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`}>{p.invoiceNumber ?? t.draftNumber}</Link> : '—') },
+              { tabletHidden: true, key: 'invoice', label: t.col.number, value: (p) => p.invoiceNumber, render: (p) => (p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`}>{p.invoiceNumber ?? t.draftNumber}</Link> : '—') },
               { secondary: true, key: 'reference', label: t.colReference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
               { secondary: true, key: 'mode', label: t.mode, value: (p) => t.modes[p.mode] ?? p.mode, render: (p) => t.modes[p.mode] ?? p.mode },
               { key: 'amount', label: t.col.amount, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },

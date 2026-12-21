@@ -31,7 +31,9 @@ const emit = () => listeners.forEach((l) => l());
 export function toast(title: string | undefined | null, opts: { description?: string; kind?: Kind; actions?: ToastAction[]; persist?: boolean } = {}) {
   if (!title || !title.trim()) return;
   const id = ++seq;
-  toasts = [{ id, title, description: opts.description, kind: opts.kind ?? 'success', actions: opts.actions ?? [], persist: Boolean(opts.persist) }, ...toasts.slice(0, 2)];
+  // The same message again (an autosave every few seconds) replaces the old one instead of stacking up.
+  const others = toasts.filter((x) => x.title !== title || x.description !== opts.description);
+  toasts = [{ id, title, description: opts.description, kind: opts.kind ?? 'success', actions: opts.actions ?? [], persist: Boolean(opts.persist) }, ...others.slice(0, 2)];
   emit();
 }
 

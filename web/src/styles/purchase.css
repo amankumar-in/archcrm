@@ -278,3 +278,18 @@
   font: var(--ds-font-body-small);
   color: var(--ds-text-warning);
 }
+
+/* Columns a phone leaves out of record tables (rate, GST, cost head, payment mode); the amount stays. */
+@media (max-width: 767px) {
+  .hide-phone {
+    display: none;
+  }
+  /* Tables that drop columns on a phone fit the screen instead of scrolling sideways. */
+  .budget-table:has(.hide-phone) {
+    min-inline-size: 0;
+  }
+}
+dl.qdoc-totals,
+dl.quote-totals {
+  box-sizing: border-box;
+}

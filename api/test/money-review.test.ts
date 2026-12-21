@@ -119,6 +119,30 @@ describe('editing issued invoices', () => {
   });
 });
 
+describe('review round 3 money bugs', () => {
+  it('keeps one payment as one row when an edit takes more of it, and the repair recomputes old records', async () => {
+    const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Kulkarni bungalow', clientName: 'Asha Kulkarni', contractValue: 500000, siteAddress: 'Baner, Pune 411045' })).json().project;
+    await call(app, owner, 'POST', `/api/projects/${p.id}/payments`, { amount: 200000, receivedOn: today, mode: 'neft' });
+    const id = await projectInvoice(accounts, p.id, 50000);
+    await call(app, accounts, 'POST', `/api/invoices/${id}/issue`, {});
+    const body = (rate: number) => ({ projectId: p.id, contactId, clientName: 'Asha Kulkarni', placeOfSupply: 'MH', invoiceDate: today, dueDate: today, items: [{ description: 'Kitchen', unit: 'lumpsum', quantity: 1, rate, gstRate: 18 }] });
+    expect((await call(app, accounts, 'PUT', `/api/invoices/${id}`, body(60000))).statusCode).toBe(200);
+    const d = (await call(app, accounts, 'GET', `/api/invoices/${id}`)).json();
+    expect(d.invoice.status).toBe('paid');
+    expect(d.payments).toHaveLength(1);
+    expect(d.payments[0].amount).toBe(70800);
+    // A record left wrong by older code is put right by the repair.
+    await pool.query(`update invoice set status = 'paid' where id = $1`, [id]);
+    await pool.query(`update invoice_item set rate = 70000, amount = 70000 where invoice_id = $1`, [id]);
+    await pool.query(`update invoice set total = 82600 where id = $1`, [id]);
+    const { recomputeMoney } = await import('../src/lib/recompute.js');
+    await recomputeMoney();
+    const after = (await call(app, accounts, 'GET', `/api/invoices/${id}`)).json();
+    expect(after.invoice.status).toBe('partly_paid');
+    expect(after.balance).toBe(82600 - 70800);
+  });
+});
+
 describe('review round 2 money bugs', () => {
   it('raising the amount on a paid invoice makes it part paid again, everywhere', async () => {
     const id = (await call(app, accounts, 'POST', '/api/invoices', { kind: 'tax', contactId })).json().invoice.id;

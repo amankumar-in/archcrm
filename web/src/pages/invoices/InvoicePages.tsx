@@ -203,7 +203,7 @@ export function InvoiceList() {
                 ),
               },
               { key: 'kind', label: t.col.kind, hidden: true, value: (r) => kindLabel(r.kind), filter: [t.kinds.tax, t.kinds.proforma, t.kinds.credit_note].map((v) => ({ value: v, label: v })), render: (r) => kindLabel(r.kind) },
-              { key: 'date', label: t.col.date, value: (r) => r.invoiceDate, filter: 'date', render: (r) => formatDate(r.invoiceDate) },
+              { tabletHidden: true, key: 'date', label: t.col.date, value: (r) => r.invoiceDate, filter: 'date', render: (r) => formatDate(r.invoiceDate) },
               { key: 'client', label: t.col.client, value: (r) => r.clientName, render: (r) => r.clientName },
               { secondary: true, key: 'project', label: t.col.project, value: (r) => r.projectName, filter: [...new Set(rows.map((r) => r.projectName).filter(Boolean))].map((n) => ({ value: n!, label: n! })), render: (r) => <LinkedTo record={r} /> },
               { secondary: true, key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => <span className={r.overdue ? 'text-danger' : undefined}>{r.dueDate ? formatDate(r.dueDate) : '—'}</span> },
@@ -346,7 +346,7 @@ export function InvoicePage() {
   const query = useQuery({ queryKey: ['invoices', 'detail', id], queryFn: () => api<InvoiceDetail>(`/api/invoices/${id}`) });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  return <InvoiceEditor key={`${id}-${query.data.invoice.status}-${query.data.payments.length}`} data={query.data} />;
+  return <InvoiceEditor key={`${id}-${query.data.invoice.status}-${query.data.payments.length}-${query.data.items.map((i) => i.id).join('.')}`} data={query.data} />;
 }
 
 interface Row {
@@ -398,6 +398,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const [removeId, setRemoveId] = useState<string | null>(null);
   const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) }));
   const totals = quoteTotals(items, data.firm.state, h.placeOfSupply || null);
+  // While an issued invoice is being edited, the balance follows the new total.
+  const balanceNow = editable && !isDraft ? Math.max(0, Math.round((totals.total - data.paid - data.credited) * 100) / 100) : data.balance;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['invoices'] });
   const title = inv.number ?? `${kindLabel(inv.kind)} · ${t.draftNumber}`;
   const termDays = h.dueDate ? Math.round((Date.parse(h.dueDate) - Date.parse(h.invoiceDate)) / 86_400_000) : null;
@@ -513,7 +515,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         }
         description={[
           inr2(editable ? totals.total : Number(inv.total)),
-          inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' ? `${t.balanceLine(inr2(data.paid), inr2(data.balance))}${data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}` : null,
+          inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' ? `${t.balanceLine(inr2(data.paid), inr2(balanceNow))}${data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}` : null,
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -887,7 +889,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                     </>
                   )}
                   <dt className="quote-grand">{t.balance}</dt>
-                  <dd className={data.overdue ? 'quote-grand text-danger' : 'quote-grand'}>{inr2(data.balance)}</dd>
+                  <dd className={data.overdue ? 'quote-grand text-danger' : 'quote-grand'}>{inr2(balanceNow)}</dd>
                 </>
               )}
             </dl>
