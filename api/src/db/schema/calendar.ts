@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Calendar events: meetings and other appointments that are not site visits or tasks.
 // Site visits, tasks and lead follow-ups keep their own tables and are merged into the calendar view.
-import { boolean, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { deal } from './deals.js';
@@ -30,6 +30,8 @@ export const calendarEvent = pgTable(
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
     /** Other people from the firm who attend (user ids). */
     attendees: text('attendees').array().notNull().default([]),
+    /** Each guest's answer: yes, no or maybe, by user id. No entry means not answered yet. */
+    responses: jsonb('responses').$type<Record<string, 'yes' | 'no' | 'maybe'>>().notNull().default({}),
     /** Minutes before the start to remind the organiser and attendees; null for no reminder. */
     reminderMinutes: integer('reminder_minutes'),
     /** Repeats: daily, weekly or monthly, until the given date (inclusive). Edits apply to the whole series. */

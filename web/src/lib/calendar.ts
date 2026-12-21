@@ -7,6 +7,8 @@ export interface CalendarItem {
   id: string;
   repeats?: boolean;
   recurrence?: string | null;
+  ownerId?: string | null;
+  responses?: Record<string, 'yes' | 'no' | 'maybe'>;
   title: string;
   start: string;
   end: string;

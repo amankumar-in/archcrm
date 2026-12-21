@@ -332,16 +332,26 @@
   opacity: 0.4;
 }
 
+/* Google: bold title, then the time, then the place, each on its own line and cut cleanly.
+   Lines never shrink, so a line that does not fit is hidden by the block instead of drawn over another. */
+.gc-event > span {
+  flex-shrink: 0;
+}
+
 .gc-event-time {
+  overflow: hidden;
   font-weight: var(--ds-font-weight-regular);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .gc-event-title {
+  order: -1;
   overflow: hidden;
   color: var(--ds-text);
   font-weight: var(--ds-font-weight-bold);
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gc-event-sub {
@@ -357,14 +367,38 @@
   align-items: center;
 }
 
-.gc-event.is-short .gc-event-sub {
+.gc-event.is-short .gc-event-sub,
+.gc-event.is-short .gc-event-people {
   display: none;
+}
+
+/* Short items read "Title, 10 AM" on one line (CAL-028). */
+.gc-event.is-short .gc-event-title {
+  flex-shrink: 1;
+  min-inline-size: 0;
+}
+
+.gc-event.is-short .gc-event-title::after {
+  font-weight: var(--ds-font-weight-regular);
+  content: ",";
 }
 
 .gc-event-people {
   display: flex;
   gap: var(--ds-space-025);
   margin-block-start: auto;
+}
+
+/* Team avatars sit in the bottom corner of tall blocks only, never over the text (audit item 9). */
+.gc-event:not(.gc-span-1, .gc-span-2, .gc-span-3, .gc-span-4) .gc-event-people {
+  position: absolute;
+  inset-block-end: var(--ds-space-025);
+  inset-inline-end: var(--ds-space-025);
+}
+
+.gc-event.gc-span-3 .gc-event-people,
+.gc-event.gc-span-4 .gc-event-people {
+  display: none;
 }
 
 .gc-resize {
@@ -509,8 +543,89 @@
   gap: var(--ds-space-100);
 }
 
-.gc-quick-types {
+.gc-quick-tabs {
+  display: flex;
+  gap: var(--ds-space-050);
+}
+
+.gc-quick-tabs button {
+  padding: var(--ds-space-050) var(--ds-space-150);
+  border: none;
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+.gc-quick-tabs button.is-on {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.gc-quick-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.gc-quick-label {
+  flex: none;
+  inline-size: 4rem;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.gc-quick-select {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-075);
+  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}
+
+.gc-quick-guests {
+  display: flex;
   flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.gc-guest {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-025) var(--ds-space-100) var(--ds-space-025) var(--ds-space-025);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.gc-guest.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.gc-guest.is-organiser {
+  cursor: default;
+}
+
+/* The quick-create card has no empty band: close sits at the top right corner. */
+.gc-quick {
+  position: relative;
+}
+
+.gc-quick > .gc-pop-head {
+  position: absolute;
+  inset-block-start: var(--ds-space-100);
+  inset-inline-end: var(--ds-space-100);
 }
 
 .gc-quick-when {
@@ -527,8 +642,10 @@
 
 /* ---------- Month ---------- */
 .gc-month {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  --gc-mn: 7;
+
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: var(--ds-border-width, 1px) solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
@@ -544,18 +661,65 @@
   text-transform: uppercase;
 }
 
+.gc-month-head,
+.gc-mweek {
+  display: grid;
+  grid-template-columns: repeat(var(--gc-mn), minmax(0, 1fr));
+}
+
+/* A week row: the day cells fill the row behind; bars and chips sit in lanes on top. */
+.gc-mweek {
+  grid-template-rows: 2.25rem repeat(3, 1.5rem) minmax(0, 1fr);
+  row-gap: var(--ds-space-025);
+  min-block-size: 7.5rem;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.gc-mweek:last-child {
+  border-block-end: 0;
+}
+
 .gc-month-day {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-025);
-  min-block-size: 7.5rem;
+  grid-row: 1 / -1;
   padding: var(--ds-space-050);
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
   border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
 }
 
-.gc-month-day:nth-child(7n + 1) {
+.gc-month-day.gc-mc-1 {
   border-inline-start: 0;
+}
+
+.gc-mbar,
+.gc-month-more {
+  z-index: 1;
+  min-inline-size: 0;
+  margin-inline: var(--ds-space-050);
+}
+
+.gc-mbar {
+  inline-size: auto;
+}
+
+.gc-mbar.is-allday {
+  border-inline-start: 0;
+  background-color: var(--cal-accent);
+}
+
+.gc-mbar:not(.is-allday) {
+  border-inline-start: 0;
+  background: none;
+}
+
+.gc-mbar:not(.is-allday)::before {
+  flex: none;
+  align-self: center;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--cal-accent-bold);
+  content: "";
 }
 
 .gc-month-day.is-outside {
@@ -568,7 +732,9 @@
 
 .gc-month-num {
   align-self: center;
-  inline-size: 1.75rem;
+  min-inline-size: 1.75rem;
+  padding: 0 var(--ds-space-050);
+  white-space: nowrap;
   block-size: 1.75rem;
   border: 0;
   border-radius: var(--ds-radius-full);
@@ -1180,11 +1346,11 @@
 
 /* Month with Saturday or Sunday hidden. */
 .gc-month.gc-mcols-5 {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  --gc-mn: 5;
 }
 
 .gc-month.gc-mcols-6 {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  --gc-mn: 6;
 }
 
 .gc-schedule-span {
@@ -1246,6 +1412,8 @@
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-semibold);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -1319,6 +1487,129 @@
   }
 
   .gc-top-name {
+    display: none;
+  }
+}
+
+/* Month week rows: column and lane positions (generated). */
+.gc-mc-1 { grid-column-start: 1; }
+.gc-mc-2 { grid-column-start: 2; }
+.gc-mc-3 { grid-column-start: 3; }
+.gc-mc-4 { grid-column-start: 4; }
+.gc-mc-5 { grid-column-start: 5; }
+.gc-mc-6 { grid-column-start: 6; }
+.gc-mc-7 { grid-column-start: 7; }
+.gc-mr-2 { grid-row-start: 2; }
+.gc-mr-3 { grid-row-start: 3; }
+.gc-mr-4 { grid-row-start: 4; }
+.gc-mr-5 { grid-row-start: 5; }
+
+
+/* ---------- Guests and answers on the event card ---------- */
+.gc-rsvp-badge {
+  position: relative;
+  display: inline-flex;
+}
+
+.gc-rsvp-badge.is-yes::after,
+.gc-rsvp-badge.is-no::after,
+.gc-rsvp-badge.is-maybe::after {
+  position: absolute;
+  inset-block-end: -0.125rem;
+  inset-inline-end: -0.125rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border: var(--ds-border-width-selected, 2px) solid var(--ds-surface-overlay);
+  border-radius: var(--ds-radius-full);
+  content: "";
+}
+
+.gc-rsvp-badge.is-yes::after {
+  background-color: var(--ds-background-success-bold);
+}
+
+.gc-rsvp-badge.is-no::after {
+  background-color: var(--ds-background-danger-bold);
+}
+
+.gc-rsvp-badge.is-maybe::after {
+  background-color: var(--ds-background-neutral-bold);
+}
+
+.gc-going {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding-block-start: var(--ds-space-100);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.gc-going > span {
+  margin-inline-end: auto;
+  color: var(--ds-text-subtle);
+}
+
+.gc-going button {
+  padding: var(--ds-space-050) var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.gc-going button.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+/* ---------- Search results across dates ---------- */
+.gc-results {
+  padding: var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.gc-results-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gc-abar-cell {
+  z-index: 1;
+  display: flex;
+  min-inline-size: 0;
+}
+
+.gc-abar-cell .gc-abar {
+  flex: 1 1 auto;
+}
+
+/* Outside working hours. */
+.gc-offhours {
+  grid-column: 1;
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  pointer-events: none;
+}
+
+.gc-head:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Tablet: one top row; the team switch keeps its toggle and drops its words. */
+@media (width >= 48rem) and (width < 64rem) {
+  .gc-top {
+    flex-wrap: nowrap;
+  }
+
+  .gc-top .gc-toggle > span:last-child {
     display: none;
   }
 }

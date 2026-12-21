@@ -900,3 +900,15 @@ body.ph-sheet-open {
 .ph-sheet .gc-quick .gc-pop-head {
   display: none;
 }
+
+/* Cards and forms inside a bottom sheet take the sheet's width, never their popover width. */
+.ph-sheet .gc-pop {
+  inline-size: auto;
+  max-inline-size: 100%;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.ph-sheet .gc-quick input {
+  min-inline-size: 0;
+}

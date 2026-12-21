@@ -1,4 +1,5 @@
 // Calendar: meetings stored here, merged with site visits, task due dates and lead follow-ups.
+import { cleanAddress } from '../lib/address.js';
 import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -12,7 +13,7 @@ import { assertCan, memberContext, requireMember, type WorkspaceContext } from '
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 
 /** Addresses are stored with line breaks; calendars show them on one line. */
-const oneLine = (v: string | null | undefined) => (v ? v.replace(/\s*\n+\s*/g, ', ').trim() : null);
+const oneLine = cleanAddress;
 
 export const eventTypes = ['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'call', 'leave', 'other'] as const;
 export const reminderChoices = [0, 10, 30, 60, 120, 1440] as const;
@@ -174,6 +175,8 @@ export type CalendarItem = {
   type: string;
   status: string | null;
   people: string[];
+  ownerId?: string | null;
+  responses?: Record<string, "yes" | "no" | "maybe">;
   location: string | null;
   leadId: string | null;
   dealId: string | null;
@@ -229,6 +232,8 @@ async function calendarItems(
         type: e.type,
         status: null,
         people: [e.ownerId, ...e.attendees].filter((x): x is string => Boolean(x)),
+        ownerId: e.ownerId,
+        responses: e.responses,
         location: oneLine(e.location),
         leadId: e.leadId,
         dealId: e.dealId,
@@ -439,6 +444,8 @@ export async function calendarRoutes(app: FastifyInstance) {
         start: z.iso.datetime({ offset: true }),
         end: z.iso.datetime({ offset: true }).optional(),
         occurrence: z.iso.datetime({ offset: true }).optional(),
+        // For a repeating meeting: this one, this and the following ones, or the whole series (Google Calendar).
+        scope: z.enum(['one', 'following', 'all']).default('one'),
       })
       .parse(request.body);
     const start = new Date(body.start);
@@ -451,18 +458,42 @@ export async function calendarRoutes(app: FastifyInstance) {
       const length = current.endAt.getTime() - current.startAt.getTime();
       const startAt = start;
       const endAt = end ?? new Date(start.getTime() + length);
-      if (current.recurrence && body.occurrence) {
-        // Moving one day of a repeating meeting: skip it in the series and save it on its own.
+      // What Undo needs to put things back exactly as they were.
+      const undo = { seriesId: current.id, startAt: current.startAt.toISOString(), endAt: current.endAt.toISOString(), exceptions: current.exceptions, recurrenceUntil: current.recurrenceUntil, createdId: null as string | null };
+      if (current.recurrence && body.occurrence && body.scope !== 'all') {
         const day = istDay(new Date(body.occurrence));
         const { id: _i, createdAt: _c, updatedAt: _u, exceptions: _e, recurrence: _r, recurrenceUntil: _ru, ...rest } = current;
         await db.transaction(async (tx) => {
-          await tx.update(calendarEvent).set({ exceptions: [...new Set([...current.exceptions, day])] }).where(eq(calendarEvent.id, current.id));
-          await tx.insert(calendarEvent).values({ ...rest, startAt, endAt, recurrence: null, recurrenceUntil: null, exceptions: [], createdBy: ctx.user.id });
+          if (body.scope === 'one' || istDay(current.startAt) >= day) {
+            if (body.scope === 'one') {
+              // This meeting only: skip it in the series and save it on its own.
+              await tx.update(calendarEvent).set({ exceptions: [...new Set([...current.exceptions, day])] }).where(eq(calendarEvent.id, current.id));
+              const [row] = await tx.insert(calendarEvent).values({ ...rest, startAt, endAt, recurrence: null, recurrenceUntil: null, exceptions: [], createdBy: ctx.user.id }).returning({ id: calendarEvent.id });
+              undo.createdId = row?.id ?? null;
+            } else {
+              // "This and following" from the first meeting is the whole series.
+              await tx.update(calendarEvent).set({ startAt, endAt }).where(eq(calendarEvent.id, current.id));
+            }
+            return;
+          }
+          // This and following: end the series the day before and start a new one at the new time.
+          await tx.update(calendarEvent).set({ recurrenceUntil: dayBefore(day) }).where(eq(calendarEvent.id, current.id));
+          const [row] = await tx
+            .insert(calendarEvent)
+            .values({ ...rest, startAt, endAt, recurrence: current.recurrence, recurrenceUntil: current.recurrenceUntil, exceptions: current.exceptions.filter((x) => x > day), createdBy: ctx.user.id })
+            .returning({ id: calendarEvent.id });
+          undo.createdId = row?.id ?? null;
         });
+      } else if (current.recurrence && body.occurrence) {
+        // All meetings: shift the series by the same amount, keeping each meeting's length.
+        const shift = startAt.getTime() - new Date(body.occurrence).getTime();
+        const length = endAt.getTime() - startAt.getTime();
+        const newStart = new Date(current.startAt.getTime() + shift);
+        await db.update(calendarEvent).set({ startAt: newStart, endAt: new Date(newStart.getTime() + length) }).where(eq(calendarEvent.id, current.id));
       } else {
         await db.update(calendarEvent).set({ startAt, endAt }).where(eq(calendarEvent.id, current.id));
       }
-      return { ok: true };
+      return { ok: true, undo };
     }
     if (body.kind === 'visit') {
       assertCan(ctx, 'site_visits.edit');
@@ -744,6 +775,43 @@ export async function calendarRoutes(app: FastifyInstance) {
       return row;
     });
     return { event: created };
+  });
+
+  /** Undo a move: put the meeting (or series) back and remove the copy the move made. */
+  app.post('/api/calendar/undo-move', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.edit');
+    const b = z
+      .object({ seriesId: z.uuid(), startAt: z.iso.datetime({ offset: true }), endAt: z.iso.datetime({ offset: true }), exceptions: z.array(z.iso.date()).max(500), recurrenceUntil: z.iso.date().nullable(), createdId: z.uuid().nullable() })
+      .parse(request.body);
+    const current = await loadEvent(ctx, b.seriesId);
+    if (!canChange(ctx, current)) throw forbidden();
+    await db.transaction(async (tx) => {
+      await tx.update(calendarEvent).set({ startAt: new Date(b.startAt), endAt: new Date(b.endAt), exceptions: b.exceptions, recurrenceUntil: b.recurrenceUntil }).where(eq(calendarEvent.id, current.id));
+      if (b.createdId) await tx.delete(calendarEvent).where(and(eq(calendarEvent.id, b.createdId), eq(calendarEvent.workspaceId, ctx.workspace.id)));
+    });
+    return { ok: true };
+  });
+
+  /** Put a skipped day back into a repeating meeting (undoes a one-off move or delete). */
+  app.post('/api/calendar/events/:id/restore-day', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'calendar.edit');
+    const { day } = z.object({ day: z.iso.date() }).parse(request.body);
+    const current = await loadEvent(ctx, (request.params as { id: string }).id);
+    if (!canChange(ctx, current)) throw forbidden();
+    await db.update(calendarEvent).set({ exceptions: current.exceptions.filter((x) => x !== day) }).where(eq(calendarEvent.id, current.id));
+    return { ok: true };
+  });
+
+  /** A guest answers: going, not going or maybe (Google Calendar's "Going?"). */
+  app.post('/api/calendar/events/:id/rsvp', async (request) => {
+    const ctx = await requireMember(request);
+    const { answer } = z.object({ answer: z.enum(['yes', 'no', 'maybe']) }).parse(request.body);
+    const current = await loadEvent(ctx, (request.params as { id: string }).id);
+    if (current.ownerId !== ctx.user.id && !current.attendees.includes(ctx.user.id)) throw forbidden();
+    await db.update(calendarEvent).set({ responses: { ...current.responses, [ctx.user.id]: answer } }).where(eq(calendarEvent.id, current.id));
+    return { ok: true };
   });
 
   app.delete('/api/calendar/events/:id', async (request) => {

@@ -1,3 +1,4 @@
+import { cleanAddress } from '../lib/address.js';
 import { resolveLinks } from '../lib/spine.js';
 import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
@@ -179,7 +180,7 @@ export async function visitRoutes(app: FastifyInstance) {
       .where(and(...filters))
       .orderBy(q.range === 'past' ? desc(siteVisit.scheduledAt) : asc(siteVisit.scheduledAt))
       .limit(200);
-    return { visits };
+    return { visits: visits.map((v) => ({ ...v, address: cleanAddress(v.address) })) };
   });
 
   app.post('/api/site-visits', async (request, reply) => {
@@ -258,7 +259,7 @@ export async function visitRoutes(app: FastifyInstance) {
       visit.leadId ? db.select({ id: lead.id, number: lead.number, name: lead.name }).from(lead).where(eq(lead.id, visit.leadId)) : Promise.resolve([]),
       visit.dealId ? db.select({ id: deal.id, number: deal.number, name: deal.name }).from(deal).where(eq(deal.id, visit.dealId)) : Promise.resolve([]),
     ]);
-    return { visit: { ...visit, assignedName: assigned?.name ?? null }, rooms, lead: linkedLead ?? null, deal: linkedDeal ?? null };
+    return { visit: { ...visit, address: cleanAddress(visit.address), assignedName: assigned?.name ?? null }, rooms, lead: linkedLead ?? null, deal: linkedDeal ?? null };
   });
 
   app.patch<{ Params: { id: string } }>('/api/site-visits/:id', async (request) => {
