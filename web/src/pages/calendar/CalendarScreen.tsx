@@ -170,7 +170,8 @@ export function CalendarPage() {
   const [quick, setQuick] = useState<{ col: number; from: number; to: number; title: string; type: string; tab?: 'event' | 'visit' | 'task'; guests?: string[]; location?: string; repeat?: string; phone?: string; purpose?: string; notes?: string; notify?: string; contacts?: Array<{ id: string; name: string }> } | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [morePopup, setMorePopup] = useState<string | null>(null);
-  const [feedOpen, setFeedOpen] = useState(false);
+  // Back from Google's consent screen (?google=connected or failed): reopen the sync panel to say how it went.
+  const [feedOpen, setFeedOpen] = useState(() => Boolean(params.get('google')));
   const [miniMonth, setMiniMonth] = useState(() => new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   const colRefs = useRef<Array<HTMLDivElement | null>>([]);
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -1540,7 +1541,14 @@ export function CalendarPage() {
           />
         )}
         {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
-        {feedOpen && <FeedModal onClose={() => setFeedOpen(false)} />}
+        {feedOpen && <FeedModal result={params.get('google')} onClose={() => {
+            setFeedOpen(false);
+            if (params.get('google')) {
+              const next = new URLSearchParams(params);
+              next.delete('google');
+              setParams(next, { replace: true });
+            }
+          }} />}
         {notifyAsk && (
           <ModalDialog onClose={() => setNotifyAsk(null)} width="small">
             <ModalHeader>
@@ -1926,7 +1934,14 @@ export function CalendarPage() {
         />
       )}
       {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
-      {feedOpen && <FeedModal onClose={() => setFeedOpen(false)} />}
+      {feedOpen && <FeedModal result={params.get('google')} onClose={() => {
+            setFeedOpen(false);
+            if (params.get('google')) {
+              const next = new URLSearchParams(params);
+              next.delete('google');
+              setParams(next, { replace: true });
+            }
+          }} />}
       {notifyAsk && (
           <ModalDialog onClose={() => setNotifyAsk(null)} width="small">
             <ModalHeader>

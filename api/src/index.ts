@@ -4,6 +4,7 @@ import { runMigrations } from './db/migrate.js';
 import { env } from './env.js';
 
 import { startClockSync } from './lib/clock.js';
+import { startGoogleCalendarJob } from './lib/google-calendar.js';
 import { startIndiaMartJob } from './lib/indiamart.js';
 import { startReengageJob } from './lib/reengage.js';
 import { startRecurringInvoiceJob } from './routes/invoices-more.js';
@@ -18,6 +19,7 @@ startClockSync(app.log);
 if (!env.DISABLE_JOBS) startIndiaMartJob(app.log);
 if (!env.DISABLE_JOBS) startReengageJob(app.log);
 if (!env.DISABLE_JOBS) startRecurringInvoiceJob(app.log);
+if (!env.DISABLE_JOBS) startGoogleCalendarJob(app.log);
 
 const shutdown = async () => {
   await app.close();

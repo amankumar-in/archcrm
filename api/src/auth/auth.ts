@@ -40,6 +40,12 @@ export const auth = betterAuth({
       void sendMail({ to: user.email, subject: 'Reset your ArchCRM password', text, html }).catch((e) => console.error('Password reset email failed', e));
     },
   },
+  // Sign in with Google (plan section 5: SSO). Only for people who already have an ArchCRM account or are signing
+  // up; the Google account is linked to the ArchCRM user with the same verified e-mail.
+  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ? { socialProviders: { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: 'select_account' as const } } }
+    : {}),
+  account: { accountLinking: { enabled: true, trustedProviders: ['google'] } },
   plugins: [
     // Two-step sign-in with an authenticator app (plan section 5: 2FA), with backup codes and trusted devices.
     twoFactor({ issuer: 'ArchCRM' }),

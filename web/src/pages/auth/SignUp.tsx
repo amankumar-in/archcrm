@@ -13,7 +13,7 @@ import { authClient } from '../../lib/auth-client';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { AuthLayout } from './AuthLayout';
-import { FirmFields, PasswordInput, toWorkspaceBody, type FirmValues } from './fields';
+import { FirmFields, PasswordInput, toWorkspaceBody, type FirmValues, GoogleButton } from './fields';
 
 const a = labels.auth;
 
@@ -57,6 +57,7 @@ export function SignUp() {
       {token && !pendingInvite && <ErrorNotice error={new Error(a.inviteInvalid)} />}
       {!pendingInvite && <p className="auth-trial">{a.trialNote}</p>}
       <ErrorNotice error={error} />
+      {!token && <GoogleButton next="/setup" />}
       <Form<{ name: string; email: string; password: string; phone?: string } & FirmValues>
         noValidate
         onSubmit={async (values) => {

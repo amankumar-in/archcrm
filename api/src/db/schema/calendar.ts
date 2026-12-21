@@ -57,6 +57,9 @@ export const calendarEvent = pgTable(
     recurrenceUntil: date('recurrence_until'),
     /** Days (in India) skipped in a repeating series: one meeting deleted or moved on its own. */
     exceptions: date('exceptions').array().notNull().default([]),
+    /** The same meeting in the owner's Google Calendar (two-way sync), and where it came from. */
+    googleEventId: text('google_event_id'),
+    source: text('source').$type<'archcrm' | 'google'>().notNull().default('archcrm'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),
@@ -88,4 +91,29 @@ export const calendarFeed = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [uniqueIndex('calendar_feed_member_idx').on(t.workspaceId, t.userId)],
+);
+
+/** A person's connected Google Calendar (two-way sync), one per person per firm. */
+export const googleCalendarLink = pgTable(
+  'google_calendar_link',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    googleEmail: text('google_email'),
+    accessToken: text('access_token').notNull(),
+    refreshToken: text('refresh_token'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    calendarId: text('calendar_id').notNull().default('primary'),
+    /** Google's incremental sync token: only changes since the last pull come back. */
+    syncToken: text('sync_token'),
+    lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('google_calendar_link_idx').on(t.workspaceId, t.userId)],
 );

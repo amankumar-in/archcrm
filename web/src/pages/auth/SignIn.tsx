@@ -10,7 +10,7 @@ import { authClient } from '../../lib/auth-client';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { AuthLayout } from './AuthLayout';
-import { PasswordInput, useFirmTypes } from './fields';
+import { GoogleButton, PasswordInput, useFirmTypes } from './fields';
 import SectionMessage from '@atlaskit/section-message';
 
 const a = labels.auth;
@@ -42,6 +42,8 @@ export function SignIn() {
         </SectionMessage>
       )}
       <ErrorNotice error={error} />
+      {params.get('error') === 'google' && <ErrorNotice error={new Error(labels.auth.googleFailed)} />}
+      <GoogleButton next={next} />
       <Form<{ email: string; password: string }>
         noValidate
         onSubmit={async (values) => {

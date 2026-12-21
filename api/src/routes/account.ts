@@ -1,3 +1,4 @@
+import { env } from '../env.js';
 import { featuresOf } from '../lib/features.js';
 import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -53,7 +54,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { announcements: rows };
   });
 
-  app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog, states: indianStates, emailEnabled: emailEnabled() }));
+  app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog, states: indianStates, emailEnabled: emailEnabled(), googleEnabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }));
 
   const createBody = z.object({
     name: z.string().trim().min(2).max(120),

@@ -18,7 +18,95 @@ const t = labels.calendar;
 
 export { CalendarPage } from './CalendarScreen';
 
-export function FeedModal({ onClose }: { onClose: () => void }) {
+type GoogleState = { available: boolean; connected: boolean; email: string | null; lastSyncAt: string | null; lastError: string | null };
+
+/** Two-way Google Calendar sync for the signed-in person (Pipedrive's and HubSpot's "Calendar sync"). */
+function GoogleSync({ result }: { result: string | null }) {
+  const queryClient = useQueryClient();
+  const state = useQuery({ queryKey: ['calendar-google'], queryFn: () => api<GoogleState>('/api/calendar/google') });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const g = state.data;
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="form" aria-label={t.googleTitle}>
+      <h3>{t.googleTitle}</h3>
+      {result === 'connected' && <SectionMessage appearance="success"><p>{t.googleDone}</p></SectionMessage>}
+      {result === 'failed' && <SectionMessage appearance="error"><p>{t.googleFailed}</p></SectionMessage>}
+      <ErrorNotice error={state.error ?? error} />
+      <p>{t.googleBody}</p>
+      {g && !g.available && <p className="muted">{t.googleUnavailable}</p>}
+      {g?.connected && (
+        <p>
+          {t.googleConnected(g.email ?? '')} {g.lastSyncAt ? t.googleLast(new Date(g.lastSyncAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })) : t.googleNever}
+        </p>
+      )}
+      {g?.lastError && <SectionMessage appearance="warning"><p>{g.lastError}</p></SectionMessage>}
+      {done && <p className="muted">{done}</p>}
+      {g?.available && (
+        <div className="form-actions">
+          {g.connected ? (
+            <>
+              <Button
+                appearance="primary"
+                isLoading={busy}
+                onClick={() =>
+                  run(async () => {
+                    const r = await api<{ pushed: number; pulled: { added: number; changed: number; removed: number } | null }>('/api/calendar/google/sync', { method: 'POST', json: {} });
+                    setDone(t.googleSynced(r.pulled?.added ?? 0, r.pulled?.changed ?? 0, r.pulled?.removed ?? 0, r.pushed));
+                    await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+                    await queryClient.invalidateQueries({ queryKey: ['calendar-google'] });
+                  })
+                }
+              >
+                {t.googleSyncNow}
+              </Button>
+              <Button
+                appearance="subtle"
+                isDisabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await api('/api/calendar/google', { method: 'DELETE' });
+                    setDone(null);
+                    await queryClient.invalidateQueries({ queryKey: ['calendar-google'] });
+                  })
+                }
+              >
+                {t.googleDisconnect}
+              </Button>
+            </>
+          ) : (
+            <Button
+              appearance="primary"
+              isLoading={busy}
+              onClick={() =>
+                run(async () => {
+                  const r = await api<{ url: string }>('/api/calendar/google/connect', { method: 'POST', json: {} });
+                  window.location.assign(r.url);
+                })
+              }
+            >
+              {t.googleConnect}
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function FeedModal({ onClose, result = null }: { onClose: () => void; result?: string | null }) {
   const queryClient = useQueryClient();
   const feed = useQuery({ queryKey: ['calendar-feed'], queryFn: () => api<{ token: string }>('/api/calendar/feed', { method: 'POST', json: {} }) });
   const [copied, setCopied] = useState(false);
@@ -29,7 +117,9 @@ export function FeedModal({ onClose }: { onClose: () => void }) {
         <ModalTitle>{t.subscribeTitle}</ModalTitle>
       </ModalHeader>
       <ModalBody>
+        <GoogleSync result={result} />
         <div className="form">
+          <h3>{t.otherCalendars}</h3>
           <ErrorNotice error={feed.error} />
           <p>{t.subscribeBody}</p>
           <Textfield isReadOnly aria-label={t.subscribeTitle} value={url} isCompact />

@@ -1,3 +1,5 @@
+import Button from '@atlaskit/button/new';
+import { authClient } from '../../lib/auth-client';
 import { IconButton } from '@atlaskit/button/new';
 import Field from '@atlaskit/form/field';
 import EyeIcon from '@atlaskit/icon/core/eye-open';
@@ -15,7 +17,7 @@ const a = labels.auth;
 export function useFirmTypes() {
   return useQuery({
     queryKey: ['meta'],
-    queryFn: () => api<{ firmTypes: FirmType[]; states: Array<{ key: string; label: string; code: string }>; emailEnabled: boolean }>('/api/meta'),
+    queryFn: () => api<{ firmTypes: FirmType[]; states: Array<{ key: string; label: string; code: string }>; emailEnabled: boolean; googleEnabled?: boolean }>('/api/meta'),
     staleTime: Infinity,
   });
 }
@@ -78,5 +80,22 @@ export function PasswordInput(props: React.ComponentProps<typeof Textfield>) {
         </span>
       }
     />
+  );
+}
+
+/** Sign in or up with Google (one button, as Atlassian and HubSpot show it above the e-mail form). */
+export function GoogleButton({ next = '/app' }: { next?: string }) {
+  const enabled = useFirmTypes().data?.googleEnabled;
+  if (!enabled) return null;
+  return (
+    <div className="auth-google">
+      <Button
+        shouldFitContainer
+        onClick={() => void authClient.signIn.social({ provider: 'google', callbackURL: `${window.location.origin}${next}`, errorCallbackURL: `${window.location.origin}/login?error=google` })}
+      >
+        {labels.auth.google}
+      </Button>
+      <span className="auth-or">{labels.auth.or}</span>
+    </div>
   );
 }

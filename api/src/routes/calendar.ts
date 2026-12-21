@@ -2,7 +2,8 @@
 import { cleanAddress } from '../lib/address.js';
 import { notify } from '../lib/notify.js';
 import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
+import { connectUrl, disconnect, finishConnect, googleConfigured, linkFor, pushDelete, pushEvent, pushExisting, readState, syncLink } from '../lib/google-calendar.js';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { workItems } from '../lib/work-items.js';
@@ -843,6 +844,7 @@ export async function calendarRoutes(app: FastifyInstance) {
       .values({ ...values, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
       .returning();
     // "Send invitations?" answered yes: tell the guests.
+    if (row) void pushEvent(row, request.log);
     if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'invited you to a meeting', recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
     reply.code(201);
     return { event: row };
@@ -868,6 +870,7 @@ export async function calendarRoutes(app: FastifyInstance) {
         values.endAt = new Date(values.startAt.getTime() + length);
       }
       const [row] = await db.update(calendarEvent).set(values).where(eq(calendarEvent.id, current.id)).returning();
+      if (row) void pushEvent(row, request.log);
       if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'changed a meeting', recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
       return { event: row };
     }
@@ -901,6 +904,7 @@ export async function calendarRoutes(app: FastifyInstance) {
         .returning();
       return row;
     });
+    void pushIds([current.id, created?.id], request.log);
     if (created && notifyWanted(request)) await notify([created.ownerId, ...created.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'changed a meeting', recordType: 'meeting', recordLabel: created.title, link: `/app/calendar?event=${created.id}` });
     return { event: created };
   });
@@ -916,8 +920,12 @@ export async function calendarRoutes(app: FastifyInstance) {
     if (!canChange(ctx, current)) throw forbidden();
     await db.transaction(async (tx) => {
       await tx.update(calendarEvent).set({ startAt: new Date(b.startAt), endAt: new Date(b.endAt), exceptions: b.exceptions, recurrenceUntil: b.recurrenceUntil }).where(eq(calendarEvent.id, current.id));
-      if (b.createdId) await tx.delete(calendarEvent).where(and(eq(calendarEvent.id, b.createdId), eq(calendarEvent.workspaceId, ctx.workspace.id)));
+      if (b.createdId) {
+        const [gone] = await tx.delete(calendarEvent).where(and(eq(calendarEvent.id, b.createdId), eq(calendarEvent.workspaceId, ctx.workspace.id))).returning();
+        if (gone) void pushDelete(gone, request.log);
+      }
     });
+    void pushIds([current.id], request.log);
     return { ok: true };
   });
 
@@ -929,6 +937,7 @@ export async function calendarRoutes(app: FastifyInstance) {
     const current = await loadEvent(ctx, (request.params as { id: string }).id);
     if (!canChange(ctx, current)) throw forbidden();
     await db.update(calendarEvent).set({ exceptions: current.exceptions.filter((x) => x !== day) }).where(eq(calendarEvent.id, current.id));
+    void pushIds([current.id], request.log);
     return { ok: true };
   });
 
@@ -952,14 +961,78 @@ export async function calendarRoutes(app: FastifyInstance) {
       const day = istDay(new Date(occurrence));
       if (scope === 'one') {
         await db.update(calendarEvent).set({ exceptions: [...new Set([...current.exceptions, day])] }).where(eq(calendarEvent.id, current.id));
+        void pushIds([current.id], request.log);
         return { ok: true };
       }
       if (istDay(current.startAt) < day) {
         await db.update(calendarEvent).set({ recurrenceUntil: dayBefore(day) }).where(eq(calendarEvent.id, current.id));
+        void pushIds([current.id], request.log);
         return { ok: true };
       }
     }
     await db.delete(calendarEvent).where(eq(calendarEvent.id, current.id));
+    void pushDelete(current, request.log);
     return { ok: true };
   });
+
+  // ---------- Google Calendar (two-way sync, one per person) ----------
+
+  app.get('/api/calendar/google', async (request) => {
+    const ctx = await requireMember(request);
+    const link = await linkFor(ctx.workspace.id, ctx.user.id);
+    return {
+      available: googleConfigured(),
+      connected: Boolean(link),
+      email: link?.googleEmail ?? null,
+      lastSyncAt: link?.lastSyncAt ?? null,
+      lastError: link?.lastError ?? null,
+    };
+  });
+
+  app.post('/api/calendar/google/connect', async (request) => {
+    const ctx = await requireMember(request);
+    if (!googleConfigured()) throw badRequest('Google Calendar is not set up on this server.');
+    return { url: connectUrl(ctx.workspace.id, ctx.user.id) };
+  });
+
+  /** Google sends the person back here after they allow access. */
+  app.get('/api/calendar/google/callback', async (request, reply) => {
+    const q = z.object({ code: z.string().optional(), state: z.string().optional(), error: z.string().optional() }).parse(request.query);
+    const web = env.WEB_ORIGINS[0] ?? '';
+    const who = q.state ? readState(q.state) : null;
+    if (!q.code || !who) return reply.redirect(`${web}/app/calendar?google=failed`);
+    try {
+      const link = await finishConnect(q.code, who.workspaceId, who.userId);
+      await pushExisting(link, request.log);
+      await syncLink(link, request.log);
+      return reply.redirect(`${web}/app/calendar?google=connected`);
+    } catch (err) {
+      request.log.warn({ err }, 'Google Calendar connect failed');
+      return reply.redirect(`${web}/app/calendar?google=failed`);
+    }
+  });
+
+  app.post('/api/calendar/google/sync', async (request) => {
+    const ctx = await requireMember(request);
+    const link = await linkFor(ctx.workspace.id, ctx.user.id);
+    if (!link) throw badRequest('Connect Google Calendar first.');
+    const pushed = await pushExisting(link, request.log);
+    const pulled = await syncLink(link, request.log);
+    return { pushed, pulled };
+  });
+
+  app.delete('/api/calendar/google', async (request) => {
+    const ctx = await requireMember(request);
+    const link = await linkFor(ctx.workspace.id, ctx.user.id);
+    if (link) await disconnect(link);
+    return { ok: true };
+  });
+}
+
+/** Send these meetings (as they are now) to their organisers' Google Calendars. */
+async function pushIds(ids: Array<string | undefined>, log: FastifyBaseLogger): Promise<void> {
+  const list = ids.filter((x): x is string => Boolean(x));
+  if (!list.length) return;
+  const rows = await db.select().from(calendarEvent).where(inArray(calendarEvent.id, list));
+  for (const r of rows) await pushEvent(r, log);
 }

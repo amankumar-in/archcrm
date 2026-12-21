@@ -1032,3 +1032,18 @@ html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]
   background-color: var(--ds-background-information);
   color: var(--ds-text-information);
 }
+
+/* "Continue with Google" above the e-mail form, then a quiet "or". */
+.auth-google {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-150);
+  text-align: center;
+}
+
+.auth-or {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
