@@ -10,6 +10,7 @@ import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import ChevronUpIcon from '@atlaskit/icon/core/chevron-up';
 import ClockIcon from '@atlaskit/icon/core/clock';
 import ShowMoreVerticalIcon from '@atlaskit/icon/core/show-more-vertical';
+import FlagIcon from '@atlaskit/icon/core/flag';
 import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import DeleteIcon from '@atlaskit/icon/core/delete';
@@ -67,7 +68,7 @@ import SearchIcon from '@atlaskit/icon/core/search';
 import { EventModal } from './EventModal';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { toast } from '../../components/Toast';
-import { repeatWords, type CalendarEvent } from '../../lib/calendar';
+import { addDays, repeatWords, type CalendarEvent } from '../../lib/calendar';
 import { isOverdueTask } from '../../lib/taskboard';
 
 const t = labels.calendar;
@@ -83,6 +84,9 @@ const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 const SLOT_MIN = 15;
 const MONTH_CHIPS = 3;
 const ALLDAY_LANES = 3;
+/** Each project keeps one colour on the calendar, so its stage bars are told apart (Google colours each calendar). */
+const PROJECT_COLOURS = ['peacock', 'sage', 'tangerine', 'blueberry', 'basil', 'banana', 'flamingo', 'tomato'];
+const projectColour = (id: string) => `cal-color-${PROJECT_COLOURS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % PROJECT_COLOURS.length]}`;
 const itemKey = (i: CalendarItem) => `${i.kind}|${i.id}|${i.start}`;
 /** What can be dragged to a new time: timed meetings, scheduled visits, tasks and follow-ups. */
 const movable = (i: CalendarItem) => !i.allDay && i.kind !== 'stage' && i.kind !== 'delivery' && (i.kind !== 'visit' || i.status === 'scheduled');
@@ -172,6 +176,12 @@ export function CalendarPage() {
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [stripOpen, setStripOpen] = useState(false);
   const [alldayOpen, setAlldayOpen] = useState(false);
+  // Project stages folded into one bar or listed, remembered on this device.
+  const [stagesOpen, setStagesOpen] = useState(() => localStorage.getItem('archcrm.cal.stagesOpen') === '1');
+  const setStages = (open: boolean) => {
+    localStorage.setItem('archcrm.cal.stagesOpen', open ? '1' : '0');
+    setStagesOpen(open);
+  };
   const [deleteAsk, setDeleteAsk] = useState<CalendarItem | null>(null);
   const [notifyAsk, setNotifyAsk] = useState<{ item: CalendarItem; start: Date; end?: Date; scope?: 'one' | 'following' | 'all' } | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
@@ -477,10 +487,10 @@ export function CalendarPage() {
           </div>
         )}
         trigger={(props) => (
-          <button {...props} type="button" className={`gc-pending ${className}`} onClick={() => setPendingOpen(!pendingOpen)}>
+          <button {...props} type="button" className={`gc-pending ${className}`} title={t.pendingTasks(pending.length)} onClick={() => setPendingOpen(!pendingOpen)}>
             <CheckCircleIcon label="" size="small" color="currentColor" />
             <span className="gc-pending-text">{t.pendingTasks(pending.length)}</span>
-            <span className="gc-pending-n">{pending.length}</span>
+            <span className="gc-pending-n">{t.overdueShort(pending.length)}</span>
           </button>
         )}
       />
@@ -1058,16 +1068,45 @@ export function CalendarPage() {
     });
     return [...seen.values()].sort((x, y) => x.start - y.start || y.end - y.start - (x.end - x.start));
   })();
-  const lanes: Array<typeof placed> = [];
-  for (const p of placed) {
-    const lane = lanes.find((l) => l.every((q) => q.end < p.start || q.start > p.end));
-    if (lane) lane.push(p);
-    else lanes.push([p]);
-  }
+  // Real all-day items take the top rows; project stages go below them so they never push meetings into "N more".
+  const pack = (list: typeof placed) => {
+    const out: Array<typeof placed> = [];
+    for (const p of list) {
+      const lane = out.find((l) => l.every((q) => q.end < p.start || q.start > p.end));
+      if (lane) lane.push(p);
+      else out.push([p]);
+    }
+    return out;
+  };
+  const lanes = pack(placed.filter((p) => p.item.kind !== 'stage'));
+  const stagePlaced = placed.filter((p) => p.item.kind === 'stage');
   const collapsed = !alldayOpen && lanes.length > ALLDAY_LANES;
+  const realRows = collapsed ? ALLDAY_LANES : lanes.length;
+  // Several stages fold into one "N project stages" bar until opened.
+  const stagesGrouped = stagePlaced.length > 1 && !stagesOpen;
+  const stageLanes = stagesGrouped ? [] : pack(stagePlaced).slice(0, Math.max(0, 11 - realRows));
+  const stageRows = stagePlaced.length === 0 ? 0 : stagesGrouped ? 1 : stageLanes.length + (stagePlaced.length > 1 ? 1 : 0);
   const todayCol = view === 'team' ? -1 : cols.findIndex((c) => c.today);
-  const pendingRow = todayCol >= 0 && pending.length > 0 ? Math.min(collapsed ? ALLDAY_LANES : lanes.length, 11) + 1 : 0;
-  const shownLanes = Math.max(1, pendingRow || Math.min(collapsed ? ALLDAY_LANES : lanes.length, 12));
+  const pendingRow = todayCol >= 0 && pending.length > 0 ? Math.min(realRows + stageRows, 11) + 1 : 0;
+  const shownLanes = Math.max(1, pendingRow || Math.min(realRows + stageRows, 12));
+  const firstDay = cols[0]?.day;
+  const lastDay = cols[cols.length - 1]?.day;
+  const stageBar = (p: (typeof placed)[number], row: number) => {
+    const before = firstDay && new Date(p.item.start) < firstDay;
+    const after = lastDay && new Date(p.item.end) > addDays(lastDay, 1);
+    return (
+      <span key={itemKey(p.item)} className={`gc-abar-cell gc-ac-${p.start + 1} gc-as-${p.end - p.start + 1} gc-ar-${row}`}>
+        {anchored(p.item, (props) => (
+          <button {...props} type="button" className={`gc-chip gc-abar gc-stage-bar cal-kind-stage ${projectColour(p.item.id)}`} onClick={() => tapItem(p.item)} title={`${t.kindOne.stage}: ${p.item.title}`}>
+            {before && <ChevronLeftIcon label={t.stageContinues} size="small" color="currentColor" />}
+            <FlagIcon label="" size="small" color="currentColor" />
+            <span className="gc-stage-text">{p.item.title}</span>
+            {after && <ChevronRightIcon label={t.stageContinues} size="small" color="currentColor" />}
+          </button>
+        ))}
+      </span>
+    );
+  };
   const hourLabels = Array.from({ length: 24 }, (_, h) => h);
   const nowSlot = nowRow(now);
   const timeGrid = (
@@ -1075,7 +1114,7 @@ export function CalendarPage() {
       <div className="gc-head-row">
         <div className="gc-gutter-head" />
         {cols.map((c) => (
-          <button key={c.key} type="button" role="columnheader" className={`gc-head${c.today ? ' is-today' : ''}`} onClick={() => view !== 'team' && update({ view: 'day', date: dayKey(c.day) })}>
+          <button key={c.key} type="button" role="columnheader" className={`gc-head${c.today ? ' is-today' : ''}${view !== 'team' && view !== 'day' && params.get('date') === dayKey(c.day) && !c.today ? ' is-selected' : ''}`} onClick={() => view !== 'team' && update({ view: 'day', date: dayKey(c.day) })}>
             {c.head}
           </button>
         ))}
@@ -1103,12 +1142,27 @@ export function CalendarPage() {
             </span>
           )),
         )}
+        {stagesGrouped && (
+          <span className={`gc-abar-cell gc-ac-${Math.min(...stagePlaced.map((p) => p.start)) + 1} gc-as-${Math.max(...stagePlaced.map((p) => p.end)) - Math.min(...stagePlaced.map((p) => p.start)) + 1} gc-ar-${realRows + 1}`}>
+            <button type="button" className="gc-chip gc-abar gc-stage-bar gc-stage-sum cal-kind-stage" aria-expanded={false} onClick={() => setStages(true)} title={t.showStages}>
+              <FlagIcon label="" size="small" color="currentColor" />
+              <span className="gc-stage-text">{t.stagesSummary(stagePlaced.length)}</span>
+              <ChevronDownIcon label="" size="small" color="currentColor" />
+            </button>
+          </span>
+        )}
+        {!stagesGrouped && stageLanes.flatMap((lane, li) => lane.map((p) => stageBar(p, realRows + li + 1)))}
+        {!stagesGrouped && stagePlaced.length > 1 && (
+          <button type="button" className={`gc-allday-more gc-ac-1 gc-ar-${realRows + stageLanes.length + 1}`} aria-expanded onClick={() => setStages(false)}>
+            {t.hideStages}
+          </button>
+        )}
         {pendingRow > 0 && <span className={`gc-ac-${todayCol + 1} gc-ar-${pendingRow} gc-pending-cell`}>{pendingChip('')}</span>}
         {collapsed &&
           cols.map((c, i) => {
             const hiddenHere = lanes.slice(ALLDAY_LANES - 1).reduce((n, lane) => n + lane.filter((p) => p.start <= i && p.end >= i).length, 0);
             return hiddenHere ? (
-              <button key={`more-${c.key}`} type="button" className={`gc-allday-more gc-ac-${i + 1} gc-ar-${ALLDAY_LANES}`} onClick={() => setAlldayOpen(true)}>
+              <button key={`more-${c.key}`} type="button" className={`gc-allday-more gc-ac-${i + 1} gc-ar-${ALLDAY_LANES}`} onClick={() => setAlldayOpen(true)} title={t.moreAllDay(hiddenHere)}>
                 {t.more(hiddenHere)}
               </button>
             ) : null;
@@ -1135,9 +1189,6 @@ export function CalendarPage() {
               onPointerDown={(e) => onGridDown(e, i)}
             >
               {c.today && nowSlot && <div className={`gc-now gc-at-${nowSlot}`} aria-hidden="true" />}
-              {/* Outside working hours (before 9 AM, after 7 PM) is shaded, as Google shades non-working time (CAL-031). */}
-              <div className="gc-offhours gc-at-1 gc-span-36" aria-hidden="true" />
-              <div className="gc-offhours gc-at-77 gc-span-20" aria-hidden="true" />
               {layoutDay(c.items, c.day).map(({ item, className }) => block(item, className, i))}
               {ghost(i)}
             </div>
@@ -1390,7 +1441,6 @@ export function CalendarPage() {
 
   // ---------- Left rail ----------
   const mini = monthGrid(miniMonth);
-  const range = new Set(days.map(dayKey));
   const rail = (
     <aside className="gc-rail">
       {canCreate && (
@@ -1427,8 +1477,9 @@ export function CalendarPage() {
             <button
               key={dayKey(d)}
               type="button"
-              className={`gc-mini-day${d.getMonth() !== miniMonth.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${range.has(dayKey(d)) && view !== 'month' ? ' is-range' : ''}${itemsOn(d).length ? ' has-dot' : ''}`}
+              className={`gc-mini-day${d.getMonth() !== miniMonth.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${params.get('date') === dayKey(d) && !sameDay(d, today) ? ' is-selected' : ''}`}
               aria-label={formatDay(d)}
+              aria-current={params.get('date') === dayKey(d) ? 'date' : undefined}
               onClick={() => update({ date: dayKey(d), view: view === 'month' || view === 'agenda' ? 'day' : view === fallback ? null : view })}
             >
               {d.getDate()}

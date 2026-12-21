@@ -1,6 +1,8 @@
-import Button from '@atlaskit/button/new';
+import NotificationIcon from '@atlaskit/icon/core/notification';
+import CrossIcon from '@atlaskit/icon/core/cross';
+import Button, { IconButton } from '@atlaskit/button/new';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
+import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -123,42 +125,21 @@ export function NotifyBanner() {
   const [permission, setPermission] = useState(supported ? Notification.permission : 'denied');
   const [hidden, setHidden] = useState(() => localStorage.getItem('archcrm.notify.hidden') === permission);
   if (!supported || hidden || permission === 'granted') return null;
+  const hide = () => {
+    localStorage.setItem('archcrm.notify.hidden', permission);
+    setHidden(true);
+  };
+  // A one-line notice with its action and ×, as Google shows its "Enable desktop notifications" bar.
   return (
-    <div className="notify-banner">
-      <SectionMessage
-        appearance={permission === 'denied' ? 'warning' : 'information'}
-        title={t.notifyTitle}
-        actions={
-          permission === 'default'
-            ? [
-                <SectionMessageAction key="allow" onClick={async () => setPermission(await Notification.requestPermission())}>
-                  {t.notifyAllow}
-                </SectionMessageAction>,
-                <SectionMessageAction
-                  key="hide"
-                  onClick={() => {
-                    localStorage.setItem('archcrm.notify.hidden', permission);
-                    setHidden(true);
-                  }}
-                >
-                  {t.dismiss}
-                </SectionMessageAction>,
-              ]
-            : [
-                <SectionMessageAction
-                  key="hide"
-                  onClick={() => {
-                    localStorage.setItem('archcrm.notify.hidden', permission);
-                    setHidden(true);
-                  }}
-                >
-                  {t.dismiss}
-                </SectionMessageAction>,
-              ]
-        }
-      >
-        <p>{permission === 'denied' ? t.notifyBlocked : t.notifyBody}</p>
-      </SectionMessage>
+    <div className="notify-banner" role="status" title={permission === 'denied' ? t.notifyBlocked : t.notifyBody}>
+      <NotificationIcon label="" size="small" color="currentColor" />
+      <span className="notify-banner-text">{permission === 'denied' ? t.notifyBlockedShort : t.notifyTitle}</span>
+      {permission === 'default' && (
+        <button type="button" className="notify-banner-action" onClick={async () => setPermission(await Notification.requestPermission())}>
+          {t.notifyAllowShort}
+        </button>
+      )}
+      <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.dismiss} onClick={hide} />
     </div>
   );
 }
