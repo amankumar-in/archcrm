@@ -93,7 +93,7 @@ The walkthrough follows the order a firm meets the screens: the list of projects
 ![Procore portfolio health table](img/projects-45-procore-portfolio-health-table.png)
 *Marketing composite (mock data). Procore company-level project health table: a health score ring per project (72, 67, 58, 45, coloured green to red), schedule progress bar, and a money column (over/under, negative values in brackets). Source: procore.com/project-management.*
 
-**Interactions.** Typing in Search filters the table. The group-by select groups rows by a chosen column. Configure opens column show/hide (same pattern as the Punch List Configure panel, section 2.7). Clicking a project name or number opens that project's home. "+ Notes" adds a note to the project row (a toast "Your note was successfully added" with a close × appears at the bottom of the screen in the same video, frame 0:53, not saved as a separate screenshot; treat the toast copy as **unverified**).
+**Interactions.** Typing in Search filters the table. The group-by select groups rows by a chosen column. Configure opens column show/hide (same pattern as the Punch List Configure panel, section 2.8). Clicking a project name or number opens that project's home. "+ Notes" adds a note to the project row (a toast "Your note was successfully added" with a close × appears at the bottom of the screen in the same video, frame 0:53, not saved as a separate screenshot; treat the toast copy as **unverified**).
 
 **States.** Empty and loading states for this table were not visible in any public source (**unverified**).
 
@@ -113,7 +113,7 @@ The **Jobs** menu contains: Summary, Job Info, Job Price Summary, Jobs List, Job
 
 **Job details form (Job Info).** Tabs across the top: Job details, Clients, Internal users, Subs/vendors, Advanced settings, Accounting, Builder's risk insurance. The Job details tab has sections:
 - Job information: **Title*** with a **Prefix** (info icon; the prefix is attached to financial, RFI and warranty numbers, for example "BUR" makes bill numbers "BUR-"), **Type*** with a "Manage" link, **Contract type*** radio (Fixed price: "You will set the contract price for the client"; Open book: price from actual costs plus markup), **Job group** with Add / Edit links, **Status** (Open by default; options Presale, Open, Warranty, Closed), **Contract price** ($ 0.00), **Project managers**, **Square feet**, **Permit number**, **Lot info**.
-- Address: Street address, City, State, **Zip code*** (required because it drives daily-log weather and tax), map pin icon.
+- Address: Street address, City, State, **Zip code*** (required because it drives daily-log weather and tax), info icon.
 - Schedule: Projected start, Actual start, Projected completion, Actual completion, checkbox "Update actual dates based on Schedule", **Schedule color** (named colour such as "Sky"), **Work days*** as removable chips (Monday × Tuesday × …).
 - Notes: Notes for internal users, Notes for subs/vendors, collapsible **Custom fields (4)**.
 
@@ -1015,7 +1015,7 @@ Each item is one behaviour a tester can perform in a running product and mark **
 - [ ] **PRJ-138** [Procore] A Saved Views panel lists All, Company Views, Project Views and Personal Views with + Create. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
 - [ ] **PRJ-139** [Procore] A saved view has a copy-link icon and a kebab menu. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
 - [ ] **PRJ-140** [Procore] Table Settings lists every column with a show/hide toggle and Show All. Evidence: img/projects-89-procore-rfi-saved-views-table-settings.png
-- [ ] **PRJ-141** [Procore] The create form has Request (Subject, Question), Responses and General Information sections. Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-84-procore-rfi-open-no-responses-return-court.png
+- [ ] **PRJ-141** [Procore] The create form has a General Information section (image 82); RFI pages show Request (Subject, Question) and Responses sections (image 83; per help text the same sections appear on the create form). Evidence: img/projects-82-procore-rfi-create-general-information.png, img/projects-83-procore-rfi-detail-official-response-closed.png
 - [ ] **PRJ-142** [Procore] Number, Due Date, RFI Manager, Assignees and Distribution List are marked required. Evidence: img/projects-82-procore-rfi-create-general-information.png
 - [ ] **PRJ-143** [Procore] Status and Ball In Court are shown read-only on the form (Draft and the RFI Manager while drafting). Evidence: img/projects-82-procore-rfi-create-general-information.png
 - [ ] **PRJ-144** [Procore] The form records Received From, Responsible Contractor, Specification, Location (tiered), Drawing Number, Sub Job, Cost Code, Reference and Private. Evidence: img/projects-82-procore-rfi-create-general-information.png
