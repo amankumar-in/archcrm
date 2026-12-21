@@ -1,0 +1,1 @@
+ALTER TABLE "pipeline" ADD COLUMN "probability_enabled" boolean DEFAULT true NOT NULL;

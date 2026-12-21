@@ -95,3 +95,27 @@ describe('deal value and advance', () => {
     expect(fixed.json().deal.advanceAmount).toBe(120000);
   });
 });
+
+describe('pipeline editor (Pipedrive)', () => {
+  it('turns deal probability off, duplicates a pipeline, and deletes only an empty one', async () => {
+    const { owner } = await firmWithMember(app, 'site_supervisor');
+    const first = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
+    const put = await call(app, owner, 'PUT', `/api/pipelines/${first.id}`, { name: first.name, probabilityEnabled: false, stages: first.stages.map((s: { id: string; name: string; probability: number; kind: string }) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind })) });
+    expect(put.statusCode).toBe(200);
+    expect(put.json().pipelines[0].probabilityEnabled).toBe(false);
+
+    const dup = await call(app, owner, 'POST', `/api/pipelines/${first.id}/duplicate`);
+    expect(dup.statusCode).toBe(201);
+    const all = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines;
+    const copy = all.find((p: { id: string }) => p.id === dup.json().pipeline.id);
+    expect(copy.name).toBe(`${first.name} (copy)`);
+    expect(copy.stages.map((s: { name: string }) => s.name)).toEqual(first.stages.map((s: { name: string }) => s.name));
+    expect(copy.probabilityEnabled).toBe(false);
+
+    // A pipeline with a deal cannot be deleted; an empty copy can; the last one never.
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Editor Test', phone: '9812300001', source: 'website' })).json().lead;
+    await call(app, owner, 'POST', '/api/deals', { leadId: l.id, name: 'Editor deal', stageId: first.stages[0].id });
+    expect((await call(app, owner, 'DELETE', `/api/pipelines/${first.id}`)).statusCode).toBe(400);
+    expect((await call(app, owner, 'DELETE', `/api/pipelines/${copy.id}`)).statusCode).toBe(204);
+  });
+});

@@ -337,6 +337,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const body = z
       .object({
         name: z.string().trim().min(1, 'Name the pipeline.').max(80),
+        probabilityEnabled: z.boolean().optional(),
         stages: z
           .array(
             z.object({
@@ -366,7 +367,7 @@ export async function dealRoutes(app: FastifyInstance) {
       if ((used?.c ?? 0) > 0) throw badRequest(`Move the deals out of "${st.name}" before removing it.`);
     }
     await db.transaction(async (tx) => {
-      await tx.update(pipeline).set({ name: body.name }).where(eq(pipeline.id, current.id));
+      await tx.update(pipeline).set({ name: body.name, ...(body.probabilityEnabled === undefined ? {} : { probabilityEnabled: body.probabilityEnabled }) }).where(eq(pipeline.id, current.id));
       for (const st of removed) await tx.delete(pipelineStage).where(eq(pipelineStage.id, st.id));
       for (const [position, st] of body.stages.entries()) {
         const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position, rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null };
@@ -375,6 +376,38 @@ export async function dealRoutes(app: FastifyInstance) {
       }
     });
     return { pipelines: await loadPipelines(ctx.workspace.id) };
+  });
+
+  /** Pipedrive's "Duplicate pipeline": the same stages, win chances and rotting days under "<name> (copy)". */
+  app.post<{ Params: { id: string } }>('/api/pipelines/:id/duplicate', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const current = (await loadPipelines(ctx.workspace.id)).find((p) => p.id === request.params.id);
+    if (!current) throw notFound('Pipeline');
+    const [max] = await db.select({ v: sql<number>`coalesce(max(${pipeline.position}), -1)::int` }).from(pipeline).where(eq(pipeline.workspaceId, ctx.workspace.id));
+    const created = await db.transaction(async (tx) => {
+      const [p] = await tx.insert(pipeline).values({ workspaceId: ctx.workspace.id, name: `${current.name} (copy)`.slice(0, 80), position: (max?.v ?? -1) + 1, probabilityEnabled: current.probabilityEnabled }).returning();
+      await tx.insert(pipelineStage).values(current.stages.map((st, position) => ({ pipelineId: p!.id, name: st.name, probability: st.probability, kind: st.kind, rottingDays: st.rottingDays, position })));
+      return p!;
+    });
+    return reply.code(201).send({ pipeline: created });
+  });
+
+  /** "Delete pipeline": only one without deals, and never the firm's last pipeline. */
+  app.delete<{ Params: { id: string } }>('/api/pipelines/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const all = await loadPipelines(ctx.workspace.id);
+    const current = all.find((p) => p.id === request.params.id);
+    if (!current) throw notFound('Pipeline');
+    if (all.length === 1) throw badRequest('A firm needs at least one pipeline.');
+    const [used] = await db.select({ c: count() }).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).where(eq(pipelineStage.pipelineId, current.id));
+    if ((used?.c ?? 0) > 0) throw badRequest(`Move its ${used!.c} deal${used!.c === 1 ? '' : 's'} to another pipeline before deleting it.`);
+    await db.transaction(async (tx) => {
+      await tx.delete(pipelineStage).where(eq(pipelineStage.pipelineId, current.id));
+      await tx.delete(pipeline).where(eq(pipeline.id, current.id));
+    });
+    return reply.code(204).send();
   });
 
   app.post('/api/deals', async (request, reply) => {

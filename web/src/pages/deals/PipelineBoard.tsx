@@ -23,7 +23,6 @@ import InfoIcon from '@atlaskit/icon/core/information-circle';
 import LocationIcon from '@atlaskit/icon/core/location';
 import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
 import ScalesIcon from '@atlaskit/icon/core/scales';
-import NotificationIcon from '@atlaskit/icon/core/notification';
 import Popup from '@atlaskit/popup';
 import { Checkbox } from '@atlaskit/checkbox';
 import { BottomSheet, ChipRow, Fab, SheetChoices } from '../../components/Phone';
@@ -47,6 +46,7 @@ import { dragAnnouncements } from '../../lib/dragAnnounce';
 import { daysInStage, dealNumber, inrShort, usePipelines, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
 import { formatDateTime, labelOf, useLeadOptions, useMembers } from '../../lib/leads';
 import { PageHeader } from '../../components/common';
+import { PipelineEditor } from './PipelineEditor';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -336,8 +336,12 @@ export function PipelineBoard() {
                   <dl>
                     <dt>{t.totalValue}</dt>
                     <dd>{inrShort(openSum)}</dd>
-                    <dt>{t.weightedLabel}</dt>
-                    <dd>{inrShort(weighted)}</dd>
+                    {pipeline.probabilityEnabled !== false && (
+                      <>
+                        <dt>{t.weightedLabel}</dt>
+                        <dd>{inrShort(weighted)}</dd>
+                      </>
+                    )}
                     <dt>{t.dealCount}</dt>
                     <dd>{open.length}</dd>
                   </dl>
@@ -478,7 +482,7 @@ export function PipelineBoard() {
           showClosed={showClosed}
         />
       )}
-      {editing && <EditStages pipeline={pipeline} onClose={() => setEditing(false)} />}
+      {editing && <PipelineEditor pipeline={pipeline} onClose={() => setEditing(false)} onDeleted={() => { setEditing(false); setParams((p) => { p.delete('pipeline'); return p; }, { replace: true }); }} />}
       {creating && <NewPipeline onClose={() => setCreating(false)} onCreated={(id) => set({ pipeline: id })} />}
     </>
   );
@@ -647,7 +651,7 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
                 <header className={`dcol-head pd-chevron${stage.kind !== 'open' ? ` is-${stage.kind}` : ''}`} title={`${stage.name}\n${t.totalLine(inrShort(sum), list.length)}`}>
                   <span className="dcol-name">{stage.name}</span>
                   <span className="dcol-meta">
-                    {stage.kind === 'open' && stage.probability < 100 ? (
+                    {stage.kind === 'open' && stage.probability < 100 && pipeline.probabilityEnabled !== false ? (
                       <>
                         <ScalesIcon label={t.weightedLabel} size="small" color="currentColor" />
                         {inrShort(Math.round((sum * stage.probability) / 100))}
@@ -967,8 +971,12 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
       {/* Pipedrive's list header: total, weighted total and count. */}
       <p className="pd-list-sum">
         <strong>{inrShort(openList.reduce((n, x) => n + (x.value ?? 0), 0))}</strong>
-        <ScalesIcon label={t.weightedLabel} size="small" color="currentColor" />
-        <strong>{inrShort(openList.reduce((n, x) => n + w(x), 0))}</strong>
+        {pipeline.probabilityEnabled !== false && (
+          <>
+            <ScalesIcon label={t.weightedLabel} size="small" color="currentColor" />
+            <strong>{inrShort(openList.reduce((n, x) => n + w(x), 0))}</strong>
+          </>
+        )}
         <span className="muted">{`· ${t.nDeals(openList.length)}`}</span>
       </p>
       <DataTable
@@ -1054,14 +1062,14 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
             filter: 'number',
             render: (x) => inrShort(x.value),
           },
-          {
+          ...(pipeline.probabilityEnabled === false ? [] : [{
             key: 'weighted',
             label: t.col.weighted!,
-            align: 'end',
-            value: (x) => (stageOf(x)?.kind === 'open' ? w(x) : null),
-            filter: 'number',
-            render: (x) => (stageOf(x)?.kind === 'open' ? inrShort(w(x)) : '—'),
-          },
+            align: 'end' as const,
+            value: (x: DealCard) => (stageOf(x)?.kind === 'open' ? w(x) : null),
+            filter: 'number' as const,
+            render: (x: DealCard) => (stageOf(x)?.kind === 'open' ? inrShort(w(x)) : '—'),
+          }]),
           {
             key: 'close',
             label: t.col.close!,
@@ -1295,7 +1303,7 @@ function Forecast({ pipeline }: { pipeline: Pipeline; query?: URLSearchParams })
                     {won.length > 0 && <span className="text-success">{` + ${inrShort(sum(won))}`}</span>}
                     {` = ${inrShort(sum(open) + sum(won))}`}
                   </span>
-                  {open.length > 0 && <span className="muted">{t.fcWeighted(inrShort(weighted))}</span>}
+                  {open.length > 0 && pipeline.probabilityEnabled !== false && <span className="muted">{t.fcWeighted(inrShort(weighted))}</span>}
                 </header>
                 <div className="pd-fc-cards">
                   {ordered.length === 0 && <p className="dcol-empty">{t.noDeals}</p>}
@@ -1350,154 +1358,6 @@ function FcCard({ deal, won, pct, disabled, hidden, onOpen }: { deal: DealCard; 
   );
 }
 
-function EditStages({ pipeline, onClose }: { pipeline: Pipeline; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const [name, setName] = useState(pipeline.name);
-  const [stages, setStages] = useState(
-    pipeline.stages.map((s) => ({
-      id: s.id as string | undefined,
-      key: s.id,
-      name: s.name,
-      probability: s.probability,
-      kind: s.kind,
-      rottingDays: s.rottingDays ?? null,
-    })),
-  );
-  const [error, setError] = useState<Error | null>(null);
-  const [saving, setSaving] = useState(false);
-  const patch = (i: number, p: Partial<(typeof stages)[number]>) => setStages((list) => list.map((s, j) => (j === i ? { ...s, ...p } : s)));
-  const swap = (i: number, j: number) =>
-    setStages((list) => {
-      const next = [...list];
-      [next[i], next[j]] = [next[j]!, next[i]!];
-      return next;
-    });
-  const kindLabel = { open: t.kindOpen, won: t.kindWon, lost: t.kindLost };
-  return (
-    <ModalDialog onClose={onClose} width="medium">
-      <ModalHeader>
-        <ModalTitle>{t.stagesTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <TextField id="pipeline-name" label={t.newPipelineName} required value={name} onChange={setName} />
-          <p className="muted">{t.stagesHelp}</p>
-          <ol className="stage-edit">
-            {stages.map((s, i) => (
-              <li key={s.key} className="stage-edit-row">
-                <Textfield isCompact aria-label={t.stageName} value={s.name} onChange={(e) => patch(i, { name: e.currentTarget.value })} />
-                {s.kind === 'open' ? (
-                  <Textfield
-                    isCompact
-                    type="number"
-                    min={0}
-                    max={100}
-                    aria-label={`${t.probability} ${s.name}`}
-                    value={String(s.probability)}
-                    onChange={(e) =>
-                      patch(i, {
-                        probability: Math.max(0, Math.min(100, Number(e.currentTarget.value) || 0)),
-                      })
-                    }
-                    elemAfterInput={<span className="input-suffix">%</span>}
-                  />
-                ) : (
-                  <span className="muted">{kindLabel[s.kind]}</span>
-                )}
-                {/* Pipedrive: "Rotting in (days)" per stage. Empty turns it off. */}
-                {s.kind === 'open' ? (
-                  <Textfield
-                    isCompact
-                    type="number"
-                    min={1}
-                    max={365}
-                    aria-label={t.rottingIn(s.name)}
-                    placeholder={t.rottingOff}
-                    value={s.rottingDays ? String(s.rottingDays) : ''}
-                    onChange={(e) =>
-                      patch(i, {
-                        rottingDays: Number(e.currentTarget.value) > 0 ? Math.min(365, Math.round(Number(e.currentTarget.value))) : null,
-                      })
-                    }
-                    elemBeforeInput={
-                      <span className="input-suffix">
-                        <NotificationIcon label="" size="small" color="currentColor" />
-                      </span>
-                    }
-                    elemAfterInput={<span className="input-suffix">{t.daysWord}</span>}
-                  />
-                ) : (
-                  <span />
-                )}
-                <span className="quick-actions">
-                  <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={t.moveUp(s.name)} isDisabled={i === 0} onClick={() => swap(i, i - 1)} />
-                  <IconButton appearance="subtle" spacing="compact" icon={ArrowDownIcon} label={t.moveDown(s.name)} isDisabled={i === stages.length - 1} onClick={() => swap(i, i + 1)} />
-                  <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeStage(s.name)} isDisabled={s.kind !== 'open'} onClick={() => setStages((list) => list.filter((_, j) => j !== i))} />
-                </span>
-              </li>
-            ))}
-          </ol>
-          <div>
-            <Button
-              onClick={() => {
-                const at = stages.findIndex((s) => s.kind !== 'open');
-                const next = [...stages];
-                next.splice(at === -1 ? next.length : at, 0, {
-                  id: undefined,
-                  key: `new-${Date.now()}`,
-                  name: '',
-                  probability: 100,
-                  kind: 'open',
-                  rottingDays: null,
-                });
-                setStages(next);
-              }}
-            >
-              {t.addStage}
-            </Button>
-          </div>
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>
-          {labels.common.cancel}
-        </Button>
-        <Button
-          appearance="primary"
-          isLoading={saving}
-          onClick={async () => {
-            setSaving(true);
-            setError(null);
-            try {
-              await api(`/api/pipelines/${pipeline.id}`, {
-                method: 'PUT',
-                json: {
-                  name: name.trim(),
-                  stages: stages.map(({ id, name: n, probability, kind, rottingDays }) => ({
-                    id,
-                    name: n.trim(),
-                    probability,
-                    kind,
-                    rottingDays,
-                  })),
-                },
-              });
-              await Promise.all([queryClient.invalidateQueries({ queryKey: ['deals'] }), queryClient.invalidateQueries({ queryKey: ['pipelines'] })]);
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          {labels.common.save}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
 
 function NewPipeline({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const queryClient = useQueryClient();

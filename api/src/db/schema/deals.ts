@@ -15,6 +15,8 @@ export const pipeline = pgTable(
       .references(() => workspace.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     position: integer('position').notNull().default(0),
+    /** Pipedrive's "Deal probability" switch: off hides win chances and weighted values for this pipeline. */
+    probabilityEnabled: boolean('probability_enabled').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),
   },

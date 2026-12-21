@@ -14,6 +14,8 @@ export interface Stage {
 export interface Pipeline {
   id: string;
   name: string;
+  /** Pipedrive's Deal probability switch; off hides win chances and weighted values. */
+  probabilityEnabled?: boolean;
   stages: Stage[];
 }
 

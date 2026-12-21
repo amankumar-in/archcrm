@@ -1330,3 +1330,156 @@
     opacity: 1;
   }
 }
+
+/* ---------- Pipeline editor (Pipedrive): a full page of stage cards side by side ---------- */
+.pe-page {
+  position: fixed;
+  z-index: 500;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--ds-surface-sunken);
+}
+
+.pe-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-200) var(--ds-space-300);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background-color: var(--ds-surface);
+}
+
+.pe-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 16rem;
+}
+
+.pe-name label,
+.pe-field > span {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.pe-prob {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  padding-block-end: var(--ds-space-050);
+}
+
+.pe-hint {
+  color: var(--ds-icon-subtle);
+  cursor: help;
+}
+
+.pe-stages {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 0;
+  margin: 0;
+  padding: var(--ds-space-300);
+  overflow: auto;
+  list-style: none;
+}
+
+.pe-stage {
+  position: relative;
+  display: flex;
+  flex: none;
+  padding-inline-start: var(--ds-space-200);
+}
+
+.pe-stage.is-dragging {
+  opacity: 0.5;
+}
+
+.pe-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  inline-size: 14rem;
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.pe-stage.is-fixed .pe-card {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.pe-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.pe-card-head strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pe-card-prob {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.pe-handle {
+  display: inline-flex;
+  color: var(--ds-icon-subtle);
+  cursor: grab;
+}
+
+.pe-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.pe-fixed-note {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+/* "+" in the gap before a stage, shown on hover or keyboard focus. */
+.pe-insert {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--ds-space-500);
+  inset-inline-start: calc(-1 * var(--ds-space-050));
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: var(--ds-border-width, 1px) solid var(--ds-border-brand);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-surface);
+  color: var(--ds-icon-brand);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pe-stage:hover .pe-insert,
+.pe-insert:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .pe-insert {
+    opacity: 1;
+  }
+}
+
+.pe-card > button {
+  align-self: flex-start;
+}

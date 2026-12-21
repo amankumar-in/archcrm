@@ -512,6 +512,13 @@
       "when": 1797856523000,
       "tag": "0072_contact_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797857585636,
+      "tag": "0073_pipeline_probability",
+      "breakpoints": true
     }
   ]
 }
