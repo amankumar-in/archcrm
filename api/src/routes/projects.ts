@@ -102,7 +102,7 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
     ],
   },
 };
-export const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'] as const;
+export const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card', 'online'] as const;
 
 /** A template from the lead's service: kitchen or wardrobe jobs don't need civil work. */
 function templateFor(service: string | null | undefined) {

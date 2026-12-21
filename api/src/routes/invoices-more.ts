@@ -1,0 +1,600 @@
+// The rest of Zoho Books' sales money, for an interior firm: Payments Received (invoice payments, customer advances,
+// retainers) with refunds and receipts; recurring invoices with a daily run; invoice approvals and the PDF template;
+// online payment by Razorpay Payment Links (keys in env vars) with its webhook; the client portal; and GST e-invoicing
+// (the IRP's JSON, and the IRN, acknowledgement and signed QR recorded on the invoice).
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { OWNER_ROLE_KEY } from '../access/default-roles.js';
+import { db } from '../db/client.js';
+import { clientPortal, contact, customerAdvance, invoice, invoiceItem, invoicePayment, project, projectPayment, recurringInvoice, workspace } from '../db/schema/index.js';
+import { env } from '../env.js';
+import { now } from '../lib/clock.js';
+import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
+import { notify } from '../lib/notify.js';
+import { logPurchase } from '../lib/purchase-log.js';
+import { indianStates, stateKeys } from '../modules/india.js';
+import { allGstRates, units } from '../modules/quote-math.js';
+import { loadInvoice, numberAndIssue, paidByInvoice, recordInvoicePayment, saveItems, settle, type Invoice } from './invoices.js';
+import { paymentModes } from './projects.js';
+import { firmDetails } from './quotations.js';
+
+const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
+export const advanceNumber = (n: number) => `ADV-${String(n).padStart(4, '0')}`;
+const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/** Advances with something left on them, oldest first. */
+async function openAdvances(workspaceId: string, by: { contactId?: string | null; clientName?: string; projectId?: string | null }) {
+  const rows = await db
+    .select({ a: customerAdvance, used: sql<number>`coalesce((select sum(p.amount) from invoice_payment p where p.advance_id = "customer_advance"."id"), 0)::float` })
+    .from(customerAdvance)
+    .where(and(eq(customerAdvance.workspaceId, workspaceId), by.contactId ? eq(customerAdvance.contactId, by.contactId) : by.clientName ? eq(customerAdvance.clientName, by.clientName) : undefined))
+    .orderBy(asc(customerAdvance.receivedOn), asc(customerAdvance.number));
+  return rows.map(({ a, used }) => ({ ...a, used: r2(used), balance: r2(a.amount - used - a.refunded) })).filter((a) => a.balance > 0.005);
+}
+
+/** Next date of a recurring profile after this one. */
+function step(d: string, every: number, unit: 'week' | 'month' | 'year') {
+  const dt = new Date(`${d}T00:00:00Z`);
+  if (unit === 'week') dt.setUTCDate(dt.getUTCDate() + 7 * every);
+  else if (unit === 'month') {
+    const day = dt.getUTCDate();
+    dt.setUTCDate(1);
+    dt.setUTCMonth(dt.getUTCMonth() + every);
+    const last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
+    dt.setUTCDate(Math.min(day, last));
+  } else dt.setUTCFullYear(dt.getUTCFullYear() + every);
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Make the invoice for one recurring profile, dated its next date; issue it when the profile says so. */
+async function runProfile(r: typeof recurringInvoice.$inferSelect, manual: boolean) {
+  const [w] = await db.select().from(workspace).where(eq(workspace.id, r.workspaceId));
+  if (!w) return null;
+  const date = manual ? istToday() : (r.nextOn ?? istToday());
+  const [row] = await db
+    .insert(invoice)
+    .values({
+      workspaceId: r.workspaceId,
+      kind: 'tax',
+      contactId: r.contactId,
+      projectId: r.projectId,
+      clientName: r.clientName,
+      clientAddress: r.clientAddress,
+      clientGstin: r.clientGstin,
+      clientPhone: r.clientPhone,
+      clientEmail: r.clientEmail,
+      placeOfSupply: r.placeOfSupply ?? w.state,
+      invoiceDate: date,
+      dueDate: new Date(Date.parse(`${date}T00:00:00Z`) + r.paymentTermsDays * 86_400_000).toISOString().slice(0, 10),
+      notes: r.notes,
+      recurringId: r.id,
+      createdBy: r.createdBy,
+    })
+    .returning();
+  await saveItems(row!, r.items, w.state);
+  let made = (await db.select().from(invoice).where(eq(invoice.id, row!.id)))[0]!;
+  await logPurchase(r.workspaceId, 'invoice', made.id, `Made by the recurring profile "${r.profileName}"${manual ? ' (made ahead of schedule)' : ''}`, null);
+  // Auto-issue only when the firm can issue it (GSTIN set, nothing for an owner to approve).
+  const gst = Number(made.cgst) + Number(made.sgst) + Number(made.igst);
+  const needsApproval = w.invoiceApprovalLimit !== null && Number(made.total) > w.invoiceApprovalLimit;
+  if (r.autoIssue && (w.gstin || gst === 0) && !needsApproval && date <= istToday()) made = await numberAndIssue(r.workspaceId, made);
+  if (!manual) {
+    const next = step(date, r.every, r.unit);
+    const expired = r.endsOn !== null && next > r.endsOn;
+    await db.update(recurringInvoice).set({ lastOn: date, nextOn: expired ? null : next, status: expired ? 'expired' : 'active' }).where(eq(recurringInvoice.id, r.id));
+  } else await db.update(recurringInvoice).set({ lastOn: date }).where(eq(recurringInvoice.id, r.id));
+  return made;
+}
+
+/** The daily run: every active profile whose next date has come makes its invoice. */
+export async function runRecurringInvoices(log?: FastifyBaseLogger) {
+  const due = await db.select().from(recurringInvoice).where(and(eq(recurringInvoice.status, 'active'), sql`${recurringInvoice.nextOn} <= ${istToday()}`));
+  let made = 0;
+  for (const r of due) {
+    // Catch up at most a few periods if the job was off, one invoice per period.
+    for (let i = 0; i < 6; i++) {
+      const [cur] = await db.select().from(recurringInvoice).where(eq(recurringInvoice.id, r.id));
+      if (!cur || cur.status !== 'active' || !cur.nextOn || cur.nextOn > istToday()) break;
+      await runProfile(cur, false);
+      made += 1;
+    }
+  }
+  if (made) log?.info({ made }, 'Recurring invoices made');
+  return made;
+}
+
+export function startRecurringInvoiceJob(log: FastifyBaseLogger) {
+  const run = () => void runRecurringInvoices(log).catch((err) => log.warn({ err }, 'Recurring invoice job failed'));
+  setTimeout(run, 45_000);
+  const timer = setInterval(run, 60 * 60 * 1000);
+  return () => clearInterval(timer);
+}
+
+const razorpayOn = () => Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
+
+/** A Razorpay Payment Link for what is due on an invoice (created once, then reused while the amount is the same). */
+async function payLink(inv: Invoice, balance: number, firmName: string) {
+  if (!razorpayOn()) throw new HttpError(503, 'no_gateway', 'Online payment is not set up. Pay by UPI or bank transfer using the details on the invoice.');
+  if (inv.payLinkUrl && inv.payLinkId) return inv.payLinkUrl;
+  const res = await fetch('https://api.razorpay.com/v1/payment_links', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Basic ${Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64')}` },
+    body: JSON.stringify({
+      amount: Math.round(balance * 100),
+      currency: 'INR',
+      accept_partial: false,
+      description: `${firmName}: invoice ${inv.number}`.slice(0, 2048),
+      reference_id: `${inv.number}-${Date.now()}`.slice(0, 40),
+      customer: { name: inv.clientName, ...(inv.clientPhone ? { contact: inv.clientPhone } : {}), ...(inv.clientEmail ? { email: inv.clientEmail } : {}) },
+      notify: { sms: false, email: false },
+      notes: { invoiceId: inv.id, workspaceId: inv.workspaceId },
+    }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { id?: string; short_url?: string; error?: { description?: string } };
+  if (!res.ok || !body.id || !body.short_url) throw new HttpError(502, 'gateway_error', body.error?.description ?? 'The payment page could not be opened. Try again, or pay by UPI.');
+  await db.update(invoice).set({ payLinkId: body.id, payLinkUrl: body.short_url }).where(eq(invoice.id, inv.id));
+  return body.short_url;
+}
+
+/** The IRP's JSON for one tax invoice or credit note (NIC e-invoice schema 1.1). */
+function einvoiceJson(w: typeof workspace.$inferSelect, inv: Invoice, items: Array<typeof invoiceItem.$inferSelect>) {
+  const code = (key: string | null) => indianStates.find((s) => s.key === key)?.code ?? '';
+  const uqc: Record<string, string> = { sqft: 'SQF', sqm: 'SQM', rft: 'FTS', rmt: 'MTR', nos: 'NOS', set: 'SET', pair: 'PRS', kg: 'KGS', tonne: 'TON', bag: 'BAG', cft: 'CBF', cum: 'CBM', ltr: 'LTR', sheet: 'NOS', coil: 'ROL', lot: 'OTH', point: 'NOS', day: 'OTH', visit: 'OTH', month: 'OTH', lumpsum: 'OTH' };
+  const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  const inter = Boolean(w.state && inv.placeOfSupply && w.state !== inv.placeOfSupply);
+  const lines = items.map((i, n) => {
+    const tot = r2(Number(i.quantity) * Number(i.rate));
+    const ass = Number(i.amount);
+    const tax = r2((ass * Number(i.gstRate)) / 100);
+    return {
+      SlNo: String(n + 1),
+      PrdDesc: i.description.slice(0, 300),
+      IsServc: (i.hsnSac ?? '').startsWith('99') ? 'Y' : 'N',
+      HsnCd: i.hsnSac ?? '',
+      Qty: Number(i.quantity),
+      Unit: uqc[i.unit] ?? 'OTH',
+      UnitPrice: Number(i.rate),
+      TotAmt: tot,
+      Discount: r2(tot - ass),
+      AssAmt: ass,
+      GstRt: Number(i.gstRate),
+      IgstAmt: inter ? tax : 0,
+      CgstAmt: inter ? 0 : r2(tax / 2),
+      SgstAmt: inter ? 0 : r2(tax / 2),
+      TotItemVal: r2(ass + tax),
+    };
+  });
+  return {
+    Version: '1.1',
+    TranDtls: { TaxSch: 'GST', SupTyp: inv.clientGstin ? 'B2B' : 'B2C', RegRev: 'N' },
+    DocDtls: { Typ: inv.kind === 'credit_note' ? 'CRN' : 'INV', No: inv.number ?? '', Dt: dmy(inv.invoiceDate) },
+    SellerDtls: { Gstin: w.gstin ?? '', LglNm: w.legalName || w.name, Addr1: (w.addressLine ?? '').slice(0, 100) || w.city || '', Loc: w.city ?? '', Pin: Number(w.pincode ?? 0), Stcd: code(w.state) },
+    BuyerDtls: { Gstin: inv.clientGstin ?? 'URP', LglNm: inv.clientName, Pos: code(inv.placeOfSupply), Addr1: (inv.clientAddress ?? '').split('\n')[0]!.slice(0, 100), Loc: '', Pin: Number(/\b(\d{6})\b/.exec(inv.clientAddress ?? '')?.[1] ?? 0), Stcd: code(inv.placeOfSupply) },
+    ItemList: lines,
+    ValDtls: { AssVal: Number(inv.taxable), CgstVal: Number(inv.cgst), SgstVal: Number(inv.sgst), IgstVal: Number(inv.igst), RndOffAmt: Number(inv.roundOff), TotInvVal: Number(inv.total) },
+  };
+}
+
+const recurringBody = z.object({
+  profileName: z.string().trim().min(1, 'Name the profile.').max(120),
+  contactId: z.uuid().nullish().transform((v) => v ?? null),
+  projectId: z.uuid().nullish().transform((v) => v ?? null),
+  clientName: z.string().trim().min(1, 'Enter the client.').max(160),
+  clientAddress: text(500),
+  clientGstin: text(15).transform((v) => (v ? v.toUpperCase() : null)),
+  clientPhone: text(20),
+  clientEmail: text(160),
+  placeOfSupply: z.enum(stateKeys).nullish().transform((v) => v ?? null),
+  every: z.number().int().min(1).max(24).default(1),
+  unit: z.enum(['week', 'month', 'year']).default('month'),
+  startOn: z.iso.date(),
+  endsOn: z.iso.date().nullish().transform((v) => v ?? null),
+  paymentTermsDays: z.number().int().min(0).max(120).default(15),
+  autoIssue: z.boolean().default(false),
+  notes: text(2000),
+  items: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(500),
+        hsnSac: text(10),
+        unit: z.enum(units.map((u) => u.key) as [string, ...string[]]).default('lumpsum'),
+        quantity: z.number().positive(),
+        rate: z.number().min(0),
+        discountPercent: z.number().min(0).max(100).default(0),
+        gstRate: z.number().refine((v) => (allGstRates as readonly number[]).includes(v), 'Choose a valid GST rate.'),
+      }),
+    )
+    .min(1, 'Add at least one line.')
+    .max(100),
+});
+
+export async function invoiceMoreRoutes(app: FastifyInstance) {
+  // ---------- Payments received ----------
+  /** Every payment from clients in one list (Zoho's Payments Received): invoice and project payments, advances and
+   *  retainer payments, with what is still unused on each advance. */
+  app.get('/api/payments-received', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const q = z.object({ view: z.enum(['all', 'invoice', 'advance', 'retainer']).default('all') }).parse(request.query);
+    const w = ctx.workspace.id;
+    const rows = (
+      await db.execute(sql`
+        select * from (
+          select ip.id, 'invoice' as type, ip.received_on as date, ip.reference, i.client_name as client, i.number as invoice, i.id as invoice_id, ip.mode, (ip.amount + ip.tds + ip.bank_charges)::float as amount, 0::float as unused, ip.advance_id is not null as from_advance
+          from invoice_payment ip join invoice i on i.id = ip.invoice_id where i.workspace_id = ${w} and i.kind <> 'retainer'
+          union all
+          select pp.id, 'invoice', pp.received_on, pp.reference, p.client_name, i.number, i.id, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float, 0, false
+          from project_payment pp join project p on p.id = pp.project_id left join invoice i on i.id = pp.invoice_id where p.workspace_id = ${w}
+          union all
+          select a.id, case when a.retainer_id is null then 'advance' else 'retainer' end, a.received_on, a.reference, a.client_name, r.number, r.id, a.mode, a.amount::float,
+            (a.amount - a.refunded - coalesce((select sum(p.amount) from invoice_payment p where p.advance_id = a.id), 0))::float, false
+          from customer_advance a left join invoice r on r.id = a.retainer_id where a.workspace_id = ${w}
+        ) x
+        where not from_advance ${q.view === 'all' ? sql`` : sql`and type = ${q.view}`}
+        order by date desc limit 500`)
+    ).rows as Array<{ id: string; type: string; date: string; reference: string | null; client: string; invoice: string | null; invoice_id: string | null; mode: string; amount: number; unused: number }>;
+    return {
+      payments: rows.map((r) => ({ id: r.id, type: r.type, date: r.date, reference: r.reference, clientName: r.client, invoiceNumber: r.invoice, invoiceId: r.invoice_id, mode: r.mode, amount: Number(r.amount), unused: r2(Number(r.unused)) })),
+      total: r2(rows.reduce((s, r) => s + Number(r.amount), 0)),
+      paymentModes,
+    };
+  });
+
+  /** Money received before an invoice (Zoho's Customer Advance): for any client, with what it is for. */
+  app.post('/api/customer-advances', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const body = z
+      .object({ contactId: z.uuid().nullish(), clientName: z.string().trim().max(160).optional(), projectId: z.uuid().nullish(), receivedOn: z.iso.date(), amount: z.number().positive().max(100_000_000_000), mode: z.enum(paymentModes), reference: text(80), depositTo: text(60), placeOfSupply: z.enum(stateKeys).nullish(), description: text(500) })
+      .parse(request.body);
+    if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
+    let clientName = body.clientName ?? '';
+    if (body.contactId) {
+      const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
+      if (!c) throw badRequest('That contact does not exist.');
+      clientName = c.company ?? c.name;
+    }
+    if (!clientName) throw badRequest('Choose the client.');
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`advance:${ctx.workspace.id}`}))`);
+      const [max] = await tx.select({ n: sql<number>`coalesce(max(${customerAdvance.number}), 0)::int` }).from(customerAdvance).where(eq(customerAdvance.workspaceId, ctx.workspace.id));
+      const [a] = await tx
+        .insert(customerAdvance)
+        .values({ workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, contactId: body.contactId ?? null, clientName, projectId: body.projectId ?? null, receivedOn: body.receivedOn, amount: r2(body.amount), mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: body.placeOfSupply ?? ctx.workspace.state, description: body.description, createdBy: ctx.user.id })
+        .returning();
+      return a!;
+    });
+    return reply.code(201).send({ advance: row });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/customer-advances/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Payment');
+    const [a] = await db.select().from(customerAdvance).where(and(eq(customerAdvance.id, id.data), eq(customerAdvance.workspaceId, ctx.workspace.id)));
+    if (!a) throw notFound('Payment');
+    const used = await db.select({ amount: invoicePayment.amount, receivedOn: invoicePayment.receivedOn, invoiceId: invoice.id, number: invoice.number }).from(invoicePayment).innerJoin(invoice, eq(invoice.id, invoicePayment.invoiceId)).where(eq(invoicePayment.advanceId, a.id));
+    const usedSum = used.reduce((s, u) => s + Number(u.amount), 0);
+    return { advance: { ...a, number: advanceNumber(a.number) }, used, balance: r2(a.amount - a.refunded - usedSum), firm: firmDetails(ctx.workspace) };
+  });
+
+  /** Use advances on an invoice (Zoho's Credits/Retainers Available > Apply). */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/apply-advances', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind !== 'tax' || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Advances can be used on an unpaid tax invoice.');
+    const { lines } = z.object({ lines: z.array(z.object({ advanceId: z.uuid(), amount: z.number().positive() })).min(1) }).parse(request.body);
+    const open = await openAdvances(ctx.workspace.id, { contactId: inv.contactId, clientName: inv.clientName });
+    const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
+    let left = r2(Number(inv.total) - paid);
+    for (const l of lines) {
+      const a = open.find((x) => x.id === l.advanceId);
+      if (!a) throw badRequest('That advance is not available for this client.');
+      if (l.amount > a.balance + 0.005) throw badRequest(`Only ${rupees(a.balance)} is left on ${advanceNumber(a.number)}.`);
+      if (l.amount > left + 0.005) throw badRequest(`Only ${rupees(left)} is due on this invoice.`);
+      left = r2(left - l.amount);
+    }
+    for (const l of lines) {
+      const a = open.find((x) => x.id === l.advanceId)!;
+      await db.insert(invoicePayment).values({ invoiceId: inv.id, amount: r2(l.amount), tds: 0, receivedOn: istToday(), mode: a.mode, reference: advanceNumber(a.number), note: 'From advance', advanceId: a.id, createdBy: ctx.user.id });
+      await logPurchase(ctx.workspace.id, 'invoice', inv.id, `${rupees(l.amount)} used from advance ${advanceNumber(a.number)}`, ctx.user.id);
+    }
+    await settle(inv);
+    return { ok: true };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/invoices/:id/advances', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const inv = await loadInvoice(ctx, request.params.id);
+    const open = await openAdvances(ctx.workspace.id, { contactId: inv.contactId, clientName: inv.clientName });
+    return { advances: open.filter((a) => a.retainerId !== inv.id).map((a) => ({ id: a.id, number: advanceNumber(a.number), receivedOn: a.receivedOn, balance: a.balance, retainer: Boolean(a.retainerId), description: a.description })) };
+  });
+
+  /** Money returned from an unused advance (Zoho's Refund). */
+  app.post<{ Params: { id: string } }>('/api/customer-advances/:id/refund', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Payment');
+    const body = z.object({ amount: z.number().positive(), refundedOn: z.iso.date(), mode: z.enum(paymentModes), reference: text(80) }).parse(request.body);
+    const [a] = await db.select().from(customerAdvance).where(and(eq(customerAdvance.id, id.data), eq(customerAdvance.workspaceId, ctx.workspace.id)));
+    if (!a) throw notFound('Payment');
+    const [u] = await db.select({ s: sql<number>`coalesce(sum(${invoicePayment.amount}), 0)::float` }).from(invoicePayment).where(eq(invoicePayment.advanceId, a.id));
+    const left = r2(a.amount - a.refunded - Number(u?.s ?? 0));
+    if (body.amount > left + 0.005) throw badRequest(`Only ${rupees(left)} can be refunded.`);
+    await db.update(customerAdvance).set({ refunded: r2(a.refunded + body.amount) }).where(eq(customerAdvance.id, a.id));
+    return { ok: true, left: r2(left - body.amount) };
+  });
+
+  // ---------- Recurring invoices ----------
+  app.get('/api/recurring-invoices', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const rows = await db
+      .select({ r: recurringInvoice, made: sql<number>`(select count(*) from invoice i where i.recurring_id = "recurring_invoice"."id")::int` })
+      .from(recurringInvoice)
+      .where(eq(recurringInvoice.workspaceId, ctx.workspace.id))
+      .orderBy(desc(recurringInvoice.createdAt));
+    return {
+      profiles: rows.map(({ r, made }) => {
+        const taxable = r.items.reduce((s, i) => s + i.quantity * i.rate * (1 - i.discountPercent / 100), 0);
+        const total = r.items.reduce((s, i) => s + i.quantity * i.rate * (1 - i.discountPercent / 100) * (1 + i.gstRate / 100), 0);
+        return { ...r, made, taxable: r2(taxable), amount: Math.round(total) };
+      }),
+    };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/recurring-invoices/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const r = await loadProfile(ctx, request.params.id);
+    const children = await db.select({ id: invoice.id, number: invoice.number, status: invoice.status, invoiceDate: invoice.invoiceDate, dueDate: invoice.dueDate, total: invoice.total }).from(invoice).where(eq(invoice.recurringId, r.id)).orderBy(desc(invoice.invoiceDate));
+    const paid = await paidByInvoice(children.map((c) => c.id));
+    return { profile: r, invoices: children.map((c) => ({ ...c, total: Number(c.total), balance: c.status === 'issued' || c.status === 'partly_paid' ? r2(Number(c.total) - (paid.get(c.id) ?? 0)) : 0 })) };
+  });
+
+  app.post('/api/recurring-invoices', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.create');
+    const body = recurringBody.parse(request.body);
+    if (body.endsOn && body.endsOn < body.startOn) throw badRequest('The end date must be after the start date.');
+    const [row] = await db
+      .insert(recurringInvoice)
+      .values({ ...body, placeOfSupply: body.placeOfSupply ?? ctx.workspace.state, workspaceId: ctx.workspace.id, nextOn: body.startOn, createdBy: ctx.user.id })
+      .returning();
+    return reply.code(201).send({ profile: row });
+  });
+
+  app.put<{ Params: { id: string } }>('/api/recurring-invoices/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const r = await loadProfile(ctx, request.params.id);
+    const body = recurringBody.parse(request.body);
+    const next = r.lastOn ? step(r.lastOn, body.every, body.unit) : body.startOn;
+    const [row] = await db.update(recurringInvoice).set({ ...body, nextOn: r.status === 'active' ? next : r.nextOn }).where(eq(recurringInvoice.id, r.id)).returning();
+    return { profile: row };
+  });
+
+  /** Stop or resume a profile; make the next invoice now (Zoho's Create Invoice, tagged as made ahead). */
+  app.post<{ Params: { id: string } }>('/api/recurring-invoices/:id/action', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const r = await loadProfile(ctx, request.params.id);
+    const { action } = z.object({ action: z.enum(['stop', 'resume', 'create']) }).parse(request.body);
+    if (action === 'stop') await db.update(recurringInvoice).set({ status: 'stopped' }).where(eq(recurringInvoice.id, r.id));
+    if (action === 'resume') {
+      let next = r.nextOn ?? istToday();
+      while (next < istToday()) next = step(next, r.every, r.unit);
+      await db.update(recurringInvoice).set({ status: 'active', nextOn: next }).where(eq(recurringInvoice.id, r.id));
+    }
+    if (action === 'create') {
+      const made = await runProfile(r, true);
+      return { invoice: made };
+    }
+    return { ok: true };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/recurring-invoices/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.delete');
+    const r = await loadProfile(ctx, request.params.id);
+    await db.delete(recurringInvoice).where(eq(recurringInvoice.id, r.id));
+    return reply.code(204).send();
+  });
+
+  // ---------- Approvals and settings ----------
+  /** An owner approves an invoice waiting for approval (it is then numbered and issued), or sends it back to draft. */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/approval', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can approve invoices.');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.status !== 'pending_approval') throw badRequest('This invoice is not waiting for approval.');
+    const body = z.object({ decision: z.enum(['approve', 'reject']), reason: text(500) }).parse(request.body);
+    if (body.decision === 'reject') {
+      if (!body.reason) throw badRequest('Say why, so the invoice can be changed.');
+      await db.update(invoice).set({ status: 'draft' }).where(eq(invoice.id, inv.id));
+      await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Sent back to draft: ${body.reason}`, ctx.user.id);
+      await notify([inv.submittedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'rejected', action: 'sent back', recordType: 'invoice', recordLabel: inv.clientName, link: `/app/invoices/${inv.id}`, snippet: body.reason });
+      return { ok: true };
+    }
+    if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
+    await db.update(invoice).set({ approvedAt: now(), approvedBy: ctx.user.id }).where(eq(invoice.id, inv.id));
+    const row = await numberAndIssue(ctx.workspace.id, inv);
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Approved and issued as ${row.number}`, ctx.user.id);
+    await notify([inv.submittedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'accepted', action: 'approved', recordType: 'invoice', recordLabel: `${row.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}` });
+    return { invoice: row };
+  });
+
+  app.put('/api/invoice-settings', async (request) => {
+    const ctx = await requireMember(request);
+    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can change invoice settings.');
+    const body = z.object({ invoiceApprovalLimit: z.number().int().min(0).max(1_000_000_000).nullable(), invoiceTemplate: z.enum(['standard', 'compact', 'detailed']) }).parse(request.body);
+    await db.update(workspace).set(body).where(eq(workspace.id, ctx.workspace.id));
+    return body;
+  });
+
+  // ---------- Online payment ----------
+  app.get('/api/payment-gateway', async (request) => {
+    await requireMember(request);
+    return { razorpay: razorpayOn() };
+  });
+
+  /** The client presses Pay now on the shared invoice: a Razorpay page for what is due. */
+  app.post<{ Params: { token: string } }>('/api/public/invoices/:token/pay', async (request) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(request.params.token)) throw notFound('Invoice');
+    const [row] = await db.select({ inv: invoice, w: workspace }).from(invoice).innerJoin(workspace, eq(workspace.id, invoice.workspaceId)).where(eq(invoice.shareToken, request.params.token));
+    if (!row || (row.inv.status !== 'issued' && row.inv.status !== 'partly_paid')) throw notFound('Invoice');
+    const paid = (await paidByInvoice([row.inv.id])).get(row.inv.id) ?? 0;
+    const balance = r2(Number(row.inv.total) - paid);
+    if (balance <= 0) throw badRequest('This invoice is already paid.');
+    if (row.inv.payLinkId && Math.abs(Number(row.inv.total) - paid - balance) > 0.005) await db.update(invoice).set({ payLinkId: null, payLinkUrl: null }).where(eq(invoice.id, row.inv.id));
+    return { url: await payLink(row.inv, balance, row.w.legalName || row.w.name) };
+  });
+
+  // Razorpay webhooks are checked against the raw body, so this one route reads JSON as text.
+  await app.register(async (scoped) => {
+    scoped.removeContentTypeParser('application/json');
+    scoped.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, raw, done) => done(null, raw));
+    scoped.post('/api/public/razorpay/webhook', async (request, reply) => {
+      const raw = String(request.body ?? '');
+      const sig = String(request.headers['x-razorpay-signature'] ?? '');
+      if (!env.RAZORPAY_WEBHOOK_SECRET) throw notFound('Webhook');
+      const expected = createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+      if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return reply.code(400).send({ ok: false });
+      const event = JSON.parse(raw) as { event?: string; payload?: { payment_link?: { entity?: { notes?: { invoiceId?: string } } }; payment?: { entity?: { id?: string; amount?: number; method?: string; created_at?: number } } } };
+      if (event.event !== 'payment_link.paid') return { ok: true };
+      const invoiceId = event.payload?.payment_link?.entity?.notes?.invoiceId;
+      const pay = event.payload?.payment?.entity;
+      if (!invoiceId || !pay?.id || !pay.amount) return { ok: true };
+      const [inv] = await db.select().from(invoice).where(eq(invoice.id, invoiceId));
+      if (!inv) return { ok: true };
+      // Webhooks can arrive twice: one payment is recorded once.
+      const [seenI] = await db.select({ id: invoicePayment.id }).from(invoicePayment).where(eq(invoicePayment.gatewayPaymentId, pay.id));
+      const [seenP] = await db.select({ id: projectPayment.id }).from(projectPayment).where(eq(projectPayment.reference, pay.id));
+      if (seenI || seenP) return { ok: true };
+      const amount = r2(pay.amount / 100);
+      const day = new Date(((pay.created_at ?? Date.now() / 1000) * 1000) + 330 * 60_000).toISOString().slice(0, 10);
+      await recordInvoicePayment(inv.workspaceId, null, inv, { amount: inv.projectId ? Math.round(amount) : amount, tds: 0, bankCharges: 0, receivedOn: day, mode: 'online', reference: pay.id, note: `Razorpay ${pay.method ?? ''}`.trim(), gatewayPaymentId: pay.id });
+      await db.update(invoice).set({ payLinkId: null, payLinkUrl: null }).where(eq(invoice.id, inv.id));
+      await logPurchase(inv.workspaceId, 'invoice', inv.id, `Paid online: ${rupees(amount)} (Razorpay ${pay.id})`, null);
+      await notify([inv.createdBy], { workspaceId: inv.workspaceId, actorId: null, kind: 'payment', action: 'paid online', recordType: 'invoice', recordLabel: `${inv.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}`, snippet: rupees(amount) });
+      return { ok: true };
+    });
+  });
+
+  // ---------- Client portal ----------
+  /** The client's own link: create it, or turn it off. */
+  app.post<{ Params: { id: string } }>('/api/contacts/:id/portal', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const id = z.uuid().safeParse(request.params.id);
+    if (!id.success) throw notFound('Contact');
+    const { enabled } = z.object({ enabled: z.boolean().default(true) }).parse(request.body ?? {});
+    const [c] = await db.select().from(contact).where(and(eq(contact.id, id.data), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!c) throw notFound('Contact');
+    const [existing] = await db.select().from(clientPortal).where(eq(clientPortal.contactId, c.id));
+    if (existing) {
+      const [row] = await db.update(clientPortal).set({ enabled }).where(eq(clientPortal.id, existing.id)).returning();
+      return { token: row!.token, enabled: row!.enabled, phone: c.phone };
+    }
+    const [row] = await db.insert(clientPortal).values({ workspaceId: ctx.workspace.id, contactId: c.id, token: randomBytes(18).toString('base64url'), enabled }).returning();
+    return { token: row!.token, enabled: row!.enabled, phone: c.phone };
+  });
+
+  app.get<{ Params: { token: string } }>('/api/public/portal/:token', async (request, reply) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(request.params.token)) throw notFound('Page');
+    const [row] = await db.select({ p: clientPortal, c: contact, w: workspace }).from(clientPortal).innerJoin(contact, eq(contact.id, clientPortal.contactId)).innerJoin(workspace, eq(workspace.id, clientPortal.workspaceId)).where(eq(clientPortal.token, request.params.token));
+    if (!row || !row.p.enabled) throw notFound('Page');
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Robots-Tag', 'noindex');
+    await db.update(clientPortal).set({ lastSeenAt: now() }).where(eq(clientPortal.id, row.p.id));
+    const invs = await db
+      .select()
+      .from(invoice)
+      .where(and(eq(invoice.workspaceId, row.w.id), eq(invoice.contactId, row.c.id), sql`${invoice.status} in ('issued', 'partly_paid', 'paid', 'written_off')`, inArray(invoice.kind, ['tax', 'retainer', 'credit_note'])))
+      .orderBy(desc(invoice.invoiceDate));
+    // Every invoice on the page opens on its own shared link, so make one where it is missing.
+    for (const i of invs) {
+      if (!i.shareToken) {
+        i.shareToken = randomBytes(18).toString('base64url');
+        await db.update(invoice).set({ shareToken: i.shareToken }).where(and(eq(invoice.id, i.id), isNull(invoice.shareToken)));
+      }
+    }
+    const paid = await paidByInvoice(invs.map((i) => i.id));
+    const list = invs.map((i) => {
+      const open = i.status === 'issued' || i.status === 'partly_paid';
+      return { number: i.number, kind: i.kind, invoiceDate: i.invoiceDate, dueDate: i.dueDate, status: i.status, total: Number(i.total), balance: open && i.kind !== 'credit_note' ? r2(Number(i.total) - (paid.get(i.id) ?? 0)) : 0, token: i.shareToken };
+    });
+    const projects = await db.select({ name: project.name, status: project.status, clientToken: project.clientToken }).from(project).where(and(eq(project.workspaceId, row.w.id), eq(project.contactId, row.c.id)));
+    return {
+      firm: firmDetails(row.w),
+      client: { name: row.c.company ?? row.c.name },
+      payable: r2(list.reduce((s, i) => s + i.balance, 0)),
+      invoices: list,
+      projects: projects.map((p) => ({ name: p.name, status: p.status, token: p.clientToken })),
+      online: razorpayOn(),
+    };
+  });
+
+  // ---------- GST e-invoicing ----------
+  /** The IRP's JSON for one invoice or several (?ids=), to upload on the e-invoice portal or through a GSP. */
+  app.get('/api/invoices/einvoice.json', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.view');
+    const { ids } = z.object({ ids: z.string().min(1) }).parse(request.query);
+    const list = ids.split(',').filter((x) => z.uuid().safeParse(x).success).slice(0, 100);
+    if (!ctx.workspace.gstin) throw badRequest('Add your firm’s GSTIN in Settings first.');
+    const out = [];
+    for (const id of list) {
+      const inv = await loadInvoice(ctx, id);
+      if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'pending_approval' || (inv.kind !== 'tax' && inv.kind !== 'credit_note')) continue;
+      const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
+      out.push(einvoiceJson(ctx.workspace, inv, items));
+    }
+    if (!out.length) throw badRequest('Choose issued tax invoices or credit notes.');
+    reply.header('Content-Disposition', `attachment; filename="einvoice-${istToday()}.json"`);
+    return out;
+  });
+
+  /** Record the IRN, acknowledgement and signed QR the IRP returned; or mark the e-invoice cancelled. */
+  app.put<{ Params: { id: string } }>('/api/invoices/:id/irn', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    const inv = await loadInvoice(ctx, request.params.id);
+    const body = z
+      .object({ cancel: z.boolean().default(false), irn: z.string().trim().regex(/^[0-9a-f]{64}$/i, 'The IRN is 64 letters and digits.').optional(), ackNo: z.string().trim().regex(/^\d{10,20}$/, 'The acknowledgement number is digits.').optional(), ackDate: z.string().trim().optional(), signedQr: z.string().trim().min(20, 'Paste the signed QR code text.').max(4000).optional() })
+      .parse(request.body);
+    if (body.cancel) {
+      if (!inv.irn) throw badRequest('This invoice has no IRN.');
+      // The IRP allows cancelling within 24 hours of the acknowledgement.
+      if (inv.irnAckDate && now().getTime() - inv.irnAckDate.getTime() > 24 * 3600 * 1000) throw badRequest('An e-invoice can only be cancelled within 24 hours. Raise a credit note instead.');
+      await db.update(invoice).set({ irnCancelledAt: now() }).where(eq(invoice.id, inv.id));
+      await logPurchase(ctx.workspace.id, 'invoice', inv.id, 'E-invoice (IRN) cancelled', ctx.user.id);
+      return { ok: true };
+    }
+    if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'pending_approval') throw badRequest('Issue the invoice first.');
+    if (!body.irn || !body.ackNo || !body.signedQr) throw badRequest('Enter the IRN, acknowledgement number and signed QR code.');
+    const ack = body.ackDate ? new Date(body.ackDate) : now();
+    if (Number.isNaN(ack.getTime())) throw badRequest('Enter the acknowledgement date and time.');
+    await db.update(invoice).set({ irn: body.irn.toLowerCase(), irnAckNo: body.ackNo, irnAckDate: ack, irnQr: body.signedQr, irnCancelledAt: null }).where(eq(invoice.id, inv.id));
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `E-invoice registered: IRN ${body.irn.slice(0, 12)}…, Ack ${body.ackNo}`, ctx.user.id);
+    return { ok: true };
+  });
+}
+
+async function loadProfile(ctx: WorkspaceContext, id: string) {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) throw notFound('Recurring invoice');
+  const [r] = await db.select().from(recurringInvoice).where(and(eq(recurringInvoice.id, parsed.data), eq(recurringInvoice.workspaceId, ctx.workspace.id)));
+  if (!r) throw notFound('Recurring invoice');
+  return r;
+}

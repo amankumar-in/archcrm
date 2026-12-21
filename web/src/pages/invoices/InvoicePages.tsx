@@ -28,6 +28,7 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 import { useFirmTypes } from '../auth/fields';
 import { DateNoteModal, HistoryPanel, PaidThroughField } from '../purchase/pickers';
 import { InvoiceSheet } from './InvoicePrint';
+import { AdvancesBanner, ApprovalBanner, EinvoicePanel, InvoiceSections, sharePortal } from './InvoiceMore';
 
 const t = labels.invoices;
 const q = labels.quotes;
@@ -36,7 +37,7 @@ const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 let seq = 0;
-const kindLabel = (k: string) => (k === 'tax' ? t.tax : k === 'proforma' ? t.proforma : t.creditNote);
+const kindLabel = (k: string) => (k === 'tax' ? t.tax : k === 'proforma' ? t.proforma : k === 'retainer' ? t.newRetainer : t.creditNote);
 
 /** Start a new invoice draft and open it. */
 export function useCreateInvoice() {
@@ -56,7 +57,7 @@ export function InvoiceList() {
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [error] = useState<Error | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [newKind, setNewKind] = useState<'tax' | 'proforma' | null>(() => (params.get('new') === 'tax' || params.get('new') === 'proforma' ? params.get('new') as 'tax' | 'proforma' : null));
+  const [newKind, setNewKind] = useState<'tax' | 'proforma' | 'retainer' | null>(() => (params.get('new') === 'tax' || params.get('new') === 'proforma' ? params.get('new') as 'tax' | 'proforma' : null));
   useEffect(() => {
     const id = setTimeout(() => {
       const next = new URLSearchParams(params);
@@ -76,6 +77,7 @@ export function InvoiceList() {
   });
   const rows = list.data?.invoices ?? [];
   const s = list.data?.summary;
+  const navigate = useNavigate();
   return (
     <>
       <PageHeader
@@ -97,12 +99,15 @@ export function InvoiceList() {
                 <DropdownItemGroup>
                   <DropdownItem onClick={() => setNewKind('tax')}>{t.newTax}</DropdownItem>
                   <DropdownItem onClick={() => setNewKind('proforma')}>{t.newProforma}</DropdownItem>
+                  <DropdownItem onClick={() => setNewKind('retainer')}>{t.newRetainer}</DropdownItem>
+                  <DropdownItem onClick={() => navigate('/app/invoices/recurring/new')}>{t.newRecurring}</DropdownItem>
                 </DropdownItemGroup>
               </DropdownMenu>
             )}
           </span>
         }
       />
+      <InvoiceSections active="invoices" />
       {s && (
         <div className="kpi-grid kpi-grid-5">
           <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'unpaid' }), { replace: true })}>
@@ -240,7 +245,7 @@ export function InvoiceList() {
 }
 
 /** Who the invoice is for, before anything is saved: cancelling leaves no empty draft behind. */
-function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma'; onClose: () => void }) {
+function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma' | 'retainer'; onClose: () => void }) {
   const create = useCreateInvoice();
   const [pick, setPick] = useState<{ type: 'project' | 'contact'; value: string; label: string } | null>(null);
   const [name, setName] = useState('');
@@ -259,11 +264,12 @@ function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma'; onClose:
   return (
     <ModalDialog onClose={onClose} width="small">
       <ModalHeader>
-        <ModalTitle>{kind === 'tax' ? t.newTax : t.newProforma}</ModalTitle>
+        <ModalTitle>{kind === 'tax' ? t.newTax : kind === 'retainer' ? t.newRetainer : t.newProforma}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
+          {kind === 'retainer' && <p className="muted">{t.retainerHint}</p>}
           <div className="field">
             <label htmlFor="ni-pick" className="field-legend">
               {t.newWho}
@@ -364,7 +370,7 @@ interface Row {
 }
 
 function InvoiceEditor({ data }: { data: InvoiceDetail }) {
-  const { can, workspace } = useSession();
+  const { can, workspace, role } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
@@ -497,7 +503,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       setError(e as Error);
     }
   };
-  const open = inv.kind === 'tax' && (inv.status === 'issued' || inv.status === 'partly_paid');
+  const open = (inv.kind === 'tax' || inv.kind === 'retainer') && (inv.status === 'issued' || inv.status === 'partly_paid');
   const today = todayIst();
   const overdueDays = open && inv.dueDate && inv.dueDate < today ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${inv.dueDate}T00:00:00Z`)) / 86_400_000) : 0;
 
@@ -550,6 +556,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               if (open && can('invoices.edit')) more.push({ key: 'expected', label: t.expectedPayment, run: () => setModal('expected') });
               if (open && can('invoices.edit')) more.push({ key: 'writeoff', label: t.writeOff, run: () => setModal('writeoff') });
               if (inv.status === 'written_off' && can('invoices.edit')) more.push({ key: 'unwrite', label: t.cancelWriteOff, run: () => void act(() => api(`/api/invoices/${inv.id}/write-off`, { method: 'POST', json: { cancel: true } })) });
+              if (inv.contactId && inv.status !== 'draft')
+                more.push({ key: 'portal', label: t.portalLink, run: () => void sharePortal(inv.contactId!, workspace?.legalName || workspace?.name || '').catch((e: Error) => setError(e)) });
               if (inv.kind !== 'credit_note' && can('invoices.create'))
                 more.push({
                   key: 'clone',
@@ -589,7 +597,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
             )}
             {editable && (
               <Button appearance="primary" onClick={() => void save().then((ok) => ok && setModal('issue'))}>
-                {inv.kind === 'credit_note' ? t.issueCredit : t.issue}
+                {inv.kind === 'credit_note' ? t.issueCredit : inv.kind === 'tax' && workspace?.invoiceApprovalLimit != null && totals.total > workspace.invoiceApprovalLimit && role?.key !== 'owner' ? t.submitForApproval : t.issue}
               </Button>
             )}
             {inv.kind === 'proforma' && (inv.status === 'issued' || inv.status === 'paid') && can('invoices.create') && !(data.related ?? []).some((r) => r.kind === 'tax') && (
@@ -608,6 +616,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           </span>
         }
       />
+      <ApprovalBanner data={data} onChange={refresh} />
+      <AdvancesBanner data={data} onChange={refresh} />
       {notice && (
         <SectionMessage appearance="success">
           <p>{notice}</p>
@@ -994,6 +1004,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         />
       )}
       {modal === 'writeoff' && <WriteOffModal id={inv.id} balance={data.balance} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
+      <EinvoicePanel data={data} onChange={refresh} />
       {inv.status !== 'draft' && <HistoryPanel entity="invoice" entityId={inv.id} items={data.history ?? []} onChange={refresh} />}
     </>
   );

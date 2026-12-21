@@ -848,6 +848,7 @@ export function firmDetails(firm: Workspace) {
       hasLogo: Boolean(firm.logoKey),
       gstRates: firmGstRates(firm),
       dealValueIncludesGst: firm.dealValueIncludesGst,
+      invoiceTemplate: firm.invoiceTemplate,
       bank: { name: firm.bankAccountName, number: firm.bankAccountNumber, ifsc: firm.bankIfsc, bank: firm.bankName, branch: firm.bankBranch, upi: firm.upiId },
   };
 }
