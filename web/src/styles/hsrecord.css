@@ -911,3 +911,158 @@
     padding: var(--ds-space-200);
   }
 }
+
+/* ---------- Duplicates manager and merge review (HubSpot) ---------- */
+.dup-tabs {
+  display: flex;
+  gap: var(--ds-space-050);
+  margin-block-end: var(--ds-space-150);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.dup-tabs button {
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: 0;
+  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}
+
+.dup-tabs button.is-on {
+  border-block-end-color: var(--ds-border-selected);
+  color: var(--ds-text-selected);
+}
+
+.dup-manager {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.dup-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.dup-toolbar .field {
+  min-inline-size: 11rem;
+}
+
+.dup-sub {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.dup-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+.dup-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--ds-space-150);
+}
+
+.dup-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  cursor: pointer;
+}
+
+.dup-card.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.dup-card.is-empty {
+  place-content: center;
+  border-style: dashed;
+  color: var(--ds-text-subtle);
+  cursor: default;
+}
+
+.dup-card-who {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.dup-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+  gap: var(--ds-space-200);
+}
+
+.dup-props-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--ds-space-100);
+}
+
+.dup-props-head h3,
+.dup-preview h3 {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+.dup-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ds-space-100);
+  margin: 0 0 var(--ds-space-100);
+  padding: 0;
+  border: 0;
+}
+
+.dup-row legend {
+  margin-block-end: var(--ds-space-050);
+  padding: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.dup-tile {
+  padding: var(--ds-space-075) var(--ds-space-100);
+  overflow-wrap: anywhere;
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  cursor: pointer;
+}
+
+.dup-tile.is-on {
+  border-color: var(--ds-border-success);
+  background-color: var(--ds-background-success);
+}
+
+.dup-preview {
+  align-self: start;
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-sunken);
+}
+
+.dup-what summary {
+  color: var(--ds-link);
+  cursor: pointer;
+}
+
+@media (width < 48rem) {
+  .dup-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

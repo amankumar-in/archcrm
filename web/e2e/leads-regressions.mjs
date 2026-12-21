@@ -23,6 +23,7 @@ await p.goto(`${APP}/app/leads`, { waitUntil: 'networkidle' });
 await p.waitForTimeout(1000);
 const stamp = Date.now().toString().slice(-6);
 const made = [];
+const madeContacts = [];
 for (const n of [1, 2]) made.push((await call('POST', '/api/leads', { name: `E2E Bulk ${stamp}-${n}`, phone: `98${stamp}0${n}`.slice(0, 10), source: 'website' })).json?.lead);
 
 try {
@@ -76,7 +77,28 @@ try {
   await wiz.getByRole('button', { name: 'Done', exact: true }).click();
   const imported = (await call('GET', `/api/leads?q=${encodeURIComponent(`E2E Import ${stamp}`)}`)).json?.leads ?? [];
   made.push(...imported);
+
+  // Duplicates manager: a pair by phone, review side by side, pick a value, merge, then the merged number finds the kept record.
+  const c1 = (await call('POST', '/api/contacts', { name: `E2E Dup ${stamp} A`, phone: `96${stamp}11`, city: 'Pune', type: 'client', allowDuplicate: true })).json?.contact;
+  const c2 = (await call('POST', '/api/contacts', { name: `E2E Dup ${stamp} B`, phone: `96${stamp}11`, email: `dup${stamp}@example.com`, city: 'Thane', type: 'client', allowDuplicate: true })).json?.contact;
+  madeContacts.push(c1, c2);
+  await p.goto(`${APP}/app/contacts/duplicates`, { waitUntil: 'networkidle' });
+  const row = p.locator('tr', { hasText: `E2E Dup ${stamp} A` });
+  check('duplicates manager lists the pair', (await row.count()) === 1);
+  await row.getByRole('button', { name: 'Review' }).click();
+  await p.waitForTimeout(1200);
+  const modal = p.getByRole('dialog');
+  check('review shows both records and a merged preview', (await modal.locator('.dup-card').count()) === 2 && (await modal.locator('.dup-preview').count()) === 1);
+  await modal.locator('fieldset', { hasText: 'City' }).getByText('Thane').click();
+  check('picking a value updates the preview', (await modal.locator('.dup-preview').innerText()).includes('Thane'));
+  await modal.getByRole('button', { name: 'Merge and review next' }).click();
+  await p.waitForTimeout(1500);
+  const kept = (await call('GET', `/api/contacts/${c1.id}`)).json?.contact;
+  check('merge keeps the chosen city and the other e-mail', kept?.city === 'Thane' && kept?.email === `dup${stamp}@example.com`, `${kept?.city} ${kept?.email}`);
+  const byOld = (await call('GET', `/api/contacts?q=C-${String(c2.number).padStart(4, '0')}`)).json?.contacts ?? [];
+  check('the merged C-number finds the kept contact', byOld.some((x) => x.id === c1.id));
 } finally {
+  for (const c of madeContacts) await call('DELETE', `/api/contacts/${c.id}`).catch(() => undefined);
   for (const l of made) {
     const ts = (await call('GET', `/api/tasks?leadId=${l.id}`)).json?.tasks ?? [];
     for (const t of ts) await call('DELETE', `/api/tasks/${t.id}`);

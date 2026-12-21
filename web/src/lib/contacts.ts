@@ -29,6 +29,8 @@ export interface Contact extends ContactSummary {
   commissionPercent: number | null;
   notes: string | null;
   ownerId: string | null;
+  /** Numbers of contacts merged into this one. */
+  mergedNumbers?: number[];
 }
 
 export const contactNumber = (n: number) => `C-${String(n).padStart(4, '0')}`;

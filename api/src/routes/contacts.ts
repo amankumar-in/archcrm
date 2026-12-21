@@ -4,7 +4,7 @@ import { now } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, contactTag, contactTagLink, deal, lead, user } from '../db/schema/index.js';
+import { contact, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -83,6 +83,49 @@ export async function findOrCreateClient(ctx: WorkspaceContext, input: { name: s
   });
 }
 
+/** Fields a person can pick per side when merging (HubSpot's "Customize properties"). */
+export const MERGE_FIELDS = ['name', 'type', 'phone', 'altPhone', 'email', 'company', 'city', 'address', 'state', 'gstin', 'ownerId'] as const;
+type Contact = typeof contact.$inferSelect;
+
+/** Moves every link from other to keep, sets the chosen values, records the other's number, archives the other and logs the merge. */
+async function mergeContacts(ctx: WorkspaceContext, keep: Contact, other: Contact, values: Partial<Record<(typeof MERGE_FIELDS)[number], 'keep' | 'other'>>) {
+  await db.transaction(async (tx) => {
+    for (const t of ['lead', 'deal', 'project', 'invoice', 'quotation', 'document', 'site_visit', 'task']) {
+      await tx.execute(sql`update ${sql.raw(`"${t}"`)} set contact_id = ${keep.id} where contact_id = ${other.id}`);
+    }
+    await tx.execute(sql`update lead set referred_by_id = ${keep.id} where referred_by_id = ${other.id}`);
+    await tx.execute(sql`update purchase_order set vendor_id = ${keep.id} where vendor_id = ${other.id}`);
+    await tx.execute(sql`insert into contact_tag_link (contact_id, tag_id) select ${keep.id}, tag_id from contact_tag_link where contact_id = ${other.id} on conflict do nothing`);
+    const pick = <K extends (typeof MERGE_FIELDS)[number]>(f: K) => (values[f] === 'other' ? (other[f] ?? keep[f]) : (keep[f] ?? other[f]));
+    const phone = pick('phone');
+    // The phone that did not win is kept as the alternate number, so neither is lost.
+    const losing = phone === keep.phone ? other.phone : keep.phone;
+    const altPhone = values.altPhone ? pick('altPhone') : (keep.altPhone ?? (losing && losing !== phone ? losing : other.altPhone));
+    await tx
+      .update(contact)
+      .set({
+        name: pick('name'),
+        type: pick('type'),
+        phone,
+        altPhone: altPhone === phone ? null : altPhone,
+        email: pick('email'),
+        company: pick('company'),
+        companyId: keep.companyId ?? other.companyId,
+        city: pick('city'),
+        address: pick('address'),
+        state: pick('state'),
+        gstin: pick('gstin'),
+        ownerId: pick('ownerId'),
+        notes: [keep.notes, other.notes].filter(Boolean).join('\n\n') || null,
+        mergedNumbers: [...new Set([...keep.mergedNumbers, other.number, ...other.mergedNumbers])],
+      })
+      .where(eq(contact.id, keep.id));
+    await tx.update(contact).set({ archivedAt: now(), notes: `Merged into ${contactNumber(keep.number)} ${keep.name}` }).where(eq(contact.id, other.id));
+    const [x, y] = [keep, other].sort((p, q) => (p.id < q.id ? -1 : 1)) as [Contact, Contact];
+    await tx.insert(duplicateDecision).values({ workspaceId: ctx.workspace.id, kind: 'merged', aId: x.id, bId: y.id, keptId: keep.id, aLabel: `${contactNumber(x.number)} ${x.name}`, bLabel: `${contactNumber(y.number)} ${y.name}`, decidedBy: ctx.user.id });
+  });
+}
+
 async function loadContact(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Contact');
@@ -130,6 +173,8 @@ export async function contactRoutes(app: FastifyInstance) {
         or(
           and(...words.map((w) => or(ilike(contact.name, like(w)), ilike(contact.company, like(w)), ilike(contact.city, like(w))))),
           digits.length >= 3 ? ilike(contact.phone, `%${digits}%`) : undefined,
+          // "C-0012" finds the contact by its number, or the contact it was merged into.
+          /^c-?\d+$/i.test(q.q.trim()) && digits ? or(eq(contact.number, Number(digits)), sql`${Number(digits)} = any(${contact.mergedNumbers})`) : undefined,
         ),
       );
     }
@@ -268,52 +313,115 @@ export async function contactRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  /** Contacts that look like the same person: same phone or the same email. */
+  /**
+   * Duplicates manager (HubSpot): contacts that look like the same person, by phone, e-mail or the same name in the
+   * same city. Pairs someone marked "not duplicates" stay hidden. Checked live on every visit.
+   */
   app.get('/api/contacts/duplicates', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'contacts.view');
-    const rows = await q2(sql`select a.id as "aId", a.name as "aName", a.number as "aNumber", b.id as "bId", b.name as "bName", b.number as "bNumber",
-        case when a.phone is not null and a.phone = b.phone then 'phone' else 'email' end as reason
+    const rows = await q2(sql`select a.id as "aId", a.name as "aName", a.number as "aNumber", a.phone as "aPhone", a.email as "aEmail", a.created_at as "aCreated", ua.name as "aOwner",
+        b.id as "bId", b.name as "bName", b.number as "bNumber", b.phone as "bPhone", b.email as "bEmail", b.created_at as "bCreated", ub.name as "bOwner",
+        case when a.phone is not null and (a.phone = b.phone or a.phone = b.alt_phone or a.alt_phone = b.phone) then 'phone'
+             when a.email is not null and lower(a.email) = lower(b.email) then 'email' else 'name' end as reason
       from contact a join contact b on a.workspace_id = b.workspace_id and a.id < b.id
+      left join "user" ua on ua.id = a.owner_id left join "user" ub on ub.id = b.owner_id
       where a.workspace_id = ${ctx.workspace.id} and a.archived_at is null and b.archived_at is null
-        and ((a.phone is not null and a.phone = b.phone) or (a.email is not null and lower(a.email) = lower(b.email)))
-      order by a.name limit 200`);
-    return { pairs: rows };
+        and ((a.phone is not null and (a.phone = b.phone or a.phone = b.alt_phone or a.alt_phone = b.phone))
+          or (a.email is not null and lower(a.email) = lower(b.email))
+          or (lower(trim(a.name)) = lower(trim(b.name)) and a.city is not null and lower(a.city) = lower(b.city)))
+        and not exists (select 1 from duplicate_decision d where d.workspace_id = a.workspace_id and d.kind = 'rejected' and d.a_id = a.id and d.b_id = b.id)
+      order by a.name limit 500`);
+    return { pairs: rows, checkedAt: now().toISOString() };
   });
 
-  /** Merge another contact into this one: every link moves here, the other is archived (HubSpot's merge). */
+  /** "Reject": these two are different people. Hidden from the list; undo from History within 14 days. */
+  app.post('/api/contacts/duplicates/reject', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.edit');
+    const { pairs } = z.object({ pairs: z.array(z.object({ aId: z.uuid(), bId: z.uuid() })).min(1).max(500) }).parse(request.body);
+    for (const p of pairs) {
+      const [x, y] = [p.aId, p.bId].sort() as [string, string];
+      const [a, b] = await Promise.all([loadContact(ctx, x), loadContact(ctx, y)]);
+      await db.insert(duplicateDecision).values({ workspaceId: ctx.workspace.id, kind: 'rejected', aId: a.id, bId: b.id, aLabel: `${contactNumber(a.number)} ${a.name}`, bLabel: `${contactNumber(b.number)} ${b.name}`, decidedBy: ctx.user.id });
+    }
+    return { rejected: pairs.length };
+  });
+
+  app.get('/api/contacts/duplicates/history', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.view');
+    const rows = await q2(sql`select d.id, d.kind, d.a_label as "aLabel", d.b_label as "bLabel", d.kept_id as "keptId", d.created_at as "createdAt", u.name as "by",
+        (d.kind = 'rejected' and d.created_at > now() - interval '14 days') as "canUndo"
+      from duplicate_decision d left join "user" u on u.id = d.decided_by
+      where d.workspace_id = ${ctx.workspace.id} order by d.created_at desc limit 200`);
+    return { history: rows };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/contacts/duplicates/history/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.edit');
+    const id = z.uuid().parse(request.params.id);
+    const gone = await db
+      .delete(duplicateDecision)
+      .where(and(eq(duplicateDecision.id, id), eq(duplicateDecision.workspaceId, ctx.workspace.id), eq(duplicateDecision.kind, 'rejected'), sql`${duplicateDecision.createdAt} > now() - interval '14 days'`))
+      .returning({ id: duplicateDecision.id });
+    if (!gone.length) throw badRequest('Only a rejection from the last 14 days can be undone.');
+    return reply.code(204).send();
+  });
+
+  /** Merge another contact into this one. values picks, per field, whose value survives (default: this one's, blanks filled from the other). */
   app.post<{ Params: { id: string } }>('/api/contacts/:id/merge', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'contacts.edit');
     const keep = await loadContact(ctx, request.params.id);
-    const { otherId } = z.object({ otherId: z.uuid() }).parse(request.body);
+    const { otherId, values } = z.object({ otherId: z.uuid(), values: z.partialRecord(z.enum(MERGE_FIELDS), z.enum(['keep', 'other'])).default({}) }).parse(request.body);
     const other = await loadContact(ctx, otherId);
     if (other.id === keep.id) throw badRequest('Choose a different contact to merge.');
-    await db.transaction(async (tx) => {
-      for (const t of ['lead', 'deal', 'project', 'invoice', 'quotation', 'document', 'site_visit']) {
-        await tx.execute(sql`update ${sql.raw(`"${t}"`)} set contact_id = ${keep.id} where contact_id = ${other.id}`);
+    await mergeContacts(ctx, keep, other, values);
+    return { ok: true, keptId: keep.id };
+  });
+
+  /** HubSpot's bulk merge: each pair keeps the record picked by the criteria, the other is merged into it. Cannot be undone. */
+  app.post('/api/contacts/duplicates/merge-all', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'contacts.edit');
+    const body = z
+      .object({
+        pairs: z.array(z.object({ aId: z.uuid(), bId: z.uuid() })).min(1).max(200),
+        criteria: z.enum(['recent_activity', 'oldest_activity', 'created_first', 'created_last', 'recently_updated']).default('recent_activity'),
+      })
+      .parse(request.body);
+    let merged = 0;
+    const skipped: string[] = [];
+    for (const p of body.pairs) {
+      const a = await loadContact(ctx, p.aId).catch(() => null);
+      const b = await loadContact(ctx, p.bId).catch(() => null);
+      // A record merged away earlier in this batch is archived: skip pairs that touch it.
+      if (!a || !b || a.archivedAt || b.archivedAt) {
+        skipped.push(`${p.aId}/${p.bId}`);
+        continue;
       }
-      await tx.execute(sql`update lead set referred_by_id = ${keep.id} where referred_by_id = ${other.id}`);
-      await tx.execute(sql`update purchase_order set vendor_id = ${keep.id} where vendor_id = ${other.id}`);
-      await tx.execute(sql`insert into contact_tag_link (contact_id, tag_id) select ${keep.id}, tag_id from contact_tag_link where contact_id = ${other.id} on conflict do nothing`);
-      // Fill blanks on the kept contact from the merged one.
-      await tx
-        .update(contact)
-        .set({
-          phone: keep.phone ?? other.phone,
-          altPhone: keep.altPhone ?? (other.phone !== keep.phone ? other.phone : other.altPhone),
-          email: keep.email ?? other.email,
-          city: keep.city ?? other.city,
-          company: keep.company ?? other.company,
-          companyId: keep.companyId ?? other.companyId,
-          gstin: keep.gstin ?? other.gstin,
-          address: keep.address ?? other.address,
-          notes: [keep.notes, other.notes].filter(Boolean).join('\n\n') || null,
-        })
-        .where(eq(contact.id, keep.id));
-      await tx.update(contact).set({ archivedAt: now(), notes: `Merged into ${contactNumber(keep.number)} ${keep.name}` }).where(eq(contact.id, other.id));
-    });
-    return { ok: true };
+      const activity = async (id: string) => {
+        const [r] = await q2(sql`select max(la.created_at) as at from lead_activity la join lead l on l.id = la.lead_id where l.contact_id = ${id}`);
+        const at = (r as { at: string | null } | undefined)?.at;
+        return at ? new Date(at).getTime() : 0;
+      };
+      const t = (d: Date) => d.getTime();
+      let keepA: boolean;
+      if (body.criteria === 'created_first') keepA = t(a.createdAt) <= t(b.createdAt);
+      else if (body.criteria === 'created_last') keepA = t(a.createdAt) >= t(b.createdAt);
+      else if (body.criteria === 'recently_updated') keepA = t(a.updatedAt) >= t(b.updatedAt);
+      else {
+        const [x, y] = await Promise.all([activity(a.id), activity(b.id)]);
+        const ax = Math.max(x, t(a.updatedAt));
+        const by = Math.max(y, t(b.updatedAt));
+        keepA = body.criteria === 'recent_activity' ? ax >= by : ax <= by;
+      }
+      await mergeContacts(ctx, keepA ? a : b, keepA ? b : a, {});
+      merged++;
+    }
+    return { merged, skipped: skipped.length };
   });
 
   app.patch<{ Params: { id: string } }>('/api/contacts/:id', async (request) => {

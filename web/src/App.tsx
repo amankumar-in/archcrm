@@ -75,7 +75,7 @@ const SharedQuotation = lazy(() => import('./pages/quotations/QuotationPrint').t
 const QuotationsList = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.QuotationsList })));
 const NewQuotation = lazy(() => import('./pages/quotations/QuotationsList').then((m) => ({ default: m.NewQuotation })));
 const ContactDetail = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactRecord })));
-const ContactDuplicates = lazy(() => import('./pages/contacts/ContactRecord').then((m) => ({ default: m.ContactDuplicates })));
+const ContactDuplicates = lazy(() => import('./pages/contacts/Duplicates').then((m) => ({ default: m.ContactDuplicates })));
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
 const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
