@@ -140,14 +140,14 @@ export function DateNoteModal({ title, initial, onClose, onSave }: { title: stri
 
 export interface HistoryItem {
   id: string;
-  kind: 'event' | 'comment';
+  kind: 'event' | 'comment' | 'client';
   text: string;
   at: string;
   byName: string | null;
 }
 
 /** Comments & History: newest first, with a box to add a comment. */
-export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'order' | 'bill' | 'credit' | 'expense' | 'invoice'; entityId: string; items: HistoryItem[]; onChange: () => Promise<unknown> }) {
+export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'order' | 'bill' | 'credit' | 'expense' | 'invoice' | 'quotation'; entityId: string; items: HistoryItem[]; onChange: () => Promise<unknown> }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -179,7 +179,7 @@ export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'o
         </span>
         <ol className="history-list">
           {[...items].reverse().map((h) => (
-            <li key={h.id} className={`history-item${h.kind === 'comment' ? ' is-comment' : ''}`}>
+            <li key={h.id} className={`history-item${h.kind === 'comment' ? ' is-comment' : h.kind === 'client' ? ' is-client' : ''}`}>
               <span className="history-text">{h.text}</span>
               <span className="muted">{[formatDate(h.at.slice(0, 10)), new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), h.byName].filter(Boolean).join(' · ')}</span>
             </li>

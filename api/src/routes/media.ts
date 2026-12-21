@@ -163,7 +163,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     if (!q.viewedAt) {
       await db.update(quotation).set({ viewedAt: now() }).where(eq(quotation.id, q.id));
       await logPurchase(w.id, 'quotation', q.id, 'Client opened the quotation link', null);
-      await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, channel: 'watching', kind: 'viewed', action: 'opened by the client', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: q.clientName });
+      await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, channel: 'watching', kind: 'viewed', action: 'opened by the client', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: q.clientName });
     }
     const view = await quoteView(w, q);
     const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, salespersonId: _s, templateId: _t, submittedBy: _sb, approvedBy: _ab, ...quote } = view.quotation;
@@ -180,8 +180,8 @@ export async function mediaRoutes(app: FastifyInstance) {
   app.post<{ Params: { token: string } }>('/api/public/quotations/:token/question', async (request) => {
     const { q, w } = await sharedQuote(request.params.token);
     const body = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), message: z.string().trim().min(1, 'Write your question.').max(2000) }).parse(request.body);
-    await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, kind: 'comment', action: 'asked a question about', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `${body.name}: ${body.message}` });
-    if (q.dealId) await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Question on quotation ${quoteNumber(q.number, q.version)} from ${body.name} (client link): ${body.message}`, createdBy: q.createdBy });
+    await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, kind: 'comment', action: 'asked a question about', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `${body.name}: ${body.message}` });
+    if (q.dealId) await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Question on quotation ${quoteNumber(q.number, q.version, w.quotePrefix)} from ${body.name} (client link): ${body.message}`, createdBy: q.createdBy });
     await db.insert(purchaseEvent).values({ workspaceId: w.id, entity: 'quotation', entityId: q.id, kind: 'client', text: `${body.name}: ${body.message}`, userId: null });
     return { ok: true };
   });

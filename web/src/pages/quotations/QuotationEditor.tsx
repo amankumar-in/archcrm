@@ -7,7 +7,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { RecordLayout } from '../../components/Record';
+import { MoreActions, RecordLayout } from '../../components/Record';
+import { EmailQuoteModal, QuoteActivity, QuoteApprovalBanner, QuoteFiles } from './QuoteExtras';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
@@ -38,7 +39,6 @@ import { TierPicker, CompareTiers, BrandPicker, CataloguePicker, QuoteHistory, W
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
-import { useCreateInvoice } from '../invoices/InvoicePages';
 
 const t = labels.quotes;
 
@@ -108,7 +108,6 @@ function Editor({ data }: { data: QuoteDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useSession();
-  const createInvoice = useCreateInvoice();
   const options = useQuoteOptions().data;
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
   const q = data.quotation;
@@ -143,6 +142,7 @@ function Editor({ data }: { data: QuoteDetail }) {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [booking, setBooking] = useState<'accept' | 'start' | null>(null);
+  const [emailing, setEmailing] = useState(false);
   const [savedToLibrary, setSavedToLibrary] = useState<Record<string, boolean>>({});
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -377,10 +377,11 @@ function Editor({ data }: { data: QuoteDetail }) {
         actions={
           <span className="quick-actions">
             <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
-            {q.status !== 'draft' && (
+            {q.status !== 'draft' && q.status !== 'pending_approval' && (
               <>
                 <Button onClick={() => void shareOnWhatsApp()}>{t.share}</Button>
                 <Button appearance="subtle" onClick={() => void copyLink()}>{linkCopied ? t.linkCopied : t.copyLink}</Button>
+                {can('quotations.edit') && <Button onClick={() => setEmailing(true)}>{labels.quoteX.email}</Button>}
               </>
             )}
             {q.status === 'draft' && can('quotations.edit') && (
@@ -391,18 +392,39 @@ function Editor({ data }: { data: QuoteDetail }) {
             ) : (
               can('projects.create') && <Button appearance="primary" onClick={() => setBooking('start')}>{t.startProjectBtn}</Button>
             ))}
-            {q.status === 'accepted' && can('invoices.create') && (
-              <Button onClick={() => void createInvoice({ quotationId: q.id }).catch((e: Error) => setError(e))}>{labels.invoices.fromQuote}</Button>
+            {(q.status === 'accepted' || q.status === 'sent') && can('invoices.create') && (
+              <Button
+                onClick={async () => {
+                  try {
+                    const res = await api<{ invoice: { id: string } }>(`/api/quotations/${q.id}/invoice`, { method: 'POST' });
+                    navigate(`/app/invoices/${res.invoice.id}`);
+                  } catch (e) {
+                    setError(e as Error);
+                  }
+                }}
+              >
+                {labels.quoteX.toInvoice}
+              </Button>
             )}
             {q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && (
               <Button onClick={() => (q.status === 'accepted' ? setConfirm('revise') : void revise())}>{t.newVersion}</Button>
             )}
-            {can('quotations.create') && (
-              <>
-                <Button appearance="subtle" onClick={() => void clone()}>{t.clone}</Button>
-                <Button appearance="subtle" onClick={() => setTemplateOpen(true)}>{t.saveAsTemplate}</Button>
-              </>
-            )}
+            <MoreActions
+              label={labels.quoteX.more}
+              items={[
+                can('quotations.create') && { label: t.clone, onClick: () => void clone() },
+                can('quotations.create') && { label: t.saveAsTemplate, onClick: () => setTemplateOpen(true) },
+                can('quotations.edit') &&
+                  data.quotation.shared && {
+                    label: labels.quoteX.disableLink,
+                    onClick: async () => {
+                      await api(`/api/quotations/${q.id}/link`, { method: 'POST', json: { disable: true } });
+                      toast(labels.quoteX.linkOff);
+                      await refresh();
+                    },
+                  },
+              ]}
+            />
           </span>
         }
       />
@@ -415,7 +437,8 @@ function Editor({ data }: { data: QuoteDetail }) {
         </SectionMessage>
       )}
       <ErrorNotice error={error} />
-      {!editable && <WhatsNext q={q} shown={shown} />}
+      <QuoteApprovalBanner id={q.id} status={q.status} onChange={refresh} />
+      {!editable && q.status !== 'pending_approval' && q.status !== 'approved' && <WhatsNext q={q} shown={shown} />}
 
       {editable ? (
         <>
@@ -679,6 +702,8 @@ function Editor({ data }: { data: QuoteDetail }) {
           main={<QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />}
           side={
             <>
+              <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
+              <QuoteActivity id={q.id} />
               {q.status === 'sent' && can('quotations.edit') && (
                 <Panel title={t.decisionTitle} className="quote-decision">
                   <p className="muted">{t.decisionBody}</p>
@@ -771,6 +796,7 @@ function Editor({ data }: { data: QuoteDetail }) {
         />
       )}
       {booking && <BookingDialog q={q} accept={booking === 'accept'} includesGst={data.firm.dealValueIncludesGst} onClose={() => setBooking(null)} />}
+      {emailing && <EmailQuoteModal id={q.id} number={quoteNumber(q.number, q.version)} clientEmail={q.clientEmail ?? null} clientName={q.clientName} onClose={() => setEmailing(false)} onDone={refresh} />}
       {confirmDialog}
     </>
   );

@@ -19,6 +19,8 @@ export interface QuoteItem {
   quantity: number;
   rate: number;
   discountPercent: number;
+  discountAmount?: number | null;
+  clientQty?: boolean;
   gstRate: number;
   amount?: number;
 }
@@ -30,7 +32,7 @@ export interface Quotation {
   dealId: string | null;
   contactId: string | null;
   title: string;
-  status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'superseded';
+  status: 'draft' | 'pending_approval' | 'approved' | 'sent' | 'accepted' | 'rejected' | 'superseded';
   quoteDate: string;
   validUntil: string | null;
   placeOfSupply: string | null;
@@ -44,6 +46,14 @@ export interface Quotation {
   discountType?: 'percent' | 'amount';
   discountValue?: number;
   adjustment?: number;
+  reverseCharge?: boolean;
+  shipping?: number;
+  shippingGstRate?: number;
+  retainerPercent?: number | null;
+  shareExpiresOn?: string | null;
+  shared?: boolean;
+  invoicedAt?: string | null;
+  approvedAt?: string | null;
   signedName?: string | null;
   signature?: string | null;
   signedAt?: string | null;
@@ -84,6 +94,10 @@ export interface QuoteDetail {
   rooms: Array<{ name: string; lengthFt: number | null; widthFt: number | null; heightFt: number | null }>;
   interState: boolean;
   firm: {
+    quoteTemplate?: 'standard' | 'compact' | 'detailed';
+    quoteAccent?: string;
+    quoteHideZero?: boolean;
+    quotePrefix?: string;
     name: string;
     legalName: string | null;
     gstin: string | null;
@@ -102,7 +116,12 @@ export interface QuoteDetail {
   };
 }
 
-export const quoteNumber = (n: number, v: number) => `Q-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
+/** The firm's quote number prefix (Settings > Quotations), set when the workspace or a shared quote loads. */
+let quotePrefix = 'Q';
+export const setQuotePrefix = (p: string | null | undefined) => {
+  quotePrefix = p || 'Q';
+};
+export const quoteNumber = (n: number, v: number) => `${quotePrefix}-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
 
 export const inr2 = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Signed money, "− ₹0.25" with a real minus sign, as on the discount line. */
@@ -204,7 +223,8 @@ export const rateFor = (rates: TierRate[], workTypeId: string | null, tierId: st
   rates.find((r) => r.workTypeId === workTypeId && r.tierId === tierId);
 
 /** Effective status as Zoho shows it: a sent quotation past its date is Expired; one the client opened is Viewed. */
-export function displayStatus(q: { status: string; validUntil: string | null; viewedAt?: string | null }, today = new Date().toISOString().slice(0, 10)) {
+export function displayStatus(q: { status: string; validUntil: string | null; viewedAt?: string | null; invoicedAt?: string | null }, today = new Date().toISOString().slice(0, 10)) {
+  if (q.status === 'accepted' && q.invoicedAt) return 'invoiced';
   if (q.status === 'sent' && q.validUntil && q.validUntil < today) return 'expired';
   if (q.status === 'sent' && q.viewedAt) return 'viewed';
   return q.status;
@@ -231,6 +251,9 @@ export function useQuoteOptions() {
 
 export const statusAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'removed' | 'moved'> = {
   draft: 'default',
+  pending_approval: 'moved',
+  approved: 'default',
+  invoiced: 'success',
   sent: 'inprogress',
   viewed: 'inprogress',
   expired: 'moved',

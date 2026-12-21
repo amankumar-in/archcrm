@@ -127,3 +127,7 @@
   text-align: start;
   cursor: pointer;
 }
+
+.history-item.is-client {
+  border-inline-start-color: var(--ds-border-warning);
+}

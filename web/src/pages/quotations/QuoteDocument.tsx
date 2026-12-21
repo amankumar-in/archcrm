@@ -29,6 +29,7 @@ import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { ChoiceCard } from './ChoiceCard';
 import { BrandPicker, CompareTiers, SaveTemplateDialog, TierPicker } from './QuoteParts';
+import { EmailQuoteModal, evalMaths, marginText, QuoteActivity, QuoteFiles } from './QuoteExtras';
 
 const t = labels.quotes;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
@@ -57,6 +58,11 @@ interface Item {
   quantity: string;
   rate: string;
   discountPercent: string;
+  /** Discount typed in rupees instead of percent (Zoho's ₹ / % switch). */
+  discountMode?: 'pct' | 'amt';
+  discountAmount?: string;
+  /** The client may change the quantity on their link. */
+  clientQty?: boolean;
   gstRate: string;
 }
 interface Heading {
@@ -68,7 +74,7 @@ type Line = Item | Heading;
 
 let seq = 0;
 const key = () => `l${++seq}`;
-const toNums = (r: Item) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate), optional: r.optional, selected: !r.optional });
+const toNums = (r: Item) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: r.discountMode === 'amt' ? 0 : num(r.discountPercent), discountAmount: r.discountMode === 'amt' ? num(r.discountAmount ?? '') || null : null, gstRate: num(r.gstRate), optional: r.optional, selected: !r.optional });
 /** "12x14", "12 × 14" or "12*14" in a quantity box means length × breadth. */
 const dims = (s: string) => {
   const m = /^\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*$/i.exec(s);
@@ -203,6 +209,9 @@ function fromData(data: QuoteDetail): Line[] {
       })(),
       rate: i.rate ? String(i.rate) : '',
       discountPercent: i.discountPercent ? String(i.discountPercent) : '',
+      discountMode: i.discountAmount ? 'amt' : 'pct',
+      discountAmount: i.discountAmount ? String(i.discountAmount) : '',
+      clientQty: Boolean(i.clientQty),
       gstRate: String(i.gstRate),
     });
   }
@@ -234,6 +243,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     discountType: (q.discountType ?? 'percent') as 'percent' | 'amount',
     discountValue: q.discountValue ? String(q.discountValue) : '',
     adjustment: q.adjustment ? String(q.adjustment) : '',
+    reverseCharge: Boolean(q.reverseCharge),
+    shipping: q.shipping ? String(q.shipping) : '',
+    shippingGstRate: String(q.shippingGstRate ?? 18),
+    retainerPercent: q.retainerPercent ? String(q.retainerPercent) : '',
     contactId: q.contactId ?? '',
     placeOfSupply: q.placeOfSupply ?? '',
     quoteDate: q.quoteDate,
@@ -258,11 +271,18 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [templateOpen, setTemplateOpen] = useState(false);
   const [saveTplOpen, setSaveTplOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const items = withSections(lines);
-  const opts = { discountType: h.discountType, discountValue: num(h.discountValue), adjustment: num(h.adjustment) };
+  const opts = { discountType: h.discountType, discountValue: num(h.discountValue), adjustment: num(h.adjustment), shipping: { amount: num(h.shipping), gstRate: num(h.shippingGstRate) } };
   const totals = quoteTotals(items.map(toNums), data.firm.state, h.placeOfSupply || null, opts);
   const library = (catalogue?.items ?? []).filter((i) => i.active);
+  /** The catalogue cost of a line, for people who see costs (PandaDoc's hidden Cost column). */
+  const costOf = (l: Item) => {
+    if (!can('costs.view') || !l.libraryItemId) return null;
+    const c = library.find((x) => x.id === l.libraryItemId)?.purchaseRate;
+    return c ? Number(c) : null;
+  };
   const touch = () => setState({ kind: 'dirty' });
   const change = (patch: Partial<typeof h>) => {
     setH((x) => ({ ...x, ...patch }));
@@ -385,6 +405,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     discountType: h.discountType,
     discountValue: num(h.discountValue),
     adjustment: num(h.adjustment),
+    reverseCharge: h.reverseCharge,
+    shipping: num(h.shipping),
+    shippingGstRate: num(h.shippingGstRate),
+    retainerPercent: num(h.retainerPercent) || null,
     contactId: h.contactId || null,
     placeOfSupply: h.placeOfSupply || null,
     quoteDate: h.quoteDate,
@@ -400,7 +424,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     // Autosave keeps half-typed rows on screen and saves only complete ones.
     items: items
       .filter((r) => (strict ? isFilled(r) : r.description.trim() && num(r.quantity) > 0))
-      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, ...toNums(r) })),
+      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
   });
 
   const save = async (strict: boolean) => {
@@ -457,7 +481,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       return;
     }
     try {
-      await api(`/api/quotations/${q.id}/status`, { method: 'POST', json: { status: 'sent' } });
+      const res = await api<{ pendingApproval?: boolean }>(`/api/quotations/${q.id}/status`, { method: 'POST', json: { status: 'sent' } });
+      if (res.pendingApproval) toast(labels.quoteX.heldForApproval);
       await onReload();
     } catch (e) {
       setError(e as Error);
@@ -490,7 +515,11 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       await onReload();
     } catch (e) {
       win?.close();
-      setError(e as Error);
+      // Above the firm's limits the quotation goes to an owner first: say so and show its new status.
+      if ((e as { status?: number }).status === 409) {
+        toast(labels.quoteX.heldForApproval);
+        await onReload();
+      } else setError(e as Error);
     }
   };
   const clone = async () => {
@@ -765,10 +794,25 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, unitChange(l, v ?? 'nos'))} />
                   </Cell>
                   <Cell label={t.rate} className="num">
-                    <Textfield aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isInvalid={Boolean(itemError(l, 'rate'))} />
+                    <Textfield aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} onBlur={() => { const v = evalMaths(l.rate); if (v !== null) setLine(l.key, { rate: v }); }} isInvalid={Boolean(itemError(l, 'rate'))} />
+                    {costOf(l) !== null && <span className="qt-note">{[labels.quoteX.cost(inr2(costOf(l)!)), marginText(costOf(l), num(l.quantity), lineAmount(toNums(l)))].filter(Boolean).join(' · ')}</span>}
                   </Cell>
                   <Cell label={t.discount} className="num">
-                    <Textfield aria-label={t.discount} inputMode="decimal" value={l.discountPercent} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { discountPercent: e.currentTarget.value })} />
+                    <span className="qt-discount">
+                      <Textfield
+                        aria-label={t.discount}
+                        inputMode="decimal"
+                        value={l.discountMode === 'amt' ? (l.discountAmount ?? '') : l.discountPercent}
+                        placeholder="0"
+                        onFocus={selectAll}
+                        onMouseUp={keepSelection}
+                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))}
+                        onChange={(e) => setLine(l.key, l.discountMode === 'amt' ? { discountAmount: e.currentTarget.value } : { discountPercent: e.currentTarget.value })}
+                      />
+                      <button type="button" className="qt-discount-unit" aria-label={labels.quoteX.discountIn} onClick={() => setLine(l.key, l.discountMode === 'amt' ? { discountMode: 'pct', discountAmount: '' } : { discountMode: 'amt', discountPercent: '' })}>
+                        {l.discountMode === 'amt' ? labels.quoteX.discountRs : labels.quoteX.discountPct}
+                      </button>
+                    </span>
                   </Cell>
                   <Cell label={t.gst}>
                     <SelectField id={`qd-g-${l.key}`} label={t.gst} options={gstOptions} value={l.gstRate} onChange={(v) => setLine(l.key, { gstRate: v ?? defaultRate })} />
@@ -788,6 +832,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         { label: l.showDetails ? t.hideDescription : t.addDescription, onClick: () => setLine(l.key, { showDetails: !l.showDetails }) },
                         { label: l.showSize || l.lengthFt ? t.hideSize : t.addSize, onClick: () => setLine(l.key, l.showSize || l.lengthFt ? { showSize: false, lengthFt: '', widthFt: '' } : { showSize: true }) },
                         { label: l.optional ? t.makeRequired : t.makeOptional, onClick: () => setLine(l.key, { optional: !l.optional }) },
+                        { label: `${l.clientQty ? '✓ ' : ''}${labels.quoteX.clientQty}`, onClick: () => setLine(l.key, { clientQty: !l.clientQty }) },
                         ...(can('quotations.create') && l.description.trim() && !l.libraryItemId ? [{ label: t.saveToLibrary, onClick: () => void saveToCatalogue(l) }] : []),
                       ]}
                     />
@@ -848,6 +893,20 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               )}
             <dt>
               <span className="qdoc-discount">
+                {labels.quoteX.transport}
+                <span className="qdoc-discount-input">
+                  <Textfield aria-label={labels.quoteX.transport} inputMode="decimal" value={h.shipping} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ shipping: e.currentTarget.value })} />
+                </span>
+                {num(h.shipping) > 0 && (
+                  <span className="qdoc-discount-input">
+                    <SelectField id="qd-ship-gst" label={labels.quoteX.transportGst} options={gstOptions} value={h.shippingGstRate} onChange={(v) => change({ shippingGstRate: v ?? '18' })} />
+                  </span>
+                )}
+              </span>
+            </dt>
+            <dd>{inr2(totals.shipping)}</dd>
+            <dt>
+              <span className="qdoc-discount">
                 {t.adjustment}
                 <span className="qdoc-discount-input">
                   <Textfield aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ adjustment: e.currentTarget.value })} />
@@ -860,6 +919,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <dt className="qdoc-grand">{`${t.total} (₹)`}</dt>
             <dd className="qdoc-grand">{inr2(totals.total)}</dd>
           </dl>
+          <div className="qdoc-extras">
+            <TextField id="qd-retainer" label={labels.quoteX.retainer} inputMode="decimal" value={h.retainerPercent} onChange={(retainerPercent) => change({ retainerPercent })} hint={num(h.retainerPercent) > 0 ? `${labels.quoteX.retainerHint} ${inr2(Math.round((totals.total * num(h.retainerPercent)) / 100))}` : labels.quoteX.retainerHint} />
+            <Checkbox label={labels.quoteX.reverseCharge} isChecked={h.reverseCharge} onChange={(e) => change({ reverseCharge: e.currentTarget.checked })} />
+          </div>
         </section>
       </article>
 
@@ -875,12 +938,23 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         />
       )}
 
+      <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
+      <QuoteActivity id={q.id} />
       <div className="form-actions form-actions-sticky">
         <Button appearance="primary" isLoading={sending} onClick={() => void markSent()}>{t.saveAndSend}</Button>
+        <Button
+          onClick={async () => {
+            if (!(await zeroCheck())) return;
+            if (await save(true)) setEmailing(true);
+          }}
+        >
+          {labels.quoteX.email}
+        </Button>
         <Button onClick={() => void save(true)}>{t.saveDraft}</Button>
         <span className="muted">{statusText}</span>
       </div>
 
+      {emailing && <EmailQuoteModal id={q.id} number={quoteNumber(q.number, q.version)} clientEmail={h.clientEmail || null} clientName={h.clientName || q.clientName} onClose={() => setEmailing(false)} onDone={onReload} />}
       {templateOpen && catalogue && (
         <TemplatePicker
           catalogue={catalogue}

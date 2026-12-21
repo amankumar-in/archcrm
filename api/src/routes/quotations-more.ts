@@ -29,7 +29,7 @@ type Quote = typeof quotation.$inferSelect;
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-const label = (q: Quote) => `${quoteNumber(q.number, q.version)} ${q.title}`;
+const label = (q: Quote, prefix = 'Q') => `${quoteNumber(q.number, q.version, prefix)} ${q.title}`;
 const ATTACH_MAX = 10 * 1024 * 1024;
 const attachTypes: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.ms-excel': 'xls', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'model/gltf-binary': 'glb' };
 
@@ -48,7 +48,7 @@ export async function holdForApproval(ctx: WorkspaceContext, q: Quote) {
   if (!why) return null;
   const [held] = await db.update(quotation).set({ status: 'pending_approval', submittedBy: ctx.user.id }).where(eq(quotation.id, q.id)).returning();
   await logPurchase(ctx.workspace.id, 'quotation', q.id, `Submitted for approval: ${why}`, ctx.user.id);
-  await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'quotation', recordLabel: label(q), link: `/app/quotations/${q.id}`, snippet: why });
+  await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: why });
   return held!;
 }
 
@@ -94,7 +94,7 @@ export async function afterAccepted(w: Workspace, q: Quote, userId: string | nul
       .insert(invoice)
       .values({ workspaceId: w.id, kind: 'retainer', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: q.placeOfSupply ?? w.state, invoiceDate: istToday(), dueDate: addDays(istToday(), 7), createdBy: userId ?? q.createdBy })
       .returning();
-    await saveItems(ret!, [{ description: `Booking advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w.state);
+    await saveItems(ret!, [{ description: `Booking advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w.state);
     const issued = await numberAndIssue(w.id, (await db.select().from(invoice).where(eq(invoice.id, ret!.id)))[0]!);
     await logPurchase(w.id, 'quotation', q.id, `Retainer invoice ${issued.number} raised for ${rupees(amount)}`, userId);
   }
@@ -127,7 +127,7 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
       .where(eq(quotation.id, q.id))
       .returning();
     await logPurchase(ctx.workspace.id, 'quotation', q.id, body.decision === 'approve' ? 'Approved: ready to send to the client' : `Sent back to draft: ${body.reason}`, ctx.user.id);
-    await notify([q.submittedBy, q.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'approve' ? 'accepted' : 'rejected', action: body.decision === 'approve' ? 'approved' : 'sent back', recordType: 'quotation', recordLabel: label(q), link: `/app/quotations/${q.id}`, snippet: body.reason ?? null });
+    await notify([q.submittedBy, q.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'approve' ? 'accepted' : 'rejected', action: body.decision === 'approve' ? 'approved' : 'sent back', recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: body.reason ?? null });
     return { quotation: row };
   });
 

@@ -20,7 +20,7 @@ import { allGstRates, lineAmount, quoteTotals, units, type QuoteOptions } from '
 type Workspace = typeof workspace.$inferSelect;
 export const firmGstRates = (w: Workspace) => (w.gstRates?.length ? w.gstRates.map(Number) : [0, 5, 18, 40]).sort((a, b) => a - b);
 
-export const quoteNumber = (n: number, v: number) => `Q-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
+export const quoteNumber = (n: number, v: number, prefix = 'Q') => `${prefix}-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
 const today = () => now().toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -814,7 +814,7 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
     if (status === 'accepted') await afterAccepted(w, updated!, actorId);
     if (status === 'accepted' || status === 'rejected') {
       const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
-      await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
+      await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
     }
     // Only one version can be the client's agreed price: accepting one supersedes the others.
     if (status === 'accepted') {
@@ -825,7 +825,7 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
     }
     if (q.dealId && status !== 'draft') {
       const label = { sent: 'sent to the client', accepted: 'accepted by the client', rejected: 'rejected by the client' }[status] + (by ? ` (${by}, on the client link)` : '');
-      await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: actorId ?? q.createdBy });
+      await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version, w.quotePrefix)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: actorId ?? q.createdBy });
       const [d] = await db.select().from(deal).where(eq(deal.id, q.dealId));
       if (d) {
         const stages = await db.select().from(pipelineStage).where(eq(pipelineStage.pipelineId, d.pipelineId)).orderBy(asc(pipelineStage.position));
@@ -856,7 +856,7 @@ export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelec
   ]);
   const { shareToken: _t, ...quote } = q;
   return {
-    quotation: { ...quote, workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
+    quotation: { ...quote, shared: Boolean(q.shareToken), workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
     items,
     interState: Boolean(firm.state && q.placeOfSupply && firm.state !== q.placeOfSupply),
     firm: firmDetails(firm),
@@ -881,6 +881,10 @@ export function firmDetails(firm: Workspace) {
       gstRates: firmGstRates(firm),
       dealValueIncludesGst: firm.dealValueIncludesGst,
       invoiceTemplate: firm.invoiceTemplate,
+      quoteTemplate: firm.quoteTemplate,
+      quoteAccent: firm.quoteAccent,
+      quoteHideZero: firm.quoteHideZero,
+      quotePrefix: firm.quotePrefix,
       bank: { name: firm.bankAccountName, number: firm.bankAccountNumber, ifsc: firm.bankIfsc, bank: firm.bankName, branch: firm.bankBranch, upi: firm.upiId },
   };
 }
