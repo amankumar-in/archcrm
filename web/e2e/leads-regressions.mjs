@@ -112,6 +112,15 @@ try {
   await p.waitForTimeout(1200);
   check('the logged call shows on the contact timeline', (await p.getByText(`E2E call ${stamp}`).count()) > 0);
 
+  // A meeting with the person as a guest shows on their contact page (calendar ↔ contact).
+  const meetAt = new Date(Date.now() + 2 * 86_400_000);
+  meetAt.setHours(11, 0, 0, 0);
+  const meet = (await call('POST', '/api/calendar/events', { title: `E2E meet ${stamp}`, type: 'client_meeting', startAt: meetAt.toISOString(), endAt: new Date(meetAt.getTime() + 3600_000).toISOString(), guestContacts: [kept.id] })).json?.event;
+  await p.goto(`${APP}/app/contacts/${kept.id}`, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(1200);
+  check('a meeting with the contact shows on their page', (await p.getByText(`E2E meet ${stamp}`).count()) > 0);
+  if (meet) await call('DELETE', `/api/calendar/events/${meet.id}`);
+
   // Property history: change a contact's city, then see it with the old value; Restore puts it back.
   await call('PATCH', `/api/contacts/${kept.id}`, { city: 'Nagpur' });
   await p.goto(`${APP}/app/contacts/${kept.id}`, { waitUntil: 'networkidle' });

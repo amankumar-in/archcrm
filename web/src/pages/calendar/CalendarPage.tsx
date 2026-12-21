@@ -65,16 +65,17 @@ export function FeedModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function RecordSchedule({ leadId, dealId, title }: { leadId?: string; dealId?: string; title?: string }) {
+export function RecordSchedule({ leadId, dealId, contactId, title }: { leadId?: string; dealId?: string; contactId?: string; title?: string }) {
   const navigate = useNavigate();
   const { can } = useSession();
   const from = startOfWeek(new Date());
   const to = addDays(from, 60);
-  const key = leadId ? `leadId=${leadId}` : `dealId=${dealId}`;
+  // A contact's schedule covers meetings where they are a guest and those on their leads and deals.
+  const key = leadId ? `leadId=${leadId}` : dealId ? `dealId=${dealId}` : `contactId=${contactId}`;
   const query = useQuery({
     queryKey: ['calendar', 'record', key],
     queryFn: async () => {
-      const res = await api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&${key}&kinds=event`);
+      const res = await api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&${key}&kinds=${contactId ? 'event,visit' : 'event'}`);
       const now = Date.now();
       // A repeating meeting shows once: its next date, marked as repeating.
       const seen = new Set<string>();
