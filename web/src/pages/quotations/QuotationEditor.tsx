@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { MoreActions, RecordLayout } from '../../components/Record';
 import { EmailQuoteModal, QuoteActivity, QuoteApprovalBanner, QuoteFiles } from './QuoteExtras';
+import { QuoteVisuals } from './QuoteVisuals';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
@@ -699,7 +700,12 @@ function Editor({ data }: { data: QuoteDetail }) {
         </>
       ) : (
         <RecordLayout
-          main={<QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />}
+          main={
+            <div className="stack">
+              <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
+              <QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
+            </div>
+          }
           side={
             <>
               <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />

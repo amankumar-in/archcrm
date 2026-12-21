@@ -10,6 +10,7 @@ import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
+import { ViewPicker } from '../../components/ViewPicker';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
 import { activeWorkspace, api } from '../../lib/api';
@@ -74,7 +75,12 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
             rowKey={(e) => e.id}
             onRowClick={(e) => setEditing(e)}
             exportName="expenses"
-            toolbar={q.data ? <span className="muted">{t.totalShown(inr2(q.data.total))}</span> : undefined}
+            toolbar={
+              <>
+                {!projectId && <ViewPicker label={t.expenses} views={Object.keys(t.expenseViews).map((key) => ({ key, label: t.expenseViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />}
+                {q.data && <span className="muted">{t.totalShown(inr2(q.data.total))}</span>}
+              </>
+            }
             empty={<EmptyState header={t.noExpenses} description={t.noExpensesBody} />}
             columns={[
               { key: 'date', label: t.colDate, value: (e) => e.date, filter: 'date', render: (e) => formatDate(e.date) },
@@ -116,15 +122,8 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
     );
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.money }, { label: labels.purchase.title, to: '/app/purchase' }]} title={t.expenses} description={t.expensesIntro} actions={can('purchase.create') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newExpense}</Button>} />
+      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.expenses} description={t.expensesIntro} actions={can('purchase.create') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newExpense}</Button>} />
       <PurchaseTabs active="expenses" />
-      <div className="stage-tabs quote-tabs" role="tablist" aria-label={t.expenses}>
-        {Object.keys(t.expenseViews).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={`stage-tab${view === k ? ' is-active' : ''}`} onClick={() => setParams(k === 'all' ? {} : { view: k })}>
-            {t.expenseViews[k]}
-          </button>
-        ))}
-      </div>
       {table}
     </>
   );

@@ -10,6 +10,11 @@ const ProjectDetailPage = lazy(() => import('./pages/projects/ProjectsPages').th
 const InvoiceList = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoiceList })));
 const PaymentsReceived = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.PaymentsReceived })));
 const AdvancePage = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.AdvancePage })));
+const ReceiptPage = lazy(() => import('./pages/invoices/ReceiptPages').then((m) => ({ default: m.ReceiptPage })));
+const ReceiptPrint = lazy(() => import('./pages/invoices/ReceiptPages').then((m) => ({ default: m.ReceiptPrint })));
+const PaymentsMade = lazy(() => import('./pages/purchase/PaymentsMade').then((m) => ({ default: m.PaymentsMade })));
+const PaymentMadePage = lazy(() => import('./pages/purchase/PaymentsMade').then((m) => ({ default: m.PaymentMadePage })));
+const PaymentMadePrint = lazy(() => import('./pages/purchase/PaymentsMade').then((m) => ({ default: m.PaymentMadePrint })));
 const AdvanceReceipt = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.AdvanceReceipt })));
 const RecurringList = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.RecurringList })));
 const RecurringPage = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.RecurringPage })));
@@ -186,6 +191,8 @@ const router = createBrowserRouter([
     element: <RequireMember />,
     children: [
       { path: '/app/invoices/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePrint />)}</RequirePermission> },
+      { path: '/app/invoices/payments/:src/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<ReceiptPrint />)}</RequirePermission> },
+      { path: '/app/purchase/payments/:id/print', element: <RequirePermission permission="costs.view">{withSuspense(<PaymentMadePrint />)}</RequirePermission> },
       { path: '/app/invoices/advances/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<AdvanceReceipt />)}</RequirePermission> },
       { path: '/app/purchase/:id/print', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchasePrint />)}</RequirePermission> },
       { path: '/app/quotations/:id/print', element: <RequirePermission permission="quotations.view"><QuotationPrint /></RequirePermission> },
@@ -214,6 +221,9 @@ const router = createBrowserRouter([
           { path: '/app/purchase/bills/new', element: <RequirePermission permission="purchase.create">{withSuspense(<BillFormPage />)}</RequirePermission> },
           { path: '/app/purchase/bills/:id/edit', element: <RequirePermission permission="purchase.edit">{withSuspense(<BillFormPage />)}</RequirePermission> },
           { path: '/app/purchase/bills/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<BillPage />)}</RequirePermission> },
+          { path: '/app/purchases', element: <Navigate to="/app/purchase" replace /> },
+          { path: '/app/purchase/payments', element: <RequirePermission permission="costs.view">{withSuspense(<PaymentsMade />)}</RequirePermission> },
+          { path: '/app/purchase/payments/:id', element: <RequirePermission permission="costs.view">{withSuspense(<PaymentMadePage />)}</RequirePermission> },
           { path: '/app/purchase/vendors', element: <RequirePermission permission="costs.view">{withSuspense(<VendorsList />)}</RequirePermission> },
           { path: '/app/purchase/vendors/:id', element: <RequirePermission permission="costs.view">{withSuspense(<VendorPage />)}</RequirePermission> },
           { path: '/app/purchase/credits', element: <RequirePermission permission="costs.view">{withSuspense(<CreditsList />)}</RequirePermission> },
@@ -221,6 +231,7 @@ const router = createBrowserRouter([
           { path: '/app/invoices', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceList />)}</RequirePermission> },
           { path: '/app/invoices/ageing', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoiceAgeing />)}</RequirePermission> },
           { path: '/app/invoices/payments', element: <RequirePermission permission="invoices.view">{withSuspense(<PaymentsReceived />)}</RequirePermission> },
+          { path: '/app/invoices/payments/:src/:id', element: <RequirePermission permission="invoices.view">{withSuspense(<ReceiptPage />)}</RequirePermission> },
           { path: '/app/invoices/advances/:id', element: <RequirePermission permission="invoices.view">{withSuspense(<AdvancePage />)}</RequirePermission> },
           { path: '/app/invoices/recurring', element: <RequirePermission permission="invoices.view">{withSuspense(<RecurringList />)}</RequirePermission> },
           { path: '/app/invoices/recurring/new', element: <RequirePermission permission="invoices.create">{withSuspense(<RecurringEditorPage />)}</RequirePermission> },

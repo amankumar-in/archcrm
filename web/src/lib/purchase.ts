@@ -34,6 +34,7 @@ export interface PoItem {
 }
 
 export interface PoDetail {
+  vendorEmail?: string | null;
   order: {
     id: string;
     number: number;

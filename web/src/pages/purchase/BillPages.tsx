@@ -13,13 +13,17 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
+import { toast } from '../../components/Toast';
+import { EmailModal } from '../../components/EmailModal';
+import { ViewPicker } from '../../components/ViewPicker';
+import { ItcCell, ItemTable } from '../../components/ItemTable';
 import { MoreActions, RecordLayout, RecordTabs } from '../../components/Record';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
-import { allGstRates, lineAmount, quoteTotals, units } from '../../lib/quote-math';
+import { allGstRates, quoteTotals, units } from '../../lib/quote-math';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -29,6 +33,7 @@ import { addDays, DateNoteModal, HistoryPanel, type HistoryItem, nowIst, num, Pa
 const t = labels.pay;
 export const billNumber = (n: number) => `BILL-${String(n).padStart(4, '0')}`;
 export const creditNumber = (n: number) => `VC-${String(n).padStart(4, '0')}`;
+export const paymentMadeNumber = (n: number | null) => (n ? `PM-${String(n).padStart(4, '0')}` : '—');
 const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
 const shownStatus = (b: { status: string; overdueDays: number }) => (b.overdueDays > 0 ? 'overdue' : b.status);
 const appearance: Record<string, 'default' | 'inprogress' | 'success' | 'removed' | 'moved'> = { open: 'inprogress', partially_paid: 'moved', paid: 'success', void: 'default', overdue: 'removed' };
@@ -60,13 +65,13 @@ interface BillRow {
   msmeDaysLeft: number | null;
 }
 
-type TabKey = 'vendors' | 'orders' | 'bills' | 'expenses' | 'credits';
-const tabPath: Record<TabKey, string> = { vendors: '/app/purchase/vendors', orders: '/app/purchase', bills: '/app/purchase/bills', expenses: '/app/purchase/expenses', credits: '/app/purchase/credits' };
+type TabKey = 'vendors' | 'orders' | 'bills' | 'payments' | 'expenses' | 'credits';
+const tabPath: Record<TabKey, string> = { vendors: '/app/purchase/vendors', orders: '/app/purchase', bills: '/app/purchase/bills', payments: '/app/purchase/payments', expenses: '/app/purchase/expenses', credits: '/app/purchase/credits' };
 
 /** Tabs above the purchase lists (Zoho's Purchases group). Site staff see orders and their own expenses. */
 export function PurchaseTabs({ active }: { active: TabKey }) {
   const { can } = useSession();
-  const keys: TabKey[] = can('costs.view') ? ['vendors', 'orders', 'bills', 'expenses', 'credits'] : ['orders', 'expenses'];
+  const keys: TabKey[] = can('costs.view') ? ['vendors', 'orders', 'bills', 'payments', 'expenses', 'credits'] : ['orders', 'expenses'];
   return (
     <nav className="stage-tabs" aria-label={labels.purchase.title}>
       {keys.map((k) => (
@@ -91,13 +96,13 @@ export function BillsList() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }, { label: labels.purchase.title, to: '/app/purchase' }]}
+        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]}
         title={t.tabs.bills}
         actions={can('purchase.create') && <LinkButton appearance="primary" href="/app/purchase/bills/new">{t.newBill}</LinkButton>}
       />
       <PurchaseTabs active="bills" />
       {q.data && (
-        <div className="kpi-grid purchase-kpis">
+        <div className="kpi-grid purchase-kpis money-kpis">
           <button type="button" className="kpi" onClick={() => setParams({ view: 'open' })}>
             <span className="kpi-label">{t.owedTile}</span>
             <span className="kpi-value">{inr2(q.data.owed)}</span>
@@ -112,14 +117,6 @@ export function BillsList() {
           </div>
         </div>
       )}
-      <div className="stage-tabs quote-tabs" role="tablist" aria-label={t.tabs.bills}>
-        {Object.keys(t.billViews).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={`stage-tab${view === k ? ' is-active' : ''}`} onClick={() => setParams(k === 'all' ? {} : { view: k })}>
-            {t.billViews[k]}
-            <span className="stage-tab-count">{all.filter((b) => match(b, k)).length}</span>
-          </button>
-        ))}
-      </div>
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
@@ -132,12 +129,13 @@ export function BillsList() {
             rowKey={(b) => b.id}
             rowHref={(b) => `/app/purchase/bills/${b.id}`}
             exportName="bills"
+            toolbar={<ViewPicker label={t.tabs.bills} views={Object.keys(t.billViews).map((key) => ({ key, label: t.billViews[key] ?? key, count: all.filter((b) => match(b, key)).length }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />}
             bulk={can('purchase.edit') ? [{ label: t.bulkPay, run: (sel) => setPaying(sel.filter((b) => b.balance > 0)) }] : undefined}
             empty={<EmptyState header={labels.purchase.noBills} description={labels.purchase.noBillsBody} />}
             columns={[
               { key: 'date', label: t.billDate, value: (b) => b.billDate, filter: 'date', render: (b) => formatDate(b.billDate) },
               { key: 'number', label: labels.purchase.billNo, fixed: true, value: (b) => billNumber(b.number), render: (b) => <Link to={`/app/purchase/bills/${b.id}`}>{billNumber(b.number)}</Link> },
-              { key: 'vendorBill', label: t.vendorBillNo, value: (b) => b.vendorBillNumber, render: (b) => b.vendorBillNumber ?? '—' },
+              { secondary: true, key: 'vendorBill', label: t.vendorBillNo, value: (b) => b.vendorBillNumber, render: (b) => b.vendorBillNumber ?? '—' },
               {
                 key: 'vendor',
                 label: t.vendor,
@@ -150,9 +148,9 @@ export function BillsList() {
                 ),
               },
               { key: 'order', label: labels.purchase.order, hidden: true, value: (b) => (b.orderNumber ? poNumber(b.orderNumber) : null), render: (b) => (b.orderId && b.orderNumber ? <Link to={`/app/purchase/${b.orderId}`}>{poNumber(b.orderNumber)}</Link> : '—') },
-              { key: 'project', label: t.project, value: (b) => b.projectName, render: (b) => b.projectName ?? '—' },
+              { secondary: true, key: 'project', label: t.project, value: (b) => b.projectName, render: (b) => b.projectName ?? '—' },
               { key: 'status', label: t.colStatus, value: (b) => statusText(b), render: (b) => <span className={`status-text is-${shownStatus(b)}`}>{statusText(b)}</span> },
-              { key: 'due', label: t.dueDate, value: (b) => b.dueDate, filter: 'date', render: (b) => (b.dueDate ? formatDate(b.dueDate) : '—') },
+              { secondary: true, key: 'due', label: t.dueDate, value: (b) => b.dueDate, filter: 'date', render: (b) => (b.dueDate ? formatDate(b.dueDate) : '—') },
               { key: 'amount', label: t.total, align: 'end', value: (b) => b.total, filter: 'number', render: (b) => inr2(b.total) },
               { key: 'balance', label: t.balanceDue, align: 'end', value: (b) => b.balance, filter: 'number', render: (b) => <span className="strong">{inr2(b.balance)}</span> },
             ]}
@@ -200,7 +198,7 @@ interface BillDetail {
     voidReason: string | null;
   };
   items: Array<{ id: string; orderItemId: string | null; description: string; hsnSac: string | null; unit: string; quantity: number; rate: number; discountPercent: number; gstRate: number; amount: number; itcEligible: boolean; costCode: string | null }>;
-  payments: Array<{ id: string; amount: number; tds: number; paidOn: string; mode: string; paidThrough: string | null; reference: string | null; note: string | null; creditId: string | null; byName: string | null }>;
+  payments: Array<{ id: string; number: number | null; amount: number; tds: number; paidOn: string; mode: string; paidThrough: string | null; reference: string | null; note: string | null; creditId: string | null; byName: string | null }>;
   order: { id: string; number: number; referenceNumber: string | null } | null;
   project: { id: string; name: string } | null;
   interState: boolean;
@@ -213,6 +211,7 @@ interface BillDetail {
   overdueDays: number;
   msmeDaysLeft: number | null;
   paidThrough: string[];
+  vendorEmail: string | null;
 }
 
 type Profile = { paymentTermsDays: number | null; tdsSection: string | null; tdsRate: number | null } | null;
@@ -285,7 +284,6 @@ function BillForm({ data }: { data: BillDetail | null }) {
   const tdsAmount = h.tdsOverride ? num(h.tdsOverride) : tdsAuto;
   const gstOptions = (workspace?.gstRates ?? [...allGstRates]).map((g) => ({ key: String(g), label: `${g}%` }));
   const due = h.terms === 'custom' ? h.dueDate : addDays(h.billDate, Number(h.terms));
-  const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   const save = async () => {
     setBusy(true);
@@ -326,7 +324,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.money }, { label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : t.newBill} />
+      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : t.newBill} />
       <ErrorNotice error={error} />
       <form
         className="stack"
@@ -371,63 +369,19 @@ function BillForm({ data }: { data: BillDetail | null }) {
           </div>
         </Panel>
         <Panel title={t.lines}>
-          <div className="rate-matrix-wrap">
-            <table className="budget-table bill-lines">
-              <thead>
-                <tr>
-                  <th scope="col">{t.colItem}</th>
-                  <th scope="col">{t.colHead}</th>
-                  <th scope="col" className="num">{t.colQty}</th>
-                  <th scope="col">{t.colUnit}</th>
-                  <th scope="col" className="num">{t.colRate}</th>
-                  <th scope="col">{t.colGst}</th>
-                  <th scope="col">{t.colItc}</th>
-                  <th scope="col" className="num">{t.colAmount}</th>
-                  <th scope="col">
-                    <span className="visually-hidden">{labels.common.delete}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l, i) => (
-                  <tr key={l.key}>
-                    <td className="bill-line-item">
-                      <Textfield aria-label={`${t.colItem} ${i + 1}`} value={l.description} onChange={(e) => setLine(l.key, { description: e.currentTarget.value })} isCompact />
-                      <Textfield aria-label={`${t.colHsn} ${i + 1}`} placeholder={t.colHsn} value={l.hsnSac} onChange={(e) => setLine(l.key, { hsnSac: e.currentTarget.value.replace(/\D/g, '').slice(0, 8) })} isCompact />
-                    </td>
-                    <td className="bill-line-select">
-                      <SelectField id={`bf-head-${l.key}`} label={`${t.colHead} ${i + 1}`} options={costHeads.map((c) => ({ key: c, label: c }))} value={l.costCode || null} clearable onChange={(v) => setLine(l.key, { costCode: v ?? '' })} />
-                    </td>
-                    <td className="num bill-line-num">
-                      <Textfield aria-label={`${t.colQty} ${i + 1}`} inputMode="decimal" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.currentTarget.value })} isCompact />
-                    </td>
-                    <td className="bill-line-select">
-                      <SelectField id={`bf-unit-${l.key}`} label={`${t.colUnit} ${i + 1}`} options={units.map((u) => ({ key: u.key, label: u.label }))} value={l.unit} onChange={(v) => setLine(l.key, { unit: v ?? 'nos' })} />
-                    </td>
-                    <td className="num bill-line-num">
-                      <Textfield aria-label={`${t.colRate} ${i + 1}`} inputMode="decimal" value={l.rate} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} isCompact />
-                    </td>
-                    <td className="bill-line-select">
-                      <SelectField id={`bf-gst-${l.key}`} label={`${t.colGst} ${i + 1}`} options={gstOptions} value={l.gstRate} onChange={(v) => setLine(l.key, { gstRate: v ?? '18' })} />
-                    </td>
-                    <td>
-                      <Checkbox label={t.colItc} isChecked={l.itcEligible} onChange={(e) => setLine(l.key, { itcEligible: e.currentTarget.checked })} />
-                    </td>
-                    <td className="num strong">{inr2(lineAmount({ quantity: num(l.quantity), rate: num(l.rate), discountPercent: 0, gstRate: num(l.gstRate) }))}</td>
-                    <td>
-                      <Button appearance="subtle" spacing="compact" isDisabled={lines.length === 1} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} aria-label={t.removeLine(i + 1)}>
-                        ×
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ItemTable
+            id="bill-items"
+            rows={lines}
+            onChange={setLines}
+            catalogue="purchase"
+            gstOptions={gstOptions}
+            newRow={(patch) => ({ ...blankLine(lines[lines.length - 1]?.costCode ?? ''), ...patch })}
+            extra={[
+              { key: 'head', label: t.colHead, cell: (l, i, set) => <SelectField id={`bf-head-${l.key}`} label={`${t.colHead} ${i + 1}`} placeholder={t.colHead} options={costHeads.map((c) => ({ key: c, label: c }))} value={l.costCode || null} clearable onChange={(v) => set({ costCode: v ?? '' })} /> },
+              { key: 'itc', label: t.colItc, cell: (l, i, set) => <ItcCell index={i} checked={l.itcEligible} onChange={(itcEligible) => set({ itcEligible })} /> },
+            ]}
+          />
           <div className="stack-sm">
-            <span>
-              <Button onClick={() => setLines([...lines, blankLine(lines[lines.length - 1]?.costCode ?? '')])}>{t.addLine}</Button>
-            </span>
             <span className="muted">{t.itcHint}</span>
           </div>
           <div className="bill-totals-row">
@@ -484,7 +438,8 @@ export function BillPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [askConfirm, confirmDialog] = useConfirm();
-  const [modal, setModal] = useState<'pay' | 'credits' | 'expected' | 'void' | null>(null);
+  const [modal, setModal] = useState<'pay' | 'credits' | 'expected' | 'void' | 'email' | null>(null);
+  const { workspace } = useSession();
   const [tab, setTab] = useState<'payments' | 'history'>('payments');
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState<Error | null>(null);
@@ -500,7 +455,7 @@ export function BillPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: labels.sections.money }, { label: t.tabs.bills, to: '/app/purchase/bills' }]}
+        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.tabs.bills, to: '/app/purchase/bills' }]}
         title={
           <span className="title-with-tag">
             {`${billNumber(b.number)} · ${b.vendorName}`}
@@ -510,7 +465,7 @@ export function BillPage() {
         description={[b.vendorBillNumber ? `${t.vendorBillNo} ${b.vendorBillNumber}` : null, formatDate(b.billDate), inr2(b.total)].filter(Boolean).join(' · ')}
         actions={
           <span className="quick-actions">
-            {b.status === 'open' && can('purchase.edit') && <LinkButton href={`/app/purchase/bills/${b.id}/edit`}>{labels.common.edit}</LinkButton>}
+            {b.status !== 'void' && can('purchase.edit') && <LinkButton href={`/app/purchase/bills/${b.id}/edit`}>{labels.common.edit}</LinkButton>}
             {open && d.balance > 0 && can('purchase.edit') && <Button appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>}
             <MoreActions
               label={t.more}
@@ -529,7 +484,22 @@ export function BillPage() {
                     }
                   },
                 },
+                { label: t.emailBill, onClick: () => setModal('email') },
                 b.status !== 'void' && b.paid === 0 && can('purchase.edit') && { label: t.voidBill, onClick: () => setModal('void') },
+                b.paid === 0 && can('purchase.delete') && {
+                  label: labels.common.delete,
+                  onClick: async () => {
+                    if (!(await askConfirm({ title: t.deleteBillTitle(billNumber(b.number)), body: t.deleteBillBody, action: labels.common.delete, danger: true }))) return;
+                    try {
+                      await api(`/api/purchase-bills/${b.id}`, { method: 'DELETE' });
+                      toast(t.billDeleted(billNumber(b.number)));
+                      await queryClient.invalidateQueries({ queryKey: ['purchase-bills'] });
+                      navigate('/app/purchase/bills');
+                    } catch (e) {
+                      setError(e as Error);
+                    }
+                  },
+                },
               ]}
             />
           </span>
@@ -537,10 +507,17 @@ export function BillPage() {
       />
       <ErrorNotice error={error} />
       {open && (d.balance > 0 || !b.attachmentName) && (
-        <SectionMessage appearance={d.overdueDays > 0 ? 'warning' : 'information'} title={t.whatsNext}>
-          <p>{d.balance > 0 ? (d.overdueDays > 0 ? t.nextPayOverdue(inr2(d.balance), d.overdueDays) : t.nextPay(inr2(d.balance))) : t.nextAttach}</p>
-          {d.msmeDaysLeft !== null && <p>{t.msmeLeft(d.msmeDaysLeft)}</p>}
-        </SectionMessage>
+        <div className={`next-strip${d.overdueDays > 0 ? ' next-strip-warn' : ''}`} role="status">
+          <span className="next-strip-text">
+            <span className="strong">{t.whatsNext}</span> {d.balance > 0 ? (d.overdueDays > 0 ? t.nextPayOverdue(inr2(d.balance), d.overdueDays) : t.nextPay(inr2(d.balance))) : t.nextAttach}
+            {d.msmeDaysLeft !== null && ` ${t.msmeLeft(d.msmeDaysLeft)}`}
+          </span>
+          {d.balance > 0 && can('purchase.edit') ? (
+            <Button spacing="compact" appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>
+          ) : (
+            can('purchase.edit') && <Button spacing="compact" onClick={() => fileRef.current?.click()}>{labels.purchase.attachBill}</Button>
+          )}
+        </div>
       )}
       {b.status === 'void' && b.voidReason && <SectionMessage appearance="discovery">{b.voidReason}</SectionMessage>}
       <RecordLayout
@@ -638,6 +615,7 @@ export function BillPage() {
                     <table className="budget-table">
                       <thead>
                         <tr>
+                          <th scope="col">{t.paymentNo}</th>
                           <th scope="col">{t.paidOn}</th>
                           <th scope="col">{t.mode}</th>
                           <th scope="col">{t.reference}</th>
@@ -650,6 +628,9 @@ export function BillPage() {
                       <tbody>
                         {payments.map((p) => (
                           <tr key={p.id}>
+                            <td>
+                              <Link to={`/app/purchase/payments/${p.id}`} className="strong">{paymentMadeNumber(p.number)}</Link>
+                            </td>
                             <td>{formatDate(p.paidOn)}</td>
                             <td>{p.creditId ? t.viaCredit(p.reference ?? '') : [labels.quotes.modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')}</td>
                             <td>{p.creditId ? '—' : (p.reference ?? '—')}</td>
@@ -792,6 +773,18 @@ export function BillPage() {
           }}
         />
       )}
+      {modal === 'email' && (
+        <EmailModal
+          url={`/api/purchase-bills/${b.id}/email`}
+          title={t.emailBill}
+          to={d.vendorEmail ?? null}
+          subject={t.billSubject(b.vendorBillNumber ?? billNumber(b.number), workspace?.legalName || workspace?.name || '')}
+          message={t.billMessage(b.vendorName)}
+          note={t.billEmailNote}
+          onClose={() => setModal(null)}
+          onDone={refresh}
+        />
+      )}
       {modal === 'void' && <VoidModal billId={b.id} onClose={() => setModal(null)} onDone={refresh} />}
       {confirmDialog}
     </>
@@ -840,8 +833,20 @@ function VoidModal({ billId, onClose, onDone }: { billId: string; onClose: () =>
   );
 }
 
-function PayModal({ data, onClose, onDone }: { data: BillDetail; onClose: () => void; onDone: () => Promise<unknown> }) {
-  const [v, setV] = useState({ amount: String(data.balance), paidOn: nowIst(), mode: 'neft', paidThrough: data.paidThrough[0] ?? '', reference: '', note: '' });
+export interface PayValues {
+  amount: string;
+  tds: string;
+  paidOn: string;
+  mode: string;
+  paidThrough: string;
+  reference: string;
+  note: string;
+}
+
+/** Record or edit a payment made on a bill. The amount is what left the bank; TDS withheld is added on top, never taken from it. */
+export function PayModal({ data, edit, onClose, onDone }: { data: { bill: { id: string; number: number }; balance: number; paidThrough: string[] }; edit?: { id: string; values: PayValues }; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const [v, setV] = useState<PayValues>(edit?.values ?? { amount: String(data.balance), tds: '', paidOn: nowIst(), mode: 'neft', paidThrough: data.paidThrough[0] ?? '', reference: '', note: '' });
+  const applied = Math.round((num(v.amount) + num(v.tds)) * 100) / 100;
   const [excess, setExcess] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -849,12 +854,15 @@ function PayModal({ data, onClose, onDone }: { data: BillDetail; onClose: () => 
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/purchase-bills/${data.bill.id}/payments`, { method: 'POST', quiet: true, json: { amount: num(v.amount), paidOn: v.paidOn, mode: v.mode, paidThrough: v.paidThrough || null, reference: v.reference || null, note: v.note || null, keepExcess } });
+      const json = { amount: num(v.amount), tds: num(v.tds), paidOn: v.paidOn, mode: v.mode, paidThrough: v.paidThrough || null, reference: v.reference || null, note: v.note || null };
+      if (edit) await api(`/api/payments-made/${edit.id}`, { method: 'PUT', json });
+      else await api(`/api/purchase-bills/${data.bill.id}/payments`, { method: 'POST', quiet: true, json: { ...json, keepExcess } });
+      toast(t.paymentSaved);
       await onDone();
       onClose();
     } catch (e) {
       // Paying more than is due: offer to keep the extra as an advance with the vendor.
-      if ((e as { status?: number }).status === 409) setExcess(Math.round((num(v.amount) - data.balance) * 100) / 100);
+      if ((e as { status?: number }).status === 409) setExcess(Math.round((applied - data.balance) * 100) / 100);
       else setError(e as Error);
     } finally {
       setBusy(false);
@@ -863,7 +871,7 @@ function PayModal({ data, onClose, onDone }: { data: BillDetail; onClose: () => 
   return (
     <ModalDialog onClose={onClose} width="small">
       <ModalHeader>
-        <ModalTitle>{t.paymentFor(billNumber(data.bill.number))}</ModalTitle>
+        <ModalTitle>{edit ? labels.invoices.editPayment : t.paymentFor(billNumber(data.bill.number))}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="form">
@@ -874,7 +882,11 @@ function PayModal({ data, onClose, onDone }: { data: BillDetail; onClose: () => 
             </SectionMessage>
           ) : (
             <>
-              <TextField id="bp-amt" label={t.amountPaid} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={`${t.balanceDue}: ${inr2(data.balance)}`} />
+              <div className="form-grid">
+                <MoneyField id="bp-amt" label={t.amountPaid} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={`${t.balanceDue}: ${inr2(data.balance)}`} />
+                <MoneyField id="bp-tds" label={t.tdsWithheld} value={v.tds} onChange={(tds) => setV({ ...v, tds })} hint={t.tdsWithheldHint} />
+              </div>
+              <p className="pay-summary" aria-live="polite">{t.paySummary(inr2(applied), inr2(Math.max(0, Math.round((data.balance - applied) * 100) / 100)))}</p>
               <TextField id="bp-on" label={t.paidOn} type="date" required value={v.paidOn} onChange={(paidOn) => setV({ ...v, paidOn })} />
               <SelectField id="bp-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
               <PaidThroughField id="bp-through" value={v.paidThrough} onChange={(paidThrough) => setV({ ...v, paidThrough })} options={data.paidThrough} />

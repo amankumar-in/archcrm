@@ -8,10 +8,13 @@ import { db } from '../db/client.js';
 import { contact, project, purchaseBill, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, user, vendorCredit } from '../db/schema/index.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { notify } from '../lib/notify.js';
+import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
+import { env } from '../env.js';
+import { randomBytes } from 'node:crypto';
 import { logPurchase, ownerIds, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
@@ -36,7 +39,7 @@ async function canSee(ctx: WorkspaceContext, o: Order) {
 }
 
 /** The vendor contact with this phone (or name), or a new vendor contact. */
-async function vendorContact(ctx: WorkspaceContext, v: { name: string; phone: string | null; gstin: string | null; state: string | null }) {
+export async function vendorContact(ctx: WorkspaceContext, v: { name: string; phone: string | null; gstin: string | null; state: string | null }) {
   const [found] = await db
     .select({ id: contact.id })
     .from(contact)
@@ -126,7 +129,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     if (ctx.role.recordAccess !== 'all') filters.push(or(eq(purchaseOrder.createdBy, ctx.user.id), eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id)));
     // Zoho's views: by order status, and by how much has been billed (Billed / Partially Billed).
     const billedSql = sql`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`;
-    if (q.status === 'open') filters.push(sql`${purchaseOrder.status} in ('draft','pending_approval','sent','partly_received')`);
+    // Open means sent and still to arrive; drafts have their own view (Zoho keeps them apart).
+    if (q.status === 'open') filters.push(sql`${purchaseOrder.status} in ('sent','partly_received')`);
     else if (q.status === 'billed') filters.push(sql`${billedSql} = 'billed' and ${purchaseOrder.status} <> 'cancelled'`);
     else if (q.status === 'partly_billed') filters.push(sql`${billedSql} = 'partly' and ${purchaseOrder.status} <> 'cancelled'`);
     else if (q.status) filters.push(eq(purchaseOrder.status, q.status as Order['status']));
@@ -275,6 +279,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       firm: firmDetails(ctx.workspace),
       interState: Boolean(ctx.workspace.state && o.vendorState && ctx.workspace.state !== o.vendorState),
       seeCosts,
+      vendorEmail: o.vendorId ? ((await db.select({ email: contact.email }).from(contact).where(eq(contact.id, o.vendorId)))[0]?.email ?? null) : null,
       history,
       bills: seeCosts ? bills : [],
       advances: seeCosts ? advances.filter((a) => !a.voidedAt) : [],
@@ -287,9 +292,18 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.edit');
     const o = await loadOrder(ctx, request.params.id);
-    if (o.status !== 'draft') throw badRequest('Only a draft can be changed. Cancel it and make a new order if needed.');
+    if (o.status === 'cancelled' || o.status === 'received' || o.status === 'pending_approval') throw badRequest('A cancelled, fully received or held order cannot be changed.');
     if (!ctx.permissions.has('costs.view')) throw badRequest('Ask someone who can see cost prices to prepare the order.');
     const body = orderBody.parse(request.body);
+    // A sent order can be corrected (Zoho's Edit), but no line can go below what has already arrived or been billed.
+    const before = o.status === 'draft' ? [] : await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+    for (const old of before) {
+      const done = Math.max(Number(old.receivedQty), Number(old.billedQty));
+      if (done <= 0) continue;
+      const kept = body.items.find((i) => i.id === old.id);
+      if (!kept) throw badRequest(`"${old.description}" has deliveries or bills against it and cannot be removed.`);
+      if (kept.quantity + 1e-9 < done) throw badRequest(`"${old.description}": ${done} ${old.unit} already arrived or billed, so the quantity cannot go below that.`);
+    }
     if (body.expectedDate && body.expectedDate < body.orderDate) throw badRequest('Expected delivery must be on or after the order date.');
     await checkLinks(ctx, body);
     const { items, ...header } = body;
@@ -301,11 +315,26 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
     await db.transaction(async (tx) => {
       await tx.update(purchaseOrder).set({ ...header, ...stored }).where(eq(purchaseOrder.id, o.id));
-      await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
-      if (items.length) {
-        await tx.insert(purchaseOrderItem).values(items.map(({ id: _id, ...i }, position) => ({ ...i, orderId: o.id, position, amount: lineAmount(i) })));
+      if (o.status === 'draft') {
+        await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+        if (items.length) await tx.insert(purchaseOrderItem).values(items.map(({ id: _id, ...i }, position) => ({ ...i, orderId: o.id, position, amount: lineAmount(i) })));
+      } else {
+        // Keep line ids (deliveries and bills point at them): update kept lines, add new ones, drop removed ones.
+        const keep = new Set(items.map((i) => i.id).filter(Boolean));
+        for (const old of before) if (!keep.has(old.id)) await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.id, old.id));
+        for (const [position, { id, ...i }] of items.entries()) {
+          if (id && before.some((b) => b.id === id)) await tx.update(purchaseOrderItem).set({ ...i, position, amount: lineAmount(i) }).where(eq(purchaseOrderItem.id, id));
+          else await tx.insert(purchaseOrderItem).values({ ...i, orderId: o.id, position, amount: lineAmount(i) });
+        }
       }
     });
+    if (o.status !== 'draft') {
+      await logPurchase(ctx.workspace.id, 'order', o.id, Math.abs((o.total ?? 0) - totals.total) > 0.005 ? `Order edited after sending: total ${rupees(o.total)} → ${rupees(totals.total)}` : 'Order edited after sending', ctx.user.id);
+      const after = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+      const complete = after.every((i) => Number(i.receivedQty) + Number(i.cancelledQty) + 1e-9 >= Number(i.quantity));
+      const any = after.some((i) => Number(i.receivedQty) > 0);
+      await db.update(purchaseOrder).set({ status: complete && any ? 'received' : any ? 'partly_received' : 'sent' }).where(eq(purchaseOrder.id, o.id));
+    }
     return { totals };
   });
 
@@ -412,6 +441,26 @@ export async function purchaseRoutes(app: FastifyInstance) {
     });
     const what = body.lines.map((l) => { const it = items.find((i) => i.id === l.itemId)!; return `${l.quantity} ${it.unit} ${it.description}`; }).join('; ');
     await logPurchase(ctx.workspace.id, 'order', o.id, `Items cancelled: ${what}${body.reason ? ` (${body.reason})` : ''}`, ctx.user.id);
+    return { ok: true };
+  });
+
+  /** Email the order to the vendor with the link to view and acknowledge it (Zoho's Send Email). */
+  app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/email', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    if (!ctx.permissions.has('costs.view')) throw forbidden('Only people who can see prices can send a vendor order.');
+    if (!emailEnabled()) throw new HttpError(503, 'no_email', 'Email is not set up for ArchCRM yet. Share the order on WhatsApp instead.');
+    const o = await loadOrder(ctx, request.params.id);
+    if (o.status === 'draft' || o.status === 'pending_approval' || o.status === 'cancelled') throw badRequest('Send the order before emailing it.');
+    const body = z.object({ to: z.array(z.email()).min(1).max(10), subject: z.string().trim().min(1).max(200), message: z.string().trim().min(1).max(5000) }).parse(request.body);
+    let token = o.shareToken;
+    if (!token) {
+      token = randomBytes(18).toString('base64url');
+      await db.update(purchaseOrder).set({ shareToken: token }).where(eq(purchaseOrder.id, o.id));
+    }
+    const mail = simpleEmail({ greeting: `Dear ${o.vendorName},`, body: body.message, action: 'View and acknowledge the order', url: `${env.WEB_ORIGINS[0] ?? ''}/po/${token}`, footer: ctx.workspace.legalName || ctx.workspace.name });
+    for (const to of body.to) await sendMail({ to, subject: body.subject, text: mail.text, html: mail.html });
+    await logPurchase(ctx.workspace.id, 'order', o.id, `Emailed to ${body.to.join(', ')}`, ctx.user.id);
     return { ok: true };
   });
 

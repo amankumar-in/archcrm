@@ -179,14 +179,14 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
   );
 }
 
-function Thumb({ item }: { item: MediaItem }) {
+export function Thumb({ item }: { item: MediaItem }) {
   if (item.kind === 'model') return <span className="gallery-model">{t.model3d}</span>;
   if (item.kind === 'video') return <video className="gallery-img" src={mediaSrc(item.url)} muted preload="metadata" />;
   return <img className="gallery-img" src={mediaSrc(item.url)} alt="" loading="lazy" />;
 }
 
 /** Full-screen viewer: swipe or arrow keys between pictures, 3D and 360° open in their viewers. */
-function Lightbox({
+export function Lightbox({
   items,
   index,
   onIndex,

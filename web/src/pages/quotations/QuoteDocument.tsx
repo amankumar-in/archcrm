@@ -30,6 +30,7 @@ import { useFirmTypes } from '../auth/fields';
 import { ChoiceCard } from './ChoiceCard';
 import { BrandPicker, CompareTiers, SaveTemplateDialog, TierPicker } from './QuoteParts';
 import { EmailQuoteModal, evalMaths, marginText, QuoteActivity, QuoteFiles } from './QuoteExtras';
+import { QuoteVisuals } from './QuoteVisuals';
 
 const t = labels.quotes;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
@@ -938,6 +939,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         />
       )}
 
+      <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
       <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
       <QuoteActivity id={q.id} />
       <div className="form-actions form-actions-sticky">

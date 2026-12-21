@@ -1329,3 +1329,19 @@
 .qdoc-extras .field {
   min-inline-size: 14rem;
 }
+
+/* Pictures on a quotation: a compact strip of renders and site photos above the document. */
+.quote-visuals {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+.quote-visuals-pick .gallery-cell {
+  display: grid;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-050);
+  border: var(--ds-border-width) solid transparent;
+  border-radius: var(--ds-radius-medium, 6px);
+}
+.quote-visuals-pick .gallery-cell.is-picked {
+  border-color: var(--ds-border-selected);
+  background: var(--ds-background-selected);
+}

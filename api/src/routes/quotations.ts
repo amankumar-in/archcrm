@@ -33,7 +33,7 @@ export const defaultTerms = [
 export const defaultPaymentTerms = ['50% booking advance', '40% when materials reach site', '10% on handover'].join('\n');
 
 /** Own-records roles see quotations they made or that belong to their deals. */
-async function loadQuote(ctx: WorkspaceContext, id: string) {
+export async function loadQuote(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Quotation');
   const [row] = await db

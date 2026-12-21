@@ -1,6 +1,7 @@
 // The client's quotation page (PandaDoc's recipient view, Zoho's customer portal): branded header, a clear
 // summary with the total, readable room sections, optional items the client can include, the price summary,
 // payment plan and terms, and a sticky Accept / Decline bar. The PDF view (QuoteSheet) stays for printing.
+import { ClientQuoteVisuals } from './QuoteVisuals';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import PhoneIcon from '@atlaskit/icon/core/phone';
@@ -102,6 +103,8 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             <span className="cq-muted">{c.inclGst}</span>
           </div>
         </section>
+
+        <ClientQuoteVisuals token={token} />
 
         {q.status === 'accepted' && (
           <section className="cq-card cq-next" aria-labelledby="cq-next">

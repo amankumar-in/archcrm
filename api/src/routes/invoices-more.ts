@@ -225,21 +225,22 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const rows = (
       await db.execute(sql`
         select * from (
-          select ip.id, 'invoice' as type, ip.received_on as date, ip.reference, i.client_name as client, i.number as invoice, i.id as invoice_id, ip.mode, (ip.amount + ip.tds + ip.bank_charges)::float as amount, 0::float as unused, ip.advance_id is not null as from_advance
+          select ip.id, 'invoice' as type, ip.number, 'i' as src, ip.received_on as date, ip.reference, i.client_name as client, i.number as invoice, i.id as invoice_id, ip.mode, (ip.amount + ip.tds + ip.bank_charges)::float as amount, 0::float as unused, ip.advance_id is not null as from_advance
           from invoice_payment ip join invoice i on i.id = ip.invoice_id where i.workspace_id = ${w} and i.kind <> 'retainer'
           union all
-          select pp.id, 'invoice', pp.received_on, pp.reference, p.client_name, i.number, i.id, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float, 0, false
+          select pp.id, case when pp.invoice_id is null then 'advance' else 'invoice' end, pp.number, 'p', pp.received_on, pp.reference, p.client_name, i.number, i.id, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float,
+            (case when pp.invoice_id is null then pp.amount + pp.tds + pp.bank_charges else 0 end)::float, false
           from project_payment pp join project p on p.id = pp.project_id left join invoice i on i.id = pp.invoice_id where p.workspace_id = ${w}
           union all
-          select a.id, case when a.retainer_id is null then 'advance' else 'retainer' end, a.received_on, a.reference, a.client_name, r.number, r.id, a.mode, a.amount::float,
+          select a.id, case when a.retainer_id is null then 'advance' else 'retainer' end, a.number, 'a', a.received_on, a.reference, a.client_name, r.number, r.id, a.mode, a.amount::float,
             (a.amount - a.refunded - coalesce((select sum(p.amount) from invoice_payment p where p.advance_id = a.id), 0))::float, false
           from customer_advance a left join invoice r on r.id = a.retainer_id where a.workspace_id = ${w}
         ) x
         where not from_advance ${q.view === 'all' ? sql`` : sql`and type = ${q.view}`}
         order by date desc limit 500`)
-    ).rows as Array<{ id: string; type: string; date: string; reference: string | null; client: string; invoice: string | null; invoice_id: string | null; mode: string; amount: number; unused: number }>;
+    ).rows as Array<{ id: string; type: string; number: number | null; src: string; date: string; reference: string | null; client: string; invoice: string | null; invoice_id: string | null; mode: string; amount: number; unused: number }>;
     return {
-      payments: rows.map((r) => ({ id: r.id, type: r.type, date: r.date, reference: r.reference, clientName: r.client, invoiceNumber: r.invoice, invoiceId: r.invoice_id, mode: r.mode, amount: Number(r.amount), unused: r2(Number(r.unused)) })),
+      payments: rows.map((r) => ({ id: r.id, src: r.src, number: r.src === 'a' ? (r.number ? advanceNumber(r.number) : null) : r.number ? `PR-${String(r.number).padStart(4, '0')}` : null, type: r.type, date: r.date, reference: r.reference, clientName: r.client, invoiceNumber: r.invoice, invoiceId: r.invoice_id, mode: r.mode, amount: Number(r.amount), unused: r2(Number(r.unused)) })),
       total: r2(rows.reduce((s, r) => s + Number(r.amount), 0)),
       paymentModes,
     };
@@ -534,11 +535,30 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       const open = i.status === 'issued' || i.status === 'partly_paid';
       return { number: i.number, kind: i.kind, invoiceDate: i.invoiceDate, dueDate: i.dueDate, status: i.status, total: Number(i.total), balance: open && i.kind !== 'credit_note' ? r2(Number(i.total) - (paid.get(i.id) ?? 0)) : 0, token: i.shareToken };
     });
-    const projects = await db.select({ name: project.name, status: project.status, clientToken: project.clientToken }).from(project).where(and(eq(project.workspaceId, row.w.id), eq(project.contactId, row.c.id)));
+    const projects = await db.select({ id: project.id, name: project.name, status: project.status, clientToken: project.clientToken }).from(project).where(and(eq(project.workspaceId, row.w.id), eq(project.contactId, row.c.id)));
+    // Money the client paid that is not on an invoice yet counts towards what they owe.
+    const [cr] = (
+      await db.execute(sql`select coalesce(sum(amt), 0)::float as credit from (
+        select (pp.amount + pp.tds + pp.bank_charges) as amt from project_payment pp join project p on p.id = pp.project_id where p.contact_id = ${row.c.id} and pp.invoice_id is null
+        union all
+        select a.amount - a.refunded - coalesce((select sum(ip.amount) from invoice_payment ip where ip.advance_id = a.id), 0) from customer_advance a where a.contact_id = ${row.c.id}) x`)
+    ).rows as Array<{ credit: number }>;
+    const credit = r2(Number(cr?.credit ?? 0));
+    const payments = (
+      await db.execute(sql`select * from (
+        select pp.number, pp.received_on as date, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float as amount from project_payment pp join project p on p.id = pp.project_id where p.contact_id = ${row.c.id}
+        union all
+        select ip.number, ip.received_on, ip.mode, (ip.amount + ip.tds + ip.bank_charges)::float from invoice_payment ip join invoice i on i.id = ip.invoice_id where i.contact_id = ${row.c.id} and ip.advance_id is null and i.kind <> 'retainer'
+        union all
+        select null, a.received_on, a.mode, a.amount::float from customer_advance a where a.contact_id = ${row.c.id}) x order by date desc limit 100`)
+    ).rows as Array<{ number: number | null; date: string; mode: string; amount: number }>;
+    const due = r2(list.filter((i) => i.kind !== 'credit_note').reduce((s, i) => s + i.balance, 0));
     return {
       firm: firmDetails(row.w),
       client: { name: row.c.company ?? row.c.name },
-      payable: r2(list.reduce((s, i) => s + i.balance, 0)),
+      payable: Math.max(0, r2(due - credit)),
+      credit,
+      payments: payments.map((p) => ({ number: p.number ? `PR-${String(p.number).padStart(4, '0')}` : null, date: p.date, mode: p.mode, amount: Number(p.amount) })),
       invoices: list,
       projects: projects.map((p) => ({ name: p.name, status: p.status, token: p.clientToken })),
       online: razorpayOn(),

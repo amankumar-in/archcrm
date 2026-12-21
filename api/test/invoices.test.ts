@@ -137,9 +137,8 @@ describe('invoices', () => {
     const inv = (await call(app, owner, 'POST', '/api/invoices', { projectId: p.id })).json().invoice;
     await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { projectId: p.id, clientName: 'Ms. Iyer', invoiceDate: today, items: [{ description: 'Design stage', quantity: 1, rate: 20000, gstRate: 0 }] });
     await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
-    const before = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
-    expect(before.projectBilling.unapplied).toBe(30000);
-    expect((await call(app, owner, 'POST', `/api/invoices/${inv.id}/apply-payments`, {})).json().applied).toBe(20000);
+    // Issuing applies the money already received, splitting the payment (Zoho applies a customer's credits).
+    expect((await call(app, owner, 'POST', `/api/invoices/${inv.id}/apply-payments`, {})).statusCode).toBe(400);
     const after = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
     expect(after).toMatchObject({ paid: 20000, balance: 0 });
     expect(after.invoice.status).toBe('paid');

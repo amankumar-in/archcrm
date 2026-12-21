@@ -53,6 +53,16 @@ async function loadMedia(request: Parameters<typeof requireMember>[0], id: strin
   return { ctx, row };
 }
 
+/** A quotation shared by link, with its firm; drafts, held quotes and expired links are not served. */
+export async function sharedQuote(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Quotation');
+  const [row] = await db.select({ q: quotation, w: workspace }).from(quotation).innerJoin(workspace, eq(workspace.id, quotation.workspaceId)).where(eq(quotation.shareToken, token));
+  if (!row || row.q.status === 'draft' || row.q.status === 'pending_approval' || row.q.status === 'approved') throw notFound('Quotation');
+  // A link past its expiry date stops working (Zoho's Link Expiration Date).
+  if (row.q.shareExpiresOn && row.q.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask the firm for a fresh one.');
+  return row;
+}
+
 export async function mediaRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: VIDEO_MAX, files: 1, fields: 4 } });
 
@@ -146,14 +156,6 @@ export async function mediaRoutes(app: FastifyInstance) {
   });
 
   // ---------- Client's view-only quotation link (no sign-in) ----------
-  const sharedQuote = async (token: string) => {
-    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('Quotation');
-    const [row] = await db.select({ q: quotation, w: workspace }).from(quotation).innerJoin(workspace, eq(workspace.id, quotation.workspaceId)).where(eq(quotation.shareToken, token));
-    if (!row || row.q.status === 'draft' || row.q.status === 'pending_approval' || row.q.status === 'approved') throw notFound('Quotation');
-    // A link past its expiry date stops working (Zoho's Link Expiration Date).
-    if (row.q.shareExpiresOn && row.q.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask the firm for a fresh one.');
-    return row;
-  };
 
   app.get<{ Params: { token: string } }>('/api/public/quotations/:token', async (request, reply) => {
     const { q, w } = await sharedQuote(request.params.token);

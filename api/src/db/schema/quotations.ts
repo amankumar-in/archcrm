@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Quotations (BOQ): room-wise items with units, rates, discounts and GST. Each revision is a new version.
-import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -74,6 +74,9 @@ export const quotation = pgTable(
     retainerPercent: numeric('retainer_percent', { precision: 5, scale: 2, mode: 'number' }),
     /** The shared link stops working after this date (Zoho's Link Expiration Date); null keeps it open. */
     shareExpiresOn: date('share_expires_on'),
+    /** Pictures shown on the quotation (renders, 360° views, models, site photos), as media ids in order; null shows
+     *  the project's renders, 360° views and models. */
+    mediaIds: jsonb('media_ids').$type<string[]>(),
     /** Approvals (PandaDoc approval workflow, Zoho's Pending Approval). */
     submittedBy: text('submitted_by').references(() => user.id, { onDelete: 'set null' }),
     approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
