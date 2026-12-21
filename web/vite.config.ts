@@ -44,7 +44,14 @@ export default defineConfig({
           {
             urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/'),
             handler: 'NetworkFirst',
-            options: { cacheName: 'pages', networkTimeoutSeconds: 3, expiration: { maxEntries: 30 } },
+            options: {
+              cacheName: 'pages',
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 30 },
+              // Offline on site: any app page opens from the app shell already on the phone (the data comes from the
+              // copy saved by lib/offline).
+              plugins: [{ handlerDidError: async () => (await caches.match('/app', { ignoreSearch: true, cacheName: 'pages' })) ?? (await caches.match('/', { cacheName: 'pages' })) ?? Response.error() }],
+            },
           },
         ],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,

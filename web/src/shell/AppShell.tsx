@@ -31,6 +31,7 @@ import { useIsMobile, useIsTablet } from './use-is-mobile';
 import { TabletRail } from './TabletRail';
 import { ShellOverlays } from './Search';
 import { AnnouncementBanner } from './Announcements';
+import { OfflineBar } from './OfflineBar';
 import { GlobalCreate } from './GlobalCreate';
 import { Toaster } from '../components/Toast';
 
@@ -167,6 +168,7 @@ export function AppShell() {
         {isTablet && <TabletRail items={[...sections.flatMap((x) => x.items), settingsItem]} />}
         <div className="page">
           <Reminders />
+          <OfflineBar />
           <AnnouncementBanner />
           <Outlet />
         </div>

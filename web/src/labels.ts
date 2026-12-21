@@ -558,6 +558,15 @@ export const labels = {
     sectionWork: 'Projects and site',
     sectionFinance: 'Finance',
   },
+  /** Working without signal on site. */
+  offline: {
+    offline: 'No signal. You’re seeing what was loaded last; notes, checklists and task updates you make will send when the signal is back.',
+    offlineWaiting: (n: number) => `No signal. ${n === 1 ? '1 change is' : `${n} changes are`} saved on this phone and will send when the signal is back.`,
+    sending: (n: number) => `Back online. Sending ${n === 1 ? '1 change' : `${n} changes`}…`,
+    queued: 'Saved on this phone. It will send when the signal is back.',
+    sent: (n: number) => (n === 1 ? '1 change sent' : `${n} changes sent`),
+    failed: (n: number) => (n === 1 ? '1 change could not be saved; it may have been edited by someone else.' : `${n} changes could not be saved; they may have been edited by someone else.`),
+  },
   /** Settings > Plan and billing (our own subscription). */
   billing: {
     title: 'Plan and billing',

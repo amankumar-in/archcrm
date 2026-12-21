@@ -1017,3 +1017,18 @@ html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]
   gap: var(--ds-space-100);
   margin-block-end: var(--ds-space-200);
 }
+
+/* No signal on site: a plain notice above the page. */
+.offline-bar {
+  margin-block-end: var(--ds-space-150);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-warning);
+  color: var(--ds-text-warning);
+  font: var(--ds-font-body-small);
+}
+
+.offline-bar.is-sending {
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+}

@@ -32,7 +32,9 @@ import './styles/client-quote.css';
 import './styles/media.css';
 
 import AppProvider from '@atlaskit/app-provider';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { persister } from './lib/offline';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
@@ -48,6 +50,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
+      // Kept a day so what was loaded opens offline on site (saved to the phone, see lib/offline).
+      gcTime: 24 * 60 * 60 * 1000,
       refetchOnWindowFocus: false,
       retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
     },
@@ -118,10 +122,19 @@ window.addEventListener(
 // No <StrictMode>: in development its double mount leaves Atlassian modal portals empty.
 createRoot(document.getElementById('root')!).render(
     <AppProvider defaultColorMode={storedColorMode()} defaultTheme={brandTheme} routerLinkComponent={RouterLink}>
-      <QueryClientProvider client={queryClient}>
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{
+          persister,
+          maxAge: 24 * 60 * 60 * 1000,
+          // A new release starts with a fresh copy; searches and quotes for a moment aren't worth keeping.
+          buster: __SITE_V__,
+          dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && !['search', 'global-search', 'billing-quote'].includes(String(q.queryKey[0])) },
+        }}
+      >
         <SessionProvider>
           <App />
         </SessionProvider>
-      </QueryClientProvider>
+      </PersistQueryClientProvider>
     </AppProvider>,
 );

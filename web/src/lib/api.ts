@@ -1,5 +1,6 @@
 import { labels } from '../labels';
 import { toast } from '../components/Toast';
+import { enqueue, queueable, replayOutbox } from './offline';
 import { API_URL } from '../config';
 
 const WORKSPACE_KEY = 'archcrm.workspaceId';
@@ -55,7 +56,17 @@ const SAVED = (): Array<[string, RegExp, string]> => [
 export async function api<T>(path: string, init: RequestInit & { json?: unknown; quiet?: boolean } = {}): Promise<T> {
   const { json, headers, quiet, ...rest } = init;
   const workspaceId = activeWorkspace.get();
-  const response = await fetch(`${API_URL}${path}`, {
+  const method0 = (rest.method ?? 'GET').toUpperCase();
+  // No signal: a site note, checklist or task update waits on the phone and sends when the signal is back.
+  const park = async () => {
+    await enqueue({ method: method0, path, json, workspaceId });
+    toast(labels.offline.queued, { kind: 'info' });
+    return { queued: true } as T;
+  };
+  if (!navigator.onLine && queueable(method0, path)) return park();
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
     credentials: 'include',
     ...rest,
     headers: {
@@ -65,6 +76,10 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
     },
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
   });
+  } catch (e) {
+    if (e instanceof TypeError && queueable(method0, path)) return park();
+    throw e;
+  }
 
   if (response.status === 204) {
     const gone = SAVED().find(([m, re]) => m === (rest.method ?? '').toUpperCase() && re.test(path.split('?')[0]!));
@@ -86,4 +101,20 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   // Autosave passes quiet: a toast on every keystroke pause would be noise.
   if (saved && !quiet) toast(saved[2]);
   return body as T;
+}
+
+/** Sends what waited on the phone, as the person who made it, then refreshes what's on screen. */
+export async function sendOutbox(onDone?: () => void) {
+  const r = await replayOutbox(async (item) => {
+    const res = await fetch(`${API_URL}${item.path}`, {
+      method: item.method,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(item.workspaceId ? { 'x-workspace-id': item.workspaceId } : {}) },
+      body: item.json === undefined ? undefined : JSON.stringify(item.json),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+  });
+  if (r.sent) toast(labels.offline.sent(r.sent), { kind: 'success' });
+  if (r.failed) toast(labels.offline.failed(r.failed), { kind: 'warning' });
+  if (r.sent || r.failed) onDone?.();
 }
