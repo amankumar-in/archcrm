@@ -218,3 +218,33 @@ No image from the wrong product was found.
     - Gallery vs Timeline download: only Gallery downloads all.
     - Fix section 10 item 10 (Houzz planner Esc).
     - Move the ArchCRM decisions out of section 10.
+
+---
+
+## Re-check (21 December 2026)
+
+This is a single pass over the revised file: 185 items and 128 screenshots, with image numbers shifted. I did no new web research. I spot-checked these images: fig 33 (phone daily log 2026, dark), fig 35 (project overview 2026), fig 36 (dashboard preview), fig 45 (magicplan home, Archived tab), fig 102 (report cover) and fig 125 (CompanyCam Offline tab).
+
+**Verdict: usable with corrections, now very close to ready.** All ten fixes are made except two small checklist items (SIT-053/054 and SIT-182 below). Building can start once they are corrected.
+
+| # | Fix from the first review | Status | Notes |
+|---|---|---|---|
+| 1 | SIT-010 badge | Fixed | Now "inbox (envelope) icon with an unread badge". |
+| 2 | SIT-073 file types | Fixed | Now says ESX and FML. |
+| 3 | SIT-147 report cover | Fixed | Now cites fig 102, which shows Unit #583, SUBMITTED BY, CREATED ON, LOCATION and a Google map. The fig 101 text now says page 2 of 38. |
+| 4 | Wrong captions | Fixed | Fig 8 is now Schedule Overview, fig 18 now names the 3D tab, and fig 25 is now Add Dimension. The All Photos capture (now fig 95) is now "probably the date view". SIT-003 and SIT-033 are reworded. SIT-057 now cites the Archived image (all four tabs visible). SIT-062 has a caveat. SIT-137 now cites only the View Options image. |
+| 5 | "Older UI" notes | Fixed | 96 "older UI" notes added across captions and checklist items. |
+| 6 | magicplan units are workspace-wide | Fixed | Section 4, the section 7 table and U-44 updated. The unverified "metres, not mm" claim is removed. |
+| 7 | Houzz Time Clock | Fixed | New section 3.8 and SIT-176 to 178. These are 2021 stopwatch screens, marked as older. The 150 m prompt and the 10 km "Near You" badge are U-33 (help text, no screenshot). The section 9 check-in note now cites this leader pattern. |
+| 8 | CompanyCam offline mode and reports | Fixed / Partly | Offline mode is fixed with screenshots: SIT-183 to 185 (Upload Status, Retry All menu, Offline tab, fig 125 checked). The upload-queue and offline-mode articles were added as sources. PDF Reports and 30-day link expiry are help text only (U-41/U-42). That is acceptable, and the file says so. |
+| 9 | Houzz 2026 changes | Fixed | The June 2026 daily-log update and the May 2026 3D plan additions are in the walkthrough and U-35 to U-38. A new 2026 phone daily log is added (fig 33, SIT-179/180), along with the 2026 project overview (fig 35, SIT-181). Section 10 says which screens predate the update. |
+| 10 | Smaller items | Fixed | SIT-035 and SIT-045 caveated. SIT-148 now says one Statistics file per project. Gallery vs Timeline download is corrected (U-43). Section 10 item 10 now includes the planner Esc. The ArchCRM decisions moved to a new section 10.1, and section 9 is renamed "India adaptations and proposed decisions". |
+
+**Still to fix (minor)**
+1. **SIT-053 and SIT-054** still cite the two "client dashboard" crops (figs 37/38) with no caveat that nothing in the images shows client-portal chrome. Either add the caveat, or replace them with a 2026 client-dashboard preview from the same video as fig 36.
+2. **SIT-182** says "A dashboard preview". Fig 36 is the **subcontractor** dashboard preview: the URL is `/cd/sub-project-preview/`, the dashboard is "Rose Plumbing", and there is a "Resend Invite" button. The caption already says this; the checklist item should too, so a tester does not assume it is the client view.
+
+**Nothing new is wrong** in the images I spot-checked:
+- fig 33 shows the 2026 log, dark appearance, Weather card, "Last modified … by" and "Use @ to mention…";
+- fig 35 shows the Project Location map with Maps and Edit links, Client Details, Collaborators, and the Client Dashboard marked "Not Shared";
+- fig 125 shows the Offline tab text and "+ New Project".
