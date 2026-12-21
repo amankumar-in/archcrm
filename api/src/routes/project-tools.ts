@@ -21,6 +21,8 @@ import {
   projectSelectionOption,
   projectStage,
   punchItem,
+  punchShare,
+  contact,
   purchaseOrder,
   purchaseOrderItem,
   quotation,
@@ -157,7 +159,9 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
       .from(purchaseOrder)
       .where(and(eq(purchaseOrder.projectId, p.id), sql`${purchaseOrder.status} <> 'cancelled'`)),
     db.select({ id: user.id, name: user.name }).from(user).innerJoin(membership, eq(membership.userId, user.id)).where(eq(membership.workspaceId, p.workspaceId)),
-  ]);
+  ]);  const vendorIds = [...new Set(punch.map((x) => x.vendorId).filter((x): x is string => Boolean(x)))];
+  const vendorNames = new Map(vendorIds.length ? (await db.select({ id: contact.id, name: contact.name, company: contact.company }).from(contact).where(inArray(contact.id, vendorIds))).map((c) => [c.id, c.company ?? c.name] as const) : []);
+
   const nameOf = (id: string | null) => people.find((u) => u.id === id)?.name ?? null;
   // Spent = value received on site, from delivery quantities × PO rates (before GST).
   const spentRows = (
@@ -200,7 +204,7 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
       const chosen = opts.find((o) => o.id === sel.chosenOptionId);
       return { ...sel, allowance: money ? sel.allowance : null, overage: money && chosen ? r2(chosen.price - sel.allowance) : null, options: money ? opts : opts.map((o) => ({ ...o, price: null })) };
     }),
-    punch: punch.map((x) => ({ ...x, assigneeName: nameOf(x.assigneeId) })),
+    punch: punch.map((x) => ({ ...x, assigneeName: nameOf(x.assigneeId), vendorName: vendorNames.get(x.vendorId ?? '') ?? null })),
     rfis: rfis.map((x) => ({ ...x, assigneeName: nameOf(x.assigneeId) })),
     budget: money ? budgetRows.sort((a, b) => a.position - b.position) : [],
     clientLink: Boolean(p.clientToken),
@@ -558,7 +562,22 @@ export async function projectToolRoutes(app: FastifyInstance) {
     priority: z.enum(['low', 'medium', 'high']).default('medium'),
     assigneeId: optText(64),
     dueDate: optDate,
+    vendorId: z.uuid().nullish(),
+    photoId: z.uuid().nullish(),
+    fixPhotoId: z.uuid().nullish(),
   });
+  /** The contractor must be the firm's contact and the photos this project's. */
+  const checkPunchRefs = async (ctx: WorkspaceContext, p: typeof project.$inferSelect, b: { vendorId?: string | null; photoId?: string | null; fixPhotoId?: string | null }) => {
+    if (b.vendorId) {
+      const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, b.vendorId), eq(contact.workspaceId, ctx.workspace.id)));
+      if (!c) throw badRequest('That contractor is not in your contacts.');
+    }
+    for (const id of [b.photoId, b.fixPhotoId]) {
+      if (!id) continue;
+      const [ph] = await db.select({ id: projectPhoto.id }).from(projectPhoto).where(and(eq(projectPhoto.id, id), eq(projectPhoto.projectId, p.id)));
+      if (!ph) throw badRequest('That photo is not on this project.');
+    }
+  };
   const loadPunch = async (p: typeof project.$inferSelect, id: string) => {
     const [row] = await db.select().from(punchItem).where(and(eq(punchItem.id, uuidOr404(id, 'Snag')), eq(punchItem.projectId, p.id)));
     if (!row) throw notFound('Snag');
@@ -570,6 +589,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const p = await loadProject(ctx, request.params.id);
     const body = punchBody.parse(request.body);
     await assertUser(ctx, body.assigneeId);
+    await checkPunchRefs(ctx, p, body);
     const [row] = await db.insert(punchItem).values({ ...body, workspaceId: ctx.workspace.id, projectId: p.id, number: await nextNumber(punchItem, p.id), createdBy: ctx.user.id }).returning();
     if (body.assigneeId) await notify([body.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a snag', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=punch`, snippet: body.title });
     return reply.code(201).send({ item: row });
@@ -581,6 +601,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const item = await loadPunch(p, request.params.itemId);
     const body = punchBody.partial().extend({ status: z.enum(['open', 'ready_for_review', 'closed']).optional() }).parse(request.body);
     await assertUser(ctx, body.assigneeId);
+    await checkPunchRefs(ctx, p, body);
     const closing = body.status === 'closed' && item.status !== 'closed';
     const [row] = await db
       .update(punchItem)
@@ -596,6 +617,20 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const item = await loadPunch(p, request.params.itemId);
     await db.delete(punchItem).where(eq(punchItem.id, item.id));
     return reply.code(204).send();
+  });
+
+  /** A contractor's link to their snags on this project: they mark each fixed with a photo, without signing in. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/punch/share', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const { vendorId } = z.object({ vendorId: z.uuid() }).parse(request.body);
+    const [c] = await db.select().from(contact).where(and(eq(contact.id, vendorId), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!c) throw badRequest('That contractor is not in your contacts.');
+    const [existing] = await db.select().from(punchShare).where(and(eq(punchShare.projectId, p.id), eq(punchShare.vendorId, c.id)));
+    const token = existing?.token ?? randomBytes(18).toString('base64url');
+    if (!existing) await db.insert(punchShare).values({ workspaceId: ctx.workspace.id, projectId: p.id, vendorId: c.id, token });
+    return { link: `/snags/${token}`, phone: c.phone, name: c.company ?? c.name };
   });
 
   // ---------- RFIs ----------

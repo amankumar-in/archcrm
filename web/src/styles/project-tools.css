@@ -794,3 +794,13 @@
   gap: var(--ds-space-050);
   min-inline-size: 0;
 }
+
+/* A snag's photo in its window: small, so the form stays in view. */
+.snag-thumb {
+  display: block;
+  inline-size: 8rem;
+  block-size: 6rem;
+  object-fit: cover;
+  border-radius: var(--ds-radius-medium);
+  border: var(--ds-border-width) solid var(--ds-border);
+}

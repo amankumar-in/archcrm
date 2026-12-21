@@ -13,8 +13,9 @@ import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
-import { formatDate, formatDateTime, useMembers } from '../../lib/leads';
-import type { ProjectDetail, Stage } from '../../lib/projects';
+import { formatDate, formatDateTime, useMembers, whatsappUrl } from '../../lib/leads';
+import { VendorSelect } from '../purchase/pickers';
+import { photoUrl, type ProjectDetail, type Stage } from '../../lib/projects';
 import { inr0, useNewQuote, useQuoteCatalogue } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -84,6 +85,12 @@ interface Punch {
   dueDate: string | null;
   status: 'open' | 'ready_for_review' | 'closed';
   closedAt: string | null;
+  vendorId: string | null;
+  vendorName: string | null;
+  photoId: string | null;
+  fixPhotoId: string | null;
+  fixedNote: string | null;
+  fixedAt: string | null;
 }
 interface Rfi {
   id: string;
@@ -738,6 +745,7 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
   const refresh = useRefresh(data.project.id);
   const [editing, setEditing] = useState<Punch | 'new' | null>(null);
   const [filter, setFilter] = useState<'all' | Punch['status']>('all');
+  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const count = (s: Punch['status']) => tools.punch.filter((x) => x.status === s).length;
   const setStatus = async (x: Punch, status: Punch['status']) => {
@@ -750,8 +758,19 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
   };
   const rows = tools.punch.filter((x) => filter === 'all' || x.status === filter);
   return (
-    <Panel title={t.tabs.punch} actions={can('projects.edit') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newSnag}</Button>}>
+    <Panel
+      title={t.tabs.punch}
+      actions={
+        can('projects.edit') && (
+          <span className="quick-actions">
+            {tools.punch.some((x) => x.vendorId && x.status !== 'closed') && <Button onClick={() => setSharing(true)}>{t.snagShare}</Button>}
+            <Button appearance="primary" onClick={() => setEditing('new')}>{t.newSnag}</Button>
+          </span>
+        )
+      }
+    >
       <ErrorNotice error={error} />
+      {sharing && <SnagShareModal data={data} punch={tools.punch} onClose={() => setSharing(false)} />}
       {tools.punch.length === 0 ? (
         <EmptyState header={t.emptyPunch} description={t.emptyPunchBody} />
       ) : (
@@ -772,7 +791,7 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
                   <button type="button" className="link-button strong" onClick={() => can('projects.edit') && setEditing(x)}>
                     {x.title}
                   </button>
-                  <span className="muted">{[x.location, x.trade, x.assigneeName, x.dueDate ? `${t.dueDate} ${formatDate(x.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
+                  <span className="muted">{[x.location, x.trade, x.vendorName ?? x.assigneeName, x.dueDate ? `${t.dueDate} ${formatDate(x.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className={`priority-tag priority-${x.priority}`}>{t.priorities[x.priority]}</span>
                 <Lozenge appearance={punchAppearance[x.status] ?? 'default'}>{t.punchStatus[x.status]}</Lozenge>
@@ -793,12 +812,90 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
   );
 }
 
+/** Links for each contractor with open snags here: copy, or send on WhatsApp. */
+function SnagShareModal({ data, punch, onClose }: { data: ProjectDetail; punch: Punch[]; onClose: () => void }) {
+  const { workspace } = useSession();
+  const [links, setLinks] = useState<Record<string, { url: string; phone: string | null }>>({});
+  const [error, setError] = useState<Error | null>(null);
+  const open = punch.filter((x) => x.vendorId && x.status !== 'closed');
+  const vendors = [...new Map(open.map((x) => [x.vendorId!, x.vendorName ?? ''])).entries()];
+  const getLink = async (vendorId: string) => {
+    if (links[vendorId]) return links[vendorId];
+    const res = await api<{ link: string; phone: string | null }>(`/api/projects/${data.project.id}/punch/share`, { method: 'POST', json: { vendorId } });
+    const entry = { url: `${window.location.origin}${res.link}`, phone: res.phone };
+    setLinks((cur) => ({ ...cur, [vendorId]: entry }));
+    return entry;
+  };
+  return (
+    <ModalDialog onClose={onClose}>
+      <ModalHeader>
+        <ModalTitle>{t.snagShareTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="stack-sm">
+          <ErrorNotice error={error} />
+          <p className="muted">{t.snagShareHint}</p>
+          {vendors.length === 0 ? (
+            <p className="muted">{t.snagShareNone}</p>
+          ) : (
+            <ul className="tool-list">
+              {vendors.map(([id, name]) => (
+                <li key={id} className="tool-row">
+                  <span className="tool-main">
+                    <span className="strong">{name}</span>
+                    <span className="muted">{t.snagShareCount(open.filter((x) => x.vendorId === id).length)}</span>
+                  </span>
+                  <span className="quick-actions">
+                    <Button
+                      onClick={async () => {
+                        try {
+                          const l = await getLink(id);
+                          await navigator.clipboard?.writeText(l.url).catch(() => undefined);
+                          toast(t.snagLinkCopied);
+                        } catch (e) {
+                          setError(e as Error);
+                        }
+                      }}
+                    >
+                      {t.snagCopyLink}
+                    </Button>
+                    <Button
+                      appearance="primary"
+                      onClick={async () => {
+                        try {
+                          const l = await getLink(id);
+                          const text = encodeURIComponent(t.snagWhatsAppText(workspace?.name ?? '', data.project.name, l.url));
+                          window.open(l.phone ? `${whatsappUrl(l.phone)}?text=${text}` : `https://wa.me/?text=${text}`, '_blank', 'noopener');
+                        } catch (e) {
+                          setError(e as Error);
+                        }
+                      }}
+                    >
+                      {t.snagWhatsApp}
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.close}</Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
 const tradeOptions = ['Carpenter', 'Electrician', 'Plumber', 'Painter', 'Mason', 'Tile layer', 'False ceiling', 'Fabricator', 'Polish', 'Civil'].map((x) => ({ key: x, label: x }));
 
 function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch | null; onClose: () => void }) {
   const refresh = useRefresh(data.project.id);
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [v, setV] = useState({ title: item?.title ?? '', description: item?.description ?? '', location: item?.location ?? '', trade: item?.trade ?? '', priority: item?.priority ?? 'medium', assigneeId: item?.assigneeId ?? '', dueDate: item?.dueDate ?? '' });
+  const [vendor, setVendor] = useState<{ id: string; label: string } | null>(item?.vendorId ? { id: item.vendorId, label: item.vendorName ?? '' } : null);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const photoRef = useRef<HTMLInputElement | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -819,7 +916,24 @@ function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch 
             <SelectField id="pn-who" label={t.assignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
             <TextField id="pn-due" label={t.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           </div>
+          <VendorSelect id="pn-vendor" label={t.snagContractor} value={vendor} onChange={(x) => setVendor(x ? { id: x.id, label: x.label } : null)} />
           <TextAreaField id="pn-desc" label={t.coDescription} value={v.description} onChange={(description) => setV({ ...v, description })} />
+          <div className="field">
+            <span className="field-legend">{t.snagPhoto}</span>
+            <input ref={photoRef} type="file" accept="image/*" capture="environment" className="visually-hidden" aria-label={t.snagPhoto} onChange={(e) => setPhoto(e.currentTarget.files?.[0] ?? null)} />
+            <span className="quick-actions">
+              {item?.photoId && !photo && <img className="snag-thumb" src={photoUrl(data.project.id, item.photoId)} alt={t.snagPhoto} />}
+              <Button onClick={() => photoRef.current?.click()}>{item?.photoId || photo ? t.snagChangePhoto : t.snagAddPhoto}</Button>
+              {photo && <span className="muted">{photo.name}</span>}
+            </span>
+          </div>
+          {item?.fixPhotoId && (
+            <div className="field">
+              <span className="field-legend">{t.snagFixedPhoto}</span>
+              <img className="snag-thumb" src={photoUrl(data.project.id, item.fixPhotoId)} alt={t.snagFixedPhoto} />
+              {item.fixedAt && <span className="muted">{[t.snagFixedBy(item.vendorName ?? '', formatDateTime(item.fixedAt)), item.fixedNote].filter(Boolean).join(' · ')}</span>}
+            </div>
+          )}
         </div>
       </ModalBody>
       <ModalFooter>
@@ -831,7 +945,16 @@ function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch 
             setBusy(true);
             setErrors({});
             try {
-              const json = { ...v, description: v.description || null, location: v.location || null, trade: v.trade || null, assigneeId: v.assigneeId || null, dueDate: v.dueDate || null };
+              let photoId = item?.photoId ?? null;
+              if (photo) {
+                const form = new FormData();
+                form.append('caption', `Snag: ${v.title}`.slice(0, 300));
+                if (v.location) form.append('room', v.location);
+                form.append('phase', 'before');
+                form.append('file', photo);
+                photoId = (await api<{ photo: { id: string } }>(`/api/projects/${data.project.id}/photos`, { method: 'POST', body: form })).photo.id;
+              }
+              const json = { ...v, description: v.description || null, location: v.location || null, trade: v.trade || null, assigneeId: v.assigneeId || null, dueDate: v.dueDate || null, vendorId: vendor?.id ?? null, photoId };
               if (item) await api(`/api/projects/${data.project.id}/punch/${item.id}`, { method: 'PATCH', json });
               else await api(`/api/projects/${data.project.id}/punch`, { method: 'POST', json });
               await refresh();

@@ -1,8 +1,9 @@
 // Project tools from Procore and Buildertrend: change orders, client selections with allowances,
 // punch (snag) list, RFIs and a budget by cost head.
-import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { now } from '../../lib/clock.js';
 import { user } from './auth.js';
+import { contact } from './contacts.js';
 import { workspace } from './core.js';
 import { project, projectPhoto } from './projects.js';
 import { quoteLibraryItem } from './quotations.js';
@@ -112,11 +113,32 @@ export const punchItem = pgTable(
     dueDate: date('due_date'),
     status: text('status').$type<'open' | 'ready_for_review' | 'closed'>().notNull().default('open'),
     photoId: uuid('photo_id').references(() => projectPhoto.id, { onDelete: 'set null' }),
+    /** The contractor (a vendor contact) who must fix it, and their photo and note once fixed. */
+    vendorId: uuid('vendor_id').references(() => contact.id, { onDelete: 'set null' }),
+    fixPhotoId: uuid('fix_photo_id').references(() => projectPhoto.id, { onDelete: 'set null' }),
+    fixedNote: text('fixed_note'),
+    fixedAt: timestamp('fixed_at', { withTimezone: true }),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closedBy: text('closed_by').references(() => user.id, { onDelete: 'set null' }),
     ...stamps(),
   },
   (t) => [index('punch_item_project_idx').on(t.projectId, t.number)],
+);
+
+/** A contractor's link to their snags on one project (Procore shares the punch list with the subcontractor). */
+export const punchShare = pgTable(
+  'punch_share',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: ws(),
+    projectId: proj(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => contact.id, { onDelete: 'cascade' }),
+    token: text('token').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('punch_share_project_vendor_idx').on(t.projectId, t.vendorId)],
 );
 
 /** Request for information: a question to the architect, consultant or client that blocks site work. */
