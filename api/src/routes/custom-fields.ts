@@ -3,10 +3,10 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { customField, customFieldObjects, customFieldTypes } from '../db/schema/index.js';
+import { customField, customFieldTypes } from '../db/schema/index.js';
 import { assertFeature } from '../lib/features.js';
 import { assertCan, requireMember } from '../lib/context.js';
-import { forgetHiddenFields, hiddenFieldKeys, keyFromLabel, stripHidden } from '../lib/custom-fields.js';
+import { assertObject, fieldObjectSchema, forgetHiddenFields, hiddenFieldKeys, keyFromLabel, stripHidden } from '../lib/custom-fields.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 
 const optionList = z
@@ -96,7 +96,7 @@ export async function customFieldRoutes(app: FastifyInstance) {
 
   app.get('/api/custom-fields', async (request) => {
     const ctx = await requireMember(request);
-    const q = z.object({ object: z.enum(customFieldObjects).optional(), archived: z.enum(['0', '1']).default('0') }).parse(request.query);
+    const q = z.object({ object: fieldObjectSchema.optional(), archived: z.enum(['0', '1']).default('0') }).parse(request.query);
     const rows = await db
       .select()
       .from(customField)
@@ -110,7 +110,8 @@ export async function customFieldRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
     assertFeature(ctx, 'customFields');
-    const body = fieldBody.extend({ object: z.enum(customFieldObjects) }).parse(request.body);
+    const body = fieldBody.extend({ object: fieldObjectSchema }).parse(request.body);
+    await assertObject(ctx.workspace.id, body.object);
     if ((body.type === 'select' || body.type === 'multi_select') && !body.options?.length) throw badRequest('Add at least one option.');
     await checkRules(ctx.workspace.id, body.object, null, { ...body, options: withKeys(body.options) });
     let key = keyFromLabel(body.label);

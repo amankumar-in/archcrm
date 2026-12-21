@@ -4,7 +4,7 @@ import { api } from './api';
 import { formatDate } from './leads';
 
 /** A firm's own field on a kind of record (HubSpot's custom properties). */
-export type FieldObject = 'lead' | 'contact' | 'deal' | 'project' | 'task' | 'site_visit';
+export type FieldObject = 'lead' | 'contact' | 'deal' | 'project' | 'task' | 'site_visit' | `x_${string}`;
 export type FieldType = 'text' | 'long_text' | 'number' | 'currency' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'phone' | 'email' | 'url' | 'user' | 'formula';
 export interface CustomField {
   id: string;
@@ -27,6 +27,7 @@ export interface CustomField {
   hiddenFromRoles?: string[];
 }
 export const fieldObjects: FieldObject[] = ['lead', 'contact', 'deal', 'project', 'task', 'site_visit'];
+export const isCustomObject = (o: string): o is `x_${string}` => o.startsWith('x_');
 export const fieldTypes: FieldType[] = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user', 'formula'];
 
 /** Every live custom field of the firm, cached once for the whole app. */

@@ -1,3 +1,4 @@
+import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LabourTab, MaterialsTab } from './SiteOps';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -869,6 +870,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 )}
               </div>
             )}
+            <RelatedCustomRecords kind="project" id={p.id} label={p.name} />
           </>
           </>
         }

@@ -2,10 +2,20 @@ import { evaluate } from './formula.js';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { customField, membership, type customFieldObjects } from '../db/schema/index.js';
+import { customField, customFieldObjects, customObject, membership, type FieldObjectKey } from '../db/schema/index.js';
 import { badRequest } from './errors.js';
 
-export type FieldObject = (typeof customFieldObjects)[number];
+export type FieldObject = FieldObjectKey;
+
+/** A built-in record kind, or a custom object's "x_" key (checked against the firm's objects where it matters). */
+export const fieldObjectSchema = z.union([z.enum(customFieldObjects), z.string().regex(/^x_[a-z0-9_]{1,40}$/, 'Unknown record type.').transform((v) => v as `x_${string}`)]);
+
+/** A custom object's key must be one of this firm's live objects. */
+export async function assertObject(workspaceId: string, object: FieldObject) {
+  if (!object.startsWith('x_')) return;
+  const [o] = await db.select({ id: customObject.id }).from(customObject).where(and(eq(customObject.workspaceId, workspaceId), eq(customObject.key, object), isNull(customObject.archivedAt)));
+  if (!o) throw badRequest('That record type does not exist.');
+}
 export type Field = typeof customField.$inferSelect;
 
 /** The firm's live custom fields for one kind of record, in their order. */

@@ -25,6 +25,8 @@ import { useSession } from '../session/SessionProvider';
 import { MobileTabBar } from './MobileTabBar';
 import { Reminders } from './Reminders';
 import { navSections, settingsItem, type NavItem } from './nav';
+import ComponentIcon from '@atlaskit/icon/core/component';
+import { useCustomObjects } from '../lib/custom-objects';
 import { ProfileMenu } from './ProfileMenu';
 import { CreateMenu, GlobalSearch, HelpMenu, NotificationsMenu } from './TopBar';
 import { useIsMobile, useIsTablet } from './use-is-mobile';
@@ -81,7 +83,12 @@ export function AppShell() {
   const isTablet = useIsTablet();
   const navigate = useNavigate();
 
-  const sections = navSections
+  // The firm's own objects get their own menu group (Salesforce shows custom objects as tabs).
+  const ownObjects = useCustomObjects().data?.objects ?? [];
+  const sections = [
+    ...navSections,
+    ...(ownObjects.length ? [{ title: labels.customObjects.navGroup, items: ownObjects.map((o): NavItem => ({ key: `x-${o.key}`, label: o.labelPlural, path: `/app/x/${o.key}`, icon: ComponentIcon, tone: 'gray' })) }] : []),
+  ]
     .map((section) => ({ ...section, items: section.items.filter((i) => !i.planned && (!i.permission || can(i.permission))) }))
     .filter((section) => section.items.length > 0);
 

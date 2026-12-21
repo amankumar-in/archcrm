@@ -116,6 +116,9 @@ const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetai
 const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
 const BookingPage = lazy(() => import('./pages/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
 const SnagFixPage = lazy(() => import('./pages/snags/SnagFixPage').then((m) => ({ default: m.SnagFixPage })));
+const CustomObjectsSettings = lazy(() => import('./pages/custom/CustomObjectsSettings').then((m) => ({ default: m.CustomObjectsSettings })));
+const CustomRecordsList = lazy(() => import('./pages/custom/CustomRecords').then((m) => ({ default: m.CustomRecordsList })));
+const CustomRecordPage = lazy(() => import('./pages/custom/CustomRecords').then((m) => ({ default: m.CustomRecordPage })));
 const RfiAnswerPage = lazy(() => import('./pages/rfi/RfiAnswerPage').then((m) => ({ default: m.RfiAnswerPage })));
 const DayRoute = lazy(() => import('./pages/visits/DayRoute').then((m) => ({ default: m.DayRoute })));
 const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
@@ -242,6 +245,8 @@ const router = createBrowserRouter([
           { path: '/app/projects/:id/edit', element: <RequirePermission permission="projects.edit">{withSuspense(<ProjectForm />)}</RequirePermission> },
           { path: '/app/projects/:id/:tab', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectDetailPage />)}</RequirePermission> },
           { path: '/app/purchase', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseList />)}</RequirePermission> },
+          { path: '/app/x/:key', element: withSuspense(<CustomRecordsList />) },
+          { path: '/app/x/:key/:id', element: withSuspense(<CustomRecordPage />) },
           { path: '/app/purchase/ageing', element: <RequirePermission permission="costs.view">{withSuspense(<PayablesAgeing />)}</RequirePermission> },
           { path: '/app/purchase/bills', element: <RequirePermission permission="purchase.view">{withSuspense(<BillsList />)}</RequirePermission> },
           { path: '/app/purchase/bills/new', element: <RequirePermission permission="purchase.create">{withSuspense(<BillFormPage />)}</RequirePermission> },
@@ -310,6 +315,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/audit', element: <RequirePermission permission="settings.workspace"><AuditLog /></RequirePermission> },
               { path: '/app/settings/privacy', element: <RequirePermission permission="data.export"><DataPrivacy /></RequirePermission> },
               { path: '/app/settings/billing', element: <RequirePermission permission="settings.workspace"><BillingSettings /></RequirePermission> },
+              { path: '/app/settings/objects', element: <RequirePermission permission="settings.workspace">{withSuspense(<CustomObjectsSettings />)}</RequirePermission> },
               { path: '/app/settings/setup', element: <RequirePermission permission="settings.workspace"><SetupTemplates /></RequirePermission> },
               { path: '/app/settings/developer', element: <RequirePermission permission="settings.workspace"><DeveloperSettings /></RequirePermission> },
               { path: '/app/settings/ad-conversions', element: <RequirePermission permission="settings.workspace"><AdConversions /></RequirePermission> },

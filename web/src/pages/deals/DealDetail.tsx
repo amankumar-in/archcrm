@@ -1,3 +1,4 @@
+import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { MessageComposer } from '../../components/MessageComposer';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { plusDays } from '../leads/LeadDetail';
@@ -617,6 +618,7 @@ export function DealDetail() {
                 <RecordTasks dealId={deal.id} />
               </HsCard>
             )}
+            <RelatedCustomRecords kind="deal" id={deal.id} label={deal.name} />
           </>
         }
       />

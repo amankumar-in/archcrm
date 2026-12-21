@@ -1,3 +1,4 @@
+import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { ClientStatement } from './ClientStatement';
 import { ContactRelationsCard } from './ContactRelations';
 import { PortalThread, type PortalMessage } from '../../components/PortalThread';
@@ -361,6 +362,7 @@ export function ContactRecord() {
             {assoc(r.visits, d.visits.length, d.visits.map((v) => ({ key: v.id, to: `/app/site-visits/${v.id}`, text: `SV-${String(v.number).padStart(4, '0')}`, sub: formatDateTime(String(v.scheduledAt)) })))}
             {assoc(r.quotes, d.quotations.length, d.quotations.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, text: `Q-${String(q.number).padStart(4, '0')} ${q.title}`, sub: rupees(q.total) })))}
             {assoc(r.documents, d.documents.length, d.documents.map((doc) => ({ key: doc.id, to: `/app/documents/${doc.id}`, text: String(doc.title), sub: formatDate(String(doc.updatedAt)) })))}
+            <RelatedCustomRecords kind="contact" id={x.id} label={x.company ?? x.name} />
           </>
         }
       />

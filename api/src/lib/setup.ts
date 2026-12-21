@@ -49,7 +49,8 @@ export async function exportSetup(workspaceId: string): Promise<SetupFile> {
   return {
     version: 1,
     pipelines: pipes.map((p) => ({ name: p.name, stages: stages.filter((s) => s.pipelineId === p.id).map((s) => ({ name: s.name, probability: s.probability, kind: s.kind as 'open' | 'won' | 'lost', requiredFields: s.requiredFields ?? [] })) })),
-    fields: fields.map((f) => ({ object: f.object, key: f.key, label: f.label, type: f.type, options: f.options, groupName: f.groupName, description: f.description, required: f.required, showOnCreate: f.showOnCreate, dependsOn: f.dependsOn, formula: f.formula, formulaFormat: f.formulaFormat })),
+    // Fields of the firm's own objects stay with the firm (the setup file carries built-in records only).
+    fields: fields.filter((f): f is typeof f & { object: (typeof customFieldObjects)[number] } => !f.object.startsWith('x_')).map((f) => ({ object: f.object, key: f.key, label: f.label, type: f.type, options: f.options, groupName: f.groupName, description: f.description, required: f.required, showOnCreate: f.showOnCreate, dependsOn: f.dependsOn, formula: f.formula, formulaFormat: f.formulaFormat })),
     checklists: lists.map((c) => ({ name: c.name, purposes: c.purposes, items: c.items })),
     messages: msgs.map((m) => ({ name: m.name, channel: m.channel, subject: m.subject, body: m.body })),
     // A sequence step names its saved message by name, so it finds the same message in another firm.

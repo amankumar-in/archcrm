@@ -18,7 +18,11 @@ import { DataTable, type Column } from '../../components/DataTable';
 import { RecordTabs } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
-import { useFields, fieldObjects, fieldTypes, useAllFields, type CustomField, type FieldObject, type FieldType } from '../../lib/fields';
+import { useFields, fieldObjects, fieldTypes, isCustomObject, useAllFields, type CustomField, type FieldObject, type FieldType } from '../../lib/fields';
+import { useCustomObjects, type CustomObject } from '../../lib/custom-objects';
+
+/** A record kind's name: built-in, or the firm's own object's label. */
+const objectName = (k: FieldObject, own: CustomObject[]) => (isCustomObject(k) ? (own.find((o) => o.key === k)?.label ?? k) : t.objects[k]);
 import { labels } from '../../labels';
 
 const t = labels.fields;
@@ -30,7 +34,10 @@ const t = labels.fields;
  */
 export function FieldsSettings() {
   const [params, setParams] = useSearchParams();
-  const object = (fieldObjects.includes(params.get('object') as FieldObject) ? params.get('object') : 'lead') as FieldObject;
+  const own = useCustomObjects().data?.objects ?? [];
+  const objects: FieldObject[] = [...fieldObjects, ...own.map((o) => o.key)];
+  const asked = params.get('object') ?? '';
+  const object = (objects.includes(asked as FieldObject) || isCustomObject(asked) ? asked : 'lead') as FieldObject;
   const all = useAllFields();
   const queryClient = useQueryClient();
   const [confirm, confirmUi] = useConfirm();
@@ -63,7 +70,7 @@ export function FieldsSettings() {
       />
       <RecordTabs
         label={t.objectsLabel}
-        tabs={fieldObjects.map((k) => ({ key: k, label: t.objects[k], count: (all.data?.fields ?? []).filter((f) => f.object === k).length }))}
+        tabs={objects.map((k) => ({ key: k, label: objectName(k, own), count: (all.data?.fields ?? []).filter((f) => f.object === k).length }))}
         active={object}
         onChange={(k) => setParams({ object: k }, { replace: true })}
       />
@@ -74,7 +81,7 @@ export function FieldsSettings() {
         rowKey={(f) => f.id}
         onRowClick={(f) => setEditing(f)}
         noun={(n) => t.count(n)}
-        empty={<p className="muted">{t.empty(t.objects[object])}</p>}
+        empty={<p className="muted">{t.empty(objectName(object, own))}</p>}
         rowActions={(f) => (
           <span className="quick-actions">
             <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={t.moveUp} onClick={() => void move(f, -1)} />
@@ -102,6 +109,7 @@ export function FieldsSettings() {
 
 /** Create or edit one field in the shared create panel (HubSpot's Create property). */
 function FieldPanel({ object, field, groups, onClose, onSaved }: { object: FieldObject; field: CustomField | null; groups: string[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const own = useCustomObjects().data?.objects ?? [];
   const [label, setLabel] = useState(field?.label ?? '');
   const [type, setType] = useState<FieldType>(field?.type ?? 'text');
   const [options, setOptions] = useState<Array<{ key?: string; label: string }>>(field?.options ?? [{ label: '' }, { label: '' }]);
@@ -141,7 +149,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
       if (field) await api(`/api/custom-fields/${field.id}`, { method: 'PATCH', json });
       else await api('/api/custom-fields', { method: 'POST', json: { ...json, object } });
       await onSaved();
-      toast(field ? t.updated(label) : t.created(label, t.objects[object]), { kind: 'success' });
+      toast(field ? t.updated(label) : t.created(label, objectName(object, own)), { kind: 'success' });
       if (another) reset();
       else onClose();
     } catch (e) {
@@ -151,7 +159,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
     }
   };
   return (
-    <CreatePanel title={field ? t.editTitle(field.label) : t.createTitle(t.objects[object])} onClose={onClose}>
+    <CreatePanel title={field ? t.editTitle(field.label) : t.createTitle(objectName(object, own))} onClose={onClose}>
       {(_round, another) => (
         <form
           className="stack create-form"

@@ -1,3 +1,4 @@
+import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LeadSequenceCard } from './LeadSequence';
 import { MessageComposer } from '../../components/MessageComposer';
 import { CustomFieldsCard } from '../../components/CustomFields';
@@ -506,6 +507,7 @@ export function LeadDetail() {
               <SitePhotos photos={photos} total={photoCount} />
             </HsCard>
             {can('documents.view') && <LeadDocuments leadId={lead.id} onUpload={() => setTab('documents')} />}
+            <RelatedCustomRecords kind="lead" id={lead.id} label={lead.name} />
           </>
         }
       />
