@@ -1,14 +1,16 @@
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
-import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import ChevronUpIcon from '@atlaskit/icon/core/chevron-up';
 import ClockIcon from '@atlaskit/icon/core/clock';
 import CopyIcon from '@atlaskit/icon/core/copy';
+import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import DeleteIcon from '@atlaskit/icon/core/delete';
 import EditIcon from '@atlaskit/icon/core/edit';
@@ -18,17 +20,16 @@ import PersonIcon from '@atlaskit/icon/core/person';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import PageIcon from '@atlaskit/icon/core/page';
 import Popup from '@atlaskit/popup';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import Toggle from '@atlaskit/toggle';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { ErrorNotice, PageHeader, useConfirm } from '../../components/common';
+import { createPortal } from 'react-dom';
+import { ErrorNotice, useConfirm } from '../../components/common';
 import { Initials } from '../../components/Initials';
 import { api } from '../../lib/api';
 import {
-  addDays,
   dayKey,
   formatDay,
   formatMonth,
@@ -46,7 +47,6 @@ import {
   rangeFor,
   sameDay,
   shift,
-  startOfWeek,
   timeKey,
   type CalendarItem,
 } from '../../lib/calendar';
@@ -59,12 +59,24 @@ import { FeedModal, NotifyBanner } from './CalendarPage';
 import { BottomSheet, Fab } from '../../components/Phone';
 import MenuIcon from '@atlaskit/icon/core/menu';
 import TaskIcon from '@atlaskit/icon/core/task';
+import SearchIcon from '@atlaskit/icon/core/search';
 import { EventModal } from './EventModal';
+import { repeatWords } from '../../lib/calendar';
+import { isOverdueTask } from '../../lib/taskboard';
 
 const t = labels.calendar;
-const VIEWS = ['day', '3day', '4day', 'week', 'month', 'agenda', 'team'] as const;
+const VIEWS = ['day', '3day', '4day', 'week', 'month', 'year', 'agenda', 'team'] as const;
+/** Google Calendar's view letters (CAL-044). */
+const VIEW_KEYS: Record<string, string> = { day: 'D', week: 'W', month: 'M', year: 'Y', agenda: 'A', '4day': 'X', team: 'T' };
+/** The display time zone in words and as an offset, as Google Calendar's footer and gutter show it (CAL-121, CAL-022). */
+const zonePart = (type: 'long' | 'longOffset') => new Intl.DateTimeFormat('en-IN', { timeZoneName: type }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value ?? '';
+const ZONE_CITY = (Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop() ?? '').replace(/_/g, ' ').replace(/^Calcutta$/, 'Kolkata');
+const ZONE_WORDS = `${zonePart('long')}${ZONE_CITY ? ` - ${ZONE_CITY}` : ''}`;
+const ZONE_OFFSET = zonePart('longOffset');
+const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 const SLOT_MIN = 15;
 const MONTH_CHIPS = 3;
+const ALLDAY_LANES = 3;
 const itemKey = (i: CalendarItem) => `${i.kind}|${i.id}|${i.start}`;
 /** What can be dragged to a new time: timed meetings, scheduled visits, tasks and follow-ups. */
 const movable = (i: CalendarItem) => !i.allDay && i.kind !== 'stage' && i.kind !== 'delivery' && (i.kind !== 'visit' || i.status === 'scheduled');
@@ -90,6 +102,24 @@ interface Col {
  * create popover with "More options", drag to move, drag the bottom edge to resize, an event popover with actions,
  * a mini month, calendars and teammates to show or hide, the current-time line and keyboard shortcuts.
  */
+/** Event detail on a phone: a full page with close at the top left and the actions pinned at the bottom (CAL-164). */
+function PhoneDetail({ onClose, label, children }: { onClose: () => void; label: string; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="ph-full" role="dialog" aria-modal="true">
+      <div className="ph-full-bar">
+        <IconButton appearance="subtle" icon={CrossIcon} label={label} onClick={onClose} />
+      </div>
+      <div className="ph-full-body">{children}</div>
+    </div>,
+    document.body,
+  );
+}
+
 /** Six weeks starting on the Monday on or before the 1st. */
 function monthGridOf(month: Date) {
   const start = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -127,6 +157,11 @@ export function CalendarPage() {
   const colRefs = useRef<Array<HTMLDivElement | null>>([]);
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [stripOpen, setStripOpen] = useState(false);
+  const [alldayOpen, setAlldayOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const [railOpen, setRailOpen] = useState(() => localStorage.getItem('archcrm.cal.rail') !== '0');
   const [railSheet, setRailSheet] = useState(false);
   const [createSheet, setCreateSheet] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -146,7 +181,13 @@ export function CalendarPage() {
     return () => clearInterval(id);
   }, []);
 
-  const { from, to, days } = rangeFor(view, anchor);
+  const range0 = rangeFor(view, anchor);
+  const { from, to } = range0;
+  // Show Saturday and Sunday separately: many Indian studios work Saturdays (research note 8).
+  const showSat = params.get('sat') !== '0';
+  const showSun = params.get('sun') !== '0';
+  const showDone = params.get('done') !== '0';
+  const days = view === 'week' || view === 'month' ? range0.days.filter((d) => (showSat || d.getDay() !== 6) && (showSun || d.getDay() !== 0)) : range0.days;
   const shown = kinds.filter((k) => !hidden.has(k));
   const who = view === 'team' || team ? 'all' : 'me';
   const projectFilter = params.get('project') ?? '';
@@ -157,9 +198,16 @@ export function CalendarPage() {
     queryFn: () => api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&who=${who}&kinds=${shown.join(',') || 'none'}${projectFilter ? `&projectId=${projectFilter}` : ''}`),
     placeholderData: (prev) => prev,
   });
+  // Overdue tasks, gathered into one "N pending tasks" chip on today (Google Calendar CAL-124).
+  const pendingQ = useQuery({ queryKey: ['task-board', 'pending-chip'], queryFn: () => api<{ tasks: Array<{ id: string; title: string; dueAt: string | null; status: string }> }>('/api/task-board?scope=mine'), enabled: !hidden.has('task') });
+  const pending = (pendingQ.data?.tasks ?? []).filter(isOverdueTask).sort((x, y) => (x.dueAt ?? '').localeCompare(y.dueAt ?? ''));
+  const [pendingOpen, setPendingOpen] = useState(false);
   const allItems = query.data?.items ?? [];
   // With teammates shown, the ticked people filter whose items appear.
-  const items = team && people.size ? allItems.filter((i) => i.people.some((p) => people.has(p))) : allItems;
+  const needle = search.trim().toLowerCase();
+  const items = (team && people.size ? allItems.filter((i) => i.people.some((p) => people.has(p))) : allItems)
+    .filter((i) => showDone || !(i.kind === 'task' && (i.status === 'done' || i.status === 'completed')))
+    .filter((i) => !needle || [i.title, i.client, i.location].some((v) => v?.toLowerCase().includes(needle)));
   const itemsOn = (day: Date) => items.filter((i) => onDay(i, day));
 
   // Open the time grid at the working morning (7:30 am), as Google Calendar does.
@@ -184,6 +232,8 @@ export function CalendarPage() {
         x: () => setView('4day'),
         w: () => setView('week'),
         m: () => setView('month'),
+        y: () => setView('year'),
+        '/': () => setSearchOpen(true),
         a: () => setView('agenda'),
         j: () => go(1),
         n: () => go(1),
@@ -214,6 +264,8 @@ export function CalendarPage() {
     else if (item.kind === 'delivery') navigate(`/app/purchase/${item.id}`);
     else navigate(`/app/tasks?task=${item.id}`);
   };
+  /** On a phone an item opens full screen first (CAL-164); on a computer the list opens the record. */
+  const tapItem = (item: CalendarItem) => (isMobile ? setOpenKey(itemKey(item)) : openRecord(item));
   const label = (item: CalendarItem) => (item.kind === 'visit' ? (purposes.find((p) => p.key === item.type)?.label ?? t.kindOne.visit) : item.kind === 'event' ? (t.types[item.type] ?? t.kindOne.event) : t.kindOne[item.kind]);
   const subOf = (item: CalendarItem) => [label(item), item.client !== item.title ? item.client : null, item.location].filter(Boolean).join(' · ');
   const when = (item: CalendarItem) => (item.allDay ? t.allDay : item.start === item.end ? formatTime(item.start) : formatRange(item.start, item.end));
@@ -262,6 +314,53 @@ export function CalendarPage() {
     }
   };
 
+  const rtf = new Intl.RelativeTimeFormat('en-IN', { numeric: 'auto' });
+  const ago = (iso: string) => rtf.format(Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000), 'day');
+  const pendingChip = (className: string) =>
+    pending.length > 0 ? (
+      <Popup
+        isOpen={pendingOpen}
+        onClose={() => setPendingOpen(false)}
+        placement="bottom-start"
+        content={() => (
+          <div className="gc-pop gc-pending-pop" role="dialog" aria-label={t.pendingTasks(pending.length)}>
+            <div className="gc-pop-head">
+              <h3 className="gc-pop-title">{t.pendingTasks(pending.length)}</h3>
+              <span className="gc-pop-tools">
+                <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.close} onClick={() => setPendingOpen(false)} />
+              </span>
+            </div>
+            <ul className="gc-pending-list">
+              {pending.map((x) => (
+                <li key={x.id}>
+                  <IconButton
+                    appearance="subtle"
+                    spacing="compact"
+                    icon={CheckCircleIcon}
+                    label={t.markCompleted}
+                    onClick={async () => {
+                      await api(`/api/tasks/${x.id}`, { method: 'PATCH', json: { status: 'done' } });
+                      await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+                      await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+                    }}
+                  />
+                  <button type="button" className="gc-pending-title" onClick={() => navigate(`/app/tasks?task=${x.id}`)}>
+                    {x.title}
+                  </button>
+                  {x.dueAt && <span className="gc-pending-due">{ago(x.dueAt)}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        trigger={(props) => (
+          <button {...props} type="button" className={`gc-pending ${className}`} onClick={() => setPendingOpen(!pendingOpen)}>
+            <CheckCircleIcon label="" size="small" color="currentColor" />
+            {t.pendingTasks(pending.length)}
+          </button>
+        )}
+      />
+    ) : null;
   // ---------- Columns for the time grid ----------
   const today = now;
   const dayCols: Col[] = days.map((d) => ({
@@ -396,6 +495,7 @@ export function CalendarPage() {
             <span>
               {formatDay(new Date(item.start))}
               <span className="gc-pop-sub">{when(item)}</span>
+              {item.recurrence && <span className="gc-pop-sub">{t.repeatsRule(repeatWords(item.recurrence, new Date(item.start)).replace(/^./, (c) => c.toLowerCase()))}</span>}
             </span>
           </li>
           <li>
@@ -459,7 +559,7 @@ export function CalendarPage() {
     return (
       <Popup
         key={key}
-        isOpen={openKey === key}
+        isOpen={openKey === key && !isMobile}
         onClose={() => setOpenKey(null)}
         placement="right-start"
         shouldRenderToParent={false}
@@ -518,12 +618,7 @@ export function CalendarPage() {
       const c = cols[col]!;
       const start = slotTime(c.day, quick.from);
       const end = slotTime(c.day, quick.to + 1);
-      return (
-        <Popup
-          isOpen
-          onClose={() => setQuick(null)}
-          placement="right-start"
-          content={() => (
+      const quickForm = (
             <form
               className="gc-pop gc-quick"
               onPointerDown={(e) => e.stopPropagation()}
@@ -567,14 +662,49 @@ export function CalendarPage() {
                 </Button>
               </div>
             </form>
-          )}
-          trigger={(props) => <div {...props} className={`gc-ghost gc-at-${quick.from + 1} gc-span-${quick.to - quick.from + 1} gc-lane-0-of-1 cal-kind-event`} aria-hidden="true" />}
-        />
       );
+      const ghostClass = `gc-ghost gc-at-${quick.from + 1} gc-span-${quick.to - quick.from + 1} gc-lane-0-of-1 cal-kind-event`;
+      // Phone: the provisional block stays on the grid and the form rises as a bottom sheet (Google Calendar app, CAL-163).
+      if (isMobile)
+        return (
+          <>
+            <div className={ghostClass} aria-hidden="true" />
+            {/* The sheet is portalled but React events still bubble to the column; stop them so a tap in it does not start a new slot. */}
+            <span className="contents" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+              <BottomSheet open title={t.newEvent} footer="none" onClose={() => setQuick(null)}>
+                {quickForm}
+              </BottomSheet>
+            </span>
+          </>
+        );
+      return <Popup isOpen onClose={() => setQuick(null)} placement="right-start" content={() => quickForm} trigger={(props) => <div {...props} className={ghostClass} aria-hidden="true" />} />;
     }
     return null;
   };
 
+  // All-day items laid out in lanes across the visible columns.
+  const placed = (() => {
+    const seen = new Map<string, { item: CalendarItem; start: number; end: number }>();
+    cols.forEach((c, i) => {
+      for (const item of c.items.filter((x) => x.allDay)) {
+        const k = view === 'team' ? `${itemKey(item)}|${c.key}` : itemKey(item);
+        const got = seen.get(k);
+        if (got) got.end = i;
+        else seen.set(k, { item, start: i, end: i });
+      }
+    });
+    return [...seen.values()].sort((x, y) => x.start - y.start || y.end - y.start - (x.end - x.start));
+  })();
+  const lanes: Array<typeof placed> = [];
+  for (const p of placed) {
+    const lane = lanes.find((l) => l.every((q) => q.end < p.start || q.start > p.end));
+    if (lane) lane.push(p);
+    else lanes.push([p]);
+  }
+  const collapsed = !alldayOpen && lanes.length > ALLDAY_LANES;
+  const todayCol = view === 'team' ? -1 : cols.findIndex((c) => c.today);
+  const pendingRow = todayCol >= 0 && pending.length > 0 ? Math.min(collapsed ? ALLDAY_LANES : lanes.length, 11) + 1 : 0;
+  const shownLanes = Math.max(1, pendingRow || Math.min(collapsed ? ALLDAY_LANES : lanes.length, 12));
   const hourLabels = Array.from({ length: 24 }, (_, h) => h);
   const nowSlot = nowRow(now);
   const timeGrid = (
@@ -588,25 +718,41 @@ export function CalendarPage() {
         ))}
       </div>
       <div className="gc-allday-row">
-        <div className="gc-gutter-head gc-allday-label">{t.allDayShort}</div>
-        {cols.map((c) => (
-          <div key={c.key} className={`gc-allday${c.today ? ' is-today' : ''}`}>
-            {c.items
-              .filter((i) => i.allDay)
-              .map((item) => (
-                <button key={itemKey(item)} type="button" className={`gc-chip ${kindClass(item)}`} onClick={() => openRecord(item)}>
-                  {item.title}
-                </button>
-              ))}
-          </div>
+        <div className={`gc-gutter-head gc-allday-label gc-arspan-${shownLanes}`}>
+          <span className="gc-zone-offset">{ZONE_OFFSET}</span>
+          {t.allDayShort}
+          {lanes.length > ALLDAY_LANES && (
+            <IconButton appearance="subtle" spacing="compact" icon={alldayOpen ? ChevronUpIcon : ChevronDownIcon} label={alldayOpen ? t.collapseAllDay : t.expandAllDay} onClick={() => setAlldayOpen(!alldayOpen)} />
+          )}
+        </div>
+        {cols.map((c, i) => (
+          <div key={c.key} className={`gc-allday gc-ac-${i + 1} gc-arspan-${shownLanes}${c.today ? ' is-today' : ''}`} />
         ))}
+        {/* Google Calendar: an item that covers several days is one bar across them (CAL-024); extra rows fold into "N more" (CAL-035, 036). */}
+        {lanes.slice(0, collapsed ? ALLDAY_LANES - 1 : lanes.length).flatMap((lane, li) =>
+          lane.map((p) => (
+            <button key={itemKey(p.item)} type="button" className={`gc-chip gc-abar gc-ac-${p.start + 1} gc-as-${p.end - p.start + 1} gc-ar-${li + 1} ${kindClass(p.item)}`} onClick={() => tapItem(p.item)} title={p.item.title}>
+              {p.item.title}
+            </button>
+          )),
+        )}
+        {pendingRow > 0 && <span className={`gc-ac-${todayCol + 1} gc-ar-${pendingRow} gc-pending-cell`}>{pendingChip('')}</span>}
+        {collapsed &&
+          cols.map((c, i) => {
+            const hiddenHere = lanes.slice(ALLDAY_LANES - 1).reduce((n, lane) => n + lane.filter((p) => p.start <= i && p.end >= i).length, 0);
+            return hiddenHere ? (
+              <button key={`more-${c.key}`} type="button" className={`gc-allday-more gc-ac-${i + 1} gc-ar-${ALLDAY_LANES}`} onClick={() => setAlldayOpen(true)}>
+                {t.more(hiddenHere)}
+              </button>
+            ) : null;
+          })}
       </div>
       <div className="gc-scroll" ref={scrollRef}>
         <div className="gc-body" onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)}>
           <div className="gc-gutter" aria-hidden="true">
             {hourLabels.map((h) => (
               <span key={h} className={`gc-hour gc-at-${h * 4 + 1} gc-span-4`}>
-                {h === 0 ? '' : formatTime(new Date(2000, 0, 1, h))}
+                {h === 0 ? '' : hourLabel(h)}
               </span>
             ))}
             {nowSlot && cols.some((c) => c.today) && <span className={`gc-now-pill gc-at-${nowSlot}`}>{formatTime(now)}</span>}
@@ -633,7 +779,7 @@ export function CalendarPage() {
 
   // ---------- Month ----------
   const month = (
-    <div className="gc-month" role="grid" aria-label={formatMonth(anchor)}>
+    <div className={`gc-month gc-mcols-${days.length / 6}`} role="grid" aria-label={formatMonth(anchor)}>
       {days.slice(0, 7).map((d) => (
         <div key={`h-${dayKey(d)}`} className="gc-month-weekday" role="columnheader">
           {formatWeekday(d)}
@@ -649,7 +795,7 @@ export function CalendarPage() {
             onDoubleClick={() => canCreate && update({ new: '1', newDay: k })}
           >
             <button type="button" className="gc-month-num" onClick={() => update({ view: 'day', date: k })}>
-              {d.getDate()}
+              {d.getDate() === 1 ? formatShortDay(d) : d.getDate()}
             </button>
             {list.slice(0, MONTH_CHIPS).map((item) => (
               <Popup
@@ -702,41 +848,58 @@ export function CalendarPage() {
 
   // ---------- Schedule ----------
   const scheduleDays = days;
-  /** Multi-day all-day items (project stages, leave) appear once, on the first day shown, with their span. */
-  const firstShown = (item: CalendarItem) => {
+  // Google Calendar Schedule view: a multi-day item shows on each of its days with "(Day 2/5)" (CAL-160); today is
+  // always listed, even when empty (CAL-058); on today a red line sits between items at the current time (CAL-161).
+  const dayOfSpan = (item: CalendarItem, d: Date) => {
     const s0 = new Date(item.start);
-    return s0 < scheduleDays[0]! ? scheduleDays[0]! : s0;
+    const startDay = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate()).getTime();
+    const total = Math.max(1, Math.round((new Date(item.end).getTime() - startDay) / 86_400_000));
+    const n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - startDay) / 86_400_000) + 1;
+    return total > 1 ? t.dayOfSpan(n, total) : '';
   };
-  const multiDay = (item: CalendarItem) => item.allDay && new Date(item.end).getTime() - new Date(item.start).getTime() > 86_400_000;
-  const scheduleOn = (d: Date) => itemsOn(d).filter((i) => !multiDay(i) || sameDay(firstShown(i), d));
-  const spanOf = (item: CalendarItem) => `${formatShortDay(new Date(item.start))} – ${formatShortDay(new Date(new Date(item.end).getTime() - 86_400_000))}`;
+  const scheduleList = scheduleDays.filter((d) => itemsOn(d).length || sameDay(d, today));
   const schedule = (
     <div className="gc-schedule">
-      {scheduleDays.filter((d) => scheduleOn(d).length).length === 0 && !query.isPending && <p className="muted gc-schedule-empty">{t.nothingRange}</p>}
-      {scheduleDays
-        .filter((d) => scheduleOn(d).length)
-        .map((d) => (
-          <section key={dayKey(d)} className={`gc-schedule-day${sameDay(d, today) ? ' is-today' : ''}`}>
+      {scheduleList.map((d) => {
+        const list = itemsOn(d);
+        const isToday = sameDay(d, today);
+        const nowAt = isToday ? list.findIndex((i) => !i.allDay && new Date(i.start) > now) : -1;
+        const nowLine = (
+          <li key="now" className="gc-schedule-now" aria-label={t.nowAt(formatTime(now))}>
+            <span />
+          </li>
+        );
+        return (
+          <section key={dayKey(d)} className={`gc-schedule-day${isToday ? ' is-today' : ''}`}>
             <div className="gc-schedule-date">
               <span className="gc-schedule-num">{d.getDate()}</span>
-              <span className="gc-schedule-meta">{`${formatWeekday(d)}, ${formatShortDay(d)}`}</span>
+              <span className="gc-schedule-meta">
+                {formatWeekday(d)}
+                <span className="gc-schedule-meta-date">{`, ${formatShortDay(d)}`}</span>
+              </span>
             </div>
             <ul className="gc-schedule-items">
-              {scheduleOn(d).map((item) => (
+              {isToday && pending.length > 0 && <li>{pendingChip('')}</li>}
+              {list.length === 0 && <li className="gc-schedule-none">{t.nothingToday}</li>}
+              {list.map((item, i) => [
+                i === nowAt ? nowLine : null,
                 <li key={itemKey(item)}>
-                  <button type="button" className="gc-schedule-item" onClick={() => openRecord(item)}>
-                    <span className={`gc-dot ${kindClass(item)}`} aria-hidden="true" />
-                    <span className="gc-schedule-time">{multiDay(item) ? spanOf(item) : when(item)}</span>
+                  <button type="button" className={`gc-schedule-item ${kindClass(item)}`} onClick={() => tapItem(item)}>
+                    <span className="gc-dot" aria-hidden="true" />
+                    <span className="gc-schedule-time">{when(item)}</span>
                     <span className="gc-schedule-title">
                       {item.title}
+                      {item.allDay && dayOfSpan(item, d) && <span className="gc-schedule-span">{` ${dayOfSpan(item, d)}`}</span>}
                       <span className="gc-pop-sub">{subOf(item)}</span>
                     </span>
                   </button>
-                </li>
-              ))}
+                </li>,
+              ])}
+              {isToday && list.length > 0 && nowAt === -1 && nowLine}
             </ul>
           </section>
-        ))}
+        );
+      })}
     </div>
   );
 
@@ -840,7 +1003,7 @@ export function CalendarPage() {
             <button
               key={dayKey(d)}
               type="button"
-              className={`gc-mini-day${d.getMonth() !== miniMonth.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${range.has(dayKey(d)) && view !== 'month' ? ' is-range' : ''}`}
+              className={`gc-mini-day${d.getMonth() !== miniMonth.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${range.has(dayKey(d)) && view !== 'month' ? ' is-range' : ''}${itemsOn(d).length ? ' has-dot' : ''}`}
               aria-label={formatDay(d)}
               onClick={() => update({ date: dayKey(d), view: view === 'month' || view === 'agenda' ? 'day' : view === fallback ? null : view })}
             >
@@ -857,15 +1020,12 @@ export function CalendarPage() {
     </aside>
   );
 
-  const title = view === 'month' ? formatMonth(anchor) : view === 'day' || view === 'team' ? formatDay(days[0]!) : `${formatShortDay(days[0]!)} – ${formatShortDay(days[days.length - 1]!)} ${days[days.length - 1]!.getFullYear()}`;
-  const subtitle = view === 'week' ? t.weekOf(`${formatShortDay(startOfWeek(anchor))} – ${formatShortDay(addDays(startOfWeek(anchor), 6))}`) : title;
-  const viewOptions = allowed.map((v) => ({ value: v, label: t.views[v]! }));
   const isGrid = view === 'day' || view === '3day' || view === '4day' || view === 'week' || view === 'team';
 
   // ---------- Phone: Google Calendar app layout ----------
   if (isMobile) {
     const phoneViews = (['agenda', 'day', '3day', 'week', 'month'] as const).filter((v) => (allowed as readonly string[]).includes(v));
-    const phoneTitle = view === 'day' ? formatDay(days[0]!) : formatMonth(days[0]!);
+    const phoneTitle = view === 'day' ? formatDay(days[0]!) : view === 'month' ? formatMonth(anchor) : formatMonth(days[0]!);
     const monthGrid = monthGridOf(miniMonth);
     const selected = itemsOn(anchor);
     const modals = (
@@ -892,7 +1052,7 @@ export function CalendarPage() {
           // Swipe left or right to move a day, week or month, as in the Google Calendar app.
           const st = swipeRef.current;
           swipeRef.current = null;
-          if (!st || (e.target as HTMLElement).closest('.gc-event, .gc-chip, .ph-month')) return;
+          if (!st || (e.target as HTMLElement).closest('.gc-event, .gc-chip, .ph-month, .ph-full, .ph-sheet-wrap')) return;
           const tch = e.changedTouches[0]!;
           const dx = tch.clientX - st.x;
           const dy = tch.clientY - st.y;
@@ -910,26 +1070,10 @@ export function CalendarPage() {
             </button>
           )}
           <span className="spacer" />
+          <IconButton appearance="subtle" icon={SearchIcon} label={t.search} isSelected={searchOpen} onClick={() => { setSearchOpen(!searchOpen); setSearch(''); }} />
           <button type="button" className="gc-phone-today" aria-label={t.today} onClick={() => update({ date: null })}>
             {new Date().getDate()}
           </button>
-          <DropdownMenu<HTMLButtonElement>
-            placement="bottom-end"
-            shouldRenderToParent
-            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-              <Button {...props} ref={triggerRef} appearance="subtle" iconAfter={ChevronDownIcon}>
-                {t.views[view]}
-              </Button>
-            )}
-          >
-            <DropdownItemGroup>
-              {phoneViews.map((v) => (
-                <DropdownItem key={v} isSelected={v === view} onClick={() => setView(v)}>
-                  {t.views[v]}
-                </DropdownItem>
-              ))}
-            </DropdownItemGroup>
-          </DropdownMenu>
         </div>
         {stripOpen && view !== 'month' && (
           <div className="ph-month">
@@ -959,6 +1103,12 @@ export function CalendarPage() {
             </div>
           </div>
         )}
+        {searchOpen && (
+          <label className="ph-search-field">
+            <SearchIcon label="" color="currentColor" />
+            <input type="search" inputMode="search" autoFocus value={search} placeholder={t.search} aria-label={t.search} onChange={(e) => setSearch(e.currentTarget.value)} />
+          </label>
+        )}
         <ErrorNotice error={error ?? query.error} />
         {(view === 'day' || view === '3day' || view === 'week') && timeGrid}
         {view === 'agenda' && schedule}
@@ -980,7 +1130,10 @@ export function CalendarPage() {
                     onClick={() => update({ date: dayKey(d) })}
                   >
                     <span>{d.getDate()}</span>
-                    {n > 0 && <i aria-hidden="true" />}
+                    {itemsOn(d).slice(0, 2).map((it) => (
+                      <b key={itemKey(it)} className={`ph-month-chip ${kindClass(it)}`}>{it.title}</b>
+                    ))}
+                    {n > 2 && <small className="ph-month-more">{`+${n - 2}`}</small>}
                   </button>
                 );
               })}
@@ -993,7 +1146,7 @@ export function CalendarPage() {
                 <ul>
                   {selected.map((item) => (
                     <li key={itemKey(item)}>
-                      <button type="button" className="ph-agenda-item" onClick={() => openRecord(item)}>
+                      <button type="button" className="ph-agenda-item" onClick={() => tapItem(item)}>
                         <span className="ph-agenda-time">{item.allDay ? t.allDay : formatTime(item.start)}</span>
                         <span className="ph-agenda-main">
                           <span className="ph-agenda-title">{item.title}</span>
@@ -1007,7 +1160,16 @@ export function CalendarPage() {
             </section>
           </>
         )}
+        <p className="muted gc-tz">{t.zoneNote(ZONE_WORDS)}</p>
         <BottomSheet open={railSheet} title={t.calendars} footer="done" onClose={() => setRailSheet(false)}>
+          {/* The Android app's drawer: views first, then calendars (CAL-162). */}
+          <nav className="ph-actions" aria-label={t.viewsTitle}>
+            {phoneViews.map((v) => (
+              <button key={v} type="button" className={v === view ? 'ph-action is-on' : 'ph-action'} aria-current={v === view ? 'true' : undefined} onClick={() => { setView(v); setRailSheet(false); }}>
+                {t.views[v]}
+              </button>
+            ))}
+          </nav>
           <div className="gc-phone-cals">{calSections}</div>
         </BottomSheet>
         <BottomSheet open={createSheet} title={t.createWhat} footer="none" onClose={() => setCreateSheet(false)}>
@@ -1031,60 +1193,176 @@ export function CalendarPage() {
           </div>
         </BottomSheet>
         {canCreate && !params.get('new') && !params.get('event') && <Fab label={t.create} onClick={() => setCreateSheet(true)} />}
+        {openKey && items.find((i) => itemKey(i) === openKey) && (
+          <PhoneDetail onClose={() => setOpenKey(null)} label={t.close}>
+            {popover(items.find((i) => itemKey(i) === openKey)!)}
+          </PhoneDetail>
+        )}
         {modals}
       </div>
     );
   }
 
+  // ---------- Year: twelve small months, busy days marked, a day opens Day view ----------
+  const yearView = (
+    <div className="gc-year">
+      {Array.from({ length: 12 }, (_, m) => new Date(anchor.getFullYear(), m, 1)).map((mDate) => (
+        <section key={mDate.getMonth()} className="gc-year-month" aria-label={formatMonth(mDate)}>
+          <h3 className="gc-year-title">{formatMonth(mDate)}</h3>
+          <div className="gc-mini-grid">
+            {monthGrid(mDate).slice(0, 7).map((d) => (
+              <span key={`w-${dayKey(d)}`} className="gc-mini-wd">{formatWeekday(d).slice(0, 1)}</span>
+            ))}
+            {monthGrid(mDate).map((d) => {
+              const busy = d.getMonth() === mDate.getMonth() && itemsOn(d).length > 0;
+              return (
+                <button
+                  key={dayKey(d)}
+                  type="button"
+                  className={`gc-mini-day${d.getMonth() !== mDate.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${busy ? ' is-busy' : ''}`}
+                  aria-label={formatDay(d)}
+                  onClick={() => update({ view: 'day', date: dayKey(d) })}
+                >
+                  {d.getDate()}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+
+  // Google's range title: one month name inside a month, "Nov – Dec 2026" across months (CAL-005).
+  const fmtMon = new Intl.DateTimeFormat('en-IN', { month: 'short' });
+  const first = days[0]!;
+  const last = days[days.length - 1]!;
+  const barTitle =
+    view === 'year'
+      ? String(anchor.getFullYear())
+      : view === 'month'
+        ? formatMonth(anchor)
+        : view === 'day' || view === 'team'
+          ? `${formatDay(first)} ${first.getFullYear()}`
+          : first.getMonth() === last.getMonth()
+            ? formatMonth(first)
+            : `${fmtMon.format(first)}${first.getFullYear() !== last.getFullYear() ? ` ${first.getFullYear()}` : ''} – ${fmtMon.format(last)} ${last.getFullYear()}`;
+  const jumpGrid = monthGrid(miniMonth);
+
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.sections.work }]}
-        title={t.title}
-        description={subtitle}
-        actions={
-          <span className="quick-actions">
-            {seeAll && view !== 'team' && (
-              <label className="gc-toggle">
-                <Toggle isChecked={team} onChange={() => update({ team: team ? null : '1', people: null })} label={t.teamAvailability} />
-                <span>{t.teamAvailability}</span>
-              </label>
-            )}
-            {isMobile ? (
-              <span className="gc-view-select">
-                <Select aria-label={t.show} options={viewOptions} value={viewOptions.find((o) => o.value === view)} onChange={(o) => o && setView(o.value)} spacing="compact" menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-              </span>
-            ) : (
-              <span className="seg" role="group" aria-label={t.show}>
-                {allowed.map((v) => (
-                  <button key={v} type="button" className={v === view ? 'is-on' : undefined} aria-pressed={v === view} onClick={() => setView(v)}>
-                    {t.views[v]}
+      <div className="gc-top">
+        <IconButton
+          appearance="subtle"
+          icon={MenuIcon}
+          label={railOpen ? t.hideRail : t.showRail}
+          isSelected={!railOpen}
+          onClick={() => {
+            localStorage.setItem('archcrm.cal.rail', railOpen ? '0' : '1');
+            setRailOpen(!railOpen);
+          }}
+        />
+        <h1 className="gc-top-name">{t.title}</h1>
+        <span className="gc-today-btn"><Button onClick={() => update({ date: null })}>{t.today}</Button></span>
+        <IconButton appearance="subtle" shape="circle" icon={ChevronLeftIcon} label={t.previous} onClick={() => go(-1)} />
+        <IconButton appearance="subtle" shape="circle" icon={ChevronRightIcon} label={t.next} onClick={() => go(1)} />
+        <Popup
+          isOpen={jumpOpen}
+          onClose={() => setJumpOpen(false)}
+          placement="bottom-start"
+          content={() => (
+            <div className="gc-pop gc-jump" role="dialog" aria-label={t.jumpTo}>
+              <div className="gc-mini-head">
+                <span className="gc-mini-title">{formatMonth(miniMonth)}</span>
+                <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={t.previous} onClick={() => setMiniMonth(new Date(miniMonth.getFullYear(), miniMonth.getMonth() - 1, 1))} />
+                <IconButton appearance="subtle" spacing="compact" icon={ChevronRightIcon} label={t.next} onClick={() => setMiniMonth(new Date(miniMonth.getFullYear(), miniMonth.getMonth() + 1, 1))} />
+              </div>
+              <div className="gc-mini-grid">
+                {jumpGrid.slice(0, 7).map((d) => (
+                  <span key={`jw-${dayKey(d)}`} className="gc-mini-wd">{formatWeekday(d).slice(0, 1)}</span>
+                ))}
+                {jumpGrid.map((d) => (
+                  <button
+                    key={`j-${dayKey(d)}`}
+                    type="button"
+                    className={`gc-mini-day${d.getMonth() !== miniMonth.getMonth() ? ' is-outside' : ''}${sameDay(d, today) ? ' is-today' : ''}${sameDay(d, anchor) ? ' is-picked' : ''}`}
+                    aria-label={formatDay(d)}
+                    onClick={() => {
+                      update({ date: dayKey(d) });
+                      setJumpOpen(false);
+                    }}
+                  >
+                    {d.getDate()}
                   </button>
                 ))}
-              </span>
-            )}
+              </div>
+            </div>
+          )}
+          trigger={(props) => (
+            <button {...props} type="button" className="gc-range gc-range-btn" aria-expanded={jumpOpen} onClick={() => { setMiniMonth(new Date(anchor.getFullYear(), anchor.getMonth(), 1)); setJumpOpen(!jumpOpen); }}>
+              {barTitle}
+              <ChevronDownIcon label="" color="currentColor" />
+            </button>
+          )}
+        />
+        <span className="spacer" />
+        {searchOpen ? (
+          <span className="gc-search">
+            <Textfield
+              autoFocus
+              isCompact
+              aria-label={t.search}
+              placeholder={t.search}
+              value={search}
+              onChange={(e) => setSearch(e.currentTarget.value)}
+              onKeyDown={(e) => e.key === 'Escape' && (setSearch(''), setSearchOpen(false))}
+              elemAfterInput={<IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.close} onClick={() => { setSearch(''); setSearchOpen(false); }} />}
+            />
           </span>
-        }
-      />
+        ) : (
+          <IconButton appearance="subtle" icon={SearchIcon} label={t.search} onClick={() => setSearchOpen(true)} />
+        )}
+        {seeAll && view !== 'team' && (
+          <label className="gc-toggle">
+            <Toggle isChecked={team} onChange={() => update({ team: team ? null : '1', people: null })} label={t.teamAvailability} />
+            <span>{t.teamAvailability}</span>
+          </label>
+        )}
+        {/* Google's view pill: views with their letters, then display toggles (CAL-006, 043 to 047). */}
+        <DropdownMenu<HTMLButtonElement>
+          placement="bottom-end"
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} iconAfter={ChevronDownIcon}>
+              {t.views[view]}
+            </Button>
+          )}
+        >
+          <DropdownItemGroup>
+            {allowed.map((v) => (
+              <DropdownItem key={v} isSelected={v === view} elemAfter={VIEW_KEYS[v] ? <kbd className="gc-kbd">{VIEW_KEYS[v]}</kbd> : undefined} onClick={() => setView(v)}>
+                {t.views[v]}
+              </DropdownItem>
+            ))}
+          </DropdownItemGroup>
+          <DropdownItemCheckboxGroup id="gc-display" hasSeparator>
+            <DropdownItemCheckbox id="sat" isSelected={showSat} onClick={() => update({ sat: showSat ? '0' : null })}>{t.showSaturday}</DropdownItemCheckbox>
+            <DropdownItemCheckbox id="sun" isSelected={showSun} onClick={() => update({ sun: showSun ? '0' : null })}>{t.showSunday}</DropdownItemCheckbox>
+            <DropdownItemCheckbox id="done" isSelected={showDone} onClick={() => update({ done: showDone ? '0' : null })}>{t.showCompleted}</DropdownItemCheckbox>
+          </DropdownItemCheckboxGroup>
+        </DropdownMenu>
+      </div>
       <ErrorNotice error={error ?? query.error} />
-      <div className="gc">
-        {!isMobile && rail}
+      {needle && <p className="muted gc-search-note">{t.searchShowing(items.length, search.trim())}</p>}
+      <div className={railOpen ? 'gc' : 'gc is-rail-hidden'}>
+        {railOpen && rail}
         <div className="gc-main">
-          <div className="gc-bar">
-            <IconButton icon={ChevronLeftIcon} label={t.previous} onClick={() => go(-1)} />
-            <IconButton icon={ChevronRightIcon} label={t.next} onClick={() => go(1)} />
-            <Button onClick={() => update({ date: null })}>{t.today}</Button>
-            <h2 className="gc-range">{title}</h2>
-            {isMobile && canCreate && (
-              <span className="gc-bar-create">
-                <IconButton appearance="primary" icon={AddIcon} label={t.create} onClick={() => update({ new: '1', newDay: dayKey(anchor) })} />
-              </span>
-            )}
-          </div>
           {isGrid && !(isMobile && cols.length > 1) && timeGrid}
           {isGrid && isMobile && cols.length > 1 && schedule}
           {view === 'month' && month}
+          {view === 'year' && yearView}
           {view === 'agenda' && schedule}
+          <p className="muted gc-tz">{t.zoneNote(ZONE_WORDS)}</p>
           <p className="muted gc-hint">{t.shortcuts}</p>
         </div>
       </div>

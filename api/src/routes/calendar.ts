@@ -16,7 +16,8 @@ const oneLine = (v: string | null | undefined) => (v ? v.replace(/\s*\n+\s*/g, '
 
 export const eventTypes = ['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'call', 'leave', 'other'] as const;
 export const reminderChoices = [0, 10, 30, 60, 120, 1440] as const;
-export const recurrences = ['daily', 'weekly', 'monthly'] as const;
+// Google Calendar's repeat menu: daily, every weekday (Monday to Friday), weekly, monthly on the date, annually.
+export const recurrences = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] as const;
 
 /** Each occurrence of an event that overlaps [from, to). Repeating events step by day, week or month. */
 /** The day in India (YYYY-MM-DD) of an instant. */
@@ -34,14 +35,19 @@ export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 
   const limit = e.recurrenceUntil ? new Date(`${e.recurrenceUntil}T23:59:59+05:30`) : to;
   for (let i = 0; i < 2000; i++) {
     const start = new Date(e.startAt);
-    if (e.recurrence === 'daily') start.setUTCDate(start.getUTCDate() + i);
+    if (e.recurrence === 'daily' || e.recurrence === 'weekdays') start.setUTCDate(start.getUTCDate() + i);
     else if (e.recurrence === 'weekly') start.setUTCDate(start.getUTCDate() + 7 * i);
-    else {
+    else if (e.recurrence === 'yearly') {
+      start.setUTCFullYear(start.getUTCFullYear() + i);
+      if (start.getUTCDate() !== e.startAt.getUTCDate()) continue;
+    } else {
       start.setUTCMonth(start.getUTCMonth() + i);
       // Skip months without that day (31st), instead of rolling into the next month.
       if (start.getUTCDate() !== e.startAt.getUTCDate()) continue;
     }
     if (start >= to || start > limit) break;
+    // Every weekday: skip Saturday and Sunday as seen in India.
+    if (e.recurrence === 'weekdays' && [0, 6].includes(new Date(start.getTime() + 330 * 60_000).getUTCDay())) continue;
     const end = new Date(start.getTime() + length);
     if (end > from && !e.exceptions?.includes(istDay(start))) out.push({ start, end });
   }
@@ -50,7 +56,8 @@ export function occurrences(e: Pick<Event, 'startAt' | 'endAt' | 'recurrence' | 
 
 type Event = typeof calendarEvent.$inferSelect;
 const DAY = 86_400_000;
-const MAX_RANGE_DAYS = 62;
+// A year, for the Year view (Google Calendar shows twelve months at once).
+const MAX_RANGE_DAYS = 367;
 
 
 /** Own-records roles see events they organise, created or attend. */
@@ -159,6 +166,7 @@ export type CalendarItem = {
   id: string;
   /** Repeating meetings: true when this is one occurrence of a series. */
   repeats?: boolean;
+  recurrence?: string | null;
   title: string;
   start: string;
   end: string;
@@ -213,6 +221,7 @@ async function calendarItems(
         kind: 'event',
         id: e.id,
         repeats: Boolean(e.recurrence),
+        recurrence: e.recurrence ?? null,
         title: e.title,
         start: o.start.toISOString(),
         end: o.end.toISOString(),

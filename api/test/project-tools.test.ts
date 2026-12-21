@@ -137,6 +137,11 @@ describe('project tools', () => {
     expect(order.order.costCode).toBe('Carpentry');
     const after = (await call(app, owner, 'GET', `/api/projects/${projectId}/boq`)).json().lines;
     expect(after[0].ordered).toBe(200);
+    // No purchase rate for the ceiling: the PO takes the quoted 110 less 25% and says so in its notes.
+    const po2 = await call(app, owner, 'POST', '/api/purchase-orders', { projectId, newVendor: { name: 'Gyproc Point' }, fromQuote: [{ quotationItemId: boq[1].id, quantity: 300 }] });
+    const order2 = (await call(app, owner, 'GET', `/api/purchase-orders/${po2.json().order.id}`)).json();
+    expect(order2.items[0].rate).toBe(83);
+    expect(order2.order.notes).toContain('Confirm with the vendor');
   });
 
   it('makes one task per trade from the accepted quotation, once', async () => {
@@ -147,5 +152,30 @@ describe('project tools', () => {
     const tasks = (await call(app, owner, 'GET', `/api/tasks?projectId=${projectId}&assigned=all`)).json();
     const titles = (tasks.tasks ?? tasks.items ?? []).map((x: { title: string }) => x.title);
     expect(titles).toEqual(expect.arrayContaining(['Carpentry: Rao villa', 'False ceiling: Rao villa']));
+  });
+
+  it('sets up a project started without a template from its accepted quotation, once', async () => {
+    // How "Start project" used to make one: type 'custom', no stages, no payment plan.
+    const pr = (await call(app, owner, 'POST', '/api/projects', { name: 'Iyer flat', clientName: 'Mr. Iyer', jobType: 'custom', startDate: '2027-03-01', contractValue: 0 })).json().project;
+    const q = (await call(app, owner, 'POST', '/api/quotations', { projectId: pr.id })).json().quotation;
+    await call(app, owner, 'PUT', `/api/quotations/${q.id}`, {
+      title: 'Wardrobes and kitchen',
+      quoteDate: q.quoteDate,
+      clientName: 'Mr. Iyer',
+      paymentTerms: '40% on booking\n50% on installation\n10% on handover',
+      items: [{ section: 'Master bedroom', description: 'Sliding wardrobe, laminate finish', unit: 'sqft', quantity: 60, rate: 1500, gstRate: 18 }],
+    });
+    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' });
+    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'accepted' });
+    const res = await call(app, owner, 'POST', `/api/projects/${pr.id}/setup-from-quote`, { quotationId: q.id });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().done).toEqual(['stages', 'payment schedule', 'budget', 'tasks']);
+    const view = (await call(app, owner, 'GET', `/api/projects/${pr.id}`)).json();
+    expect(view.project.jobType).toBe('modular');
+    expect(view.stages.length).toBeGreaterThan(0);
+    expect(view.milestones.map((m: { percent: number }) => m.percent)).toEqual([40, 50, 10]);
+    const tools = (await call(app, owner, 'GET', `/api/projects/${pr.id}/tools`)).json();
+    expect(tools.budget.map((b: { costCode: string }) => b.costCode)).toEqual(['Carpentry']);
+    expect((await call(app, owner, 'POST', `/api/projects/${pr.id}/setup-from-quote`, {})).json().done).toEqual([]);
   });
 });

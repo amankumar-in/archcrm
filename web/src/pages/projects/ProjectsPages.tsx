@@ -441,10 +441,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           { key: 'team', label: labels.hub.tabs.team },
           { key: 'activity', label: labels.hub.tabs.activity },
         ];
-        // On phones only the main tabs fit; the rest go in a More menu instead of hiding off the right edge.
-        const primary: Tab[] = ['overview', 'photos', 'schedule', 'reports', tab];
-        const shownTabs = isPhone ? allTabs.filter((x) => primary.includes(x.key)) : allTabs;
-        const moreTabs = isPhone ? allTabs.filter((x) => !primary.includes(x.key)) : [];
+        // Only the main tabs show (about nine on a laptop, four on a phone) and the open one is always among them;
+        // the rest go in a More menu instead of running off the right edge.
+        const primary: Tab[] = isPhone ? ['overview', 'photos', 'schedule', 'reports', tab] : ['overview', 'photos', 'board', 'schedule', 'site', 'reports', 'quotes', 'purchase', 'money', tab];
+        const shownTabs = allTabs.filter((x) => primary.includes(x.key));
+        const moreTabs = allTabs.filter((x) => !primary.includes(x.key));
         return (
           <div className="rtabs-wrap">
             <RecordTabs label={p.name} active={tab} onChange={setTab} tabs={shownTabs} />

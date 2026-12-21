@@ -23,6 +23,7 @@ import {
   type BusySlot,
   type CalendarEvent,
 } from '../../lib/calendar';
+import { repeatWords } from '../../lib/calendar';
 import { formatPhone, useMembers } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -219,7 +220,8 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
     .map((m) => ({ key: m.userId, label: m.name }));
   const typeOptions = Object.entries(t.types).map(([key, label]) => ({ key, label }));
   const reminderOptions = Object.entries(t.reminders).map(([key, label]) => ({ key, label }));
-  const repeatOptions = Object.entries(t.repeats).map(([key, label]) => ({ key, label }));
+  // Worded from the chosen date, as in Google Calendar's repeat menu (CAL-116).
+  const repeatOptions = ['', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'].map((key) => ({ key, label: repeatWords(key || null, d.day ? new Date(`${d.day}T12:00:00`) : new Date()) }));
   const { start, end } = times(d);
   const people = [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x));
   const timeError = d.day && !d.allDay && end <= start ? t.endBeforeStart : null;

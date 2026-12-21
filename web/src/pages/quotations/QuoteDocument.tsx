@@ -47,6 +47,8 @@ interface Item {
   showSize: boolean;
   /** Where the quantity came from (shown under it), for example "Floor 13 × 11 ft". */
   qtyNote?: string;
+  /** The measured room this line started from (kept when units change, so switching back restores it). */
+  room?: { l: number; b: number; h: number };
   lengthFt: string;
   widthFt: string;
   optional: boolean;
@@ -119,6 +121,8 @@ function fromData(data: QuoteDetail): Line[] {
       details: i.details ?? '',
       showDetails: Boolean(i.details),
       showSize: Boolean(i.lengthFt || i.widthFt),
+      qtyNote: i.lengthFt && i.widthFt && /, measured /.test(i.description) && i.unit === 'sqft' ? t.qtyFromFloor(String(i.lengthFt), String(i.widthFt)) : undefined,
+      room: i.lengthFt && i.widthFt && (/Room height/.test(i.details ?? '') || /, measured /.test(i.description)) ? { l: Number(i.lengthFt), b: Number(i.widthFt), h: Number(/Room height ([\d.]+)/.exec(i.details ?? '')?.[1] ?? 0) } : undefined,
       lengthFt: i.lengthFt ? String(i.lengthFt) : '',
       widthFt: i.widthFt ? String(i.widthFt) : '',
       optional: Boolean(i.optional),
@@ -262,6 +266,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   };
   /** An area quantity (sq ft) makes no sense in running feet or numbers: clear it and say so. */
   const unitChange = (l: Item, unit: string): Partial<Item> => {
+    if (l.room) return { unit, ...quantityFor(l, { unit, description: l.description, material: l.material }) };
     const area = ['sqft', 'sqm'];
     if (unit !== l.unit && area.includes(l.unit) && !area.includes(unit) && num(l.quantity) > 1) {
       toast(t.unitChanged(l.quantity, unitLabel(l.unit), unitLabel(unit)));
@@ -274,23 +279,30 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
    * area for everything. Floor and ceiling work take L × B; painting takes the walls (2 × (L + B) × height);
    * counts start at 1; running feet and front areas (wardrobes, TV units) are left for the designer, with a note.
    */
-  const quantityFor = (l: Item, item: LibraryItem): Partial<Item> => {
-    const L = num(l.lengthFt);
-    const B = num(l.widthFt);
-    const H = num(/Room height ([\d.]+)/.exec(l.details)?.[1] ?? '');
-    const text = `${item.category} ${item.material ?? ''} ${item.description}`.toLowerCase();
-    if (['nos', 'set', 'pair', 'lumpsum', 'lot', 'point'].includes(item.unit)) return { quantity: l.quantity && !L ? l.quantity : '1', showSize: false, lengthFt: '', widthFt: '', qtyNote: '' };
-    if (!L || !B) return { quantity: l.quantity || '', ...(l.unit !== item.unit ? unitChange(l, item.unit) : {}) };
-    if (item.unit === 'sqft' && /floor|tile|ceiling|gypsum|false ceiling|rug|carpet|waterproof/.test(text)) {
-      return { quantity: product(l.lengthFt, l.widthFt), showSize: true, qtyNote: t.qtyFromFloor(l.lengthFt, l.widthFt) };
+  const quantityFor = (l: Item, item: { unit: string; category?: string; material?: string | null; description: string }): Partial<Item> => {
+    const room = l.room;
+    const text = `${item.category ?? ''} ${item.material ?? ''} ${item.description}`.toLowerCase();
+    if (['nos', 'set', 'pair', 'lumpsum', 'lot', 'point'].includes(item.unit)) return { quantity: room ? '1' : l.quantity || '1', showSize: false, lengthFt: '', widthFt: '', qtyNote: '' };
+    if (!room) return { quantity: l.quantity || '' };
+    const L = String(room.l);
+    const B = String(room.b);
+    if (item.unit === 'rft') {
+      // Counters and wall units run along two walls of the room (an L): the two wall lengths, to be checked.
+      const run = Math.round((room.l + room.b) * 100) / 100;
+      return { quantity: String(run), showSize: false, lengthFt: '', widthFt: '', qtyNote: t.qtyFromTwoWalls(L, B) };
     }
-    if (item.unit === 'sqft' && /paint|putty|emulsion|wallpaper|wall/.test(text) && H) {
-      const walls = Math.round(2 * (L + B) * H * 100) / 100;
-      return { quantity: String(walls), showSize: false, lengthFt: '', widthFt: '', qtyNote: t.qtyFromWalls(String(L), String(B), String(H)) };
+    if (item.unit === 'sqft' && /floor|tile|ceiling|gypsum|false ceiling|rug|carpet|waterproof|flooring/.test(text)) {
+      return { quantity: product(L, B), showSize: true, lengthFt: L, widthFt: B, qtyNote: t.qtyFromFloor(L, B) };
     }
-    const hint = item.unit === 'rft' ? t.qtyRftHint(String(Math.round(2 * (L + B) * 10) / 10)) : t.qtyFrontHint(product(l.lengthFt, l.widthFt));
-    toast(hint);
-    return { quantity: '', showSize: false, lengthFt: '', widthFt: '', qtyNote: hint };
+    if (item.unit === 'sqft' && /paint|putty|emulsion|wallpaper|wall/.test(text) && room.h) {
+      return { quantity: String(Math.round(2 * (room.l + room.b) * room.h * 100) / 100), showSize: false, lengthFt: '', widthFt: '', qtyNote: t.qtyFromWalls(L, B, String(room.h)) };
+    }
+    if (item.unit === 'sqft' || item.unit === 'sqm') {
+      // Front areas (wardrobes, TV units) are not the floor: the designer enters them, with the room's sizes shown.
+      const hint = t.qtyFrontHint(product(L, B));
+      return { quantity: '', showSize: true, lengthFt: '', widthFt: '', qtyNote: hint };
+    }
+    return { quantity: l.quantity, qtyNote: '' };
   };
   const fromCatalogue = (item: LibraryItem): Partial<Item> => ({
     description: item.description,
@@ -364,7 +376,14 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     return () => clearTimeout(timer);
   }, [state, h, lines]);
 
+  /** Lines or rooms still at ₹0 are usually forgotten rates: ask before the client sees them. */
+  const zeroCheck = async () => {
+    const zero = items.filter((r) => isFilled(r) && !r.optional && lineAmount(toNums(r)) === 0);
+    if (!zero.length) return true;
+    return askConfirm({ title: t.zeroTitle(zero.length), body: t.zeroBody(zero.slice(0, 5).map((r) => r.description || r.section).join(', ')), action: t.zeroSendAnyway });
+  };
   const markSent = async () => {
+    if (!(await zeroCheck())) return;
     setSending(true);
     if (!(await save(true))) {
       setSending(false);
@@ -382,6 +401,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   /** WhatsApp or copy link: saves, sends (the API marks a shared draft as sent) and opens the share. */
   const share = async (how: 'whatsapp' | 'copy') => {
     // Sharing sends the quotation and locks it (a change then needs a new version), so ask first.
+    if (!(await zeroCheck())) return;
     if (!(await askConfirm({ title: t.shareSendTitle, body: t.shareSendBody, action: how === 'whatsapp' ? t.shareSendWhatsApp : t.shareSendCopy }))) return;
     const win = how === 'whatsapp' ? window.open('', '_blank') : null;
     try {
