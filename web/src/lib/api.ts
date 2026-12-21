@@ -50,7 +50,6 @@ const SAVED = (): Array<[string, RegExp, string]> => [
   ['POST', /^\/api\/invoices\/[^/]+\/payments$/, labels.saved.paymentRecorded],
   ['PUT', /^\/api\/invoices\/[^/]+$/, labels.saved.draftSaved],
   ['PUT', /^\/api\/purchase-orders\/[^/]+$/, labels.saved.orderSaved],
-  ['POST', /^\/api\/calendar\/events$/, labels.saved.meetingScheduled],
 ];
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown; quiet?: boolean } = {}): Promise<T> {

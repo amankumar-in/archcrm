@@ -160,6 +160,12 @@ export function EventModal({ eventId, copyOf, occurrence, defaults, onClose }: {
     queryKey: ['calendar-event', source],
     queryFn: () => api<EventData>(`/api/calendar/events/${source}`),
     enabled: Boolean(source),
+    // Always edit the meeting as it is now: a drag or another person may have changed it since it was last opened.
+    // Without this the editor could show (and save back) an old time (calendar review 4, data loss).
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
   });
   // A new meeting opens on the first free hour of the day, never in the past and never on top of
   // something already booked. Late in the day, that is the next day's first free hour.
@@ -173,7 +179,7 @@ export function EventModal({ eventId, copyOf, occurrence, defaults, onClose }: {
       ),
     enabled: !eventId && !defaults?.time && Boolean(user),
   });
-  const waiting = source ? existing.isPending : !defaults?.time && dayBusy.isPending && Boolean(user);
+  const waiting = source ? existing.isPending || !existing.isFetchedAfterMount : !defaults?.time && dayBusy.isPending && Boolean(user);
   if (waiting) {
     return (
       <ModalDialog onClose={onClose}>
@@ -573,7 +579,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                         <button
                           key={slot}
                           type="button"
-                          className="ev-findslot"
+                          className={`ev-findslot ev-fr-${slot + 2}`}
                           aria-label={t.pickSlot(`${Math.floor(slot / 4) + 7}:${String((slot % 4) * 15).padStart(2, '0')}`)}
                           onClick={() => {
                             const h0 = Math.floor(slot / 4) + 7;

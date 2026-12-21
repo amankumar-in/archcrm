@@ -10,6 +10,8 @@ export interface CalendarItem {
   ownerId?: string | null;
   color?: string | null;
   showAs?: string;
+  reminders?: number[];
+  guestContacts?: Array<{ id: string; name: string }>;
   responses?: Record<string, 'yes' | 'no' | 'maybe'>;
   title: string;
   start: string;

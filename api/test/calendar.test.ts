@@ -182,6 +182,22 @@ describe('calendar', () => {
     expect(counted).toHaveLength(3);
   });
 
+  it('lists contact guests and notifications on each meeting (the event card shows them)', async () => {
+    const person = (await call(app, owner, 'POST', '/api/contacts', { name: 'Card Guest', phone: '9876500011', type: 'client' })).json().contact;
+    const created = (await call(app, owner, 'POST', '/api/calendar/events', { title: 'Card check', type: 'client_meeting', startAt: at(3, 4), endAt: at(3, 5), guestContacts: [person.id], reminders: [30, 1440] })).json().event;
+    const items = (await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(7, 0))}`)).json().items;
+    const it = items.find((i: { id: string }) => i.id === created.id);
+    expect(it.guestContacts).toEqual([{ id: person.id, name: 'Card Guest' }]);
+    expect(it.reminders).toEqual([30, 1440]);
+  });
+
+  it('opens a moved meeting at its new time (no stale copy after a drag)', async () => {
+    const created = (await call(app, owner, 'POST', '/api/calendar/events', { title: 'Drag then edit', type: 'internal', startAt: at(4, 4), endAt: at(4, 5) })).json().event;
+    await call(app, owner, 'POST', '/api/calendar/move', { kind: 'event', id: created.id, start: at(5, 7) });
+    const fresh = (await call(app, owner, 'GET', `/api/calendar/events/${created.id}`)).json().event;
+    expect(new Date(fresh.startAt).toISOString()).toBe(new Date(at(5, 7)).toISOString());
+  });
+
   it('limits the range to a year (the Year view)', async () => {
     const year = await call(app, owner, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(365, 0))}`);
     expect(year.statusCode).toBe(200);

@@ -246,6 +246,8 @@ export type CalendarItem = {
   ownerId?: string | null;
   color?: string | null;
   showAs?: string;
+  reminders?: number[];
+  guestContacts?: Array<{ id: string; name: string }>;
   responses?: Record<string, "yes" | "no" | "maybe">;
   location: string | null;
   leadId: string | null;
@@ -288,6 +290,11 @@ async function calendarItems(
         ),
       )
       .orderBy(asc(calendarEvent.startAt));
+    // Guests from Contacts, by name, for the event card.
+    const contactIds = [...new Set(rows.flatMap(({ e }) => e.guestContacts))];
+    const contactNames = new Map(
+      contactIds.length ? (await db.select({ id: contact.id, name: contact.name }).from(contact).where(and(inArray(contact.id, contactIds), eq(contact.workspaceId, ctx.workspace.id)))).map((c) => [c.id, c.name]) : [],
+    );
     for (const { e, leadName, dealName, leadPhone } of rows)
       for (const o of occurrences(e, from, to))
       items.push({
@@ -304,6 +311,8 @@ async function calendarItems(
         status: null,
         color: e.color,
         showAs: e.showAs,
+        reminders: e.reminders.length ? e.reminders : e.reminderMinutes ? [e.reminderMinutes] : [],
+        guestContacts: e.guestContacts.map((id) => ({ id, name: contactNames.get(id) ?? '' })).filter((g) => g.name),
         people: [e.ownerId, ...e.attendees].filter((x): x is string => Boolean(x)),
         ownerId: e.ownerId,
         responses: e.responses,

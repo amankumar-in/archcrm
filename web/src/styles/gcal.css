@@ -312,7 +312,7 @@
   margin-block: 1px;
   padding: var(--ds-space-025) var(--ds-space-075);
   overflow: hidden;
-  border-inline-start: 0.25rem solid var(--cal-accent-bold);
+  border: none;
   border-radius: var(--ds-radius-medium);
   background-color: var(--cal-accent);
   color: var(--cal-accent-text);
@@ -446,6 +446,8 @@
 }
 
 .gc-now-pill {
+  /* Google marks now with the red line and dot only; the time label covered the dot and event titles. */
+  display: none;
   z-index: 2;
   place-self: start end;
   margin-inline-end: var(--ds-space-050);
@@ -621,6 +623,8 @@
 /* The quick-create card has no empty band: close sits at the top right corner. */
 .gc-quick {
   position: relative;
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
 }
 
 .gc-quick > .gc-pop-head {
@@ -701,6 +705,10 @@
 
 .gc-mbar {
   inline-size: auto;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gc-mbar.is-allday {
@@ -714,8 +722,9 @@
 }
 
 .gc-mbar:not(.is-allday)::before {
-  flex: none;
-  align-self: center;
+  display: inline-block;
+  margin-inline-end: var(--ds-space-050);
+  vertical-align: middle;
   inline-size: 0.5rem;
   block-size: 0.5rem;
   border-radius: var(--ds-radius-full);
@@ -756,13 +765,12 @@
 }
 
 .gc-chip {
-  display: flex;
-  gap: var(--ds-space-050);
+  /* Block, not flex, so a long title ends in an ellipsis instead of being cut mid-letter. */
+  display: block;
   inline-size: 100%;
   padding: var(--ds-space-025) var(--ds-space-075);
   overflow: hidden;
   border: 0;
-  border-inline-start: 0.1875rem solid var(--cal-accent-bold);
   border-radius: var(--ds-radius-xsmall);
   background-color: var(--cal-accent);
   color: var(--ds-text);
@@ -779,6 +787,7 @@
 }
 
 .gc-chip-time {
+  margin-inline-end: var(--ds-space-050);
   color: var(--ds-text-subtle);
   font-weight: var(--ds-font-weight-regular);
 }
@@ -1439,7 +1448,7 @@
 }
 
 .gc-pending-title {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-inline-size: 0;
   overflow: hidden;
   border: none;
@@ -2226,3 +2235,56 @@
 .ev-fs-54 { grid-row-end: span 54; }
 .ev-fs-55 { grid-row-end: span 55; }
 .ev-fs-56 { grid-row-end: span 56; }
+
+
+
+.gc-mbar .gc-chip-time {
+  margin-inline-end: var(--ds-space-050);
+}
+
+.gc-month-more,
+.gc-allday-more {
+  white-space: nowrap;
+}
+
+/* Tablet: an open side panel slides over the calendar instead of squeezing seven days into the rest. */
+@media (width >= 48rem) and (width < 64rem) {
+  .gc,
+  .gc.is-rail-hidden {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gc > .gc-rail {
+    position: absolute;
+    z-index: 30;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 17rem;
+    max-block-size: calc(100dvh - 8rem);
+    overflow-y: auto;
+    padding: var(--ds-space-150);
+    border-radius: var(--ds-radius-medium);
+    background-color: var(--ds-surface-overlay);
+    box-shadow: var(--ds-shadow-overlay);
+  }
+}
+
+.gc-pending-n {
+  display: none;
+}
+
+/* Narrow columns (phone week, 3 days): the chip shows the tick and the count only. */
+.gc-phone .gc-allday-row .gc-pending-text,
+.gc-cols-7 .gc-pending-cell .gc-pending-text {
+  display: none;
+}
+
+.gc-phone .gc-allday-row .gc-pending-n,
+.gc-cols-7 .gc-pending-cell .gc-pending-n {
+  display: inline;
+}
+
+.gc-phone .gc-allday-more {
+  padding: 0;
+}
