@@ -4,6 +4,8 @@ export const units = [
   { key: 'sqft', label: 'sq ft' },
   { key: 'rft', label: 'rft' },
   { key: 'sqm', label: 'sq m' },
+  // Gaj (square yard, 9 sq ft): how plots and floors are spoken of across North India.
+  { key: 'sqyd', label: 'gaj (sq yd)' },
   { key: 'rmt', label: 'r mt' },
   { key: 'nos', label: 'nos' },
   { key: 'set', label: 'set' },

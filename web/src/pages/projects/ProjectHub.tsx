@@ -300,7 +300,11 @@ export function Site({ data }: { data: ProjectDetail }) {
             <tfoot>
               <tr>
                 <th scope="row" colSpan={4}>{t.totalArea}</th>
-                <td className="num strong">{`${Math.round(total).toLocaleString('en-IN')} sq ft`}</td>
+                <td className="num strong">
+                  {`${Math.round(total).toLocaleString('en-IN')} sq ft`}
+                  {/* The same area in gaj (9 sq ft), as North Indian clients say it. */}
+                  <span className="cell-sub">{t.inGaj(Math.round(total / 9))}</span>
+                </td>
                 <td colSpan={2} />
               </tr>
             </tfoot>

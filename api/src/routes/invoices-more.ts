@@ -146,7 +146,7 @@ async function payLink(inv: Invoice, balance: number, firmName: string) {
 /** The IRP's JSON for one tax invoice or credit note (NIC e-invoice schema 1.1). */
 function einvoiceJson(w: typeof workspace.$inferSelect, inv: Invoice, items: Array<typeof invoiceItem.$inferSelect>) {
   const code = (key: string | null) => indianStates.find((s) => s.key === key)?.code ?? '';
-  const uqc: Record<string, string> = { sqft: 'SQF', sqm: 'SQM', rft: 'FTS', rmt: 'MTR', nos: 'NOS', set: 'SET', pair: 'PRS', kg: 'KGS', tonne: 'TON', bag: 'BAG', cft: 'CBF', cum: 'CBM', ltr: 'LTR', sheet: 'NOS', coil: 'ROL', lot: 'OTH', point: 'NOS', day: 'OTH', visit: 'OTH', month: 'OTH', lumpsum: 'OTH' };
+  const uqc: Record<string, string> = { sqft: 'SQF', sqm: 'SQM', sqyd: 'SQY', rft: 'FTS', rmt: 'MTR', nos: 'NOS', set: 'SET', pair: 'PRS', kg: 'KGS', tonne: 'TON', bag: 'BAG', cft: 'CBF', cum: 'CBM', ltr: 'LTR', sheet: 'NOS', coil: 'ROL', lot: 'OTH', point: 'NOS', day: 'OTH', visit: 'OTH', month: 'OTH', lumpsum: 'OTH' };
   const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   const inter = Boolean(w.state && inv.placeOfSupply && w.state !== inv.placeOfSupply);
   const lines = items.map((i, n) => {

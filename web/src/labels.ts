@@ -3161,6 +3161,7 @@ export const labels = {
     panoFailed: 'This 360° picture could not be opened.',
   },
   hub: {
+    inGaj: (n: number) => `${n.toLocaleString('en-IN')} gaj`,
     openBoard: 'Open board',
     stageCol: 'Stage',
     startCol: 'Start',
