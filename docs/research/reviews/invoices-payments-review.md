@@ -253,3 +253,60 @@ I found no 2025–2026 full UI redesign of the invoice screens. The demo matches
     - the unsourced "Payment Retention in Settings > Invoices" (line 582)
     - the sidebar "Payment Links" claim (line 56)
     - the "Carpentry" example
+
+---
+
+## Re-check, 21 December 2026
+
+**Scope.** I made one pass over the revised file: 266 items and 120 screenshots. I checked each fix from the first review against the text and opened all 15 new images (118–132) against their items and captions. I did no new web or browser checks.
+
+### Verdict: **usable with corrections** (minor)
+
+Almost every fix landed. What remains is two wrong figure readings in the new section 2.19, one claim with no image behind it, and a few citation slips. About half an hour of edits makes the file ready to build from.
+
+### Status of the first review's fixes
+
+| # | Fix | Status | Note |
+|---|---|---|---|
+| 1 | §2.5: figure 103 is the current form; figure 22 relabelled; INV-119 | Fixed | Figure 22 is now a "December 2025 help figure", tied to the Draft/Paid/Void payment statuses. |
+| 2 | Retainer list Balance; credit-note Balance | Fixed | INV-241 and line 391 no longer list Balance. INV-246 marks the last column unverified. |
+| 3 | INV-076 / line 201 Place of Supply | Fixed | Now cites figure 99 for the empty dropdown and figure 37 for the format only. |
+| 4 | Older-UI figures; INV-134, INV-130, INV-020 | Fixed | A new "Older-UI figures" note in the header lists them. INV-134, INV-130 and INV-020 are rewritten around the live figures. |
+| 5 | Demo placeholders (Payment Initiated, Viewed, SAMPLE receipt) | Fixed | INV-129, 201, 213 and 236 and the captions now say "placeholder". U-38 added. |
+| 6 | Wrong citations (lines 144, 161, 155; INV-096–098, 163, 200, 127/128) | Fixed | |
+| 7 | USD and non-India figures; Indian grouping | Fixed | Figures 63, 64 and 58 are flagged, and figure 66 is used for lakh grouping. Figure 70 (2Checkout, USD) is still unlabelled. |
+| 8 | 2025–2026 changes | Fixed | There is a What's New paragraph in §2.19, plus U-26 to U-38. The e-invoice ₹5 crore wording and the 30-day rule are corrected in §7. |
+| 9 | Gaps: project time, expenses, approvals, lifecycle, locking, debit notes, Zoho Payments, templates | Fixed | §2.19 adds all of them. Debit notes and Zoho Payments are correctly marked unevidenced. |
+| 10 | Stale notes and missing conditions | Fixed | Section 1 "Not checked", S10, S11, Sales Approval, Fetch IRN within 6 months, the sidebar Payment Links note, the "Carpentry" example and the TDS renumbering in §7 are all fixed. The unsourced "Payment Retention in Settings > Invoices" line is gone. |
+
+### New images 118–132 against items INV-249 to INV-266
+
+| Item | Mark | Reason |
+|---|---|---|
+| INV-249, 250, 251, 252, 254, 255, 256 | Supported | Figures 128–132 show these as stated. In INV-254, "2Checkout" appears as the Verifone card ("2Checkout is now Verifone"). |
+| INV-253 | **Not supported** | Figure 129's crop ends at "I want to add a field for salesperson". No "Billable Bills and Expenses" account is visible. "Secure Public Links" (line 709) is not visible either. |
+| INV-257 | **Not supported** | Figure 127 is the **template gallery** (help figure, US org: Templates list, Standard / Retail templates, Edit and + New). It is not the editor and shows no tabs and no preview. The caption at line 705 and the §2.19 prose are wrong. Figure 51 shows only the Other Details panel. |
+| INV-258, 259, 260 | Supported | Figures 119, 118 and 120 are older help UI, and figure 120 is a USD org. They are labelled older UI. |
+| INV-261 | Partly | Figure 121 shows the tooltip for a billable **bill** marked up 10% ("Marked up by $0.50"). Markup on an expense is not shown, and the raised rate column is hidden behind the tooltip. |
+| INV-262 | **Wrong** | In figure 122, **Save and Submit sits under the Save as Draft split arrow** (the primary button reads "Save as Draft ▴"). Save and Send has its own arrow. The item, the prose at line 679 and the caption at line 681 all say Save and Send. |
+| INV-263, 264 | Supported | Figure 124 also shows a "Custom Status" tab. |
+| INV-265, 266 | Supported | |
+
+New items: 14 Supported, 1 Partly, 2 Not supported, 1 Wrong.
+
+**Original 248 items.** The rewrites turn about 19 of the earlier non-Supported items into Supported: INV-005, 020, 076, 096–098, 119, 129, 130, 134, 163, 200, 201, 213, 236, 241, 246 and others. About 37 Partly marks remain. These are behaviour that a still image cannot show, such as sorting, focus and links opening, and they are acceptable.
+
+**Approximate totals for 266 items:** about 224 Supported, about 38 Partly, 2 Not supported, 1 Wrong.
+
+### New problems found
+
+1. **INV-262, line 679, caption at line 681:** Save and Submit is in the Save as Draft menu, not the Save and Send menu (figure 122).
+2. **INV-257, line 703 prose, caption at line 705:** figure 127 is the template gallery, not the editor. Either find an editor figure or move the tab list to the Unevidenced list.
+3. **INV-253, lines 673 and 709:** "Billable Bills and Expenses" and "Secure Public Links" are not in figure 129. Move them to the Unevidenced list, or recapture with the page scrolled down.
+4. **Line 59:** it cites figure 128 for Payment Links being listed as a module. That is figure 129.
+5. **INV-194 (figure 31, old) and the live figure 128 disagree.** The live Settings > Invoices tabs are Preferences, Fields, Buttons, Related Lists. Help figure 124 shows General, Approvals, Field Customization, Validation Rules, Custom Buttons, Related Lists, Custom Status. Mark INV-194 as the older UI and note that the set of tabs varies by organisation and plan.
+6. **Figure 129's "e-Invoice Attachment" is XRechnung (German e-invoicing).** The demo organisation is not a pure India setup, and line 709 lists it without saying so. Note this, and treat demo settings as layout evidence only.
+7. **Figures 120, 121, 122 and 127 come from US / USD organisations.** Add them to the non-India note, as was done for figures 63 and 64. Figure 70 (2Checkout, $) still needs that label too.
+
+### Remaining fixes before building
+Items 1–7 above. Nothing else from the first review is open.

@@ -10,7 +10,7 @@ import { authClient } from '../../lib/auth-client';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { AuthLayout } from './AuthLayout';
-import { useFirmTypes } from './fields';
+import { PasswordInput, useFirmTypes } from './fields';
 import SectionMessage from '@atlaskit/section-message';
 
 const a = labels.auth;
@@ -22,6 +22,7 @@ export function SignIn() {
   const [error, setError] = useState<Error | null>(null);
   const next = params.get('next') ?? '/app';
   const emailEnabled = useFirmTypes().data?.emailEnabled;
+  const [magicTo, setMagicTo] = useState<string | null>(null);
 
   return (
     <AuthLayout
@@ -54,19 +55,43 @@ export function SignIn() {
           navigate(next.startsWith('/') && !next.startsWith('//') ? next : '/app', { replace: true });
         }}
       >
-        {({ formProps, submitting }) => (
+        {({ formProps, submitting, getValues }) => (
           <form {...formProps} className="form">
+            {magicTo && (
+              <SectionMessage appearance="success" title={a.magicSentTitle}>
+                <p>{a.magicSent(magicTo)}</p>
+              </SectionMessage>
+            )}
             <Field name="email" label={a.email} isRequired defaultValue="" component={({ fieldProps }) => (
               <Textfield {...fieldProps} type="email" autoComplete="email" inputMode="email" />
             )} />
             <Field name="password" label={a.password} isRequired defaultValue="" component={({ fieldProps }) => (
-              <Textfield {...fieldProps} type="password" autoComplete="current-password" />
+              <PasswordInput {...fieldProps} autoComplete="current-password" />
             )} />
             <FormFooter align="start">
               <Button type="submit" appearance="primary" isLoading={submitting} shouldFitContainer>
                 {a.signIn}
               </Button>
             </FormFooter>
+            {emailEnabled && (
+              <Button
+                appearance="subtle"
+                shouldFitContainer
+                onClick={async () => {
+                  const email = String(getValues().email ?? '').trim();
+                  if (!/.+@.+\..+/.test(email)) {
+                    setError(new Error('Enter your email first, then ask for a log-in link.'));
+                    return;
+                  }
+                  setError(null);
+                  const res = await authClient.signIn.magicLink({ email, callbackURL: `${window.location.origin}${next.startsWith('/') && !next.startsWith('//') ? next : '/app'}` });
+                  if (res.error) setError(new Error(res.error.message ?? labels.common.errorGeneric));
+                  else setMagicTo(email);
+                }}
+              >
+                {a.magicLink}
+              </Button>
+            )}
           </form>
         )}
       </Form>

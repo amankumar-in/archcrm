@@ -9,7 +9,7 @@
 
 **Scope.** This file describes what these two products really do in the purchase-to-pay part of a business: who you buy from (vendors), what you order (purchase orders, subcontracts), what arrives on site (purchase receives), what the vendor charges (bills, subcontractor invoices), what you pay (payments made, advances), what you spend without a purchase order (expenses, direct costs), what the vendor gives back (vendor credits, refunds), who signs off (approvals), and how the spend compares with the plan (budgets, budget vs actuals). It walks through each screen, lists every control the sources show, and ends with a checklist in which every item cites a screenshot of the leader's real screen. It does not describe ArchCRM. India-specific adaptations are kept in section 7, apart from the description of the leaders.
 
-**Important caveat about screenshot age.** Update (20 December 2026, later the same day): images numbered 99–141 were captured from Zoho's public live demo of the current web app (S31) and replace the old help figures where the demo shows the same screen; the remaining old-UI figures are kept only where the demo does not show that screen or state. Zoho's help centre mixes three generations of screenshots: the 2017–2019 "red button" UI (most bill, PO, expense and vendor-credit figures), a 2022 UI (purchase receives), and the 2024–2026 "blue button" UI (approvals, payments made, TDS, the self-invoice bill page). The current product uses the blue UI. Where the old UI is the only evidence, the behaviour (fields, menus, dialogs) is still described in the current help text, but colours, button order and exact placement may have changed. Each caption says which generation it is.
+**Important caveat about screenshot age.** Update (20–21 December 2026): images numbered 99–146 were captured from Zoho's public live demo of the current web app (S31) and replace the old help figures where the demo shows the same screen. Old-UI figures still cited are kept only where the demo does not show that screen or state; checklist items standing on old UI that the current UI contradicts are marked "Old UI, superseded", and items standing on customer, Zoho Inventory or Invoices screens are flagged in place. Zoho's help centre mixes three generations of screenshots: the 2017–2019 "red button" UI (most bill, PO, expense and vendor-credit figures), a 2022 UI (purchase receives), and the 2024–2026 "blue button" UI (approvals, payments made, TDS, the self-invoice bill page). The current product uses the blue UI. Where the old UI is the only evidence, the behaviour (fields, menus, dialogs) is still described in the current help text, but colours, button order and exact placement may have changed. Each caption says which generation it is.
 
 ---
 
@@ -22,7 +22,7 @@ All URLs below were opened on 20 December 2026 with a headless browser (no sign-
 | S1 | https://www.zoho.com/in/books/help/bills/basic-functions.html | New Bill fields (Vendor Name, Shipping Address, Source/Destination of Supply, Delivery Address, Delivery Recipient GST Details, Bill#, Order Number, Bill Date, Due Date, Payment Terms), tax-inclusive/exclusive, header rows, Bulk Update Line Items, + Add Landed Cost, Add items in bulk, TDS/TCS, billable customer + project + markup, include open POs, Display Journal, Record Payment fields, Record Bulk Payment, Payments Made tab, Import Bills (1 MB, CSV/TSV/XLS, link to POs), shortcuts shift+b and c+b |
 | S2 | https://www.zoho.com/in/books/help/bills/functions.html | Use Credits, Create Invoice from bill (markup), delete applied credits, Expected Payment Date, Create Vendor Credits (auto-applies, bill becomes Paid), Customize template, Bill of Entry, landed costs (enable, allocate by Quantity/Value, Skip, Save & Next, allocate from another bill) |
 | S3 | https://www.zoho.com/in/books/help/bills/manage-bills.html | Bill statuses (Draft, Pending Approval, Open, Overdue, Unpaid, Partially Paid, Paid, Void), All Bills filter, custom views, column sort, Table icon column chooser (mandatory columns marked \*\*), Calendar view with "This month", Export Current View with password, Refresh List |
-| S4 | https://www.zoho.com/in/books/help/bills/other-actions.html | Edit (pencil), header rows (remove header keeps lines), PDF, Print, Print Self-Invoice for unregistered vendor under RCM, Attach (5 files × 5 MB; Drag & Drop, Cloud, Documents), Clone, Make Recurring, Void with reason ("Void it"), Convert to Draft to reactivate, Delete (payments/credits must be removed first), Export Bills with PII checkbox and password |
+| S4 | https://www.zoho.com/in/books/help/bills/other-actions.html | Edit (pencil), header rows (remove header keeps lines), PDF, Print, Print Self-Invoice for unregistered vendor under RCM, Attach (help text says 5 files × 5 MB, now outdated: current limit 5 × 10 MB, §3.10; Drag & Drop, Cloud, Documents), Clone, Make Recurring, Void with reason ("Void it"), Convert to Draft to reactivate, Delete (payments/credits must be removed first), Export Bills with PII checkbox and password |
 | S5 | https://www.zoho.com/in/books/help/bills/preferences.html | Bill settings tabs: Approvals, Fields (Notes "Show in all PDFs"), Validation Rules, Buttons, Related Lists |
 | S6 | https://www.zoho.com/in/books/help/purchase-order/ and /basic-functions.html, /functions.html, /manage-po.html, /other-actions.html, /preferences.html | Enable POs, New PO fields (Vendor Name, Deliver To Organization/Customer, Purchase Order#, Reference#, Date, Expected Delivery Date, Shipment Preference), Save as Draft / Save and Send, Pre-GST PO, auto-number gear popup, bulk add, PO from vendor page, Convert to Bill, Cancel Items (not service items; status becomes Closed), Reopen Cancelled Items, Expected Delivery Date (logged in history), Mark as Cancelled (Open only, cannot reopen), comments (internal), Customize template, statuses (Draft, Open, Closed, Cancelled, Partially Billed, Billed), filters, column chooser, export, email, share public link with expiry and secure verification, headers/subtotals as line items, PO close rule (receive / bill / both), Allow vendors to accept/decline, Custom Status |
 | S7 | https://www.zoho.com/inventory/help/purchase-orders/purchase-receive.html | Receive button on PO, New Purchase Receive (Purchase Receive#, Received Date, Quantity to receive, Select or Scan items, serial/batch), Save as In Transit / Save as Received, receive billed vs unbilled items, Convert to Bill from the Receives tab, edit, export, delete (Zoho Inventory help; Zoho Books shares this module when inventory is on) |
@@ -48,8 +48,15 @@ All URLs below were opened on 20 December 2026 with a headless browser (no sign-
 | S27 | https://v2.support.procore.com/product-manuals/budget-project/tutorials/read-a-budget/, /lock-a-budget/, /add-a-budget-line-item/ | Procore Standard Budget columns and formulas, negative values in red, lock/unlock budget, Create > Budget Line Item |
 | S28 | https://v2.support.procore.com/product-manuals/direct-costs-project/tutorials/create-a-direct-cost/ | Direct cost types (Expense, Invoice, Payroll), fields, Add Group, Add Line, auto-calculate vs override amount, Save As Draft / Save & Start Workflow, statuses that hit the budget |
 | S29 | https://v2.support.procore.com/product-manuals/commitments-ios/tutorials (create PO, view POs and subcontracts, respond to workflow) | iOS: quick create (+), PO fields on phone, offline creation, Purchase Orders / Subcontracts tabs, General / Schedule of Values / Change Orders subtabs, workflow banner, Respond (Approved, Reject, Return) with attachments |
-| S31 | https://www.zoho.com/in/books/accounting-software-demo/ (hash routes #/bills, #/bills/new, #/purchaseorders, #/purchaseorders/new, #/vendors, #/vendors/new, #/paymentsmade, #/paymentsmade/new, #/expenses, #/expenses/new, #/vendorcredits, #/vendorcredits/new, #/recurringbills, #/recurringbills/new) | Public live demo of the current Zoho Books India web app with generated sample data, no sign-in. Confirmed current list pages, view menus, ⋯ menus (Sort by, Import, Export submenus), Customize Columns modal, bulk bar, bill details states (overdue, pending approval, void), Review Unmatched Items, Credits Available, Comments & History panel, Edit/New Bill forms, PO, vendor, payment, expense, vendor credit and recurring bill screens. Nothing was saved, sent or recorded. |
 | S30 | https://apps.apple.com/us/app/procore/id374930542 | App exists; its store screenshots show field tools, not commitments (not used as evidence) |
+| S31 | https://www.zoho.com/in/books/accounting-software-demo/ (hash routes #/bills, #/bills/new, #/purchaseorders, #/purchaseorders/new, #/vendors, #/vendors/new, #/paymentsmade, #/paymentsmade/new, #/expenses, #/expenses/new, #/vendorcredits, #/vendorcredits/new, #/recurringbills, #/recurringbills/new) | Public live demo of the current Zoho Books India web app with generated sample data, no sign-in. Confirmed current list pages, view menus, ⋯ menus (Sort by, Import, Export submenus), Customize Columns modal, bulk bar, bill details states (overdue, pending approval, void), Review Unmatched Items, Credits Available, Comments & History panel, Edit/New Bill forms, PO, vendor, payment, expense, vendor credit and recurring bill screens. Nothing was saved, sent or recorded. |
+| S32 | https://www.zoho.com/in/books/help/documents/documents.html | Documents module, Autoscan, inbox statuses, inbox email address, clearing the inbox, add-on pricing (India ₹499/month) |
+| S33 | https://www.zoho.com/in/books/kb/bills/upload-bill-button-not-present.html | "Upload Bill" appears on Bills only after Autoscan is enabled |
+| S34 | https://www.zoho.com/in/books/help/gst/gstr2b-reconcile.html | GSTR-2B fetch, reconciliation tabs and actions, regenerate, QRMP rule |
+| S35 | https://www.zoho.com/in/books/academy/taxes-and-compliance/msme-45-days-payment-rule.html | MSME 45-day rule (Section 43B(h)); Zoho Books records MSME details and shows outstanding payments to MSME vendors |
+| S35b | https://www.zoho.com/in/books/help/gst/ims.html | Invoice Management System: pull, actions, review tabs, push to GSTN |
+| S36 | https://www.zoho.com/in/books/help/items/advanced-inventory.html | Zoho Inventory add-on extends Books inventory features (context for purchase receives) |
+| S37 | https://www.zoho.com/in/books/help/online-payments/icicibank-integration.html | Pay vendors via ICICI Bank from bills: fields, transfer types, OTP, bulk and advance payments |
 
 Not reachable: support.procore.com (old site) returned HTTP 403 to the headless browser; the v2 site states the old one is obsolete. No YouTube walkthrough was used, so no motion (animation timing) is evidenced from video; motion notes are marked unverified.
 
@@ -223,6 +230,8 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 **Approvals.** Purchase Receives can have approvals (S13).
 
+**Do purchase receives exist in Zoho Books India?** Settled as: only with inventory tracking and the Zoho Inventory add-on. The PO close rule and the approvals list both name Purchase Receives (S6, S13), and Books help says the add-on extends Books inventory features (S36); but the live Books demo sidebar has no Purchase Receives entry and `/in/books/help/purchase-receives/` returns 404. All receive screenshots (19–22) are Zoho Inventory screens.
+
 ### 3.8 Zoho Books: New Bill
 
 **Path.** Purchases > Bills > "+ New" (c+b), or PO > Convert to Bill, or Receive > Convert to Bill, or vendor > New Transaction > Bill.
@@ -255,7 +264,7 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 **Totals block.** Sub Total; Discount (number + %/₹ toggle; "Apply after tax"/"Apply before tax" link); Discount Account\* (required when discount is used; "You can create a new account with type as Expense or Other Expense."); tax lines (IGST, or CGST + SGST); Adjustment (label itself is editable, amount can be negative, help icon); TDS or TCS radio with rate picker; the computed TDS/TCS amount has a pencil to override; Total (₹). TDS applies on the Sub Total; TCS on the total including charges and taxes (S1).
 
-**Below the totals.** Notes, attachments ("You can upload a maximum of 5 files, 5MB each"), PDF template choice, then "Save as Draft" and "Save as Open"; with approvals, "Save and Submit"; with landed costs, "Save as Open and Apply Landed Costs" (S1, S2, S13).
+**Below the totals.** Notes, attachments (older help text says "5 files, 5MB each"; current limit is 5 files × 10 MB on bills, see §3.10), PDF template choice, then "Save as Draft" and "Save as Open"; with approvals, "Save and Submit"; with landed costs, "Save as Open and Apply Landed Costs" (S1, S2, S13).
 
 **Landed cost allocation.** After "Save as Open and Apply Landed Costs" (or later via "Allocate Landed Costs"), the "Allocate Landed Cost" dialog shows Charge, Amount, Allocation Method\* (Quantity / Value), "Balance: Rs. 0.00", a table ITEM DETAILS, AMOUNT (qty × rate), CHARGE (RS.) editable, Save / Cancel (`img/purchase-bills-38-zb-bill-landed-cost-allocation.png`). With several landed costs, "Save & Next" and "Skip" step through them. Landed costs can be allocated only to inventory-tracked items, and can come from another bill (More > Add Landed Costs) (S2).
 
@@ -315,7 +324,7 @@ The vendor page shares its layout with the customer page. Screens captured are o
 
 ![Bill More menu, old UI: Use Credits, Void (highlighted), Expected Payment Date, Clone, Make Recurring, Create Vendor Credits, View Journal, Delete. Source S4.](img/purchase-bills-45-zb-bill-void-dialog.png)
 
-**Attach.** Paperclip opens a popover "You can upload a maximum of 5 files, 5MB each" with three tiles: Drag & drop, Cloud, Documents (`img/purchase-bills-44-zb-bill-attach-files.png`).
+**Attach.** Attachment limit, stated once for the whole file: the current UI allows 5 files of 10 MB each on bills and payments and 10 files of 10 MB each on purchase orders (live demo, `img/purchase-bills-115-zb-live-bill-new-attachments.png`, `img/purchase-bills-121-zb-live-po-new-items.png`); the 2019 help figure and S4 text say 5 MB, which is outdated. The old paperclip popover had three tiles: Drag & drop, Cloud, Documents (`img/purchase-bills-44-zb-bill-attach-files.png`).
 
 **Record Payment (single bill).** Dialog "Payment for 13": Payment Made\* (INR; defaults to the balance; partial allowed), Payment Date\*, Payment Mode (Cash…), Paid Through\* (e.g., Petty Cash), Reference#, Notes, Attach File(s) ("You can upload a maximum of 5 files, 5MB each"), Save / Cancel (`img/purchase-bills-30-zb-bill-record-payment.png`). The current help adds "Tax Deducted" (Amount Withheld + Tax Account) and "Send a Payment Made email notification" (S1).
 
@@ -459,7 +468,7 @@ Enabled in Settings > General (S8). The profile form is shown in `img/purchase-b
 
 **Submit.** On create: Save as Draft dropdown > "Save and Submit" (`img/purchase-bills-67-zb-approval-save-submit.png`, invoice form). On a draft: "Submit for Approval" (S13).
 
-**Approve / Final Approve / Reject.** The details page shows "Submitted by:" (avatar chip), "Current Approver:" (multi-level), "View Approval Details", a WHAT'S NEXT banner "Verify and approve the submitted …" with Approve and Reject buttons, and an "Approve ▾" toolbar button whose menu has Approve, Final Approve (admins bypass remaining levels), Reject (`img/purchase-bills-68-zb-approval-approve.png`, `img/purchase-bills-69-zb-approval-final-approve.png`, `img/purchase-bills-70-zb-approval-reject.png`). Reject asks for a reason; a rejected transaction can be corrected and "Resubmit" (S13). In multi-level, any level's rejection rejects the whole transaction (S13).
+**Approve / Final Approve / Reject.** The details page shows "Submitted by:" (avatar chip), "Current Approver:" (multi-level), "View Approval Details", a WHAT'S NEXT banner "Verify and approve the submitted …" with Approve and Reject buttons, and an "Approve ▾" toolbar button whose menu has Approve, Final Approve, Reject (that Final Approve lets admins bypass remaining levels is unverified: the help gives no detail) (`img/purchase-bills-68-zb-approval-approve.png`, `img/purchase-bills-69-zb-approval-final-approve.png`, `img/purchase-bills-70-zb-approval-reject.png`). Reject asks for a reason; a rejected transaction can be corrected and "Resubmit" (S13). That a rejection at any level rejects the whole multi-level transaction is unverified (the help gives no detail). A bill awaiting approval shows the same Approve split button and Approve/Reject banner as the Invoices screens (`img/purchase-bills-107-zb-live-bill-detail-pending-approval.png`); no bill or PO approval settings page was captured (U-56).
 
 ![Reject button in the WHAT'S NEXT banner of a submitted transaction (multi-level, with Current Approver). Source S13.](img/purchase-bills-70-zb-approval-reject.png)
 
@@ -489,7 +498,7 @@ Enabled in Settings > General (S8). The profile form is shown in `img/purchase-b
 
 **Budget vs Actuals report.** Customise Report (budget, filter: All Accounts / Accounts with Transactions / Budget Accounts / either; basis Accrual or Cash; period; From/To), Export As (PDF, XLS, XLSX), Print (S14).
 
-**Note.** Zoho budgets are per ledger account (and optionally per reporting tag), not per project cost code. Procore's Budget tool (3.20) is the construction-grade model.
+**Note.** Zoho budgets are per ledger account (and optionally per reporting tag), not per project cost code. (The build judgement this raises is in section 7, #11.)
 
 ### 3.17 Zoho Books: TDS settings
 
@@ -671,6 +680,48 @@ The column icon itself opens a small menu "Customize Columns" / "Wrap Text" (pag
 
 ![Recurring bill profile: list rows with vendor, amount, frequency, status (EXPIRED, ACTIVE, STOPPED) and "Next Bill on 11 Jun 2027"; header pencil, "Create Bill", "More ▾", close; tabs Overview and Recent Activities; Bill Amount, Next Bill Date, Recurring Period; DETAILS Profile Status "Expired" badge, Start Date, End Date, Payment Terms; "All Child Bills ▾" with each child bill's number, date, amount, status and a "Record Payment" button. Source S31.](img/purchase-bills-141-zb-live-recurring-bill-detail.png)
 
+### 3.24 Zoho Books: Documents inbox and Autoscan (how bills and receipts arrive)
+
+The Documents module (sidebar "Documents") holds an Inbox of uploaded or emailed files. On first entry Zoho asks to enable Autoscan; each file is then read automatically and shows a status: "Scan in progress", "Processed" (date, amount, vendor and reference captured) or "Unreadable" (S32). Files arrive by Upload File (computer or cloud apps), from the phone apps, or by email to a unique organization inbox address ("Send your document(s) to…", with "Choose your own"). Opening a document shows the transaction form beside it ("Add to" Bill or Expense), prefilled from the scan; once added to or matched with a transaction, or moved to a folder, it leaves the Inbox. The "Upload Bill" button on the Bills list appears only after Autoscan is enabled (S33). Autoscan is included up to a quota, then an add-on (India ₹499/month) (S32).
+
+![Live demo Documents > Files: left nav All Documents, INBOXES (Bank Statements), FOLDERS with search and +, Trash; top "Configure", "Upload File ▾", ⋮; "Filter By: Status: All"; rows with file name and status chip "Scan in progress" (blue), "Unreadable" (orange) or "Processed" (green, with captured amount, vendor, date, Ref #), UPLOADED BY (email), UPLOADED ON. Source S31.](img/purchase-bills-142-zb-live-documents-inbox.png)
+
+![Live demo: a document opened from the inbox. Left: the file ("image1.png", "1 of 1" pager, Download). Right: "Record Expense" form with an "Add to ▾" switcher at top right; footer "Save (alt+s)", "Save and Next (alt+n)", "Skip for Now", Cancel. Source S31.](img/purchase-bills-143-zb-live-documents-add-to-expense.png)
+
+### 3.25 Zoho Books: Payables reports
+
+Reports > Reports Center > Payables lists Vendor Balance Summary, AP Aging Summary, AP Aging Details, Bill Details, Vendor Credit Details, Payments Made, Refund History, Purchase Order Details, Purchase Orders by Vendor. "Purchases and Expenses" holds Purchases by Vendor, Purchases by Item, Expense Details, Expenses by Category, Expenses by Customer, Expenses by Project, Expenses by Employee (live demo page text). TDS reports were not checked (U-57).
+
+![Live demo Reports Center, Payables category (9): Vendor Balance Summary, AP Aging Summary, AP Aging Details, Bill Details, Vendor Credit Details, Payments Made, Refund History, Purchase Order Details, Purchase Orders by Vendor, each with a favourite star and "System Generated". Source S31.](img/purchase-bills-144-zb-live-reports-payables.png)
+
+![Live demo "AP Aging Summary By Bill Due Date": Filters As of Today, Aging By Bill Due Date, Entities, More Filters, Run Report; Group By, Show By "Outstanding Bill Amount", Aging Intervals "4 X 15 Days", Customize Report Columns; columns VENDOR NAME, TOTAL (FCY), CURRENT, 1-15, 16-30, 31-45, > 45 DAYS, TOTAL with amounts as links; Export ▾ and refresh. Amounts use Indian grouping (₹6,19,27,481.00). Source S31.](img/purchase-bills-145-zb-live-ap-aging-summary.png)
+
+![Live demo "Vendor Balance Summary" for a date range: VENDOR NAME, BILLED AMOUNT, AMOUNT PAID, CLOSING BALANCE, OPENING BALANCE, DEBIT, CREDIT, OPENING BALANCE (FCY)…, Total row; Customize Report Columns (19). Source S31.](img/purchase-bills-146-zb-live-vendor-balance-summary.png)
+
+### 3.26 Zoho Books India: GST input-credit reconciliation (GSTR-2B and IMS)
+
+Described from help text only; no screenshot captured (U-46, U-47).
+
+- **GSTR-2B reconciliation (S34).** Needs API access enabled on the GST portal. GST Filing > month > View Summary > GSTR-2B > "Fetch Summary" (OTP from the portal if the session expired). Invoices are sorted into Missing in GSTN ("Add to GSTN"), Missing in Zoho Books ("Create and Match"), Partially Matched ("Accept" or "Modify and Match"), Matched and Reconciled. GSTR-2B can be regenerated when IMS actions change after the 14th; QRMP taxpayers generate it only in the quarter's last month.
+- **Invoice Management System (S35b).** GST Filing > View Returns > IMS Dashboard > IMS Inward Supplies > "Pull From GSTN". Each supplier invoice is Accepted (enters GSTR-2B), Rejected, Pending (stays in IMS) or No Action (deemed accepted). Review tabs: Matched (accept or pending only), Partially Matched (accept, reject, pending), Missing in Zoho Books (reject or pending only), Reviewed ("Reset Reconciliation"). "Push to GSTN" sends actions to the portal (Ready to be Pushed, Pushed, Failed Transactions). Actions can change until GSTR-3B is filed.
+
+### 3.27 Zoho Books India: paying vendors from the bank
+
+From help text (S37): with the ICICI Bank integration (India edition, corporate current account, MFA, user-level), a bill gets "Pay via ICICI Bank": Balance Due, Amount (full or part), From Account, To Account, Transaction Type (ICICI Fund Transfer, IMPS, NEFT, RTGS), then OTP. Bulk bill payments, vendor advances and GST payments are also supported; vendor bank accounts are added from the vendor's More menu with IFSC validation (U-48). The live demo shows only the entry point, the hint "Initiate payments for your bills directly from Zoho Books by integrating with one of our partner banks. Set Up Now" (`img/purchase-bills-131-zb-live-pm-new-bill-payment.png`). The reviewer notes new ICICI integrations are temporarily disabled (not verified).
+
+### 3.28 Procore: scope of the invoicing description, and gaps
+
+- **Which experience.** The invoicing tutorials used (S26) are v2 help articles; this file does not establish whether their figures show the legacy or the "Modernized Commitment Invoicing" experience. Per the reviewer's source (https://support.procore.com/products/online/modernized-commitment-invoicing-transition-guide/things-to-know, blocked to my headless browser), the legacy experience is discontinued on 12 January 2027; in the modernized one the SOV locks while an invoice is Under Review or Approved, and workflows open in a "New Workflows" side panel. Treat images 86–91 as help-article illustrations of unconfirmed experience.
+- **Billing periods.** An invoice administrator must create a billing period and it must be Open before "Invite to Bill"; invites cannot be sent after the period's due date; a direct cost's Received Date must fall inside the billing period (S26, S28; U-50).
+- **Invoice statuses and amount locking.** Only "Under Review" is confirmed by the reviewer's sources; Draft, Revise and Resubmit and Approved are unverified. SOV and amounts lock while Under Review or Approved in the modernized experience (U-51).
+- **Commitment change orders.** 1, 2 or 3 tiers, fixed after the first CCO; the commitment must be Approved or Complete; CCOs can be created from Change Events; schedule impact can update the completion date (S24, S22; U-52).
+- **Payments Issued.** Optional tab ("Enable Payments") recording payments against invoices (U-53).
+- **Lien rights and compliance.** Procore Pay lien-rights tab, payment requirements and holds; "Compliance Template" setting (S24; U-54).
+- **PO "Assigned To".** Reported on the create-PO tutorial (U-55).
+- **Other omissions noted by the reviewer:** Replace-SOV blocked once lines are billed with Always Editable SOV on; cross-project duplicate contract-number warning; sliding-scale retention overriding default retainage; RFQ due days and Field Initiated Change Orders settings (S24).
+
+**Image status.** Procore images 78–92 are help-article illustrations (older UI, orange callouts, some redacted skeleton rows); none is confirmed as the current UI. Zoho phone images 93–98 are marketing renders and App Store promo art, not captured screens.
+
 ---
 
 ## 4. Phone app
@@ -761,18 +812,18 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-006** The vendor form has tabs Other Details, Address, Contact Persons, Bank Details, Custom Fields, Reporting Tags, Remarks, with Other Details open by default. Evidence: img/purchase-bills-01-zb-vendor-new-form.png
 - [ ] **PUR-007** Other Details has GST Treatment\*, GSTIN / UIN\* with a "Get Taxpayer details" link, Source of Supply\* shown as "[state code] - State", PAN with "Validate", and an "MSME Registered?" checkbox. Evidence: img/purchase-bills-01-zb-vendor-new-form.png
 - [ ] **PUR-008** The vendors view selector opens a dropdown with a search box, a DEFAULT FILTERS group with a count badge, the views All vendors, Active Vendors, CRM Vendors, Duplicate Vendors, Inactive Vendors, Vendors - Reorder Items, and "+ New View" at the bottom. Evidence: img/purchase-bills-123-zb-live-vendors-filter.png
-- [ ] **PUR-009** The vendor details header shows Edit, an attach (paperclip) button, a primary "New Transaction ▾", "More ▾" and a close X. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png, img/purchase-bills-07-zb-vendor-new-transaction-po.png
+- [ ] **PUR-009** *[Evidence is a customer record (shared contacts component); confirm on a vendor.]* The vendor details header shows Edit, an attach (paperclip) button, a primary "New Transaction ▾", "More ▾" and a close X. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png, img/purchase-bills-07-zb-vendor-new-transaction-po.png
 - [ ] **PUR-010** New Transaction on a vendor lists, under a PURCHASES heading: Bill, Bill Payment, Expense, Recurring Bill, Recurring Expense, Purchase Order, Vendor Credits, Journals. Evidence: img/purchase-bills-07-zb-vendor-new-transaction-po.png
-- [ ] **PUR-011** The contact details page has tabs including Overview, Comments, Transactions, Mails, Statement. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
-- [ ] **PUR-012** The Overview left column has a collapsible OTHER DETAILS section with currency, payment terms, portal status ("Enabled (1 of 2 Contacts)"), portal language, GST treatment, GSTIN and PAN. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
-- [ ] **PUR-013** "Add Additional Address" opens a popover with Attention, Country / Region and a Tax Information dropdown that lists GSTINs with their state and offers "Manage Tax Informations". Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
-- [ ] **PUR-014** The More menu on a contact groups actions with dividers and ends with "Mark as Inactive" and "Delete". Evidence: img/purchase-bills-06-zb-vendor-more-menu-inactive.png
-- [ ] **PUR-015** The Overview shows an income/spend chart with a period selector and an Accrual/Cash basis selector. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png, img/purchase-bills-06-zb-vendor-more-menu-inactive.png
+- [ ] **PUR-011** *[Evidence is a customer record (shared contacts component); confirm on a vendor.]* The contact details page has tabs including Overview, Comments, Transactions, Mails, Statement. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
+- [ ] **PUR-012** *[Evidence is a customer record (shared contacts component); confirm on a vendor.]* The Overview left column has a collapsible OTHER DETAILS section with currency, payment terms, portal status ("Enabled (1 of 2 Contacts)"), portal language, GST treatment, GSTIN and PAN. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
+- [ ] **PUR-013** *[Evidence is a customer record (shared contacts component); confirm on a vendor.]* "Add Additional Address" opens a popover with Attention, Country / Region and a Tax Information dropdown that lists GSTINs with their state and offers "Manage Tax Informations". Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png
+- [ ] **PUR-014** *[Evidence is a customer record (shared contacts component); confirm on a vendor.]* The More menu on a contact groups actions with dividers and ends with "Mark as Inactive" and "Delete". Evidence: img/purchase-bills-06-zb-vendor-more-menu-inactive.png
+- [ ] **PUR-015** *[Evidence is a customer record (shared contacts component); confirm on a vendor.]* The Overview shows an income/spend chart with a period selector and an Accrual/Cash basis selector. Evidence: img/purchase-bills-03-zb-vendor-additional-gstin.png, img/purchase-bills-06-zb-vendor-more-menu-inactive.png
 - [ ] **PUR-016** The vendor Statement tab has a period dropdown ("This Month"), "Filter By: All", Print, PDF and Excel icons, a "Send Email" button and a "Vendor Statement For <name>" preview with the date range. Evidence: img/purchase-bills-126-zb-live-vendor-statement.png
 - [ ] **PUR-017** "Create TDS Certificate" has Vendor\*, Certificate Number\*, Certificate Type\*, Start Date\*, End Date\*, Issue Date, Upload Certificate (1 MB limit text), TDS Tax\* (section + rate pickers), Notes, Save and Cancel. Evidence: img/purchase-bills-04-zb-vendor-tds-certificate.png
 - [ ] **PUR-018** Dates in the TDS certificate form use dd/MM/yyyy. Evidence: img/purchase-bills-04-zb-vendor-tds-certificate.png
 - [ ] **PUR-019** The vendor page shows unused credits and payment terms in its summary area. Evidence: img/purchase-bills-07-zb-vendor-new-transaction-po.png
-- [ ] **PUR-020** Empty billing/shipping address shows "No Billing Address - Add new address" inline links. Evidence: img/purchase-bills-06-zb-vendor-more-menu-inactive.png
+- [ ] **PUR-020** *[Evidence is a customer record (shared contacts component); confirm on a vendor.]* Empty billing/shipping address shows "No Billing Address - Add new address" inline links. Evidence: img/purchase-bills-06-zb-vendor-more-menu-inactive.png
 
 ### 6.2 Purchase orders: list
 
@@ -781,8 +832,8 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-023** The column chooser opens from a table icon at the left of the header row, lists columns as checkboxes, and each row has a drag handle to reorder. Evidence: img/purchase-bills-17-zb-po-rearrange-columns.png
 - [ ] **PUR-024** Mandatory columns (DATE, PURCHASE ORDER#, VENDOR NAME, STATUS, AMOUNT) are marked with \*\* and cannot be unticked. Evidence: img/purchase-bills-17-zb-po-rearrange-columns.png
 - [ ] **PUR-025** Optional PO columns include REFERENCE#, BILLED STATUS, EXPECTED DELIVERY DATE and COMPANY NAME (off by default). Evidence: img/purchase-bills-17-zb-po-rearrange-columns.png
-- [ ] **PUR-026** Opening a PO collapses the list into a left column showing vendor, PO number link, date, amount and coloured status per row, with "+ New" and a menu above. Evidence: img/purchase-bills-11-zb-po-detail-view.png
-- [ ] **PUR-027** The selected row stays highlighted in the collapsed list. Evidence: img/purchase-bills-11-zb-po-detail-view.png
+- [ ] **PUR-026** *[Old UI, superseded: test against image 106 (current split list) instead; keep only if the current product still shows this.]* Opening a PO collapses the list into a left column showing vendor, PO number link, date, amount and coloured status per row, with "+ New" and a menu above. Evidence: img/purchase-bills-11-zb-po-detail-view.png
+- [ ] **PUR-027** *[Old UI, superseded: test against image 106 (selected row shaded) instead; keep only if the current product still shows this.]* The selected row stays highlighted in the collapsed list. Evidence: img/purchase-bills-11-zb-po-detail-view.png
 
 ### 6.3 Purchase orders: create
 
@@ -799,27 +850,27 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 ### 6.4 Purchase orders: details and actions
 
 - [ ] **PUR-037** The PO details toolbar (current UI) has Edit, Send Email, "PDF/Print ▾", "Convert to Bill" and ⋯, with a comments icon and close at the top right. Evidence: img/purchase-bills-119-zb-live-po-detail.png, img/purchase-bills-118-zb-live-po-detail-more.png
-- [ ] **PUR-038** A "WHAT'S NEXT" tab shows a "Complete Your Purchase" card explaining that bills and receives can be created in any sequence, with action buttons. Evidence: img/purchase-bills-12-zb-po-convert-to-bill.png, img/purchase-bills-19-zi-receive-button.png
-- [ ] **PUR-039** PO details have tabs COMMENTS & HISTORY and BILLS (and RECEIVES when inventory is on). Evidence: img/purchase-bills-12-zb-po-convert-to-bill.png, img/purchase-bills-19-zi-receive-button.png
-- [ ] **PUR-040** The history timeline lists events with date-time, an icon, the text and the user (e.g., "Purchase order converted to Bill 21 View the bill by …"), plus "+ Add Comment". Evidence: img/purchase-bills-11-zb-po-detail-view.png
-- [ ] **PUR-041** The PO preview renders the PDF template with a coloured status ribbon (Open blue, Closed green) and a "Customize ▾" button. Evidence: img/purchase-bills-11-zb-po-detail-view.png, img/purchase-bills-119-zb-live-po-detail.png
-- [ ] **PUR-042** The PO page shows the linked bill status ("Bill Status: BILLED"). Evidence: img/purchase-bills-11-zb-po-detail-view.png
+- [ ] **PUR-038** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* *[Old UI, superseded: test against PUR-201 (WHAT'S NEXT is now a banner, not a tab) instead; keep only if the current product still shows this.]* A "WHAT'S NEXT" tab shows a "Complete Your Purchase" card explaining that bills and receives can be created in any sequence, with action buttons. Evidence: img/purchase-bills-12-zb-po-convert-to-bill.png, img/purchase-bills-19-zi-receive-button.png
+- [ ] **PUR-039** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* *[Old UI, superseded: test against PUR-201 and image 118 instead; keep only if the current product still shows this.]* PO details have tabs COMMENTS & HISTORY and BILLS (and RECEIVES when inventory is on). Evidence: img/purchase-bills-12-zb-po-convert-to-bill.png, img/purchase-bills-19-zi-receive-button.png
+- [ ] **PUR-040** *[Old UI, superseded: test against PUR-188 (Comments & History side panel) instead; keep only if the current product still shows this.]* The history timeline lists events with date-time, an icon, the text and the user (e.g., "Purchase order converted to Bill 21 View the bill by …"), plus "+ Add Comment". Evidence: img/purchase-bills-11-zb-po-detail-view.png
+- [ ] **PUR-041** *[Old UI, superseded: test against PUR-037 and image 119 instead; keep only if the current product still shows this.]* The PO preview renders the PDF template with a coloured status ribbon (Open blue, Closed green) and a "Customize ▾" button. Evidence: img/purchase-bills-11-zb-po-detail-view.png, img/purchase-bills-119-zb-live-po-detail.png
+- [ ] **PUR-042** *[Old UI, superseded: test against image 118 instead; keep only if the current product still shows this.]* The PO page shows the linked bill status ("Bill Status: BILLED"). Evidence: img/purchase-bills-11-zb-po-detail-view.png
 - [ ] **PUR-043** More on an Open PO lists Expected Delivery Date, Cancel Items, Clone, Delete and Mark as Received. Evidence: img/purchase-bills-118-zb-live-po-detail-more.png
 - [ ] **PUR-044** Expected Delivery Date opens a calendar dialog showing the current date, with required Notes and Save/Cancel. Evidence: img/purchase-bills-14-zb-po-expected-delivery-dialog.png
 - [ ] **PUR-045** Cancel Items shows ITEM DETAILS, QUANTITY ORDERED, BILLED and an editable QUANTITY TO CANCEL per line, with a remove icon per line. Evidence: img/purchase-bills-13-zb-po-cancel-items-dialog.png
-- [ ] **PUR-046** A branch label ("Branch: Head Office") appears above the PO number when branches are enabled. Evidence: img/purchase-bills-19-zi-receive-button.png
+- [ ] **PUR-046** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* A branch label ("Branch: Head Office") appears above the PO number when branches are enabled. Evidence: img/purchase-bills-19-zi-receive-button.png
 - [ ] **PUR-047** A "Show PDF View" toggle switches the details page between PDF preview and data view. Evidence: img/purchase-bills-19-zi-receive-button.png, img/purchase-bills-43-zb-bill-print-self-invoice.png
 
 ### 6.5 Purchase receives (goods receipt)
 
-- [ ] **PUR-048** An issued PO shows a "Receive" button in the toolbar and in the WHAT'S NEXT card. Evidence: img/purchase-bills-19-zi-receive-button.png
-- [ ] **PUR-049** New Purchase Receive has Purchase Receive#\* (auto, gear) and Received Date\*. Evidence: img/purchase-bills-20-zi-receive-form.png
-- [ ] **PUR-050** The receive form shows a hint with a "Select or Scan items" link to pick or barcode-scan items from the PO. Evidence: img/purchase-bills-20-zi-receive-form.png
-- [ ] **PUR-051** The receive table shows ORDERED, already received (USED) and an editable QUANTITY TO RECEIVE per item, with a remove icon. Evidence: img/purchase-bills-20-zi-receive-form.png
-- [ ] **PUR-052** The receive form has "Notes (For Internal Use)". Evidence: img/purchase-bills-20-zi-receive-form.png
-- [ ] **PUR-053** The save button is a split button "Save as In Transit" whose arrow offers "Save as Received". Evidence: img/purchase-bills-20-zi-receive-form.png
-- [ ] **PUR-054** On a partly billed PO, radios "Receive Unbilled items" / "Receive Billed items" appear; billed items are grouped under their bill number with "Remove Bill". Evidence: img/purchase-bills-21-zi-receive-billed-unbilled.png
-- [ ] **PUR-055** The PO's RECEIVES tab shows a count and lists PURCHASE RECEIVE#, RECEIVED ON, BILL#, with "Convert to Bill" and a delete icon per row. Evidence: img/purchase-bills-22-zi-receive-convert-to-bill.png
+- [ ] **PUR-048** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* An issued PO shows a "Receive" button in the toolbar and in the WHAT'S NEXT card. Evidence: img/purchase-bills-19-zi-receive-button.png
+- [ ] **PUR-049** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* New Purchase Receive has Purchase Receive#\* (auto, gear) and Received Date\*. Evidence: img/purchase-bills-20-zi-receive-form.png
+- [ ] **PUR-050** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* The receive form shows a hint with a "Select or Scan items" link to pick or barcode-scan items from the PO. Evidence: img/purchase-bills-20-zi-receive-form.png
+- [ ] **PUR-051** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* The receive table shows ORDERED, already received (USED) and an editable QUANTITY TO RECEIVE per item, with a remove icon. Evidence: img/purchase-bills-20-zi-receive-form.png
+- [ ] **PUR-052** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* The receive form has "Notes (For Internal Use)". Evidence: img/purchase-bills-20-zi-receive-form.png
+- [ ] **PUR-053** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* The save button is a split button "Save as In Transit" whose arrow offers "Save as Received". Evidence: img/purchase-bills-20-zi-receive-form.png
+- [ ] **PUR-054** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* On a partly billed PO, radios "Receive Unbilled items" / "Receive Billed items" appear; billed items are grouped under their bill number with "Remove Bill". Evidence: img/purchase-bills-21-zi-receive-billed-unbilled.png
+- [ ] **PUR-055** *[Evidence is a Zoho Inventory screen; in Zoho Books India this applies only with inventory and the Zoho Inventory add-on (see 3.7).]* The PO's RECEIVES tab shows a count and lists PURCHASE RECEIVE#, RECEIVED ON, BILL#, with "Convert to Bill" and a delete icon per row. Evidence: img/purchase-bills-22-zi-receive-convert-to-bill.png
 
 ### 6.6 Bills: create
 
@@ -848,14 +899,14 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 
 ### 6.7 Bills: list
 
-- [ ] **PUR-078** The bills view selector has a search box, DEFAULT FILTERS with a count (11) and stars, views starting All, Draft, PendingApproval, Open, Pending, Overdue, Unpaid, and "New View". Evidence: img/purchase-bills-99-zb-live-bills-filter.png
-- [ ] **PUR-079** The bills top bar has "Upload Bill ▾", "+ New ▾", a settings gear, list/split/calendar view toggles and "Page Tips". Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
+- [ ] **PUR-078** The bills view selector has a search box, a DEFAULT FILTERS group with a count, a star on each view and "New View". The real bill views are All, Draft, Pending Approval, Open, Overdue, Unpaid, Partially Paid, Paid, Void (S3); in image 99 the labels "PendingApproval", a second "Draft" and "Pending" are demo-generated artefacts, not real views. Evidence: img/purchase-bills-99-zb-live-bills-filter.png
+- [ ] **PUR-079** *[Old UI, superseded: test against PUR-174 and image 99 (current top bar: list/calendar toggle, + New, ⋯, insights; no gear, Upload Bill or Page Tips) instead; keep only if the current product still shows this.]* The bills top bar has "Upload Bill ▾", "+ New ▾", a settings gear, list/split/calendar view toggles and "Page Tips". Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
 - [ ] **PUR-080** Bill list columns are DATE, BILL#, REFERENCE NUMBER, VENDOR NAME, STATUS, DUE DATE, AMOUNT, BALANCE DUE, with a search icon at the end of the header. Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
 - [ ] **PUR-081** Clicking a column header sorts by it and shows an arrow; the sorted header is highlighted. Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
 - [ ] **PUR-082** Status is coloured text: OVERDUE orange, PAID and PARTIALLY PAID green. Evidence: img/purchase-bills-40-zb-bills-sort-columns.png
 - [ ] **PUR-083** Overdue bills show how late they are ("OVERDUE BY 2 DAYS"). Evidence: img/purchase-bills-31-zb-bills-bulk-select-more.png
-- [ ] **PUR-084** Selecting rows shows a bulk bar with "Link to existing Purchase Order", PDF, Print, "More ▾" and "n Bill(s) Selected". Evidence: img/purchase-bills-31-zb-bills-bulk-select-more.png
-- [ ] **PUR-085** Bulk More lists Record Bulk Payment, Bulk Update, Bulk Delete. Evidence: img/purchase-bills-31-zb-bills-bulk-select-more.png
+- [ ] **PUR-084** *[Old UI, superseded: test against PUR-173 instead; keep only if the current product still shows this.]* Selecting rows shows a bulk bar with "Link to existing Purchase Order", PDF, Print, "More ▾" and "n Bill(s) Selected". Evidence: img/purchase-bills-31-zb-bills-bulk-select-more.png
+- [ ] **PUR-085** *[Old UI, superseded: test against PUR-173 (Record Bulk Payment and Delete are now direct buttons; Bulk Update not shown) instead; keep only if the current product still shows this.]* Bulk More lists Record Bulk Payment, Bulk Update, Bulk Delete. Evidence: img/purchase-bills-31-zb-bills-bulk-select-more.png
 - [ ] **PUR-086** Record Bulk Payment has Paid Through\*, Payment Mode, a running Total, and one block per vendor with Payment Date\*, Reference#, Payment Amount and a Show/Hide Bills toggle revealing a selectable bill table. Evidence: img/purchase-bills-32-zb-bills-record-bulk-payment.png
 - [ ] **PUR-087** Calendar view ("Bills Summary") shows month tabs, a month-picker icon and a month grid with overdue amounts on their due dates; the list toggle shows a "List View" tooltip. Evidence: img/purchase-bills-105-zb-live-bills-calendar.png
 - [ ] **PUR-088** Export Current View offers CSV, XLS, XLSX, a password field and a 10,000-row limit note with a backup link. Evidence: img/purchase-bills-42-zb-bills-export-current-view.png
@@ -870,7 +921,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-094** PDF ▾ offers Print and "Print Self-Invoice" for reverse-charge bills from unregistered vendors. Evidence: img/purchase-bills-43-zb-bill-print-self-invoice.png
 - [ ] **PUR-095** A reverse-charge bill shows a "Reverse Charge Summary" table by tax component and a "Self Invoice Number". Evidence: img/purchase-bills-43-zb-bill-print-self-invoice.png
 - [ ] **PUR-096** The bill PDF shows a status ribbon (Open blue, Overdue orange) and Balance Due. Evidence: img/purchase-bills-43-zb-bill-print-self-invoice.png, img/purchase-bills-44-zb-bill-attach-files.png
-- [ ] **PUR-097** The attach popover says "You can upload a maximum of 5 files, 5MB each" and offers Drag & drop, Cloud and Documents. Evidence: img/purchase-bills-44-zb-bill-attach-files.png
+- [ ] **PUR-097** The attach control on a bill offers local upload, Cloud and Documents. Current limit (live demo): 5 files of 10 MB each on bills and payments, 10 files of 10 MB on purchase orders; the older help figure (5 MB) is outdated. Evidence: img/purchase-bills-115-zb-live-bill-new-attachments.png, img/purchase-bills-121-zb-live-po-new-items.png, img/purchase-bills-44-zb-bill-attach-files.png
 - [ ] **PUR-098** Bill More lists Use Credits, Void, Expected Payment Date, Clone, Make Recurring, Create Vendor Credits, View Journal, Delete (with dividers). Evidence: img/purchase-bills-45-zb-bill-void-dialog.png
 - [ ] **PUR-099** Record Payment for a bill: Payment Made\* (currency shown), Payment Date\*, Payment Mode, Paid Through\*, Reference#, Notes, Attach File(s), Save/Cancel; dialog title "Payment for <bill#>". Evidence: img/purchase-bills-30-zb-bill-record-payment.png
 - [ ] **PUR-100** The Payments Made tab on a bill shows a count, DATE, PAYMENT #, REFERENCE#, PAYMENT MODE, AMOUNT, and edit/delete icons on the row. Evidence: img/purchase-bills-33-zb-bill-payments-made-tab.png
@@ -901,7 +952,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-119** Attach Receipt offers Attach from Desktop, Attach from Cloud, Attach from Documents. Evidence: img/purchase-bills-58-zb-expense-attach-receipt.png
 - [ ] **PUR-120** Itemize turns the expense into a table (Expense Account, Notes, Tax, Amount) with "< Back to single expense view". Evidence: img/purchase-bills-56-zb-expense-itemize.png
 - [ ] **PUR-121** Each itemized line's ⋯ menu has Change Order, Remove, Associate Tags. Evidence: img/purchase-bills-56-zb-expense-itemize.png
-- [ ] **PUR-122** Ticking reverse charge on an expense shows "Reverse Charge" and "Eligible For ITC" under the tax and makes Invoice# required. Evidence: img/purchase-bills-57-zb-expense-reverse-charge.png
+- [ ] **PUR-122** Ticking reverse charge on an expense shows "Reverse Charge" and "Eligible For ITC" under the tax. In the current UI Invoice#\* is required on an expense whether or not reverse charge is ticked. Evidence: img/purchase-bills-57-zb-expense-reverse-charge.png, img/purchase-bills-134-zb-live-expense-new.png
 - [ ] **PUR-123** Record Mileage has Employee, Vehicle, Distance travelled / Odometer reading, Distance with unit, the rate ("Rate per km = Rs.10.00 Change") and a read-only computed Amount. Evidence: img/purchase-bills-59-zb-expense-mileage.png
 - [ ] **PUR-124** Mileage expenses can be billable to a customer and linked to a project. Evidence: img/purchase-bills-59-zb-expense-mileage.png
 - [ ] **PUR-125** Expense list columns: DATE, EXPENSE ACCOUNT, REFERENCE#, VENDOR NAME, PAID THROUGH, CUSTOMER NAME, STATUS. Evidence: img/purchase-bills-60-zb-expense-status-list.png
@@ -918,14 +969,14 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 
 ### 6.12 Approvals
 
-- [ ] **PUR-133** Module settings have tabs General, Approvals, Field Customization, Validation Rules, Custom Buttons, Related Lists, Custom Status. Evidence: img/purchase-bills-66-zb-approvals-type.png
-- [ ] **PUR-134** Approval Type is chosen from cards (No Approval, Simple Approval, Multi-Level Approval) each with a one-line explanation; approvers are listed with avatar and email. Evidence: img/purchase-bills-66-zb-approvals-type.png
-- [ ] **PUR-135** New Custom Approval has a name, description (500 chars), criteria rows with field, operator and value, "Add Criterion", and a choice of Configure Approval Flow / Auto Approve / Auto Reject. Evidence: img/purchase-bills-72-zb-custom-approval.png
-- [ ] **PUR-136** The Save as Draft split button offers "Save and Submit" when approvals are on. Evidence: img/purchase-bills-67-zb-approval-save-submit.png
-- [ ] **PUR-137** A submitted transaction shows "Submitted by" with the user chip and a WHAT'S NEXT banner with Approve and Reject buttons. Evidence: img/purchase-bills-68-zb-approval-approve.png
-- [ ] **PUR-138** Multi-level shows "Current Approver" and "View Approval Details". Evidence: img/purchase-bills-69-zb-approval-final-approve.png, img/purchase-bills-70-zb-approval-reject.png
-- [ ] **PUR-139** The "Approve ▾" toolbar menu offers Approve, Final Approve and Reject. Evidence: img/purchase-bills-69-zb-approval-final-approve.png
-- [ ] **PUR-140** Approval Details lists submitter and date, then a card per approver with "Approved on" and a green tick. Evidence: img/purchase-bills-71-zb-approval-history.png
+- [ ] **PUR-133** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* Module settings have tabs General, Approvals, Field Customization, Validation Rules, Custom Buttons, Related Lists, Custom Status. Evidence: img/purchase-bills-66-zb-approvals-type.png
+- [ ] **PUR-134** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* Approval Type is chosen from cards (No Approval, Simple Approval, Multi-Level Approval) each with a one-line explanation; approvers are listed with avatar and email. Evidence: img/purchase-bills-66-zb-approvals-type.png
+- [ ] **PUR-135** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* New Custom Approval has a name, description (500 chars), criteria rows with field, operator and value, "Add Criterion", and a choice of Configure Approval Flow / Auto Approve / Auto Reject. Evidence: img/purchase-bills-72-zb-custom-approval.png
+- [ ] **PUR-136** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* The Save as Draft split button offers "Save and Submit" when approvals are on. Evidence: img/purchase-bills-67-zb-approval-save-submit.png
+- [ ] **PUR-137** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* A submitted transaction shows "Submitted by" with the user chip and a WHAT'S NEXT banner with Approve and Reject buttons. Evidence: img/purchase-bills-68-zb-approval-approve.png, img/purchase-bills-107-zb-live-bill-detail-pending-approval.png (bill)
+- [ ] **PUR-138** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* Multi-level shows "Current Approver" and "View Approval Details". Evidence: img/purchase-bills-69-zb-approval-final-approve.png, img/purchase-bills-70-zb-approval-reject.png
+- [ ] **PUR-139** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* The "Approve ▾" toolbar menu offers Approve, Final Approve and Reject. Evidence: img/purchase-bills-69-zb-approval-final-approve.png
+- [ ] **PUR-140** *[Evidence is an Invoices screen; Zoho uses the same approval component on Bills, POs, Payments Made and Vendor Credits (S13).]* Approval Details lists submitter and date, then a card per approver with "Approved on" and a green tick. Evidence: img/purchase-bills-71-zb-approval-history.png
 
 ### 6.13 Budgets
 
@@ -974,7 +1025,7 @@ Every item cites at least one screenshot of the leader's real screen. "ZB" = Zoh
 - [ ] **PUR-171** The phone document scanner offers Quick Scan, Single and Multipage modes with flash and crop controls. Evidence: img/purchase-bills-96-zb-phone-scan-and-save.png
 - [ ] **PUR-172** The phone dashboard has an organisation switcher and a notifications bell. Evidence: img/purchase-bills-98-zb-phone-appstore-home.png
 
-### 6.19 Current UI (Zoho Books live demo)
+### 6.18 Current UI (Zoho Books live demo)
 
 Evidence from the public live demo (S31); sample data is generated by the demo.
 
@@ -1048,7 +1099,20 @@ Evidence from the public live demo (S31); sample data is generated by the demo.
 - [ ] **PUR-222** The recurring profile page has pencil, "Create Bill" and "More ▾", tabs Overview / Recent Activities, and a strip Bill Amount / Next Bill Date / Recurring Period. Evidence: img/purchase-bills-141-zb-live-recurring-bill-detail.png
 - [ ] **PUR-223** "All Child Bills" lists bills generated by the profile, each with its status and a "Record Payment" button. Evidence: img/purchase-bills-141-zb-live-recurring-bill-detail.png
 
-### 6.18 Unevidenced (needs a signed-in check)
+
+*Documents, reports and bill approval (added after review)*
+
+- [ ] **PUR-224** The Documents Files view lists each file with a status chip "Scan in progress", "Unreadable" or "Processed"; processed files show captured amount, vendor, date and reference. Evidence: img/purchase-bills-142-zb-live-documents-inbox.png
+- [ ] **PUR-225** Documents has "Configure", an "Upload File ▾" split button, a Status filter, INBOXES (Bank Statements), FOLDERS with search and +, and Trash. Evidence: img/purchase-bills-142-zb-live-documents-inbox.png
+- [ ] **PUR-226** Opening an inbox document shows the file on the left and a transaction form on the right with an "Add to ▾" switcher. Evidence: img/purchase-bills-143-zb-live-documents-add-to-expense.png
+- [ ] **PUR-227** The document-to-transaction form offers "Save (alt+s)", "Save and Next (alt+n)", "Skip for Now" and Cancel, with a "1 of n" document pager. Evidence: img/purchase-bills-143-zb-live-documents-add-to-expense.png
+- [ ] **PUR-228** Reports Center has a Payables category with Vendor Balance Summary, AP Aging Summary, AP Aging Details, Bill Details, Vendor Credit Details, Payments Made, Refund History, Purchase Order Details and Purchase Orders by Vendor. Evidence: img/purchase-bills-144-zb-live-reports-payables.png
+- [ ] **PUR-229** AP Aging Summary has filters (As of, Aging By bill due date, Entities, More Filters), aging buckets Current, 1-15, 16-30, 31-45, > 45 days with an "Aging Intervals" control, and amounts shown as drill-down links. Evidence: img/purchase-bills-145-zb-live-ap-aging-summary.png
+- [ ] **PUR-230** Payables reports show INR with Indian digit grouping and offer Export ▾, refresh and "Customize Report Columns". Evidence: img/purchase-bills-145-zb-live-ap-aging-summary.png, img/purchase-bills-146-zb-live-vendor-balance-summary.png
+- [ ] **PUR-231** Vendor Balance Summary shows billed amount, amount paid, opening and closing balance, debit and credit per vendor for a date range, with a Total row. Evidence: img/purchase-bills-146-zb-live-vendor-balance-summary.png
+- [ ] **PUR-232** A bill awaiting approval shows 'Submitted by', an 'Approve' split button and a WHAT'S NEXT banner with Approve and Reject (bill-module evidence for the approval flow). Evidence: img/purchase-bills-107-zb-live-bill-detail-pending-approval.png
+
+### 6.19 Unevidenced (needs a signed-in check)
 
 These come from help-centre text (sources cited) but no screenshot shows them. They are not counted in the main checklist.
 
@@ -1065,7 +1129,7 @@ These come from help-centre text (sources cited) but no screenshot shows them. T
 - U-11 Bill void requires a reason; delete/void blocked while payments or credits exist (S4). ("Convert to Draft" on a void bill is now evidenced: PUR-185.)
 - U-12 Bill of Entry for imports (S2).
 - U-13 Create Invoice from billable bill lines with markup (S2).
-- U-14 Upload Bill autoscan to draft (behaviour of the "Upload Bill" button; partly from memory).
+- U-14 "Upload Bill" on the Bills list appears only after Autoscan is enabled in Documents (S33); organization inbox email address with "Choose your own" (S32). (Inbox statuses and the document-beside-form flow are now evidenced: PUR-224 to PUR-227.)
 - U-15 Record Payment "Tax Deducted" (Amount Withheld + Tax Account) and "Send a Payment Made email notification" (S1).
 - U-16 Payment entry popup asking whether to apply the amount to bills; "Pay in Full" (S10). ("Clear Applied Amount" is now evidenced: PUR-211.)
 - U-17 Vendor advance with reverse charge and TDS; Apply to Bills; Mark as Paid (S10).
@@ -1077,7 +1141,7 @@ These come from help-centre text (sources cited) but no screenshot shows them. T
 - U-23 Convert expense to invoice with markup (S11).
 - U-24 Vendor credit void reason dialog and Convert to Draft; import refunds (S12). (The menu with Refund, Void, Convert to Open, Delete is now evidenced: PUR-220.)
 - U-25 Multi-level approval up to 10 levels with drag reorder; custom approval priority drag (S13).
-- U-26 Resubmit a rejected transaction; reject requires a reason; any level rejecting rejects all (S13).
+- U-26 Resubmit a rejected transaction; reject requires a reason (S13). Whether a rejection at any level rejects the whole transaction is unverified (§3.15).
 - U-27 Bulk approve via "My Approvals" view (S13).
 - U-28 Approval preferences: approve own transactions, notify approvers (three options), notify submitter (S13).
 - U-29 Budget creation grid, pre-fill from previous years, auto-fill methods; Customise Report options (S14).
@@ -1096,6 +1160,18 @@ These come from help-centre text (sources cited) but no screenshot shows them. T
 - U-42 PC: Direct cost form fields, Add Group, calculator/override toggle, Save & Start Workflow (S28).
 - U-43 PC iOS: create PO offline; Purchase Orders / Subcontracts tabs; General / SOV / Change Orders subtabs; Respond with Approved/Reject/Return (S29).
 - U-44 Motion: split-view slide-in, toasts, skeletons and loading states were not observed in any source.
+- U-46 GSTR-2B: Fetch Summary (OTP), tabs Missing in GSTN / Missing in Zoho Books / Partially Matched / Matched / Reconciled with Add to GSTN, Create and Match, Accept, Modify and Match; Regenerate (S34).
+- U-47 IMS: Pull From GSTN; Accept / Reject / Pending / No Action; review tabs and allowed actions; Reset Reconciliation; Push to GSTN (S35b).
+- U-48 Pay via ICICI Bank on a bill (Amount, From/To Account, ICICI Fund Transfer/IMPS/NEFT/RTGS, OTP); bulk and advance payments; vendor bank account with IFSC validation (S37).
+- U-49 MSME/Udyam type and number on the vendor; MSME unpaid-bills view (reviewer report).
+- U-50 Procore billing periods: must exist and be Open before Invite to Bill; due date blocks invites; direct cost Received Date inside the period (S26, S28).
+- U-51 Procore subcontractor invoice statuses and SOV/amount lock while Under Review or Approved (Modernized Commitment Invoicing; reviewer's source).
+- U-52 Procore commitment change orders: tiers, Approved prerequisite, from Change Events, schedule impact.
+- U-53 Procore Payments Issued tab on a commitment.
+- U-54 Procore Pay lien rights tab, payment requirements and holds; Compliance Template.
+- U-55 Procore PO "Assigned To" field.
+- U-56 Zoho Bills / Purchase Orders > Approvals settings pages (not captured).
+- U-57 Zoho TDS reports for payables.
 - U-45 Recurring bill stop/resume actions (S9, partly memory). (Child bills list and "Create Bill" are now evidenced: PUR-222, PUR-223.)
 
 ---
@@ -1110,11 +1186,11 @@ These are where the leaders' behaviour needs adapting for Indian interior and ar
 4. **Input tax credit.** "Eligible For ITC" per line matters: many interior-fit-out inputs that become immovable property are blocked credits under GST law. Expose the ITC flag on every purchase line and expense line, as Zoho does.
 5. **Reverse charge.** Unregistered labour contractors and some services (e.g., goods transport agencies) trigger RCM. Copy Zoho's reverse-charge checkbox, Reverse Charge Summary and "Print Self-Invoice" (`img/purchase-bills-43-zb-bill-print-self-invoice.png`, `img/purchase-bills-57-zb-expense-reverse-charge.png`).
 6. **TDS on contractors.** Labour and work contractors are the main TDS case (historically section 194C: 1% individual/HUF, 2% others, with thresholds). Zoho now labels sections by the renumbered Income-tax Act ("Section 393…", `img/purchase-bills-75-zb-tds-new-tax.png`, `img/purchase-bills-04-zb-vendor-tds-certificate.png`); show both the old familiar name ("194C") and the new section. Support lower-deduction certificates per vendor (`img/purchase-bills-04-zb-vendor-tds-certificate.png`). The rates and thresholds above are from memory; confirm with a tax advisor.
-7. **MSME vendors.** Zoho captures "MSME Registered?" (`img/purchase-bills-01-zb-vendor-new-form.png`). Payments to MSME vendors are due within 45 days under the MSMED Act and late payments affect the buyer's income-tax deduction; flag MSME bills approaching 45 days on the bills list (adaptation; Zoho does not show this in the captured screens).
+7. **MSME vendors.** Leader fact: Zoho captures "MSME Registered? This vendor is MSME registered" on the vendor (`img/purchase-bills-01-zb-vendor-new-form.png`), and Zoho's Academy article on the 45-day rule (S35) says Zoho Books records MSME details and gives an overview of outstanding payments to MSME vendors. The reviewer also reports Udyam type and number fields and an MSME unpaid-bills view; I have not seen those screens (U-49). Adaptation: under Section 43B(h) payments to MSME vendors are due within 45 days (15 without a written agreement); show the 43B(h) due date and flag MSME bills nearing it on the bills list and in AP ageing.
 8. **Site delivery receiving.** On Indian sites the supervisor, not the accountant, receives material. Model the purchase receive (`img/purchase-bills-20-zi-receive-form.png`) as a phone-first flow for the supervisor: pick the PO, tick quantities, photograph the delivery challan and material, record the vehicle number, and save as Received. Zoho's receive is desktop-shaped; Procore's mobile app handles commitments offline (S29), which suits sites with poor signal.
 9. **E-way bill.** Material moved over ₹50,000 needs an e-way bill; the vendor normally generates it. Capture the vendor's e-way bill number and vehicle on the receive or bill (Zoho has an e-way bill module for sales, S1 nav; not studied).
 10. **Material brands and specs.** Interior POs specify brand, series, finish and size (e.g., a laminate brand and shade code). Zoho's item description box (`img/purchase-bills-24-zb-bill-item-table.png`) holds this as free text; a builder may add structured brand/finish fields via custom fields (Zoho supports custom fields, S5).
-11. **Project-wise purchase.** Zoho links bill lines and expenses to a customer and project for billing (`img/purchase-bills-27-zb-bill-billable-customer.png`, `img/purchase-bills-59-zb-expense-mileage.png`) but its budgets are by ledger account. For firms that track profit per project, adopt Procore's model: every PO/subcontract line and direct cost carries a budget code (cost head such as "Civil", "Carpentry", "Electrical", "False ceiling"), and the project budget shows committed vs actual vs forecast per head (`img/purchase-bills-84-pc-budget-standard-view.png`).
+11. **Project-wise purchase.** Zoho's budgets are per ledger account, so for cost-head budgets per project the model to copy is Procore's Budget tool (3.21). Zoho links bill lines and expenses to a customer and project for billing (`img/purchase-bills-27-zb-bill-billable-customer.png`, `img/purchase-bills-59-zb-expense-mileage.png`) but its budgets are by ledger account. For firms that track profit per project, adopt Procore's model: every PO/subcontract line and direct cost carries a budget code (cost head such as "Civil", "Carpentry", "Electrical", "False ceiling"), and the project budget shows committed vs actual vs forecast per head (`img/purchase-bills-84-pc-budget-standard-view.png`).
 12. **Labour contracts.** Carpenters, painters and civil contractors are paid in running bills against measured work with retention. This is Procore's subcontract + schedule of values + periodic invoice + retainage model (`img/purchase-bills-79-pc-subcontract-general.png`, `img/purchase-bills-80-pc-subcontract-sov.png`, `img/purchase-bills-86-pc-invite-to-bill-options.png`). Indian practice calls these "RA bills" (running account bills) and retention is often 5–10% released after the defects period (practice note, unverified).
 13. **Advances.** Vendors commonly ask for 30–50% advance on POs for custom furniture and stone. Zoho's Vendor Advance with GST and TDS (S10) fits; show the advance against the PO and auto-apply it when the bill arrives.
 14. **WhatsApp.** Indian vendors receive POs and remittance advice on WhatsApp more than email. Zoho has a WhatsApp integration in its nav (S1 links) but the captured screens only show email. Offer "Share PO on WhatsApp" next to Email (adaptation).

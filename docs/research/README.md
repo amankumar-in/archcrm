@@ -43,3 +43,22 @@ Use WebSearch/WebFetch freely for text. For screenshots use Playwright with the 
 - Do not copy long passages of vendor text; describe behaviour in your own words, short quoted UI labels are fine.
 - Write in plain English, full sentences, no marketing tone.
 - Be exhaustive. The owner's complaint is that past work was thin and skipped things. A builder must be able to build the module from your file alone and a reviewer must be able to audit it item by item.
+
+## Module research index (21 December 2026)
+
+Every file passed an independent review and re-check (reports in `reviews/`). Items without a public screenshot are kept in each file's Unevidenced list and need a signed-in check before final UI polish.
+
+| Module | File | Leaders | Items | Screenshots |
+|---|---|---|---|---|
+| Tasks and boards | [tasks.md](tasks.md) | Trello, Jira Cloud | 256 | 144 |
+| Leads and contacts | [leads-contacts.md](leads-contacts.md) | HubSpot, Salesforce | 256 | 130 |
+| Pipeline and deals | [pipeline-deals.md](pipeline-deals.md) | Pipedrive, HubSpot | 248 | 95 |
+| Quotations | [quotations.md](quotations.md) | Zoho Books India, PandaDoc | 227 | 113 |
+| Calendar | [calendar.md](calendar.md) | Google Calendar | 222 | 120 |
+| Site visits and measurements | [site-visits.md](site-visits.md) | magicplan, Houzz Pro, CompanyCam | 185 | 128 |
+| Projects, daily logs, punch list, RFIs | [projects.md](projects.md) | Procore, Buildertrend | 206 | 119 |
+| Purchase and bills | [purchase-bills.md](purchase-bills.md) | Zoho Books India, Procore | 232 | 134 |
+| Invoices and payments | [invoices-payments.md](invoices-payments.md) | Zoho Books India | 266 | 120 |
+| Documents and media | [documents-media.md](documents-media.md) | Google Drive, Houzz Pro, Procore Drawings | 225 | 117 |
+| Dashboard and reports | [dashboard-reports.md](dashboard-reports.md) | HubSpot, Salesforce, Zoho Books | 208 | 86 |
+| Global shell | [global-shell.md](global-shell.md) | Jira Cloud, HubSpot | 176 | 73 |

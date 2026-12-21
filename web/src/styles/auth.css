@@ -160,3 +160,21 @@
   flex-direction: column;
   gap: var(--ds-space-100);
 }
+
+.auth-trial {
+  margin: 0 0 var(--ds-space-200);
+  color: var(--ds-text-success);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.auth-fine {
+  margin: var(--ds-space-200) 0 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.password-toggle {
+  display: flex;
+  padding-inline-end: var(--ds-space-050);
+}

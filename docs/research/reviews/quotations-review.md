@@ -276,3 +276,47 @@ Mostly yes.
     - plan gating
     - the transcribed YES/NO cells of the PandaDoc status matrix (Fig 76), so a builder does not need the image
     - QUO-095: only Customer Notes has a default in the demo, not T&C. Also move §2's closing paragraph into §7 and label §7's requirement sentences as proposals.
+
+---
+
+## Re-check, 21 December 2026
+
+I re-checked the revised file in one pass (227 items, 113 screenshots) without new web searches. I opened the replaced figures (02, 12, 17, 36, 39, 86) and the new figures 93–113, and checked each against the items that cite it.
+
+### Verdict: **ready to build from**, with three small fixes left
+
+None of the remaining issues changes what a builder would build. They are citation and wording fixes.
+
+### Status of the 10 fixes from the first review
+
+| # | Fix | Status | Notes |
+|---|---|---|---|
+| 1 | QUO-168 footer menu misread | **Fixed** | §3B.2 and QUO-166 now give the "Before discount" / "After discount" toggles, "Number format" and "Remove line", matching Fig 66. |
+| 2 | Create Project prefill (old QUO-129) | **Fixed** | QUO-127 now claims only that the New Project page opens. The prefill moved to U-01. The new Fig 36 is still a blank form under Projects; the estimate_id in its URL is stated in the caption but not visible in the image. That is acceptable because the item no longer claims prefill. |
+| 3 | Fig 86 content library caption | **Fixed** | The new Fig 86 shows View > Content library and the right panel (Recent, Featured, search, thumbnails, "Open Content Library"). It matches QUO-185. |
+| 4 | PandaDoc status names and approval operators | **Fixed** | Statuses now read To approve, Approved, Rejected and Suggest edits. The operator labels say "More than" and include Not contains, with the one-operator-type rule. QUO-181 claims AND only, which matches Fig 82. |
+| 5 | GST slabs out of date | **Partly** | The text is correct: the new Fig 17 shows the demo's old GST0–GST28 groups, and the file states this. But QUO-199 ("tax rates follow GST 2.0 … for current organisations") cites only Fig 103, which is a Zoho Academy marketing illustration, not a product screen. That breaks the file's own rule that every item cites a real screen. Move QUO-199 to Unevidenced, or reword it as "Zoho announces GST 2.0 slabs". |
+| 6 | PandaDoc New Experience, edit after send, version history | **Fixed** | §3B.6 and §3B.7 match Figs 104–109: Step 1 of 3 with Skip and Next; Send to approvers with "Send on approval"; Configure delivery & settings with Share unique link and Copy link; the "Edit this document?" confirm says signature and initials fields will be cleared; "This document is in progress"; Restore version. India note 7 is corrected. |
+| 7 | Share-link expiry conflict | **Fixed** | Both sources are stated, and the live dialog is treated as current (§3.4, QUO-124). |
+| 8 | Citations and partial captures | **Fixed** | Fig 113 (top of list) plus the new Fig 02 (Approved to Expired, then CREATED BY ME 1) cover QUO-017, 019, 020, 047 and 200. Fig 12 now shows Visibility Preference (QUO-046). Fig 39 shows Use This and Cancel (QUO-143); Template Language moved to U-06. Fig 93 shows "No results found…" (QUO-076). Fig 94 shows "NO RESULTS FOUND" and "+ Add New". Fig 95 shows Expiry Date, Sales person and a custom field "Test". Fig 96 shows "Search across Zoho Cmd + /". QUO-082, QUO-089 and QUO-153/154 cite the right figures. |
+| 9 | Dated or foreign figures flagged | **Fixed** | The evidence notes and captions now flag Figs 40, 42, 43, 52, 54, 69, 78–80, 89–92 and 102. |
+| 10 | Missing behaviours, matrix, T&C, proposals | **Fixed, with one gap** | Added: Zoho Sign (Figs 99–101 match QUO-194–197), discount preferences, secure public links (Fig 98), conversion preconditions (text only, in Unevidenced), PandaDoc expiry, reminder and payment defaults, plan gating, and the transcribed status matrix (§3B.9 matches Fig 76 cell by cell). QUO-094 no longer claims T&C is prefilled. §2's closing paragraph moved to §7 item 0, and §7 marks "Proposal:" sentences. The gap: Fig 97 shows only "I don't give discounts" and "At Line Item Level". The other discount options (transaction level, both, before or after tax) are still text only, and the table in §5 says so. |
+
+### New problems found in this pass
+
+1. **Fig 111 is cited for "Auto reminders" (§3B.8 table, QUO-212), but it does not show that control.** It shows workspace Document settings with "Warn signers 1 day prior to expiration", Payment gateways, Collections and **payment** reminders ("every 7 days, up to a total of 4 times"). Fix QUO-212 to say "payment reminder toggle and warn-signers option", and mark the auto-reminder row as text only.
+2. **QUO-199 relies on a marketing illustration (Fig 103).** See fix 5 above.
+3. **Minor caption points.**
+   - Fig 110 shows "Auto-expire in **90** days" while the text says the default is 60. This is not a contradiction, because the figure shows a changed value, but the caption should say the value was edited.
+   - Fig 107 is the older editor layout (Actions, Finalize, a "Suggest edits" status chip), not the New Experience.
+   - Fig 101 is a global-edition quote in the older details layout (the "Comments & History" button).
+
+   Add a "(older UI)" note to the captions of Figs 101 and 107.
+
+No other new figure contradicts the items that cite it.
+
+### Fixes left before building
+
+1. Move QUO-199 to Unevidenced, or reword it so it does not claim product behaviour from Fig 103.
+2. Reword QUO-212 and the §3B.8 "Auto reminders" row to match Fig 111: payment reminders and warn signers are shown; auto reminders are text only.
+3. Add "value edited" to the Fig 110 caption and "older UI" to the captions of Figs 101 and 107.

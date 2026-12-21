@@ -51,6 +51,9 @@ export default defineConfig({
       },
     }),
   ],
+  // A new value on every build. Public-site images carry it as ?v=, because Cloudflare tells browsers to keep
+  // images for 4 hours and a changed picture under the same name would otherwise stay old (20 Dec 2026).
+  define: { __SITE_V__: JSON.stringify(Date.now().toString(36)) },
   build: {
     rollupOptions: {
       output: {

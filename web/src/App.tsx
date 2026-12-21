@@ -26,6 +26,7 @@ const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((
 const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardRoute })));
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
 import { NotFound } from './pages/NotFound';
+import { SiteNotFound } from './site/SiteNotFound';
 import { useSession } from './session/SessionProvider';
 import { ContactPage } from './site/ContactPage';
 import { DemoPage } from './site/DemoPage';
@@ -145,7 +146,6 @@ const router = createBrowserRouter([
       { path: '/features', element: <FeaturesPage /> },
       { path: '/pricing', element: <PricingPage /> },
       { path: '/demo', element: <DemoPage /> },
-      { path: '/about', element: <Navigate to="/" replace /> },
       { path: '/contact', element: <ContactPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },
@@ -153,7 +153,7 @@ const router = createBrowserRouter([
         { path: `/${p}`, element: <LegacyRedirect /> },
         { path: `/${p}/*`, element: <LegacyRedirect /> },
       ]),
-      { path: '*', element: <div className="site-container site-section"><NotFound /></div> },
+      { path: '*', element: <SiteNotFound /> },
     ],
   },
   {
