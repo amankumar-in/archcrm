@@ -1,7 +1,12 @@
-import Button, { LinkIconButton } from '@atlaskit/button/new';
+import { BottomSheet, ChipRow, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
+import Button, { IconButton, LinkIconButton } from '@atlaskit/button/new';
+import { LeadsBoard } from './LeadsBoard';
+import { LeadCreatePanel } from './LeadForm';
+import BoardIcon from '@atlaskit/icon/core/board';
+import ListBulletedIcon from '@atlaskit/icon/core/list-bulleted';
+import ShowMoreVerticalIcon from '@atlaskit/icon/core/show-more-vertical';
 import { Initials } from '../../components/Initials';
-import { Checkbox } from '@atlaskit/checkbox';
-import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
 import AddIcon from '@atlaskit/icon/core/add';
@@ -11,15 +16,13 @@ import PhoneIcon from '@atlaskit/icon/core/phone';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
-import { SelectField, TextField } from '../../components/fields';
-import { API_URL } from '../../config';
-import { activeWorkspace, api } from '../../lib/api';
+import { SelectField } from '../../components/fields';
+import { api } from '../../lib/api';
 import {
   formatDate,
   formatDateTime,
@@ -41,22 +44,9 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 
 const l = labels.leads;
 const t = labels.leadsList;
-const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
-const ALL_COLUMNS = ['name', 'phone', 'source', 'requirement', 'city', 'budget', 'status', 'priority', 'owner', 'followUp', 'created'] as const;
-type Col = (typeof ALL_COLUMNS)[number];
-const DEFAULT_COLUMNS: Col[] = ['name', 'source', 'requirement', 'city', 'budget', 'status', 'priority', 'owner', 'followUp', 'created'];
-const COLUMNS_KEY = 'archcrm.leads.columns.v2';
+type Col = 'name' | 'phone' | 'source' | 'requirement' | 'city' | 'budget' | 'status' | 'priority' | 'owner' | 'followUp' | 'created';
 const FILTER_KEYS = ['q', 'status', 'source', 'owner', 'city', 'priority', 'followUp', 'created', 'service'] as const;
 
-function readColumns(): Col[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null') as Col[] | null;
-    if (saved?.length) return saved.filter((c) => (ALL_COLUMNS as readonly string[]).includes(c));
-  } catch {
-    /* use the default */
-  }
-  return DEFAULT_COLUMNS;
-}
 
 interface SavedView {
   id: string;
@@ -74,6 +64,8 @@ export function LeadsList() {
 
 function LeadsTable() {
   const { can, user } = useSession();
+  const [params, setParams] = useSearchParams();
+  const boardView = params.get('view') === 'board';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const options = useLeadOptions().data;
@@ -103,14 +95,35 @@ function LeadsTable() {
       <PageHeader
         crumbs={[{ label: t.crumbs }]}
         title={l.title}
+        description={leads.data ? labels.leadBoard.count(leads.data.total ?? rows.length) : undefined}
         actions={
           <span className="quick-actions">
+            {/* HubSpot's table / board switch (LDC-009). */}
+            <span className="seg" role="group" aria-label={labels.leadBoard.board}>
+              <button type="button" className={boardView ? undefined : 'is-on'} aria-pressed={!boardView} onClick={() => setParams((p) => { p.delete('view'); return p; }, { replace: true })}>
+                <ListBulletedIcon label="" size="small" color="currentColor" />
+                {labels.leadBoard.list}
+              </button>
+              <button type="button" className={boardView ? 'is-on' : undefined} aria-pressed={boardView} onClick={() => setParams((p) => { p.set('view', 'board'); return p; }, { replace: true })}>
+                <BoardIcon label="" size="small" color="currentColor" />
+                {labels.leadBoard.board}
+              </button>
+            </span>
             {can('leads.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{t.importLeads}</Button>}
             {can('leads.create') && (
-              <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/leads/new')}>
+              <Button appearance="primary" iconBefore={AddIcon} onClick={() => setParams((p) => { p.set('create', '1'); return p; }, { replace: true })}>
                 {l.add}
               </Button>
             )}
+            <DropdownMenu<HTMLButtonElement>
+              placement="bottom-end"
+              shouldRenderToParent
+              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreVerticalIcon} label={labels.invoices.more} />}
+            >
+              <DropdownItemGroup>
+                <DropdownItem onClick={() => navigate('/app/contacts/duplicates')}>{labels.leadBoard.duplicates}</DropdownItem>
+              </DropdownItemGroup>
+            </DropdownMenu>
           </span>
         }
       />
@@ -118,6 +131,13 @@ function LeadsTable() {
         <ErrorNotice error={leads.error} />
         {leads.isPending && !leads.data ? (
           <Loading />
+        ) : boardView ? (
+          <>
+            <div className="toolbar-search lb-search">
+              <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+            </div>
+            <LeadsBoard rows={rows} options={options} />
+          </>
         ) : (
           <DataTable
             id="leads"
@@ -169,28 +189,35 @@ function LeadsTable() {
         )}
       </div>
       {importing && <ImportModal options={options} onClose={() => setImporting(false)} />}
+      {params.get('create') === '1' && <LeadCreatePanel onClose={() => setParams((p) => { p.delete('create'); return p; }, { replace: true })} />}
     </>
   );
+}
+
+/** Group leads under "Today", "Yesterday" or the date they came in. */
+function groupByDay(rows: LeadSummary[]) {
+  const key = (iso: string) => new Date(iso).toDateString();
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  const name = (iso: string) => (key(iso) === today.toDateString() ? labels.phone.today : key(iso) === yesterday.toDateString() ? labels.phone.yesterday : formatDate(iso));
+  const groups: Array<[string, LeadSummary[]]> = [];
+  for (const r of rows) {
+    const n = name(r.createdAt);
+    const g = groups.find(([k]) => k === n);
+    if (g) g[1].push(r);
+    else groups.push([n, [r]]);
+  }
+  return groups;
 }
 
 function LeadsMobile() {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const isMobile = useIsMobile();
   const options = useLeadOptions().data;
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [search, setSearch] = useState(params.get('q') ?? '');
-  const [city, setCity] = useState(params.get('city') ?? '');
-  const [columns, setColumns] = useState<Col[]>(readColumns);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [savingView, setSavingView] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [moreFilters, setMoreFilters] = useState(['followUp', 'service', 'created', 'city'].some((k) => params.get(k)));
+  const [city] = useState(params.get('city') ?? '');
 
   const page = Number(params.get('page') ?? 1) || 1;
   const pageSize = Number(params.get('size') ?? 25) || 25;
@@ -205,7 +232,6 @@ function LeadsMobile() {
     }
     if (!keepPage) next.delete('page');
     setParams(next, { replace: true });
-    setSelected(new Set());
   };
 
   // Search and city filter as you type, after a short pause.
@@ -225,7 +251,6 @@ function LeadsMobile() {
       if (status !== 'all') apiQuery.set('status', status);
     } else if (v) apiQuery.set(k, v);
   }
-  const filterQuery = apiQuery.toString();
   apiQuery.set('sort', sort);
   apiQuery.set('page', String(page));
   apiQuery.set('pageSize', String(pageSize));
@@ -238,8 +263,6 @@ function LeadsMobile() {
 
   const rows = leads.data?.leads ?? [];
   const total = leads.data?.total ?? 0;
-  const from = total ? (page - 1) * pageSize + 1 : 0;
-  const to = Math.min(total, page * pageSize);
 
   // Views: built-in ones plus saved ones. The current filters pick the matching view.
   const builtIn: Array<{ id: string; name: string; query: string }> = [
@@ -257,10 +280,6 @@ function LeadsMobile() {
   })();
   const allViews = [...builtIn, ...(views.data?.views ?? [])];
   const activeView = allViews.find((v) => new URLSearchParams(v.query).toString() === currentFilter);
-  const viewOptions = [
-    ...builtIn.map((v) => ({ value: v.id, label: v.name })),
-    ...(views.data?.views ?? []).map((v) => ({ value: v.id, label: v.shared ? `${v.name} (shared)` : v.name })),
-  ];
 
   const opt = (list: Array<{ key: string; label: string }> | undefined, what: string) => [{ value: '', label: t.any(what) }, ...(list ?? []).map((o) => ({ value: o.key, label: o.label }))];
   const statusOptions = [
@@ -282,301 +301,87 @@ function LeadsMobile() {
   ];
   const anyFilter = FILTER_KEYS.some((k) => params.get(k));
 
-  const bulk = async (action: string, value: string | null) => {
-    setError(null);
-    try {
-      const res = await api<{ updated: number }>('/api/leads/bulk', { method: 'POST', json: { ids: [...selected], action, value } });
-      setNotice(t.bulkDone(res.updated));
-      setSelected(new Set());
-      await queryClient.invalidateQueries({ queryKey: ['leads'] });
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
 
-  const exportUrl = `${API_URL}/api/leads/export?${filterQuery}${filterQuery ? '&' : ''}ws=${activeWorkspace.get() ?? ''}`;
-  const toggleColumn = (c: Col) => {
-    const next = columns.includes(c) ? columns.filter((x) => x !== c) : ALL_COLUMNS.filter((x) => x === c || columns.includes(x));
-    if (!next.includes('name')) next.unshift('name');
-    setColumns(next);
-    localStorage.setItem(COLUMNS_KEY, JSON.stringify(next));
-  };
-  // Every column sorts, ascending then descending then back to newest first (HubSpot index pages).
-  const sortKeyOf: Record<Col, string> = { name: 'name', phone: 'phone', source: 'source', requirement: 'service', city: 'city', budget: 'budget', status: 'status', priority: 'priority', owner: 'owner', followUp: 'follow_up', created: 'created' };
-  const sortDir = (c: Col): 'asc' | 'desc' | null => {
-    if (c === 'name') return sort === 'name' ? 'asc' : sort === 'name_desc' ? 'desc' : null;
-    if (c === 'created') return sort === 'oldest' ? 'asc' : sort === 'newest' ? 'desc' : null;
-    const m = /^(.+)_(asc|desc)$/.exec(sort);
-    return m && m[1] === sortKeyOf[c] ? (m[2] as 'asc' | 'desc') : c === 'followUp' && sort === 'follow_up' ? 'asc' : null;
-  };
-  const sortBy = (c: Col) => {
-    const dir = sortDir(c);
-    if (c === 'name') return set({ sort: dir === null ? 'name' : dir === 'asc' ? 'name_desc' : null }, true);
-    if (c === 'created') return set({ sort: dir === 'desc' ? 'oldest' : null }, true);
-    set({ sort: dir === null ? `${sortKeyOf[c]}_asc` : dir === 'asc' ? `${sortKeyOf[c]}_desc` : null }, true);
-  };
-  const allOnPage = rows.length > 0 && rows.every((r) => selected.has(r.id));
-
+  const [sheet, setSheet] = useState(false);
+  const activeChips = chips
+    .filter(([k]) => k !== 'status' || status !== 'open')
+    .filter(([k]) => params.get(k))
+    .map(([k, opts, lbl]) => ({ key: k, label: `${lbl}: ${opts.find((o) => o.value === params.get(k))?.label ?? params.get(k)}`, onRemove: () => set({ [k]: null }) }));
   return (
-    <>
-      <PageHeader
-        crumbs={[{ label: t.crumbs }]}
-        title={l.title}
-        actions={
-          <span className="quick-actions">
-            {can('leads.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{t.importLeads}</Button>}
-            {can('leads.create') && (
-              <Button appearance="primary" onClick={() => navigate('/app/leads/new')}>
-                {l.add}
-              </Button>
-            )}
-          </span>
-        }
-      />
-      <div className="surface stack-sm">
-        <div className="toolbar">
-          <div className="toolbar-select toolbar-view">
-            <Select
-              aria-label={t.views}
-              options={viewOptions}
-              value={activeView ? viewOptions.find((o) => o.value === activeView.id) : null}
-              placeholder={t.views}
-              onChange={(o) => {
-                const v = allViews.find((x) => x.id === o?.value);
-                if (!v) return;
-                const q = new URLSearchParams(v.query);
-                setSearch(q.get('q') ?? '');
-                setCity(q.get('city') ?? '');
-                setParams(q, { replace: true });
-                setSelected(new Set());
-              }}
-              {...sel}
-            />
-          </div>
-          <div className="toolbar-search">
-            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-          </div>
-          {!isMobile &&
-            chips.slice(0, moreFilters ? chips.length : 3).map(([key, opts, label]) => {
-              const value = key === 'status' ? status : (params.get(key) ?? '');
-              const on = key === 'status' ? status !== 'open' : Boolean(value);
-              return (
-                <div key={key} className={`toolbar-select${on ? ' is-on' : ''}`}>
-                  <Select aria-label={label} options={opts} value={opts.find((o) => o.value === value) ?? opts[0]} onChange={(o) => set({ [key]: o?.value === 'open' && key === 'status' ? null : (o?.value ?? null) })} isSearchable={opts.length > 8} {...sel} />
-                </div>
-              );
-            })}
-          {!isMobile && !moreFilters && (
-            <Button onClick={() => setMoreFilters(true)}>
-              {t.moreFilters}
-            </Button>
-          )}
-          {!isMobile && moreFilters && (
-            <div className={`toolbar-search toolbar-city${params.get('city') ? ' is-on' : ''}`}>
-              <Textfield isCompact aria-label={t.city} placeholder={t.city} value={city} onChange={(e) => setCity(e.currentTarget.value)} />
-            </div>
-          )}
-          {anyFilter && (
-            <Button
-              appearance="subtle"
-              onClick={() => {
-                setSearch('');
-                setCity('');
-                setParams(new URLSearchParams(), { replace: true });
-              }}
-            >
-              {t.clear}
-            </Button>
-          )}
-          <span className="spacer" />
-          {!(activeView && 'mine' in activeView) && <Button onClick={() => setSavingView(true)}>{t.saveView}</Button>}
-          {activeView && 'mine' in activeView && (activeView as SavedView).mine && (
-            <Button
-              appearance="subtle"
-              onClick={async () => {
-                await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
-                await queryClient.invalidateQueries({ queryKey: ['views', 'leads'] });
-              }}
-            >
-              {t.deleteView}
-            </Button>
-          )}
-          {!isMobile && (
-            <DropdownMenu<HTMLButtonElement>
-              placement="bottom-end"
-              shouldRenderToParent
-              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                <Button {...props} ref={triggerRef}>
-                  {t.columns}
-                </Button>
-              )}
-            >
-              <DropdownItemCheckboxGroup id="lead-columns">
-                {ALL_COLUMNS.filter((c) => c !== 'name').map((c) => (
-                  <DropdownItemCheckbox key={c} id={c} isSelected={columns.includes(c)} onClick={() => toggleColumn(c)}>
-                    {t.col[c]}
-                  </DropdownItemCheckbox>
-                ))}
-              </DropdownItemCheckboxGroup>
-            </DropdownMenu>
-          )}
-          {can('data.export') && !isMobile && (
-            <a className="btn-link" href={exportUrl}>
-              {t.exportLeads}
-            </a>
-          )}
-        </div>
-        {selected.size > 0 && (
-          <div className="bulkbar" role="region" aria-label={t.selected(selected.size)}>
-            <strong>{t.selected(selected.size)}</strong>
-            {can('leads.edit') && (
-              <>
-                <div className="toolbar-select">
-                  <Select aria-label={t.bulkOwner} placeholder={t.bulkOwner} options={[{ value: '', label: t.unassign }, ...members.map((m) => ({ value: m.userId, label: m.name }))]} value={null} onChange={(o) => o && void bulk('owner', o.value || null)} {...sel} />
-                </div>
-                <div className="toolbar-select">
-                  <Select
-                    aria-label={t.bulkStatus}
-                    placeholder={t.bulkStatus}
-                    options={(options?.statuses ?? []).filter((s) => s.key !== 'unqualified' && s.key !== 'converted').map((s) => ({ value: s.key, label: s.label }))}
-                    value={null}
-                    onChange={(o) => o && void bulk('status', o.value)}
-                    {...sel}
-                  />
-                </div>
-                <div className="toolbar-select">
-                  <Select aria-label={t.bulkPriority} placeholder={t.bulkPriority} options={(options?.priorities ?? []).map((s) => ({ value: s.key, label: s.label }))} value={null} onChange={(o) => o && void bulk('priority', o.value)} {...sel} />
-                </div>
-              </>
-            )}
-            {can('leads.delete') && (
-              <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>
-                {t.bulkDelete}
-              </Button>
-            )}
-            <span className="spacer" />
-            <Button appearance="subtle" onClick={() => setSelected(new Set())}>{labels.common.cancel}</Button>
-          </div>
-        )}
-        {notice && (
-          <SectionMessage appearance="success">
-            <p>{notice}</p>
-          </SectionMessage>
-        )}
-        <ErrorNotice error={error ?? leads.error} />
-        {leads.isPending ? (
-          <Loading />
-        ) : rows.length === 0 ? (
-          anyFilter ? (
-            <EmptyState header={l.noMatch} description={l.noMatchBody} />
-          ) : (
-            <EmptyState header={l.empty} description={l.emptyBody} primaryAction={can('leads.create') && <Button appearance="primary" onClick={() => navigate('/app/leads/new')}>{l.add}</Button>} />
-          )
-        ) : isMobile ? (
-          <ul className="card-list">
-            {rows.map((lead) => (
-              <LeadCard key={lead.id} lead={lead} options={options} />
-            ))}
-          </ul>
-        ) : (
-          <div className="table-wrap">
-            <table className="dtable">
-              <thead>
-                <tr>
-                  <th className="col-check">
-                    <Checkbox
-                      aria-label={t.selectAll}
-                      isChecked={allOnPage}
-                      isIndeterminate={!allOnPage && rows.some((r) => selected.has(r.id))}
-                      onChange={() => setSelected(allOnPage ? new Set() : new Set(rows.map((r) => r.id)))}
-                    />
-                  </th>
-                  {columns.map((c) => (
-                    <th key={c} className={c === 'budget' ? 'r' : undefined}>
-                      <button type="button" className="th-sort" onClick={() => sortBy(c)}>
-                        {t.col[c]}
-                        {sortDir(c) === 'asc' ? ' ↑' : sortDir(c) === 'desc' ? ' ↓' : ''}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((lead) => (
-                  <tr key={lead.id} className={`is-clickable${selected.has(lead.id) ? ' is-selected' : ''}`} onClick={() => navigate(`/app/leads/${lead.id}`)}>
-                    <td className="col-check" onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        aria-label={t.selectRow(lead.name)}
-                        isChecked={selected.has(lead.id)}
-                        onChange={() =>
-                          setSelected((s) => {
-                            const next = new Set(s);
-                            if (next.has(lead.id)) next.delete(lead.id);
-                            else next.add(lead.id);
-                            return next;
-                          })
-                        }
-                      />
-                    </td>
-                    {columns.map((c) => (
-                      <td key={c} className={c === 'budget' ? 'r' : undefined}>
-                        <LeadCell col={c} lead={lead} options={options} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {total > 0 && (
-          <div className="table-foot">
-            <span>{t.pageInfo(from, to, total)}</span>
-            <span className="quick-actions">
-              <div className="toolbar-select toolbar-size">
-                <Select
-                  aria-label={t.perPage(pageSize)}
-                  options={[25, 50, 100].map((n) => ({ value: String(n), label: t.perPage(n) }))}
-                  value={{ value: String(pageSize), label: t.perPage(pageSize) }}
-                  onChange={(o) => set({ size: o?.value === '25' ? null : (o?.value ?? null) })}
-                  {...sel}
-                />
-              </div>
-              <Button isDisabled={page <= 1} onClick={() => set({ page: page - 1 <= 1 ? null : String(page - 1) }, true)} aria-label={t.previous}>
-                ‹
-              </Button>
-              <Button isDisabled={to >= total} onClick={() => set({ page: String(page + 1) }, true)} aria-label={t.next}>
-                ›
-              </Button>
-            </span>
-          </div>
-        )}
+    <div className="ph-page">
+      <div className="ph-titlebar">
+        <h1 className="ph-title">{l.title}</h1>
+        <span className="muted">{total ? t.countShort(total) : ''}</span>
       </div>
-      {confirmDelete && (
-        <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
-          <ModalHeader>
-            <ModalTitle>{t.bulkDelete}</ModalTitle>
-          </ModalHeader>
-          <ModalBody>
-            <p>{t.bulkDeleteConfirm(selected.size)}</p>
-          </ModalBody>
-          <ModalFooter>
-            <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
-            <Button
-              appearance="danger"
-              onClick={async () => {
-                setConfirmDelete(false);
-                await bulk('delete', null);
-              }}
-            >
-              {t.bulkDelete}
-            </Button>
-          </ModalFooter>
-        </ModalDialog>
+      <div className="ph-chips ph-scopes" role="tablist" aria-label={t.views}>
+        {builtIn.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            role="tab"
+            aria-selected={activeView?.id === v.id}
+            className={activeView?.id === v.id ? 'ph-choice is-on' : 'ph-choice'}
+            onClick={() => {
+              setSearch('');
+              setParams(new URLSearchParams(v.query), { replace: true });
+            }}
+          >
+            {v.name}
+          </button>
+        ))}
+      </div>
+      <PhoneSearchBar value={search} onChange={setSearch} placeholder={t.search} filterCount={activeChips.length} onFilter={() => setSheet(true)} />
+      <ChipRow chips={activeChips} onClearAll={() => setParams(new URLSearchParams(), { replace: true })} />
+      <ErrorNotice error={leads.error} />
+      {leads.isPending && !leads.data ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        anyFilter ? (
+          <EmptyState header={l.noMatch} description={l.noMatchBody} />
+        ) : (
+          <EmptyState header={l.empty} description={l.emptyBody} />
+        )
+      ) : (
+        <>
+          {/* HubSpot app: the result count and the sort, then cards grouped under date headings. */}
+          <button type="button" className="ph-sortline" onClick={() => setSheet(true)}>
+            {`${t.countShort(total)} · ${labels.phone.sortedBy(({ newest: l.sortNewest, oldest: l.sortOldest, follow_up: l.sortFollowUp, updated: l.sortUpdated } as Record<string, string>)[sort] ?? l.sortNewest)}`}
+          </button>
+          {groupByDay(rows).map(([day, list]) => (
+            <section key={day} className="ph-daygroup">
+              <h2 className="ph-dayhead">{day}</h2>
+              <ul className="card-list">
+                {list.map((lead) => (
+                  <LeadCard key={lead.id} lead={lead} options={options} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
       )}
-      {savingView && <SaveViewModal query={currentFilter} canShare={can('settings.workspace')} onClose={() => setSavingView(false)} />}
-      {importing && <ImportModal options={options} onClose={() => setImporting(false)} />}
-    </>
+      {rows.length < total && (
+        <button type="button" className="ph-more" onClick={() => set({ size: String(pageSize + 25) }, true)}>
+          {l.loadMore}
+        </button>
+      )}
+      <BottomSheet open={sheet} title={labels.phone.filters} onClose={() => setSheet(false)} onClear={() => setParams(new URLSearchParams(), { replace: true })}>
+        {chips.map(([k, opts, lbl]) => (
+          <SheetChoices key={k} title={lbl} options={opts.filter((o) => o.value !== '')} value={params.get(k) ? [params.get(k)!] : []} onChange={(v) => set({ [k]: v[0] ?? null })} />
+        ))}
+        <SheetChoices
+          title={labels.phone.sort}
+          options={[
+            { value: 'newest', label: l.sortNewest },
+            { value: 'oldest', label: l.sortOldest },
+            { value: 'follow_up', label: l.sortFollowUp },
+            { value: 'updated', label: l.sortUpdated },
+          ]}
+          value={[sort]}
+          onChange={(v) => set({ sort: v[0] && v[0] !== 'newest' ? v[0] : null }, true)}
+        />
+      </BottomSheet>
+      {can('leads.create') && <Fab label={l.add} onClick={() => navigate('/app/leads/new')} />}
+    </div>
   );
 }
 
@@ -645,44 +450,6 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
   );
 }
 
-function SaveViewModal({ query, canShare, onClose }: { query: string; canShare: boolean; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const [name, setName] = useState('');
-  const [shared, setShared] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{t.saveViewTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <TextField id="view-name" label={t.viewName} required value={name} onChange={setName} />
-          {canShare && <Checkbox label={t.shareView} isChecked={shared} onChange={(e) => setShared(e.currentTarget.checked)} />}
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isDisabled={!name.trim()}
-          onClick={async () => {
-            try {
-              await api('/api/views', { method: 'POST', json: { module: 'leads', name: name.trim(), query, shared } });
-              await queryClient.invalidateQueries({ queryKey: ['views', 'leads'] });
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            }
-          }}
-        >
-          {labels.common.save}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
 
 /** Parse CSV text (quotes, commas and new lines inside quotes). */
 function parseCsv(text: string): string[][] {

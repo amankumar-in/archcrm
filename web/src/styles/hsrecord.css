@@ -343,3 +343,191 @@
   justify-content: space-between;
   overflow-x: auto;
 }
+
+/* ---------- Lead board (HubSpot lead pipeline board) ---------- */
+.lb-search {
+  max-inline-size: 20rem;
+  margin-block-end: var(--ds-space-150);
+}
+
+.lb-board {
+  display: flex;
+  gap: var(--ds-space-150);
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-block-end: var(--ds-space-100);
+}
+
+.lb-lane {
+  display: flex;
+  flex: 1 0 15rem;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  max-inline-size: 18rem;
+  padding: var(--ds-space-100);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.lb-lane.is-over {
+  outline: var(--ds-border-width-selected, 2px) dashed var(--ds-border-selected);
+}
+
+.lb-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.lb-pill {
+  padding: var(--ds-space-025) var(--ds-space-100);
+  border-radius: var(--ds-radius-full);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.lb-pill.tone-blue {
+  background-color: var(--ds-background-accent-blue-subtler);
+  color: var(--ds-text-accent-blue-bolder);
+}
+
+.lb-pill.tone-yellow {
+  background-color: var(--ds-background-accent-yellow-subtler);
+  color: var(--ds-text-accent-yellow-bolder);
+}
+
+.lb-pill.tone-teal {
+  background-color: var(--ds-background-accent-teal-subtler);
+  color: var(--ds-text-accent-teal-bolder);
+}
+
+.lb-pill.tone-green {
+  background-color: var(--ds-background-accent-green-subtler);
+  color: var(--ds-text-accent-green-bolder);
+}
+
+.lb-pill.tone-lime {
+  background-color: var(--ds-background-accent-lime-subtler);
+  color: var(--ds-text-accent-lime-bolder);
+}
+
+.lb-pill.tone-red {
+  background-color: var(--ds-background-accent-red-subtler);
+  color: var(--ds-text-accent-red-bolder);
+}
+
+.lb-pill.tone-gray {
+  background-color: var(--ds-background-accent-gray-subtler);
+  color: var(--ds-text-accent-gray-bolder);
+}
+
+.lb-count {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.lb-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.lb-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  cursor: grab;
+}
+
+.lb-card.is-dragging {
+  opacity: 0.4;
+}
+
+.lb-card.is-overlay {
+  box-shadow: var(--ds-shadow-overlay);
+  cursor: grabbing;
+  transform: rotate(2deg);
+}
+
+.lb-name {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.lb-label,
+.lb-line,
+.lb-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  overflow: hidden;
+  font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-foot {
+  justify-content: space-between;
+}
+
+/* HubSpot's lead label dot: hot, warm, cold. */
+.lb-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral-bold);
+}
+
+.lb-dot.is-hot {
+  background-color: var(--ds-background-danger-bold);
+}
+
+.lb-dot.is-warm {
+  background-color: var(--ds-background-warning-bold);
+}
+
+.lb-dot.is-cold {
+  background-color: var(--ds-background-information-bold);
+}
+
+/* ---------- Create panel (HubSpot's right-side "Create lead") ---------- */
+.side-panel-wrap {
+  position: fixed;
+  z-index: 480;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background-color: var(--ds-blanket);
+}
+
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(40rem, 100vw);
+  block-size: 100%;
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.side-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.side-panel-head h2 {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.side-panel-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--ds-space-200);
+}
