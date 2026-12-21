@@ -258,7 +258,7 @@
 
 .gc-allday.is-today,
 .gc-col.is-today {
-  background-color: var(--ds-background-selected);
+  background-color: var(--ds-background-accent-blue-subtlest);
 }
 
 .gc-scroll {
@@ -278,6 +278,7 @@
   color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
   text-align: end;
+  white-space: nowrap;
   transform: translateY(-0.5em);
 }
 
@@ -1212,4 +1213,112 @@
   border-radius: var(--ds-radius-full);
   background-color: var(--ds-border-danger);
   transform: translate(-50%, -50%);
+}
+
+.gc-zone-offset {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  white-space: nowrap;
+}
+
+.gc-tz {
+  margin: var(--ds-space-100) 0 0;
+  font: var(--ds-font-body-small);
+}
+
+/* ---------- "N pending tasks" chip (Google Calendar CAL-124, 125, 127) ---------- */
+.gc-pending-cell {
+  z-index: 1;
+  min-inline-size: 0;
+  margin-inline: var(--ds-space-025);
+}
+
+.gc-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  max-inline-size: 100%;
+  padding: 0 var(--ds-space-075);
+  border: var(--ds-border-width, 1px) solid var(--ds-border-danger);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gc-pending-pop {
+  inline-size: 22rem;
+}
+
+.gc-pending-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gc-pending-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.gc-pending-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gc-pending-due {
+  flex: none;
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+  font: var(--ds-font-body-small);
+}
+
+/* Busy days in the side panel's month get a dot underneath (Google Calendar tablet, CAL-171). */
+.gc-mini-day.has-dot {
+  position: relative;
+}
+
+.gc-mini-day.has-dot::after {
+  position: absolute;
+  inset-block-end: 0.125rem;
+  inset-inline-start: 50%;
+  inline-size: 0.25rem;
+  block-size: 0.25rem;
+  border-radius: var(--ds-radius-full);
+  background-color: currentcolor;
+  content: "";
+  transform: translateX(-50%);
+}
+
+/* Tablet: two panes, the side panel beside the calendar, as Google's tablet app (CAL-171). */
+@media (width >= 48rem) and (width < 64rem) {
+  .gc {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+
+  .gc.is-rail-hidden {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gc-top-name {
+    display: none;
+  }
 }

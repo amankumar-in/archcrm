@@ -6,7 +6,7 @@
 
 **Scope.** This file covers the screens a firm uses to bill a client and collect money. Those are: the Invoices list and invoice page, the New Invoice form, sending, sharing and printing, recording payments (offline, by card and TDS-only), write-off, void, clone and delete, retainer (advance) invoices, progress invoices raised from a quote, recurring invoices, payment reminders, online payment gateways and payment links, the Payments Received list and its forms (invoice payment, customer advance and refund), credit notes as far as they touch invoices, GST e-invoicing (IRN and QR), the customer portal and public invoice link, customer statements, the receivables reports (aging, payments received, time to get paid), WhatsApp sending, and the Android and iOS apps. Quotes themselves, items, bills and banking belong to other modules and are mentioned only where they feed invoices. The file describes Zoho's real product. It does not describe or design ArchCRM.
 
-**How to read the evidence.** Every screenshot below is an element screenshot of a figure on Zoho's own help pages, or of a store-listing image on the App Store or Google Play. Help-centre figures come from different years, so some show the older red-button interface and some show the current blue interface. Where the two differ, the text says which is which, and the current one is the target. Nothing was signed into. No trial was started. "Figure NN" in the text means the file `img/invoices-payments-NN-*.png`.
+**How to read the evidence.** Figures 82–117 are screenshots of Zoho's public live demo of the current Zoho Books web app (sample data, no sign-in), taken on 20 December 2026 with headless Chromium. While capturing, every non-GET request to Zoho was blocked, and no Save, Send, Record or Generate button was pressed. The demo's sample data is random on each load, so amounts and names differ between figures. Its invoice PDF preview is a "SAMPLE" placeholder, so PDF-content items still rely on help figures. Figures 01–81 are element screenshots of figures on Zoho's own help pages, or of store-listing images on the App Store or Google Play. Help figures that the live demo superseded (old 06, 12, 13, 20, 21, 33, 34, 38, 40, 42, 44, 46) were deleted, and their references were moved to live figures. Help-centre figures come from different years, so some show the older red-button interface and some show the current blue interface. Where the two differ, the text says which is which, and the current one is the target. Nothing was signed into. No trial was started.
 
 ---
 
@@ -17,15 +17,15 @@ All of these were opened on 20 December 2026 with headless Chromium or WebFetch.
 | # | URL | What it confirmed |
 |---|---|---|
 | S1 | https://www.zoho.com/in/books/help/invoice/ | Create-invoice field list in order, invoice types (regular, recurring, retainer), "I have received the payment" split payment, Save as Draft / Save and Send / Save and Send Later scheduling, import (CSV/TSV/XLS, 10 MB, encoding, delimiter, auto-number, map fields, preview), header rows, bulk line-item update, Quick Create. Plan limits per year (Free 1,000 to Elite 1,00,000). |
-| S2 | https://www.zoho.com/in/books/help/invoice/other-actions.html | Edit, header rows, Mails / SMS menu, Mark as Sent, Share Invoice Link (visibility, expiry, 90-day default, secure link), customer accept/decline/pay through a public link, verify identity, print, additional charges, discount levels, clone, attach (5 files of 5 MB on this page; the newer popover says 10), void and Convert to Draft, write-off and Cancel Write Off, export fields, bulk update, bulk PDF and ZIP download, SEZ/export endorsement. Figures used: 06–19. |
-| S3 | https://www.zoho.com/in/books/help/invoice/record-payment-for-invoice.html | Online payment, gateway selection on the invoice, Charge Customer (gateways that support it), Record Offline Payment, partial payment, TDS-only payment. Figures 20–23. |
+| S2 | https://www.zoho.com/in/books/help/invoice/other-actions.html | Edit, header rows, Mails / SMS menu, Mark as Sent, Share Invoice Link (visibility, expiry, 90-day default, secure link), customer accept/decline/pay through a public link, verify identity, print, additional charges, discount levels, clone, attach (5 files of 5 MB on this page; the newer popover says 10), void and Convert to Draft, write-off and Cancel Write Off, export fields, bulk update, bulk PDF and ZIP download, SEZ/export endorsement. Help figures used: 07–11, 14–19 (06, 12, 13 replaced by live figures 95, 97). |
+| S3 | https://www.zoho.com/in/books/help/invoice/record-payment-for-invoice.html | Online payment, gateway selection on the invoice, Charge Customer (gateways that support it), Record Offline Payment, partial payment, TDS-only payment. Help figures 22, 23; live figures 96, 103. |
 | S4 | https://www.zoho.com/in/books/help/invoice/payments-received.html | Payments tab on the invoice, hover pencil/delete on a payment row, Payments Received preferences and custom fields. Figure 24. |
 | S5 | https://www.zoho.com/in/books/help/invoice/delete-invoice.html | Delete needs payments removed first, cannot be undone, ••• > Delete > "Delete it". Figure 05. |
 | S6 | https://www.zoho.com/in/books/help/invoice/invoice-preferences.html | Invoice preferences (sent-invoice editing, expense receipts, order number source, payment notifications, thank-you note), approvals, fields, buttons. Figure 31. |
 | S7 | https://www.zoho.com/in/books/help/invoice/bill-of-supply.html | Bill of Supply from the split arrow next to + New. |
-| S8 | https://www.zoho.com/in/books/help/payments-received/ and basic-functions.html, functions.html, manage-payments.html, other-actions.html, preferences.html | Payment types, record and split payment, over/excess payment, Pay full amount, Clear applied amount, Pay in Full, refunds, import, customer advance with GST, apply advance to invoice, notify via SMS, receipt template, filters, custom views, sort, column chooser, refresh, edit/PDF/print/mail/attach/delete, bulk actions, bulk update, export. Figures 33–41, 69. |
-| S9 | https://www.zoho.com/in/books/help/retainer-invoice/ and basic-functions.html, functions.html, manage-retainer-invoice.html, preferences.html | Enable retainers (Unearned Revenue account), create, record payment, charge, partial payment, import, apply to invoices, multiple retainers, collect from quote, portal, projects, refund, comments, template, reports, statuses (Draft, Sent, Paid, Drawn, Partially Drawn, Pending Approval, Approved, Void). Figures 26, 42–45, 73, 80. |
-| S10 | https://www.zoho.com/in/books/help/recurring-invoice/ and ri-createsend.html, manage-ri.html, ri-details.html | Enable, create profile (Repeat Every, custom), child invoices, generation at 6 AM organisation time, Next Invoice tab, record payment from the profile, Create Invoice manually, Stop and Resume. Figures 46, 47, 75. |
+| S8 | https://www.zoho.com/in/books/help/payments-received/ and basic-functions.html, functions.html, manage-payments.html, other-actions.html, preferences.html | Payment types, record and split payment, over/excess payment, Pay full amount, Clear applied amount, Pay in Full, refunds, import, customer advance with GST, apply advance to invoice, notify via SMS, receipt template, filters, custom views, sort, column chooser, refresh, edit/PDF/print/mail/attach/delete, bulk actions, bulk update, export. Help figures 35–37, 39, 41, 69; live figures 88, 104–109. |
+| S9 | https://www.zoho.com/in/books/help/retainer-invoice/ and basic-functions.html, functions.html, manage-retainer-invoice.html, preferences.html | Enable retainers (Unearned Revenue account), create, record payment, charge, partial payment, import, apply to invoices, multiple retainers, collect from quote, portal, projects, refund, comments, template, reports, statuses (Draft, Sent, Paid, Drawn, Partially Drawn, Pending Approval, Approved, Void). Help figures 26, 43, 45, 73, 80; live figures 110, 111, 117. |
+| S10 | https://www.zoho.com/in/books/help/recurring-invoice/ and ri-createsend.html, manage-ri.html, ri-details.html | Enable, create profile (Repeat Every, custom), child invoices, generation at 6 AM organisation time, Next Invoice tab, record payment from the profile, Create Invoice manually, Stop and Resume. Help figures 47, 75; live figures 112–114. |
 | S11 | https://www.zoho.com/in/books/help/quote/progress-invoice.html, quote/convert-to-inv.html | Progress invoicing from an accepted quote: four options, % or currency toggle, Partially Invoiced status, amount-based variant, Progress Invoice Summary report. Text only; the page's figures did not load, so these items are listed as unevidenced. |
 | S12 | https://www.zoho.com/in/books/help/credit-note/, apply-credits.html, refund-credits.html | Create from an invoice, apply credits from either side, Credit Applied Invoices tab, refund and refund history. Figures 25, 48, 49, 81. |
 | S13 | https://www.zoho.com/in/books/help/e-invoicing/, functions-einvoice.html | e-invoicing statuses, mandatory fields, Push to IRP, e-Way Bill choice, Copy IRN, bulk push, JSON export, Fetch IRN, manual IRN, IRN placeholders, cancel within and after 24 hours, preferences for recurring invoices and quotes. Figures 01, 03, 50–52, 67, 68, 79. |
@@ -37,10 +37,11 @@ All of these were opened on 20 December 2026 with headless Chromium or WebFetch.
 | S19 | https://www.zoho.com/in/books/help/settings/payment-terms.html | Payment terms list, New Payment Term, set default, inactive, delete rules, terms dropdown on the invoice, bulk update of terms. Figures 02, 04, 76. |
 | S20 | https://www.zoho.com/in/books/help/payment-retention/ | Payment retention (early access): rate, accounts, Configure Retention on the invoice, retention claim invoice. Text only, unevidenced. |
 | S21 | https://www.zoho.com/in/books/help/getting-started/keyboard-shortcuts.html | Keyboard shortcuts (Shift+I, Shift+R, N, E, M, P, D, C+I, C+1, Option+S and others). Text only. |
-| S22 | https://www.zoho.com/in/books/help/settings/customization/custom-views.html | Views dropdown sections (Favorites, Default Filters, user views), search inside the dropdown, New View fields, star to favourite, sharing. Text, plus figures 38 and 44 for the dropdown itself. |
+| S22 | https://www.zoho.com/in/books/help/settings/customization/custom-views.html | Views dropdown sections (Favorites, Default Filters, user views), search inside the dropdown, New View fields, star to favourite, sharing. Text, plus figures 105 and 110 for the dropdown itself. |
 | S23 | https://www.zoho.com/in/books/help/contacts/other-actions.html | Customer Statement tab, period, print/PDF/email, "Attach unpaid invoices list", bulk send statements, Stop all Reminders. Figure 58. |
 | S24 | https://www.zoho.com/in/books/help/integrations/whatsapp/integrate-with-whatsapp.html | WhatsApp sending of invoices, receipts, statements and reminders; templates; opt-out. Figures 61, 78. |
 | S25 | https://apps.apple.com/in/app/id710446064 | iOS app: listing text and screenshots (invoice detail, dashboard). 4.8 stars from 6.2K ratings in India. Figures 63, 64. |
+| S27 | https://www.zoho.com/in/books/accounting-software-demo/#/invoices (also #/invoices/<id>, #/invoices/new, #/invoices/<id>/payment, #/paymentsreceived, #/paymentsreceived/new, #/retainerinvoices, #/retainerinvoices/new, #/recurringinvoices, #/recurringinvoices/new, #/creditnotes) | Public live demo of the current Zoho Books web app. Confirmed: the Payment Summary panel, the 12 default invoice views and the picker design, the + New split menu, the list ··· menu, Customize Columns, the bulk bar, detail toolbar menus (Send, PDF/Print, Record Payment, ···), the What's next texts, the UPI QR hint, Share-on-draft confirmation, the Comments panel, the whole New Invoice form (GST details, reverse charge, tax-inclusive switch, include sales orders/challans/unbilled items, I have received the payment, Email Communications, sticky footer), the record-payment forms, and the lists and views for Payments Received, Retainer, Recurring and Credit Notes. Figures 82–117. |
 | S26 | https://play.google.com/store/apps/details?id=com.zoho.books&hl=en_IN&gl=IN | Android app "Zoho Books - GST Accounting": phone and tablet screenshots (tablet invoice list and detail, dashboard, customer portal). Figures 62, 65, 66. |
 
 Not checked: YouTube walkthroughs (not needed once the help figures covered each screen), the Invoice list "Payment Summary" strip in a current screenshot (see section 8), and the in-app invoice templates gallery. Anything marked **unverified** in this file comes from memory of the product and needs a signed-in check.
@@ -52,7 +53,7 @@ Not checked: YouTube walkthroughs (not needed once the help figures covered each
 ### 2.0 Global frame (shared by every screen in the module)
 
 - **How you get there.** Left sidebar > **Sales** group > **Invoices** (or Retainer Invoices, Recurring Invoices, Payment Links, Payments Received, Credit Notes). Shortcut Shift+I opens Invoices and Shift+R opens Payments Received (S21). URL pattern (unverified): `books.zoho.in/app/<orgId>#/invoices`, `#/invoices/<id>`, `#/invoices/new`, `#/paymentsreceived`.
-- **Sidebar.** In the current UI the Sales group lists Customers, Quotes, Retainer Invoices, Sales Orders, Packages, Shipments, Invoices, Payment Links, Payments Received, Recurring Invoices, Sales Returns and Credit Notes. The highlighted Invoices entry shows a small "+" that creates an invoice directly (whether it appears on hover for other entries is unverified). The sidebar collapses with a "<" at its foot.
+- **Sidebar.** In the current UI the Sales group lists Customers, Quotes, Retainer Invoices, Sales Orders, Packages, Shipments, Invoices, Payment Links, Payments Received, Recurring Invoices, Sales Returns and Credit Notes. Hovering a module shows a small "+" to create one directly (seen on Invoices). The sidebar collapses with a "<" at its foot.
 
 ![Sidebar Sales group with the Invoices "+" shortcut, behind the WhatsApp send screen (Zoho help, WhatsApp integration)](img/invoices-payments-61-whatsapp-send-invoice.png)
 
@@ -85,15 +86,28 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 
 **Narrow card list (figure 05).** Each card has a checkbox, the customer name in bold with the amount on the right, then "INV-000147 | 12 Nov 2020" on the second line with the status in small caps on the right. The open invoice's card is highlighted.
 
-**View picker ("All Invoices ▾").** It has three sections (S22): Favorites (starred), Default Filters (system statuses, which cannot be edited) and user-created views, with a search box at the top and "+ New View" at the bottom. The e-invoicing page names two India-only default filters: "Pushed for e-Invoicing" and "Yet-to-be pushed for e-Invoicing". The full list of default invoice filters is not in a screenshot. From memory (unverified): All, Draft, Locked, Pending Approval, Approved, Customer Viewed, Partially Paid, Unpaid, Overdue, Paid, Void, Debit Note, Write Off. The equivalent dropdowns for Payments Received and Retainer Invoices are evidenced (figures 38, 44) and share the same design.
+**View picker ("All Invoices ▾").** Seen on the live demo (figures 83, 84):
+- A search box at the top.
+- Collapsible sections, each with a count badge: **FAVORITES** (1), **DEFAULT FILTERS** (12), **CREATED BY ME** (3).
+- **New View** at the foot.
+- Each view row has a star to favourite it.
+- The twelve default invoice filters are All, Draft, Pending, PendingApproval, Approved, Client Viewed, Partially Paid, Unpaid, Overdue, Payment Initiated, Paid, Void.
+- With e-invoicing on, S13 adds "Pushed for e-Invoicing" and "Yet-to-be pushed for e-Invoicing" (not visible in the demo).
+- The Payments Received, Retainer, Recurring and Credit Notes pickers share the design (figures 105, 110, 112, 115).
 
-**Sorting and columns.** Clicking a column header sorts it, and an arrow shows the direction. A second click reverses it (S8, figure 39 shows "DATE ▲" in red). A table icon at the left of the header row opens a column chooser with checkboxes and drag handles. Columns marked ** cannot be unticked (figure 40, documented for Payments Received and Retainer Invoices, and stated by S10 for Recurring Invoices).
+![Live demo All Invoices ▾ picker: search, FAVORITES 1, DEFAULT FILTERS 12, stars, New View (Zoho Books live demo)](img/invoices-payments-83-live-invoices-views-dropdown.png)
+
+![Live demo picker scrolled: Approved … Void, CREATED BY ME 3, New View (Zoho Books live demo)](img/invoices-payments-84-live-invoices-views-dropdown-scrolled.png)
+
+**Sorting and columns.** Clicking a column header sorts it, and an arrow shows the direction. A second click reverses it (S8, figure 39 shows "DATE ▲" in red). A table icon at the left of the header row opens a column chooser with checkboxes and drag handles. Columns marked ** cannot be unticked (figure 88, documented for Payments Received and Retainer Invoices, and stated by S10 for Recurring Invoices).
 
 **More (⋮ at top right, no selection).** Import Invoices, Export Invoices, Export Current View, Refresh List, preferences (S1, S2, S9). Export opens the modal in figure 19.
 
 ![Export modal: Select Module, Select Status, Date Range, Fields in Export File (template), Export As CSV/XLS/XLSX, include PII, password (Zoho help, invoices)](img/invoices-payments-19-invoices-export-dialog.png)
 
-**Summary strip.** The current Invoices list shows a "Payment Summary" strip above the table with Total Outstanding Receivables, Due Today, Due Within 30 Days, Overdue Invoice and Average No. of Days for Getting Paid. This is from memory. No help figure shows it, so it is listed as unevidenced (section 8, U-01).
+**Payment Summary panel (live demo, figure 82).** A rounded panel headed "PAYMENT SUMMARY" sits between the page header and the table. On the left is an orange circle with a down-left arrow, "Total Outstanding Receivables" and the amount. Then come four metrics separated by dots: **Due Today** (amount in orange), **Due Within 30 Days**, **Overdue Invoice** and **Average No. of Days for Getting Paid** ("0 Days"). It disappears in the narrow split view (figure 90).
+
+![Live demo Invoices list: PAYMENT SUMMARY panel (Total Outstanding Receivables, Due Today, Due Within 30 Days, Overdue Invoice, Average No. of Days for Getting Paid), sortable underlined headers, statuses DRAFT / PARTIALLY PAID / PENDING / PAID / OVERDUE / VOID, bank icon after each number (Zoho Books live demo)](img/invoices-payments-82-live-invoices-list-payment-summary.png)
 
 **States.**
 - Empty: not shown in any figure (unverified: an illustration, "It's time to get paid!", and a "New Invoice" button).
@@ -109,25 +123,25 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 
 **Header.** In the newest UI a small grey line "Location: Head Office" (older UI: "Branch: Head Office") sits above the invoice number in large bold type (figures 05, 25). At the top right are "Attach File(s)" (paperclip, with a blue count badge when files exist), "Comments & History", and × to close the pane and return to the full list.
 
-**Action toolbar, left to right (figures 06, 25, 79).** The newest labels are:
+**Action toolbar, left to right (figures 97, 25, 79).** The newest labels are:
 - **Edit** (pencil)
 - **Send ▾**, or "Mails / SMS ▾" in the older UI. The menu has Send Mail, Send SMS and Send Snail Mail (figure 07). In the newest UI WhatsApp is a step of Send (figure 61).
 - **Share** (opens Share Invoice Link)
 - **Reminders ▾**: Send Now, Stop Reminders, Expected Payment Date (figure 27). This button only appears once the invoice is sent (figure 08 has none).
-- **PDF/Print ▾**: PDF, Print, Print Delivery Note, Print Packing Slip (figure 12)
+- **PDF/Print ▾**: PDF, Print, Print Delivery Note, Print Packing Slip (figure 95)
 - **Record Payment ▾**: Record Payment, Charge Customer, Write Off (figure 16)
 - **··· / ⋮ (More)**. In the newest UI there may also be custom buttons ("Custom Button 2 ▾") and icons for approval and comments (figure 27).
 
-![Invoice detail toolbar: Edit, Mails / SMS, Share, Reminders, PDF / Print, Record Payment, ••• and the "Record Offline Payment" call to action (Zoho help, invoices)](img/invoices-payments-06-invoice-detail-toolbar.png)
+![Live demo, invoice page ··· menu: Make Recurring, Create Credit Note, Add e-Way Bill Details, Clone, View Journal, Delete, Invoice Preferences; toolbar Edit, Send Email, Share, PDF/Print ▾, Record Payment ▾, ··· (Zoho Books live demo)](img/invoices-payments-97-live-invoice-more-menu.png)
 
-**More menu (figures 05, 13, 15).** Make Recurring · Create Credit Note · Create Debit Note · Add e-Way Bill Details · Clone · Void · (divider) · View Journal · Delete · (divider) · Invoice Preferences · Page Tips. The India edition adds Associate IRN Details once e-invoicing is on (S13). The older menu (figure 73) also had Send Snail Mail, Share Invoice Link, Use Credits, Use Retainers, Mark as Sent, Print Delivery Note and Print Packing Slip, which have since moved to their own buttons.
+**More menu (figures 05, 97, 15).** Make Recurring · Create Credit Note · Create Debit Note · Add e-Way Bill Details · Clone · Void · (divider) · View Journal · Delete · (divider) · Invoice Preferences · Page Tips. The India edition adds Associate IRN Details once e-invoicing is on (S13). The older menu (figure 73) also had Send Snail Mail, Share Invoice Link, Use Credits, Use Retainers, Mark as Sent, Print Delivery Note and Print Packing Slip, which have since moved to their own buttons.
 
 ![Split view: narrow invoice list with statuses, open invoice with toolbar and ••• menu (Make Recurring … Delete, Invoice Preferences, Page Tips), reminder banner, online-gateway card, approvers line and PDF preview with "Sent" ribbon and CGST/SGST columns (Zoho help, delete invoice)](img/invoices-payments-05-invoice-detail-more-menu.png)
 
 **"What's next" banner.** Below the toolbar sits a card that changes with the invoice's state:
 - Draft: an envelope icon, "Send the invoice", "Invoice has been created. You can email it to your customer or mark it as sent.", and the buttons **Send Invoice** and **Mark as Sent** (figure 08).
 - Sent or overdue, newest UI: "✦ WHAT'S NEXT? Payment is overdue. Send a payment reminder or record payment.", where both phrases are links, plus a blue **Record Payment** button (figure 25). The sent-but-not-due version reads "Record payment for this invoice: If you've received a partial or full payment towards this invoice, you can record it." (figure 27).
-- A line about gateways: "Get paid faster by setting up online payment gateways. Set Up Now". In the older UI it read "Get paid faster with online payment gateways", with chips for the enabled gateways (Paytm, WorldPay…), a "Change" link and a **Record Offline Payment** split button (figures 06, 16).
+- A line about gateways: "Get paid faster by setting up online payment gateways. Set Up Now". In the older UI it read "Get paid faster with online payment gateways", with chips for the enabled gateways (Paytm, WorldPay…), a "Change" link and a **Record Offline Payment** split button (figures 97, 16).
 - **Credits Available : ₹7,600.00 >**. The chevron expands an inline apply-credits table (figure 25). The older UI showed a yellow strip with three cells: "Credits Available · Apply Now", "Retainers Available · Apply Now" and "Unbilled Expenses available · Add Now" (figure 26).
 - A reminder banner: "Payment Reminder: 13 Nov 2020 · Stop Reminders" (figure 05).
 - An approvals line: "APPROVERS: [avatar] View History" (figure 05).
@@ -144,7 +158,7 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 
 ![Paid invoice preview: green "Paid" ribbon, Customize ▾, Payment Made (-) 30.00 and Balance Due 0.00 (Zoho help, retainers)](img/invoices-payments-80-invoice-after-retainer-applied.png)
 
-**Payments, comments, history.** In the older UI, tabs above the preview were COMMENTS & HISTORY and PAYMENTS RECEIVED (1). The payments table had DATE, PAYMENT #, REFERENCE#, PAYMENT MODE and AMOUNT, and the payment number was a link (figure 24). Hovering a payment row shows a pencil (edit) and a bin (delete) (S4). The history lists system events with a timestamp, for example "Invoice created from recurring invoice … Email sending failed as no contact persons were associated by Zoho Books", with "+ Add Comment" below (figure 26). In the newest UI, "Comments & History" opens as a side panel from the top-right link (figures 06, 25).
+**Payments, comments, history.** In the older UI, tabs above the preview were COMMENTS & HISTORY and PAYMENTS RECEIVED (1). The payments table had DATE, PAYMENT #, REFERENCE#, PAYMENT MODE and AMOUNT, and the payment number was a link (figure 24). Hovering a payment row shows a pencil (edit) and a bin (delete) (S4). The history lists system events with a timestamp, for example "Invoice created from recurring invoice … Email sending failed as no contact persons were associated by Zoho Books", with "+ Add Comment" below (figure 26). In the newest UI, "Comments & History" opens as a side panel from the top-right link (figures 97, 25).
 
 ![Payments Received tab on an invoice: Date, Payment #, Reference#, Payment Mode, Amount (Zoho help, older UI)](img/invoices-payments-24-invoice-payments-tab.png)
 
@@ -164,24 +178,24 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 
 ![Written-off invoice toolbar with Cancel Write Off (Zoho help)](img/invoices-payments-18-invoice-cancel-write-off.png)
 
-**Clone (figure 13).** More > Clone opens New Invoice pre-filled from the source.
+**Clone (figure 97).** More > Clone opens New Invoice pre-filled from the source.
 
-![More menu with Clone highlighted, preview header "Invoice # INV-000116, Balance Due ₹25,960.00" (Zoho help)](img/invoices-payments-13-invoice-clone-menu.png)
+
 
 **Delete (figure 05).** More > Delete, then confirm with "Delete it". Delete is blocked while payments are recorded against the invoice, and it cannot be undone (S5).
 
-**Print and PDF (figure 12).** PDF/Print ▾ > PDF downloads the file. Print opens a preview and then the browser print dialog.
+**Print and PDF (figure 95).** PDF/Print ▾ > PDF downloads the file. Print opens a preview and then the browser print dialog.
 
-![PDF / Print ▾ menu: PDF, Print, Print Delivery Note, Print Packing Slip (Zoho help)](img/invoices-payments-12-invoice-pdf-print-menu.png)
+![Live demo PDF/Print ▾ menu: PDF, Print, Print Delivery Note, Print Packing Slip, each with an icon (Zoho Books live demo)](img/invoices-payments-95-live-invoice-pdf-print-menu.png)
 
 ### 2.3 New Invoice form (and Edit)
 
 **Path:** + New on the list, **C then I** from anywhere, the "+" next to Invoices in the sidebar, or Quick Create (S1, S21). The form takes the full page, with a document icon and the title "New Invoice".
 
 **Header band (light grey, figure 04).**
-1. **Customer Name*** (red label = required): a searchable dropdown with a blue (newest) or red (older) search button that opens advanced customer search, and a currency pill such as "INR- Indian Rupee". Under the customer you get **BILLING ADDRESS** and **SHIPPING ADDRESS**, each with "New Address" or "CHANGE", the full Indian address with PIN code (figure 46), and "View Customer Details", which opens a side panel (figure 42).
+1. **Customer Name*** (red label = required): a searchable dropdown with a blue (newest) or red (older) search button that opens advanced customer search, and a currency pill such as "INR- Indian Rupee". Under the customer you get **BILLING ADDRESS** and **SHIPPING ADDRESS**, each with "New Address" or "CHANGE", the full address with PIN code (figure 99), and a dark "<customer> >" pill at the right that opens the customer details side panel (figure 99).
 2. **GST Treatment:** "Registered Business - Regular", with a pencil to change it. **GSTIN** with a pencil (figure 04).
-3. **Place of Supply***: a state dropdown shown as "[MH] - Maharashtra" (figures 37, 46).
+3. **Place of Supply***: a state dropdown shown as "[MH] - Maharashtra" (figures 37, 113).
 4. **Location**: "Head Office", with "Source of Supply" under it (figure 04).
 
 **Body (figure 04).**
@@ -195,9 +209,9 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 
 ![New Invoice: Customer Name with search and currency, billing/shipping address, GST Treatment, GSTIN, Place of Supply, Location, Invoice# series and gear, Order Number, Invoice Date, Terms dropdown (Due end of next month … Net 90, + New Payment Term), Due Date, Accounts Receivable, Salesperson, Subject (Zoho help, payment terms)](img/invoices-payments-04-invoice-new-form-terms.png)
 
-**Item table (S1; partly visible in figures 42 and 74).**
+**Item table (S1; partly visible in figures 111 and 74).**
 - Columns: Item Details · Quantity · Rate · Discount · Tax · Amount, with HSN/SAC under the item name. In the price-list case there is an "Apply Price List" link under Rate. Where stock is tracked, the available quantity shows under Quantity.
-- Each row has a drag handle on the left and copy and remove icons on the right (figure 42). A row ⋮ offers **Insert New Header**.
+- Each row has a drag handle (⋮⋮) on the left (figure 99). Per S1 a row ⋮ offers **Insert New Header** and rows carry copy and remove icons (unverified in a current figure).
 - Below the table: **+ Add New Row ▾**, whose arrow menu has **New Header**, and **Add Items in Bulk**. "Bulk Actions" offers Bulk Update Line Items (project, account) and Show Additional Information.
 - Header rows group lines (for example "Carpentry"). Removing a header leaves its lines in place (S2).
 - Discount sits at line level or invoice level, depending on settings (figure 32).
@@ -249,17 +263,22 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 
 ### 2.5 Record payment against one invoice
 
-**Path:** Record Payment ▾ > Record Payment, or the **Record Offline Payment** / **Record Payment** call to action (figure 20). The form opens as a full page titled "Payment for INV-000114".
+**Path:** Record Payment ▾ > Record Payment (live menu: Record Payment, Write Off; figure 96), or the **Record Payment** button in the "What's next" line. If an online payment is already in progress, a confirmation "Record Payment? You've already initiated a payment for this invoice … this won't cancel the initial payment, but will record a new payment." appears with **Record New Payment** / Cancel (seen on the demo; not kept as a figure). The form opens in the right pane, titled "Payment for <invoice#>", at `#/invoices/<id>/payment` on the demo.
 
-![Record Payment ▾ with Record Payment highlighted and the Record Offline Payment split button (Zoho help)](img/invoices-payments-20-invoice-record-payment-menu.png)
+![Live demo Record Payment ▾: Record Payment, Write Off (Zoho Books live demo)](img/invoices-payments-96-live-invoice-record-payment-menu.png)
 
-**Older layout (figure 21), single column.**
-- Customer Name* is greyed and locked, with "View Customer Details". Payment #* is auto-numbered, with a gear.
-- A framed box holds **Amount Received(INR)*** (prefilled with the balance), "PAN: Add PAN", **Bank Charges (if any)**, and **Tax deducted?** with the radios No Tax deducted / Yes, TDS (Income Tax).
-- Then **Payment Date***, written out as "Monday, August 17, 2020", **Payment Mode** (Cash ▾), **Deposit To*** (ABN Savings ▾), **Reference#**, **Notes**, **Attach File(s)** (Upload File ▾, "maximum of 5 files, 5MB each"), and the checkbox **Notify via SMS**.
-- Buttons: **Record Payment** and **Cancel**.
+**Current layout (live demo, figure 103), two columns.**
+- A grey header band holds **Customer Name*** (filled in), with a dark "<customer> >" details pill at the far right, and **Payment #*** ("payment15", gear).
+- Then **Amount Received (<currency>)** (prefilled with the balance due), "PAN: Add PAN", and **Bank Charges (if any)** on the right.
+- **Tax deducted?** has three radios: No Tax deducted · Yes, TDS/TCS (GST) · Yes, TDS (Income Tax). Choosing income-tax TDS reveals **Amount Withheld*** and **TDS Tax Account*** ("Accounts Payable").
+- **Payment Date*** · **Payment Mode** (Cash ▾).
+- For a foreign-currency invoice, **Exchange Rate** "(As on 20 Dec 2026) 1 NZD = 642 INR", with a pencil.
+- **Payment Received On** (dd MMM yyyy) · **Deposit To*** ("[ 28420 ] Petty Cash") · **Reference#** · **Notes**.
+- **Attachments** (Upload File ▾, "maximum of 5 files, 5MB each").
+- A sticky footer with **Record Payment** / **Cancel**.
+- The older single-column help figure also had "Notify via SMS" (S3).
 
-![Payment for INV-000114: locked customer, Payment #, Amount Received (INR), PAN, Bank Charges, Tax deducted? radios, Payment Date, Mode, Deposit To, Reference#, Notes, attachments, Notify via SMS (Zoho help)](img/invoices-payments-21-invoice-record-payment-form.png)
+![Live demo "Payment for Invoice2": customer pill, Payment #, Amount Received, PAN, Bank Charges, three Tax deducted? options with TDS fields, exchange rate, Payment Received On, Deposit To, attachments, Record Payment (Zoho Books live demo)](img/invoices-payments-103-live-record-payment-form-tds.png)
 
 **Newest layout (figure 22), two columns.**
 - A dark pill "Patricia B's Details >" on the right opens the customer panel.
@@ -315,31 +334,41 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 
 ### 2.7 Payments Received list and record-payment page
 
-**List (figure 33).** "All Received Payments ▾" view picker, red + New, a refresh icon, and a list/table toggle.
-- In the narrow list each card has: customer, amount; date, mode; invoice number, type (Invoice Payment, Retainer Payment or Customer Advance).
-- In the full table (figure 39) the columns are DATE · PAYMENT # · REFERENCE NUMBER · CUSTOMER NAME · INVOICE# · MODE · AMOUNT · TYPE · UNUSED AMOUNT. Types and unused amount can be turned on in the column chooser (figure 40).
-- The view picker's default filters are All Payments, Retainer Payments and Invoice Payments, plus "+ New Custom View" (figure 38).
+**List (live demo, figure 104).** "All Received Payments ▾", a blue + New and ···.
+- The full table's columns are DATE · BRANCH · PAYMENT # · TYPE · REFERENCE NUMBER · CUSTOMER NAME · INVOICE# · MODE · AMOUNT · UNUSED AMOUNT. Payment numbers are links with a small receipt icon.
+- In the split view each card shows: customer and amount; "payment1 · 19 Dec 2026" and the type (Retainer Payment); the mode (Cash, Stripe, Square) (figure 106).
+- The view picker's default filters are All Payments, Retainer Payments, Customer Advance and Invoice Payments, plus CREATED BY ME and New View (figure 105).
 
-![Payments Received split view: list cards with type labels; payment receipt preview with GSTIN, PAYMENT RECEIPT, green Amount Received box (Zoho help)](img/invoices-payments-33-pr-list-and-detail.png)
+![Live demo Payments Received list: Branch, Payment #, Type, Reference, Customer, Invoice#, Mode columns (Zoho Books live demo)](img/invoices-payments-104-live-payments-received-list.png)
 
-![All Received Payments ▾: All Payments, Retainer Payments, Invoice Payments, + New Custom View (Zoho help)](img/invoices-payments-38-pr-filter-dropdown.png)
+![Live demo payment detail: split list with type and mode, toolbar Edit / Send Email / PDF/Print / ···, sample receipt with PAYMENT RECEIPT, Amount Received box and amount in words (Zoho Books live demo)](img/invoices-payments-106-live-payment-receipt-detail.png)
+
+![Live demo All Received Payments ▾: All Payments, Retainer Payments, Customer Advance, Invoice Payments, Created By Me, New View (Zoho Books live demo)](img/invoices-payments-105-live-payments-received-views.png)
 
 ![Payments bulk bar: PDF, Print, Email, Delete, Bulk Update, "4 Payments Received Selected"; sorted DATE column (Zoho help)](img/invoices-payments-39-pr-bulk-actions.png)
 
-![Column chooser with drag handles and mandatory ** columns, Save / Cancel (Zoho help)](img/invoices-payments-40-pr-customize-columns.png)
+![Live demo Customize Columns modal: search, "8 of 19 Selected", drag handles, locks on fixed columns, Save / Cancel (Zoho Books live demo)](img/invoices-payments-88-live-customize-columns-modal.png)
 
-**Payment detail.** A receipt preview with the organisation, GSTIN, "PAYMENT RECEIPT", Payment Date, Reference Number, Payment Mode and a green "Amount Received Rs.49,000.00" box (figure 33). The toolbar has pencil, PDF, print, mail, paperclip, and Delete, or More ▾ when there is an excess amount, with Refund, Notify via SMS and Delete (figure 69, S8). The template can be changed at the bottom of the receipt.
+**Payment detail (live demo, figure 106).** A receipt preview with "PAYMENT RECEIPT", Payment Date, Reference Number, Payment Mode, "Amount Received In Words" and a green Amount Received box. The demo also lists (text) More Information (Deposit To, Notes, Transaction ID), a "Payment for" table (Invoice#, Invoice Date, Invoice Amount, Payment Amount) and a Journal tab. In the live UI the toolbar reads Edit · Send Email · PDF/Print ▾ · ···. In the older help figure the toolbar has pencil, PDF, print, mail, paperclip, and Delete, or More ▾ when there is an excess amount, with Refund, Notify via SMS and Delete (figure 69, S8). The template can be changed at the bottom of the receipt.
 
 ![Payment receipt toolbar: edit, PDF, print, mail, attach, Delete (Zoho help)](img/invoices-payments-69-pr-detail-toolbar.png)
 
-**Record Payment page (figures 34–36).** Shortcut C then 1.
-- Two tabs at the top: **Invoice Payment** | **Customer Advance**.
-- Invoice Payment fields: **Customer Name*** · **Amount*** (currency prefix "INR") with **Bank Charges (if any)** next to it and a checkbox **Pay full amount (Rs.178180.00)** under it · **Payment Date*** · **Payment #*** (locked, gear) · **Payment Mode** · **Deposit To*** · **Reference#** · custom fields (for example "Payments Received ID") · **Tax deducted?** with the checkbox "Yes, the customer has deducted tax." and an account dropdown.
-- **Unpaid Invoices** table: Date (with "Due Date: …" under it) · Invoice Number · Invoice Amount · Amount Due · **Withholding Tax** (input) · **Payment** (input) · a **Pay in Full** link per row · **Clear applied amount** at the top right · the footnote "**List contains only SENT invoices" · a Total row.
+**Record Payment page (live demo, figures 107–109; older help figures 35, 36).** Shortcut C then 1.
+- Two tabs at the top: **Invoice Payment** | **Customer Advance**, with × to close.
+- Before a customer is chosen, every field is disabled and the table reads "There are no unpaid invoices associated with this customer." (figure 107).
+- Invoice Payment fields: **Customer Name*** (with "PAN: Add PAN" and a details pill) · **Amount Received*** (currency prefix "INR") with a checkbox **Received full amount (₹452218.000)** under it · **Bank Charges (if any)** · **Payment Date*** · **Payment #*** (gear) · **Payment Mode** · **Deposit To*** · **Reference#** · **Tax deducted?** (No Tax deducted / Yes, TDS (Income Tax)). Custom fields render here too (an older figure showed "Payments Received ID").
+- **Unpaid Invoices** table, with **Filter by Date Range ▾** and **Clear Applied Amount**:
+  - Columns: Date (with "Due Date: …" under it) · Invoice Number (with a "⚠ Payment Initiated" tag when an online payment is pending) · Invoice Amount · Amount Due · **Payment Received On** (date input, prefilled with today) · **Payment** (input).
+  - A **Pay in Full** link per row, the footnote "**List contains only SENT invoices" and a Total row.
+  - The older help figure had a **Withholding Tax** input column in place of Payment Received On.
 - Summary box (beige): Amount Received · Amount used for payments · Amount Refunded · "⚠ Amount in excess: Rs. 10000.00" in red.
 - Footer: **Notes (Internal use. Not visible to customer)** · Attach File(s) · **Notify via SMS** · a thank-you-note option (S8) · Save / Cancel. Excess money is saved as an over-payment (unused amount) on the customer.
 
-![Record Payment: Invoice Payment / Customer Advance tabs, Amount with INR prefix, Bank Charges, Pay full amount, Payment #, Mode, Deposit To, Reference, custom field, Tax deducted (Zoho help)](img/invoices-payments-34-pr-new-header.png)
+![Live demo new payment, empty state before a customer is chosen (Zoho Books live demo)](img/invoices-payments-107-live-record-payment-empty.png)
+
+![Live demo Invoice Payment tab: Received full amount, Unpaid Invoices with Filter by Date Range, Payment Received On, Payment Initiated tag, Pay in Full, summary with Amount in Excess (Zoho Books live demo)](img/invoices-payments-108-live-record-payment-invoice-tab.png)
+
+![Live demo Customer Advance tab: GST Treatment, Description of Supply, Amount Received, Tax (Zoho Books live demo)](img/invoices-payments-109-live-record-payment-customer-advance.png)
 
 ![Unpaid Invoices split table: Withholding Tax and Payment inputs, Pay in Full per row, Clear applied amount, totals and "Amount in excess" warning (Zoho help)](img/invoices-payments-35-pr-new-invoice-table.png)
 
@@ -358,22 +387,27 @@ The ⋮ overflow (figure 03) holds Submit for Approval · Approve · Push to IRP
 ### 2.8 Retainer invoices (advances billed as a document)
 
 - **Enable.** Settings > General > Retainer Invoices, with an account, which should be Unearned Revenue (S9).
-- **Form (figure 42).**
-  - Title "Retainer Invoice for <project>" or "New Retainer Invoice".
-  - Customer Name* with search and a currency badge, View Customer Details, and BILLING ADDRESS with CHANGE.
-  - **Retainer Invoice Number*** ("RET-00018", gear) · Reference# · **Retainer Invoice Date*** · **Project Name** (clearable).
-  - A simple table of Description · Tax ("Select a Tax") · Amount. Rows have drag handles and copy and delete icons. Below the table: "+ Add another line", Sub Total and Total.
+- **List (live demo, figure 117).** Columns DATE · RETAINER INVOICE NUMBER · REFERENCE# · CUSTOMERNAME · PROJECT/ESTIMATE · STATUS · AMOUNT · BALANCE.
+- **Form (live demo, figure 111).**
+  - Title "New Retainer Invoice".
+  - Customer Name* with search, a currency pill and a details pill. BILLING ADDRESS with a pencil.
+  - **Retainer Invoice Number*** ("RET-00003", gear) · Reference# · **Retainer Invoice Date*** · **Project Name** ("Select a project").
+  - A simple **DESCRIPTION · AMOUNT** table with a drag handle and Add New Row. Then Sub Total, Round Off and Total ( ₹ ).
+  - Customer Notes, Terms & Conditions, the payment-gateway hint and Email Communications.
+  - The footer has Save as Draft · Save and Send · Cancel, and "PDF Template: '' Change".
   - Shipping and adjustment are not offered (S2).
-- **Statuses (figure 44).** All, Draft, Pending Approval, Approved, Sent, Paid, Partially Drawn, Drawn, Void.
+- **Statuses (live demo, figure 110).** All, PendingApproval, Approved, Draft, Sent, Paid, Partially Drawn, Drawn, Void, plus CREATED BY ME and New View.
 - **Apply to invoices (figure 43).** The "Apply Retainers from RET-00001" modal shows Balance, then for each open invoice: INVOICE NUMBER, INVOICE DATE, INVOICE AMOUNT, INVOICE BALANCE and AMOUNT (input). The footer shows Amount and "Retainer Amount Available". A note says any tax on the retainer will be reversed. Save / Cancel. An "Invoices Applied" tab lists applications, each with a delete icon (S9).
 - **From a quote (figure 45).** The checkbox "Create a retainer invoice for this quote automatically" with "Percentage to be collected [10] %". When the customer accepts the quote, the retainer is created and the customer can pay at once (S9).
 - **Refund.** More > Refund. A Refund History tab, statuses Partially Drawn or Drawn.
 
-![Retainer invoice form: number with gear, reference, date, project, Description/Tax/Amount table, + Add another line (Zoho help)](img/invoices-payments-42-retainer-new-form.png)
+![Live demo New Retainer Invoice: RET- number with gear, Reference#, date, Project Name, Description/Amount table, totals, Email Communications, Save as Draft / Save and Send (Zoho Books live demo)](img/invoices-payments-111-live-new-retainer-invoice.png)
+
+![Live demo Retainer Invoices list (Zoho Books live demo)](img/invoices-payments-117-live-retainer-list.png)
 
 ![Apply Retainers modal: per-invoice amounts, Retainer Amount Available, tax-reversal note (Zoho help)](img/invoices-payments-43-retainer-apply-to-invoices.png)
 
-![All Retainer Invoices ▾ default filters (Zoho help)](img/invoices-payments-44-retainer-status-filter.png)
+![Live demo All Retainer Invoices ▾ default filters (Zoho Books live demo)](img/invoices-payments-110-live-retainer-views.png)
 
 ![Quote option: create a retainer invoice automatically, Percentage to be collected, payment gateway tiles (Zoho help)](img/invoices-payments-45-quote-auto-retainer-option.png)
 
@@ -393,10 +427,14 @@ These come from text only (S11). The figures on the help page did not load, so e
 
 ### 2.10 Recurring invoices
 
-- **New Recurring Invoice (figure 46).**
-  - Customer header as on invoices.
-  - **Profile Name*** · Order Number · **Repeat Every*** (Week, Month, Year, Custom) · **Start On** · **Ends On**, or the checkbox **Never Expires** · **Payment Terms**.
-  - Items, notes and terms as on an invoice. Save / Cancel.
+- **List (live demo, figure 114).** Columns CUSTOMERNAME · PROFILE NAME · FREQUENCY · LAST INVOICE DATE · NEXT INVOICE DATE · STATUS (ACTIVE green, STOPPED orange, EXPIRED grey) · AMOUNT. Views: All, Active, Stopped, Expired (figure 112).
+- **New Recurring Invoice (live demo, figure 113).**
+  - Customer Name* with search.
+  - **Entity type*** (Invoice or Bill Of Supply radios) · **Profile Name*** · Order Number · **Repeat Every*** (Week ▾; Month, Year and Custom per S10) · **Start On** · **Ends On** (dd MMM yyyy), or the ticked **Never Expires** · **Payment Terms** · Salesperson · **Associate Project(s) Hours**, showing "There are no active projects for this customer." when there are none.
+  - Select Price List, then an item table as on invoices (Bulk Actions, Add New Row ▾, Add Items in Bulk).
+  - Totals with Shipping Charges, an editable Adjustment, and Round Off "(No Rounding)" with a pencil.
+  - Customer Notes, Terms & Conditions, the gateway hint.
+  - The footer reads "Preferences : Create Invoices as Drafts" (shown as text; not visible in the crop), then Save / Cancel and "PDF Template: '' Change".
 - **Profile page (figure 47).**
   - Title "Recurring Profile" with pencil, **Create Invoice** and **More ▾** (Stop, Resume, Clone, Delete).
   - Tabs **Overview | Next Invoice | Recent Activities**.
@@ -411,7 +449,11 @@ These come from text only (S11). The figures on the help page did not load, so e
   - A banner warns that profile-level preferences override these.
 - Children are generated at 6 AM organisation time. A back-dated profile only generates from today forward (S10).
 
-![New Recurring Invoice: Profile Name, Repeat Every, Start On, Ends On / Never Expires, Payment Terms (Zoho help)](img/invoices-payments-46-recurring-new-form.png)
+![Live demo New Recurring Invoice: Entity type, Profile Name, Repeat Every, Start On, Ends On / Never Expires, Payment Terms, Associate Project(s) Hours, item table, Round Off (No Rounding) (Zoho Books live demo)](img/invoices-payments-113-live-new-recurring-invoice.png)
+
+![Live demo Recurring Invoices list with Frequency, Last/Next Invoice Date and Active/Stopped/Expired statuses (Zoho Books live demo)](img/invoices-payments-114-live-recurring-list.png)
+
+![Live demo All Recurring Invoices ▾: All, Active, Stopped, Expired (Zoho Books live demo)](img/invoices-payments-112-live-recurring-views.png)
 
 ![Recurring Profile: Overview stats, child invoices with Record Payment, Manually Added tag, Create Invoice, More (Zoho help)](img/invoices-payments-47-recurring-profile-detail.png)
 
@@ -546,6 +588,80 @@ Emailing it offers "Attach unpaid invoices list". Bulk Send Customer Statement a
 
 ![New Payment Term modal over the Payment Terms settings list (Zoho help)](img/invoices-payments-76-settings-new-payment-term.png)
 
+### 2.18 Live demo walkthrough (current UI, figures 82–117)
+
+This section adds the current-UI screens not already embedded above.
+
+**List menus.**
+- + New's split arrow: New Invoice · New Bill Of Supply · New Recurring Invoice · New Credit Note (figure 85).
+- The list ··· menu: Sort by › · Import › · Export › · Preferences · Manage Custom Fields · Online Payments · Refresh List · Reset Column Width (figure 86).
+- A sliders icon at the left of the header row: Customize Columns · Wrap Text (figure 87).
+
+![Live demo + New split menu (Zoho Books live demo)](img/invoices-payments-85-live-invoices-new-split-menu.png)
+
+![Live demo list ··· menu (Zoho Books live demo)](img/invoices-payments-86-live-invoices-list-more-menu.png)
+
+![Live demo header settings menu: Customize Columns, Wrap Text (Zoho Books live demo)](img/invoices-payments-87-live-invoices-header-settings-menu.png)
+
+**Bulk bar (figure 89).** Print · Download ▾ · Associate with Sales Orders ▾ · Mark As Sent · Delete · a round count badge with "Selected" · "Esc ×". Selected rows are shaded.
+
+![Live demo bulk bar with two invoices selected (Zoho Books live demo)](img/invoices-payments-89-live-invoices-bulk-bar.png)
+
+**Invoice page.**
+- Partially paid (figure 90). "Credits Available: ₹… Apply Now". "✦ WHAT'S NEXT? Invoice has been partially paid. Record payment for it as soon as you receive the full payment. Learn More" with a blue Record Payment button. "Get paid faster by setting up payment gateways or Display a UPI QR code.". Above the preview, a bank icon with "Payment Initiated" and an eye with "Viewed". Below the preview, "PDF Template : '<name>' Change" and a Journal tab, whose text reads "Journal entries will not be available for Invoices in the Partially Paid state."
+- Draft (figure 91). The toolbar reads Edit · Send ▾ · Share · PDF/Print ▾ · Record Payment · ···. The card adds "Unbilled Expenses available: 1 Add Now", and "WHAT'S NEXT? Send this Invoice to your customer or mark it as Sent." with **Send Invoice** and **Mark As Sent**.
+- Send ▾ on a draft: Send Email · Schedule Email (figure 92).
+- Share on a draft: a confirmation "Mark the invoice as sent and share?" with **Mark as Sent and Share** / Cancel (figure 93).
+- The comments icon at the top right opens a **Comments** side panel: a B / I / U editor, Add Comment, ALL COMMENTS, and "No comments yet." (figure 94).
+
+![Live demo partially paid invoice: What's next, UPI QR hint, Payment Initiated and Viewed markers, split list with statuses (Zoho Books live demo)](img/invoices-payments-90-live-invoice-detail-partially-paid.png)
+
+![Live demo draft invoice: Send ▾, Unbilled Expenses, Send Invoice / Mark As Sent (Zoho Books live demo)](img/invoices-payments-91-live-invoice-detail-draft.png)
+
+![Live demo Send ▾ on a draft: Send Email, Schedule Email (Zoho Books live demo)](img/invoices-payments-92-live-invoice-send-menu-draft.png)
+
+![Live demo Share on a draft: "Mark the invoice as sent and share?" (Zoho Books live demo)](img/invoices-payments-93-live-invoice-share-confirm-draft.png)
+
+![Live demo Comments side panel with empty state (Zoho Books live demo)](img/invoices-payments-94-live-invoice-comments-panel.png)
+
+**New Invoice (figures 98–102).**
+- Header: a document icon, "New Invoice", a settings gear and ×.
+- Empty: Customer Name* ("Select or add a customer", blue search button) · Invoice#* ("Inv-0000", gear) · Order Number · Invoice Date* · Terms ("Due on Receipt") · Due Date · Salesperson · Select Price List · Item Table (Scan Item, Bulk Actions; columns ITEM DETAILS, QUANTITY, RATE, DISCOUNT with % ▾, TAX (i), AMOUNT) · Add New Row ▾ · Add Items in Bulk · Sub Total.
+- After choosing a customer (figure 99):
+  - A currency pill and a details pill.
+  - BILLING ADDRESS and SHIPPING ADDRESS with pencils, and REMARKS with more….
+  - **BILLING RECIPIENT GST DETAILS** (GST Treatment: Registered Business - Regular ✎, GSTIN ✎) and **SHIPPING RECIPIENT GST DETAILS** (GSTIN, Business Legal Name).
+  - **Place of Supply*** and the checkbox "This transaction is applicable for reverse charge".
+  - An item tax preference "Tax Exclusive ▾" (Tax Exclusive / Tax Inclusive, figure 101).
+  - An orange-tinted box "Include 7 Confirmed Sales Orders / Include 7 Open Delivery Challans / Include Unbilled Items: 3 unbilled expenses, 3 unbilled projects".
+  - Customer Notes (default "Thanks for your business.").
+  - Totals: Sub Total, Shipping Charges (?), an editable "Adjustment" label (?), Round Off, Total ( ₹ ).
+  - Terms & Conditions, and Attach File(s) to Invoice ("maximum of 10 files, 10MB each").
+  - "Want to get paid faster? … Set up Payment Gateway".
+- The Terms dropdown (figure 100) ticks the selected term and ends with "+ New Payment Term".
+- Ticking **I have received the payment** (figure 102) shows PAYMENT MODE · DEPOSIT TO · AMOUNT RECEIVED, Add Split Payment, Total (₹) and a red Balance Amount (₹). Below that are **Email Communications** (Add New, "No contact persons found.") and the Additional Fields hint. The footer changes to Save · Save and Print · Cancel.
+- The default sticky footer is Save as Draft · Save and Send ▴ · Cancel · Make Recurring · "Total Amount: ₹ 0 / Total Quantity: 0" (figure 98).
+
+![Live demo New Invoice, empty (Zoho Books live demo)](img/invoices-payments-98-live-new-invoice-empty.png)
+
+![Live demo New Invoice with a customer chosen: GST details, Place of Supply, reverse charge, Tax Exclusive, item table, include sales orders/challans/unbilled, totals, notes, terms, attachments (Zoho Books live demo)](img/invoices-payments-99-live-new-invoice-with-customer.png)
+
+![Live demo Terms dropdown with tick and + New Payment Term (Zoho Books live demo)](img/invoices-payments-100-live-new-invoice-terms-dropdown.png)
+
+![Live demo item tax preference: Tax Exclusive / Tax Inclusive (Zoho Books live demo)](img/invoices-payments-101-live-new-invoice-tax-preference.png)
+
+![Live demo "I have received the payment" section, Email Communications, footer Save / Save and Print (Zoho Books live demo)](img/invoices-payments-102-live-new-invoice-payment-received-section.png)
+
+**Credit notes (figures 115, 116).**
+- List columns: DATE · CREDIT NOTE# (with an emailed icon) · REFERENCE NUMBER · CUSTOMERNAME · INVOICE# · STATUS · AMOUNT · BALANCE.
+- Views: All, Draft, PendingApproval, Open, Approved, Closed, Void.
+
+![Live demo Credit Notes list (Zoho Books live demo)](img/invoices-payments-116-live-credit-notes-list.png)
+
+![Live demo All Credit Notes ▾ views (Zoho Books live demo)](img/invoices-payments-115-live-credit-notes-views.png)
+
+**Not visible in the demo.** Reminders ▾, Void and Create Debit Note in More, Charge Customer, e-invoicing, and the payments tab on the invoice. These are probably hidden by the demo's limits or settings, so they still rely on help figures.
+
 ---
 
 ## 3. Phone and tablet apps
@@ -605,15 +721,15 @@ Unverified phone behaviours (from memory, not in the listings):
 
 | Area | What can be configured | Evidence |
 |---|---|---|
-| Fields | Custom fields per module (Invoices, Payments Received, Retainers): label, data type, PII handling, mandatory, show in PDFs. Fields render inline on forms. | S4 figures (text); custom field visible in figures 04, 34 |
-| Views | Custom views with criteria, columns, favourite star, sharing (Only Me, Selected Users & Roles, Everyone), plus search inside the dropdown. | S22; figures 38, 44 |
-| Columns | Column chooser with drag reorder and mandatory columns. | Figure 40 |
+| Fields | Custom fields per module (Invoices, Payments Received, Retainers): label, data type, PII handling, mandatory, show in PDFs. Fields render inline on forms. | S4 figures (text); custom field visible in figures 04, 108 |
+| Views | Custom views with criteria, columns, favourite star, sharing (Only Me, Selected Users & Roles, Everyone), plus search inside the dropdown. | S22; figures 105, 110 |
+| Columns | Column chooser with drag reorder and mandatory columns. | Figure 88 |
 | Numbering | Transaction series per invoice type and location, with a gear on the number field. | Figure 04 |
 | Payment terms | Custom terms (Due After n days, end of month, end of next month), default term, inactive. | Figures 04, 76 |
 | Reminders | Manual templates, automated reminders before or after the due date or expected date, recipients, enable toggle, any number of reminders. | Figures 29, 30 |
 | Templates | PDF template editor with tabs General, Header & Footer, Transaction Details, Table, Total, Other Details. Signature, bank details, e-invoice QR and IRN, header placeholders. Email and WhatsApp templates. | Figure 51; S13, S24 |
 | Discounts and charges | Line-level or transaction-level discount, tax-inclusive or exclusive. Shipping and Adjustment on or off. | Figure 32 |
-| Approvals | No Approval, Simple, Multi-Level or Custom approval per module. Pending Approval and Approved statuses. Bulk Submit for Approval and Approve. | Figures 03, 05, 44 |
+| Approvals | No Approval, Simple, Multi-Level or Custom approval per module. Pending Approval and Approved statuses. Bulk Submit for Approval and Approve. | Figures 03, 05, 110 |
 | Automation | Workflow rules (email alerts, field updates, webhooks, custom functions), custom buttons, validation rules, related lists, record locking. | Figures 27 (Custom Button), 31 (tabs) |
 | Recurring behaviour | Draft / send / charge-and-send, apply excess payments and credit notes automatically. | Figure 67 |
 | Portal | Attachments visible in portal and emails, partial payments per invoice, portal access per customer. | Figures 14, 54, 66 |
@@ -644,7 +760,7 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **INV-017** The bulk ⋮ menu offers Submit for Approval, Approve, Push to IRP, Export as JSON for E-Invoicing, Delete. Evidence: `img/invoices-payments-03-invoices-more-menu.png`
 - [ ] **INV-018** Clicking an invoice turns the list into a narrow column of cards (customer, amount, number | date, status) with the invoice open on the right. Evidence: `img/invoices-payments-05-invoice-detail-more-menu.png`
 - [ ] **INV-019** The narrow list keeps its checkboxes for multi-select. Evidence: `img/invoices-payments-05-invoice-detail-more-menu.png`
-- [ ] **INV-020** The list header has a view picker ("All Invoices ▾"), a + New button with a split arrow, and a toggle back to the full table. Evidence: `img/invoices-payments-05-invoice-detail-more-menu.png`
+- [ ] **INV-020** The list header has a view picker ("All Invoices ▾"), a + New button with a split arrow, and a toggle back to the full table. Evidence: `img/invoices-payments-05-invoice-detail-more-menu.png`, `img/invoices-payments-90-live-invoice-detail-partially-paid.png`
 - [ ] **INV-021** The search box reads "Search in Invoices ( / )" and the "/" key focuses it. Evidence: `img/invoices-payments-01-invoices-list-selected.png`
 - [ ] **INV-022** Long customer names wrap to two lines without breaking the row layout. Evidence: `img/invoices-payments-02-invoices-bulk-update.png`
 - [ ] **INV-023** Export opens a modal with Status, Date Range From/To, Fields in Export File template, Export As CSV/XLS/XLSX, Include PII and an optional password. Evidence: `img/invoices-payments-19-invoices-export-dialog.png`
@@ -652,19 +768,19 @@ Each item is one behaviour a tester can perform in the running product and mark 
 
 ### 5.2 Invoice page: header, toolbar, menus
 - [ ] **INV-025** The invoice page shows the location ("Location: Head Office") above the invoice number. Evidence: `img/invoices-payments-25-invoice-credits-available.png`
-- [ ] **INV-026** The top right has Attach File(s), Comments & History, and × to close the pane. Evidence: `img/invoices-payments-06-invoice-detail-toolbar.png`
-- [ ] **INV-027** The toolbar order is Edit, Send ▾, Share, Reminders ▾, PDF/Print ▾, Record Payment ▾, More. Evidence: `img/invoices-payments-06-invoice-detail-toolbar.png`, `img/invoices-payments-25-invoice-credits-available.png`
+- [ ] **INV-026** The top right of the invoice pane has a comments icon and a red × that closes the pane. Evidence: `img/invoices-payments-97-live-invoice-more-menu.png`, `img/invoices-payments-90-live-invoice-detail-partially-paid.png`
+- [ ] **INV-027** The toolbar order is Edit, Send (Send Email when already sent), Share, Reminders ▾ (where reminders apply), PDF/Print ▾, Record Payment ▾, ···. Evidence: `img/invoices-payments-97-live-invoice-more-menu.png`, `img/invoices-payments-25-invoice-credits-available.png`
 - [ ] **INV-028** A draft invoice's toolbar has no Reminders button. Evidence: `img/invoices-payments-08-invoice-draft-mark-as-sent.png`
-- [ ] **INV-029** Send ▾ lists Send Mail, Send SMS, Send Snail Mail. Evidence: `img/invoices-payments-07-invoice-send-dropdown.png`
-- [ ] **INV-030** PDF/Print ▾ lists PDF, Print, Print Delivery Note, Print Packing Slip. Evidence: `img/invoices-payments-12-invoice-pdf-print-menu.png`
-- [ ] **INV-031** Record Payment ▾ lists Record Payment, Charge Customer, Write Off. Evidence: `img/invoices-payments-16-invoice-write-off-menu.png`
-- [ ] **INV-032** More lists Make Recurring, Create Credit Note, Create Debit Note, Add e-Way Bill Details, Clone, Void, View Journal, Delete, Invoice Preferences, Page Tips, separated into groups by dividers. Evidence: `img/invoices-payments-05-invoice-detail-more-menu.png`
+- [ ] **INV-029** On a draft, Send ▾ lists Send Email and Schedule Email. On a sent invoice the button is a plain "Send Email". The older help figure lists Send Mail, Send SMS, Send Snail Mail. Evidence: `img/invoices-payments-92-live-invoice-send-menu-draft.png`, `img/invoices-payments-90-live-invoice-detail-partially-paid.png`, `img/invoices-payments-07-invoice-send-dropdown.png`
+- [ ] **INV-030** PDF/Print ▾ lists PDF, Print, Print Delivery Note, Print Packing Slip. Evidence: `img/invoices-payments-95-live-invoice-pdf-print-menu.png`
+- [ ] **INV-031** Record Payment ▾ lists Record Payment and Write Off, plus Charge Customer when a card-charging gateway is connected. Evidence: `img/invoices-payments-96-live-invoice-record-payment-menu.png`, `img/invoices-payments-16-invoice-write-off-menu.png`
+- [ ] **INV-032** More (···) lists Make Recurring, Create Credit Note, Add e-Way Bill Details, Clone | View Journal, Delete | Invoice Preferences, with icons and dividers. Create Debit Note, Void and Page Tips appear in other states and setups. Evidence: `img/invoices-payments-97-live-invoice-more-menu.png`, `img/invoices-payments-05-invoice-detail-more-menu.png`
 - [ ] **INV-033** Custom buttons configured for invoices appear in the toolbar. Evidence: `img/invoices-payments-27-invoice-reminders-dropdown.png`
-- [ ] **INV-034** Edit opens the invoice in the full form with all values filled in. Evidence: `img/invoices-payments-06-invoice-detail-toolbar.png`
+- [ ] **INV-034** Edit is the first toolbar button on every invoice state. Evidence: `img/invoices-payments-97-live-invoice-more-menu.png`, `img/invoices-payments-91-live-invoice-detail-draft.png`
 
 ### 5.3 Invoice page: next-step banner and preview
 - [ ] **INV-035** A draft invoice shows "Send the invoice" with Send Invoice and Mark as Sent buttons. Evidence: `img/invoices-payments-08-invoice-draft-mark-as-sent.png`
-- [ ] **INV-036** A draft offers Mark as Sent next to Send Invoice, and once an invoice is sent its toolbar gains Reminders ▾. Evidence: `img/invoices-payments-08-invoice-draft-mark-as-sent.png`, `img/invoices-payments-06-invoice-detail-toolbar.png`
+- [ ] **INV-036** A draft's "What's next" line reads "Send this Invoice to your customer or mark it as Sent.", with Send Invoice and Mark As Sent buttons. Evidence: `img/invoices-payments-91-live-invoice-detail-draft.png`, `img/invoices-payments-08-invoice-draft-mark-as-sent.png`
 - [ ] **INV-037** An overdue invoice shows "WHAT'S NEXT? Payment is overdue. Send a payment reminder or record payment." with both phrases as working links. Evidence: `img/invoices-payments-25-invoice-credits-available.png`
 - [ ] **INV-038** A sent, not-yet-due invoice shows "Record payment for this invoice" with a Record Payment button. Evidence: `img/invoices-payments-27-invoice-reminders-dropdown.png`
 - [ ] **INV-039** When no gateway is set up, the banner offers "Get paid faster by setting up online payment gateways. Set Up Now". Evidence: `img/invoices-payments-25-invoice-credits-available.png`
@@ -694,7 +810,7 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **INV-061** The attach popover states the limit ("maximum of 10 files, 5MB each")  Evidence: `img/invoices-payments-14-invoice-attach-popover.png`
 - [ ] **INV-062** A toggle "Display attachment(s) in client portal and emails" controls whether the customer sees the files. Evidence: `img/invoices-payments-14-invoice-attach-popover.png`
 - [ ] **INV-063** A count badge on the paperclip shows the number of attachments. Evidence: `img/invoices-payments-14-invoice-attach-popover.png`
-- [ ] **INV-064** More > Clone is available on an invoice (S2: opens New Invoice pre-filled from the source). Evidence: `img/invoices-payments-13-invoice-clone-menu.png`
+- [ ] **INV-064** More > Clone is available on an invoice (S2: opens New Invoice pre-filled from the source). Evidence: `img/invoices-payments-97-live-invoice-more-menu.png`
 - [ ] **INV-065** Void is in the More menu. Evidence: `img/invoices-payments-15-invoice-void-menu.png`
 - [ ] **INV-066** Write Off opens a modal with a date calendar and a required Reason. Evidence: `img/invoices-payments-17-invoice-write-off-confirm.png`
 - [ ] **INV-067** The write-off calendar greys out future dates. Evidence: `img/invoices-payments-17-invoice-write-off-confirm.png`
@@ -705,10 +821,10 @@ Each item is one behaviour a tester can perform in the running product and mark 
 ### 5.5 New Invoice form
 - [ ] **INV-071** Required labels show in red with an asterisk (Customer Name, Place of Supply, Invoice#, Invoice Date). Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
 - [ ] **INV-072** Customer Name is a searchable dropdown with a search button for advanced lookup. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
-- [ ] **INV-073** Picking a customer shows a currency pill. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`, `img/invoices-payments-46-recurring-new-form.png`
-- [ ] **INV-074** Picking a customer shows the billing and shipping addresses, each with a link to change or add one. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`, `img/invoices-payments-46-recurring-new-form.png`
+- [ ] **INV-073** Picking a customer shows a currency pill. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`, `img/invoices-payments-113-live-new-recurring-invoice.png`
+- [ ] **INV-074** Picking a customer shows the billing and shipping addresses, each with a link to change or add one. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`, `img/invoices-payments-113-live-new-recurring-invoice.png`
 - [ ] **INV-075** Picking a customer shows the GST Treatment and GSTIN, each with a pencil to edit. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
-- [ ] **INV-076** Place of Supply is a state dropdown in the form "[MH] - Maharashtra". Evidence: `img/invoices-payments-46-recurring-new-form.png`
+- [ ] **INV-076** Place of Supply is a state dropdown in the form "[MH] - Maharashtra". Evidence: `img/invoices-payments-113-live-new-recurring-invoice.png`
 - [ ] **INV-077** Location and Source of Supply show when locations are on. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
 - [ ] **INV-078** Invoice# has a series dropdown and an auto-filled next number. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
 - [ ] **INV-079** A gear next to Invoice# opens numbering preferences. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
@@ -720,10 +836,10 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **INV-085** Salesperson offers "Select or Add Salesperson". Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
 - [ ] **INV-086** Subject has the placeholder "Let your customer know what this invoice is for". Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
 - [ ] **INV-087** Custom fields, including a file-upload field with a 10 MB limit hint, render inline. Evidence: `img/invoices-payments-04-invoice-new-form-terms.png`
-- [ ] **INV-088** Item rows have a drag handle to reorder, and copy and delete icons. Evidence: `img/invoices-payments-42-retainer-new-form.png`
-- [ ] **INV-089** An "add another line" control adds a row. Evidence: `img/invoices-payments-42-retainer-new-form.png`
-- [ ] **INV-090** Each row has a Tax dropdown ("Select a Tax"). Evidence: `img/invoices-payments-42-retainer-new-form.png`
-- [ ] **INV-091** Sub Total and Total ( currency ) show under the item table. Evidence: `img/invoices-payments-42-retainer-new-form.png`
+- [ ] **INV-088** Item rows have a drag handle (⋮⋮) at the left edge to reorder them. Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`, `img/invoices-payments-111-live-new-retainer-invoice.png`
+- [ ] **INV-089** "Add New Row" (with a ▾ split arrow) and "Add Items in Bulk" sit under the item table. Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-090** Each row has a Discount input with a % ▾ unit switch and a Tax dropdown ("Select a Tax"). Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-091** The totals block shows Sub Total, Shipping Charges (with ? help), an Adjustment row whose label is itself editable, Round Off and Total ( ₹ ). Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
 - [ ] **INV-092** The item line shows HSN/SAC. Evidence: `img/invoices-payments-62-android-tablet-invoice-list-detail.png`
 - [ ] **INV-093** The discount setting offers no discount, line-item level (tax-exclusive or inclusive) or transaction level, and the form follows it. Evidence: `img/invoices-payments-32-settings-discount-preference.png`
 - [ ] **INV-094** The payment options block lists connected gateways as checkbox tiles. Evidence: `img/invoices-payments-54-invoice-gateway-checkbox.png`
@@ -743,34 +859,34 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **INV-106** The overdue status on the public page shows in orange. Evidence: `img/invoices-payments-10-invoice-public-link-page.png`
 
 ### 5.7 Recording payments
-- [ ] **INV-107** Record Payment opens "Payment for <invoice#>" with Customer locked and a link to customer details. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
-- [ ] **INV-108** Payment # is auto-numbered, with a gear for numbering settings. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`, `img/invoices-payments-34-pr-new-header.png`
-- [ ] **INV-109** Amount Received is prefilled with the balance due. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
-- [ ] **INV-110** Amount Received is editable, so a smaller amount can be entered (S3: saved as a partial payment). Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
-- [ ] **INV-111** Bank Charges (if any) is a separate field next to Amount Received. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
-- [ ] **INV-112** "Tax deducted?" offers No Tax deducted or Yes, TDS (Income Tax). Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
+- [ ] **INV-107** Record Payment opens "Payment for <invoice#>" in the right pane, with the customer filled in and a dark "<customer> >" pill that opens customer details. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
+- [ ] **INV-108** Payment # is auto-numbered, with a gear for numbering settings. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`, `img/invoices-payments-108-live-record-payment-invoice-tab.png`
+- [ ] **INV-109** Amount Received is prefilled with the balance due. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
+- [ ] **INV-110** Amount Received is editable, so a smaller amount can be entered (S3: saved as a partial payment). Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
+- [ ] **INV-111** Bank Charges (if any) is a separate field next to Amount Received. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
+- [ ] **INV-112** "Tax deducted?" offers No Tax deducted, Yes, TDS/TCS (GST), and Yes, TDS (Income Tax). Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
 - [ ] **INV-113** Choosing Yes, TDS reveals Amount Withheld* and TDS Tax Account*. Evidence: `img/invoices-payments-22-invoice-record-tds-only.png`
 - [ ] **INV-114** Amount Received 0 with a TDS amount records a TDS-only payment. Evidence: `img/invoices-payments-22-invoice-record-tds-only.png`
-- [ ] **INV-115** Payment Date, Payment Mode, Deposit To, Reference# and Notes are on the form. Deposit To is required. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`, `img/invoices-payments-22-invoice-record-tds-only.png`
+- [ ] **INV-115** Payment Date, Payment Mode, Deposit To, Reference# and Notes are on the form. Deposit To is required. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`, `img/invoices-payments-22-invoice-record-tds-only.png`
 - [ ] **INV-116** Payment Received On can be entered separately from Payment Date. Evidence: `img/invoices-payments-22-invoice-record-tds-only.png`
-- [ ] **INV-117** Attachments are limited to 5 files of 5 MB each, and the hint says so. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
-- [ ] **INV-118** The payment form has a "Notify via SMS" checkbox. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
+- [ ] **INV-117** Attachments are limited to 5 files of 5 MB each, and the hint says so. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
+- [ ] **INV-118** The payment form has a "Notify via SMS" checkbox (when SMS is set up; not shown in the demo). Evidence: `img/invoices-payments-36-pr-new-totals.png`
 - [ ] **INV-119** The newest form offers Save as Draft and Save as Paid. Evidence: `img/invoices-payments-22-invoice-record-tds-only.png`
-- [ ] **INV-120** "PAN: Add PAN" lets the user add the customer's PAN from the payment form. Evidence: `img/invoices-payments-21-invoice-record-payment-form.png`
+- [ ] **INV-120** "PAN: Add PAN" lets the user add the customer's PAN from the payment form. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
 - [ ] **INV-121** Charge Customer shows the balance due, an editable amount and a required gateway choice, then Proceed. Evidence: `img/invoices-payments-23-invoice-charge-customer.png`
 
 ### 5.8 Payments Received module
-- [ ] **INV-122** Payments Received lists each payment with customer, amount, date, mode, invoice number and type. Evidence: `img/invoices-payments-33-pr-list-and-detail.png`
-- [ ] **INV-123** The type shows as Invoice Payment, Retainer Payment or Customer Advance. Evidence: `img/invoices-payments-33-pr-list-and-detail.png`
-- [ ] **INV-124** The view picker offers All Payments, Retainer Payments, Invoice Payments and + New Custom View. Evidence: `img/invoices-payments-38-pr-filter-dropdown.png`
+- [ ] **INV-122** The Payments Received table has columns Date, Branch, Payment #, Type, Reference Number, Customer Name, Invoice#, Mode, Amount, Unused Amount. Evidence: `img/invoices-payments-104-live-payments-received-list.png`
+- [ ] **INV-123** Each payment's type shows as Invoice Payment or Retainer Payment (Customer Advance for advances). Evidence: `img/invoices-payments-104-live-payments-received-list.png`, `img/invoices-payments-106-live-payment-receipt-detail.png`
+- [ ] **INV-124** The view picker offers All Payments, Retainer Payments, Customer Advance, Invoice Payments, a Created By Me section, and New View. Evidence: `img/invoices-payments-105-live-payments-received-views.png`
 - [ ] **INV-125** Clicking a column header sorts by it, with an arrow showing the direction. Evidence: `img/invoices-payments-39-pr-bulk-actions.png`
 - [ ] **INV-126** Selecting payments shows bulk PDF, Print, Email, Delete and Bulk Update with a count. Evidence: `img/invoices-payments-39-pr-bulk-actions.png`
-- [ ] **INV-127** The column chooser lists columns with checkboxes and drag handles. Mandatory columns cannot be unticked. Evidence: `img/invoices-payments-40-pr-customize-columns.png`
-- [ ] **INV-128** The column chooser can add Type and Unused Amount. Evidence: `img/invoices-payments-40-pr-customize-columns.png`
-- [ ] **INV-129** The payment detail shows a receipt with organisation, GSTIN, "PAYMENT RECEIPT", date, reference, mode and a green Amount Received box. Evidence: `img/invoices-payments-33-pr-list-and-detail.png`
+- [ ] **INV-127** Customize Columns is a modal with a search box, an "8 of 19 Selected" counter, a drag handle and checkbox per column, a lock icon on columns that cannot be hidden (Date, Invoice#, Status, Amount), and Save / Cancel. Evidence: `img/invoices-payments-88-live-customize-columns-modal.png`, `img/invoices-payments-87-live-invoices-header-settings-menu.png`
+- [ ] **INV-128** The column list includes optional fields such as Adjustment, CRM Potential Name, Due Days, Project Name, Sales person, Shipping Charge and custom fields. Evidence: `img/invoices-payments-88-live-customize-columns-modal.png`
+- [ ] **INV-129** The payment detail shows a receipt preview with "PAYMENT RECEIPT", Payment Date, Reference Number, Payment Mode, "Amount Received In Words" and a green Amount Received box. Evidence: `img/invoices-payments-106-live-payment-receipt-detail.png`
 - [ ] **INV-130** The receipt toolbar offers Edit, PDF, Print, Email, Attach and Delete. Evidence: `img/invoices-payments-69-pr-detail-toolbar.png`
-- [ ] **INV-131** New payment has Invoice Payment and Customer Advance tabs. Evidence: `img/invoices-payments-34-pr-new-header.png`
-- [ ] **INV-132** A "Pay full amount (Rs.total)" checkbox under Amount shows the customer's whole outstanding balance. Evidence: `img/invoices-payments-34-pr-new-header.png`
+- [ ] **INV-131** New payment has Invoice Payment and Customer Advance tabs. Evidence: `img/invoices-payments-108-live-record-payment-invoice-tab.png`
+- [ ] **INV-132** A "Received full amount (₹total)" checkbox under Amount Received shows the customer's whole outstanding balance. Evidence: `img/invoices-payments-108-live-record-payment-invoice-tab.png`
 - [ ] **INV-133** The Unpaid Invoices table lists only sent invoices and says so. Evidence: `img/invoices-payments-35-pr-new-invoice-table.png`
 - [ ] **INV-134** Each unpaid invoice row has Withholding Tax and Payment inputs and a Pay in Full link. Evidence: `img/invoices-payments-35-pr-new-invoice-table.png`
 - [ ] **INV-135** A "Clear applied amount" link sits above the Payment column. Evidence: `img/invoices-payments-35-pr-new-invoice-table.png`
@@ -782,9 +898,9 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **INV-141** Refund asks for Refunded On, Payment Mode, Reference, Amount and From Account, and shows the refundable balance. Evidence: `img/invoices-payments-41-pr-refund-dialog.png`
 
 ### 5.9 Retainers, credits and recurring
-- [ ] **INV-142** A retainer invoice has its own number series (RET-) with a gear, plus Reference, Date and Project. Evidence: `img/invoices-payments-42-retainer-new-form.png`
-- [ ] **INV-143** A retainer invoice uses a simple Description / Tax / Amount table. Evidence: `img/invoices-payments-42-retainer-new-form.png`
-- [ ] **INV-144** The retainer view picker lists Draft, Pending Approval, Approved, Sent, Paid, Partially Drawn, Drawn, Void. Evidence: `img/invoices-payments-44-retainer-status-filter.png`
+- [ ] **INV-142** A retainer invoice has its own number series (RET-) with a gear, plus Reference, Date and Project. Evidence: `img/invoices-payments-111-live-new-retainer-invoice.png`
+- [ ] **INV-143** A retainer invoice uses a simple Description / Amount table with Add New Row, Sub Total, Round Off and Total ( ₹ ). Evidence: `img/invoices-payments-111-live-new-retainer-invoice.png`
+- [ ] **INV-144** The retainer view picker lists All, PendingApproval, Approved, Draft, Sent, Paid, Partially Drawn, Drawn, Void, plus Created By Me and New View. Evidence: `img/invoices-payments-110-live-retainer-views.png`
 - [ ] **INV-145** Apply Retainers lists the customer's open invoices with balance and an amount input each, and shows the retainer amount still available. Evidence: `img/invoices-payments-43-retainer-apply-to-invoices.png`
 - [ ] **INV-146** The apply-retainer modal warns that tax on the retainer will be reversed. Evidence: `img/invoices-payments-43-retainer-apply-to-invoices.png`
 - [ ] **INV-147** A quote can auto-create a retainer invoice for a set percentage on acceptance. Evidence: `img/invoices-payments-45-quote-auto-retainer-option.png`
@@ -793,7 +909,7 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **INV-150** Apply Credits lists invoices across locations with Credits To Apply and Pay in Full, and shows Remaining Credits. Evidence: `img/invoices-payments-49-credit-note-apply-dialog.png`
 - [ ] **INV-151** "Set Applied on Date" adds a per-invoice date for when the credit was applied. Evidence: `img/invoices-payments-49-credit-note-apply-dialog.png`
 - [ ] **INV-152** The credit note detail offers Apply To Invoice and More > Refund, Void, View Journal, Delete. Evidence: `img/invoices-payments-81-credit-note-more-refund.png`
-- [ ] **INV-153** A recurring profile has Profile Name, Repeat Every, Start On, Ends On or Never Expires, and Payment Terms. Evidence: `img/invoices-payments-46-recurring-new-form.png`
+- [ ] **INV-153** A recurring profile has Entity type (Invoice or Bill Of Supply), Profile Name, Order Number, Repeat Every, Start On, Ends On or Never Expires, Payment Terms, Salesperson and Associate Project(s) Hours. Evidence: `img/invoices-payments-113-live-new-recurring-invoice.png`
 - [ ] **INV-154** The recurring profile page shows Invoice Amount, Next Invoice Date and Recurring Period. Evidence: `img/invoices-payments-47-recurring-profile-detail.png`
 - [ ] **INV-155** The profile lists child invoices with status and a Record Payment button on each. Evidence: `img/invoices-payments-47-recurring-profile-detail.png`
 - [ ] **INV-156** Create Invoice on a profile makes an extra child, tagged "Manually Added". Evidence: `img/invoices-payments-47-recurring-profile-detail.png`
@@ -849,7 +965,60 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **INV-196** "Automate thank you note to customer on receipt of online payment" sends a thank-you on online payment. Evidence: `img/invoices-payments-31-settings-invoice-preferences.png`
 - [ ] **INV-197** New Payment Term takes a name and "Due After n Days". Evidence: `img/invoices-payments-76-settings-new-payment-term.png`
 
-**Count:** 197 items, each with at least one leader screenshot.
+### 5.15 Current UI confirmed on the live demo (added after the help-centre pass)
+- [ ] **INV-198** A "PAYMENT SUMMARY" panel above the invoice table shows Total Outstanding Receivables (with an orange arrow icon), Due Today, Due Within 30 Days, Overdue Invoice and Average No. of Days for Getting Paid. Evidence: `img/invoices-payments-82-live-invoices-list-payment-summary.png`
+- [ ] **INV-199** Due Today is shown in orange in the summary panel. Evidence: `img/invoices-payments-82-live-invoices-list-payment-summary.png`
+- [ ] **INV-200** The invoice list shows statuses Draft, Pending, Pending Approval, Approved, Open, Partially Paid, Paid, Overdue and Void as coloured uppercase text. Evidence: `img/invoices-payments-82-live-invoices-list-payment-summary.png`, `img/invoices-payments-90-live-invoice-detail-partially-paid.png`, `img/invoices-payments-89-live-invoices-bulk-bar.png`
+- [ ] **INV-201** A bank icon after each invoice number shows online payment state ("Payment Initiated" on the invoice page). Evidence: `img/invoices-payments-82-live-invoices-list-payment-summary.png`, `img/invoices-payments-90-live-invoice-detail-partially-paid.png`
+- [ ] **INV-202** The view picker opens with a search box, then FAVORITES and DEFAULT FILTERS sections, each collapsible and showing a count badge. Evidence: `img/invoices-payments-83-live-invoices-views-dropdown.png`
+- [ ] **INV-203** Default invoice filters are All, Draft, Pending, PendingApproval, Approved, Client Viewed, Partially Paid, Unpaid, Overdue, Payment Initiated, Paid, Void. Evidence: `img/invoices-payments-83-live-invoices-views-dropdown.png`, `img/invoices-payments-84-live-invoices-views-dropdown-scrolled.png`
+- [ ] **INV-204** Each view in the picker has a star to mark it as a favourite. Evidence: `img/invoices-payments-83-live-invoices-views-dropdown.png`
+- [ ] **INV-205** A "CREATED BY ME" section lists the user's own views, and "New View" sits at the foot of the picker. Evidence: `img/invoices-payments-84-live-invoices-views-dropdown-scrolled.png`
+- [ ] **INV-206** The + New split arrow lists New Invoice, New Bill Of Supply, New Recurring Invoice, New Credit Note. Evidence: `img/invoices-payments-85-live-invoices-new-split-menu.png`
+- [ ] **INV-207** The list ··· menu lists Sort by ›, Import ›, Export ›, Preferences, Manage Custom Fields, Online Payments, Refresh List, Reset Column Width. Evidence: `img/invoices-payments-86-live-invoices-list-more-menu.png`
+- [ ] **INV-208** A settings icon at the left of the table header offers Customize Columns and Wrap Text. Evidence: `img/invoices-payments-87-live-invoices-header-settings-menu.png`
+- [ ] **INV-209** The live bulk bar shows print, download ▾, Associate with Sales Orders ▾, Mark As Sent, Delete, a round count badge with "Selected", and "Esc ×". Evidence: `img/invoices-payments-89-live-invoices-bulk-bar.png`
+- [ ] **INV-210** Column headers are underlined links that sort the list. Evidence: `img/invoices-payments-82-live-invoices-list-payment-summary.png`
+- [ ] **INV-211** On a partially paid invoice the "What's next" line reads "Invoice has been partially paid. Record payment for it as soon as you receive the full payment. Learn More" with a Record Payment button. Evidence: `img/invoices-payments-90-live-invoice-detail-partially-paid.png`
+- [ ] **INV-212** The gateway hint reads "Get paid faster by setting up payment gateways or Display a UPI QR code.", where both phrases are links. Evidence: `img/invoices-payments-90-live-invoice-detail-partially-paid.png`
+- [ ] **INV-213** A "Viewed" link with an eye icon above the PDF shows the customer has opened the invoice. Evidence: `img/invoices-payments-90-live-invoice-detail-partially-paid.png`
+- [ ] **INV-214** A draft shows "Unbilled Expenses available: 1 Add Now" under Credits Available when the customer has unbilled expenses. Evidence: `img/invoices-payments-91-live-invoice-detail-draft.png`
+- [ ] **INV-215** Share on a draft first asks "Mark the invoice as sent and share?" with "Mark as Sent and Share" and Cancel. Evidence: `img/invoices-payments-93-live-invoice-share-confirm-draft.png`
+- [ ] **INV-216** The comments icon opens a Comments side panel with a bold/italic/underline editor, an Add Comment button, an ALL COMMENTS list and the empty text "No comments yet.". Evidence: `img/invoices-payments-94-live-invoice-comments-panel.png`
+- [ ] **INV-217** The live PDF/Print ▾ menu shows an icon next to each of PDF, Print, Print Delivery Note, Print Packing Slip. Evidence: `img/invoices-payments-95-live-invoice-pdf-print-menu.png`
+- [ ] **INV-218** New Invoice has a settings gear and a × in its header, and opens with Customer Name focused. Evidence: `img/invoices-payments-98-live-new-invoice-empty.png`
+- [ ] **INV-219** Choosing a customer shows a currency pill, a dark "<customer> >" details pill at the right, billing and shipping addresses with pencil icons, and REMARKS with "more...". Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-220** Choosing a customer shows BILLING RECIPIENT GST DETAILS (GST Treatment, GSTIN, each with a pencil) and SHIPPING RECIPIENT GST DETAILS (GSTIN, Business Legal Name). Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-221** The form has a checkbox "This transaction is applicable for reverse charge". Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-222** An Item Tax Preference selector above the item table switches between Tax Exclusive and Tax Inclusive. Evidence: `img/invoices-payments-101-live-new-invoice-tax-preference.png`, `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-223** The item table header carries "Scan Item" and "Bulk Actions" links. Its columns are ITEM DETAILS, QUANTITY, RATE (with a price-list icon), DISCOUNT, TAX (i), AMOUNT. Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`, `img/invoices-payments-98-live-new-invoice-empty.png`
+- [ ] **INV-224** The empty item row reads "Type or click to select an item." with quantity defaulting to 1.00. Evidence: `img/invoices-payments-98-live-new-invoice-empty.png`
+- [ ] **INV-225** Under the table, an orange-tinted box offers "Include N Confirmed Sales Orders", "Include N Open Delivery Challans" and "Include Unbilled Items" (unbilled expenses, unbilled projects) for the chosen customer. Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-226** Customer Notes defaults to "Thanks for your business." with the helper "Will be displayed on the invoice". Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-227** Attach File(s) to Invoice allows "a maximum of 10 files, 10MB each". Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-228** "Want to get paid faster? Configure payment gateways and receive payments online. Set up Payment Gateway" shows when no gateway is connected. Evidence: `img/invoices-payments-99-live-new-invoice-with-customer.png`
+- [ ] **INV-229** The sticky footer has Save as Draft, Save and Send with a ▴ split arrow, Cancel, a "Make Recurring" link, and a live "Total Amount / Total Quantity" readout. Evidence: `img/invoices-payments-98-live-new-invoice-empty.png`
+- [ ] **INV-230** The Terms dropdown marks the selected term with a tick and ends with "+ New Payment Term". Evidence: `img/invoices-payments-100-live-new-invoice-terms-dropdown.png`
+- [ ] **INV-231** Ticking "I have received the payment" adds a table of PAYMENT MODE, DEPOSIT TO, AMOUNT RECEIVED with "Add Split Payment", "Total (₹)" and a red "Balance Amount (₹)". Evidence: `img/invoices-payments-102-live-new-invoice-payment-received-section.png`
+- [ ] **INV-232** With "I have received the payment" ticked, the footer buttons change to Save, Save and Print, Cancel. Evidence: `img/invoices-payments-102-live-new-invoice-payment-received-section.png`
+- [ ] **INV-233** An "Email Communications" block lists contact persons to email, with "Add New" and the warning "No contact persons found." when there are none. Evidence: `img/invoices-payments-102-live-new-invoice-payment-received-section.png`, `img/invoices-payments-111-live-new-retainer-invoice.png`
+- [ ] **INV-234** For a foreign-currency invoice the payment form shows the exchange rate "(As on <date>) 1 NZD = 642 INR" with a pencil to edit it. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
+- [ ] **INV-235** The live invoice-payment form ends with Record Payment and Cancel buttons. Evidence: `img/invoices-payments-103-live-record-payment-form-tds.png`
+- [ ] **INV-236** The receipt shows the amount received in words ("Indian Rupee Four Hundred Only"). Evidence: `img/invoices-payments-106-live-payment-receipt-detail.png`
+- [ ] **INV-237** The payment detail toolbar shows Edit, Send Email, PDF/Print ▾ and ···. Evidence: `img/invoices-payments-106-live-payment-receipt-detail.png`
+- [ ] **INV-238** New payment before a customer is chosen shows every field disabled and the empty-state line "There are no unpaid invoices associated with this customer.". Evidence: `img/invoices-payments-107-live-record-payment-empty.png`
+- [ ] **INV-239** The Unpaid Invoices table has a "Filter by Date Range" control, a PAYMENT RECEIVED ON date per invoice, a "Payment Initiated" warning tag under invoices with pending online payments, and a "Clear Applied Amount" link. Evidence: `img/invoices-payments-108-live-record-payment-invoice-tab.png`
+- [ ] **INV-240** The Customer Advance tab shows the customer's GST Treatment with a pencil, Description of Supply (printed on the receipt) and a Tax dropdown. Evidence: `img/invoices-payments-109-live-record-payment-customer-advance.png`
+- [ ] **INV-241** The Retainer Invoices list has columns Date, Retainer Invoice Number, Reference#, CustomerName, Project/Estimate, Status, Amount, Balance. Evidence: `img/invoices-payments-117-live-retainer-list.png`
+- [ ] **INV-242** New Retainer Invoice has Retainer Invoice Number (RET-00003, gear), Reference#, Retainer Invoice Date and Project Name ("Select a project"). Evidence: `img/invoices-payments-111-live-new-retainer-invoice.png`
+- [ ] **INV-243** The Recurring Invoices list has columns CustomerName, Profile Name, Frequency, Last Invoice Date, Next Invoice Date, Status (Active, Stopped, Expired), Amount. Evidence: `img/invoices-payments-114-live-recurring-list.png`
+- [ ] **INV-244** Recurring views are All, Active, Stopped, Expired. Evidence: `img/invoices-payments-112-live-recurring-views.png`
+- [ ] **INV-245** New Recurring Invoice shows Round Off "(No Rounding)" with a pencil to change the rounding. Evidence: `img/invoices-payments-113-live-new-recurring-invoice.png`
+- [ ] **INV-246** The Credit Notes list has columns Date, Credit Note#, Reference Number, CustomerName, Invoice#, Status, Amount, Balance. Evidence: `img/invoices-payments-116-live-credit-notes-list.png`
+- [ ] **INV-247** Credit note views are All, Draft, PendingApproval, Open, Approved, Closed, Void. Evidence: `img/invoices-payments-115-live-credit-notes-views.png`
+- [ ] **INV-248** The top-bar search reads "Search in <module> ( / )" and follows the current module (Invoices, Payments Received, Recurring Invoices, Credit Notes, Retainer Invoices). Evidence: `img/invoices-payments-82-live-invoices-list-payment-summary.png`, `img/invoices-payments-104-live-payments-received-list.png`, `img/invoices-payments-114-live-recurring-list.png`, `img/invoices-payments-116-live-credit-notes-list.png`, `img/invoices-payments-117-live-retainer-list.png`
+
+**Count:** 248 items, each with at least one leader screenshot.
 
 ---
 
@@ -857,14 +1026,12 @@ Each item is one behaviour a tester can perform in the running product and mark 
 
 These come from the help text or from memory. No leader screenshot was found. They must not be audited as "matches the leader" until someone checks them signed in.
 
-- **U-01** The Invoices list shows a Payment Summary strip: Total Outstanding Receivables, Due Today, Due Within 30 Days, Overdue Invoice, Average No. of Days for Getting Paid. (Memory.)
-- **U-02** The default invoice views: All, Draft, Locked, Pending Approval, Approved, Customer Viewed, Partially Paid, Unpaid, Overdue, Paid, Void, Write Off, plus "Pushed / Yet-to-be pushed for e-Invoicing" (the last two per S13).
-- **U-03** The view dropdown has Favorites, Default Filters and user-view sections, a search box, a star to favourite, and + New View (S22 text).
+- **U-02** The e-invoicing default filters "Pushed for e-Invoicing" and "Yet-to-be pushed for e-Invoicing" (S13). The demo organisation has e-invoicing off, so these were not visible. The rest of the filter list is now evidenced (INV-203).
 - **U-04** The empty Invoices list shows an illustration and a "New Invoice" call to action. The copy is unknown.
-- **U-05** The item table has HSN/SAC, Quantity with available stock, Rate with Apply Price List, Discount % or ₹ per line, Bulk Actions, "+ Add New Row ▾ > New Header", "Add Items in Bulk" (S1 text).
-- **U-06** The totals block has Shipping Charges with tax, Adjustment, TDS/TCS selector, Round Off.
-- **U-07** "I have received the payment" on the invoice form, with + Add Split Payment, saves the invoice as Paid (S1).
-- **U-08** Save and Send ▾ > Save and Send Later schedules the email with a date picker (S1).
+- **U-05** The contents of the "Add New Row ▾" menu (New Header) and of the Bulk Actions menu (Bulk Update Line Items, Show All Additional Information, seen as text only). HSN/SAC and available stock on a filled item row. The table itself is now evidenced (INV-223, INV-224).
+- **U-06** A TDS/TCS selector in the invoice totals block. It was not visible in the demo organisation. Shipping, Adjustment and Round Off are now evidenced (INV-091).
+- **U-07** Saving with "I have received the payment" ticked marks the invoice Paid (S1). The section itself is now evidenced (INV-231, INV-232); the result of saving was not tested, because nothing was saved.
+- **U-08** The contents of the Save and Send ▴ menu on the form and the Schedule Email date picker (S1). The Schedule Email entry itself is evidenced (INV-029).
 - **U-09** Void asks for a reason. Convert to Draft revives a void invoice with a reason (S2).
 - **U-10** Delete is blocked while payments exist, and the confirm button is "Delete it" (S5).
 - **U-11** Hovering a payment row on the invoice shows edit and delete icons (S4).
@@ -880,7 +1047,7 @@ These come from the help text or from memory. No leader screenshot was found. Th
 - **U-21** Phone: pull to refresh, swipe actions on rows, long-press multi-select, record-payment screen, dark mode.
 - **U-22** Customer Statement email option "Attach unpaid invoices list". Bulk statement send from Customers (S23).
 - **U-23** Online payment updates the invoice to Paid automatically, emails the business, and records the gateway fee in a clearing account (S15).
-- **U-24** URL patterns for list, record and new pages.
+- **U-24** URL patterns in the real (signed-in) app. The live demo uses hash routes `#/invoices`, `#/invoices/<id>`, `#/invoices/new`, `#/invoices/<id>/payment`, `#/paymentsreceived`, `#/paymentsreceived/new`, `#/retainerinvoices/new`, `#/recurringinvoices/new`, seen in the address bar, not in a screenshot.
 - **U-25** Loading skeletons, error toasts, and Undo after delete. None are documented. Zoho mostly confirms destructive actions with a modal rather than offering Undo.
 
 ---
@@ -903,8 +1070,8 @@ These are not Zoho behaviours. They are what an Indian interior or architecture 
 
 ## 8. Open questions and unverified items
 
-1. The current Invoices list "Payment Summary" strip (U-01) needs a signed-in screenshot. It is the most visible control on the list and is not in any public figure.
-2. The full default view list for invoices (U-02).
+1. The live demo's data is random on every load, and some states contradict each other (for example "Cancel Write Off" on an overdue invoice, and "Payment Initiated" on nearly every invoice). Treat the demo as evidence of controls and layout, not of business rules.
+2. The demo hides the Reminders button and some menu items (Void, Create Debit Note, Charge Customer), probably because of the demo's limits. Those items still rely on help figures.
 3. Whether the newest New Invoice form still has the Accounts Receivable field for all organisations, or only with multiple AR accounts (figure 04 shows it).
 4. The exact item-table markup in the newest form: column order, HSN/SAC placement and the TDS/TCS control. No current figure shows the table.
 5. Attachment limits conflict: 5 files of 5 MB (S2 text, payments) versus 10 files of 5 MB (figure 14 popover). The newer popover is likely current.
