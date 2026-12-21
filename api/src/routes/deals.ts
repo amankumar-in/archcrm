@@ -184,7 +184,8 @@ const dealQuery = z.object({
   source: z.string().max(40).optional(),
   close: z.enum(['overdue', 'this_month', 'next_month', 'this_quarter', 'none']).optional(),
   /** Closed deals: the last 30 days (default), all, or none. */
-  closed: z.enum(['recent', 'all', 'none']).default('recent'),
+  // Pipedrive (Aug 2026): won and lost deals shown on the board for a chosen period.
+  closed: z.enum(['recent', 'all', 'none', 'month', 'quarter', 'year']).default('recent'),
 });
 
 function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof dealQuery>) {
@@ -207,6 +208,9 @@ function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof 
   if (q.close === 'none') filters.push(isNull(deal.expectedCloseDate));
   if (q.closed === 'recent') filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} > ${sqlNow()} - interval '30 days')`);
   if (q.closed === 'none') filters.push(isNull(deal.closedAt));
+  if (q.closed === 'month') filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} >= date_trunc('month', ${sqlNow()}))`);
+  if (q.closed === 'quarter') filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} > ${sqlNow()} - interval '3 months')`);
+  if (q.closed === 'year') filters.push(sql`(${deal.closedAt} is null or ${deal.closedAt} > ${sqlNow()} - interval '1 year')`);
   return and(...filters);
 }
 
@@ -235,6 +239,7 @@ export async function dealRoutes(app: FastifyInstance) {
         expectedCloseDate: deal.expectedCloseDate,
         stageChangedAt: deal.stageChangedAt,
         closedAt: deal.closedAt,
+        updatedAt: deal.updatedAt,
         lostReason: deal.lostReason,
         lostTo: deal.lostTo,
         revisitOn: deal.revisitOn,
@@ -339,6 +344,7 @@ export async function dealRoutes(app: FastifyInstance) {
               name: z.string().trim().min(1, 'Every stage needs a name.').max(60),
               probability: z.number().int().min(0).max(100),
               kind: z.enum(['open', 'won', 'lost']),
+              rottingDays: z.number().int().min(1).max(365).nullish(),
             }),
           )
           .min(3)
@@ -363,7 +369,7 @@ export async function dealRoutes(app: FastifyInstance) {
       await tx.update(pipeline).set({ name: body.name }).where(eq(pipeline.id, current.id));
       for (const st of removed) await tx.delete(pipelineStage).where(eq(pipelineStage.id, st.id));
       for (const [position, st] of body.stages.entries()) {
-        const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position };
+        const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position, rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null };
         if (st.id) await tx.update(pipelineStage).set(values).where(eq(pipelineStage.id, st.id));
         else await tx.insert(pipelineStage).values({ ...values, pipelineId: current.id });
       }

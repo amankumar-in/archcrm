@@ -442,6 +442,13 @@
       "when": 1797848455190,
       "tag": "0062_event_responses",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797848816643,
+      "tag": "0063_stage_rotting",
+      "breakpoints": true
     }
   ]
 }

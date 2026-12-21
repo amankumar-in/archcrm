@@ -33,6 +33,8 @@ export const pipelineStage = pgTable(
     /** Chance of winning at this stage, 0 to 100, used for the weighted value. */
     probability: integer('probability').notNull().default(0),
     kind: text('kind').$type<'open' | 'won' | 'lost'>().notNull().default('open'),
+    /** Pipedrive's rotting: a deal not updated for this many days is flagged red. Null means off. */
+    rottingDays: integer('rotting_days'),
   },
   (t) => [index('pipeline_stage_pipeline_idx').on(t.pipelineId, t.position)],
 );
