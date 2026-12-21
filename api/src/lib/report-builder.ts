@@ -44,6 +44,8 @@ export const sources: Record<string, Source> = {
     measures: { count },
     groups: {
       source: { label: 'Source', expr: sql`r.source`, labels: leadSources },
+      campaign: { label: 'Campaign', expr: sql`coalesce(nullif(r.campaign, ''), nullif(r.utm_campaign, ''))` },
+      adName: { label: 'Ad', expr: sql`r.ad_name` },
       status: { label: 'Status', expr: sql`r.status`, labels: leadStatuses },
       priority: { label: 'Priority', expr: sql`r.priority`, labels: leadPriorities },
       city: { label: 'City', expr: sql`initcap(r.city)` },
@@ -65,6 +67,7 @@ export const sources: Record<string, Source> = {
       pipeline: { label: 'Pipeline', expr: sql`pl.name` },
       outcome: { label: 'Open, won or lost', expr: sql`s.kind`, labels: [{ key: 'open', label: 'Open' }, { key: 'won', label: 'Won' }, { key: 'lost', label: 'Lost' }] },
       source: { label: 'Lead source', expr: sql`(select l.source from lead l where l.id = r.lead_id)`, labels: leadSources },
+      campaign: { label: 'Campaign', expr: sql`(select coalesce(nullif(l.campaign, ''), nullif(l.utm_campaign, '')) from lead l where l.id = r.lead_id)` },
       lostReason: { label: 'Lost reason', expr: sql`r.lost_reason` },
       owner: person(sql`r.owner_id`),
       month: month(sql`r.created_at`),
