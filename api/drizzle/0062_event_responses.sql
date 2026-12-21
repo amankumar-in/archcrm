@@ -1,0 +1,1 @@
+ALTER TABLE "calendar_event" ADD COLUMN "responses" jsonb DEFAULT '{}'::jsonb NOT NULL;
