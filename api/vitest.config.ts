@@ -17,5 +17,7 @@ export default defineConfig({
     },
     fileParallelism: false,
     hookTimeout: 30000,
+    // Long end-to-end tests (custom fields makes ~40 calls) can pass 5 s when the machine is busy.
+    testTimeout: 15000,
   },
 });
