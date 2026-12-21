@@ -57,7 +57,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatDate, useMembers } from '../../lib/leads';
-import { isOverdueTask, taskKey, type BoardData, type BoardTask } from '../../lib/taskboard';
+import { isOverdueTask, workHref, workKey, type BoardData, type BoardTask } from '../../lib/taskboard';
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
@@ -141,6 +141,13 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const projects = useQuery({ queryKey: ['projects', 'picker'], queryFn: () => api<{ projects: Array<{ id: string; name: string; clientName: string; status?: string }> }>('/api/projects?status=active'), enabled: can('projects.view') });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['task-board'] });
   const data = query.data;
+  // Snags and RFIs open on their project; tasks open in the task view (one place to open any work item).
+  const openItem = (id: string) => {
+    const it = data?.tasks.find((x) => x.id === id);
+    const href = it ? workHref(it) : null;
+    if (href) navigate(href);
+    else set({ task: id });
+  };
   const openId = params.get('task');
   const project = projects.data?.projects.find((p) => p.id === projectId);
   // Trade swimlanes by default once cards carry trade labels, as on the reference board.
@@ -164,7 +171,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     if (!data) return;
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const statusName = (id: string) => data.statuses.find((st) => st.id === id)?.name ?? '';
-    const rows = data.tasks.map((x) => [taskKey(x.number), x.title, statusName(x.statusId), x.assignedName, x.priority, x.dueAt ? formatDate(x.dueAt) : '', x.location, x.labels.map((id) => data.labels.find((l) => l.id === id)?.name).join('; ')].map(esc).join(','));
+    const rows = data.tasks.map((x) => [workKey(x), x.title, statusName(x.statusId), x.assignedName, x.priority, x.dueAt ? formatDate(x.dueAt) : '', x.location, x.labels.map((id) => data.labels.find((l) => l.id === id)?.name).join('; ')].map(esc).join(','));
     const url = URL.createObjectURL(new Blob([`\uFEFF${[b.csvHead, ...rows].join('\n')}`], { type: 'text/csv' }));
     const link = document.createElement('a');
     link.href = url;
@@ -272,11 +279,11 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         {!data ? (
           <Loading />
         ) : view === 'board' ? (
-          <PhoneBoard data={data} sort={sort} onOpen={(id) => set({ task: id })} onColumn={setPhoneColumn} />
+          <PhoneBoard data={data} sort={sort} onOpen={openItem} onColumn={setPhoneColumn} />
         ) : view === 'calendar' ? (
-          <PhoneTaskAgenda data={data} onOpen={(id) => set({ task: id })} />
+          <PhoneTaskAgenda data={data} onOpen={openItem} />
         ) : (
-          <MyWorkList data={data} projects={projects.data?.projects ?? []} onOpen={(id) => set({ task: id })} />
+          <MyWorkList data={data} projects={projects.data?.projects ?? []} onOpen={openItem} />
         )}
         <BottomSheet open={showFilters} title={labels.phone.filters} onClose={() => setShowFilters(false)} onClear={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })}>
           {members2.length > 1 && <SheetChoices title={b.assignee} options={members2.map((m) => ({ value: m.userId, label: m.name }))} value={params.get('assignee') ? [params.get('assignee')!] : []} onChange={(v) => set({ assignee: v[0] ?? null })} />}
@@ -606,15 +613,15 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
             <Loading />
           ) : view === 'list' ? (
             // One task list everywhere (My work and a project board): the shared table, grouped by linked record in My work.
-            <TaskList data={data} onOpen={(id) => set({ task: id })} mine={scope !== 'project'} toolbar={taskFilters} />
+            <TaskList data={data} onOpen={openItem} mine={scope !== 'project'} toolbar={taskFilters} />
           ) : view === 'calendar' ? (
-            <TaskCalendar data={data} onOpen={(id) => set({ task: id })} />
+            <TaskCalendar data={data} onOpen={openItem} />
           ) : view === 'backlog' ? (
-            <Backlog data={data} sort={sort} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} />
+            <Backlog data={data} sort={sort} canCreate={can('tasks.create')} onOpen={openItem} onQuickAdd={quickAdd} />
           ) : view === 'timeline' ? (
-            <Timeline data={data} group={group === 'none' ? '' : group} onOpen={(id) => set({ task: id })} />
+            <Timeline data={data} group={group === 'none' ? '' : group} onOpen={openItem} />
           ) : (
-            <Lanes data={data} group={group === 'none' ? '' : group} render={(lane, inLane) => <Board data={lane} inLane={inLane} sort={sort} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={(id) => set({ task: id })} onQuickAdd={quickAdd} onManual={() => set({ sort: 'manual' })} />} />
+            <Lanes data={data} group={group === 'none' ? '' : group} render={(lane, inLane) => <Board data={lane} inLane={inLane} sort={sort} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={openItem} onQuickAdd={quickAdd} onManual={() => set({ sort: 'manual' })} />} />
           )}
         </div>
         {insights && data && <Insights data={data} onClose={() => setInsights(false)} />}
@@ -691,7 +698,7 @@ function MyWorkList({ data, projects, onOpen }: { data: BoardData; projects: Arr
               <li key={x.id} className="mw-row">
                 <Checkbox aria-label={x.status === 'done' ? b.markOpen : b.markDone} isChecked={x.status === 'done'} onChange={() => void toggleDone(x)} />
                 <button type="button" className="tbl-row" onClick={() => onOpen(x.id)}>
-                  <span className="tcard-key">{taskKey(x.number)}</span>
+                  <span className="tcard-key">{workKey(x)}</span>
                   <span className={x.status === 'done' ? 'tbl-title is-done' : 'tbl-title'}>{x.title}</span>
                   <span className="tbl-labels">
                     {x.labels.map((id) => {
@@ -1012,7 +1019,7 @@ function Backlog({ data, sort, canCreate, onOpen, onQuickAdd }: { data: BoardDat
                 {list.map((x) => (
                   <li key={x.id}>
                     <button type="button" className="tbl-row" onClick={() => onOpen(x.id)}>
-                      <span className="tcard-key">{taskKey(x.number)}</span>
+                      <span className="tcard-key">{workKey(x)}</span>
                       <span className={x.status === 'done' ? 'tbl-title is-done' : 'tbl-title'}>{x.title}</span>
                       <span className="tbl-labels">
                         {x.labels.map((id) => {
@@ -1094,7 +1101,7 @@ function Timeline({ data, group, onOpen }: { data: BoardData; group: string; onO
               return (
                 <div key={x.id} className="ttl-row">
                   <button type="button" className="ttl-name" onClick={() => onOpen(x.id)}>
-                    <span className="tcard-key">{taskKey(x.number)}</span>
+                    <span className="tcard-key">{workKey(x)}</span>
                     <span className="ttl-title">{x.title}</span>
                   </button>
                   <span className="ttl-days">
@@ -1118,7 +1125,7 @@ function Timeline({ data, group, onOpen }: { data: BoardData; group: string; onO
             {undated.map((x) => (
               <div key={x.id} className="ttl-row">
                 <button type="button" className="ttl-name" onClick={() => onOpen(x.id)}>
-                  <span className="tcard-key">{taskKey(x.number)}</span>
+                  <span className="tcard-key">{workKey(x)}</span>
                   <span className="ttl-title">{x.title}</span>
                 </button>
                 <span className="ttl-days ttl-unscheduled">{b.noDue}</span>
@@ -1345,7 +1352,8 @@ function Column({ statusId, tone, isOver, overLimit, children }: { statusId: str
 }
 
 function Card({ task, data, disabled, dropBefore, dragging, onOpen }: { task: BoardTask; data: BoardData; disabled: boolean; dropBefore: boolean; dragging: boolean; onOpen: (id: string) => void }) {
-  const drag = useDraggable({ id: task.id, disabled });
+  // Snags and RFIs move through their own steps on the project, so they are not dragged between task columns.
+  const drag = useDraggable({ id: task.id, disabled: disabled || (task.kind ?? 'task') !== 'task' });
   const drop = useDroppable({ id: task.id });
   return (
     <div
@@ -1382,8 +1390,10 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
           </span>
         )}
       </div>
-      {(cardLabels.length > 0 || place) && (
+      {((task.kind ?? 'task') !== 'task' || cardLabels.length > 0 || place) && (
         <div className="tcard-labels">
+          {/* A snag or RFI says so, the same badge everywhere it appears. */}
+          {(task.kind ?? 'task') !== 'task' && <span className={`twork-kind k-${task.kind}`}>{b.workKinds[task.kind!]}</span>}
           {cardLabels.map((l) => (
             <span key={l.id} className={`tlabel tlabel-${l.color}`}>
               {l.name}
@@ -1400,7 +1410,7 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
       <div className="tcard-body">
         <div className="tcard-rows">
           <div className="tcard-foot">
-            <span className="tcard-key">{taskKey(task.number)}</span>
+            <span className="tcard-key">{workKey(task)}</span>
             <span className="tprio-icon" title={t.priorities[task.priority]}>
               <PriorityIcon priority={task.priority} label={t.priorities[task.priority] ?? task.priority} />
             </span>
@@ -1487,7 +1497,8 @@ function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; on
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const statusName = (id: string) => data.statuses.find((s) => s.id === id)?.name ?? '';
   const patchAll = async (list: BoardTask[], json: Record<string, unknown>) => {
-    for (const x of list) await api(`/api/tasks/${x.id}`, { method: 'PATCH', json });
+    // Bulk edits apply to tasks; snags and RFIs are changed on their project.
+    for (const x of list.filter((y) => (y.kind ?? 'task') === 'task')) await api(`/api/tasks/${x.id}`, { method: 'PATCH', json });
     await queryClient.invalidateQueries({ queryKey: ['task-board'] });
   };
   const prio = Object.entries(t.priorities).map(([value, label]) => ({ value, label }));
@@ -1518,7 +1529,7 @@ function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; on
           { key: 'priority', label: b.priority, of: (x) => ({ key: x.priority, order: -(prioRank[x.priority] ?? 0), label: t.priorities[x.priority] ?? x.priority }) },
         ]}
         rowActions={(x) => (
-          <IconButton appearance="subtle" spacing="compact" icon={CheckCircleIcon} label={x.status === 'done' ? b.markOpen : b.markDone} isSelected={x.status === 'done'} onClick={() => void toggleDone(x)} />
+          (x.kind ?? 'task') === 'task' ? <IconButton appearance="subtle" spacing="compact" icon={CheckCircleIcon} label={x.status === 'done' ? b.markOpen : b.markDone} isSelected={x.status === 'done'} onClick={() => void toggleDone(x)} /> : null
         )}
         noun={b.count}
         rows={data.tasks}
@@ -1527,8 +1538,19 @@ function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; on
         exportName="tasks"
         empty={<p className="muted">{b.noCards}</p>}
         columns={[
-          { key: 'key', label: b.key, value: (x) => x.number ?? 0, render: (x) => <span className="muted">{taskKey(x.number)}</span> },
-          { key: 'title', label: b.title, fixed: true, value: (x) => x.title, render: (x) => <span className={x.status === 'done' ? 'cell-main is-done' : 'cell-main'}>{x.title}</span> },
+          { key: 'key', label: b.key, value: (x) => x.number ?? 0, render: (x) => <span className="muted">{workKey(x)}</span> },
+          {
+            key: 'title',
+            label: b.title,
+            fixed: true,
+            value: (x) => x.title,
+            render: (x) => (
+              <>
+                {(x.kind ?? 'task') !== 'task' && <span className={`twork-kind k-${x.kind}`}>{b.workKinds[x.kind!]}</span>}{' '}
+                <span className={x.status === 'done' ? 'cell-main is-done' : 'cell-main'}>{x.title}</span>
+              </>
+            ),
+          },
           { key: 'status', label: b.status, value: (x) => statusName(x.statusId), filter: data.statuses.map((s) => ({ value: s.name, label: s.name })), render: (x) => <span className={`tp-status-opt cat-${status(x)?.category ?? 'todo'}`}>{statusName(x.statusId)}</span> },
           { key: 'assignee', label: b.assignee, value: (x) => x.assignedName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
           { key: 'due', label: b.due, value: (x) => x.dueAt, filter: 'date', render: (x) => <span className={isOverdueTask(x) ? 'text-danger' : undefined}>{x.dueAt ? formatDate(x.dueAt) : '—'}</span> },
@@ -1575,7 +1597,7 @@ function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; on
                   label: labels.common.delete,
                   confirm: b.bulkDeleteTitle,
                   run: async (list: BoardTask[]) => {
-                    for (const x of list) await api(`/api/tasks/${x.id}`, { method: 'DELETE' });
+                    for (const x of list.filter((y) => (y.kind ?? 'task') === 'task')) await api(`/api/tasks/${x.id}`, { method: 'DELETE' });
                     await queryClient.invalidateQueries({ queryKey: ['task-board'] });
                   },
                 },

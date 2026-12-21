@@ -5,6 +5,7 @@ import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'd
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { workItems } from '../lib/work-items.js';
 import { contact, deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskLabel, taskStatus, user } from '../db/schema/index.js';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -425,7 +426,64 @@ export async function taskRoutes(app: FastifyInstance) {
       .limit(1000);
     // Cards from before the board existed go to the first column of their kind.
     const fallback = (status: string) => statuses.find((st) => st.category === (status === 'done' ? 'done' : 'todo'))?.id ?? statuses[0]!.id;
-    return { statuses, labels, tasks: rows.map((r) => ({ ...r, statusId: r.statusId ?? fallback(r.status) })) };
+    // Snags and RFIs are work too: the same cards, in the column matching their stage (open, in review, done).
+    // Labels are task-only, so a label filter leaves them out; scope, assignee, project, due and search apply.
+    const reviewCol = statuses.find((st) => /review/i.test(st.name)) ?? statuses.find((st) => st.category === 'doing');
+    const colFor = (stage: 'open' | 'review' | 'done') => (stage === 'done' ? fallback('done') : stage === 'review' ? (reviewCol?.id ?? fallback('open')) : fallback('open'));
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const work = q.label || q.scope === 'watching'
+      ? []
+      : (
+          await workItems(ctx, {
+            assignee: q.scope === 'mine' ? ctx.user.id : q.assignee,
+            createdBy: q.scope === 'created' ? ctx.user.id : undefined,
+            projectId: q.scope === 'project' ? q.projectId : undefined,
+            doneDays: q.doneDays,
+            q: q.q,
+          })
+        )
+          .filter((w) => !q.priority || w.priority === q.priority)
+          .filter((w) => {
+            if (!q.due) return true;
+            if (q.due === 'none') return !w.dueDate;
+            if (!w.dueDate) return false;
+            const d = new Date(w.dueDate);
+            const days = (d.getTime() - today.getTime()) / 86_400_000;
+            return q.due === 'overdue' ? days < 0 && w.stage !== 'done' : q.due === 'today' ? days === 0 : days >= 0 && days < 7;
+          })
+          .map((w) => ({
+            id: w.id,
+            kind: w.kind,
+            number: w.number,
+            title: w.title,
+            statusId: colFor(w.stage),
+            status: w.stage === 'done' ? 'done' : 'open',
+            position: 1e9,
+            priority: w.priority,
+            dueAt: w.dueDate ? new Date(`${w.dueDate}T18:29:00Z`) : null,
+            labels: [] as string[],
+            assignedTo: w.assigneeId,
+            assignedName: w.assignedName,
+            projectId: w.projectId,
+            projectName: w.projectName,
+            projectStatus: null,
+            leadId: null,
+            leadName: null,
+            dealId: null,
+            dealName: null,
+            completedAt: w.closedAt,
+            checkTotal: 0,
+            checkDone: 0,
+            comments: 0,
+            attachments: 0,
+            flagged: false,
+            location: w.location,
+            assignedImage: w.assignedImage,
+            createdAt: w.createdAt,
+            updatedAt: w.updatedAt,
+            coverId: null,
+          }));
+    return { statuses, labels, tasks: [...rows.map((r) => ({ ...r, kind: 'task' as const, statusId: r.statusId ?? fallback(r.status) })), ...work] };
   });
 
   /** Drop a card in a column, between two cards (or at the top or bottom). */

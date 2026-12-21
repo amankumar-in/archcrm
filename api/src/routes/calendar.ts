@@ -5,6 +5,7 @@ import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArra
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { workItems } from '../lib/work-items.js';
 import { calendarEvent, calendarFeed, contact, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
 import { randomBytes } from 'node:crypto';
 import { env } from '../env.js';
@@ -257,6 +258,9 @@ export type CalendarItem = {
   /** The client's phone and the notes or instructions, shown in the event popover. */
   phone?: string | null;
   notes?: string | null;
+  /** Snags and RFIs on the calendar: which kind, and the project to open. */
+  workKind?: 'snag' | 'rfi';
+  projectId?: string;
 };
 
 /** Everything on the calendar for a time range, from every source the role may see. */
@@ -404,6 +408,30 @@ async function calendarItems(
         location: null,
         leadId: t.leadId,
         dealId: t.dealId,
+      });
+    }
+  }
+
+  // Snags and RFIs due in the range show with the tasks, all day on their due date, opening on the project.
+  if (filter.kinds.has('task') && ctx.permissions.has('tasks.view') && !filter.leadId && !filter.dealId) {
+    const work = await workItems(ctx, { assignee: person ?? (seeAll ? undefined : ctx.user.id), projectId: filter.projectId, dueFrom: from, dueTo: to, openOnly: true });
+    for (const w of work) {
+      const day = new Date(`${w.dueDate}T00:00:00+05:30`).toISOString();
+      items.push({
+        kind: 'task',
+        id: w.id,
+        title: `${w.kind === 'snag' ? 'Snag' : 'RFI'}: ${w.title}`,
+        start: day,
+        end: day,
+        allDay: true,
+        type: w.kind,
+        status: 'open',
+        people: w.assigneeId ? [w.assigneeId] : [],
+        location: w.location,
+        leadId: null,
+        dealId: null,
+        projectId: w.projectId,
+        workKind: w.kind,
       });
     }
   }

@@ -298,14 +298,15 @@ export function CalendarPage() {
   });
 
   const recordPath = (item: CalendarItem) =>
-    item.kind === 'visit' ? `/app/site-visits/${item.id}` : item.kind === 'follow_up' ? `/app/leads/${item.id}` : item.kind === 'stage' ? `/app/projects/${item.id}` : item.kind === 'delivery' ? `/app/purchase/${item.id}` : `/app/tasks?task=${item.id}`;
+    item.kind === 'visit' ? `/app/site-visits/${item.id}` : item.kind === 'follow_up' ? `/app/leads/${item.id}` : item.kind === 'stage' ? `/app/projects/${item.id}` : item.kind === 'delivery' ? `/app/purchase/${item.id}` : item.workKind ? `/app/projects/${item.projectId}?tab=${item.workKind === 'snag' ? 'punch' : 'rfis'}` : `/app/tasks?task=${item.id}`;
   const openRecord = (item: CalendarItem) => {
     if (item.kind === 'event') update({ event: item.id, occ: item.repeats ? item.start : null });
     else if (item.kind === 'visit') navigate(`/app/site-visits/${item.id}`);
     else if (item.kind === 'follow_up') navigate(`/app/leads/${item.id}`);
     else if (item.kind === 'stage') navigate(`/app/projects/${item.id}`);
     else if (item.kind === 'delivery') navigate(`/app/purchase/${item.id}`);
-    else navigate(`/app/tasks?task=${item.id}`);
+    // Snags and RFIs open on their project.
+    else navigate(recordPath(item));
   };
   /** On a phone an item opens full screen first (CAL-164); on a computer the list opens the record. */
   const tapItem = (item: CalendarItem) => setOpenKey(itemKey(item));
@@ -757,7 +758,7 @@ export function CalendarPage() {
           </div>
         )}
         <div className="gc-pop-actions">
-          {item.kind === 'task' && item.status !== 'done' && can('tasks.edit') && (
+          {item.kind === 'task' && !item.workKind && item.status !== 'done' && can('tasks.edit') && (
             <Button
               iconBefore={CheckCircleIcon}
               onClick={async () => {

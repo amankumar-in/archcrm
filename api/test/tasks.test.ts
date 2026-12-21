@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
-import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+import { call, firmWithMember, freshApp, signUp, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -98,5 +98,38 @@ describe('server clock running fast', () => {
     } finally {
       setClockOffset(0);
     }
+  });
+});
+
+describe('snags and RFIs are work items', () => {
+  it('show on my task board in the right column and on the calendar on their due date', async () => {
+    const o = await signUp(app, 'Work Owner', 'work-owner@example.com');
+    o.workspaceId = (await call(app, o, 'POST', '/api/workspaces', { name: 'Work Studio', firmType: 'interior_design' })).json().workspace.id;
+    const me = (await call(app, o, 'GET', '/api/members')).json().members[0].userId;
+    const p = (await call(app, o, 'POST', '/api/projects', { name: 'Shah flat', clientName: 'Mr. Shah' })).json().project;
+    const due = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const snag = (await call(app, o, 'POST', `/api/projects/${p.id}/punch`, { title: 'Shutter gap', assigneeId: me, dueDate: due, priority: 'high' })).json();
+    const question = (await call(app, o, 'POST', `/api/projects/${p.id}/rfis`, { subject: 'Beam depth', question: 'Proceed?', assigneeId: me, dueDate: due })).json();
+    const board = (await call(app, o, 'GET', '/api/task-board?scope=mine')).json();
+    const s = board.tasks.find((x: { kind: string; title: string }) => x.kind === 'snag' && x.title === 'Shutter gap');
+    const r = board.tasks.find((x: { kind: string; title: string }) => x.kind === 'rfi' && x.title === 'Beam depth');
+    expect(s?.projectName).toBe('Shah flat');
+    expect(s?.priority).toBe('high');
+    expect(r).toBeTruthy();
+    expect(board.statuses.find((st: { id: string; category: string }) => st.id === s.statusId).category).toBe('todo');
+    const from = new Date(Date.now() - 86_400_000).toISOString();
+    const to = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const calUrl = `/api/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+    const cal = (await call(app, o, 'GET', calUrl)).json().items;
+    expect(cal.some((x: { workKind?: string; title: string }) => x.workKind === 'snag' && x.title === 'Snag: Shutter gap')).toBe(true);
+    expect(cal.some((x: { workKind?: string; title: string }) => x.workKind === 'rfi' && x.title === 'RFI: Beam depth')).toBe(true);
+    // Answered RFIs move on; closed snags go to Done.
+    await call(app, o, 'PATCH', `/api/projects/${p.id}/rfis/${question.rfi?.id ?? r.id}`, { answer: 'Yes' });
+    await call(app, o, 'PATCH', `/api/projects/${p.id}/punch/${snag.item?.id ?? s.id}`, { status: 'closed' });
+    const after = (await call(app, o, 'GET', '/api/task-board?scope=mine')).json();
+    const s2 = after.tasks.find((x: { id: string }) => x.id === s.id);
+    expect(after.statuses.find((st: { id: string; category: string }) => st.id === s2.statusId).category).toBe('done');
+    const cal2 = (await call(app, o, 'GET', calUrl)).json().items;
+    expect(cal2.some((x: { workKind?: string }) => x.workKind === 'snag')).toBe(false); // a closed snag leaves the calendar
   });
 });

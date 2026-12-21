@@ -3657,6 +3657,7 @@ export const labels = {
       ago: (t: string) => `${t} ago`,
       activityTitle: 'Activity',
       groupLinked: 'Linked record',
+      workKinds: { task: 'Task', snag: 'Snag', rfi: 'RFI' } as Record<'task' | 'snag' | 'rfi', string>,
       linkedTo: 'Linked to',
       none: 'None',
       doneEditing: 'Done',

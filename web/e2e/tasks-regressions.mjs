@@ -21,10 +21,11 @@ const call = (method, path, body) =>
 
 await p.goto(`${APP}/app/tasks`, { waitUntil: 'networkidle' });
 const stamp = Date.now().toString().slice(-6);
-const me = (await call('GET', '/api/auth/me')).json?.user ?? (await call('GET', '/api/me')).json?.user;
 let taskId = null;
 let leadId = null;
 let dealId = null;
+let snagId = null;
+let snagProject = null;
 try {
   // A deal with a task due today, assigned to me.
   const lead = (await call('POST', '/api/leads', { name: `E2E Task Client ${stamp}`, phone: `95${stamp}77`, source: 'website' })).json.lead;
@@ -74,16 +75,38 @@ try {
   await p.waitForTimeout(800);
   check('list view has one filter row', (await p.locator('.tb-filters').count()) === 0 && (await p.locator('.dt-toolbar').count()) === 1);
   check('list groups tasks by linked record', (await p.locator('.dt-group-row').count()) > 0);
+
+  // Snags and RFIs are work items: in My work with their badge, opening on the project, and on the calendar.
+  const myId = (await call('GET', '/api/me')).json?.user?.id;
+  const proj = ((await call('GET', '/api/projects')).json?.projects ?? [])[0];
+  if (proj && myId) {
+    const due = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const snagRes = (await call('POST', `/api/projects/${proj.id}/punch`, { title: `E2E snag ${stamp}`, assigneeId: myId, dueDate: due })).json;
+    snagId = snagRes?.item?.id ?? snagRes?.punch?.id ?? null;
+    snagProject = proj.id;
+    await p.goto(`${APP}/app/tasks`, { waitUntil: 'networkidle' });
+    await p.getByText('List', { exact: true }).click();
+    await p.waitForTimeout(1000);
+    const row = p.locator('tr', { hasText: `E2E snag ${stamp}` });
+    check('a snag assigned to me is in My work with a Snag badge', (await row.locator('.twork-kind', { hasText: 'Snag' }).count()) === 1);
+    await row.locator('.cell-main').click();
+    await p.waitForTimeout(800);
+    check('opening the snag goes to its project', p.url().includes(`/app/projects/${proj.id}`) && p.url().includes('tab=punch'), p.url());
+    const from2 = new Date(Date.now() - 86_400_000).toISOString();
+    const to2 = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const cal2 = (await call('GET', `/api/calendar?from=${encodeURIComponent(from2)}&to=${encodeURIComponent(to2)}`)).json.items ?? [];
+    check('the snag is on the calendar on its due date', cal2.some((x) => x.workKind === 'snag' && x.title === `Snag: E2E snag ${stamp}`));
+  } else check('snag checks need a project and my user id', false, `${Boolean(proj)} ${Boolean(myId)}`);
 } catch (e) {
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {
   if (taskId) await call('DELETE', `/api/tasks/${taskId}`);
+  if (snagId) await call('DELETE', `/api/projects/${snagProject}/punch/${snagId}`);
   if (dealId) await call('DELETE', `/api/deals/${dealId}`);
   if (leadId) await call('DELETE', `/api/leads/${leadId}`);
   const e2e = (await call('GET', '/api/contacts?pageSize=200&q=E2E')).json?.contacts ?? [];
   for (const c of e2e.filter((x) => x.name.startsWith('E2E '))) await call('DELETE', `/api/contacts/${c.id}`);
 }
-void me;
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
 await b.close();
 process.exit(results.every((r) => r.ok) ? 0 : 1);
