@@ -1,6 +1,6 @@
 // Project tools from Procore and Buildertrend: change orders, client selections with allowances,
 // punch (snag) list, RFIs and a budget by cost head.
-import { date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { now } from '../../lib/clock.js';
 import { user } from './auth.js';
 import { workspace } from './core.js';
@@ -153,6 +153,8 @@ export const projectBudgetLine = pgTable(
     projectId: proj(),
     costCode: text('cost_code').notNull(),
     description: text('description'),
+    /** Some quoted lines under this head have no purchase rate yet, so the budget is incomplete (no margin shown). */
+    estimated: boolean('estimated').notNull().default(false),
     budget: money('budget').notNull().default(0),
     position: integer('position').notNull().default(0),
     ...stamps(),

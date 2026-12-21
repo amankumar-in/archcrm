@@ -177,7 +177,8 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
     const spent = r2(spentRows.filter((r) => (r.costCode ?? 'Other') === code).reduce((s, r) => s + Number(r.spent), 0));
     const amount = line?.budget ?? 0;
     const quoted = r2(quotedByHead.get(code) ?? 0);
-    return { id: line?.id ?? null, costCode: code, description: line?.description ?? null, budget: amount, committed, spent, remaining: r2(amount - committed), quoted, margin: quoted ? r2(quoted - amount) : null, position: line?.position ?? 999 };
+    const estimated = line?.estimated ?? false;
+    return { id: line?.id ?? null, costCode: code, description: line?.description ?? null, budget: amount, estimated, committed, spent, remaining: r2(amount - committed), quoted, margin: quoted && !estimated && amount > 0 ? r2(quoted - amount) : null, position: line?.position ?? 999 };
   });
   const withGst = (c: typeof changeOrder.$inferSelect) => Math.round(c.amount * (1 + c.gstRate / 100));
   const approved = cos.filter((c) => c.status === 'approved').reduce((s, c) => s + withGst(c), 0);
@@ -202,19 +203,34 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
 export async function budgetFromQuote(p: typeof project.$inferSelect, userId: string | null) {
   const lines = await acceptedLines(p);
   if (!lines.length) throw badRequest('This project has no accepted quotation yet.');
-  const heads = new Map<string, number>();
-  const estimated = new Set<string>();
+  // At cost only: the catalogue purchase rate times the quantity. A line without a purchase rate adds nothing (no made-up
+  // margin), and its head is marked as an estimate so the team enters the budget or adds the rate. Design fees are the
+  // firm's own work, not a purchase, so they have no budget line.
+  const heads = new Map<string, { budget: number; missing: number; lines: number }>();
   for (const l of lines) {
     const head = costHeadFor(l.category, l.i.section, l.i.description);
-    // At cost: the catalogue purchase rate when known; otherwise the selling price less the firm's usual 25% margin,
-    // marked as an estimate in the description so it gets corrected.
-    const cost = l.purchaseRate ? Number(l.purchaseRate) * Number(l.i.quantity) : Number(l.i.amount) * 0.75;
-    if (!l.purchaseRate) estimated.add(costHeadFor(l.category, l.i.section, l.i.description));
-    heads.set(head, r2((heads.get(head) ?? 0) + cost));
+    if (head === 'Design fees') continue;
+    const h = heads.get(head) ?? { budget: 0, missing: 0, lines: 0 };
+    h.lines += 1;
+    if (l.purchaseRate) h.budget = r2(h.budget + Number(l.purchaseRate) * Number(l.i.quantity));
+    else h.missing += 1;
+    heads.set(head, h);
   }
   await db.transaction(async (tx) => {
     await tx.delete(projectBudgetLine).where(eq(projectBudgetLine.projectId, p.id));
-    await tx.insert(projectBudgetLine).values([...heads.entries()].map(([costCode, budget], position) => ({ workspaceId: p.workspaceId, projectId: p.id, costCode, budget: Math.round(budget), description: estimated.has(costCode) ? 'Estimated at 25% margin: set purchase rates in the catalogue' : null, position, createdBy: userId })));
+    if (heads.size)
+      await tx.insert(projectBudgetLine).values(
+        [...heads.entries()].map(([costCode, h], position) => ({
+          workspaceId: p.workspaceId,
+          projectId: p.id,
+          costCode,
+          budget: Math.round(h.budget),
+          estimated: h.missing > 0,
+          description: h.missing ? (h.missing === h.lines ? 'No purchase rates in the catalogue: enter the budget' : `${h.missing} of ${h.lines} lines have no purchase rate: budget is incomplete`) : null,
+          position,
+          createdBy: userId,
+        })),
+      );
   });
   return { heads: heads.size };
 }
