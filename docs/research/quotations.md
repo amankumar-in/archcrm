@@ -279,7 +279,7 @@ The comparison of what an Indian firm needs from each leader is a proposal and h
 **Customer signature before acceptance (Zoho Sign, Figures 99–101).** With the Zoho Sign integration (Settings > Integrations), the Configure dialog has a QUOTES group with "User Signature" (a user signs the quote before it is sent) and "Customer Signature" (the customer signs every time they accept). A signed-by-user quote shows a "Sign the quote" banner on its details page. On the public link or portal, Accept opens "Accept through Signature" with tabs Draw Sign, Type Sign, Upload Image, a Sign Color choice, and "Sign and Accept" / "Cancel". What's New S39 lists "Sign and Accept Quotes from Public Links" (the customer must be the contact's email on record). The reviewer cites help saying accepted signed quotes cannot be edited (text only).
 
 ![Figure 99. Zoho help (global edition): Configure Zoho Sign Integration with QUOTES > User Signature and Customer Signature. Source S38.](img/quotations-99-zoho-sign-configure-quotes-help.png)
-![Figure 101. Zoho help: "Sign the quote" banner on a quote details page. Source S38.](img/quotations-101-zoho-sign-the-quote-banner-help.png)
+![Figure 101. Zoho help: "Sign the quote" banner on a quote details page, older UI layout. Source S38.](img/quotations-101-zoho-sign-the-quote-banner-help.png)
 ![Figure 100. Zoho help: customer "Accept through Signature" dialog: Draw Sign, Type Sign, Upload Image, Sign Color, Sign and Accept. Source S38.](img/quotations-100-zoho-sign-accept-through-signature-help.png)
 
 **Approvals (help S11, S17, S40; text only).** When approvals are on, a new quote is submitted for approval and shows Pending Approval; an approver approves it (Approved) before it can be sent. Types: Simple, Multi-Level (up to 10 levels per the reviewer's check of S17) and Custom (criteria-based). The redesigned page shows "Submitted by" while pending, "Approved by" once approved, and "View Approval Details" for the history (S40). The Pending Approval and Approved views exist in the demo's view menu (Figure 113), but the approval screens themselves were not seen.
@@ -452,7 +452,7 @@ PandaDoc's November 2026 "New Experience" (S43) replaces the single crowded edit
 - Version history (Business and Enterprise): opened from the cloud icon or File > Version history. A version is saved when a document is edited and closed, when it is sent, when a version is restored, when a suggestion is accepted and when redlining finishes. The right panel lists versions by date and author; "Restore version" restores one (Draft documents only) (Figure 109).
 - So PandaDoc does keep a revision chain on screen, but every post-send revision resets signatures and analytics.
 
-![Figure 107. PandaDoc help: "Edit this document?" confirmation on a sent document. Source S44.](img/quotations-107-pd-edit-sent-document-confirm.png)
+![Figure 107. PandaDoc help: "Edit this document?" confirmation on a sent document, older UI layout. Source S44.](img/quotations-107-pd-edit-sent-document-confirm.png)
 ![Figure 108. PandaDoc help: recipient view while the sender edits: "This document is in progress". Source S44.](img/quotations-108-pd-recipient-document-in-progress.png)
 ![Figure 109. PandaDoc help: Version history panel with dated versions and "Restore version". Source S44.](img/quotations-109-pd-version-history-restore.png)
 
@@ -461,13 +461,13 @@ PandaDoc's November 2026 "New Experience" (S43) replaces the single crowded edit
 | Setting | Default and limits |
 |---|---|
 | Expiration | 60 days after sending by default; changeable only on Business and Enterprise (fixed at 60 on Starter and Free eSign); maximum 3,650 days; optional warning to signers 1 day before; countdown shown in Documents when under 5 days; set per document or as a workspace default (Figure 110) |
-| Auto reminders | On by default, by email every 5 days after sending; at most 10 auto reminders per recipient per document; manual reminders not limited (Figure 111) |
+| Auto reminders | On by default, by email every 5 days after sending; at most 10 auto reminders per recipient per document; manual reminders not limited (help text only; Figure 111 shows payment reminders, every 7 days up to 4 times, and the warn-signers option) |
 | Payment reminders | 3 days before due date and on the due date (both on by default), then 7, 14, 21 and 28 days after; same pattern per installment; switchable at workspace level (Figure 111) |
 | Payment step | Payment type One-time (default), Recurring, Installments; due Upon document signing (default), Net 7, Net 15, Net 30, Net 60 or a custom date; amount from the quote; payer role; gateways Stripe, PayPal, QuickBooks Payments, Square, Authorize.net, plus Pay by Bank (one-time only); Starter has Stripe only (Figure 112) |
 | Currency | All products in a quote share the document currency |
 | Auto-numbering | Sequence name up to 32 characters, start number up to 9 digits |
 
-![Figure 110. PandaDoc help: Document auto-expiration panel with number of days and the warn-signers toggle. Source S46.](img/quotations-110-pd-auto-expiration-panel.png)
+![Figure 110. PandaDoc help: Document auto-expiration panel with number of days (set to 90 in this figure; the stated default is 60) and the warn-signers toggle. Source S46.](img/quotations-110-pd-auto-expiration-panel.png)
 ![Figure 111. PandaDoc help: workspace Document settings with reminder and payment reminder toggles. Source S46.](img/quotations-111-pd-reminder-and-payment-reminder-settings.png)
 ![Figure 112. PandaDoc help: "Collect payment" step settings. Source S46.](img/quotations-112-pd-collect-payment-step.png)
 
@@ -816,7 +816,7 @@ Each item is one behaviour a tester performs in a running product and marks **Pa
 - [ ] **QUO-196** Customer acceptance with signature opens "Accept through Signature" with Draw Sign, Type Sign and Upload Image tabs. Evidence: img/quotations-100-zoho-sign-accept-through-signature-help.png
 - [ ] **QUO-197** The signature dialog has a Sign Color choice and "Sign and Accept" / "Cancel". Evidence: img/quotations-100-zoho-sign-accept-through-signature-help.png
 - [ ] **QUO-198** The redesigned quote details page shows transaction, customer and item details in a Details view. Evidence: img/quotations-102-zoho-redesigned-quote-details-community.png
-- [ ] **QUO-199** Tax rates available follow GST 2.0 slabs 5%, 18% and 40% for current organisations. Evidence: img/quotations-103-zoho-gst-2-0-slabs-academy.png
+- [ ] **QUO-199** The tax dropdown lists GST groups by rate (the demo organisation still shows GST0 to GST28; GST 2.0 slabs 5/18/40 come from Zoho Academy's illustration, figure 103, and are not yet seen on a product screen). Evidence: img/quotations-17-zoho-tax-dropdown-gst-groups.png
 - [ ] **QUO-200** The view menu groups are collapsible (CREATED BY ME has a chevron). Evidence: img/quotations-02-zoho-view-menu-status-filters.png
 
 ### Additions after review: PandaDoc
@@ -832,7 +832,7 @@ Each item is one behaviour a tester performs in a running product and marks **Pa
 - [ ] **QUO-209** A recipient opening a document under edit sees "This document is in progress". Evidence: img/quotations-108-pd-recipient-document-in-progress.png
 - [ ] **QUO-210** Version history lists versions by date and author with "Restore version". Evidence: img/quotations-109-pd-version-history-restore.png
 - [ ] **QUO-211** The auto-expiration panel sets a number of days and a warn-signers toggle. Evidence: img/quotations-110-pd-auto-expiration-panel.png
-- [ ] **QUO-212** Workspace document settings include reminder and payment reminder toggles. Evidence: img/quotations-111-pd-reminder-and-payment-reminder-settings.png
+- [ ] **QUO-212** Workspace document settings include payment reminders (every 7 days, up to 4 times) and a warn-signers option; auto reminders are text only. Evidence: img/quotations-111-pd-reminder-and-payment-reminder-settings.png
 - [ ] **QUO-213** The Collect payment step configures the payment for the document. Evidence: img/quotations-112-pd-collect-payment-step.png
 - [ ] **QUO-214** Manual status change follows the transcribed matrix (for example Sent can go to Completed, Expired or Declined but not Paid). Evidence: img/quotations-76-pd-manual-status-matrix.png
 - [ ] **QUO-215** A Paid or Approved document cannot be manually moved to any other status. Evidence: img/quotations-76-pd-manual-status-matrix.png
