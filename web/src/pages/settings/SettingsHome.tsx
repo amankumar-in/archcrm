@@ -1,3 +1,5 @@
+import { Navigate } from 'react-router';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
 import { Link } from 'react-router';
 import { PageHeader, Panel } from '../../components/common';
@@ -8,6 +10,7 @@ const s = labels.settings;
 
 export function SettingsHome() {
   const { can } = useSession();
+  const isMobile = useIsMobile();
   const firm = [
     { to: '/app/settings/firm', title: s.firm, body: 'Name, type of firm and city.', show: true },
     { to: '/app/settings/users', title: s.users, body: 'Invite people, change their role, or deactivate them.', show: true },
@@ -33,6 +36,8 @@ export function SettingsHome() {
     </ul>
   );
 
+  // On a computer the settings menu is already on the left: open its first page instead of repeating it as cards (S9).
+  if (!isMobile) return <Navigate to="/app/settings/firm" replace />;
   return (
     <>
       <PageHeader title={s.title} />

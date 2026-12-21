@@ -2,6 +2,8 @@ import { IconButton, LinkButton } from '@atlaskit/button/new';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { labels } from '../labels';
@@ -111,7 +113,26 @@ export function HsRecord({
         </div>
         {phoneTab === 'activity' && (
           <>
-            {tabs.length > 1 && tabRow}
+            {/* One tab level on a phone (design audit S14): the record's sections are a menu, not a second tab bar. */}
+            {tabs.length > 1 && (
+              <DropdownMenu<HTMLButtonElement>
+                shouldRenderToParent
+                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                  <button {...props} ref={triggerRef} type="button" className="hs-section-pick">
+                    {tabs.find((x) => x.key === active)?.label}
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </button>
+                )}
+              >
+                <DropdownItemRadioGroup id="hs-section" title={h.sections}>
+                  {tabs.map((x) => (
+                    <DropdownItemRadio key={x.key} id={x.key} isSelected={active === x.key} onClick={() => onTab(x.key)}>
+                      {x.count !== undefined ? `${x.label} (${x.count})` : x.label}
+                    </DropdownItemRadio>
+                  ))}
+                </DropdownItemRadioGroup>
+              </DropdownMenu>
+            )}
             <div className="hs-main">{main}</div>
           </>
         )}

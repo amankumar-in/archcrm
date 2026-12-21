@@ -46,6 +46,7 @@ import { api } from '../../lib/api';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import { daysInStage, dealNumber, inrShort, usePipelines, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
 import { formatDateTime, labelOf, useLeadOptions, useMembers } from '../../lib/leads';
+import { PageHeader } from '../../components/common';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -305,6 +306,8 @@ export function PipelineBoard() {
         </>
       ) : (
         <>
+          {/* Same page header as every other screen (design audit S8): breadcrumb and title above the toolbar. */}
+          <PageHeader crumbs={[{ label: labels.sections.sales }]} title={labels.nav.pipeline} />
           <div className="pd-toolbar">
             {!isMobile && (
               <span className="seg" role="group" aria-label={t.views}>

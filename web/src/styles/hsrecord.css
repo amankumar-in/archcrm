@@ -201,21 +201,15 @@
 }
 
 /* Property cards: grey label over its value. */
-.hs-props {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-025);
-  margin: 0;
-}
 
-.hs-props dt {
-  margin-block-start: var(--ds-space-075);
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
+/* Property cards use the same label column as every other record's details (design audit S1): grey label on the
+   left, value beside it. Rows wrapped in a div still line up. */
+.hs-props > div {
+  display: contents;
 }
 
 .hs-props dd {
-  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .hs-inline-select {
@@ -264,8 +258,23 @@
 .hs-tabs {
   display: flex;
   flex: 1 1 auto;
+  flex-wrap: wrap;
   gap: var(--ds-space-050);
-  overflow-x: auto;
+}
+
+/* The phone's section picker under Activity / Associations / About. */
+.hs-section-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  margin: var(--ds-space-100) 0;
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
 }
 
 .hs-tab {

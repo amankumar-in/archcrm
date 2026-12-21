@@ -47,7 +47,7 @@ const profileItem: NavItem = {
   icon: PersonIcon,
 };
 
-const SIDE_NAV_KEY = 'archcrm.sideNavCollapsed';
+export const SIDE_NAV_KEY = 'archcrm.sideNavCollapsed';
 
 export function isActivePath(pathname: string, item: NavItem) {
   return item.path === '/app' ? pathname === '/app' : pathname === item.path || pathname.startsWith(`${item.path}/`);
