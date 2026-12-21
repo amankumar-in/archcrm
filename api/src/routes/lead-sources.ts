@@ -99,6 +99,28 @@ const formConfig = z.object({
   submitLabel: z.string().trim().min(1).max(40).optional(),
   thankYou: z.string().trim().min(1).max(300).optional(),
   consent: z.string().trim().max(500).nullish(),
+  /**
+   * The form builder's extra questions (HubSpot forms): the firm's own lead fields or free questions, each on a
+   * step, optionally shown only when an earlier answer matches (conditional logic).
+   */
+  questions: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(40),
+        source: z.enum(['custom', 'question']),
+        key: z.string().max(80).nullish(),
+        label: z.string().trim().min(1, 'Write each question.').max(200),
+        type: z.enum(['text', 'long_text', 'number', 'date', 'select', 'checkbox']).default('text'),
+        options: z.array(z.string().trim().min(1).max(120)).max(50).default([]),
+        required: z.boolean().default(false),
+        step: z.number().int().min(1).max(5).default(1),
+        showIf: z.object({ id: z.string().max(40), value: z.string().max(200) }).nullish(),
+      }),
+    )
+    .max(40)
+    .optional(),
+  /** Titles of the form's steps after the first; more than one step makes a multi-step form. */
+  stepTitles: z.array(z.string().trim().max(80)).max(5).optional(),
   redirectUrl: z
     .string()
     .trim()

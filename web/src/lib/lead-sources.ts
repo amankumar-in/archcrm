@@ -31,6 +31,21 @@ export interface FormSettings {
   thankYou?: string;
   consent?: string | null;
   redirectUrl?: string | null;
+  /** Form builder questions: the firm's lead fields or free questions, by step, optionally conditional. */
+  questions?: FormQuestion[];
+  stepTitles?: string[];
+}
+
+export interface FormQuestion {
+  id: string;
+  source: 'custom' | 'question';
+  key?: string | null;
+  label: string;
+  type: 'text' | 'long_text' | 'number' | 'date' | 'select' | 'checkbox';
+  options: string[];
+  required: boolean;
+  step: number;
+  showIf?: { id: string; value: string } | null;
 }
 
 export interface LeadSource {

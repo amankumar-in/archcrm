@@ -12,8 +12,19 @@ import { labels } from '../../labels';
 const c = labels.capture;
 
 interface PublicForm {
-  form: { firmName: string; title: string; intro: string | null; fields: string[]; submitLabel: string; thankYou: string; consent: string | null };
+  form: { firmName: string; title: string; intro: string | null; fields: string[]; submitLabel: string; thankYou: string; consent: string | null; questions?: Question[]; stepTitles?: string[] };
   options: Record<'service' | 'propertyType' | 'configuration' | 'budget', string[]>;
+}
+
+/** A question from the form builder: the firm's own lead field or a free question, on a step, maybe conditional. */
+interface Question {
+  id: string;
+  label: string;
+  type: 'text' | 'long_text' | 'number' | 'date' | 'select' | 'checkbox';
+  options: string[];
+  required: boolean;
+  step: number;
+  showIf: { id: string; value: string } | null;
 }
 
 const trackingKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'landing_page', 'referrer'];
@@ -53,12 +64,36 @@ export function HostedForm() {
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [honeypot, setHoneypot] = useState('');
+  const [step, setStep] = useState(1);
 
   const page = (body: React.ReactNode) => <div className={embedded ? 'hosted-form hosted-form-embedded' : 'hosted-form'}>{body}</div>;
   if (query.isPending) return page(<Loading />);
   if (query.isError) return page(<SectionMessage appearance="warning"><p>{(query.error as Error).message}</p></SectionMessage>);
   const { form, options } = query.data;
   const set = (key: string) => (v: string | null) => setValues((old) => ({ ...old, [key]: v ?? '' }));
+  const questions = form.questions ?? [];
+  const steps = Math.max(1, ...questions.map((q) => q.step));
+  // Conditional logic: a question shows only when the answer it depends on matches.
+  const shown = (q: Question) => !q.showIf || (q.showIf.id.startsWith('builtin:') ? values[q.showIf.id.slice(8)] : values[`q_${q.showIf.id}`]) === q.showIf.value;
+  const onStep = (n: number) => questions.filter((q) => q.step === n && shown(q));
+  const checkStep = (n: number) => {
+    const next: Record<string, string> = {};
+    if (n === 1) {
+      if (!values.name?.trim()) next.name = 'Enter your name.';
+      if (!/\d{10}/.test((values.phone ?? '').replace(/\D/g, ''))) next.phone = 'Enter your 10-digit mobile number.';
+    }
+    for (const q of onStep(n)) if (q.required && !values[`q_${q.id}`]?.trim()) next[`q_${q.id}`] = 'Answer this question.';
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+  const questionInput = (q: Question) => {
+    const key = `q_${q.id}`;
+    const common = { id: `hf-${key}`, label: q.label, required: q.required, error: errors[key] };
+    if (q.type === 'select') return <SelectField key={key} {...common} clearable options={q.options.map((o) => ({ key: o, label: o }))} value={values[key] || null} onChange={set(key)} />;
+    if (q.type === 'checkbox') return <SelectField key={key} {...common} clearable options={[{ key: 'yes', label: 'Yes' }, { key: 'no', label: 'No' }]} value={values[key] || null} onChange={set(key)} />;
+    if (q.type === 'long_text') return <TextAreaField key={key} {...common} value={values[key] ?? ''} onChange={set(key)} rows={3} />;
+    return <TextField key={key} {...common} type={q.type === 'date' ? 'date' : 'text'} inputMode={q.type === 'number' ? 'decimal' : undefined} value={values[key] ?? ''} onChange={set(key)} />;
+  };
 
   if (done) {
     return page(
@@ -74,11 +109,12 @@ export function HostedForm() {
       noValidate
       onSubmit={async (e) => {
         e.preventDefault();
-        const next: Record<string, string> = {};
-        if (!values.name?.trim()) next.name = 'Enter your name.';
-        if (!/\d{10}/.test((values.phone ?? '').replace(/\D/g, ''))) next.phone = 'Enter your 10-digit mobile number.';
-        setErrors(next);
-        if (Object.keys(next).length) return;
+        if (!checkStep(step)) return;
+        // Multi-step: Next until the last step, then send.
+        if (step < steps) {
+          setStep(step + 1);
+          return;
+        }
         setSending(true);
         setError(null);
         try {
@@ -101,6 +137,9 @@ export function HostedForm() {
         {form.intro && <p>{form.intro}</p>}
       </header>
       <ErrorNotice error={error} />
+      {steps > 1 && <p className="muted">{c.stepOf(step, steps, step > 1 ? (form.stepTitles?.[step - 2] ?? '') : '')}</p>}
+      {step === 1 && (
+        <>
       <TextField id="hf-name" label="Name" required value={values.name ?? ''} onChange={set('name')} autoComplete="name" error={errors.name} />
       <TextField id="hf-phone" label="Mobile number" required type="tel" inputMode="tel" autoComplete="tel" value={values.phone ?? ''} onChange={set('phone')} error={errors.phone} />
       {form.fields.includes('email') && <TextField id="hf-email" label={c.fieldLabels.email!} type="email" inputMode="email" autoComplete="email" value={values.email ?? ''} onChange={set('email')} />}
@@ -112,14 +151,18 @@ export function HostedForm() {
           <SelectField key={key} id={`hf-${key}`} label={c.fieldLabels[key]!} clearable options={options[key].map((label) => ({ key: label, label }))} value={values[key] || null} onChange={set(key)} />
         ))}
       {form.fields.includes('message') && <TextAreaField id="hf-message" label={c.fieldLabels.message!} value={values.message ?? ''} onChange={set('message')} rows={3} />}
+        </>
+      )}
+      {onStep(step).map(questionInput)}
       <div className="visually-hidden" aria-hidden="true">
         <label htmlFor="hf-website">Website</label>
         <input id="hf-website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.currentTarget.value)} />
       </div>
-      {form.consent && <p className="muted">{form.consent}</p>}
-      <div>
-        <Button type="submit" appearance="primary" isLoading={sending} shouldFitContainer>
-          {form.submitLabel}
+      {form.consent && step === steps && <p className="muted">{form.consent}</p>}
+      <div className="quick-actions">
+        {step > 1 && <Button onClick={() => setStep(step - 1)}>{c.back}</Button>}
+        <Button type="submit" appearance="primary" isLoading={sending} shouldFitContainer={steps === 1}>
+          {step < steps ? c.next : form.submitLabel}
         </Button>
       </div>
     </form>,

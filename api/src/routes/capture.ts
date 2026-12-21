@@ -3,8 +3,9 @@
 // authenticated by the unguessable token in its URL, an API key, a signature or a shared secret.
 // Registered as its own (encapsulated) plugin so it can keep the raw request body for signatures.
 import formbody from '@fastify/formbody';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { fieldsFor } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { leadSource, metaPage, workspace } from '../db/schema/index.js';
 import { env } from '../env.js';
@@ -259,6 +260,8 @@ export async function captureRoutes(app: FastifyInstance) {
         submitLabel: c.submitLabel ?? 'Send',
         thankYou: c.thankYou ?? 'Thank you. We will call you shortly.',
         consent: c.consent ?? null,
+        questions: await formQuestions(source.workspaceId, c.questions),
+        stepTitles: Array.isArray(c.stepTitles) ? c.stepTitles : [],
       },
       // Choices for the optional picklist questions; the form sends back the label.
       options: {
@@ -281,13 +284,26 @@ export async function captureRoutes(app: FastifyInstance) {
     // Honeypot: a hidden field only bots fill in. Pretend it worked.
     if (str(body.company_website)) return isHtmlPost && redirect ? reply.redirect(redirect, 303) : done(reply, 200, { ok: true, message: c.thankYou ?? 'Thank you.' });
     delete body.company_website;
-    const mapped = mapRecord(body);
+    // Builder answers (q_…) are handled below, not as loose extra answers.
+    const mapped = mapRecord(Object.fromEntries(Object.entries(body).filter(([k]) => !k.startsWith('q_'))));
     if (!mapped.name || !mapped.phone) {
       return reply.code(400).send({ code: 'invalid_input', message: 'Enter your name and mobile number.' });
     }
+    // The builder's questions: required answers are checked; custom field answers go on the lead, free questions
+    // into its requirements, so the salesperson sees every answer on the lead page.
+    const questions = await formQuestions(source.workspaceId, c.questions);
+    const answers = (id: string) => str(body[`q_${id}`]);
+    const builtin = (k: string) => str(body[k]) ?? str(body[k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)]);
+    const shown = (q: (typeof questions)[number]) => !q.showIf || (q.showIf.id.startsWith('builtin:') ? builtin(q.showIf.id.slice(8)) : answers(q.showIf.id)) === q.showIf.value;
+    const missing = questions.filter((q) => q.required && shown(q) && !answers(q.id));
+    if (missing.length) return reply.code(400).send({ code: 'invalid_input', message: `Answer: ${missing.map((q) => q.label).join(', ')}.` });
+    const free = questions.filter((q) => q.source === 'question' && shown(q) && answers(q.id)).map((q) => ({ label: q.label, value: answers(q.id)! }));
+    if (free.length) mapped.extra = [...(mapped.extra ?? []), ...free];
     const result = await ingestLead(source, mapped, { payload: body });
     if (result.outcome === 'rejected') return reply.code(400).send({ code: 'invalid_input', message: 'Enter a valid mobile number, for example 98765 43210.' });
     if (result.outcome === 'paused') return reply.code(404).send({ message: 'This form is not available.' });
+    const custom = Object.fromEntries(questions.filter((q) => q.source === 'custom' && q.key && shown(q) && answers(q.id)).map((q) => [q.key!, q.type === 'select' ? (q.optionKeys[q.options.indexOf(answers(q.id)!)] ?? answers(q.id)) : q.type === 'checkbox' ? answers(q.id) === 'yes' : q.type === 'number' ? Number(answers(q.id)) : answers(q.id)]));
+    if (result.leadId && Object.keys(custom).length) await db.execute(sql`update lead set custom = custom || ${JSON.stringify(custom)}::jsonb where id = ${result.leadId}`);
     if (isHtmlPost && redirect) return reply.redirect(redirect, 303);
     return done(reply, 201, { ok: true, message: c.thankYou ?? 'Thank you. We will call you shortly.' });
   });
@@ -343,4 +359,29 @@ export async function captureRoutes(app: FastifyInstance) {
     });
     return done(reply, 200, { ok: true, outcome: result.outcome });
   });
+}
+
+/** The form's builder questions, with custom fields' labels and choices taken from Settings > Fields. */
+async function formQuestions(workspaceId: string, raw: unknown) {
+  const list = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
+  const fields = list.some((q) => q.source === 'custom') ? await fieldsFor(workspaceId, 'lead') : [];
+  return list
+    .map((q) => {
+      const f = q.source === 'custom' ? fields.find((x) => x.key === q.key) : null;
+      if (q.source === 'custom' && !f) return null;
+      const type = f ? (f.type === 'select' || f.type === 'multi_select' ? 'select' : f.type === 'checkbox' ? 'checkbox' : f.type === 'number' || f.type === 'currency' ? 'number' : f.type === 'date' ? 'date' : f.type === 'long_text' ? 'long_text' : 'text') : String(q.type ?? 'text');
+      return {
+        id: String(q.id),
+        source: q.source as 'custom' | 'question',
+        key: f ? f.key : null,
+        label: String(q.label ?? f?.label ?? ''),
+        type,
+        options: f ? f.options.map((o) => o.label) : Array.isArray(q.options) ? (q.options as string[]) : [],
+        optionKeys: f ? f.options.map((o) => o.key) : [],
+        required: Boolean(q.required),
+        step: Number(q.step ?? 1),
+        showIf: (q.showIf as { id: string; value: string } | null) ?? null,
+      };
+    })
+    .filter((q): q is NonNullable<typeof q> => q !== null);
 }

@@ -81,3 +81,35 @@ describe('teams', () => {
     expect(after).toContain(lead.id);
   });
 });
+
+describe('form builder', () => {
+  it('a website form asks extra questions on steps, checks required answers only when shown, and files answers on the lead', async () => {
+    const { owner } = await firmWithMember(app, 'site_supervisor');
+    const shape = (await call(app, owner, 'POST', '/api/custom-fields', { object: 'lead', label: 'Kitchen shape', type: 'select', options: [{ label: 'L-shape' }, { label: 'U-shape' }] })).json().field;
+    const src = (await call(app, owner, 'POST', '/api/lead-sources', { kind: 'website_form' })).json().source;
+    const saved = await call(app, owner, 'PATCH', `/api/lead-sources/${src.id}`, {
+      form: {
+        questions: [
+          { id: 'kitchen', source: 'question', label: 'Is the kitchen part of the work?', type: 'checkbox', required: true, step: 2 },
+          { id: 'shape', source: 'custom', key: shape.key, label: 'Kitchen shape', type: 'select', required: true, step: 2, showIf: { id: 'kitchen', value: 'yes' } },
+          { id: 'possession', source: 'question', label: 'When do you get possession?', type: 'text', step: 2 },
+        ],
+        stepTitles: ['About your home'],
+      },
+    });
+    expect(saved.statusCode).toBe(200);
+    const form = (await app.inject({ method: 'GET', url: `/api/capture/forms/${src.token}` })).json().form;
+    expect(form.questions.map((q: { id: string }) => q.id)).toEqual(['kitchen', 'shape', 'possession']);
+    expect(form.questions[1].options).toEqual(['L-shape', 'U-shape']);
+    // Shape is required only when the kitchen is part of the work.
+    const missing = await app.inject({ method: 'POST', url: `/api/capture/forms/${src.token}`, payload: { name: 'Form Builder', phone: '9811100022', q_kitchen: 'yes' } });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().message).toContain('Kitchen shape');
+    const ok = await app.inject({ method: 'POST', url: `/api/capture/forms/${src.token}`, payload: { name: 'Form Builder', phone: '9811100022', q_kitchen: 'yes', q_shape: 'U-shape', q_possession: 'March 2027' } });
+    expect(ok.statusCode).toBe(201);
+    const leads = (await call(app, owner, 'GET', '/api/leads?status=all&q=Form%20Builder')).json().leads;
+    const lead = (await call(app, owner, 'GET', `/api/leads/${leads[0].id}`)).json().lead;
+    expect(lead.custom[shape.key]).toBe('u_shape');
+    expect(lead.requirements).toContain('When do you get possession?: March 2027');
+  });
+});

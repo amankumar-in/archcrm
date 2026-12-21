@@ -1,3 +1,5 @@
+import { FormQr, QuestionsEditor } from './FormBuilder';
+import { API_URL } from '../../config';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '../../components/Lozenge';
@@ -288,6 +290,9 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
   const [thankYou, setThankYou] = useState(cfg.thankYou ?? 'Thank you. We will call you shortly.');
   const [consent, setConsent] = useState(cfg.consent ?? '');
   const [redirectUrl, setRedirectUrl] = useState(cfg.redirectUrl ?? '');
+  const [questions, setQuestions] = useState(cfg.questions ?? []);
+  const [stepTitles, setStepTitles] = useState<string[]>(cfg.stepTitles ?? []);
+  const formOptions = useQuery({ queryKey: ['hosted-form-options', source.id], queryFn: async () => (await fetch(source.links.formUrl ? `${API_URL}/api/capture/forms/${source.links.formUrl.split('/f/')[1] ?? ''}` : '')).json() as Promise<{ options?: Record<string, string[]> }>, enabled: Boolean(source.links.formUrl) });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -313,6 +318,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
           {c.preview}
         </LinkButton>
       </div>
+      {formUrl && <FormQr url={formUrl} name={source.name} />}
       <CopyField label={c.embedCode} value={embed} multiline hint="Paste it into your website or landing page builder (WordPress, Wix, Webflow, Elementor) as custom HTML. UTM details from the page address are saved with each lead." />
       <CopyField label={c.htmlForm} value={html} multiline hint="For developers who want to style the form themselves. The field names are the same as the lead API." />
       <form
@@ -325,7 +331,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
           try {
             await api(`/api/lead-sources/${source.id}`, {
               method: 'PATCH',
-              json: { form: { title, intro: intro || null, fields, submitLabel, thankYou, consent: consent || null, redirectUrl: redirectUrl || null } },
+              json: { form: { title, intro: intro || null, fields, submitLabel, thankYou, consent: consent || null, redirectUrl: redirectUrl || null, questions: questions.filter((q) => q.label.trim()), stepTitles } },
             });
             await refresh();
             setSaved(true);
@@ -352,6 +358,13 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
             ))}
           </div>
         </fieldset>
+        <QuestionsEditor
+          value={questions}
+          onChange={setQuestions}
+          stepTitles={stepTitles}
+          onStepTitles={setStepTitles}
+          picklists={(['service', 'propertyType', 'configuration', 'budget'] as const).filter((k) => fields.includes(k)).map((k) => ({ id: `builtin:${k}`, label: c.fieldLabels[k] ?? k, options: formOptions.data?.options?.[k] ?? [] }))}
+        />
         <TextField id="form-submit" label={c.formSubmit} value={submitLabel} onChange={setSubmitLabel} required />
         <TextAreaField id="form-thanks" label={c.formThanks} value={thankYou} onChange={setThankYou} rows={2} />
         <TextAreaField id="form-consent" label={c.formConsent} value={consent} onChange={setConsent} rows={2} />
