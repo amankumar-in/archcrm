@@ -131,6 +131,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const billedSql = sql`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`;
     // Open means sent and still to arrive; drafts have their own view (Zoho keeps them apart).
     if (q.status === 'open') filters.push(sql`${purchaseOrder.status} in ('sent','partly_received')`);
+    // Still to bill (offered when a bill is entered for the vendor): sent or received, not fully billed.
+    else if (q.status === 'to_bill') filters.push(sql`${purchaseOrder.status} in ('sent','partly_received','received') and ${billedSql} <> 'billed'`);
     else if (q.status === 'billed') filters.push(sql`${billedSql} = 'billed' and ${purchaseOrder.status} <> 'cancelled'`);
     else if (q.status === 'partly_billed') filters.push(sql`${billedSql} = 'partly' and ${purchaseOrder.status} <> 'cancelled'`);
     else if (q.status) filters.push(eq(purchaseOrder.status, q.status as Order['status']));

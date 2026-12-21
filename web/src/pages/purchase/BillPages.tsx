@@ -5,7 +5,7 @@ import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import SectionMessage from '@atlaskit/section-message';
+import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -315,6 +315,36 @@ function vendorTerms(p: Profile) {
   return { ...(terms ? { terms } : {}), ...(tds && t.tdsOptions.some((o) => o.key === tds) ? { tds } : {}) };
 }
 
+/** On a new bill, the vendor's orders still to bill (Zoho offers open POs on a new bill): one click bills an order. */
+function OrdersToBill({ vendorId, onError }: { vendorId: string; onError: (e: Error) => void }) {
+  const navigate = useNavigate();
+  const q = useQuery({ queryKey: ['orders-to-bill', vendorId], queryFn: () => api<{ orders: Array<{ id: string; number: number; total: number }> }>(`/api/purchase-orders?status=to_bill&vendorId=${vendorId}`) });
+  const orders = q.data?.orders ?? [];
+  if (!orders.length) return null;
+  return (
+    <SectionMessage
+      title={t.openOrdersTitle(orders.length)}
+      actions={orders.slice(0, 5).map((o) => (
+        <SectionMessageAction
+          key={o.id}
+          onClick={async () => {
+            try {
+              const res = await api<{ bill: { id: string } }>(`/api/purchase-orders/${o.id}/bill`, { method: 'POST' });
+              navigate(`/app/purchase/bills/${res.bill.id}/edit`);
+            } catch (e) {
+              onError(e as Error);
+            }
+          }}
+        >
+          {t.openOrderAction(poNumber(o.number), inr2(o.total))}
+        </SectionMessageAction>
+      ))}
+    >
+      <p>{t.openOrdersIntro}</p>
+    </SectionMessage>
+  );
+}
+
 function BillForm({ data }: { data: BillDetail | null }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -407,6 +437,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
     <>
       <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : t.newBill} />
       <ErrorNotice error={error} />
+      {!b && h.vendor && <OrdersToBill vendorId={h.vendor.id} onError={setError} />}
       <form
         className="stack form-capped"
         onSubmit={(e) => {
