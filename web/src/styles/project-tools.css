@@ -670,14 +670,3 @@
   display: inline-block;
   vertical-align: middle;
 }
-/* Six project tiles sit 3 + 3 (or 6 in a row on wide screens) instead of 5 + an orphan. */
-@media (min-width: 768px) {
-  .kpi-strip.hub-kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (min-width: 1600px) {
-  .kpi-strip.hub-kpis {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}

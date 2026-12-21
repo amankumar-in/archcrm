@@ -102,7 +102,7 @@ export function BillsList() {
       />
       <PurchaseTabs active="bills" />
       {q.data && (
-        <div className="kpi-grid purchase-kpis money-kpis">
+        <div className="kpi-grid purchase-kpis">
           <button type="button" className="kpi" onClick={() => setParams({ view: 'open' })}>
             <span className="kpi-label">{t.owedTile}</span>
             <span className="kpi-value">{inr2(q.data.owed)}</span>
@@ -327,7 +327,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
       <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : t.newBill} />
       <ErrorNotice error={error} />
       <form
-        className="stack"
+        className="stack form-capped"
         onSubmit={(e) => {
           e.preventDefault();
           void save();

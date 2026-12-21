@@ -164,7 +164,7 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
           }}
         />
       )}
-      <div className="kpi-strip hub-kpis">
+      <div className="kpi-strip">
         <Kpi label={t.progress} value={`${data.progress}%`} to={`${base}/schedule`} />
         <Kpi label={t.currentStage} value={current?.name ?? (data.stages.length ? t.allDone : t.noStages)} to={`${base}/schedule`} />
         {data.canSeeMoney && contract !== null && <Kpi label={t.contract} value={inr0(contract)} to={`${base}/money`} />}

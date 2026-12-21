@@ -25,6 +25,7 @@ import { labels } from '../../labels';
 import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
+import { MenuButton } from '../../components/MenuButton';
 import { toast } from '../../components/Toast';
 import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
@@ -112,7 +113,7 @@ export function InvoiceList() {
       />
       <InvoiceSections active="invoices" />
       {s && (
-        <div className="kpi-grid kpi-grid-5 money-kpis">
+        <div className="kpi-grid">
           <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'unpaid' }), { replace: true })}>
             <span className="kpi-label">{t.kpiOutstanding}</span>
             <span className="kpi-value">{inrShort(s.outstanding)}</span>
@@ -542,25 +543,31 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               canEditIssued && !isMobile && <Button onClick={() => setEditIssued(true)}>{labels.common.edit}</Button>
             )}
             {inv.status !== 'draft' && !isMobile && <LinkButton href={`/app/invoices/${inv.id}/print`}>{t.print}</LinkButton>}
-            {inv.status !== 'draft' && inv.status !== 'void' && <Button onClick={() => void whatsapp(false)}>{t.share}</Button>}
+            {inv.status !== 'draft' && inv.status !== 'void' && (
+              <MenuButton
+                label={labels.quoteX.send}
+                items={[
+                  { label: t.share, onClick: () => void whatsapp(false) },
+                  inv.status !== 'pending_approval' && { label: t.emailInvoice, onClick: () => setModal('email') },
+                  open && { label: t.remind, onClick: () => void whatsapp(true) },
+                  {
+                    label: t.copyLink,
+                    onClick: () =>
+                      void clientLink().then(async ({ link }) => {
+                        await navigator.clipboard.writeText(link);
+                        toast(t.copied);
+                      }),
+                  },
+                  Boolean(inv.contactId) && { label: t.portalLink, onClick: () => void sharePortal(inv.contactId!, workspace?.legalName || workspace?.name || '').catch((e: Error) => setError(e)) },
+                ]}
+              />
+            )}
             {(() => {
               // Less frequent actions live in a More menu, as in Zoho Books, so the row stays short.
               const more: Array<{ key: string; label: string; run: () => void }> = [];
               // On a phone, Edit and Print move into More so the actions fit one row.
               if (isMobile && canEditIssued && !editIssued) more.push({ key: 'edit', label: labels.common.edit, run: () => setEditIssued(true) });
               if (isMobile && inv.status !== 'draft') more.push({ key: 'print', label: t.print, run: () => navigate(`/app/invoices/${inv.id}/print`) });
-              if (open) more.push({ key: 'remind', label: t.remind, run: () => void whatsapp(true) });
-              if (inv.status !== 'draft' && inv.status !== 'void')
-                more.push({
-                  key: 'copy',
-                  label: t.copyLink,
-                  run: () =>
-                    void clientLink().then(async ({ link }) => {
-                      await navigator.clipboard.writeText(link);
-                      toast(t.copied);
-                    }),
-                });
-              if (!isDraft && inv.status !== 'void' && inv.status !== 'pending_approval') more.push({ key: 'email', label: t.emailInvoice, run: () => setModal('email') });
               if (inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && can('invoices.create') && data.balance > 0)
                 more.push({
                   key: 'credit',
@@ -574,8 +581,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               if (open && can('invoices.edit')) more.push({ key: 'expected', label: t.expectedPayment, run: () => setModal('expected') });
               if (open && can('invoices.edit')) more.push({ key: 'writeoff', label: t.writeOff, run: () => setModal('writeoff') });
               if (inv.status === 'written_off' && can('invoices.edit')) more.push({ key: 'unwrite', label: t.cancelWriteOff, run: () => void act(() => api(`/api/invoices/${inv.id}/write-off`, { method: 'POST', json: { cancel: true } })) });
-              if (inv.contactId && inv.status !== 'draft')
-                more.push({ key: 'portal', label: t.portalLink, run: () => void sharePortal(inv.contactId!, workspace?.legalName || workspace?.name || '').catch((e: Error) => setError(e)) });
               if (inv.kind !== 'credit_note' && can('invoices.create'))
                 more.push({
                   key: 'clone',
