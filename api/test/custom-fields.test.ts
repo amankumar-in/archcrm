@@ -40,3 +40,22 @@ describe('custom fields', () => {
     expect(list.map((f: { key: string }) => f.key)).toEqual(['kitchen_shape']);
   });
 });
+
+describe('stage rules', () => {
+  it('a deal cannot enter a stage until its required fields are filled', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    const field = (await call(app, owner, 'POST', '/api/custom-fields', { object: 'deal', label: 'Site measured on', type: 'date' })).json().field;
+    const pipes = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines;
+    const p = pipes[0];
+    const stages = p.stages.map((s: { id: string; name: string; probability: number; kind: string; rottingDays: number | null }, i: number) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays, requiredFields: i === 1 ? ['value', field.key] : [] }));
+    const saved = await call(app, owner, 'PUT', `/api/pipelines/${p.id}`, { name: p.name, stages });
+    expect(saved.statusCode).toBeLessThan(300);
+    const deal = (await call(app, owner, 'POST', '/api/deals', { name: 'Rule deal', stageId: p.stages[0].id, contact: { name: 'Rule Client', phone: '9855500011', source: 'walk_in' } })).json().deal;
+    const blocked = await call(app, owner, 'PATCH', `/api/deals/${deal.id}`, { stageId: p.stages[1].id });
+    expect(blocked.statusCode).toBe(400);
+    expect(blocked.json().message).toContain('Deal value');
+    expect(blocked.json().message).toContain('Site measured on');
+    const moved = await call(app, owner, 'PATCH', `/api/deals/${deal.id}`, { stageId: p.stages[1].id, value: 450000, custom: { [field.key]: '2026-12-20' } });
+    expect(moved.statusCode).toBe(200);
+  });
+});

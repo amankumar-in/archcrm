@@ -6,7 +6,7 @@ import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { cleanCustom, customBody } from '../lib/custom-fields.js';
+import { cleanCustom, customBody, fieldsFor } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { dealFigures } from '../lib/figures.js';
 import { dealBase } from '../lib/counts.js';
@@ -353,6 +353,7 @@ export async function dealRoutes(app: FastifyInstance) {
               probability: z.number().int().min(0).max(100),
               kind: z.enum(['open', 'won', 'lost']),
               rottingDays: z.number().int().min(1).max(365).nullish(),
+              requiredFields: z.array(z.string().max(80)).max(40).optional(),
             }),
           )
           .min(3)
@@ -377,7 +378,7 @@ export async function dealRoutes(app: FastifyInstance) {
       await tx.update(pipeline).set({ name: body.name, ...(body.probabilityEnabled === undefined ? {} : { probabilityEnabled: body.probabilityEnabled }) }).where(eq(pipeline.id, current.id));
       for (const st of removed) await tx.delete(pipelineStage).where(eq(pipelineStage.id, st.id));
       for (const [position, st] of body.stages.entries()) {
-        const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position, rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null };
+        const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position, rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null, requiredFields: st.requiredFields ?? [] };
         if (st.id) await tx.update(pipelineStage).set(values).where(eq(pipelineStage.id, st.id));
         else await tx.insert(pipelineStage).values({ ...values, pipelineId: current.id });
       }
@@ -394,7 +395,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const [max] = await db.select({ v: sql<number>`coalesce(max(${pipeline.position}), -1)::int` }).from(pipeline).where(eq(pipeline.workspaceId, ctx.workspace.id));
     const created = await db.transaction(async (tx) => {
       const [p] = await tx.insert(pipeline).values({ workspaceId: ctx.workspace.id, name: `${current.name} (copy)`.slice(0, 80), position: (max?.v ?? -1) + 1, probabilityEnabled: current.probabilityEnabled }).returning();
-      await tx.insert(pipelineStage).values(current.stages.map((st, position) => ({ pipelineId: p!.id, name: st.name, probability: st.probability, kind: st.kind, rottingDays: st.rottingDays, position })));
+      await tx.insert(pipelineStage).values(current.stages.map((st, position) => ({ pipelineId: p!.id, name: st.name, probability: st.probability, kind: st.kind, rottingDays: st.rottingDays, requiredFields: st.requiredFields, position })));
       return p!;
     });
     return reply.code(201).send({ pipeline: created });
@@ -559,6 +560,25 @@ export async function dealRoutes(app: FastifyInstance) {
     if (body.stageId && body.stageId !== current.stageId) {
       const [to, from] = await Promise.all([stageIn(ctx, body.stageId), stageIn(ctx, current.stageId)]);
       if (to.kind === 'lost' && !(body.lostReason ?? current.lostReason)) throw badRequest('Choose why the deal was lost.');
+      // Stage rules: fields the firm requires before a deal enters this stage (Pipedrive, Salesforce).
+      if (to.requiredFields.length) {
+        const builtIn: Record<string, [string, unknown]> = {
+          value: ['Deal value', body.value !== undefined ? body.value : current.value],
+          expectedCloseDate: ['Expected booking date', body.expectedCloseDate !== undefined ? body.expectedCloseDate : current.expectedCloseDate],
+          ownerId: ['Owner', body.ownerId !== undefined ? body.ownerId : current.ownerId],
+          notes: ['Notes', body.notes !== undefined ? body.notes : current.notes],
+        };
+        const custom = customNext ?? current.custom ?? {};
+        const fields = await fieldsFor(ctx.workspace.id, 'deal');
+        const missing = to.requiredFields
+          .map((k) => (k in builtIn ? (builtIn[k]![1] == null || builtIn[k]![1] === '' ? builtIn[k]![0] : null) : (() => {
+            const f = fields.find((x) => x.key === k);
+            const v = custom[k];
+            return f && (v == null || v === '' || (Array.isArray(v) && !v.length)) ? f.label : null;
+          })()))
+          .filter((x): x is string => Boolean(x));
+        if (missing.length) throw new HttpError(400, 'stage_requirements', `Fill in ${missing.join(', ')} to move this deal to ${to.name}.`);
+      }
       // Reopening a booked deal takes it out of won totals, so it must be confirmed (Salesforce and HubSpot warn too).
       if (from.kind === 'won' && to.kind !== 'won') {
         if (!reopen) throw badRequest('This deal is booked. Confirm that you want to reopen it.');

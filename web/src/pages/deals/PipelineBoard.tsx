@@ -49,7 +49,7 @@ import { formatDateTime, formatPhone, labelOf, useLeadOptions, useMembers } from
 import { PageHeader } from '../../components/common';
 import { PipelineEditor } from './PipelineEditor';
 import { AddDealDialog } from './AddDealDialog';
-import { BulkEditPanel, DealHoverCard, InlineEdit, RestoreDealsPanel } from './DealListParts';
+import { BulkEditPanel, DealHoverCard, InlineEdit, RestoreDealsPanel, StageRequirementsDialog } from './DealListParts';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { CardFieldsContext, CardFieldsPanel, useCardFields, useCardFieldsInBoard, type CardField } from './CardFields';
 import { labels } from '../../labels';
@@ -538,6 +538,7 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
     });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [requiring, setRequiring] = useState<{ deal: DealCard; stage: Stage } | null>(null);
   const [phoneStage, setPhoneStage] = useState<string | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const [moving, setMoving] = useState<DealCard | null>(null);
@@ -564,6 +565,12 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
     // Booking and losing ask for details (advance, reason) on the deal page.
     if (stage.kind === 'won') return navigate(`/app/pipeline/${id}?book=1`);
     if (stage.kind === 'lost') return navigate(`/app/pipeline/${id}?lose=1`);
+    // Stage rules: missing required fields are asked for first (Pipedrive's required-fields dialog).
+    const needs = (stage.requiredFields ?? []).some((k) => {
+      const v = k in current ? (current as unknown as Record<string, unknown>)[k] : (current.custom ?? {})[k];
+      return v == null || v === '' || (Array.isArray(v) && !v.length);
+    });
+    if (needs) return setRequiring({ deal: current, stage });
     setError(null);
     const previous = queryClient.getQueryData<BoardData>(queryKey);
     queryClient.setQueryData<BoardData>(
@@ -761,6 +768,17 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
         </ModalDialog>
       )}
       {moving && <MovePipelineModal deal={moving} current={pipeline.id} onClose={() => setMoving(null)} />}
+      {requiring && (
+        <StageRequirementsDialog
+          deal={requiring.deal}
+          stage={requiring.stage}
+          onClose={() => setRequiring(null)}
+          onDone={() => {
+            setRequiring(null);
+            void queryClient.invalidateQueries({ queryKey: ['deals'] });
+          }}
+        />
+      )}
       <DragOverlay dropAnimation={null}>{active ? <DealCardView deal={active} overlay rot={rotDays(active, pipeline)} /> : null}</DragOverlay>
     </DndContext>
   );

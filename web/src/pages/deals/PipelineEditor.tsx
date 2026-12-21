@@ -1,3 +1,5 @@
+import { useFields } from '../../lib/fields';
+import Select from '@atlaskit/select';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -25,6 +27,7 @@ interface Draft {
   probability: number;
   kind: Kind;
   rottingDays: number | null;
+  requiredFields: string[];
 }
 
 /**
@@ -38,11 +41,19 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
   const [askConfirm, confirmDialog] = useConfirm();
   const [name, setName] = useState(pipeline.name);
   const [withProbability, setWithProbability] = useState(pipeline.probabilityEnabled ?? true);
-  const [stages, setStages] = useState<Draft[]>(() => pipeline.stages.map((s) => ({ id: s.id, key: s.id, name: s.name, probability: s.probability, kind: s.kind as Kind, rottingDays: s.rottingDays ?? null })));
+  const dealFields = useFields('deal');
+  const requiredOptions = [
+    { value: 'value', label: t.reqValue },
+    { value: 'expectedCloseDate', label: t.reqClose },
+    { value: 'ownerId', label: t.reqOwner },
+    { value: 'notes', label: t.reqNotes },
+    ...dealFields.map((f) => ({ value: f.key, label: f.label })),
+  ];
+  const [stages, setStages] = useState<Draft[]>(() => pipeline.stages.map((s) => ({ id: s.id, key: s.id, name: s.name, probability: s.probability, kind: s.kind as Kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [] })));
   const [dragging, setDragging] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const changed = name !== pipeline.name || withProbability !== (pipeline.probabilityEnabled ?? true) || JSON.stringify(stages.map(({ key: _k, ...s }) => s)) !== JSON.stringify(pipeline.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays ?? null })));
+  const changed = name !== pipeline.name || withProbability !== (pipeline.probabilityEnabled ?? true) || JSON.stringify(stages.map(({ key: _k, ...s }) => s)) !== JSON.stringify(pipeline.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [] })));
 
   const close = async () => {
     if (changed && !(await askConfirm({ title: t.discardTitle, body: t.discardBody, action: t.discard, danger: true }))) return;
@@ -59,7 +70,7 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
     setStages((list) => {
       const next = [...list];
       // A new stage always defaults to 100% (Pipedrive), placed among the open stages.
-      next.splice(i, 0, { key: `new-${Date.now()}`, name: t.newStage, probability: 100, kind: 'open', rottingDays: null });
+      next.splice(i, 0, { key: `new-${Date.now()}`, name: t.newStage, probability: 100, kind: 'open', rottingDays: null, requiredFields: [] });
       return next;
     });
   const moveTo = (from: string, to: string) =>
@@ -79,7 +90,7 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
     try {
       await api(`/api/pipelines/${pipeline.id}`, {
         method: 'PUT',
-        json: { name: name.trim(), probabilityEnabled: withProbability, stages: stages.map(({ id, name: n, probability, kind, rottingDays }) => ({ id, name: n.trim(), probability, kind, rottingDays })) },
+        json: { name: name.trim(), probabilityEnabled: withProbability, stages: stages.map(({ id, name: n, probability, kind, rottingDays, requiredFields }) => ({ id, name: n.trim(), probability, kind, rottingDays, requiredFields })) },
       });
       await Promise.all([queryClient.invalidateQueries({ queryKey: ['deals'] }), queryClient.invalidateQueries({ queryKey: ['pipelines'] })]);
       toast(t.saved, { kind: 'success' });
@@ -187,6 +198,19 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
                     <label className="pe-field">
                       <span>{t.rotting}</span>
                       <Textfield isCompact type="number" min={1} max={365} placeholder={t.rottingOff} value={s.rottingDays ? String(s.rottingDays) : ''} onChange={(e) => patch(s.key, { rottingDays: Number(e.currentTarget.value) > 0 ? Math.min(365, Math.round(Number(e.currentTarget.value))) : null })} elemAfterInput={<span className="input-suffix">{t.days}</span>} />
+                    </label>
+                    {/* Stage rules (Pipedrive's required fields per stage): a deal can't enter until these are filled. */}
+                    <label className="pe-field">
+                      <span>{t.requiredFields}</span>
+                      <Select
+                        isMulti
+                        spacing="compact"
+                        aria-label={t.requiredFields}
+                        placeholder={t.requiredNone}
+                        options={requiredOptions}
+                        value={requiredOptions.filter((o) => s.requiredFields.includes(o.value))}
+                        onChange={(list) => patch(s.key, { requiredFields: list.map((o) => o.value) })}
+                      />
                     </label>
                     <Button appearance="subtle" spacing="compact" iconBefore={DeleteIcon} isDisabled={stages.filter((x) => x.kind === 'open').length <= 1} onClick={() => setStages((list) => list.filter((x) => x.key !== s.key))}>
                       {t.deleteStage}

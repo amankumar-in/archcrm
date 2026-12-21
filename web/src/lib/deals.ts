@@ -9,6 +9,8 @@ export interface Stage {
   kind: 'open' | 'won' | 'lost';
   /** Days without an update before a deal in this stage is flagged red (Pipedrive rotting). */
   rottingDays?: number | null;
+  /** Fields a deal needs before it can enter this stage. */
+  requiredFields?: string[];
 }
 
 export interface Pipeline {

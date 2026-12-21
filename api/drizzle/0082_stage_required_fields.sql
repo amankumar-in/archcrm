@@ -1,0 +1,1 @@
+ALTER TABLE "pipeline_stage" ADD COLUMN "required_fields" text[] DEFAULT '{}' NOT NULL;

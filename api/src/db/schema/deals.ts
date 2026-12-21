@@ -37,6 +37,8 @@ export const pipelineStage = pgTable(
     kind: text('kind').$type<'open' | 'won' | 'lost'>().notNull().default('open'),
     /** Pipedrive's rotting: a deal not updated for this many days is flagged red. Null means off. */
     rottingDays: integer('rotting_days'),
+    /** Fields a deal must have filled to enter this stage (Pipedrive's required fields per stage, Salesforce's stage rules). Built-in keys or custom field keys. */
+    requiredFields: text('required_fields').array().notNull().default([]),
   },
   (t) => [index('pipeline_stage_pipeline_idx').on(t.pipelineId, t.position)],
 );

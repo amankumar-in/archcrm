@@ -558,6 +558,17 @@ export const labels = {
     sectionWork: 'Projects and site',
     sectionFinance: 'Finance',
   },
+  /** Stage rules: the dialog that asks for required fields before a deal enters a stage (Pipedrive). */
+  stageRules: {
+    title: (stage: string) => `Fill in to move to ${stage}`,
+    body: (deal: string) => `${deal} needs these before it can enter this stage.`,
+    value: 'Deal value (₹)',
+    close: 'Expected booking date',
+    owner: 'Owner',
+    notes: 'Notes',
+    save: 'Save and move',
+    failed: 'Could not move the deal. Try again.',
+  },
   /** Custom fields (HubSpot's Properties): Settings > Fields, the record card and create forms. */
   fields: {
     title: 'Fields',
@@ -1399,6 +1410,12 @@ export const labels = {
     probability: 'Probability',
     percent: (n: number) => `${n}%`,
     rotting: 'Rotting in (days)',
+    requiredFields: 'Required to enter',
+    requiredNone: 'Nothing required',
+    reqValue: 'Deal value',
+    reqClose: 'Expected booking date',
+    reqOwner: 'Owner',
+    reqNotes: 'Notes',
     rottingOff: 'Off',
     days: 'days',
     deleteStage: 'Delete stage',

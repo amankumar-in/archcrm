@@ -3,6 +3,13 @@ import { Checkbox } from '@atlaskit/checkbox';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import EditIcon from '@atlaskit/icon/core/edit';
 import Popup from '@atlaskit/popup';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import { DatePicker } from '@atlaskit/datetime-picker';
+import { ErrorMessage, Label } from '@atlaskit/form';
+import Select from '@atlaskit/select';
+import Textfield from '@atlaskit/textfield';
+import { FieldInput } from '../../components/CustomFields';
+import { useFields } from '../../lib/fields';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -10,8 +17,8 @@ import { Loading } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
-import { api } from '../../lib/api';
-import { dealNumber, inrShort, type DealCard, type Pipeline } from '../../lib/deals';
+import { api, ApiError } from '../../lib/api';
+import { dealNumber, inrShort, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
 import { formatDate, formatDateTime, useMembers } from '../../lib/leads';
 
 const t = labels.dealList;
@@ -227,5 +234,81 @@ export function RestoreDealsPanel({ onClose }: { onClose: () => void }) {
       </section>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * Pipedrive's required-fields dialog: dragging a deal into a stage with rules asks for the missing fields first,
+ * then moves it. Built-in fields (value, booking date, owner, notes) and the firm's own deal fields.
+ */
+export function StageRequirementsDialog({ deal, stage, onClose, onDone }: { deal: DealCard; stage: Stage; onClose: () => void; onDone: () => void }) {
+  const fields = useFields('deal');
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const r = labels.stageRules;
+  const custom0 = (deal.custom ?? {}) as Record<string, unknown>;
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const builtIn: Record<string, string> = { value: r.value, expectedCloseDate: r.close, ownerId: r.owner, notes: r.notes };
+  const current = (k: string) => (k in builtIn ? (deal as unknown as Record<string, unknown>)[k] : custom0[k]);
+  const missing = (stage.requiredFields ?? []).filter((k) => {
+    const v = current(k);
+    return v == null || v === '' || (Array.isArray(v) && !v.length);
+  });
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const json: Record<string, unknown> = { stageId: stage.id };
+      const custom: Record<string, unknown> = {};
+      for (const k of missing) {
+        const v = values[k];
+        if (k === 'value') json.value = v ? Number(String(v).replace(/[^\d]/g, '')) : null;
+        else if (k in builtIn) json[k] = v || null;
+        else custom[k] = v;
+      }
+      if (Object.keys(custom).length) json.custom = custom;
+      await api(`/api/deals/${deal.id}`, { method: 'PATCH', json });
+      onDone();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : r.failed);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{r.title(stage.name)}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <p className="muted">{r.body(deal.name)}</p>
+        <div className="stack">
+          {missing.map((k) => {
+            const f = fields.find((x) => x.key === k);
+            const id = `req-${k}`;
+            return (
+              <div key={k} className="field">
+                <Label htmlFor={id}>{f?.label ?? builtIn[k]}</Label>
+                {f ? (
+                  <FieldInput field={f} id={id} value={values[k]} onChange={(v) => setValues({ ...values, [k]: v })} />
+                ) : k === 'ownerId' ? (
+                  <Select inputId={id} options={members.map((m) => ({ value: m.userId, label: m.name }))} onChange={(o) => setValues({ ...values, ownerId: o?.value ?? null })} />
+                ) : k === 'expectedCloseDate' ? (
+                  <DatePicker id={id} locale="en-IN" dateFormat="D MMM YYYY" value={String(values[k] ?? '')} onChange={(v) => setValues({ ...values, [k]: v })} />
+                ) : (
+                  <Textfield id={id} inputMode={k === 'value' ? 'numeric' : undefined} value={String(values[k] ?? '')} onChange={(e) => setValues({ ...values, [k]: e.currentTarget.value })} />
+                )}
+              </div>
+            );
+          })}
+          {error && <ErrorMessage>{error}</ErrorMessage>}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isLoading={saving} onClick={() => void save()}>{r.save}</Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }
