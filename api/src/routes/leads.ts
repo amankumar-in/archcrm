@@ -669,6 +669,10 @@ export async function leadRoutes(app: FastifyInstance) {
       if (current.status === 'new') nextStatus = connected ? 'contacted' : 'attempting';
       else if (current.status === 'attempting' && connected) nextStatus = 'contacted';
     }
+    // HubSpot's lead progression, with WhatsApp counted as outreach (India): a WhatsApp or e-mail sent moves a new
+    // lead to Attempting; a meeting held means the client was reached.
+    if ((body.type === 'whatsapp' || body.type === 'email') && current.status === 'new') nextStatus = 'attempting';
+    if (body.type === 'meeting' && (current.status === 'new' || current.status === 'attempting')) nextStatus = 'contacted';
 
     const created = await db.transaction(async (tx) => {
       const [row] = await tx

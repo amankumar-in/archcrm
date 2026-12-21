@@ -109,13 +109,13 @@ export function LeadKpis({ lead, options, score }: { lead: Lead; options?: LeadO
   );
 }
 
-type LogKind = 'call' | 'note' | 'email' | 'whatsapp' | 'task' | 'meeting';
+export type LogKind = 'call' | 'note' | 'email' | 'whatsapp' | 'task' | 'meeting';
 const logIcons: Record<LogKind, typeof PhoneIcon> = { call: PhoneIcon, note: EditNoteIcon, email: EmailIcon, whatsapp: CommentIcon, task: TaskIcon, meeting: CalendarIcon };
 
 /** "Log an activity" on the reference: one card with a tab per kind of touch, outcome chips for calls, and Save. */
-export function LogActivity({ lead, options, onSaved }: { lead: Lead; options?: LeadOptions; onSaved: () => Promise<void> }) {
+export function LogActivity({ lead, options, onSaved, initialKind = 'call' }: { lead: Lead; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind }) {
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<LogKind>('call');
+  const [kind, setKind] = useState<LogKind>(initialKind);
   const [body, setBody] = useState('');
   const [outcome, setOutcome] = useState<string | null>(null);
   const initial = toLocalInput(lead.nextFollowUpAt);

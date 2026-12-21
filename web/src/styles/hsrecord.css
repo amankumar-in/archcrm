@@ -1,0 +1,345 @@
+/* HubSpot's classic three-column record (docs/research/leads-contacts.md 3.8): left properties, middle timeline,
+   right associations. The left and right columns scroll with the page; the middle is the widest. */
+
+.hs-record {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr) minmax(16rem, 21rem);
+  gap: var(--ds-space-200);
+  align-items: start;
+}
+
+.hs-record.is-wide {
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+}
+
+@media (width < 80rem) {
+  .hs-record {
+    grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+  }
+
+  .hs-record .hs-right {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width < 64rem) {
+  .hs-record,
+  .hs-record.is-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hs-left,
+.hs-right,
+.hs-middle,
+.hs-phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  min-inline-size: 0;
+}
+
+.hs-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  align-self: flex-start;
+  color: var(--ds-link);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-decoration: none;
+}
+
+.hs-highlight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  text-align: center;
+}
+
+.hs-avatar {
+  display: inline-flex;
+  transform: scale(1.6);
+  margin-block: var(--ds-space-150);
+}
+
+.hs-name {
+  margin: 0;
+  font: var(--ds-font-heading-medium);
+  overflow-wrap: anywhere;
+}
+
+.hs-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ds-space-050);
+}
+
+.hs-sub {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.hs-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+}
+
+/* Round labelled activity buttons under the name. */
+.hs-round-row {
+  display: flex;
+  justify-content: center;
+  gap: var(--ds-space-050);
+}
+
+.hs-round {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-inline-size: 2.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.hs-round-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border: var(--ds-border-width, 1px) solid var(--ds-border-bold);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-surface);
+  color: var(--ds-icon);
+}
+
+.hs-round:hover .hs-round-icon {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.hs-round:disabled,
+.hs-round.is-disabled {
+  color: var(--ds-text-disabled);
+  cursor: not-allowed;
+}
+
+.hs-round:disabled .hs-round-icon,
+.hs-round.is-disabled .hs-round-icon {
+  border-color: var(--ds-border-disabled);
+  color: var(--ds-icon-disabled);
+}
+
+.hs-primary-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--ds-space-150);
+}
+
+/* Collapsible cards in the side columns. */
+.hs-card {
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.hs-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-100) var(--ds-space-150);
+}
+
+.hs-card-toggle {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-inline-size: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-xsmall);
+  text-align: start;
+  cursor: pointer;
+}
+
+.hs-chev {
+  display: inline-flex;
+  transform: rotate(-90deg);
+  transition: transform 120ms ease;
+}
+
+.hs-chev.is-open {
+  transform: none;
+}
+
+.hs-card-count {
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-regular);
+}
+
+.hs-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  padding: 0 var(--ds-space-150) var(--ds-space-150);
+}
+
+/* Property cards: grey label over its value. */
+.hs-props {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  margin: 0;
+}
+
+.hs-props dt {
+  margin-block-start: var(--ds-space-075);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.hs-props dd {
+  margin: 0;
+}
+
+.hs-inline-select {
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-075);
+  border: var(--ds-border-width, 1px) solid transparent;
+  border-radius: var(--ds-radius-medium);
+  background-color: transparent;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.hs-inline-select:hover,
+.hs-inline-select:focus {
+  border-color: var(--ds-border-input);
+  background-color: var(--ds-background-input);
+}
+
+.hs-segbar {
+  display: flex;
+  gap: var(--ds-space-025);
+  margin-block-start: var(--ds-space-100);
+}
+
+.hs-seg {
+  flex: 1 1 0;
+  block-size: 0.375rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+}
+
+.hs-seg.is-on {
+  background-color: var(--ds-background-success-bold);
+}
+
+/* Middle column tabs. */
+.hs-middle-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.hs-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--ds-space-050);
+  overflow-x: auto;
+}
+
+.hs-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: none;
+  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hs-tab.is-on {
+  border-block-end-color: var(--ds-border-selected);
+  color: var(--ds-text-selected);
+}
+
+.hs-tab-count {
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.hs-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  min-inline-size: 0;
+}
+
+.hs-assoc-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hs-assoc-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.hs-add {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+/* Phone: the HubSpot app's record. */
+.hs-phone .hs-highlight {
+  border: none;
+  background: none;
+}
+
+.hs-phone .hs-tabs {
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.hs-phone .hs-round-row {
+  justify-content: space-between;
+  overflow-x: auto;
+}

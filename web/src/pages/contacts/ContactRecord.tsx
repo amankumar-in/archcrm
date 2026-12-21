@@ -1,12 +1,10 @@
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button from '@atlaskit/button/new';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import AddIcon from '@atlaskit/icon/core/add';
-import CashIcon from '@atlaskit/icon/core/cash';
 import CommentIcon from '@atlaskit/icon/core/comment';
 import EditIcon from '@atlaskit/icon/core/edit';
 import FileIcon from '@atlaskit/icon/core/file';
-import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import Textfield from '@atlaskit/textfield';
@@ -16,7 +14,11 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { Initials } from '../../components/Initials';
 import Lozenge from '../../components/Lozenge';
-import { RecordTabs, MoreActions } from '../../components/Record';
+import { MoreActions } from '../../components/Record';
+import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
+import EmailIcon from '@atlaskit/icon/core/email';
+import CopyIcon from '@atlaskit/icon/core/copy';
+import { IconButton } from '@atlaskit/button/new';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { contactNumber, type Contact } from '../../lib/contacts';
@@ -50,7 +52,7 @@ interface Detail {
 }
 type Tab = 'overview' | 'sales' | 'projects' | 'visits' | 'quotes' | 'money' | 'orders' | 'documents' | 'activity';
 
-const lifeTone: Record<string, 'success' | 'inprogress' | 'removed' | 'moved' | 'new' | 'default'> = { client: 'success', past_client: 'default', prospect: 'inprogress', enquiry: 'new', lost: 'removed', vendor: 'moved', other: 'default' };
+const lifeTone: Record<string, 'success' | 'inprogress' | 'removed' | 'moved' | 'new' | 'default'> = { client: 'success', past_client: 'default', prospect: 'moved', enquiry: 'inprogress', lost: 'removed', vendor: 'default', other: 'default' };
 const rupees = (n: unknown) => `₹${Number(n ?? 0).toLocaleString('en-IN')}`;
 
 function Table({ head, rows }: { head: string[]; rows: Array<{ key: string; to: string; cells: ReactNode[] }> }) {
@@ -85,6 +87,21 @@ function Table({ head, rows }: { head: string[]; rows: Array<{ key: string; to: 
  * associations): lifecycle worked out from linked records, relationship tags, money summary and every lead, deal,
  * project, visit, quotation, invoice, purchase order and file, with one merged timeline.
  */
+function CopyBtn({ text }: { text: string }) {
+  return (
+    <IconButton
+      appearance="subtle"
+      spacing="compact"
+      icon={CopyIcon}
+      label={labels.hsLead.copied}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text);
+        toast(labels.hsLead.copied);
+      }}
+    />
+  );
+}
+
 export function ContactRecord() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -110,104 +127,91 @@ export function ContactRecord() {
   const tagIds = d.tags.map((t) => t.id);
   const openDeals = d.deals.filter((dl) => !dl.closedAt).length;
 
+  const assoc = (title: string, count: number, items: Array<{ key: string; to: string; text: string; sub?: string }>, add?: { label: string; to: string }) => (
+    <HsCard title={title} count={count} empty={r.noneLinked} action={add ? <HsAdd label={labels.hsLead.add} onClick={() => navigate(add.to)} /> : undefined}>
+      <ul className="hs-assoc-list">
+        {items.slice(0, 5).map((it) => (
+          <li key={it.key}>
+            <Link to={it.to}>{it.text}</Link>
+            {it.sub && <span className="muted">{it.sub}</span>}
+          </li>
+        ))}
+      </ul>
+      {items.length > 5 && <span className="muted">{r.andMore(items.length - 5)}</span>}
+    </HsCard>
+  );
+
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.sections.sales }, { label: c.title, to: '/app/contacts' }]}
-        title={
-          <span className="lhead">
-            <span className="lhead-avatar">
+      <HsRecord
+        back={{ to: '/app/contacts', label: c.title }}
+        highlight={
+          <>
+            <span className="hs-avatar">
               <Initials name={x.name} title={false} />
             </span>
-            <span className="lhead-text">
-              <span className="title-with-tag">
-                {x.name}
-                <Lozenge appearance={lifeTone[d.lifecycle] ?? 'default'}>{r.lifecycles[d.lifecycle] ?? d.lifecycle}</Lozenge>
-              </span>
-              <span className="lhead-meta">{[contactNumber(x.number), d.company?.name ?? x.company, x.city].filter(Boolean).join(' · ')}</span>
-              <span className="ctags">
-                {d.tags.map((t) => (
-                  <span key={t.id} className={`tlabel tlabel-${t.color}`}>
-                    {t.name}
-                  </span>
-                ))}
-                {can('contacts.edit') && (
-                  <DropdownMenu<HTMLButtonElement>
-                    shouldRenderToParent
-                    trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                      <button {...props} ref={triggerRef} type="button" className="ctag-add">
-                        <AddIcon label="" size="small" color="currentColor" />
-                        {r.addTag}
-                      </button>
-                    )}
-                  >
-                    <DropdownItemCheckboxGroup id="contact-tags" title={r.tags}>
-                      {(allTags.data?.tags ?? []).map((t) => (
-                        <DropdownItemCheckbox key={t.id} id={t.id} isSelected={tagIds.includes(t.id)} onClick={() => void setTags(tagIds.includes(t.id) ? tagIds.filter((k) => k !== t.id) : [...tagIds, t.id])}>
-                          {t.name}
-                        </DropdownItemCheckbox>
-                      ))}
-                    </DropdownItemCheckboxGroup>
-                  </DropdownMenu>
-                )}
-              </span>
+            <h1 className="hs-name">{x.name}</h1>
+            <span className="hs-tags">
+              <Lozenge appearance={lifeTone[d.lifecycle] ?? 'default'}>{r.lifecycles[d.lifecycle] ?? d.lifecycle}</Lozenge>
             </span>
-          </span>
-        }
-        actions={
-          <span className="quick-actions">
-            {x.phone && <LinkButton href={`tel:${x.phone}`} iconBefore={PhoneIcon}>{labels.leads.call}</LinkButton>}
+            <span className="hs-sub">{[contactNumber(x.number), d.company?.name ?? x.company, x.city].filter(Boolean).join(' · ')}</span>
             {x.phone && (
-              <LinkButton href={whatsappUrl(x.phone)} target="_blank" iconBefore={CommentIcon}>
-                {labels.leads.whatsapp}
-              </LinkButton>
+              <span className="hs-line">
+                <a href={`tel:${x.phone}`}>{formatPhone(x.phone)}</a>
+                <CopyBtn text={x.phone} />
+              </span>
             )}
-            {can('contacts.edit') && <Button iconBefore={EditIcon} onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}
-            <MoreActions
-              label={labels.invoices.more}
-              items={[can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
-            />
-          </span>
-        }
-      />
-      <div className="lkpis">
-        {[
-          [r.contract, inrShort(d.money.contractValue)],
-          [r.invoiced, inrShort(d.money.invoiced)],
-          [r.received, inrShort(d.money.received)],
-          [r.due, inrShort(d.money.due)],
-          [r.openDeals, String(openDeals)],
-        ].map(([k, v], i) => (
-          <div key={k} className="lkpi">
-            <span className="lkpi-icon">{i < 4 ? <CashIcon label="" color="currentColor" /> : <OfficeBuildingIcon label="" color="currentColor" />}</span>
-            <span className="lkpi-text">
-              <span className="lkpi-label">{k}</span>
-              <span className={i === 3 && d.money.due > 0 ? 'lkpi-value is-danger' : 'lkpi-value'}>{v}</span>
+            {x.email && (
+              <span className="hs-line">
+                <a href={`mailto:${x.email}`}>{x.email}</a>
+                <CopyBtn text={x.email} />
+              </span>
+            )}
+            <span className="ctags">
+              {d.tags.map((t) => (
+                <span key={t.id} className={`tlabel tlabel-${t.color}`}>
+                  {t.name}
+                </span>
+              ))}
+              {can('contacts.edit') && (
+                <DropdownMenu<HTMLButtonElement>
+                  shouldRenderToParent
+                  trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                    <button {...props} ref={triggerRef} type="button" className="ctag-add">
+                      <AddIcon label="" size="small" color="currentColor" />
+                      {r.addTag}
+                    </button>
+                  )}
+                >
+                  <DropdownItemCheckboxGroup id="contact-tags" title={r.tags}>
+                    {(allTags.data?.tags ?? []).map((t) => (
+                      <DropdownItemCheckbox key={t.id} id={t.id} isSelected={tagIds.includes(t.id)} onClick={() => void setTags(tagIds.includes(t.id) ? tagIds.filter((k) => k !== t.id) : [...tagIds, t.id])}>
+                        {t.name}
+                      </DropdownItemCheckbox>
+                    ))}
+                  </DropdownItemCheckboxGroup>
+                </DropdownMenu>
+              )}
             </span>
-          </div>
-        ))}
-      </div>
-      <RecordTabs
-        label={x.name}
-        active={tab}
-        onChange={setTab}
-        tabs={[
-          { key: 'overview', label: r.overview },
-          { key: 'sales', label: r.sales, count: d.leads.length + d.deals.length },
-          { key: 'projects', label: r.projects, count: d.projects.length },
-          { key: 'visits', label: r.visits, count: d.visits.length },
-          { key: 'quotes', label: r.quotes, count: d.quotations.length },
-          { key: 'money', label: r.money, count: d.invoices.length },
-          { key: 'orders', label: r.orders, count: d.orders.length },
-          { key: 'documents', label: r.documents, count: d.documents.length },
-          { key: 'activity', label: r.activity, count: d.activity.length },
+          </>
+        }
+        buttons={[
+          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: x.phone ? `tel:${x.phone}` : undefined, disabled: !x.phone },
+          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: x.phone ? whatsappUrl(x.phone) : undefined, external: true, disabled: !x.phone },
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: x.email ? `mailto:${x.email}` : undefined, disabled: !x.email },
+          ...(can('leads.create') ? [{ key: 'lead', label: r.newLead, icon: AddIcon, onClick: () => navigate(`/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}`) }] : []),
+          ...(can('contacts.edit') ? [{ key: 'edit', label: labels.common.edit, icon: EditIcon, onClick: () => navigate(`/app/contacts/${x.id}/edit`) }] : []),
         ]}
-      />
-      {tab === 'overview' && (
-        <div className="lgrid lgrid-2">
-          <div className="lcol">
-            <RecordCard title={r.details}>
-              <dl className="details ldetails">
+        more={
+          <MoreActions
+            label={labels.invoices.more}
+            items={[can('contacts.edit') && { label: r.merge, onClick: () => setMerging(true) }, can('contacts.delete') && { label: labels.common.archive, onClick: () => setArchiving(true) }]}
+          />
+        }
+        about={
+          <>
+            <HsCard title={r.details}>
+              <dl className="details hs-props">
                 {(
                   [
                     [c.phone, x.phone ? formatPhone(x.phone) : ''],
@@ -220,26 +224,50 @@ export function ContactRecord() {
                     [c.owner, x.ownerName ?? ''],
                     [r.since, formatDate(x.createdAt)],
                   ] as Array<[string, string]>
-                )
-                  .filter(([, v]) => v)
-                  .map(([k, v]) => (
-                    <div key={k} className="details-row">
-                      <dt>{k}</dt>
-                      <dd>{v}</dd>
-                    </div>
-                  ))}
+                ).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v || <span className="muted">—</span>}</dd>
+                  </div>
+                ))}
               </dl>
               {x.notes && <p className="prewrap">{x.notes}</p>}
-            </RecordCard>
-            <RecordCard title={r.sales}>
-              <Table head={[r.record, labels.leads.status, r.date]} rows={[...d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, cells: [`${dealNumber(dl.number)} ${dl.name}`, dl.closedAt ? r.closed : r.open, inrShort(dl.value)] })), ...d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, cells: [`${leadNumber(l.number)} ${l.name}`, labelOf(leadOptions?.statuses, l.status), formatDate(l.createdAt)] }))]} />
-            </RecordCard>
-          </div>
-          <div className="lcol">
-            <Timeline items={d.activity} />
-          </div>
-        </div>
-      )}
+            </HsCard>
+            <HsCard title={r.money}>
+              <dl className="details hs-props">
+                {(
+                  [
+                    [r.contract, inrShort(d.money.contractValue)],
+                    [r.invoiced, inrShort(d.money.invoiced)],
+                    [r.received, inrShort(d.money.received)],
+                    [r.due, inrShort(d.money.due)],
+                    [r.openDeals, String(openDeals)],
+                  ] as Array<[string, string]>
+                ).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd className={k === r.due && d.money.due > 0 ? 'text-danger' : undefined}>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </HsCard>
+          </>
+        }
+        tabs={[
+          { key: 'overview', label: r.activity, count: d.activity.length },
+          { key: 'sales', label: r.sales, count: d.leads.length + d.deals.length },
+          { key: 'projects', label: r.projects, count: d.projects.length },
+          { key: 'visits', label: r.visits, count: d.visits.length },
+          { key: 'quotes', label: r.quotes, count: d.quotations.length },
+          { key: 'money', label: r.money, count: d.invoices.length },
+          { key: 'orders', label: r.orders, count: d.orders.length },
+          { key: 'documents', label: r.documents, count: d.documents.length },
+        ]}
+        active={tab === 'activity' ? 'overview' : tab}
+        onTab={(k) => setTab(k as Tab)}
+        main={
+          <>
+            {(tab === 'overview' || tab === 'activity') && <Timeline items={d.activity} />}
       {tab === 'sales' && (
         <RecordCard title={r.sales}>
           <Table head={[r.record, labels.leads.status, r.value]} rows={[...d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, cells: [`${dealNumber(dl.number)} ${dl.name}`, dl.closedAt ? r.closed : r.open, inrShort(dl.value)] })), ...d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, cells: [`${leadNumber(l.number)} ${l.name}`, labelOf(leadOptions?.statuses, l.status), formatDate(l.createdAt)] })), ...d.referred.map((l) => ({ key: `ref${l.id}`, to: `/app/leads/${l.id}`, cells: [`${leadNumber(l.number)} ${l.name}`, r.referredLead, labelOf(leadOptions?.statuses, l.status)] }))]} />
@@ -275,7 +303,20 @@ export function ContactRecord() {
           <Table head={[r.record, r.category, r.date]} rows={d.documents.map((doc) => ({ key: doc.id, to: `/app/documents/${doc.id}`, cells: [String(doc.title), String(doc.category), formatDate(String(doc.updatedAt))] }))} />
         </RecordCard>
       )}
-      {tab === 'activity' && <Timeline items={d.activity} />}
+          </>
+        }
+        right={
+          <>
+            {d.company && assoc(r.company, 1, [{ key: d.company.id, to: `/app/contacts/${d.company.id}`, text: d.company.name }])}
+            {assoc(r.leadsTitle, d.leads.length, d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, text: `${leadNumber(l.number)} ${l.name}`, sub: labelOf(leadOptions?.statuses, l.status) })), can('leads.create') ? { label: r.newLead, to: `/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}` } : undefined)}
+            {assoc(r.dealsTitle, d.deals.length, d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, text: `${dealNumber(dl.number)} ${dl.name}`, sub: [inrShort(dl.value), dl.closedAt ? r.closed : r.open].join(' · ') })))}
+            {assoc(r.projects, d.projects.length, d.projects.map((p) => ({ key: p.id, to: `/app/projects/${p.id}`, text: String(p.name), sub: r.projectStatus[String(p.status)] ?? String(p.status) })))}
+            {assoc(r.visits, d.visits.length, d.visits.map((v) => ({ key: v.id, to: `/app/site-visits/${v.id}`, text: `SV-${String(v.number).padStart(4, '0')}`, sub: formatDateTime(String(v.scheduledAt)) })))}
+            {assoc(r.quotes, d.quotations.length, d.quotations.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, text: `Q-${String(q.number).padStart(4, '0')} ${q.title}`, sub: rupees(q.total) })))}
+            {assoc(r.documents, d.documents.length, d.documents.map((doc) => ({ key: doc.id, to: `/app/documents/${doc.id}`, text: String(doc.title), sub: formatDate(String(doc.updatedAt)) })))}
+          </>
+        }
+      />
       <ModalTransition>
         {archiving && (
           <ModalDialog onClose={() => setArchiving(false)} width="small">

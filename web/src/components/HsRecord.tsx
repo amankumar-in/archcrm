@@ -1,0 +1,177 @@
+import { IconButton, LinkButton } from '@atlaskit/button/new';
+import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
+import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import { useState, type ComponentType, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { labels } from '../labels';
+import { useIsMobile } from '../shell/use-is-mobile';
+
+const h = labels.hsRecord;
+
+import type { NewCoreIconProps } from '@atlaskit/icon';
+type IconLike = ComponentType<NewCoreIconProps>;
+export interface RoundAction {
+  key: string;
+  label: string;
+  icon: IconLike;
+  onClick?: () => void;
+  href?: string;
+  external?: boolean;
+  disabled?: boolean;
+}
+
+/**
+ * HubSpot's classic record page (docs/research/leads-contacts.md, 3.8 and 7A): a left sidebar with the highlight
+ * block, round activity buttons and property cards; a middle column with tabs and the timeline; a right sidebar of
+ * association cards. On a phone it becomes the HubSpot app's record: highlight, action buttons, then Activity,
+ * Associations and About tabs.
+ */
+export function HsRecord({
+  back,
+  highlight,
+  buttons,
+  more,
+  primary,
+  about,
+  tabs,
+  active,
+  onTab,
+  main,
+  right,
+}: {
+  back: { to: string; label: string };
+  highlight: ReactNode;
+  buttons: RoundAction[];
+  /** The "More" round button (a menu), last in the row. */
+  more?: ReactNode;
+  primary?: ReactNode;
+  about: ReactNode;
+  tabs: Array<{ key: string; label: string; count?: number }>;
+  active: string;
+  onTab: (key: string) => void;
+  main: ReactNode;
+  right: ReactNode;
+}) {
+  const isMobile = useIsMobile();
+  const [phoneTab, setPhoneTab] = useState<'activity' | 'associations' | 'about'>('activity');
+  const [rightOpen, setRightOpen] = useState(true);
+  const roundRow = (
+    <div className="hs-round-row" role="group" aria-label={h.actions}>
+      {buttons.map((b) => {
+        const Icon = b.icon;
+        const inner = (
+          <>
+            <span className="hs-round-icon">
+              <Icon label="" color="currentColor" />
+            </span>
+            <span className="hs-round-label">{b.label}</span>
+          </>
+        );
+        return b.href ? (
+          <a key={b.key} className={b.disabled ? 'hs-round is-disabled' : 'hs-round'} href={b.disabled ? undefined : b.href} target={b.external ? '_blank' : undefined} rel={b.external ? 'noreferrer noopener' : undefined} aria-disabled={b.disabled || undefined}>
+            {inner}
+          </a>
+        ) : (
+          <button key={b.key} type="button" className="hs-round" disabled={b.disabled} onClick={b.onClick}>
+            {inner}
+          </button>
+        );
+      })}
+      {more}
+    </div>
+  );
+  const tabRow = (
+    <div className="hs-tabs" role="tablist" aria-label={h.sections}>
+      {tabs.map((t) => (
+        <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className={active === t.key ? 'hs-tab is-on' : 'hs-tab'} onClick={() => onTab(t.key)}>
+          {t.label}
+          {t.count !== undefined && <span className="hs-tab-count">{t.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <div className="hs-phone">
+        <Link className="hs-back" to={back.to}>
+          <ChevronLeftIcon label="" size="small" color="currentColor" />
+          {back.label}
+        </Link>
+        <div className="hs-highlight">{highlight}</div>
+        {roundRow}
+        {primary && <div className="hs-primary">{primary}</div>}
+        <div className="hs-tabs" role="tablist" aria-label={h.sections}>
+          {(['activity', 'associations', 'about'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={phoneTab === k} className={phoneTab === k ? 'hs-tab is-on' : 'hs-tab'} onClick={() => setPhoneTab(k)}>
+              {h.phoneTabs[k]}
+            </button>
+          ))}
+        </div>
+        {phoneTab === 'activity' && (
+          <>
+            {tabs.length > 1 && tabRow}
+            <div className="hs-main">{main}</div>
+          </>
+        )}
+        {phoneTab === 'associations' && <div className="hs-right">{right}</div>}
+        {phoneTab === 'about' && <div className="hs-left-cards">{about}</div>}
+      </div>
+    );
+  }
+
+  return (
+    <div className={rightOpen ? 'hs-record' : 'hs-record is-wide'}>
+      <aside className="hs-left">
+        <Link className="hs-back" to={back.to}>
+          <ChevronLeftIcon label="" size="small" color="currentColor" />
+          {back.label}
+        </Link>
+        <div className="hs-highlight">{highlight}</div>
+        {roundRow}
+        {primary && <div className="hs-primary">{primary}</div>}
+        <div className="hs-left-cards">{about}</div>
+      </aside>
+      <section className="hs-middle">
+        <div className="hs-middle-head">
+          {tabRow}
+          <IconButton appearance="subtle" spacing="compact" icon={rightOpen ? ChevronRightIcon : ChevronLeftIcon} label={rightOpen ? h.hideRight : h.showRight} onClick={() => setRightOpen(!rightOpen)} />
+        </div>
+        <div className="hs-main">{main}</div>
+      </section>
+      {rightOpen && <aside className="hs-right">{right}</aside>}
+    </div>
+  );
+}
+
+/** A collapsible property or association card with a count and an action ("+ Add"), as on HubSpot's sidebars. */
+export function HsCard({ title, count, action, children, defaultOpen = true, empty }: { title: string; count?: number; action?: ReactNode; children?: ReactNode; defaultOpen?: boolean; empty?: string }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="hs-card">
+      <header className="hs-card-head">
+        <button type="button" className="hs-card-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className={open ? 'hs-chev is-open' : 'hs-chev'}>
+            <ChevronDownIcon label="" size="small" color="currentColor" />
+          </span>
+          <span className="hs-card-title">{title}</span>
+          {count !== undefined && <span className="hs-card-count">{`(${count})`}</span>}
+        </button>
+        {action}
+      </header>
+      {open && <div className="hs-card-body">{count === 0 && empty ? <p className="muted">{empty}</p> : children}</div>}
+    </section>
+  );
+}
+
+/** "+ Add" in a card header. */
+export function HsAdd({ label, to, onClick }: { label: string; to?: string; onClick?: () => void }) {
+  return to ? (
+    <LinkButton appearance="subtle" spacing="compact" href={to}>
+      {`+ ${label}`}
+    </LinkButton>
+  ) : (
+    <button type="button" className="hs-add" onClick={onClick}>{`+ ${label}`}</button>
+  );
+}
