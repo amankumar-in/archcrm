@@ -14,7 +14,7 @@ import { overdueTaskSql } from '../lib/counts.js';
 import { lostReasons } from '../modules/deal-options.js';
 import { allocate } from '../lib/milestones.js';
 
-export const reportKeys = ['funnel', 'sources', 'team', 'response', 'winloss', 'visits', 'collections', 'margin'] as const;
+export const reportKeys = ['funnel', 'sources', 'acquisition', 'forecast', 'team', 'response', 'winloss', 'visits', 'collections', 'margin'] as const;
 type ReportKey = (typeof reportKeys)[number];
 
 type Format = 'number' | 'inr' | 'pct' | 'minutes' | 'days' | 'text' | 'date';
@@ -412,9 +412,9 @@ async function margin(q: Q): Promise<Report> {
   // Projects active in the period (started before it ended, not finished before it began).
   // GST is not the firm's money, so margin compares values before GST: the accepted quotation's
   // taxable share of the contract (18% assumed when there is no quotation), and purchases before GST.
-  const list = await rows<{ id: string; number: number; name: string; contract: number | null; before_gst: number | null; received: number; purchases: number; po_count: number; margin: number | null; margin_pct: number | null }>(sql`
+  const list = await rows<{ id: string; number: number; name: string; contract: number | null; before_gst: number | null; received: number; purchases: number; labour: number; expenses: number; po_count: number; margin: number | null; margin_pct: number | null }>(sql`
     select pr.id, pr.number, pr.name, f.contract::float as contract, f.contract_before_gst::float as before_gst, f.received::float as received,
-      f.purchases::float as purchases, f.purchase_orders as po_count, f.margin::float as margin, f.margin_pct::float as margin_pct
+      f.purchases::float as purchases, f.labour::float as labour, f.site_expenses::float as expenses, f.purchase_orders as po_count, f.margin::float as margin, f.margin_pct::float as margin_pct
     from project pr join figures_project f on f.id = pr.id
     where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled'
       and (pr.created_at at time zone 'Asia/Kolkata')::date <= ${q.to}::date
@@ -425,6 +425,8 @@ async function margin(q: Q): Promise<Report> {
     const contract = r.contract == null ? null : n(r.contract);
     const beforeGst = r.before_gst == null ? null : n(r.before_gst);
     const purchases = Math.round(n(r.purchases));
+    // Costs: orders placed, labour on site and site expenses, all before GST, as the project page counts them.
+    const costs = Math.round(n(r.purchases) + n(r.labour) + n(r.expenses));
     const balance = contract == null ? null : contract - n(r.received);
     return {
       id: r.id,
@@ -433,27 +435,31 @@ async function margin(q: Q): Promise<Report> {
       beforeGst,
       received: n(r.received),
       purchases,
-      hasPurchases: n(r.po_count) > 0,
+      labour: Math.round(n(r.labour)),
+      costs,
+      hasPurchases: r.margin != null,
       margin: r.margin == null ? null : n(r.margin),
       marginPct: r.margin_pct == null ? null : n(r.margin_pct),
       balance,
     };
   });
   const withPo = data.filter((r) => r.hasPurchases && r.beforeGst);
-  const sum = (l: typeof data, k: 'beforeGst' | 'purchases') => l.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const sum = (l: typeof data, k: 'beforeGst' | 'purchases' | 'costs') => l.reduce((s, r) => s + (r[k] ?? 0), 0);
   return {
     kpis: [
       { key: 'contractBeforeGst', value: sum(data, 'beforeGst'), format: 'inr' },
-      { key: 'purchases', value: sum(data, 'purchases'), format: 'inr', lowerIsBetter: true },
-      { key: 'materialMargin', value: withPo.length ? sum(withPo, 'beforeGst') - sum(withPo, 'purchases') : null, format: 'inr' },
-      { key: 'marginPct', value: withPo.length ? pct(sum(withPo, 'beforeGst') - sum(withPo, 'purchases'), sum(withPo, 'beforeGst')) : null, format: 'pct' },
+      { key: 'costs', value: sum(data, 'costs'), format: 'inr', lowerIsBetter: true },
+      { key: 'materialMargin', value: withPo.length ? sum(withPo, 'beforeGst') - sum(withPo, 'costs') : null, format: 'inr' },
+      { key: 'marginPct', value: withPo.length ? pct(sum(withPo, 'beforeGst') - sum(withPo, 'costs'), sum(withPo, 'beforeGst')) : null, format: 'pct' },
     ],
-    chart: { type: 'bar', format: 'inr', items: data.filter((r) => r.beforeGst).slice(0, 12).map((r) => ({ label: r.project, value: r.beforeGst!, secondary: r.purchases })) },
+    chart: { type: 'bar', format: 'inr', items: data.filter((r) => r.beforeGst).slice(0, 12).map((r) => ({ label: r.project, value: r.beforeGst!, secondary: r.costs })) },
     columns: [
       { key: 'project', format: 'text' },
       { key: 'contractValue', format: 'inr' },
       { key: 'contractBeforeGst', format: 'inr' },
       { key: 'purchases', format: 'inr' },
+      { key: 'labour', format: 'inr' },
+      { key: 'costs', format: 'inr' },
       { key: 'materialMargin', format: 'text' },
       { key: 'marginPct', format: 'text' },
       { key: 'received', format: 'inr' },
@@ -465,7 +471,9 @@ async function margin(q: Q): Promise<Report> {
       contractValue: r.contract,
       contractBeforeGst: r.beforeGst,
       purchases: r.purchases,
-      materialMargin: r.margin == null ? (r.contract == null ? '—' : 'No purchases yet') : inrText(r.margin),
+      labour: r.labour,
+      costs: r.costs,
+      materialMargin: r.margin == null ? (r.contract == null ? '—' : 'No costs yet') : inrText(r.margin),
       marginPct: r.marginPct == null ? '—' : `${r.marginPct}%`,
       received: r.received,
       balanceDue: r.balance == null ? '—' : r.balance < 0 ? `Overpaid ${inrText(-r.balance)}` : inrText(r.balance),
@@ -475,8 +483,106 @@ async function margin(q: Q): Promise<Report> {
 
 const inrText = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
+/**
+ * Sales forecast (HubSpot's and Pipedrive's forecast): open deals by the month they are expected to close, at full value
+ * and weighted by their stage's win chance, next to what was booked in the period.
+ */
+async function forecast(q: Q): Promise<Report> {
+  const open = await rows<{ month: string | null; deals: number; value: number; weighted: number; commit: number }>(sql`
+    select to_char(date_trunc('month', d.expected_close_date), 'YYYY-MM') as month, count(*)::int as deals, coalesce(sum(d.value), 0)::float as value,
+      coalesce(sum(d.value * (case when pl.probability_enabled then s.probability else 100 end) / 100.0), 0)::float as weighted,
+      coalesce(sum(d.value) filter (where s.probability >= 70), 0)::float as commit
+    from deal d join pipeline_stage s on s.id = d.stage_id join pipeline pl on pl.id = s.pipeline_id
+    where d.workspace_id = ${q.ws} and d.archived_at is null and s.kind = 'open' ${ownerIs(sql`d.owner_id`, q)}
+      and (d.expected_close_date is null or d.expected_close_date between ${q.from}::date and ${q.to}::date)
+    group by 1 order by 1 nulls last`);
+  const [won] = await rows<{ deals: number; value: number }>(sql`
+    select count(*)::int as deals, coalesce(sum(d.value), 0)::float as value
+    from deal d join pipeline_stage s on s.id = d.stage_id
+    where d.workspace_id = ${q.ws} and d.archived_at is null and s.kind = 'won' and ${inRange(sql`d.closed_at`, q)} ${ownerIs(sql`d.owner_id`, q)}`);
+  const dated = open.filter((r) => r.month);
+  const undated = open.find((r) => !r.month);
+  const tot = (k: 'value' | 'weighted' | 'commit' | 'deals') => dated.reduce((s, r) => s + n(r[k]), 0);
+  const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return {
+    kpis: [
+      { key: 'bookedValue', value: n(won?.value), format: 'inr' },
+      { key: 'weighted', value: Math.round(tot('weighted')), format: 'inr' },
+      { key: 'commit', value: Math.round(tot('commit')), format: 'inr' },
+      // The whole open pipeline in view, with or without a close date; the forecast columns count dated deals only.
+      { key: 'openValue', value: Math.round(tot('value') + n(undated?.value)), format: 'inr' },
+      { key: 'noCloseDate', value: n(undated?.deals), format: 'number', lowerIsBetter: true },
+    ],
+    chart: { type: 'bar', format: 'inr', items: dated.map((r) => ({ label: monthName(r.month!), value: Math.round(n(r.weighted)), secondary: Math.round(n(r.value)) })) },
+    columns: [
+      { key: 'month', format: 'text' },
+      { key: 'deals', format: 'number' },
+      { key: 'openValue', format: 'inr' },
+      { key: 'weighted', format: 'inr' },
+      { key: 'commit', format: 'inr' },
+    ],
+    rows: [
+      ...dated.map((r) => ({ _link: '/app/pipeline?view=list', month: monthName(r.month!), deals: n(r.deals), openValue: Math.round(n(r.value)), weighted: Math.round(n(r.weighted)), commit: Math.round(n(r.commit)) })),
+      ...(undated ? [{ _link: '/app/pipeline?view=list', month: 'No close date', deals: n(undated.deals), openValue: Math.round(n(undated.value)), weighted: Math.round(n(undated.weighted)), commit: Math.round(n(undated.commit)) }] : []),
+    ],
+  };
+}
+
+/** Cost per lead and return by source: ad and portal spend entered per month against the leads and bookings it brought. */
+async function acquisition(q: Q, p: Q): Promise<Report> {
+  const spendOf = async (x: Q) =>
+    rows<{ source: string; amount: number }>(sql`
+      select source, coalesce(sum(amount), 0)::float as amount from marketing_spend
+      where workspace_id = ${x.ws} and month >= date_trunc('month', ${x.from}::date) and month <= ${x.to}::date group by source`);
+  const [list, prevList, spend, prevSpend] = [await leadCohort(q), await leadCohort(p), await spendOf(q), await spendOf(p)];
+  const sources = [...new Set([...list.map((r) => r.source), ...spend.map((r) => r.source)])];
+  const data = sources.map((source) => {
+    const c = list.find((r) => r.source === source);
+    const sp = n(spend.find((r) => r.source === source)?.amount);
+    const leads = n(c?.total);
+    const booked = n(c?.booked);
+    const value = n(c?.booked_value);
+    return { source, leads, spend: sp, cpl: sp && leads ? Math.round(sp / leads) : null, booked, cpb: sp && booked ? Math.round(sp / booked) : null, value, roi: sp ? Math.round((value / sp) * 10) / 10 : null };
+  });
+  const sum = (l: Array<{ amount?: number }>) => l.reduce((s, r) => s + n(r.amount), 0);
+  const totSpend = sum(spend);
+  const prevTotSpend = sum(prevSpend);
+  const totLeads = list.reduce((s, r) => s + n(r.total), 0);
+  const prevLeads = prevList.reduce((s, r) => s + n(r.total), 0);
+  const paidLeads = data.filter((r) => r.spend > 0).reduce((s, r) => s + r.leads, 0);
+  const prevPaidLeads = prevList.filter((r) => prevSpend.some((x) => x.source === r.source && n(x.amount) > 0)).reduce((s, r) => s + n(r.total), 0);
+  const bookedPaid = data.filter((r) => r.spend > 0).reduce((s, r) => s + r.value, 0);
+  return {
+    kpis: [
+      { key: 'spend', value: totSpend, prev: prevTotSpend, format: 'inr', lowerIsBetter: true },
+      { key: 'costPerLead', value: totSpend && paidLeads ? Math.round(totSpend / paidLeads) : null, prev: prevTotSpend && prevPaidLeads ? Math.round(prevTotSpend / prevPaidLeads) : null, format: 'inr', lowerIsBetter: true },
+      { key: 'leads', value: totLeads, prev: prevLeads, format: 'number' },
+      { key: 'returnOnSpend', value: totSpend ? Math.round((bookedPaid / totSpend) * 10) / 10 : null, format: 'number' },
+    ],
+    chart: { type: 'bar', format: 'inr', items: data.filter((r) => r.cpl != null).map((r) => ({ label: labelOf(leadOptions.sources, r.source), value: r.cpl! })) },
+    columns: [
+      { key: 'source', format: 'text' },
+      { key: 'spend', format: 'inr' },
+      { key: 'leads', format: 'number' },
+      { key: 'costPerLead', format: 'inr' },
+      { key: 'booked', format: 'number' },
+      { key: 'costPerBooking', format: 'inr' },
+      { key: 'bookedValue', format: 'inr' },
+      { key: 'returnOnSpend', format: 'number' },
+    ],
+    rows: data
+      .sort((a, b) => b.spend - a.spend || b.leads - a.leads)
+      .map((r) => ({ _link: `/app/leads?status=all&source=${r.source}`, sourceKey: r.source, source: labelOf(leadOptions.sources, r.source), spend: r.spend, leads: r.leads, costPerLead: r.cpl, booked: r.booked, costPerBooking: r.cpb, bookedValue: r.value, returnOnSpend: r.roi })),
+  };
+}
+
 async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): Promise<Report> {
   switch (key) {
+    case 'forecast':
+      return forecast(q);
+    case 'acquisition':
+      if (!ctx.permissions.has('costs.view')) throw forbidden('Your role cannot see marketing spend.');
+      return acquisition(q, p);
     case 'funnel':
       return funnel(q, p);
     case 'sources':
@@ -499,6 +605,36 @@ async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): Promise
 }
 
 export async function reportRoutes(app: FastifyInstance) {
+  /** Marketing spend by month and source (entered by the owner or from the ad accounts). */
+  app.get('/api/marketing-spend', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'reports.view');
+    if (!ctx.permissions.has('costs.view')) throw forbidden('Your role cannot see marketing spend.');
+    const { month } = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(request.query);
+    const list = await rows<{ source: string; amount: number; note: string | null }>(sql`select source, amount::float as amount, note from marketing_spend where workspace_id = ${ctx.workspace.id} and month = ${`${month}-01`}::date order by source`);
+    return { month, spend: list, sources: leadOptions.sources };
+  });
+
+  app.put('/api/marketing-spend', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const b = z
+      .object({ month: z.string().regex(/^\d{4}-\d{2}$/, 'Choose the month.'), items: z.array(z.object({ source: z.enum(leadOptions.sources.map((x) => x.key) as [string, ...string[]]), amount: z.number().min(0).max(1_000_000_000), note: z.string().trim().max(200).nullish() })).max(60) })
+      .parse(request.body);
+    const month = `${b.month}-01`;
+    await db.transaction(async (tx) => {
+      for (const it of b.items) {
+        if (!it.amount) {
+          await tx.execute(sql`delete from marketing_spend where workspace_id = ${ctx.workspace.id} and month = ${month}::date and source = ${it.source}`);
+          continue;
+        }
+        await tx.execute(sql`insert into marketing_spend (workspace_id, month, source, amount, note, updated_by) values (${ctx.workspace.id}, ${month}::date, ${it.source}, ${it.amount}, ${it.note ?? null}, ${ctx.user.id})
+          on conflict (workspace_id, month, source) do update set amount = excluded.amount, note = excluded.note, updated_by = excluded.updated_by, updated_at = now()`);
+      }
+    });
+    return { ok: true };
+  });
+
   app.get<{ Params: { key: string } }>('/api/reports/:key', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'reports.view');

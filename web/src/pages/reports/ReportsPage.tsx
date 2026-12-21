@@ -4,7 +4,10 @@ import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import { MoneyField, TextField } from '../../components/fields';
+import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { inrShort, usePipelines } from '../../lib/deals';
 import { useMembers } from '../../lib/leads';
@@ -13,7 +16,7 @@ import { useSession } from '../../session/SessionProvider';
 
 const t = labels.reports;
 const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
-const KEYS = ['funnel', 'sources', 'response', 'winloss', 'team', 'visits', 'collections', 'margin'] as const;
+const KEYS = ['funnel', 'sources', 'acquisition', 'forecast', 'response', 'winloss', 'team', 'visits', 'collections', 'margin'] as const;
 type Key = (typeof KEYS)[number];
 /** Money columns the server sends as text ("Overpaid ₹32,851", "No purchases yet"). */
 const NUMERIC_TEXT = new Set(['materialMargin', 'marginPct', 'balanceDue']);
@@ -95,7 +98,7 @@ export function ReportsPage() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const pipelines = usePipelines().data?.pipelines ?? [];
   const [todayIso] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
-  const keys = KEYS.filter((k) => (k !== 'margin' && k !== 'collections') || can('costs.view'));
+  const keys = KEYS.filter((k) => (k !== 'margin' && k !== 'collections' && k !== 'acquisition') || can('costs.view'));
   const key = (keys as readonly string[]).includes(params.get('report') ?? '') ? (params.get('report') as Key) : 'funnel';
   const rangeKey = params.get('range') ?? 'this_month';
   const custom = rangeKey === 'custom';
@@ -103,6 +106,7 @@ export function ReportsPage() {
   const from = custom ? (params.get('from') ?? preset.from) : preset.from;
   const to = custom ? (params.get('to') ?? preset.to) : preset.to;
   const owner = params.get('owner') ?? '';
+  const [spending, setSpending] = useState(false);
   const pipelineId = params.get('pipeline') ?? '';
 
   const set = (patch: Record<string, string | null>) => {
@@ -153,6 +157,7 @@ export function ReportsPage() {
         title={t.title}
         actions={
           <span className="quick-actions no-print">
+            {key === 'acquisition' && can('settings.workspace') && <Button onClick={() => setSpending(true)}>{t.spendButton}</Button>}
             <LinkButton href="/app/reports/lost">{labels.lost.openReport}</LinkButton>
             <Button onClick={exportCsv} isDisabled={!data?.rows.length}>
               {t.exportCsv}
@@ -260,7 +265,65 @@ export function ReportsPage() {
           )}
         </section>
       </div>
+      {spending && <SpendModal onClose={() => setSpending(false)} onSaved={() => report.refetch()} />}
     </>
+  );
+}
+
+/** Enter what each source cost in a month (HubSpot's ad spend; here typed in until the ad accounts send it). */
+function SpendModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => unknown }) {
+  const [month, setMonth] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 7));
+  const q = useQuery({ queryKey: ['marketing-spend', month], queryFn: () => api<{ spend: Array<{ source: string; amount: number }>; sources: Array<{ key: string; label: string }> }>(`/api/marketing-spend?month=${month}`) });
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const value = (key: string) => edits[`${month}|${key}`] ?? String(q.data?.spend.find((x) => x.source === key)?.amount ?? '');
+  return (
+    <ModalDialog onClose={onClose} width="medium">
+      <ModalHeader>
+        <ModalTitle>{t.spendTitle}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error ?? q.error} />
+          <p className="muted">{t.spendIntro}</p>
+          <TextField id="spend-month" label={t.spendMonth} type="month" value={month} onChange={(m) => m && setMonth(m)} />
+          <div className="form-grid">
+            {(q.data?.sources ?? []).map((src) => (
+              <MoneyField key={src.key} id={`spend-${src.key}`} label={src.label} value={value(src.key)} onChange={(v) => setEdits({ ...edits, [`${month}|${src.key}`]: v })} />
+            ))}
+          </div>
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              const items = Object.entries(edits)
+                .filter(([k]) => k.startsWith(`${month}|`))
+                .map(([k, v]) => ({ source: k.split('|')[1]!, amount: Number(v.replace(/[^0-9.]/g, '')) || 0 }));
+              await api('/api/marketing-spend', { method: 'PUT', json: { month, items } });
+              toast(t.spendSaved, { kind: 'success' });
+              await onSaved();
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {labels.common.save}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }
 
