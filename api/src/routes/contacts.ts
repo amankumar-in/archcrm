@@ -132,7 +132,7 @@ async function mergeContacts(ctx: WorkspaceContext, keep: Contact, other: Contac
   });
 }
 
-async function loadContact(ctx: WorkspaceContext, id: string) {
+export async function loadContact(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Contact');
   const [row] = await db.select().from(contact).where(and(eq(contact.id, parsed.data), eq(contact.workspaceId, ctx.workspace.id)));

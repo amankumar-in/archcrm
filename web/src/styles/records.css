@@ -1125,17 +1125,55 @@ dl.qdoc-totals {
   max-inline-size: 26rem;
   margin-inline-start: auto;
   grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0;
 }
+
 .quote-totals dt.quote-grand,
 .quote-totals dd.quote-grand {
   padding-block-start: var(--ds-space-100);
   border-block-start: var(--ds-border-width) solid var(--ds-border-bold);
 }
-dl.quote-totals,
-dl.qdoc-totals {
-  column-gap: 0;
-}
+
 dl.quote-totals dd,
 dl.qdoc-totals dd {
   padding-inline-start: var(--ds-space-300);
+}
+
+/* Client portal conversation: the reader's own messages on the right, the other side's on the left. */
+.pthread {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.pthread-msg {
+  align-self: flex-start;
+  max-inline-size: 85%;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-background-neutral);
+}
+
+.pthread-msg.is-mine {
+  align-self: flex-end;
+  background: var(--ds-background-selected);
+}
+
+.pthread-meta {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.pthread-new {
+  color: var(--ds-text-brand);
+}
+
+.pthread-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

@@ -235,3 +235,25 @@ export const clientPortal = pgTable(
   },
   (t) => [uniqueIndex('client_portal_contact_idx').on(t.contactId)],
 );
+
+/** Messages between the client and the firm on the client's portal page (Zoho's customer portal comments). */
+export const portalMessage = pgTable(
+  'portal_message',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contact.id, { onDelete: 'cascade' }),
+    from: text('from').$type<'client' | 'firm'>().notNull(),
+    authorName: text('author_name').notNull(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    /** When the other side saw it. */
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('portal_message_contact_idx').on(t.contactId, t.createdAt)],
+);

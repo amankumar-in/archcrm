@@ -1,3 +1,4 @@
+import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 // The rest of the sales money screens (Zoho Books Sales): section tabs; Payments Received with customer advances,
 // refunds and a printable receipt; recurring invoices (list, profile, editor); the approval and advances banners and
 // the GST e-invoice panel on an invoice; invoice settings; and the client portal page.
@@ -1086,6 +1087,7 @@ export function ClientPortal() {
           </dl>
         </Panel>
       )}
+      <PortalMessages token={token} />
       <Panel title={t.portalInvoices}>
         {d.invoices.length === 0 ? (
           <p className="muted">{t.empty}</p>
@@ -1142,5 +1144,24 @@ export function ClientPortal() {
         </Panel>
       )}
     </main>
+  );
+}
+
+/** The client's messages to the firm, on their portal page. */
+function PortalMessages({ token }: { token: string }) {
+  const q = useQuery({ queryKey: ['portal-messages', token], queryFn: () => api<{ messages: PortalMessage[] }>(`/api/public/portal/${token}/messages`) });
+  return (
+    <Panel title={labels.portalMessages.title}>
+      <p className="muted">{labels.portalMessages.intro}</p>
+      <ErrorNotice error={q.error} />
+      <PortalThread
+        messages={q.data?.messages ?? []}
+        side="client"
+        onSend={async (body) => {
+          await api(`/api/public/portal/${token}/messages`, { method: 'POST', json: { body } });
+          await q.refetch();
+        }}
+      />
+    </Panel>
   );
 }

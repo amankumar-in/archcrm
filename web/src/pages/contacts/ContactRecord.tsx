@@ -1,3 +1,4 @@
+import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 import { MessageComposer } from '../../components/MessageComposer';
 import { downloadPersonal, ErasePersonDialog } from './PersonalData';
 import { CustomFieldsCard } from '../../components/CustomFields';
@@ -346,6 +347,7 @@ export function ContactRecord() {
             {d.company && assoc(r.company, 1, [{ key: d.company.id, to: `/app/contacts/${d.company.id}`, text: d.company.name }])}
             {assoc(r.leadsTitle, d.leads.length, d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, text: `${leadNumber(l.number)} ${l.name}`, sub: labelOf(leadOptions?.statuses, l.status) })), can('leads.create') ? { label: r.newLead, to: `/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}` } : undefined)}
             {assoc(r.dealsTitle, d.deals.length, d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, text: `${dealNumber(dl.number)} ${dl.name}`, sub: [inrShort(dl.value), dl.closedAt ? r.closed : r.open].join(' · ') })))}
+            <ContactPortalMessages contactId={x.id} />
             {can('tasks.view') && (
               <HsCard title={labels.tasks.title}>
                 <RecordTasks contactId={x.id} />
@@ -423,3 +425,30 @@ function Timeline({ items }: { items: Detail['activity'] }) {
 /** Merge another contact into this one (HubSpot's merge): pick by name or phone; its links move here. */
 
 /** Contacts that look like the same person, with Merge (HubSpot's Manage duplicates). */
+
+/** The client's portal messages on their contact, with a reply box (Zoho's customer portal comments). */
+function ContactPortalMessages({ contactId }: { contactId: string }) {
+  const { can } = useSession();
+  const q = useQuery({ queryKey: ['contact-portal-messages', contactId], queryFn: () => api<{ messages: PortalMessage[]; portal: { enabled: boolean } | null }>(`/api/contacts/${contactId}/portal-messages`) });
+  const list = q.data?.messages ?? [];
+  if (!q.data?.portal && !list.length) return null;
+  const unread = list.filter((m) => m.from === 'client' && !m.readAt).length;
+  return (
+    <HsCard title={labels.portalMessages.firmTitle} count={unread || undefined}>
+      <ErrorNotice error={q.error} />
+      {!q.data?.portal?.enabled && <p className="muted">{labels.portalMessages.off}</p>}
+      <PortalThread
+        messages={list}
+        side="firm"
+        onSend={
+          q.data?.portal?.enabled && can('contacts.edit')
+            ? async (body) => {
+                await api(`/api/contacts/${contactId}/portal-messages`, { method: 'POST', json: { body } });
+                await q.refetch();
+              }
+            : undefined
+        }
+      />
+    </HsCard>
+  );
+}

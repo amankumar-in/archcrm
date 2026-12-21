@@ -1009,6 +1009,17 @@ export const labels = {
     status: { new: 'To check', recorded: 'Recorded', rejected: 'Sent back' } as Record<string, string>,
     openBill: 'Open bill',
   },
+  portalMessages: {
+    title: 'Messages',
+    firmTitle: 'Portal messages',
+    intro: 'Write to us here. We reply on this page and by e-mail.',
+    none: 'No messages yet.',
+    write: 'Write a message',
+    send: 'Send',
+    you: 'You',
+    off: 'Turn on the client portal (⋮ menu) to message this client there.',
+    newLabel: 'New',
+  },
   checklists: {
     title: 'Site checklists',
     intro: 'Your own lists of what to check, measure and photograph on site, for example a measurement visit or a handover inspection. They show on site visits of the purposes you pick.',
