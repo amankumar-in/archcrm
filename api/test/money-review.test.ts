@@ -177,7 +177,7 @@ describe('purchase: vendor records, bills and orders', () => {
 
 describe('the data migration for records made before the fixes', () => {
   it('numbers old payments, links typed vendors and backfills history', async () => {
-    const [{ id: ws }] = (await pool.query<{ id: string }>(`select workspace_id as id from contact where id = $1`, [contactId])).rows;
+    const ws = (await pool.query<{ id: string }>(`select workspace_id as id from contact where id = $1`, [contactId])).rows[0]!.id;
     const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Old records', clientName: 'Asha Kulkarni' })).json().project;
     await pool.query(`insert into project_payment (project_id, amount, received_on, mode) values ($1, 5000, $2, 'cash')`, [p.id, today]);
     await pool.query(`insert into purchase_order (workspace_id, number, vendor_name, order_date, status) values ($1, 901, 'Old Timber Mart', $2, 'sent')`, [ws, today]);
