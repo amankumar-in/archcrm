@@ -34,6 +34,8 @@ export interface FormSettings {
   /** Form builder questions: the firm's lead fields or free questions, by step, optionally conditional. */
   questions?: FormQuestion[];
   stepTitles?: string[];
+  /** A landing page around the form. */
+  page?: { enabled: boolean; headline?: string | null; subheadline?: string | null; points?: string[]; photoIds?: string[]; showWhatsApp?: boolean };
 }
 
 export interface FormQuestion {

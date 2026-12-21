@@ -127,6 +127,20 @@ const formConfig = z.object({
     .max(500)
     .nullish()
     .refine((v) => !v || /^https:\/\/[^\s]+$/.test(v), 'The thank-you page must be a full https:// address.'),
+  /**
+   * A landing page around the form (HubSpot landing pages, for an ad's click): a headline, a few points, photos of the
+   * firm's own projects and a WhatsApp button, with the form below.
+   */
+  page: z
+    .object({
+      enabled: z.boolean().default(false),
+      headline: z.string().trim().max(120).nullish(),
+      subheadline: z.string().trim().max(300).nullish(),
+      points: z.array(z.string().trim().min(1).max(120)).max(5).default([]),
+      photoIds: z.array(z.uuid()).max(8).default([]),
+      showWhatsApp: z.boolean().default(false),
+    })
+    .optional(),
 });
 
 const sampleLeads: Record<string, Record<string, string>> = {
@@ -134,6 +148,15 @@ const sampleLeads: Record<string, Record<string, string>> = {
 };
 
 export async function leadSourceRoutes(app: FastifyInstance) {
+  /** Photos of the firm's projects to put on a landing page (newest first). */
+  app.get('/api/landing-photos', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const rows = await db.execute(sql`select ph.id, ph.project_id as "projectId", p.name as "projectName", ph.caption, ph.room from project_photo ph join project p on p.id = ph.project_id
+      where ph.workspace_id = ${ctx.workspace.id} and ph.kind = 'photo' and ph.mime_type like 'image/%' order by ph.created_at desc limit 80`);
+    return { photos: rows.rows };
+  });
+
   app.get('/api/lead-sources', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
@@ -233,6 +256,12 @@ export async function leadSourceRoutes(app: FastifyInstance) {
     const config = { ...(source.config as Record<string, unknown>) };
     if (body.form) {
       if (source.kind !== 'website_form') throw badRequest('Only website forms have form settings.');
+      // Landing page photos must be this firm's own project photos.
+      const ids = body.form.page?.photoIds ?? [];
+      if (ids.length) {
+        const found = await db.execute(sql`select id from project_photo where workspace_id = ${ctx.workspace.id} and id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
+        if (found.rows.length !== new Set(ids).size) throw badRequest('Choose photos from your own projects.');
+      }
       Object.assign(config, body.form);
     }
     if (body.pullKey !== undefined) {

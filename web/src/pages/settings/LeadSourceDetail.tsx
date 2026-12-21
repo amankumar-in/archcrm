@@ -1,3 +1,4 @@
+import { mediaSrc } from '../../components/media/Gallery';
 import { FormQr, QuestionsEditor } from './FormBuilder';
 import { API_URL } from '../../config';
 import Button, { LinkButton } from '@atlaskit/button/new';
@@ -292,6 +293,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
   const [redirectUrl, setRedirectUrl] = useState(cfg.redirectUrl ?? '');
   const [questions, setQuestions] = useState(cfg.questions ?? []);
   const [stepTitles, setStepTitles] = useState<string[]>(cfg.stepTitles ?? []);
+  const [landing, setLanding] = useState({ enabled: cfg.page?.enabled ?? false, headline: cfg.page?.headline ?? '', subheadline: cfg.page?.subheadline ?? '', points: (cfg.page?.points ?? []).join('\n'), photoIds: cfg.page?.photoIds ?? [], showWhatsApp: cfg.page?.showWhatsApp ?? true });
   const formOptions = useQuery({ queryKey: ['hosted-form-options', source.id], queryFn: async () => (await fetch(source.links.formUrl ? `${API_URL}/api/capture/forms/${source.links.formUrl.split('/f/')[1] ?? ''}` : '')).json() as Promise<{ options?: Record<string, string[]> }>, enabled: Boolean(source.links.formUrl) });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -331,7 +333,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
           try {
             await api(`/api/lead-sources/${source.id}`, {
               method: 'PATCH',
-              json: { form: { title, intro: intro || null, fields, submitLabel, thankYou, consent: consent || null, redirectUrl: redirectUrl || null, questions: questions.filter((q) => q.label.trim()), stepTitles } },
+              json: { form: { title, intro: intro || null, fields, submitLabel, thankYou, consent: consent || null, redirectUrl: redirectUrl || null, questions: questions.filter((q) => q.label.trim()), stepTitles, page: { ...landing, headline: landing.headline || null, subheadline: landing.subheadline || null, points: landing.points.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 5) } } },
             });
             await refresh();
             setSaved(true);
@@ -369,6 +371,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
         <TextAreaField id="form-thanks" label={c.formThanks} value={thankYou} onChange={setThankYou} rows={2} />
         <TextAreaField id="form-consent" label={c.formConsent} value={consent} onChange={setConsent} rows={2} />
         <TextField id="form-redirect" label={c.formRedirect} value={redirectUrl} onChange={setRedirectUrl} type="url" inputMode="text" hint={c.formRedirectHint} />
+        <LandingSetup value={landing} onChange={setLanding} />
         <div className="form-actions">
           <Button type="submit" appearance="primary" isLoading={saving}>
             {labels.common.save}
@@ -377,6 +380,38 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
         </div>
       </form>
     </div>
+  );
+}
+
+type Landing = { enabled: boolean; headline: string; subheadline: string; points: string; photoIds: string[]; showWhatsApp: boolean };
+
+/** Turn the form into a landing page for ads: headline, points, the firm's own project photos, WhatsApp. */
+function LandingSetup({ value, onChange }: { value: Landing; onChange: (v: Landing) => void }) {
+  const photos = useQuery({ queryKey: ['landing-photos'], queryFn: () => api<{ photos: Array<{ id: string; projectId: string; projectName: string; caption: string | null }> }>('/api/landing-photos'), enabled: value.enabled });
+  const toggle = (id: string) => onChange({ ...value, photoIds: value.photoIds.includes(id) ? value.photoIds.filter((x) => x !== id) : value.photoIds.length < 8 ? [...value.photoIds, id] : value.photoIds });
+  return (
+    <fieldset className="fieldset">
+      <legend>{c.landingTitle}</legend>
+      <Checkbox isChecked={value.enabled} onChange={(e) => onChange({ ...value, enabled: e.currentTarget.checked })} label={c.landingOn} />
+      {value.enabled && (
+        <>
+          <p className="muted">{c.landingIntro}</p>
+          <TextField id="landing-headline" label={c.landingHeadline} value={value.headline} onChange={(headline) => onChange({ ...value, headline })} hint={c.landingHeadlineHint} />
+          <TextAreaField id="landing-sub" label={c.landingSub} value={value.subheadline} onChange={(subheadline) => onChange({ ...value, subheadline })} rows={2} />
+          <TextAreaField id="landing-points" label={c.landingPoints} value={value.points} onChange={(points) => onChange({ ...value, points })} rows={4} hint={c.landingPointsHint} />
+          <Checkbox isChecked={value.showWhatsApp} onChange={(e) => onChange({ ...value, showWhatsApp: e.currentTarget.checked })} label={c.landingWhatsApp} />
+          <p className="muted">{c.landingPhotos(value.photoIds.length)}</p>
+          <div className="landing-picker">
+            {(photos.data?.photos ?? []).map((p) => (
+              <button key={p.id} type="button" className={value.photoIds.includes(p.id) ? 'landing-pick is-on' : 'landing-pick'} aria-pressed={value.photoIds.includes(p.id)} onClick={() => toggle(p.id)}>
+                <img src={mediaSrc(`/api/projects/${p.projectId}/photos/${p.id}`)} alt={p.caption ?? p.projectName} loading="lazy" />
+              </button>
+            ))}
+            {photos.data && !photos.data.photos.length && <p className="muted">{c.landingNoPhotos}</p>}
+          </div>
+        </>
+      )}
+    </fieldset>
   );
 }
 

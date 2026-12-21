@@ -7,7 +7,9 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { fieldsFor } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { leadSource, metaPage, workspace } from '../db/schema/index.js';
+import { createReadStream } from 'node:fs';
+import { leadSource, metaPage, projectPhoto, workspace } from '../db/schema/index.js';
+import { filePath } from './media.js';
 import { env } from '../env.js';
 import { ingestLead, mapAnswers, mapRecord, recordFailure, type CapturedLead, type LeadSourceRow } from '../lib/capture.js';
 import { parseLeadEmail } from '../lib/email-leads.js';
@@ -249,9 +251,22 @@ export async function captureRoutes(app: FastifyInstance) {
   app.get<{ Params: { token: string } }>('/api/capture/forms/:token', async (request, reply) => {
     const source = await sourceByToken(request.params.token, ['website_form']);
     if (!source || source.paused) return reply.code(404).send({ message: 'This form is not available.' });
-    const [firm] = await db.select({ name: workspace.name }).from(workspace).where(eq(workspace.id, source.workspaceId));
+    const [firm] = await db.select({ name: workspace.name, phone: workspace.phone, logoKey: workspace.logoKey }).from(workspace).where(eq(workspace.id, source.workspaceId));
     const c = source.config as Record<string, unknown>;
+    const page = (c.page ?? null) as { enabled?: boolean; headline?: string | null; subheadline?: string | null; points?: string[]; photoIds?: string[]; showWhatsApp?: boolean } | null;
+    const base = `/api/capture/forms/${encodeURIComponent(request.params.token)}`;
     return {
+      // A landing page around the form, when the firm turned one on.
+      page: page?.enabled
+        ? {
+            headline: page.headline ?? null,
+            subheadline: page.subheadline ?? null,
+            points: page.points ?? [],
+            photos: (page.photoIds ?? []).map((id) => `${base}/photos/${id}`),
+            whatsApp: page.showWhatsApp && firm?.phone ? firm.phone.replace(/\D/g, '') : null,
+            logo: firm?.logoKey ? `${base}/logo` : null,
+          }
+        : null,
       form: {
         firmName: firm?.name ?? '',
         title: c.title ?? 'Tell us about your project',
@@ -271,6 +286,29 @@ export async function captureRoutes(app: FastifyInstance) {
         budget: budgetBands.map((o) => o.label),
       },
     };
+  });
+
+  /** A landing page's photo: only photos the firm put on this page, and only while the page is on. */
+  app.get<{ Params: { token: string; photoId: string } }>('/api/capture/forms/:token/photos/:photoId', async (request, reply) => {
+    const source = await sourceByToken(request.params.token, ['website_form']);
+    const page = (source?.config as { page?: { enabled?: boolean; photoIds?: string[] } } | undefined)?.page;
+    if (!source || source.paused || !page?.enabled || !page.photoIds?.includes(request.params.photoId)) return reply.code(404).send({ message: 'Not found.' });
+    const [ph] = await db.select().from(projectPhoto).where(and(eq(projectPhoto.id, request.params.photoId), eq(projectPhoto.workspaceId, source.workspaceId)));
+    if (!ph) return reply.code(404).send({ message: 'Not found.' });
+    reply.header('Content-Type', ph.mimeType);
+    reply.header('Cache-Control', 'public, max-age=3600');
+    return reply.send(createReadStream(filePath(ph.storageKey)));
+  });
+
+  app.get<{ Params: { token: string } }>('/api/capture/forms/:token/logo', async (request, reply) => {
+    const source = await sourceByToken(request.params.token, ['website_form']);
+    if (!source || source.paused) return reply.code(404).send({ message: 'Not found.' });
+    const [firm] = await db.select({ logoKey: workspace.logoKey }).from(workspace).where(eq(workspace.id, source.workspaceId));
+    if (!firm?.logoKey) return reply.code(404).send({ message: 'Not found.' });
+    const ext = firm.logoKey.split('.').pop();
+    reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    reply.header('Cache-Control', 'public, max-age=3600');
+    return reply.send(createReadStream(filePath(firm.logoKey)));
   });
 
   app.post<{ Params: { token: string } }>('/api/capture/forms/:token', async (request, reply) => {

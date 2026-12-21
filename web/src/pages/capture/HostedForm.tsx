@@ -11,7 +11,52 @@ import { labels } from '../../labels';
 
 const c = labels.capture;
 
+interface LandingPage {
+  headline: string | null;
+  subheadline: string | null;
+  points: string[];
+  photos: string[];
+  whatsApp: string | null;
+  logo: string | null;
+}
+
+/** The landing page around a form (HubSpot landing pages): the firm's promise and work beside the form. */
+function LandingShell({ landing, firmName, children }: { landing: LandingPage; firmName: string; children: React.ReactNode }) {
+  return (
+    <div className="landing">
+      <header className="landing-hero">
+        {landing.logo ? <img className="landing-logo" src={`${API_URL}${landing.logo}`} alt={firmName} /> : <p className="landing-firm">{firmName}</p>}
+        {landing.headline && <h1 className="landing-title">{landing.headline}</h1>}
+        {landing.subheadline && <p className="landing-sub">{landing.subheadline}</p>}
+        {landing.points.length > 0 && (
+          <ul className="landing-points">
+            {landing.points.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        )}
+        {landing.whatsApp && (
+          <a className="btn-link" href={`https://wa.me/${landing.whatsApp}`} target="_blank" rel="noopener noreferrer">
+            {labels.capture.landingWhatsApp}
+          </a>
+        )}
+      </header>
+      <div className="landing-body">
+        <div className="hosted-form landing-form">{children}</div>
+        {landing.photos.length > 0 && (
+          <div className="landing-photos">
+            {landing.photos.map((src) => (
+              <img key={src} src={`${API_URL}${src}`} alt={labels.capture.landingPhoto(firmName)} loading="lazy" />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface PublicForm {
+  page?: LandingPage | null;
   form: { firmName: string; title: string; intro: string | null; fields: string[]; submitLabel: string; thankYou: string; consent: string | null; questions?: Question[]; stepTitles?: string[] };
   options: Record<'service' | 'propertyType' | 'configuration' | 'budget', string[]>;
 }
@@ -66,7 +111,9 @@ export function HostedForm() {
   const [honeypot, setHoneypot] = useState('');
   const [step, setStep] = useState(1);
 
-  const page = (body: React.ReactNode) => <div className={embedded ? 'hosted-form hosted-form-embedded' : 'hosted-form'}>{body}</div>;
+  const landing = !embedded && query.data?.page ? query.data.page : null;
+  const page = (body: React.ReactNode) =>
+    landing ? <LandingShell landing={landing} firmName={query.data!.form.firmName}>{body}</LandingShell> : <div className={embedded ? 'hosted-form hosted-form-embedded' : 'hosted-form'}>{body}</div>;
   if (query.isPending) return page(<Loading />);
   if (query.isError) return page(<SectionMessage appearance="warning"><p>{(query.error as Error).message}</p></SectionMessage>);
   const { form, options } = query.data;
@@ -132,7 +179,7 @@ export function HostedForm() {
       }}
     >
       <header className="hosted-form-head">
-        <p className="muted">{form.firmName}</p>
+        {!landing && <p className="muted">{form.firmName}</p>}
         <h1 className="hosted-form-title">{form.title}</h1>
         {form.intro && <p>{form.intro}</p>}
       </header>

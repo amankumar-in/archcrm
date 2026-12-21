@@ -196,3 +196,133 @@
     min-inline-size: 0;
   }
 }
+
+/* Landing page around a form (/f/:token with a page): promise, then the form, then the firm's work. One column on a
+   phone with the form near the top; the form beside the photos on a wide screen. */
+.landing {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: var(--ds-space-300) var(--ds-space-200);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-300);
+}
+
+.landing-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-100);
+}
+
+.landing-logo {
+  max-block-size: 3rem;
+  max-inline-size: 12rem;
+  object-fit: contain;
+}
+
+.landing-firm {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.landing-title {
+  margin: 0;
+  font: var(--ds-font-heading-xlarge);
+  color: var(--ds-text);
+}
+
+.landing-sub {
+  margin: 0;
+  font: var(--ds-font-body-large);
+  color: var(--ds-text-subtle);
+}
+
+.landing-points {
+  margin: 0;
+  padding-inline-start: var(--ds-space-250);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  font: var(--ds-font-body-large);
+}
+
+.landing-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-300);
+}
+
+.landing-form {
+  max-inline-size: none;
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-raised);
+}
+
+.landing-photos {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--ds-space-100);
+}
+
+.landing-photos img {
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--ds-radius-medium);
+}
+
+@media (width >= 56rem) {
+  .landing-body {
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
+
+  .landing-form {
+    flex: 0 0 26rem;
+    position: sticky;
+    inset-block-start: var(--ds-space-300);
+  }
+
+  .landing-photos {
+    flex: 1;
+  }
+}
+
+/* Picking project photos for a landing page. */
+.landing-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--ds-space-100);
+}
+
+.landing-pick {
+  padding: 0;
+  border: var(--ds-border-width-selected) solid transparent;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.landing-pick img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.landing-pick.is-on {
+  border-color: var(--ds-border-selected);
+}
+
+/* One photo fills the row. */
+.landing-photos img:only-child {
+  grid-column: 1 / -1;
+}
