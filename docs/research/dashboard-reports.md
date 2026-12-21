@@ -123,7 +123,7 @@ Not checked: HubSpot dark mode for the web app (no screenshot found; treated as 
 - **✎ Quick filters** (or "+ Quick filters" when none exist) at left, then each quick filter as a bold label with a lightning icon and caret ("Teams ▾", "Owners ▾"; S3 says the lightning marks a dynamic quick filter) (img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png).
 - A vertical divider, then **Advanced filters** with a sliders icon.
 - Then **Metrics ▾**, **✓ Autosaved**, and a circular-arrows **refresh** icon (img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png).
-- In the older layout the right end shows **Assigned: Super admins and owner** or **Assigned: Everyone can edit** (img/dashboard-reports-10-hs-dashboard-add-reports-panel-and-empty-card.png, img/dashboard-reports-12-hs-dashboard-drag-report-drop-outline.png, img/dashboard-reports-65-hs-dashboard-switcher-dropdown.png). The current header in img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png shows the gear instead and no Assigned label, so the Assigned label may be legacy.
+- Depending on the account, the right end of the header shows either the gear icon (img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png) or the access level as text, **Assigned: Super admins and owner** / **Assigned: Everyone can edit** (img/dashboard-reports-10-hs-dashboard-add-reports-panel-and-empty-card.png, img/dashboard-reports-12-hs-dashboard-drag-report-drop-outline.png, img/dashboard-reports-65-hs-dashboard-switcher-dropdown.png). img/dashboard-reports-65-hs-dashboard-switcher-dropdown.png is a 2026 Starter account with the current "Add content ▾" header and still shows "Assigned:", so the difference looks tier- or account-dependent rather than a matter of age.
 
 **Metric row** (img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png, img/dashboard-reports-09-hs-dashboard-metrics-button.png): up to six white cards (S2) under the filter bar, each with a small bold label ("Average days to close", "Open tickets", "Closed won revenue") and one large bold number ("11.5", "25", "$8.75M"). A thin rule separates it from the report grid. No trend arrow, comparison, sparkline or icon.
 
@@ -402,7 +402,7 @@ These screens come from the live India demo, captured on 20 December 2026 (S21),
 - Header: "Hello, Demo User", "Demo Org", and a helpline block that lists Indian languages.
 - Tabs: **Dashboard**, **Getting Started**, **Recent Updates**. The demo has no Announcements tab; the help image img/dashboard-reports-60-zoho-home-tabs-getting-started.png still shows one.
 
-**Panel style.** White cards with a light grey header strip. Titles have a dotted underline (a help tooltip trigger, img/dashboard-reports-80-zoho-demo-cash-flow-period-menu.png). The control at the right of the header is either ⊕ New or a blue-caret period dropdown ("This Fiscal Year ⌄").
+**Panel style.** White cards with a light grey header strip. Titles have a dotted underline (a help tooltip trigger, img/dashboard-reports-80-zoho-demo-cash-flow-period-menu.png). The control at the right of the header is either ⊕ New or a period dropdown with a grey caret in the current UI (the 2024 help images show a blue caret) ("This Fiscal Year ⌄").
 
 **The panels:**
 - **Total Receivables** (img/dashboard-reports-76-zoho-demo-total-receivables.png, img/dashboard-reports-78-zoho-demo-receivables-new-menu.png, img/dashboard-reports-53-zoho-receivables-overdue-buckets.png):
@@ -475,9 +475,9 @@ The fixed Home described above is Zoho's **Default Dashboard**. Users can also b
   - "Default Dashboard" labelled "System".
   - User dashboards labelled "Created By Me", with orange favourite stars.
   - "⊕ New Dashboard".
-  - Up to three favourites; two of them show as tabs next to the default (S22).
+  - img/dashboard-reports-91-zoho-custom-dashboard-settings-menu.png shows three favourite dashboards as tabs under the greeting (Sales Dashboard, Purchases Dashboard, Reports Dashboard) followed by a caret for the switcher, with no Default tab in view. (S22 text says up to three favourites, with two shown beside the default; the image does not show that layout.)
 - **Dashboard gear menu** (img/dashboard-reports-91-zoho-custom-dashboard-settings-menu.png): Reorder Panels, Edit Dashboard, Delete Dashboard. The default dashboard cannot be edited, reordered or deleted (S22).
-- **Role permission** "Allow Dashboard Management" (img/dashboard-reports-92-zoho-custom-allow-dashboard-management.png).
+- **Role permission** "Allow Dashboard Management", plus one visibility checkbox per Home panel (img/dashboard-reports-92-zoho-custom-allow-dashboard-management.png).
 
 ![New Dashboard with access choices. Source S22.](img/dashboard-reports-85-zoho-custom-new-dashboard-access.png)
 ![Per-user View only / View and Manage. Source S22.](img/dashboard-reports-86-zoho-custom-user-access-levels.png)
@@ -616,7 +616,7 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **RPT-022** The header shows, in order: Manage dashboards link, Create dashboard, Actions ▾, Share ▾, Add content ▾ (filled), and a gear icon button. Evidence: img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png
 - [ ] **RPT-023** Add content is the only filled button in the header; the others are outlined. Evidence: img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png, img/dashboard-reports-10-hs-dashboard-add-reports-panel-and-empty-card.png
 - [ ] **RPT-024** The header buttons sit right-aligned on the same row as the dashboard name. Evidence: img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png, img/dashboard-reports-12-hs-dashboard-drag-report-drop-outline.png
-- [ ] **RPT-025** The older header layout shows the access level as text ("Assigned: Super admins and owner" / "Assigned: Everyone can edit"); the current header in img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png shows the gear instead. Evidence: img/dashboard-reports-10-hs-dashboard-add-reports-panel-and-empty-card.png, img/dashboard-reports-12-hs-dashboard-drag-report-drop-outline.png, img/dashboard-reports-65-hs-dashboard-switcher-dropdown.png
+- [ ] **RPT-025** Depending on the account, the header shows either a gear icon (current header in img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png) or the access level as text ("Assigned: Super admins and owner" / "Assigned: Everyone can edit"); img/dashboard-reports-65-hs-dashboard-switcher-dropdown.png, a 2026 Starter account with the "Add content ▾" header, shows "Assigned:". Evidence: img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png, img/dashboard-reports-10-hs-dashboard-add-reports-panel-and-empty-card.png, img/dashboard-reports-12-hs-dashboard-drag-report-drop-outline.png, img/dashboard-reports-65-hs-dashboard-switcher-dropdown.png
 - [ ] **RPT-026** The filter bar shows "✓ Autosaved", and the canvas has no Save button. Evidence: img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png, img/dashboard-reports-10-hs-dashboard-add-reports-panel-and-empty-card.png
 - [ ] **RPT-027** The filter bar has a circular-arrows refresh icon (per S2 it refreshes every report). Evidence: img/dashboard-reports-08-hs-dashboard-header-and-metric-row.png
 - [ ] **RPT-028** On Starter, the Manage dashboards slot reads "Explore reports". Evidence: img/dashboard-reports-65-hs-dashboard-switcher-dropdown.png
@@ -706,7 +706,7 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **RPT-091** "Is this a recurring email?" is set to "No, this email will only be sent once". Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
 - [ ] **RPT-092** Internal recipients is required (asterisk); selected users show as removable chips with name and email. Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
 - [ ] **RPT-093** The "Other recipients" field has an info icon (per S8, outside recipients get one-time emails only, from a connected domain, at most 100 a day). Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
-- [ ] **RPT-094** The Email subject field is prefilled ("Sarah's Dashboard"). Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
+- [ ] **RPT-094** The Email subject field contains "Sarah's Dashboard". Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
 - [ ] **RPT-095** "Attach downloadable file" shows "No attachment". Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
 - [ ] **RPT-096** "Reports in export" offers Include all reports (selected) or Include selected reports. Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
 - [ ] **RPT-097** "Dashboard context" offers Send without dashboard filters, Send with current dashboard filters, and Send with a filter preset. Evidence: img/dashboard-reports-16-hs-dashboard-email-this-dashboard-panel.png
@@ -817,8 +817,8 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **RPT-181** Adding a report opens an "Add to dashboard" modal: "Adding reports to a dashboard will change who has access to it.", a link "The reports will take on the dashboard's access rules.", and Add to dashboard / Cancel buttons. Evidence: img/dashboard-reports-63-hs-add-to-dashboard-access-modal.png
 - [ ] **RPT-182** After a report is added, a green toast reads "[Report] was added to the dashboard [Dashboard]." and has an ×. Evidence: img/dashboard-reports-64-hs-add-report-added-toast-and-check.png
 - [ ] **RPT-183** After a report is added, its panel row shows "Added ✓" in place of "+ Add", and the new card appears on the grid. Evidence: img/dashboard-reports-64-hs-add-report-added-toast-and-check.png
-- [ ] **RPT-184** A selected card shows a dark outline, the View and filter and ⋮ icons, and the resize corner. Evidence: img/dashboard-reports-64-hs-add-report-added-toast-and-check.png
-- [ ] **RPT-185** (Starter) Report templates that the plan does not include show an upward-arrow icon in the sidebar. Evidence: img/dashboard-reports-66-hs-starter-templates-upgrade-arrows.png
+- [ ] **RPT-184** On hover (pointer beside the card), a card shows a dark outline, the View and filter and ⋮ icons, and the resize corner. Evidence: img/dashboard-reports-64-hs-add-report-added-toast-and-check.png
+- [ ] **RPT-185** (Starter) Report templates that the plan does not include show an upward-arrow icon in the sidebar (per S23, the arrow marks templates not available on the plan). Evidence: img/dashboard-reports-66-hs-starter-templates-upgrade-arrows.png
 - [ ] **RPT-186** The reports sidebar shows "My dashboards" and "My reports" with counts, then "Analytics suites" with expandable groups. Evidence: img/dashboard-reports-66-hs-starter-templates-upgrade-arrows.png
 - [ ] **RPT-187** The Goals page has Export and a "Create goal ▾" menu with "Create from template" and "Create from scratch", each with a description. Evidence: img/dashboard-reports-67-hs-goals-create-goal-menu.png
 - [ ] **RPT-188** The goal form has Goal name\*, Contributors\* (User goals only / Team with user goals), a team picker, Duration\*, and "Align with your fiscal year settings?". Evidence: img/dashboard-reports-68-hs-goals-form-contributors-duration.png
@@ -833,7 +833,7 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **RPT-197** (Zoho) The Income and Expense period menu offers This Fiscal Year, Previous Fiscal Year, Last 12 Months and Last 6 Months. Evidence: img/dashboard-reports-82-zoho-demo-income-expense-period-menu.png
 - [ ] **RPT-198** (Zoho) The Top Expenses period menu offers eight options: This Fiscal Year, This Quarter, This Month, Previous Fiscal Year, Previous Quarter, Previous Month, Last 6 Months, Last 12 Months. Evidence: img/dashboard-reports-84-zoho-demo-top-expenses-period-menu.png
 - [ ] **RPT-199** (Zoho) Receivables and Payables have no period menu; Cash Flow, Income and Expense and Top Expenses do. Evidence: img/dashboard-reports-75-zoho-demo-home-dashboard.png, img/dashboard-reports-81-zoho-demo-income-expense.png
-- [ ] **RPT-200** (Zoho) Panel titles have a dotted underline (help tooltip trigger). Evidence: img/dashboard-reports-80-zoho-demo-cash-flow-period-menu.png
+- [ ] **RPT-200** (Zoho) While the pointer is over a panel or its menu is open, the panel title shows a dotted underline (help tooltip trigger); the underline is absent in resting captures (img/dashboard-reports-76-zoho-demo-total-receivables.png, img/dashboard-reports-79-zoho-demo-cash-flow.png, img/dashboard-reports-81-zoho-demo-income-expense.png). Evidence: img/dashboard-reports-80-zoho-demo-cash-flow-period-menu.png
 - [ ] **RPT-201** (Zoho) The New Dashboard modal has Dashboard Name\*, Description, and Provide Access To: Only Me / Only Selected Users & Roles / Everyone. Evidence: img/dashboard-reports-85-zoho-custom-new-dashboard-access.png
 - [ ] **RPT-202** (Zoho) Each selected user gets View only or View and Manage. Evidence: img/dashboard-reports-86-zoho-custom-user-access-levels.png
 - [ ] **RPT-203** (Zoho) The New Panel wizard has two steps, Panel Details and Preferences; Preferences covers Chart Type, X/Y data points, Display Date By, Sort by, and a live preview. Evidence: img/dashboard-reports-87-zoho-custom-new-panel-details.png, img/dashboard-reports-88-zoho-custom-panel-preferences.png
@@ -841,6 +841,7 @@ Each item is one behaviour a tester can perform in the running product and mark 
 - [ ] **RPT-205** (Zoho) The dashboard switcher shows search, "Default Dashboard — System", user dashboards with favourite stars, and "⊕ New Dashboard". Evidence: img/dashboard-reports-90-zoho-custom-dashboard-list-favourites.png
 - [ ] **RPT-206** (Zoho) The dashboard gear menu has Reorder Panels, Edit Dashboard and Delete Dashboard. Evidence: img/dashboard-reports-91-zoho-custom-dashboard-settings-menu.png
 - [ ] **RPT-207** (Zoho) The role settings include "Allow Dashboard Management". Evidence: img/dashboard-reports-92-zoho-custom-allow-dashboard-management.png
+- [ ] **RPT-208** (Zoho) The role editor has a checkbox per Home panel (Total Payables, Total Receivables, Cash Flow, Income and Expenses, Your Top Expense, Projects, Bank and Credit Cards, Account Watchlist), so each panel\'s visibility is set per role. Evidence: img/dashboard-reports-92-zoho-custom-allow-dashboard-management.png
 
 ### 6.17 Unevidenced (needs a signed-in check)
 
@@ -904,7 +905,7 @@ These come from help-centre text with no screenshot and do not count toward the 
 
 1. Exact dashboard URL pattern and filter query parameters (from memory).
 2. Grid column count and minimum card width (not documented).
-3. Whether "Add content" has fully replaced "Add report", and whether the "Assigned:" label is legacy.
+3. Whether "Add content" has fully replaced "Add report", and which accounts or tiers show "Assigned:" instead of the gear.
 4. Keyboard support for drag and resize.
 5. Loading skeletons.
 6. HubSpot dark mode and tablet layout for reporting.
