@@ -28,6 +28,7 @@ import {
   quotationItem,
   quoteLibraryItem,
   rfi,
+  rfiResponse,
   task,
   taskCheckItem,
   siteMedia,
@@ -37,6 +38,9 @@ import {
   workspace,
 } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
+import { env } from '../env.js';
+import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
+import { rateLimit } from './public.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
@@ -366,6 +370,13 @@ export async function setupFromQuote(p: typeof project.$inferSelect, userId: str
   return { done, quotationId: q?.id ?? null };
 }
 
+/** Make a reply the RFI's official answer. */
+async function setRfiAnswer(item: typeof rfi.$inferSelect, body: string, by: string, responseId: string) {
+  await db.update(rfiResponse).set({ official: false }).where(eq(rfiResponse.rfiId, item.id));
+  await db.update(rfiResponse).set({ official: true }).where(eq(rfiResponse.id, responseId));
+  await db.update(rfi).set({ answer: body, answeredAt: now(), answeredBy: by, status: item.status === 'closed' ? 'closed' : 'answered' }).where(eq(rfi.id, item.id));
+}
+
 export async function projectToolRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>('/api/projects/:id/tools', async (request) => {
     const ctx = await requireMember(request);
@@ -596,6 +607,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     dueDate: optDate,
     costImpact: z.enum(['none', 'yes', 'unknown']).default('unknown'),
     scheduleImpact: z.enum(['none', 'yes', 'unknown']).default('unknown'),
+    drawingRef: optText(120),
   });
   const loadRfi = async (p: typeof project.$inferSelect, id: string) => {
     const [row] = await db.select().from(rfi).where(and(eq(rfi.id, uuidOr404(id, 'RFI')), eq(rfi.projectId, p.id)));
@@ -628,6 +640,61 @@ export async function projectToolRoutes(app: FastifyInstance) {
     if (answering && item.createdBy) await notify([item.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: 'answered your RFI', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: item.subject });
     return { rfi: row };
   });
+  app.get<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId/responses', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.view');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadRfi(p, request.params.rfiId);
+    const responses = await db.select().from(rfiResponse).where(eq(rfiResponse.rfiId, item.id)).orderBy(asc(rfiResponse.createdAt));
+    return { responses, link: item.shareToken ? `/rfi/${item.shareToken}` : null, askedToEmail: item.askedToEmail, sentAt: item.sentAt };
+  });
+
+  /** A reply from the team; marked official, it becomes the RFI's answer. */
+  app.post<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId/responses', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadRfi(p, request.params.rfiId);
+    const body = z.object({ body: z.string().trim().min(1, 'Write the reply.').max(4000), official: z.boolean().default(false) }).parse(request.body);
+    const [row] = await db.insert(rfiResponse).values({ rfiId: item.id, body: body.body, authorName: ctx.user.name, userId: ctx.user.id, official: body.official }).returning();
+    if (body.official) await setRfiAnswer(item, body.body, ctx.user.name, row!.id);
+    return reply.code(201).send({ response: row });
+  });
+
+  /** Mark a reply (often the consultant's) as the official answer. */
+  app.post<{ Params: { id: string; rfiId: string; responseId: string } }>('/api/projects/:id/rfis/:rfiId/responses/:responseId/official', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadRfi(p, request.params.rfiId);
+    const [r] = await db.select().from(rfiResponse).where(and(eq(rfiResponse.id, uuidOr404(request.params.responseId, 'Reply')), eq(rfiResponse.rfiId, item.id)));
+    if (!r) throw notFound('Reply');
+    await setRfiAnswer(item, r.body, r.authorName, r.id);
+    return { ok: true };
+  });
+
+  /** Send the RFI to someone outside the firm (structural or MEP consultant, the client): they answer on a link. */
+  app.post<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId/send', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const item = await loadRfi(p, request.params.rfiId);
+    const body = z.object({ email: z.email('Enter a valid e-mail.'), name: optText(120) }).parse(request.body);
+    const token = item.shareToken ?? randomBytes(18).toString('base64url');
+    const firm = ctx.workspace.legalName || ctx.workspace.name;
+    const url = `${env.WEB_ORIGINS[0] ?? ''}/rfi/${token}`;
+    const mail = simpleEmail({
+      greeting: `Dear ${body.name || item.askedTo || 'Sir/Madam'},`,
+      body: `${firm} has a question on ${p.name}: ${item.subject}.${item.dueDate ? ` We need the answer by ${item.dueDate}.` : ''} Please read it and answer on the link below. No sign-in is needed.`,
+      action: 'Read and answer',
+      url,
+      footer: firm,
+    });
+    if (emailEnabled()) await sendMail({ to: body.email, subject: `RFI-${item.number}: ${item.subject} (${p.name})`, text: mail.text, html: mail.html, fromName: firm, replyTo: { address: ctx.user.email, name: ctx.user.name } });
+    await db.update(rfi).set({ shareToken: token, askedToEmail: body.email, askedTo: item.askedTo ?? body.name ?? null, sentAt: now() }).where(eq(rfi.id, item.id));
+    return { link: `/rfi/${token}`, emailed: emailEnabled() };
+  });
+
   app.delete<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.delete');
@@ -635,6 +702,36 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const item = await loadRfi(p, request.params.rfiId);
     await db.delete(rfi).where(eq(rfi.id, item.id));
     return reply.code(204).send();
+  });
+
+  // ---------- RFI link for people outside the firm ----------
+  const sharedRfi = async (token: string) => {
+    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) throw notFound('RFI');
+    const [row] = await db.select({ r: rfi, p: project, w: workspace }).from(rfi).innerJoin(project, eq(project.id, rfi.projectId)).innerJoin(workspace, eq(workspace.id, rfi.workspaceId)).where(eq(rfi.shareToken, token));
+    if (!row) throw notFound('RFI');
+    return row;
+  };
+  app.get<{ Params: { token: string } }>('/api/public/rfis/:token', async (request) => {
+    const { r, p, w } = await sharedRfi(request.params.token);
+    const responses = await db.select({ id: rfiResponse.id, body: rfiResponse.body, authorName: rfiResponse.authorName, external: rfiResponse.external, official: rfiResponse.official, createdAt: rfiResponse.createdAt }).from(rfiResponse).where(eq(rfiResponse.rfiId, r.id)).orderBy(asc(rfiResponse.createdAt));
+    return {
+      firm: w.legalName || w.name,
+      project: p.name,
+      rfi: { number: r.number, subject: r.subject, question: r.question, drawingRef: r.drawingRef, dueDate: r.dueDate, status: r.status, askedTo: r.askedTo, answer: r.answer },
+      responses,
+    };
+  });
+  app.post<{ Params: { token: string } }>('/api/public/rfis/:token/responses', async (request, reply) => {
+    rateLimit(`rfi:${request.ip}`, 10);
+    const { r, p } = await sharedRfi(request.params.token);
+    if (r.status === 'closed') throw badRequest('This RFI is closed.');
+    const body = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), body: z.string().trim().min(1, 'Write your answer.').max(4000) }).parse(request.body);
+    const [row] = await db.insert(rfiResponse).values({ rfiId: r.id, body: body.body, authorName: body.name, external: true }).returning();
+    // The first answer from outside becomes the answer until the team marks another one official.
+    if (!r.answer) await setRfiAnswer(r, body.body, body.name, row!.id);
+    const to = [r.assigneeId, r.createdBy].filter((x): x is string => Boolean(x));
+    if (to.length) await notify([...new Set(to)], { workspaceId: r.workspaceId, actorId: null, kind: 'comment', action: `${body.name} answered an RFI`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: r.subject });
+    return reply.code(201).send({ ok: true });
   });
 
   // ---------- Budget ----------

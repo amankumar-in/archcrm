@@ -15,9 +15,14 @@ const parseFrom = (from: string) => {
   return m ? { name: m[1] || undefined, address: m[2]! } : { address: from.trim() };
 };
 
+const reservedDomain = (to: string) => /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|[a-z0-9-]+\.(?:test|example|invalid|localhost))$/i.test(to.trim());
+
 /** fromName shows a person's name on the firm's e-mail; replyTo sends the client's answer to that person. */
 export async function sendMail(message: { to: string; subject: string; text: string; html?: string; fromName?: string; replyTo?: { address: string; name?: string } }) {
   if (!emailEnabled()) throw new Error('Email is not set up');
+  // Reserved test domains (RFC 2606) can't receive mail: test data and checks on the live site never send to them,
+  // so they don't bounce and hurt the sending domain. Unit tests still see the call.
+  if (env.NODE_ENV !== 'test' && reservedDomain(message.to)) return;
   if (zepto()) {
     const res = await fetch(`${env.ZEPTOMAIL_HOST.replace(/\/$/, '')}/v1.1/email`, {
       method: 'POST',

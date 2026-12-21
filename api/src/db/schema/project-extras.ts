@@ -139,9 +139,34 @@ export const rfi = pgTable(
     answeredBy: text('answered_by'),
     costImpact: text('cost_impact').$type<'none' | 'yes' | 'unknown'>().notNull().default('unknown'),
     scheduleImpact: text('schedule_impact').$type<'none' | 'yes' | 'unknown'>().notNull().default('unknown'),
+    /** The drawing or detail it is about ("A-104, kitchen elevation"). */
+    drawingRef: text('drawing_ref'),
+    /** Sent to someone outside the firm: their e-mail and the link they answer on, without signing in. */
+    askedToEmail: text('asked_to_email'),
+    shareToken: text('share_token').unique(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
     ...stamps(),
   },
   (t) => [index('rfi_project_idx').on(t.projectId, t.number)],
+);
+
+/** The back-and-forth on an RFI (Procore's responses): from the team or from the consultant on the link. One is the official answer. */
+export const rfiResponse = pgTable(
+  'rfi_response',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    rfiId: uuid('rfi_id')
+      .notNull()
+      .references(() => rfi.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    authorName: text('author_name').notNull(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Written on the shared link by someone outside the firm. */
+    external: boolean('external').notNull().default(false),
+    official: boolean('official').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('rfi_response_rfi_idx').on(t.rfiId)],
 );
 
 /** Budget by cost head (civil, electrical, carpentry…). Committed comes from purchase orders, spent from deliveries. */

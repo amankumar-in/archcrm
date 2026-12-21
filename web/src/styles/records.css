@@ -13,6 +13,11 @@
   white-space: pre-wrap;
 }
 
+/* Typed text that keeps its line breaks, with no spacing of its own. */
+.pre-wrap {
+  white-space: pre-wrap;
+}
+
 .plain-list {
   margin: var(--ds-space-100) 0 0;
   padding-inline-start: var(--ds-space-250);

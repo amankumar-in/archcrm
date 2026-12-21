@@ -115,6 +115,7 @@ const LeadSources = lazy(() => import('./pages/settings/LeadSources').then((m) =
 const LeadSourceDetailPage = lazy(() => import('./pages/settings/LeadSourceDetail').then((m) => ({ default: m.LeadSourceDetailPage })));
 const LeadAssignment = lazy(() => import('./pages/settings/LeadAssignment').then((m) => ({ default: m.LeadAssignment })));
 const BookingPage = lazy(() => import('./pages/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
+const RfiAnswerPage = lazy(() => import('./pages/rfi/RfiAnswerPage').then((m) => ({ default: m.RfiAnswerPage })));
 const DayRoute = lazy(() => import('./pages/visits/DayRoute').then((m) => ({ default: m.DayRoute })));
 const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
 
@@ -207,6 +208,7 @@ const router = createBrowserRouter([
   { path: '/d/:token', element: <SharedDocument /> },
   { path: '/f/:token', element: withSuspense(<HostedForm />) },
   { path: '/book/:token', element: withSuspense(<BookingPage />) },
+  { path: '/rfi/:token', element: withSuspense(<RfiAnswerPage />) },
   {
     element: <RequireMember />,
     children: [

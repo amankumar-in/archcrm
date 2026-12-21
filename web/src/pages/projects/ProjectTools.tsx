@@ -100,6 +100,7 @@ interface Rfi {
   answeredBy: string | null;
   costImpact: 'none' | 'yes' | 'unknown';
   scheduleImpact: 'none' | 'yes' | 'unknown';
+  drawingRef: string | null;
 }
 
 export function useProjectTools(projectId: string) {
@@ -882,11 +883,127 @@ export function Rfis({ data, tools }: { data: ProjectDetail; tools: Tools }) {
   );
 }
 
+interface RfiReply {
+  id: string;
+  body: string;
+  authorName: string;
+  external: boolean;
+  official: boolean;
+  createdAt: string;
+}
+
+/** The replies on an RFI, a reply box, and sending it to a consultant on a link (Procore's RFI responses). */
+function RfiThread({ projectId, item, askedTo }: { projectId: string; item: Rfi; askedTo: string }) {
+  const { can } = useSession();
+  const queryClient = useQueryClient();
+  const refresh = useRefresh(projectId);
+  const key = ['rfi-replies', item.id];
+  const q = useQuery({ queryKey: key, queryFn: () => api<{ responses: RfiReply[]; link: string | null; askedToEmail: string | null; sentAt: string | null }>(`/api/projects/${projectId}/rfis/${item.id}/responses`) });
+  const [reply, setReply] = useState({ body: '', official: false });
+  const [send, setSend] = useState({ name: askedTo, email: '' });
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState<'reply' | 'send' | null>(null);
+  const edit = can('projects.edit');
+  const reload = () => Promise.all([queryClient.invalidateQueries({ queryKey: key }), refresh()]);
+  const run = async (kind: 'reply' | 'send', fn: () => Promise<unknown>) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      await fn();
+      await reload();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const replies = q.data?.responses ?? [];
+  const link = q.data?.link ? `${window.location.origin}${q.data.link}` : null;
+  return (
+    <div className="stack">
+      <ErrorNotice error={error} />
+      <section className="stack-sm" aria-label={t.rfiReplies}>
+        <h3 className="panel-subtitle">{t.rfiReplies}</h3>
+        {replies.length === 0 ? (
+          <p className="muted">{t.rfiNoReplies}</p>
+        ) : (
+          <ul className="tool-list">
+            {replies.map((r) => (
+              <li key={r.id} className="tool-row">
+                <span className="tool-main">
+                  <span className="strong">{[r.authorName, r.external ? t.rfiFromOutside : null, formatDateTime(r.createdAt)].filter(Boolean).join(' · ')}</span>
+                  <span className="pre-wrap">{r.body}</span>
+                </span>
+                {r.official ? (
+                  <Lozenge appearance="success">{t.rfiOfficial}</Lozenge>
+                ) : (
+                  edit && (
+                    <Button spacing="compact" onClick={() => void run('reply', () => api(`/api/projects/${projectId}/rfis/${item.id}/responses/${r.id}/official`, { method: 'POST' }))}>
+                      {t.rfiMakeOfficial}
+                    </Button>
+                  )
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {edit && (
+          <div className="stack-sm">
+            <TextAreaField id="rfi-reply" label={t.rfiReply} value={reply.body} onChange={(body) => setReply({ ...reply, body })} rows={2} />
+            <Checkbox label={t.rfiReplyOfficial} isChecked={reply.official} onChange={(e) => setReply({ ...reply, official: e.currentTarget.checked })} />
+            <span>
+              <Button
+                isLoading={busy === 'reply'}
+                isDisabled={!reply.body.trim()}
+                onClick={() =>
+                  void run('reply', async () => {
+                    await api(`/api/projects/${projectId}/rfis/${item.id}/responses`, { method: 'POST', json: reply });
+                    setReply({ body: '', official: false });
+                  })
+                }
+              >
+                {t.rfiSendReply}
+              </Button>
+            </span>
+          </div>
+        )}
+      </section>
+      {edit && (
+        <section className="stack-sm" aria-label={t.rfiSendTitle}>
+          <h3 className="panel-subtitle">{t.rfiSendTitle}</h3>
+          <p className="muted">{t.rfiSendHint}</p>
+          {q.data?.sentAt && q.data.askedToEmail && <p className="muted">{t.rfiSent(q.data.askedToEmail, formatDateTime(q.data.sentAt))}</p>}
+          <div className="form-grid form-grid-pair">
+            <TextField id="rfi-send-name" label={t.rfiSendName} value={send.name} onChange={(name) => setSend({ ...send, name })} />
+            <TextField id="rfi-send-email" label={t.rfiSendEmail} type="email" value={send.email} onChange={(email) => setSend({ ...send, email })} />
+          </div>
+          <span className="quick-actions">
+            <Button isLoading={busy === 'send'} isDisabled={!send.email.trim()} onClick={() => void run('send', () => api(`/api/projects/${projectId}/rfis/${item.id}/send`, { method: 'POST', json: { email: send.email.trim(), name: send.name.trim() || null } }))}>
+              {t.rfiSend}
+            </Button>
+            {link && (
+              <Button
+                appearance="subtle"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(link).catch(() => undefined);
+                  toast(t.rfiLinkCopied);
+                }}
+              >
+                {t.rfiCopyLink}
+              </Button>
+            )}
+          </span>
+        </section>
+      )}
+    </div>
+  );
+}
+
 function RfiModal({ data, item, onClose }: { data: ProjectDetail; item: Rfi | null; onClose: () => void }) {
   const refresh = useRefresh(data.project.id);
   const { can } = useSession();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const [v, setV] = useState({ subject: item?.subject ?? '', question: item?.question ?? '', assigneeId: item?.assigneeId ?? '', askedTo: item?.askedTo ?? '', dueDate: item?.dueDate ?? '', costImpact: item?.costImpact ?? 'unknown', scheduleImpact: item?.scheduleImpact ?? 'unknown', answer: item?.answer ?? '', status: item?.status ?? 'open' });
+  const [v, setV] = useState({ subject: item?.subject ?? '', question: item?.question ?? '', assigneeId: item?.assigneeId ?? '', askedTo: item?.askedTo ?? '', dueDate: item?.dueDate ?? '', costImpact: item?.costImpact ?? 'unknown', scheduleImpact: item?.scheduleImpact ?? 'unknown', answer: item?.answer ?? '', status: item?.status ?? 'open', drawingRef: item?.drawingRef ?? '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -904,6 +1021,7 @@ function RfiModal({ data, item, onClose }: { data: ProjectDetail; item: Rfi | nu
           <TextAreaField id="rfi-q" label={t.question} required value={v.question} onChange={(question) => setV({ ...v, question })} error={errors.question} />
           <div className="form-grid">
             <TextField id="rfi-to" label={t.askedTo} value={v.askedTo} onChange={(askedTo) => setV({ ...v, askedTo })} />
+            <TextField id="rfi-dwg" label={t.drawingRef} hint={t.drawingRefHint} value={v.drawingRef} onChange={(drawingRef) => setV({ ...v, drawingRef })} />
             <SelectField id="rfi-who" label={t.rfiAssignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
             <TextField id="rfi-due" label={t.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
             <SelectField id="rfi-cost" label={t.costImpact} options={impacts} value={v.costImpact} onChange={(costImpact) => setV({ ...v, costImpact: (costImpact as Rfi['costImpact']) ?? 'unknown' })} />
@@ -911,6 +1029,7 @@ function RfiModal({ data, item, onClose }: { data: ProjectDetail; item: Rfi | nu
             {item && <SelectField id="rfi-status" label={labels.leads.status} options={Object.entries(t.rfiStatus).map(([key, label]) => ({ key, label }))} value={v.status} onChange={(status) => setV({ ...v, status: (status as Rfi['status']) ?? 'open' })} />}
           </div>
           {item && <TextAreaField id="rfi-ans" label={t.answer} value={v.answer} onChange={(answer) => setV({ ...v, answer })} />}
+          {item && <RfiThread projectId={data.project.id} item={item} askedTo={v.askedTo} />}
         </fieldset>
       </ModalBody>
       <ModalFooter>
@@ -923,7 +1042,7 @@ function RfiModal({ data, item, onClose }: { data: ProjectDetail; item: Rfi | nu
               setBusy(true);
               setErrors({});
               try {
-                const base = { subject: v.subject, question: v.question, assigneeId: v.assigneeId || null, askedTo: v.askedTo || null, dueDate: v.dueDate || null, costImpact: v.costImpact, scheduleImpact: v.scheduleImpact };
+                const base = { subject: v.subject, question: v.question, assigneeId: v.assigneeId || null, askedTo: v.askedTo || null, dueDate: v.dueDate || null, costImpact: v.costImpact, scheduleImpact: v.scheduleImpact, drawingRef: v.drawingRef || null };
                 if (item) await api(`/api/projects/${data.project.id}/rfis/${item.id}`, { method: 'PATCH', json: { ...base, status: v.status, answer: v.answer || null } });
                 else await api(`/api/projects/${data.project.id}/rfis`, { method: 'POST', json: base });
                 await refresh();
