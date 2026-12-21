@@ -1598,6 +1598,7 @@ export const labels = {
     title: 'Invoices',
     crumbs: 'Money',
     module: 'Invoices',
+    billTo: 'Billed to',
     intro: 'GST tax invoices and proformas. Numbers run in order for each financial year when you issue an invoice.',
     newTax: 'New tax invoice',
     newProforma: 'New proforma invoice',
