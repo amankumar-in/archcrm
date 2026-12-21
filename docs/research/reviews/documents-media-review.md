@@ -173,3 +173,71 @@ C = confirmed, P = partly confirmed, X = contradicted, N = not found on the page
 8. Move "new version keeps the same link" (3.13, U-19) and "Restore returns to the original folder" (U-05) to Unevidenced. The cited help pages do not say either.
 9. Mark DOC-034 (location bar) and DOC-120 (floating page bar) as 2019-only and possibly removed. Base the preview spec on the 2025 modern viewer.
 10. Move the build requirements in section 10 into a separate decisions file, and cite or remove the unsourced Houzz contracts/financials claim there. Also note the Mac Control+C create shortcut and the iOS scan differences (no PDF/JPG choice, no widget).
+
+---
+
+## Re-check, 21 December 2026
+
+**What I checked:** the revised `documents-media.md` (1,058 lines, 225 items, 117 screenshots). I opened all 35 new screenshots (83–117) and compared each one with the items that cite it. I re-read the rewritten old items and the new sections: 3.14, 3.14a, 3.16, 4.2–4.3a, 5.1–5.7, 9, 10 and 10.1. I also checked three claims on vendor pages:
+- **Houzz S31:** estimates, proposals, invoices, change orders and contracts appear on the client dashboard automatically, and there is an Actions › "Hide from Dashboard" option. Confirmed.
+- **9to5Google S23:** the Android scanner "is powered by Google Play services and also available in apps like Files by Google". Confirmed.
+- **Google admin help:** the Approvals editions list. Confirmed in my first review.
+
+### Status of each fix from the first review
+
+| # | Fix | Status | Note |
+|---|---|---|---|
+| 1 | Sharing settings to current labels and behaviour | **Fixed** | Section 3.16 now uses "Settings for '<item>'", "Allow editors to change permissions and share", "People who can download, copy, print, and access" and "Limit access to '<folder>'". Expiry is per person, within one year, on work/school accounts, and Viewer-only on folders. New images 83, 84 and 85 show this. The 2019 images 49, 50 and 82 are marked as history. DOC-129 to DOC-132 now match the images. |
+| 2 | Approvals editions | **Fixed** | Section 3.14 lists Business Standard and higher, Essentials and Education Plus (S41). The S9 row notes that the user help page is stale. Alignment approvals are added (S40, image 87). The full flow is captured in images 86 to 92. |
+| 3 | Procore drawing intake, sets, OCR, markups carried forward | **Fixed** | Section 5.1 with images 108 to 113. Markups carrying forward to new revisions is text only (U-29), and the file says so. |
+| 4 | Procore New Drawings Viewer (beta) | **Partly** | Described in 5.4 and 5.5 from Procore help text and listed as unevidenced (U-30). No screenshot exists, and the file says so. This is acceptable for now. Images 76 and 78 are labelled "classic". |
+| 5 | Houzz client approval and commenting; pro-side Manage Permissions | **Partly** | The client side is now well evidenced (4.3a, images 99 to 107): Approve/Pay, Decline/Approve, comments on selection items, the "Approved" state, Customize Client Dashboard and the Share dialog. The unsourced claims that clients comment on files or mood boards are softened and moved to U-27. **The pro-side Files & Photos page and its Manage Permissions modal are still not captured.** Image 101 is the Schedule's share modal, used as a stand-in, and the caption says so honestly. |
+| 6 | Citations and captions | **Partly** | DOC-017, DOC-063/064, image 82 and the images 05/44 test-build warning are fixed. The image 43 caption is fixed. **But the S16 row in the sources table still says the post text confirms "Comment, Request eSignature, Open with"**, which contradicts the new caption. The row should be corrected to match the caption. |
+| 7 | Image 65 scanner origin | **Fixed** | The caption now explains it is the shared Google Play services scanner. I confirmed this in S23. |
+| 8 | "Keeps the same link" and "restores to the original folder" | **Fixed** | Both are now unevidenced (U-05, U-19), and the body text says the help page does not state them. |
+| 9 | DOC-034 and DOC-120 era | **Fixed** | DOC-034 is reworded as "2019 only, do not build without a check". DOC-120 is now based on the modern viewer (image 43). A "Viewer era" note is added to section 1. |
+| 10 | Separate build decisions; source the Houzz contracts claim; Mac Control+C; iOS scan differences | **Fixed** | Section 10.1 holds the decisions, marked as proposals for the owner. The contracts claim is cited to S31 (confirmed). Control+C is in 3.5 and U-20. The iOS scan differences are in 6.3 and U-09. |
+
+### Gaps from the first review
+
+- **Closed:**
+  - eSignature: section 3.14a, images 93 to 98.
+  - Approvals full flow.
+  - Procore pins and sheet links: image 114 plus text.
+  - Procore Documents and Photos tools: images 115 to 117 plus text.
+  - Spam folder and the newer search operators: text, U-25 and U-26.
+- **Partly closed:**
+  - Sharing safeguards: Limit access is captured; the External badge, request-access flow and inheritance rule remain text (U-07).
+  - Houzz pro-side permissions: still text only (U-13).
+- **Still open:**
+  - The Drive Details tab (U-03).
+  - Houzz phone capture (audio notes, walkthrough mode, ruler markup), which is text only (U-16).
+
+These are now documented honestly as unevidenced, so they no longer make the file misleading.
+
+### New problems found in the revision
+
+1. **DOC-222 is not supported, and the image 79 caption is wrong.** Image 79 is cropped at the right edge. The orange buttons it is said to show (Download, Download with Markup, Email, Add Sketch, Open in Viewer / Markup, Delete Revision) are **not visible** in it. Section 5.2 also states them as seen. Either find a frame that shows them, or move them to U-17 and cite Procore's help text.
+2. **DOC-215 is only partly supported.** Image 112 is a simplified Procore figure. It shows download and delete icons, but the "Review" action is an unlabelled grey pill. Reword the item to "download and delete actions", or cite text for Review.
+3. **The S16 sources row contradicts the image 43 caption** (see fix 6).
+
+### New mark counts (225 items)
+
+| Mark | Count |
+|---|---|
+| Supported | 221 |
+| Partly supported | 3 (DOC-078 and DOC-108, which the file itself flags as limited; DOC-215) |
+| Not supported | 1 (DOC-222) |
+| Wrong | 0 |
+
+The rewritten old items now claim only what their images show; behaviour that comes from text has been moved to section 9. I checked every item that cites a new screenshot. I spot-checked the rewritten old items listed in the first review's table, and did not re-read each unchanged one.
+
+### New verdict: **ready to build from**, after three small corrections
+
+The two Wrong items are fixed. Each remaining gap is either clearly labelled as unevidenced or is a product decision for the owner. None of the three remaining problems changes what gets built. Make these corrections before handing the file to builders:
+
+1. Fix DOC-222 and the image 79 caption and section 5.2: remove the "visible" claim for the orange buttons, cite Procore help text, or capture a frame that shows them.
+2. Reword DOC-215 to the actions image 112 actually shows.
+3. Correct the S16 sources row so it does not say the post text names Comment, Request eSignature or Open with.
+
+**Optional, for completeness:** before building Houzz-style client file permissions, capture the Houzz pro-side Files & Photos page and the Manage Permissions modal (U-13), and the Drive Details tab (U-03).
