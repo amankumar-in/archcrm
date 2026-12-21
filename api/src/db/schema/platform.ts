@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Platform administration (ArchCRM staff). Separate from CRM users and their sessions.
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const platformAdmin = pgTable('platform_admin', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -28,4 +28,34 @@ export const platformSession = pgTable(
       .$defaultFn(() => now()),
   },
   (t) => [index('platform_session_admin_idx').on(t.adminId)],
+);
+
+/** Notices from ArchCRM to firms (maintenance, new features), shown as a banner in the app. */
+export const platformAnnouncement = pgTable('platform_announcement', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  body: text('body'),
+  /** info, warning or success. */
+  tone: text('tone').notNull().default('info'),
+  /** Firms it goes to; empty means every firm. */
+  workspaceIds: uuid('workspace_ids').array().notNull().default([]),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+});
+
+/** Everything a platform admin changes on a firm, for accountability. */
+export const platformAudit = pgTable(
+  'platform_audit',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    adminId: uuid('admin_id').notNull(),
+    adminEmail: text('admin_email').notNull(),
+    action: text('action').notNull(),
+    workspaceId: uuid('workspace_id'),
+    detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('platform_audit_ws_idx').on(t.workspaceId, t.createdAt)],
 );

@@ -232,3 +232,35 @@ a.stat:hover {
   flex-direction: column;
   gap: var(--ds-space-050);
 }
+
+/* ---------- Firm account actions and announcements ---------- */
+.inline-control {
+  max-inline-size: 16rem;
+}
+
+.toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toggle-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.error-text {
+  margin: 0;
+  color: var(--ds-text-danger);
+}
+
+.panel {
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}

@@ -5,7 +5,7 @@ import { activeWorkspace, api, ApiError } from '../lib/api';
 import { authClient } from '../lib/auth-client';
 import type { MyRole, User, Workspace, WorkspaceSummary } from '../lib/types';
 
-type Status = 'loading' | 'signed-out' | 'no-workspace' | 'ready' | 'error';
+type Status = 'loading' | 'signed-out' | 'no-workspace' | 'ready' | 'error' | 'suspended';
 
 interface SessionValue {
   status: Status;
@@ -14,6 +14,8 @@ interface SessionValue {
   workspace: Workspace | null;
   role: MyRole | null;
   can: (permission: string) => boolean;
+  /** What the firm's plan and ArchCRM's switches include (Settings menus hide the rest). */
+  has: (feature: string) => boolean;
   switchWorkspace: (id: string) => void;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -43,7 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const current = useQuery({
     queryKey: ['workspace', workspaceId],
     queryFn: async () => {
-      const r = await api<{ workspace: Workspace; role: MyRole; permissions: string[] }>('/api/workspace');
+      const r = await api<{ workspace: Workspace; role: MyRole; permissions: string[]; features?: Record<string, boolean> }>('/api/workspace');
       // Quote numbers use the firm's own prefix (Settings > Quotations).
       setQuotePrefix(r.workspace.quotePrefix);
       return r;
@@ -55,6 +57,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   let status: Status = 'loading';
   if (!auth.isPending && !signedIn) status = 'signed-out';
+  else if (current.error instanceof ApiError && current.error.code === 'suspended') status = 'suspended';
   else if (me.error || current.error) status = me.error instanceof ApiError && me.error.status === 401 ? 'signed-out' : 'error';
   else if (me.data && workspaces.length === 0) status = 'no-workspace';
   else if (me.data && current.data) status = 'ready';
@@ -86,6 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     workspace: current.data?.workspace ?? null,
     role: current.data?.role ?? null,
     can: (permission) => permissions.has(permission),
+    has: (feature) => current.data?.features?.[feature] !== false,
     switchWorkspace,
     refresh,
     signOut,

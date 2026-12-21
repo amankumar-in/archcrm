@@ -9,6 +9,17 @@ export const workspace = pgTable('workspace', {
   name: text('name').notNull(),
   firmType: text('firm_type').notNull(),
   city: text('city'),
+  // ---- Our SaaS account for the firm (platform admin, billing) ----
+  /** trial, starter, growth or business (Pricing page). */
+  plan: text('plan').notNull().default('trial'),
+  /** Paid seats; null means the plan's default. */
+  seats: integer('seats'),
+  trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
+  /** Paused by ArchCRM (unpaid, abuse, on request): members can't open the firm until reinstated. */
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  suspendReason: text('suspend_reason'),
+  /** Feature switches set by ArchCRM for this firm; a missing key means the plan's default. */
+  features: jsonb('features').$type<Record<string, boolean>>().notNull().default({}),
   // Details printed on quotations and invoices.
   legalName: text('legal_name'),
   gstin: text('gstin'),

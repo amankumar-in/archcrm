@@ -126,6 +126,8 @@ function RequireMember() {
   }
   if (status === 'no-workspace') return <Navigate to="/setup" replace />;
   if (status === 'error') return <ErrorNotice error={new Error('Could not load your account. Refresh the page to try again.')} />;
+  // Paused by ArchCRM (platform admin): say so plainly instead of a broken app.
+  if (status === 'suspended') return <ErrorNotice error={new Error(labels.platform.suspended)} />;
   return <Outlet />;
 }
 

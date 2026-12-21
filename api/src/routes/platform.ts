@@ -6,7 +6,8 @@ import { and, count, desc, eq, gt, ilike, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { lead, membership, platformAdmin, platformSession, role, siteEnquiry, user, workspace } from '../db/schema/index.js';
+import { lead, membership, platformAdmin, platformAnnouncement, platformAudit, platformSession, role, siteEnquiry, user, workspace } from '../db/schema/index.js';
+import { featureKeys, featuresOf, plans } from '../lib/features.js';
 
 import { env } from '../env.js';
 import { HttpError, notFound } from '../lib/errors.js';
@@ -151,7 +152,7 @@ export async function platformRoutes(app: FastifyInstance) {
         .orderBy(membership.createdAt),
       db.select({ value: count() }).from(lead).where(eq(lead.workspaceId, firm.id)),
     ]);
-    return { firm, members, leads: leads?.value ?? 0 };
+    return { firm, members, leads: leads?.value ?? 0, features: featuresOf(firm) };
   });
 
   app.get('/api/platform/users', async (request) => {
@@ -206,4 +207,99 @@ export async function platformRoutes(app: FastifyInstance) {
     return { admins };
   });
 
+  // ---- Actions on a firm (plan section 5: super-admin). Every change is written to the platform audit log. ----
+  const audit = (admin: { id: string; email: string }, action: string, workspaceId: string | null, detail: Record<string, unknown> = {}) =>
+    db.insert(platformAudit).values({ adminId: admin.id, adminEmail: admin.email, action, workspaceId, detail });
+  const firmId = (id: string) => {
+    const r = z.uuid().safeParse(id);
+    if (!r.success) throw notFound('Firm');
+    return r.data;
+  };
+
+  /** Plan, seats, trial end and feature switches for one firm. */
+  app.patch<{ Params: { id: string } }>('/api/platform/firms/:id', async (request) => {
+    const { admin } = await requireAdmin(request);
+    const id = firmId(request.params.id);
+    const b = z
+      .object({
+        plan: z.enum(plans).optional(),
+        seats: z.number().int().min(1).max(10_000).nullish(),
+        trialEndsAt: z.iso.datetime().nullish(),
+        features: z.partialRecord(z.enum(featureKeys), z.boolean().nullable()).optional(),
+      })
+      .parse(request.body);
+    const [firm] = await db.select().from(workspace).where(eq(workspace.id, id));
+    if (!firm) throw notFound('Firm');
+    const features = b.features ? Object.fromEntries(Object.entries({ ...firm.features, ...b.features }).filter(([, v]) => v !== null)) as Record<string, boolean> : undefined;
+    const [row] = await db
+      .update(workspace)
+      .set({
+        ...(b.plan ? { plan: b.plan } : {}),
+        ...(b.seats !== undefined ? { seats: b.seats ?? null } : {}),
+        ...(b.trialEndsAt !== undefined ? { trialEndsAt: b.trialEndsAt ? new Date(b.trialEndsAt) : null } : {}),
+        ...(features ? { features } : {}),
+      })
+      .where(eq(workspace.id, id))
+      .returning();
+    await audit(admin, 'firm.updated', id, b as Record<string, unknown>);
+    return { firm: row, features: featuresOf(row!) };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/platform/firms/:id/suspend', async (request) => {
+    const { admin } = await requireAdmin(request);
+    const id = firmId(request.params.id);
+    const b = z.object({ reason: z.string().trim().min(3, 'Say why the firm is paused.').max(500) }).parse(request.body);
+    const [row] = await db.update(workspace).set({ suspendedAt: now(), suspendReason: b.reason }).where(eq(workspace.id, id)).returning();
+    if (!row) throw notFound('Firm');
+    await audit(admin, 'firm.suspended', id, { reason: b.reason });
+    return { firm: row };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/platform/firms/:id/reinstate', async (request) => {
+    const { admin } = await requireAdmin(request);
+    const id = firmId(request.params.id);
+    const [row] = await db.update(workspace).set({ suspendedAt: null, suspendReason: null }).where(eq(workspace.id, id)).returning();
+    if (!row) throw notFound('Firm');
+    await audit(admin, 'firm.reinstated', id);
+    return { firm: row };
+  });
+
+  app.get('/api/platform/audit', async (request) => {
+    await requireAdmin(request);
+    const { workspaceId } = z.object({ workspaceId: z.uuid().optional() }).parse(request.query);
+    const rows = await db.select().from(platformAudit).where(workspaceId ? eq(platformAudit.workspaceId, workspaceId) : undefined).orderBy(desc(platformAudit.createdAt)).limit(300);
+    return { audit: rows };
+  });
+
+  // ---- Announcements to firms ----
+  app.get('/api/platform/announcements', async (request) => {
+    await requireAdmin(request);
+    return { announcements: await db.select().from(platformAnnouncement).orderBy(desc(platformAnnouncement.createdAt)).limit(200) };
+  });
+  const announcementBody = z.object({
+    title: z.string().trim().min(3, 'Write a title.').max(140),
+    body: z.string().trim().max(1000).nullish(),
+    tone: z.enum(['info', 'warning', 'success']).default('info'),
+    workspaceIds: z.array(z.uuid()).max(500).default([]),
+    startsAt: z.iso.datetime().nullish(),
+    endsAt: z.iso.datetime().nullish(),
+  });
+  app.post('/api/platform/announcements', async (request, reply) => {
+    const { admin } = await requireAdmin(request);
+    const b = announcementBody.parse(request.body);
+    const [row] = await db
+      .insert(platformAnnouncement)
+      .values({ title: b.title, body: b.body ?? null, tone: b.tone, workspaceIds: b.workspaceIds, startsAt: b.startsAt ? new Date(b.startsAt) : now(), endsAt: b.endsAt ? new Date(b.endsAt) : null, createdBy: admin.id })
+      .returning();
+    await audit(admin, 'announcement.created', null, { id: row!.id, title: b.title });
+    return reply.code(201).send({ announcement: row });
+  });
+  app.post<{ Params: { id: string } }>('/api/platform/announcements/:id/end', async (request) => {
+    const { admin } = await requireAdmin(request);
+    const id = z.uuid().parse(request.params.id);
+    const [row] = await db.update(platformAnnouncement).set({ endsAt: now() }).where(eq(platformAnnouncement.id, id)).returning();
+    if (!row) throw notFound('Announcement');
+    await audit(admin, 'announcement.ended', null, { id });
+    return { announcement: row };
+  });
 }

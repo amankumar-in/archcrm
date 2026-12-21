@@ -57,6 +57,8 @@ export async function requireMember(request: FastifyRequest): Promise<WorkspaceC
       ? forbidden('You are not a member of this workspace.')
       : new HttpError(403, 'no_workspace', 'Create or join a workspace to continue.');
   }
+  // A firm paused by ArchCRM can't be opened until it is reinstated.
+  if (row.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This firm’s ArchCRM account is paused. Contact ArchCRM support to restore it.');
 
   return {
     user,

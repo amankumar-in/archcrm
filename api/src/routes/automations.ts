@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { automation, automationRun } from '../db/schema/index.js';
 import { runAutomations } from '../lib/automation.js';
+import { assertFeature } from '../lib/features.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 
@@ -76,6 +77,7 @@ export async function automationRoutes(app: FastifyInstance) {
   app.post('/api/automations', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
+    assertFeature(ctx, 'automations');
     const b = body.parse(request.body);
     if (b.trigger.type === 'stage_entered' && b.object !== 'deal') throw badRequest('Stage triggers are for deals.');
     const [row] = await db.insert(automation).values({ ...b, workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();

@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { membership, team, teamMember } from '../db/schema/index.js';
+import { assertFeature } from '../lib/features.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 
@@ -30,6 +31,7 @@ export async function teamRoutes(app: FastifyInstance) {
   app.post('/api/teams', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.users');
+    assertFeature(ctx, 'teams');
     const b = body.parse(request.body);
     const people = [...new Set([...b.members, ...(b.leadId ? [b.leadId] : [])])];
     await assertMembers(ctx, people);

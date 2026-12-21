@@ -1009,3 +1009,11 @@ html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]
     display: none;
   }
 }
+
+/* Notices from ArchCRM above the page. */
+.announcements {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-200);
+}

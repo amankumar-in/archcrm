@@ -8,7 +8,7 @@ const s = labels.settings;
 
 /** Every settings page the user may open, grouped; the settings menu and search both use it. */
 export function useSettingsPages() {
-  const { can } = useSession();
+  const { can, has } = useSession();
   return [
     {
       title: s.groupFirm,
@@ -16,10 +16,10 @@ export function useSettingsPages() {
         { to: '/app/settings/firm', label: s.firm, show: true },
         { to: '/app/settings/users', label: s.users, show: true },
         { to: '/app/settings/roles', label: s.roles, show: can('settings.roles') || can('settings.users') },
-        { to: '/app/settings/teams', label: labels.teams.title, show: can('settings.users') },
-        { to: '/app/settings/fields', label: labels.fields.title, show: can('settings.workspace') },
-        { to: '/app/settings/automations', label: labels.automations.title, show: can('settings.workspace') },
-        { to: '/app/settings/checklists', label: labels.checklists.title, show: can('settings.workspace') },
+        { to: '/app/settings/teams', label: labels.teams.title, show: can('settings.users') && has('teams') },
+        { to: '/app/settings/fields', label: labels.fields.title, show: can('settings.workspace') && has('customFields') },
+        { to: '/app/settings/automations', label: labels.automations.title, show: can('settings.workspace') && has('automations') },
+        { to: '/app/settings/checklists', label: labels.checklists.title, show: can('settings.workspace') && has('siteChecklists') },
         { to: '/app/settings/lead-sources', label: labels.capture.title, show: can('settings.workspace') },
         { to: '/app/settings/contact-tags', label: labels.contactRecord.tagSettings, show: can('settings.workspace') },
         { to: '/app/settings/close-reasons', label: labels.lost.reasonsTitle, show: can('settings.workspace') },

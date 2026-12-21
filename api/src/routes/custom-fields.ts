@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { customField, customFieldObjects, customFieldTypes } from '../db/schema/index.js';
+import { assertFeature } from '../lib/features.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { keyFromLabel } from '../lib/custom-fields.js';
 import { badRequest, notFound } from '../lib/errors.js';
@@ -46,6 +47,7 @@ export async function customFieldRoutes(app: FastifyInstance) {
   app.post('/api/custom-fields', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
+    assertFeature(ctx, 'customFields');
     const body = fieldBody.extend({ object: z.enum(customFieldObjects) }).parse(request.body);
     if ((body.type === 'select' || body.type === 'multi_select') && !body.options?.length) throw badRequest('Add at least one option.');
     let key = keyFromLabel(body.label);

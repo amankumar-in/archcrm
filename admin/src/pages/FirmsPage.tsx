@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, formatDate } from '../api';
 import { Page, State } from './common';
+import { FirmAccount, type FirmAccountData } from './FirmAccount';
 
 const firmTypes: Record<string, string> = {
   interior_design: 'Interior design studio',
@@ -71,7 +72,8 @@ export function FirmDetailPage() {
     queryKey: ['firm', id],
     queryFn: () =>
       api<{
-        firm: { id: string; name: string; firmType: string; city: string | null; createdAt: string };
+        firm: FirmAccountData['firm'] & { name: string; firmType: string; city: string | null; createdAt: string };
+        features: Record<string, boolean>;
         members: Array<{ name: string; email: string; role: string; status: string; joinedAt: string }>;
         leads: number;
       }>(`/api/platform/firms/${id}`),
@@ -89,6 +91,7 @@ export function FirmDetailPage() {
             <dt>Signed up</dt><dd>{formatDate(d.firm.createdAt)}</dd>
             <dt>Leads</dt><dd>{d.leads}</dd>
           </dl>
+          <FirmAccount data={{ firm: d.firm, features: d.features }} />
           <h2 className="section-title">Users</h2>
           <div className="table-wrap">
             <table className="data-table">

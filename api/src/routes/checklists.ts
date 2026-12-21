@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { siteVisit, visitChecklist } from '../db/schema/index.js';
+import { assertFeature } from '../lib/features.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { loadVisit } from './visits.js';
@@ -27,6 +28,7 @@ export async function checklistRoutes(app: FastifyInstance) {
   app.post('/api/visit-checklists', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
+    assertFeature(ctx, 'siteChecklists');
     const b = body.parse(request.body);
     const [row] = await db.insert(visitChecklist).values({ ...b, workspaceId: ctx.workspace.id }).returning();
     return reply.code(201).send({ checklist: row });

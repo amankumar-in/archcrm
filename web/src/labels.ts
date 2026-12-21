@@ -558,6 +558,11 @@ export const labels = {
     sectionWork: 'Projects and site',
     sectionFinance: 'Finance',
   },
+  /** Messages from ArchCRM itself (platform admin). */
+  platform: {
+    suspended: 'This firm’s ArchCRM account is paused. Contact ArchCRM support to restore it; your data is safe.',
+    dismiss: 'Dismiss',
+  },
   /** Site checklists: the firm's site-survey forms, filled in on visits. */
   checklists: {
     title: 'Site checklists',

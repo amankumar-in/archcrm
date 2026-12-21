@@ -1,3 +1,4 @@
+import { AnnouncementsPage } from './pages/AnnouncementsPage';
 import Button from '@atlaskit/button/new';
 import Spinner from '@atlaskit/spinner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -51,6 +52,7 @@ function Layout() {
           <NavLink to="/firms">Firms</NavLink>
           <NavLink to="/users">Users</NavLink>
           <NavLink to="/enquiries">Demo requests</NavLink>
+          <NavLink to="/announcements">Announcements</NavLink>
           <NavLink to="/admins">Admins</NavLink>
         </nav>
       </header>
@@ -71,6 +73,7 @@ const router = createBrowserRouter([
       { path: '/users', element: <UsersPage /> },
       { path: '/enquiries', element: <EnquiriesPage /> },
       { path: '/admins', element: <AdminsPage /> },
+      { path: '/announcements', element: <AnnouncementsPage /> },
       { path: '*', element: <p>Page not found.</p> },
     ],
   },

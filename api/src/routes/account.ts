@@ -1,9 +1,11 @@
-import { asc, eq } from 'drizzle-orm';
+import { featuresOf } from '../lib/features.js';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { permissionCatalog } from '../access/permissions.js';
 import { db } from '../db/client.js';
-import { membership, role, workspace } from '../db/schema/index.js';
+import { membership, platformAnnouncement, role, workspace } from '../db/schema/index.js';
+import { sqlNow } from '../lib/clock.js';
 import { requireMember, requireUser } from '../lib/context.js';
 import { createWorkspace, firmTypeKeys, firmTypes } from '../lib/workspaces.js';
 import { indianStates } from '../modules/india.js';
@@ -34,7 +36,21 @@ export async function accountRoutes(app: FastifyInstance) {
       workspace: ctx.workspace,
       role: { id: ctx.role.id, key: ctx.role.key, name: ctx.role.name, recordAccess: ctx.role.recordAccess },
       permissions: [...ctx.permissions],
+      // What the firm's plan and ArchCRM's switches allow, so the app hides what isn't included.
+      features: featuresOf(ctx.workspace),
     };
+  });
+
+  /** Live notices from ArchCRM for this firm (maintenance, new features). */
+  app.get('/api/announcements', async (request) => {
+    const ctx = await requireMember(request);
+    const rows = await db
+      .select({ id: platformAnnouncement.id, title: platformAnnouncement.title, body: platformAnnouncement.body, tone: platformAnnouncement.tone })
+      .from(platformAnnouncement)
+      .where(sql`${platformAnnouncement.startsAt} <= ${sqlNow()} and (${platformAnnouncement.endsAt} is null or ${platformAnnouncement.endsAt} > ${sqlNow()}) and (cardinality(${platformAnnouncement.workspaceIds}) = 0 or ${ctx.workspace.id} = any(${platformAnnouncement.workspaceIds}))`)
+      .orderBy(desc(platformAnnouncement.startsAt))
+      .limit(5);
+    return { announcements: rows };
   });
 
   app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog, states: indianStates, emailEnabled: emailEnabled() }));

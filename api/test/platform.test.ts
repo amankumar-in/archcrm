@@ -49,8 +49,36 @@ describe('platform admin', () => {
     expect((await app.inject({ method: 'GET', url: '/api/platform/me', headers: { cookie } })).statusCode).toBe(401);
   });
 
+  it('pauses and restores a firm, changes its plan and switches features, announces, and logs every change', async () => {
+    const res = await login('staff@archcrm.test', 'correct horse battery');
+    const cookie = String(res.headers['set-cookie']).split(';')[0]!;
+    const { owner } = await firmWithMember(app, 'designer');
+    const ws = owner.workspaceId!;
+    const admin = (method: 'POST' | 'PATCH' | 'GET', url: string, payload?: object) => app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
+    // Pause: members can't open the firm.
+    expect((await admin('POST', `/api/platform/firms/${ws}/suspend`, { reason: 'Unpaid for 30 days' })).statusCode).toBe(200);
+    const blocked = await call(app, owner, 'GET', '/api/workspace');
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json().code).toBe('suspended');
+    expect((await admin('POST', `/api/platform/firms/${ws}/reinstate`)).statusCode).toBe(200);
+    expect((await call(app, owner, 'GET', '/api/workspace')).statusCode).toBe(200);
+    // Starter has no automations; switching it on for this firm allows them.
+    await admin('PATCH', `/api/platform/firms/${ws}`, { plan: 'starter', seats: 4 });
+    expect((await call(app, owner, 'GET', '/api/workspace')).json().features.automations).toBe(false);
+    const auto = { name: 'x', object: 'lead', trigger: { type: 'created' }, actions: [{ type: 'add_note', body: 'hi' }] };
+    expect((await call(app, owner, 'POST', '/api/automations', auto)).statusCode).toBe(403);
+    await admin('PATCH', `/api/platform/firms/${ws}`, { features: { automations: true } });
+    expect((await call(app, owner, 'POST', '/api/automations', auto)).statusCode).toBe(201);
+    // Announcement to this firm shows in the app.
+    expect((await admin('POST', '/api/platform/announcements', { title: 'Maintenance tonight 11 pm', workspaceIds: [ws] })).statusCode).toBe(201);
+    expect((await call(app, owner, 'GET', '/api/announcements')).json().announcements[0].title).toBe('Maintenance tonight 11 pm');
+    const log = (await admin('GET', `/api/platform/audit?workspaceId=${ws}`)).json().audit.map((a: { action: string }) => a.action);
+    expect(log).toEqual(expect.arrayContaining(['firm.suspended', 'firm.reinstated', 'firm.updated']));
+  });
+
   it('locks out after repeated failures', async () => {
     for (let i = 0; i < 5; i++) await login('locked@archcrm.test', 'nope');
     expect((await login('locked@archcrm.test', 'nope')).statusCode).toBe(429);
   });
+
 });
