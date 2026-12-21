@@ -143,7 +143,8 @@ export function HsRecord({
   }
 
   return (
-    <div className={rightOpen ? 'hs-record' : 'hs-record is-wide'}>
+    // A record with nothing on the right (an invoice or order document) gives the middle the full width.
+    <div className={rightOpen && right ? 'hs-record' : 'hs-record is-wide'}>
       <aside className="hs-left">
         <Link className="hs-back" to={back.to}>
           <ChevronLeftIcon label="" size="small" color="currentColor" />
@@ -157,11 +158,11 @@ export function HsRecord({
       <section className="hs-middle">
         <div className="hs-middle-head">
           {tabRow}
-          <IconButton appearance="subtle" spacing="compact" icon={rightOpen ? ChevronRightIcon : ChevronLeftIcon} label={rightOpen ? h.hideRight : h.showRight} onClick={() => setRightOpen(!rightOpen)} />
+          {right && <IconButton appearance="subtle" spacing="compact" icon={rightOpen ? ChevronRightIcon : ChevronLeftIcon} label={rightOpen ? h.hideRight : h.showRight} onClick={() => setRightOpen(!rightOpen)} />}
         </div>
         <div className="hs-main">{main}</div>
       </section>
-      {rightOpen && <aside className="hs-right">{right}</aside>}
+      {rightOpen && right && <aside className="hs-right">{right}</aside>}
     </div>
   );
 }

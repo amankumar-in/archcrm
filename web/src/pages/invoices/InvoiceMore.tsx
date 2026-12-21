@@ -1,6 +1,8 @@
 // The rest of the sales money screens (Zoho Books Sales): section tabs; Payments Received with customer advances,
 // refunds and a printable receipt; recurring invoices (list, profile, editor); the approval and advances banners and
 // the GST e-invoice panel on an invoice; invoice settings; and the client portal page.
+import { HsRecord } from '../../components/HsRecord';
+import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
@@ -18,7 +20,7 @@ import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
-import { MoreActions, RecordLayout } from '../../components/Record';
+import {MoreActions } from '../../components/Record';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import type { InvoiceDetail } from '../../lib/invoices';
@@ -194,19 +196,28 @@ export function AdvancePage() {
   const d = q.data;
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.payments, to: '/app/invoices/payments' }]}
-        title={`${d.advance.number} · ${d.advance.clientName}`}
-        description={[formatFullDate(d.advance.receivedOn), inr2(d.advance.amount), t.modes[d.advance.mode] ?? d.advance.mode].join(' · ')}
-        actions={
-          <span className="quick-actions">
+      <HsRecord
+        back={{ to: '/app/invoices/payments', label: t.sections.payments }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={d.advance.clientName} title={false} />
+            </span>
+            <h1 className="hs-name">{`${d.advance.number} · ${d.advance.clientName}`}</h1>
+            <span className="hs-line">{[formatFullDate(d.advance.receivedOn), inr2(d.advance.amount), t.modes[d.advance.mode] ?? d.advance.mode].join(' · ')}</span>
+          </>
+        }
+        buttons={[]}
+        primary={<span className="quick-actions">
             <LinkButton href={`/app/invoices/advances/${d.advance.id}/print`}>{t.receipt}</LinkButton>
             {d.balance > 0 && can('invoices.edit') && <Button onClick={() => setRefunding(true)}>{t.refund}</Button>}
-          </span>
-        }
-      />
-      <RecordLayout
+          </span>}
+        about={null}
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
         main={
+          <div className="stack">
           <Panel title={t.usedOn}>
             {d.used.length === 0 ? (
               <p className="muted">—</p>
@@ -224,8 +235,10 @@ export function AdvancePage() {
               </ul>
             )}
           </Panel>
+        
+          </div>
         }
-        side={
+        right={
           <Panel title={t.paymentTypes[d.advance.retainerId ? 'retainer' : 'advance']}>
             <dl className="details">
               <dt>{t.amountReceived}</dt>
@@ -694,28 +707,35 @@ export function RecurringPage() {
   };
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.recurring, to: '/app/invoices/recurring' }]}
-        title={
-          <span className="title-with-tag">
+      <HsRecord
+        back={{ to: '/app/invoices/recurring', label: t.sections.recurring }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={p.profileName} title={false} />
+            </span>
+            <h1 className="hs-name"><span className="title-with-tag">
             {p.profileName}
             <Lozenge appearance={statusLook[p.status] ?? 'default'}>{t.profileStatus[p.status]}</Lozenge>
-          </span>
+          </span></h1>
+            <span className="hs-line">{[p.clientName, t.frequency(p.every, p.unit), p.nextOn && p.status === 'active' ? `${t.nextOn} ${formatDate(p.nextOn)}` : null].filter(Boolean).join(' · ')}</span>
+          </>
         }
-        description={[p.clientName, t.frequency(p.every, p.unit), p.nextOn && p.status === 'active' ? `${t.nextOn} ${formatDate(p.nextOn)}` : null].filter(Boolean).join(' · ')}
-        actions={
-          can('invoices.edit') && (
+        buttons={[]}
+        primary={can('invoices.edit') && (
             <span className="quick-actions">
               <LinkButton href={`/app/invoices/recurring/${p.id}/edit`}>{labels.common.edit}</LinkButton>
               <Button appearance="primary" onClick={() => void act('create')}>{t.createNow}</Button>
               <MoreActions label={t.more} items={[p.status === 'active' ? { label: t.stop, onClick: () => void act('stop') } : { label: t.resume, onClick: () => void act('resume') }]} />
             </span>
-          )
-        }
-      />
-      <ErrorNotice error={error} />
-      <RecordLayout
+          )}
+        about={null}
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
         main={
+          <div className="stack">
+      <ErrorNotice error={error} />
           <Panel title={t.madeInvoices}>
             {invoices.length === 0 ? (
               <p className="muted">—</p>
@@ -748,8 +768,10 @@ export function RecurringPage() {
               </div>
             )}
           </Panel>
+        
+          </div>
         }
-        side={
+        right={
           <Panel title={t.lines}>
             <ul className="tool-list">
               {p.items.map((i, n) => (

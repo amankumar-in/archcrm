@@ -1,6 +1,8 @@
 // Vendors (Zoho Books Vendors): list with what is owed to each, and a vendor page with the GST, PAN, MSME, terms, TDS
 // and bank details, tiles for payables and credits, and tabs for bills, orders, advances, payments and the statement.
 // Also the Advances and credits list, and the dialogs to record an advance, a credit note or a refund.
+import { HsRecord } from '../../components/HsRecord';
+import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
@@ -13,7 +15,7 @@ import { DataTable } from '../../components/DataTable';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
-import { MoreActions, RecordLayout, RecordTabs } from '../../components/Record';
+import {MoreActions, RecordTabs } from '../../components/Record';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
@@ -153,17 +155,22 @@ export function VendorPage() {
   const tds = p ? t.tdsOptions.find((o) => o.key === tdsKey(p.tdsSection, p.tdsRate)) : undefined;
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.vendors, to: '/app/purchase/vendors' }]}
-        title={
-          <span className="title-with-tag">
+      <HsRecord
+        back={{ to: '/app/purchase/vendors', label: t.vendors }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={v.company ?? v.name} title={false} />
+            </span>
+            <h1 className="hs-name"><span className="title-with-tag">
             {v.company ?? v.name}
             {p?.msme && <Lozenge appearance="inprogress">{t.msmeShort}</Lozenge>}
-          </span>
+          </span></h1>
+            <span className="hs-line">{[v.company ? v.name : null, v.phone, v.gstin].filter(Boolean).join(' · ')}</span>
+          </>
         }
-        description={[v.company ? v.name : null, v.phone, v.gstin].filter(Boolean).join(' · ')}
-        actions={
-          <span className="quick-actions">
+        buttons={[]}
+        primary={<span className="quick-actions">
             {can('purchase.create') && <LinkButton appearance="primary" href={`/app/purchase/bills/new?vendor=${v.id}`}>{t.newBill}</LinkButton>}
             <MoreActions
               label={t.more}
@@ -173,9 +180,35 @@ export function VendorPage() {
                 can('purchase.edit') && { label: t.recordCredit, onClick: () => setModal('credit') },
               ]}
             />
-          </span>
+          </span>}
+        about={
+          <Panel title={t.profile} actions={can('purchase.edit') && <Button spacing="compact" onClick={() => setModal('profile')}>{labels.common.edit}</Button>}>
+            <dl className="details">
+              <dt>{t.gstTreatment}</dt>
+              <dd>{t.gstTreatments[p?.gstTreatment ?? 'registered']}</dd>
+              <dt>GSTIN</dt>
+              <dd>{v.gstin ?? '—'}</dd>
+              <dt>{t.pan}</dt>
+              <dd>{p?.pan ?? '—'}</dd>
+              <dt>{t.msme}</dt>
+              <dd>{p?.msme ? [t.yes, p.msmeNumber].filter(Boolean).join(' · ') : '—'}</dd>
+              <dt>{t.defaultTerms}</dt>
+              <dd>{t.termsDays(p?.paymentTermsDays ?? null)}</dd>
+              <dt>{t.defaultTds}</dt>
+              <dd>{tds?.label ?? (p?.tdsSection ? `${p.tdsSection} (${Number(p.tdsRate)}%)` : t.tdsNone)}</dd>
+              <dt>{t.bank}</dt>
+              <dd>{p?.bankAccountNumber ? [p.bankAccountName, p.bankAccountNumber, p.bankIfsc, p.bankName].filter(Boolean).join(' · ') : '—'}</dd>
+              <dt>{t.upiId}</dt>
+              <dd>{p?.upiId ?? '—'}</dd>
+            </dl>
+            <Link to={`/app/contacts/${v.id}`}>{t.openContact}</Link>
+          </Panel>
         }
-      />
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
+        main={
+          <div className="stack">
       <div className="kpi-grid purchase-kpis">
         <div className="kpi">
           <span className="kpi-label">{t.colPayables}</span>
@@ -194,8 +227,6 @@ export function VendorPage() {
           <span className="kpi-value">{inr2(d.summary.paidThisYear)}</span>
         </div>
       </div>
-      <RecordLayout
-        main={
           <>
             <RecordTabs
               label={v.name}
@@ -240,30 +271,10 @@ export function VendorPage() {
             )}
             {tab === 'statement' && <Statement vendorId={v.id} />}
           </>
+        
+          </div>
         }
-        side={
-          <Panel title={t.profile} actions={can('purchase.edit') && <Button spacing="compact" onClick={() => setModal('profile')}>{labels.common.edit}</Button>}>
-            <dl className="details">
-              <dt>{t.gstTreatment}</dt>
-              <dd>{t.gstTreatments[p?.gstTreatment ?? 'registered']}</dd>
-              <dt>GSTIN</dt>
-              <dd>{v.gstin ?? '—'}</dd>
-              <dt>{t.pan}</dt>
-              <dd>{p?.pan ?? '—'}</dd>
-              <dt>{t.msme}</dt>
-              <dd>{p?.msme ? [t.yes, p.msmeNumber].filter(Boolean).join(' · ') : '—'}</dd>
-              <dt>{t.defaultTerms}</dt>
-              <dd>{t.termsDays(p?.paymentTermsDays ?? null)}</dd>
-              <dt>{t.defaultTds}</dt>
-              <dd>{tds?.label ?? (p?.tdsSection ? `${p.tdsSection} (${Number(p.tdsRate)}%)` : t.tdsNone)}</dd>
-              <dt>{t.bank}</dt>
-              <dd>{p?.bankAccountNumber ? [p.bankAccountName, p.bankAccountNumber, p.bankIfsc, p.bankName].filter(Boolean).join(' · ') : '—'}</dd>
-              <dt>{t.upiId}</dt>
-              <dd>{p?.upiId ?? '—'}</dd>
-            </dl>
-            <Link to={`/app/contacts/${v.id}`}>{t.openContact}</Link>
-          </Panel>
-        }
+        right={null}
       />
       {modal === 'profile' && <ProfileModal vendorId={v.id} profile={p} onClose={() => setModal(null)} onDone={refresh} />}
       {(modal === 'advance' || modal === 'credit') && <CreditModal kind={modal === 'advance' ? 'advance' : 'credit_note'} vendor={{ id: v.id, label: v.company ?? v.name }} onClose={() => setModal(null)} onDone={refresh} />}

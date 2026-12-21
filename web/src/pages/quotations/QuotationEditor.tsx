@@ -1,3 +1,5 @@
+import { Initials } from '../../components/Initials';
+import { HsRecord } from '../../components/HsRecord';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '../../components/Lozenge';
@@ -6,8 +8,8 @@ import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { MoreActions, RecordLayout } from '../../components/Record';
+import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
+import { MoreActions } from '../../components/Record';
 import { EmailQuoteModal, QuoteActivity, QuoteApprovalBanner, QuoteFiles } from './QuoteExtras';
 import { QuoteVisuals } from './QuoteVisuals';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -368,16 +370,22 @@ function Editor({ data }: { data: QuoteDetail }) {
 
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.sections.sales }, { label: t.title, to: '/app/quotations' }]}
-        title={
-          <span className="title-with-tag">
+      <HsRecord
+        back={{ to: '/app/quotations', label: t.title }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={q.clientName || h.title || t.title} title={false} />
+            </span>
+            <h1 className="hs-name"><span className="title-with-tag">
             {h.title || t.title}
             <Lozenge appearance={statusAppearance[shown] ?? 'default'}>{t.status[shown] ?? t.status2[shown]}</Lozenge>
-          </span>
+          </span></h1>
+            <span className="hs-line">{[quoteNumber(q.number, q.version), q.clientName, inr2(editable ? totals.total : q.total)].filter(Boolean).join(' · ')}</span>
+          </>
         }
-        description={[quoteNumber(q.number, q.version), q.clientName, inr2(editable ? totals.total : q.total)].filter(Boolean).join(' · ')}
-        actions={(() => {
+        buttons={[]}
+        primary={(() => {
           // Zoho's flat toolbar: a few outline buttons, one primary for the next step, and the rest in More.
           // On a phone only the primary and More stay, so the bar is one row.
           const sent = q.status !== 'draft' && q.status !== 'pending_approval';
@@ -443,7 +451,12 @@ function Editor({ data }: { data: QuoteDetail }) {
             </span>
           );
         })()}
-      />
+        about={null}
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
+        main={
+          <div className="stack">
       {editable && missing.length > 0 && can('settings.workspace') && (
         <SectionMessage appearance="warning">
           <p>
@@ -714,14 +727,12 @@ function Editor({ data }: { data: QuoteDetail }) {
           )}
         </>
       ) : (
-        <RecordLayout
-          main={
+        <>
             <div className="stack">
               <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
               <QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
             </div>
-          }
-          side={
+          
             <>
               <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
               <QuoteActivity id={q.id} />
@@ -786,9 +797,12 @@ function Editor({ data }: { data: QuoteDetail }) {
               )}
               <QuoteHistory q={q} />
             </>
-          }
-        />
+        </>
       )}
+          </div>
+        }
+        right={null}
+      />
 
       {confirm && (
         <ConfirmStatus

@@ -1,5 +1,7 @@
 // Payments made to vendors (Zoho Books Payments Made): the list with numbers, a payment's page with Edit and Delete,
 // and a printable payment voucher.
+import { HsRecord } from '../../components/HsRecord';
+import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { DataTable } from '../../components/DataTable';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { PAPER, usePaperTheme } from '../../components/paper';
-import { MoreActions, RecordLayout } from '../../components/Record';
+import {MoreActions } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
@@ -99,12 +101,19 @@ export function PaymentMadePage() {
   const refresh = () => queryClient.invalidateQueries();
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: t.paymentsMade, to: '/app/purchase/payments' }]}
-        title={`${label} · ${b.vendorName}`}
-        description={[formatFullDate(p.paidOn), inr2(p.amount), modes[p.mode] ?? p.mode].join(' · ')}
-        actions={
-          <span className="quick-actions">
+      <HsRecord
+        back={{ to: '/app/purchase/payments', label: t.paymentsMade }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={b.vendorName} title={false} />
+            </span>
+            <h1 className="hs-name">{`${label} · ${b.vendorName}`}</h1>
+            <span className="hs-line">{[formatFullDate(p.paidOn), inr2(p.amount), modes[p.mode] ?? p.mode].join(' · ')}</span>
+          </>
+        }
+        buttons={[]}
+        primary={<span className="quick-actions">
             <LinkButton href={`/app/purchase/payments/${p.id}/print`}>{t.voucher}</LinkButton>
             {!p.creditId && can('purchase.edit') && <Button onClick={() => setEditing(true)}>{labels.common.edit}</Button>}
             <MoreActions
@@ -126,12 +135,14 @@ export function PaymentMadePage() {
                 },
               ]}
             />
-          </span>
-        }
-      />
-      <ErrorNotice error={error} />
-      <RecordLayout
+          </span>}
+        about={null}
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
         main={
+          <div className="stack">
+      <ErrorNotice error={error} />
           <Panel title={t.againstBill}>
             <ul className="tool-list money-list">
               <li className="tool-row">
@@ -143,8 +154,10 @@ export function PaymentMadePage() {
               </li>
             </ul>
           </Panel>
+        
+          </div>
         }
-        side={
+        right={
           <Panel title={t.paymentsMade}>
             <dl className="details">
               <dt>{t.paymentNo}</dt>

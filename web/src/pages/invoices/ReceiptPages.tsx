@@ -1,5 +1,7 @@
 // A payment received (Zoho's Payment Received page): its number, what it paid, the receipt, Edit, Delete, Refund of
 // money not yet on an invoice, and Email. Payments live on projects or on invoices, so the address carries which.
+import { HsRecord } from '../../components/HsRecord';
+import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
@@ -7,8 +9,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EmailModal } from '../../components/EmailModal';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { MoreActions, RecordLayout } from '../../components/Record';
+import { ErrorNotice, Loading, Panel } from '../../components/common';
+import {MoreActions } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { API_URL } from '../../config';
@@ -73,12 +75,19 @@ export function ReceiptPage() {
   const edit = can('invoices.edit');
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.payments, to: '/app/invoices/payments' }]}
-        title={`${label} · ${r.clientName}`}
-        description={[formatFullDate(r.receivedOn), inr2(r.amount), t.modes[r.mode] ?? r.mode].join(' · ')}
-        actions={
-          <span className="quick-actions">
+      <HsRecord
+        back={{ to: '/app/invoices/payments', label: t.sections.payments }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={r.clientName} title={false} />
+            </span>
+            <h1 className="hs-name">{`${label} · ${r.clientName}`}</h1>
+            <span className="hs-line">{[formatFullDate(r.receivedOn), inr2(r.amount), t.modes[r.mode] ?? r.mode].join(' · ')}</span>
+          </>
+        }
+        buttons={[]}
+        primary={<span className="quick-actions">
             <LinkButton href={`${receiptHref(r.src, r.id)}/print`}>{t.receipt}</LinkButton>
             {edit && <Button onClick={() => setModal('edit')}>{labels.common.edit}</Button>}
             <MoreActions
@@ -89,11 +98,13 @@ export function ReceiptPage() {
                 ...(edit ? [{ label: t.deletePayment, onClick: () => setModal('delete') }] : []),
               ]}
             />
-          </span>
-        }
-      />
-      <RecordLayout
+          </span>}
+        about={null}
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
         main={
+          <div className="stack">
           <Panel title={t.paidInvoice}>
             {r.invoiceId ? (
               <ul className="tool-list money-list">
@@ -122,8 +133,10 @@ export function ReceiptPage() {
               </ul>
             )}
           </Panel>
+        
+          </div>
         }
-        side={
+        right={
           <Panel title={t.paymentTypes[r.invoiceId ? 'invoice' : 'advance'] ?? t.paymentNo}>
             <dl className="details">
               <dt>{t.paymentNo}</dt>

@@ -1,3 +1,5 @@
+import { Initials } from '../../components/Initials';
+import { HsRecord } from '../../components/HsRecord';
 import type { ReactNode } from 'react';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
@@ -29,7 +31,7 @@ import { DateNoteModal, HistoryPanel, nowIst } from './pickers';
 import { CreditModal } from './VendorPages';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import { PAPER, usePaperTheme } from '../../components/paper';
-import { MoreActions, RecordLayout } from '../../components/Record';
+import { MoreActions } from '../../components/Record';
 import { DataTable } from '../../components/DataTable';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
@@ -349,17 +351,22 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
 
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }, { label: labels.pay.tabs.orders, to: '/app/purchase' }, ...(data.project ? [{ label: data.project.name, to: `/app/projects/${data.project.id}` }] : [])]}
-        title={
-          <span className="title-with-tag">
+      <HsRecord
+        back={{ to: '/app/purchase', label: labels.purchase.module }}
+        highlight={
+          <>
+            <span className="hs-avatar">
+              <Initials name={h.vendorName || t.title} title={false} />
+            </span>
+            <h1 className="hs-name"><span className="title-with-tag">
             {`${poNumber(o.number)} · ${h.vendorName || t.title}`}
             <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
-          </span>
+          </span></h1>
+            <span className="hs-line">{[data.project?.name, formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}</span>
+          </>
         }
-        description={[data.project?.name, formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}
-        actions={
-          <span className="quick-actions">
+        buttons={[]}
+        primary={<span className="quick-actions">
             {data.seeCosts && !isMobile && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
             {canEditSent && !editSent && !isMobile && <Button onClick={() => setEditSent(true)}>{labels.common.edit}</Button>}
             {data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && !isMobile && <Button onClick={() => void shareVendor('whatsapp')}>{t.shareVendor}</Button>}
@@ -398,9 +405,13 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 },
               ]}
             />
-          </span>
-        }
-      />
+          </span>}
+        about={null}
+        tabs={[]}
+        active=""
+        onTab={() => undefined}
+        main={
+          <div className="stack">
       {!data.seeCosts && (
         <SectionMessage appearance="information">
           <p>{t.noRates}</p>
@@ -617,9 +628,8 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           )}
         </>
       ) : (
-        <RecordLayout
-          main={<PoSheet data={data} embedded />}
-          side={
+        <>
+          <PoSheet data={data} embedded />
             <>
               <Panel title={t.received}>
                 <ul className="followups">
@@ -664,8 +674,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 </Panel>
               )}
             </>
-          }
-        />
+        </>
       )}
       {data.seeCosts && (data.bills.length > 0 || data.advances.length > 0) && (
         <Panel title={`${labels.pay.billsOnOrder} · ${labels.pay.advancesOnOrder}`}>
@@ -690,6 +699,10 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         </Panel>
       )}
       <HistoryPanel entity="order" entityId={o.id} items={data.history} onChange={refresh} />
+          </div>
+        }
+        right={null}
+      />
       {extra === 'advance' && <CreditModal kind="advance" orderId={o.id} onClose={() => setExtra(null)} onDone={refresh} />}
       {extra === 'expected' && (
         <DateNoteModal
