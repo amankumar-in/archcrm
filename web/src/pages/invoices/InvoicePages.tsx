@@ -1,3 +1,4 @@
+import { MoneyFiles } from '../../components/MoneyFiles';
 import { LinkedTo } from '../../components/LinkedTo';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import Button, { LinkButton } from '@atlaskit/button/new';
@@ -908,6 +909,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           )}
         </form>
         )}
+      <MoneyFiles type="invoice" id={inv.id} />
           </div>
         }
         right={

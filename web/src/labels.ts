@@ -1051,6 +1051,13 @@ export const labels = {
     import: 'Add from a setup file',
     importHelp: 'Pick a file downloaded from ArchCRM, from this or another firm.',
   },
+  moneyFiles: {
+    title: 'Files',
+    add: 'Add file',
+    empty: 'Add the signed work order, a cheque photo or the bank slip (PDF or photo, up to 20 MB).',
+    remove: 'Remove',
+    removeTitle: (name: string) => `Remove ${name}?`,
+  },
   clientStatement: {
     title: (name: string) => `Statement for ${name}`,
     period: 'Period',

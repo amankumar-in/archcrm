@@ -1,3 +1,4 @@
+import { MoneyFiles } from '../../components/MoneyFiles';
 // A payment received (Zoho's Payment Received page): its number, what it paid, the receipt, Edit, Delete, Refund of
 // money not yet on an invoice, and Email. Payments live on projects or on invoices, so the address carries which.
 import { HsRecord } from '../../components/HsRecord';
@@ -134,6 +135,7 @@ export function ReceiptPage() {
             )}
           </Panel>
         
+          {(src === 'p' || src === 'i') && <MoneyFiles type={src === 'p' ? 'project_payment' : 'invoice_payment'} id={r.id} />}
           </div>
         }
         right={

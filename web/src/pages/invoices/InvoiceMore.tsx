@@ -1,3 +1,4 @@
+import { MoneyFiles } from '../../components/MoneyFiles';
 import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 // The rest of the sales money screens (Zoho Books Sales): section tabs; Payments Received with customer advances,
 // refunds and a printable receipt; recurring invoices (list, profile, editor); the approval and advances banners and
@@ -386,7 +387,7 @@ export function AdvancePage() {
               </ul>
             )}
           </Panel>
-        
+          <MoneyFiles type="advance" id={d.advance.id} />
           </div>
         }
         right={

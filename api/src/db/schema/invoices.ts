@@ -272,3 +272,26 @@ export const invoiceReminder = pgTable(
   },
   (t) => [uniqueIndex('invoice_reminder_idx').on(t.invoiceId, t.dayOffset)],
 );
+
+/**
+ * Files on an invoice or a payment received (Zoho Books lets an invoice and a payment carry attachments): the signed
+ * work order, a cheque photo, the bank slip. Up to 10 a record.
+ */
+export const moneyFile = pgTable(
+  'money_file',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    recordType: text('record_type').$type<'invoice' | 'project_payment' | 'invoice_payment' | 'advance'>().notNull(),
+    recordId: uuid('record_id').notNull(),
+    fileKey: text('file_key').notNull(),
+    fileName: text('file_name').notNull(),
+    fileType: text('file_type').notNull(),
+    size: integer('size').notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('money_file_record_idx').on(t.recordType, t.recordId)],
+);
