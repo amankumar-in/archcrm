@@ -1,37 +1,37 @@
 /* Calendar: month grid, week columns and agenda. Items are tinted by kind as in the approved design (no purple). */
 
 .cal-kind-event {
-  --cal-accent: var(--ds-background-accent-blue-subtler);
+  --cal-accent: var(--ds-background-accent-blue-subtle);
   --cal-accent-bold: var(--ds-background-accent-blue-bolder);
   --cal-accent-text: var(--ds-text-accent-blue-bolder);
 }
 
 .cal-kind-visit {
-  --cal-accent: var(--ds-background-accent-green-subtler);
+  --cal-accent: var(--ds-background-accent-green-subtle);
   --cal-accent-bold: var(--ds-background-accent-green-bolder);
   --cal-accent-text: var(--ds-text-accent-green-bolder);
 }
 
 .cal-kind-task {
-  --cal-accent: var(--ds-background-accent-orange-subtler);
+  --cal-accent: var(--ds-background-accent-orange-subtle);
   --cal-accent-bold: var(--ds-background-accent-orange-bolder);
   --cal-accent-text: var(--ds-text-accent-orange-bolder);
 }
 
 .cal-kind-follow_up {
-  --cal-accent: var(--ds-background-accent-teal-subtler);
+  --cal-accent: var(--ds-background-accent-teal-subtle);
   --cal-accent-bold: var(--ds-background-accent-teal-bolder);
   --cal-accent-text: var(--ds-text-accent-teal-bolder);
 }
 
 .cal-kind-stage {
-  --cal-accent: var(--ds-background-accent-gray-subtler);
+  --cal-accent: var(--ds-background-accent-gray-subtle);
   --cal-accent-bold: var(--ds-background-accent-gray-bolder);
   --cal-accent-text: var(--ds-text-accent-gray-bolder);
 }
 
 .cal-kind-delivery {
-  --cal-accent: var(--ds-background-accent-yellow-subtler);
+  --cal-accent: var(--ds-background-accent-yellow-subtle);
   --cal-accent-bold: var(--ds-background-accent-yellow-bolder);
   --cal-accent-text: var(--ds-text-accent-yellow-bolder);
 }
@@ -1424,55 +1424,55 @@
 
 /* Google's event colours (no purple: Lavender and Grape are left out). They override the kind's colour. */
 .cal-color-tomato {
-  --cal-accent: var(--ds-background-accent-red-subtler);
+  --cal-accent: var(--ds-background-accent-red-subtle);
   --cal-accent-bold: var(--ds-background-accent-red-bolder);
   --cal-accent-text: var(--ds-text-accent-red-bolder);
 }
 
 .cal-color-flamingo {
-  --cal-accent: var(--ds-background-accent-magenta-subtler);
+  --cal-accent: var(--ds-background-accent-magenta-subtle);
   --cal-accent-bold: var(--ds-background-accent-magenta-bolder);
   --cal-accent-text: var(--ds-text-accent-magenta-bolder);
 }
 
 .cal-color-tangerine {
-  --cal-accent: var(--ds-background-accent-orange-subtler);
+  --cal-accent: var(--ds-background-accent-orange-subtle);
   --cal-accent-bold: var(--ds-background-accent-orange-bolder);
   --cal-accent-text: var(--ds-text-accent-orange-bolder);
 }
 
 .cal-color-banana {
-  --cal-accent: var(--ds-background-accent-yellow-subtler);
+  --cal-accent: var(--ds-background-accent-yellow-subtle);
   --cal-accent-bold: var(--ds-background-accent-yellow-bolder);
   --cal-accent-text: var(--ds-text-accent-yellow-bolder);
 }
 
 .cal-color-sage {
-  --cal-accent: var(--ds-background-accent-lime-subtler);
+  --cal-accent: var(--ds-background-accent-lime-subtle);
   --cal-accent-bold: var(--ds-background-accent-lime-bolder);
   --cal-accent-text: var(--ds-text-accent-lime-bolder);
 }
 
 .cal-color-basil {
-  --cal-accent: var(--ds-background-accent-green-subtler);
+  --cal-accent: var(--ds-background-accent-green-subtle);
   --cal-accent-bold: var(--ds-background-accent-green-bolder);
   --cal-accent-text: var(--ds-text-accent-green-bolder);
 }
 
 .cal-color-peacock {
-  --cal-accent: var(--ds-background-accent-teal-subtler);
+  --cal-accent: var(--ds-background-accent-teal-subtle);
   --cal-accent-bold: var(--ds-background-accent-teal-bolder);
   --cal-accent-text: var(--ds-text-accent-teal-bolder);
 }
 
 .cal-color-blueberry {
-  --cal-accent: var(--ds-background-accent-blue-subtler);
+  --cal-accent: var(--ds-background-accent-blue-subtle);
   --cal-accent-bold: var(--ds-background-accent-blue-bolder);
   --cal-accent-text: var(--ds-text-accent-blue-bolder);
 }
 
 .cal-color-graphite {
-  --cal-accent: var(--ds-background-accent-gray-subtler);
+  --cal-accent: var(--ds-background-accent-gray-subtle);
   --cal-accent-bold: var(--ds-background-accent-gray-bolder);
   --cal-accent-text: var(--ds-text-accent-gray-bolder);
 }

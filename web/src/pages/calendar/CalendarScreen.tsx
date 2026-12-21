@@ -61,6 +61,7 @@ import { FeedModal, NotifyBanner } from './CalendarPage';
 import { BottomSheet, Fab } from '../../components/Phone';
 import MenuIcon from '@atlaskit/icon/core/menu';
 import TaskIcon from '@atlaskit/icon/core/task';
+import NotificationIcon from '@atlaskit/icon/core/notification';
 import SearchIcon from '@atlaskit/icon/core/search';
 import { EventModal } from './EventModal';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -169,6 +170,7 @@ export function CalendarPage() {
   const [stripOpen, setStripOpen] = useState(false);
   const [alldayOpen, setAlldayOpen] = useState(false);
   const [deleteAsk, setDeleteAsk] = useState<CalendarItem | null>(null);
+  const [notifyAsk, setNotifyAsk] = useState<{ item: CalendarItem; start: Date; end?: Date; scope?: 'one' | 'following' | 'all' } | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
   const [scopeAsk, setScopeAsk] = useState<{ item: CalendarItem; start: Date; end?: Date } | null>(null);
   const [search, setSearch] = useState('');
@@ -312,17 +314,20 @@ export function CalendarPage() {
   /** Save a move or resize, showing it at once and putting it back if the server refuses. */
   type Undo = { seriesId: string; startAt: string; endAt: string; exceptions: string[]; recurrenceUntil: string | null; createdId: string | null };
   /** Save a move or resize, showing it at once and putting it back if the server refuses. Undo is offered after. */
-  const save = async (item: CalendarItem, start: Date, end?: Date, scope?: 'one' | 'following' | 'all') => {
+  const save = async (item: CalendarItem, start: Date, end?: Date, scope?: 'one' | 'following' | 'all', notify?: boolean) => {
     const length = new Date(item.end).getTime() - new Date(item.start).getTime();
     const newEnd = end ?? new Date(start.getTime() + length);
     if (start.getTime() === new Date(item.start).getTime() && newEnd.getTime() === new Date(item.end).getTime()) return;
     // A repeating meeting asks which meetings to move first, as Google Calendar does.
     if (item.kind === 'event' && item.repeats && !scope) return setScopeAsk({ item, start, end });
+    // With guests, Google asks whether to tell them (Send / Don't send) before the move is saved.
+    const hasGuests = item.kind === 'event' && (item.people.length > 1 || (item.guestContacts?.length ?? 0) > 0);
+    if (hasGuests && notify === undefined) return setNotifyAsk({ item, start, end, scope });
     setError(null);
     const previous = queryClient.getQueryData<{ items: CalendarItem[] }>(queryKey);
     queryClient.setQueryData<{ items: CalendarItem[] }>(queryKey, (old) => old && { items: old.items.map((i) => (itemKey(i) === itemKey(item) ? { ...i, start: start.toISOString(), end: newEnd.toISOString() } : i)) });
     try {
-      const res = await api<{ undo?: Undo }>('/api/calendar/move', { method: 'POST', json: { kind: item.kind, id: item.id, start: start.toISOString(), end: end ? end.toISOString() : undefined, occurrence: item.repeats ? item.start : undefined, scope } });
+      const res = await api<{ undo?: Undo }>(`/api/calendar/move${notify ? '?notify=1' : ''}`, { method: 'POST', json: { kind: item.kind, id: item.id, start: start.toISOString(), end: end ? end.toISOString() : undefined, occurrence: item.repeats ? item.start : undefined, scope } });
       toast(t.rescheduled(`${formatShortDay(start)}, ${formatTime(start.toISOString())}`), {
         actions: [
           {
@@ -340,6 +345,7 @@ export function CalendarPage() {
       setError(e as Error);
     }
     await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+    queryClient.removeQueries({ queryKey: ['calendar-event'] });
   };
 
   /** Delete a meeting. A repeating one asks this / following / all first; every delete offers Undo (Google). */
@@ -382,8 +388,8 @@ export function CalendarPage() {
     const end = slotTime(col.day, Math.max(quick.from, quick.to) + 1);
     try {
       if (quick.tab === 'task') {
-        const res = await api<{ task: { id: string } }>('/api/tasks', { method: 'POST', json: { title: quick.title.trim() || t.untitledTask, dueAt: start.toISOString(), priority: 'normal', assignedTo: user?.id, notes: quick.notes?.trim() || null } });
-        toast(t.taskSaved, { actions: [{ label: t.undo, run: () => void api(`/api/tasks/${res.task.id}`, { method: 'DELETE' }).then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] })) }] });
+        const res = await api<{ task: { id: string } }>('/api/tasks', { method: 'POST', quiet: true, json: { title: quick.title.trim() || t.untitledTask, dueAt: start.toISOString(), priority: 'normal', assignedTo: user?.id, notes: quick.notes?.trim() || null } });
+        toast(t.taskSaved, { actions: [{ label: t.undo, run: () => void api(`/api/tasks/${res.task.id}`, { method: 'DELETE', quiet: true }).then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] })) }] });
       } else if (quick.tab === 'visit') {
         await api('/api/site-visits', {
           method: 'POST',
@@ -469,7 +475,8 @@ export function CalendarPage() {
         trigger={(props) => (
           <button {...props} type="button" className={`gc-pending ${className}`} onClick={() => setPendingOpen(!pendingOpen)}>
             <CheckCircleIcon label="" size="small" color="currentColor" />
-            {t.pendingTasks(pending.length)}
+            <span className="gc-pending-text">{t.pendingTasks(pending.length)}</span>
+            <span className="gc-pending-n">{pending.length}</span>
           </button>
         )}
       />
@@ -674,12 +681,12 @@ export function CalendarPage() {
               <span className="gc-pop-notes">{item.notes}</span>
             </li>
           )}
-          {ppl.length > 0 && item.kind === 'event' && (
+          {(ppl.length > 0 || (item.guestContacts?.length ?? 0) > 0) && item.kind === 'event' && (
             <li>
               <PeopleGroupIcon label={t.guests} color="currentColor" />
               <span className="gc-pop-people">
                 {/* Google: "3 guests · 2 yes, 1 awaiting", each guest with an answer badge, the organiser labelled. */}
-                <span className="gc-pop-sub">{t.guestTally(ppl.length, ppl.filter((m) => item.responses?.[m.userId] === 'yes' || m.userId === item.ownerId).length, ppl.filter((m) => item.responses?.[m.userId] === 'no').length, ppl.filter((m) => item.responses?.[m.userId] === 'maybe').length)}</span>
+                <span className="gc-pop-sub">{t.guestTally(ppl.length + (item.guestContacts?.length ?? 0), ppl.filter((m) => item.responses?.[m.userId] === 'yes' || m.userId === item.ownerId).length, ppl.filter((m) => item.responses?.[m.userId] === 'no').length, ppl.filter((m) => item.responses?.[m.userId] === 'maybe').length)}</span>
                 {[...ppl].sort((x, y) => Number(y.userId === item.ownerId) - Number(x.userId === item.ownerId)).map((m) => {
                   const ans = m.userId === item.ownerId ? 'yes' : item.responses?.[m.userId];
                   return (
@@ -694,7 +701,23 @@ export function CalendarPage() {
                     </span>
                   );
                 })}
+                {(item.guestContacts ?? []).map((g) => (
+                  <span key={g.id} className="gc-pop-person">
+                    <Initials name={g.name} small title={false} />
+                    <span>
+                      <a href={`/app/contacts/${g.id}`} onClick={(e) => { e.preventDefault(); navigate(`/app/contacts/${g.id}`); }}>{g.name}</a>
+                      <span className="gc-pop-sub">{t.contactWord}</span>
+                    </span>
+                  </span>
+                ))}
               </span>
+            </li>
+          )}
+          {/* The meeting's notifications, as Google's card shows "10 minutes before". */}
+          {item.kind === 'event' && (item.reminders?.length ?? 0) > 0 && (
+            <li>
+              <NotificationIcon label={t.notifications} color="currentColor" />
+              <span>{item.reminders!.map((m) => t.notifyBefore(m)).join(', ')}</span>
             </li>
           )}
           {ppl.length > 0 && item.kind !== 'event' && (
@@ -1176,7 +1199,9 @@ export function CalendarPage() {
             else if (!got) seen.set(key, { item, start: i, end: i });
           }
         });
-        const placedW = [...seen.values()].sort((x, y) => x.start - y.start || Number(y.item.allDay) - Number(x.item.allDay) || y.end - y.start - (x.end - x.start) || x.item.start.localeCompare(y.item.start));
+        const rank = (i: CalendarItem) => (i.kind === 'stage' || i.kind === 'delivery' ? 1 : 0);
+        // Meetings, visits and tasks first; project stages after them, so a busy month still shows what you have to attend.
+        const placedW = [...seen.values()].sort((x, y) => rank(x.item) - rank(y.item) || x.start - y.start || Number(y.item.allDay) - Number(x.item.allDay) || y.end - y.start - (x.end - x.start) || x.item.start.localeCompare(y.item.start));
         const lanesW: Array<typeof placedW> = [];
         for (const p of placedW) {
           const lane = lanesW.find((l) => l.every((q) => q.end < p.start || q.start > p.end));
@@ -1375,9 +1400,9 @@ export function CalendarPage() {
             trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="primary" icon={ChevronDownIcon} label={t.createWhat} />}
           >
             <DropdownItemGroup>
-              <DropdownItem onClick={() => update({ new: '1', newDay: dayKey(anchor) })}>{t.kindOne.event}</DropdownItem>
-              {can('site_visits.create') && <DropdownItem onClick={() => navigate('/app/site-visits/new')}>{t.kindOne.visit}</DropdownItem>}
-              {can('tasks.create') && <DropdownItem onClick={() => navigate('/app/tasks?task=new')}>{labels.tasks.add}</DropdownItem>}
+              <DropdownItem elemBefore={<CalendarIcon label="" color="currentColor" />} description={t.createDesc.event} onClick={() => update({ new: '1', newDay: dayKey(anchor) })}>{t.createItems.event}</DropdownItem>
+              {can('site_visits.create') && <DropdownItem elemBefore={<LocationIcon label="" color="currentColor" />} description={t.createDesc.visit} onClick={() => navigate('/app/site-visits/new')}>{t.createItems.visit}</DropdownItem>}
+              {can('tasks.create') && <DropdownItem elemBefore={<TaskIcon label="" color="currentColor" />} description={t.createDesc.task} onClick={() => navigate('/app/tasks?task=new')}>{t.createItems.task}</DropdownItem>}
             </DropdownItemGroup>
           </DropdownMenu>
         </div>
@@ -1461,6 +1486,21 @@ export function CalendarPage() {
         )}
         {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
         {feedOpen && <FeedModal onClose={() => setFeedOpen(false)} />}
+        {notifyAsk && (
+          <ModalDialog onClose={() => setNotifyAsk(null)} width="small">
+            <ModalHeader>
+              <ModalTitle>{t.notifyMoveTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <p>{t.notifyMoveBody}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setNotifyAsk(null)}>{labels.common.cancel}</Button>
+              <Button onClick={() => { const a = notifyAsk; setNotifyAsk(null); void save(a.item, a.start, a.end, a.scope, false); }}>{t.dontSend}</Button>
+              <Button appearance="primary" onClick={() => { const a = notifyAsk; setNotifyAsk(null); void save(a.item, a.start, a.end, a.scope, true); }}>{t.send}</Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
         {deleteAsk && (
           <ModalDialog onClose={() => setDeleteAsk(null)} width="small">
             <ModalHeader>
@@ -1494,7 +1534,7 @@ export function CalendarPage() {
                     onClick={() => {
                       const a = scopeAsk;
                       setScopeAsk(null);
-                      void save(a.item, a.start, a.end, k);
+                      void save(a.item, a.start, a.end, k, undefined);
                     }}
                   >
                     {t.scopeEvent[k]}
@@ -1832,7 +1872,22 @@ export function CalendarPage() {
       )}
       {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
       {feedOpen && <FeedModal onClose={() => setFeedOpen(false)} />}
-      {deleteAsk && (
+      {notifyAsk && (
+          <ModalDialog onClose={() => setNotifyAsk(null)} width="small">
+            <ModalHeader>
+              <ModalTitle>{t.notifyMoveTitle}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <p>{t.notifyMoveBody}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setNotifyAsk(null)}>{labels.common.cancel}</Button>
+              <Button onClick={() => { const a = notifyAsk; setNotifyAsk(null); void save(a.item, a.start, a.end, a.scope, false); }}>{t.dontSend}</Button>
+              <Button appearance="primary" onClick={() => { const a = notifyAsk; setNotifyAsk(null); void save(a.item, a.start, a.end, a.scope, true); }}>{t.send}</Button>
+            </ModalFooter>
+          </ModalDialog>
+        )}
+        {deleteAsk && (
           <ModalDialog onClose={() => setDeleteAsk(null)} width="small">
             <ModalHeader>
               <ModalTitle>{t.scopeDeleteTitle}</ModalTitle>

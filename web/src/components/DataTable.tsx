@@ -12,6 +12,9 @@ import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import CrossIcon from '@atlaskit/icon/core/cross';
+import CopyIcon from '@atlaskit/icon/core/copy';
+import DeleteIcon from '@atlaskit/icon/core/delete';
+import { createPortal } from 'react-dom';
 import DownloadIcon from '@atlaskit/icon/core/download';
 import EyeOffIcon from '@atlaskit/icon/core/eye-open-strikethrough';
 import FilterIcon from '@atlaskit/icon/core/filter';
@@ -66,6 +69,10 @@ export interface Condition {
   col: string;
   op: Op;
   value: string;
+  /** Advanced filter group: conditions in a group must all match; any group may match (HubSpot's AND / OR). */
+  group?: number;
+  /** Set by a quick-filter pill: always required, on top of the groups. */
+  quick?: boolean;
 }
 export interface ViewState {
   filters: Condition[];
@@ -191,6 +198,7 @@ export function DataTable<R>({
   });
   const [viewId, setViewId] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const QUICK_KEYS = new Set(quick);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [page, setPage] = useState(1);
@@ -225,13 +233,17 @@ export function DataTable<R>({
     const active = state.filters.filter((f) => byKey.get(f.col)?.value && (!needsValue(f.op) || f.value !== ''));
     let list = rows;
     if (active.length) {
-      list = rows.filter((r) => {
-        const results = active.map((f) => {
-          const col = byKey.get(f.col)!;
-          return test(col.value!(r), f, col.filter ?? 'text');
-        });
-        return state.match === 'all' ? results.every(Boolean) : results.some(Boolean);
+      const pass = (r: R, f: Condition) => test(byKey.get(f.col)!.value!(r), f, byKey.get(f.col)!.filter ?? 'text');
+      const isQuick = (f: Condition) => f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col));
+      const required = active.filter(isQuick);
+      const advanced = active.filter((f) => !isQuick(f));
+      // Groups: AND inside a group, OR between groups. Older views with "match any" treat each condition as a group.
+      const groups = new Map<number, Condition[]>();
+      advanced.forEach((f, i) => {
+        const g = f.group ?? (state.match === 'any' ? 1000 + i : 0);
+        groups.set(g, [...(groups.get(g) ?? []), f]);
       });
+      list = rows.filter((r) => required.every((f) => pass(r, f)) && (groups.size === 0 || [...groups.values()].some((g) => g.every((f) => pass(r, f)))));
     }
     const s = state.sort;
     const sortCol = s ? byKey.get(s.key) : undefined;
@@ -256,6 +268,7 @@ export function DataTable<R>({
   const pickedRows = allMatching ? filtered : filtered.filter((r) => selected.has(rowKey(r)));
   const allOnPage = shown.length > 0 && shown.every((r) => selected.has(rowKey(r)));
   const activeFilters = state.filters.filter((f) => !needsValue(f.op) || f.value !== '').length;
+  const advancedCount = state.filters.filter((f) => (!needsValue(f.op) || f.value !== '') && !(f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col)))).length;
 
   const sortBy = (key: string) => {
     const s = state.sort;
@@ -306,7 +319,7 @@ export function DataTable<R>({
     else openView(null);
   };
   const quickCond = (key: string) => state.filters.find((f) => f.col === key && (f.op === 'in' || f.op === 'lastDays'));
-  const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && (f.op === 'in' || f.op === 'lastDays'))), ...(cond ? [cond] : [])] });
+  const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && (f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined)))), ...(cond ? [{ ...cond, quick: true }] : [])] });
   const sortable = columns.filter((c) => c.value);
 
   const columnsMenu = (trigger: 'icon' | 'add') => (
@@ -550,6 +563,14 @@ export function DataTable<R>({
           <Button appearance="subtle" spacing="compact" iconBefore={FilterIcon} onClick={() => setShowFilters((x) => !x)}>
             {t.allFilters}
           </Button>
+          {advancedCount > 0 && (
+            <span className="pd-chip">
+              {t.allFiltersN(advancedCount)}
+              <button type="button" aria-label={t.clearAdvanced} onClick={() => update({ filters: state.filters.filter((f) => f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col))) })}>
+                <CrossIcon label="" size="small" color="currentColor" />
+              </button>
+            </span>
+          )}
           {activeFilters > 0 && (
             <Button appearance="subtle" spacing="compact" onClick={() => update({ filters: [] })}>
               {t.clearAll}
@@ -558,65 +579,99 @@ export function DataTable<R>({
         </div>
       )}
 
-      {showFilters && (
-        <div className="dt-filters" role="group" aria-label={t.filters}>
-          <div className="dt-match">
-            <span>{t.matchLead}</span>
-            <div className="seg" role="group" aria-label={t.match}>
-              {(['all', 'any'] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={state.match === m} className={state.match === m ? 'is-on' : undefined} onClick={() => update({ match: m })}>
-                  {m === 'all' ? t.matchAll : t.matchAny}
-                </button>
-              ))}
-            </div>
-          </div>
-          {state.filters.map((f, i) => {
-            const col = byKey.get(f.col);
-            const kind = col?.filter ?? 'text';
-            const colOptions = columns.filter((c) => c.value).map((c) => ({ value: c.key, label: c.label }));
-            const opOptions = opsFor(kind).map((o) => ({ value: o, label: t.ops[o] }));
-            const set = (patch: Partial<Condition>) => update({ filters: state.filters.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-            return (
-              <div key={i} className="dt-filter-row">
-                <div className="dt-filter-col">
-                  <Select aria-label={t.field} options={colOptions} value={colOptions.find((o) => o.value === f.col) ?? null} onChange={(o) => o && set({ col: o.value, op: opsFor(byKey.get(o.value)?.filter ?? 'text')[0]!, value: '' })} {...sel} />
-                </div>
-                <div className="dt-filter-op">
-                  <Select aria-label={t.operator} options={opOptions} value={opOptions.find((o) => o.value === f.op) ?? null} onChange={(o) => o && set({ op: o.value })} {...sel} />
-                </div>
-                {needsValue(f.op) && (
-                  <div className="dt-filter-value">
-                    {Array.isArray(kind) ? (
-                      <Select aria-label={t.value} options={kind} value={kind.find((o) => o.value === f.value) ?? null} onChange={(o) => set({ value: o?.value ?? '' })} {...sel} />
-                    ) : (
-                      <Textfield
-                        isCompact
-                        aria-label={t.value}
-                        type={kind === 'date' && f.op !== 'lastDays' ? 'date' : kind === 'number' || f.op === 'lastDays' ? 'number' : 'text'}
-                        placeholder={f.op === 'lastDays' ? t.days : ''}
-                        value={f.value}
-                        onChange={(e) => set({ value: e.currentTarget.value })}
-                      />
-                    )}
-                  </div>
-                )}
-                <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeFilter} onClick={() => update({ filters: state.filters.filter((_, j) => j !== i) })} />
+      {showFilters &&
+        createPortal(
+          <div className="side-panel-wrap" role="presentation" onClick={(e) => e.target === e.currentTarget && setShowFilters(false)}>
+            <section className="side-panel dt-allfilters" role="dialog" aria-modal="true" aria-label={t.allFilters}>
+              <header className="side-panel-head">
+                <h2>{t.allFilters}</h2>
+                <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={() => setShowFilters(false)} />
+              </header>
+              <div className="side-panel-body">
+                {/* HubSpot's All filters: group cards (AND inside), "or" between them, a sentence per filter. */}
+                {(() => {
+                  const adv = state.filters.map((f, i) => ({ f, i })).filter(({ f }) => !(f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col))));
+                  const groupIds = [...new Set(adv.map(({ f }) => f.group ?? 0))].sort((x, y) => x - y);
+                  if (!groupIds.length) groupIds.push(0);
+                  const first = columns.find((c) => c.value);
+                  const addTo = (g: number) => first && update({ filters: [...state.filters, { col: first.key, op: opsFor(first.filter ?? 'text')[0]!, value: '', group: g }] });
+                  return (
+                    <>
+                      {groupIds.map((g, gi) => (
+                        <div key={g}>
+                          {gi > 0 && <p className="dt-or">{t.or}</p>}
+                          <section className="dt-group">
+                            <header className="dt-group-head">
+                              <strong>{t.groupN(gi + 1)}</strong>
+                              <span className="spacer" />
+                              <IconButton
+                                appearance="subtle"
+                                spacing="compact"
+                                icon={CopyIcon}
+                                label={t.cloneGroup}
+                                onClick={() => {
+                                  const next = Math.max(...groupIds) + 1;
+                                  update({ filters: [...state.filters, ...adv.filter(({ f }) => (f.group ?? 0) === g).map(({ f }) => ({ ...f, group: next }))] });
+                                }}
+                              />
+                              <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={t.deleteGroup} onClick={() => update({ filters: state.filters.filter((_f, i) => !adv.some((x) => x.i === i && (x.f.group ?? 0) === g)) })} />
+                            </header>
+                            {adv
+                              .filter(({ f }) => (f.group ?? 0) === g)
+                              .map(({ f, i }, k) => {
+                                const col = byKey.get(f.col);
+                                const kind = col?.filter ?? 'text';
+                                const colOptions = columns.filter((c) => c.value).map((c) => ({ value: c.key, label: c.label }));
+                                const opOptions = opsFor(kind).map((o) => ({ value: o, label: t.ops[o] }));
+                                const set = (patch: Partial<Condition>) => update({ filters: state.filters.map((x, j) => (j === i ? { ...x, ...patch, group: x.group ?? 0 } : x)) });
+                                return (
+                                  <div key={i} className="dt-filter-row">
+                                    {k > 0 && <span className="dt-and">{t.and}</span>}
+                                    <div className="dt-filter-col">
+                                      <Select aria-label={t.field} options={colOptions} value={colOptions.find((o) => o.value === f.col) ?? null} onChange={(o) => o && set({ col: o.value, op: opsFor(byKey.get(o.value)?.filter ?? 'text')[0]!, value: '' })} {...sel} />
+                                    </div>
+                                    <div className="dt-filter-op">
+                                      <Select aria-label={t.operator} options={opOptions} value={opOptions.find((o) => o.value === f.op) ?? null} onChange={(o) => o && set({ op: o.value })} {...sel} />
+                                    </div>
+                                    {needsValue(f.op) && (
+                                      <div className="dt-filter-value">
+                                        {Array.isArray(kind) ? (
+                                          <Select aria-label={t.value} options={kind} value={kind.find((o) => o.value === f.value) ?? null} onChange={(o) => set({ value: o?.value ?? '' })} {...sel} />
+                                        ) : (
+                                          <Textfield
+                                            isCompact
+                                            aria-label={t.value}
+                                            type={kind === 'date' && f.op !== 'lastDays' ? 'date' : kind === 'number' || f.op === 'lastDays' ? 'number' : 'text'}
+                                            placeholder={f.op === 'lastDays' ? t.days : ''}
+                                            value={f.value}
+                                            onChange={(e) => set({ value: e.currentTarget.value })}
+                                          />
+                                        )}
+                                      </div>
+                                    )}
+                                    <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeFilter} onClick={() => update({ filters: state.filters.filter((_, j) => j !== i) })} />
+                                    {f.value !== '' || !needsValue(f.op) ? <p className="dt-sentence">{`${col?.label ?? f.col} ${(t.ops[f.op] ?? f.op).toLowerCase()} ${Array.isArray(kind) ? (kind.find((o) => o.value === f.value)?.label ?? f.value.split('|').join(', ')) : f.value}`}</p> : null}
+                                  </div>
+                                );
+                              })}
+                            <div>
+                              <Button spacing="compact" appearance="subtle" onClick={() => addTo(g)}>{`+ ${t.addFilter}`}</Button>
+                            </div>
+                          </section>
+                        </div>
+                      ))}
+                      <div className="dt-addgroup">
+                        <span className="dt-or">{t.or}</span>
+                        <Button spacing="compact" onClick={() => addTo(Math.max(...groupIds) + 1)}>{`+ ${t.addGroup}`}</Button>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
-            );
-          })}
-          <div>
-            <Button
-              spacing="compact"
-              onClick={() => {
-                const first = columns.find((c) => c.value);
-                if (first) update({ filters: [...state.filters, { col: first.key, op: opsFor(first.filter ?? 'text')[0]!, value: '' }] });
-              }}
-            >
-              {t.addFilter}
-            </Button>
-          </div>
-        </div>
-      )}
+            </section>
+          </div>,
+          document.body,
+        )}
 
       {filtered.length === 0 ? (
         <div className="dt-empty">{rows.length === 0 ? empty : <p className="muted">{t.noMatch}</p>}</div>
