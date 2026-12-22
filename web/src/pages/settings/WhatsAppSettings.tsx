@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -61,10 +62,11 @@ export function WhatsAppSettings() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.settings.title, to: '/app/settings' }]} title={t.title} description={t.intro} />
+      <BackToSettings />
+      <PageHeader title={t.title} />
       <ErrorNotice error={error ?? q.error} />
       <div className="stack">
-        <Panel>
+        <Panel title={t.number}>
           {acc ? (
             <div className="stack">
               <p>{t.connected(acc.displayPhone ?? acc.phoneNumberId, acc.verifiedName ?? '')}</p>

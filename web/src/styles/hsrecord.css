@@ -1066,10 +1066,17 @@
 }
 
 .create-panel-foot {
+  display: flex;
+  justify-content: flex-end;
   position: sticky;
   inset-block-end: 0;
   padding-block: var(--ds-space-150);
   background-color: var(--ds-surface-overlay);
+}
+
+/* A window's main button is at its bottom right, after Cancel, however the form was written. */
+.create-panel-foot > [type='submit'] {
+  order: 1;
 }
 
 /* ---------- Automation builder: When → Only if → Then, one column ---------- */

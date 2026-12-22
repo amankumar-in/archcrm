@@ -1,7 +1,7 @@
 import { NotificationIcon } from '../../ui/icons';
 import { CrossIcon } from '../../ui/icons';
 import Button, { IconButton } from '../../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

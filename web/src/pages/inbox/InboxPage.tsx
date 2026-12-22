@@ -21,7 +21,7 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 import { MoveChatDialog } from './MoveChatDialog';
 
 const t = labels.inbox;
-const views = ['mine', 'unassigned', 'all', 'unread'] as const;
+const views = ['all', 'unread', 'mine', 'unassigned'] as const;
 type View = (typeof views)[number];
 
 /** The inbox for WhatsApp, Instagram and Messenger (Interakt's shared team inbox, HubSpot's Conversations): the list on the left, the thread on the right. */
@@ -56,7 +56,7 @@ export function InboxPage() {
 
   return (
     <>
-      {showList && <PageHeader crumbs={[{ label: labels.navGroups.sales }]} title={t.title} description={t.description} />}
+      {showList && <PageHeader title={t.title} />}
       <div className={`inbox${picked ? ' has-thread' : ''}`}>
         {showList && (
           <aside className="inbox-list" aria-label={t.title}>
@@ -101,7 +101,7 @@ export function InboxPage() {
             <ThreadView key={picked} target={picked} connected={Boolean(wa.data?.account)} onBack={() => set({ c: null })} onOpen={(c) => set({ c })} />
           ) : (
             <section className="inbox-thread inbox-pick">
-              <EmptyState header={t.pick} description={t.pickBody} />
+              <p className="muted">{t.pick}</p>
             </section>
           ))}
       </div>

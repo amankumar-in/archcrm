@@ -50,9 +50,15 @@ const claimBody = z.object({
   warrantyId: z.uuid().nullish(),
   assigneeId: opt(64),
   dueDate: z.iso.date().nullish(),
+  vendorId: z.uuid().nullish(),
+  photoId: z.uuid().nullish(),
 });
 
-async function checkRefs(ctx: WorkspaceContext, p: Project, b: { vendorId?: string | null; documentId?: string | null; warrantyId?: string | null; assigneeId?: string | null }) {
+async function checkRefs(ctx: WorkspaceContext, p: Project, b: { photoId?: string | null; vendorId?: string | null; documentId?: string | null; warrantyId?: string | null; assigneeId?: string | null }) {
+  if (b.photoId) {
+    const [ph] = await db.select({ id: projectPhoto.id }).from(projectPhoto).where(and(eq(projectPhoto.id, b.photoId), eq(projectPhoto.projectId, p.id)));
+    if (!ph) throw badRequest('That photo is not on this project.');
+  }
   if (b.vendorId) {
     const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, b.vendorId), eq(contact.workspaceId, ctx.workspace.id)));
     if (!c) throw badRequest('That vendor is not in your contacts.');
@@ -71,7 +77,7 @@ async function checkRefs(ctx: WorkspaceContext, p: Project, b: { vendorId?: stri
   }
 }
 
-const link = (projectId: string) => `/app/projects/${projectId}?tab=warranty`;
+const link = (projectId: string) => `/app/projects/${projectId}?tab=punch`;
 
 async function addClaim(p: Project, values: Omit<typeof warrantyClaim.$inferInsert, 'workspaceId' | 'projectId' | 'number'>) {
   return db.transaction(async (tx) => {
@@ -127,7 +133,7 @@ export async function warrantyRoutes(app: FastifyInstance) {
         .where(eq(projectWarranty.projectId, p.id))
         .orderBy(asc(projectWarranty.endsOn)),
       db
-        .select({ claim: warrantyClaim, assigneeName: user.name, item: projectWarranty.item, endsOn: projectWarranty.endsOn, visitNumber: siteVisit.number, visitAt: siteVisit.scheduledAt, visitStatus: siteVisit.status })
+        .select({ claim: warrantyClaim, vendorName: sql<string | null>`(select coalesce(company, name) from contact where id = ${warrantyClaim.vendorId})`, assigneeName: user.name, item: projectWarranty.item, endsOn: projectWarranty.endsOn, visitNumber: siteVisit.number, visitAt: siteVisit.scheduledAt, visitStatus: siteVisit.status })
         .from(warrantyClaim)
         .leftJoin(user, eq(user.id, warrantyClaim.assigneeId))
         .leftJoin(projectWarranty, eq(projectWarranty.id, warrantyClaim.warrantyId))

@@ -4,7 +4,7 @@
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

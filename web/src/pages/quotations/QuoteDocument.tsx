@@ -13,7 +13,7 @@ import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { AddIcon, ChevronDownIcon, ChevronLeftIcon, CrossIcon, ShowMoreHorizontalIcon as ShowMoreIcon } from '../../ui/icons';
 import { DragHandleVerticalIcon as DragIcon } from '../../ui/icons';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
@@ -27,7 +27,8 @@ import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatTime } from '../../lib/calendar';
 import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned, pickForTier, quoteNumber, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue, type LibraryItem, type QuoteDetail } from '../../lib/quotations';
-import { PersonField } from '../../components/People';
+import { PersonSelect } from '../../components/People';
+import { TextSelect } from '../../components/TextSelect';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -117,7 +118,10 @@ interface Step {
   label: string;
   share: string;
 }
-/** "50% booking advance" a line becomes a step with its share; a line without a percentage keeps its words. */
+/** A new line nobody has typed on: shown as one box, the rest comes with the first letter. */
+const untyped = (l: Item) => !l.description.trim() && !l.rate && !l.showDetails && !l.showSize && !l.lengthFt;
+
+/** "50% advance" a line becomes a step with its share; a line without a percentage keeps its words. */
 function parsePlan(text: string): Step[] {
   return text
     .split('\n')
@@ -310,10 +314,14 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const phone = useIsMobile();
   const [sendOpen, setSendOpen] = useState(false);
   const [preview, setPreview] = useState<QuoteDetail | null>(null);
-  // The payment schedule is the quotation's payment terms, one step a line ("50% booking advance"). Its first step is
-  // the booking advance, so the share is typed once and the retainer invoice, the print and the project agree.
+  // The payment schedule is the quotation's payment terms, one step a line ("50% advance"). Its first step is
+  // the advance, so the share is typed once and the advance invoice, the print and the project agree.
   const [plan, setPlan] = useState<Step[]>(() => parsePlan(q.paymentTerms ?? ''));
   const [planFocus, setPlanFocus] = useState<string | null>(null);
+  // Boxes come when they are wanted: the schedule reads as text until it is changed, the scope and reference until asked for.
+  const [planOpen, setPlanOpen] = useState(false);
+  const [scopeOpen, setScopeOpen] = useState(Boolean(q.scope));
+  const [refOpen, setRefOpen] = useState(Boolean(q.referenceNumber));
   const items = withSections(lines);
   const opts = { discountType: h.discountType, discountValue: num(h.discountValue), adjustment: num(h.adjustment), shipping: { amount: num(h.shipping), gstRate: num(h.shippingGstRate) } };
   const totals = quoteTotals(items.map(toNums), data.firm.state, h.placeOfSupply || null, opts);
@@ -494,7 +502,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     reverseCharge: h.reverseCharge,
     shipping: num(h.shipping),
     shippingGstRate: num(h.shippingGstRate),
-    // The first step of the payment schedule is the booking advance, whether or not the schedule was touched here.
+    // The first step of the payment schedule is the advance, whether or not the schedule was touched here.
     retainerPercent: (plan[0] && num(plan[0].share)) || null,
     contactId: h.contactId || null,
     placeOfSupply: h.placeOfSupply || null,
@@ -700,6 +708,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     return sum;
   };
   const otherState = h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? (states.find((s) => s.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : null;
+  const priced = totals.subtotal > 0 || num(h.discountValue) > 0 || num(h.shipping) > 0 || num(h.adjustment) !== 0;
   const missing: string[] = [];
   if (!data.firm.gstin) missing.push(t.missingGstin);
   if (!(data.firm.bank.number || data.firm.bank.upi)) missing.push(t.missingBank);
@@ -776,42 +785,59 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         <div className="qedit-cols" aria-label={quoteNumber(q.number, q.version)}>
           <div className="qedit-main">
             <section className="card qedit-client">
-              <header className="hstack">
-                <h2 className="card-title fill">{e.client}</h2>
-                {h.contactId && <Link className="lk" to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
-              </header>
               <div className="qedit-client-row">
                 <ContactTypeahead id="qd-customer" value={h.clientName} onChange={(clientName) => change({ clientName, contactId: '' })} onPick={(c) => void pickContact(c)} error={errors.clientName} />
-                <TextField id="qd-phone" label={e.phone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(clientPhone) => change({ clientPhone })} error={errors.clientPhone} />
-                <TextField id="qd-email" label={e.email} type="email" inputMode="email" value={h.clientEmail} onChange={(clientEmail) => change({ clientEmail })} error={errors.clientEmail} />
+                <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
               </div>
-              <div className="folds">
-                <details className="fold" open={billingOpen} onToggle={(ev) => setBillingOpen(ev.currentTarget.open)}>
-                  <summary>
-                    <span className="fold-title">{e.address}</span>
-                    <span className="fill">{addressParts.join(' · ')}</span>
-                    <ChevronDownIcon label="" size="small" color="currentColor" />
-                  </summary>
-                  <div className="qedit-address">
-                    <TextAreaField id="qd-addr" label={t.billingAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
-                    <TextAreaField id="qd-site" label={t.siteAddress} value={h.siteAddress} onChange={(siteAddress) => change({ siteAddress })} />
-                    <TextField id="qd-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => change({ clientGstin })} error={errors.clientGstin} />
+              {(h.clientName.trim() || h.clientPhone || h.clientEmail) && (
+                <>
+                  <div className="qedit-client-row">
+                    <TextField id="qd-phone" label={e.phone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(clientPhone) => change({ clientPhone })} error={errors.clientPhone} />
+                    <TextField id="qd-email" label={e.email} type="email" inputMode="email" value={h.clientEmail} onChange={(clientEmail) => change({ clientEmail })} error={errors.clientEmail} />
                   </div>
-                </details>
-              </div>
-            </section>
-            <section className="card qedit-subject">
-              <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
-              <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} />
+                <div className="folds">
+                  <details className="fold" open={billingOpen} onToggle={(ev) => setBillingOpen(ev.currentTarget.open)}>
+                    <summary>
+                      <span className="fold-title">{e.address}</span>
+                      <span className="fill">{addressParts.join(' · ')}</span>
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </summary>
+                    <div className="qedit-address">
+                      <TextAreaField id="qd-addr" label={t.billingAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
+                      <TextAreaField id="qd-site" label={t.siteAddress} value={h.siteAddress} onChange={(siteAddress) => change({ siteAddress })} />
+                      <TextField id="qd-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => change({ clientGstin })} error={errors.clientGstin} />
+                    </div>
+                  </details>
+                </div>
+                </>
+              )}
+              {scopeOpen && <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} />}
+              {(!scopeOpen || h.contactId) && (
+                <div className="hstack">
+                  {!scopeOpen && <button type="button" className="lk" onClick={() => setScopeOpen(true)}>{e.addScope}</button>}
+                  {h.contactId && <Link className="lk" to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
+                </div>
+              )}
             </section>
           </div>
           <aside className="card qedit-details">
             <h2 className="card-title">{e.details}</h2>
             <TextField id="qd-date" label={t.quoteDate} type="date" required value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
             <TextField id="qd-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(validUntil) => change({ validUntil })} error={errors.validUntil} />
-            <PersonField id="qd-sales" label={t.salesperson} value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
-            <SelectField id="qd-pos" label={t.placeOfSupply} options={states.map((s) => ({ key: s.key, label: s.label }))} value={h.placeOfSupply || null} onChange={(v) => change({ placeOfSupply: v ?? '' })} hint={otherState ? t.posOtherState(otherState) : undefined} />
-            <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
+            <div className="field">
+              <span className="field-label">{t.salesperson}</span>
+              <PersonSelect id="qd-sales" label={t.salesperson} inline value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
+            </div>
+            <div className="field">
+              <span className="field-label">{t.placeOfSupply}</span>
+              <TextSelect label={t.placeOfSupply} options={[...(h.placeOfSupply ? [] : [{ key: '', label: labels.leads.choose }]), ...states.map((s) => ({ key: s.key as string, label: s.label }))]} value={h.placeOfSupply} onChange={(placeOfSupply) => change({ placeOfSupply })} />
+              {otherState && <span className="field-hint">{t.posOtherState(otherState)}</span>}
+            </div>
+            {refOpen ? (
+              <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
+            ) : (
+              <button type="button" className="lk" onClick={() => setRefOpen(true)}>{e.addReference}</button>
+            )}
             <RecordBranch field kind="quotation" id={q.id} value={q.branchId} canEdit />
           </aside>
         </div>
@@ -834,7 +860,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             </div>
           )}
           <div className="qt" role="table" aria-labelledby="qd-items-title">
-            <div className="qt-head" role="row">
+            <div className={lines.every((l) => l.kind === 'item' && untyped(l)) ? 'qt-head is-off' : 'qt-head'} role="row">
               <span role="columnheader">{t.itemDetails}</span>
               <span role="columnheader" className="num">{t.qty}</span>
               <span role="columnheader">{t.unit}</span>
@@ -862,7 +888,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 <div
                   key={l.key}
                   id={`qd-row-${l.key}`}
-                  className={`qt-row${l.optional ? ' is-optional' : ''}${dragKey === l.key ? ' is-dragging' : ''}${flashKey === l.key ? ' is-flagged' : ''}`}
+                  className={`qt-row${untyped(l) ? ' is-bare' : ''}${l.optional ? ' is-optional' : ''}${dragKey === l.key ? ' is-dragging' : ''}${flashKey === l.key ? ' is-flagged' : ''}`}
                   role="row"
                   onDragOver={(e) => dragKey && e.preventDefault()}
                   onDrop={() => dropOn(l.key)}
@@ -906,13 +932,15 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                       {l.material && <span className="material-tag">{l.material}</span>}
                       {l.material && catalogue && <BrandPicker id={`qd-b-${l.key}`} items={library} tiers={catalogue.tiers} material={l.material} tierId={h.tierId} value={l.libraryItemId} onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity })} />}
                       {l.hsnSac && <span className="muted">{`${t.hsn} ${l.hsnSac}`}</span>}
-                      {!l.showDetails && (
+                      {!l.showDetails && !untyped(l) && (
                         <button type="button" className="link-button" onClick={() => setLine(l.key, { showDetails: true })}>
                           {t.addDescription}
                         </button>
                       )}
                     </div>
                   </div>
+                  {!untyped(l) && (
+                    <>
                   <Cell label={t.qty} className="num">
                     {(l.showSize || l.lengthFt || l.widthFt) && (
                       <span className="qt-size">
@@ -974,6 +1002,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     <span className={l.optional ? 'qt-optional-amount' : undefined}>{inr2(lineAmount(toNums(l)))}</span>
                     {(num(l.quantity) > 50_000 || lineAmount(toNums(l)) > 50_000_000) && <span className="qt-warn">{t.checkNumber}</span>}
                   </Cell>
+                    </>
+                  )}
                   <span className="qt-actions" role="cell">
                     <RowMenu
                       first={index === 0}
@@ -1004,33 +1034,49 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         <div className="qedit-cols">
           <div className="qedit-main">
             <section className="card qplan" aria-labelledby="qd-plan-title">
-              <h2 id="qd-plan-title" className="card-title">{e.plan}</h2>
-              <div className="qplan-table" role="table" aria-labelledby="qd-plan-title">
-                <div className="qplan-head" role="row">
-                  <span role="columnheader">{e.step}</span>
-                  <span role="columnheader">{e.share}</span>
-                  <span role="columnheader" className="num">{e.amount}</span>
-                  <span role="columnheader" />
-                </div>
-                {plan.map((r, i) => (
-                  <div key={r.key} className="qplan-row" role="row">
-                    <span role="cell">
-                      <Textfield aria-label={e.step} placeholder={e.stepPlaceholder} value={r.label} autoFocus={planFocus === r.key} onChange={(ev) => setStep(r.key, { label: ev.currentTarget.value })} />
-                    </span>
-                    <span role="cell">
-                      <Textfield aria-label={e.share} inputMode="decimal" value={r.share} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => setStep(r.key, { share: ev.currentTarget.value })} elemAfterInput={<span className="field-affix field-affix-after">%</span>} />
-                    </span>
-                    <span role="cell" className="num qplan-amount">{num(r.share) > 0 ? inr2(Math.round((totals.total * num(r.share)) / 100)) : ''}</span>
-                    <span role="cell">
-                      <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={`${e.removeStep} ${i + 1}`} onClick={() => writePlan(plan.filter((x) => x.key !== r.key))} />
-                    </span>
+              <header className="hstack">
+                <h2 id="qd-plan-title" className="card-title fill">{e.plan}</h2>
+                {!planOpen && <button type="button" className="lk" onClick={() => setPlanOpen(true)}>{labels.common.edit}</button>}
+              </header>
+              {planOpen ? (
+                <>
+                  <div className="qplan-table" role="table" aria-labelledby="qd-plan-title">
+                    <div className="qplan-head" role="row">
+                      <span role="columnheader">{e.step}</span>
+                      <span role="columnheader">{e.share}</span>
+                      <span role="columnheader" className="num">{e.amount}</span>
+                      <span role="columnheader" />
+                    </div>
+                    {plan.map((r, i) => (
+                      <div key={r.key} className="qplan-row" role="row">
+                        <span role="cell">
+                          <Textfield aria-label={e.step} placeholder={e.stepPlaceholder} value={r.label} autoFocus={planFocus === r.key} onChange={(ev) => setStep(r.key, { label: ev.currentTarget.value })} />
+                        </span>
+                        <span role="cell">
+                          <Textfield aria-label={e.share} inputMode="decimal" value={r.share} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => setStep(r.key, { share: ev.currentTarget.value })} elemAfterInput={<span className="field-affix field-affix-after">%</span>} />
+                        </span>
+                        <span role="cell" className="num qplan-amount">{num(r.share) > 0 ? inr2(Math.round((totals.total * num(r.share)) / 100)) : ''}</span>
+                        <span role="cell">
+                          <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={`${e.removeStep} ${i + 1}`} onClick={() => writePlan(plan.filter((x) => x.key !== r.key))} />
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <div className="hstack qplan-foot">
-                <button type="button" className="lk" onClick={addStep}>{`+ ${e.addStep}`}</button>
-                {planSum > 0 && planSum !== 100 && <span className="t-detail text-warning">{e.addsUpShort(planSum)}</span>}
-              </div>
+                  <div className="hstack qplan-foot">
+                    <button type="button" className="lk" onClick={addStep}>{`+ ${e.addStep}`}</button>
+                    {planSum > 0 && planSum !== 100 && <span className="t-detail text-warning">{e.addsUpShort(planSum)}</span>}
+                  </div>
+                </>
+              ) : (
+                <dl className="qplan-read">
+                  {plan.map((r) => (
+                    <div key={r.key}>
+                      <dt>{[num(r.share) ? `${num(r.share)}%` : '', r.label].filter(Boolean).join(' ')}</dt>
+                      <dd className="num">{num(r.share) > 0 && totals.total > 0 ? inr2(Math.round((totals.total * num(r.share)) / 100)) : ''}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
             </section>
 
             <section className="card qedit-folds">
@@ -1082,14 +1128,20 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           <aside className="card qtot" aria-live="polite">
             <h2 className="card-title">{e.total}</h2>
             <dl className="qtot-list">
-              <dt>{t.subtotal}</dt>
-              <dd>{inr2(totals.subtotal)}</dd>
+              {priced && (
+                <>
+                  <dt>{t.subtotal}</dt>
+                  <dd>{inr2(totals.subtotal)}</dd>
+                </>
+              )}
               {totals.discountTotal - totals.docDiscount > 0 && (
                 <>
                   <dt>{t.lineDiscounts}</dt>
                   <dd>{`− ${inr2(totals.discountTotal - totals.docDiscount)}`}</dd>
                 </>
               )}
+              {priced && (
+                <>
               <dt>
                 {e.discount}
                 {totals.docDiscount > 0 && <span className="qtot-sub">{`− ${inr2(totals.docDiscount)}`}</span>}
@@ -1111,6 +1163,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   }
                 />
               </dd>
+                </>
+              )}
               {totals.taxable !== totals.subtotal && (
                 <>
                   <dt>{t.taxable}</dt>
@@ -1118,12 +1172,14 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 </>
               )}
               {totals.taxBreakup
-                .filter((b) => b.rate > 0)
+                .filter((b) => b.rate > 0 && b.taxable > 0)
                 .flatMap((b) =>
                   totals.interState
                     ? [<Pair key={`i${b.rate}`} label={t.igstAt(b.rate)} value={inr2(b.igst)} />]
                     : [<Pair key={`c${b.rate}`} label={t.cgstAt(b.rate)} value={inr2(b.cgst)} />, <Pair key={`s${b.rate}`} label={t.sgstAt(b.rate)} value={inr2(b.sgst)} />],
                 )}
+              {priced && (
+                <>
               <dt>{e.transport}</dt>
               <dd>
                 <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={labels.quoteX.transport} inputMode="decimal" value={h.shipping} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => change({ shipping: ev.currentTarget.value })} />
@@ -1140,6 +1196,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <dd>
                 <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => change({ adjustment: ev.currentTarget.value })} />
               </dd>
+                </>
+              )}
               {totals.roundOff !== 0 && (
                 <>
                   <dt>{t.roundOff}</dt>

@@ -33,6 +33,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { activeWorkspace, api } from '../../lib/api';
 import { useMembers } from '../../lib/leads';
+import { CallModal, isCall } from './CallModal';
 import { isOverdueTask, workHref, workKey, type BoardData, type BoardTask } from '../../lib/taskboard';
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
@@ -108,6 +109,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   // The column a new task starts in: the one whose button was pressed, or the one on screen on a phone.
   const [newIn, setNewIn] = useState<string | null>(null);
   const [phoneColumn, setPhoneColumn] = useState<string | null>(null);
+  const [calling, setCalling] = useState<BoardTask | null>(null);
   const navigate = useNavigate();
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -140,6 +142,8 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     else set({ task: id });
   };
   const toggleDone = async (x: BoardTask) => {
+    // Ticking a call asks how it went. (The window is drawn once, outside the rows, so a press in it opens no row.)
+    if (x.status !== 'done' && isCall(x)) return setCalling(x);
     const next = x.status === 'done' ? 'open' : 'done';
     const save = async (status: string) => {
       await api(`/api/tasks/${x.id}`, { method: 'PATCH', quiet: true, json: { status } });
@@ -210,22 +214,27 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     </DropdownMenu>
   );
 
-  const panel = openId && data && (
-    <TaskPanel
-      taskId={openId === 'new' ? null : openId}
-      board={data}
-      defaults={{ assignedTo: scope === 'mine' ? (user?.id ?? null) : null, projectId: scope === 'project' ? projectId || null : null, statusId: openId === 'new' ? (newIn ?? (isMobile && view === 'board' ? phoneColumn : null)) : null }}
-      onClose={() => {
-        setNewIn(null);
-        set({ task: null });
-      }}
-      // A new task closes the form and shows in the list, so the next one is one press away.
-      onCreated={(id) => {
-        setNewIn(null);
-        set({ task: null });
-        toast(b.created, { actions: [{ label: b.openTask, run: () => set({ task: id }) }] });
-      }}
-    />
+  const panel = (
+    <>
+      {calling && <CallModal task={calling} onClose={() => setCalling(null)} />}
+      {openId && data && (
+        <TaskPanel
+          taskId={openId === 'new' ? null : openId}
+          board={data}
+          defaults={{ assignedTo: scope === 'mine' ? (user?.id ?? null) : null, projectId: scope === 'project' ? projectId || null : null, statusId: openId === 'new' ? (newIn ?? (isMobile && view === 'board' ? phoneColumn : null)) : null }}
+          onClose={() => {
+            setNewIn(null);
+            set({ task: null });
+          }}
+          // A new task closes the form and shows in the list, so the next one is one press away.
+          onCreated={(id) => {
+            setNewIn(null);
+            set({ task: null });
+            toast(b.created, { actions: [{ label: b.openTask, run: () => set({ task: id }) }] });
+          }}
+        />
+      )}
+    </>
   );
 
   if (isMobile) {
@@ -401,7 +410,7 @@ function DoneButton({ task, onDone }: { task: BoardTask; onDone: (x: BoardTask) 
   const { can } = useSession();
   const done = task.status === 'done';
   // Snags and RFIs are closed on their project.
-  if ((task.kind ?? 'task') !== 'task' || !can('tasks.edit')) return <span className="tp-done is-none" aria-hidden="true" />;
+  if (task.kind === 'followup' ? !can('leads.view') : (task.kind ?? 'task') !== 'task' || !can('tasks.edit')) return <span className="tp-done is-none" aria-hidden="true" />;
   return (
     <button
       type="button"

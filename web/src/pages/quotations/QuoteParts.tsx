@@ -2,7 +2,7 @@
 // Zoho's "What's next?" banner and the quotation's history.
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Select from '@atlaskit/select';
 import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';

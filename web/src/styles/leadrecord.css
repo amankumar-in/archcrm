@@ -516,25 +516,6 @@
   max-inline-size: 48rem;
 }
 
-.nset-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nset-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-200);
-  padding: var(--ds-space-150) 0;
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-}
-
-.nset-list li:last-child {
-  border-block-end: 0;
-}
-
 .nset-text {
   display: flex;
   flex-direction: column;
@@ -574,17 +555,11 @@
   cursor: pointer;
 }
 
-.ctag-edit,
-.ctag-colors,
-.ctag-new {
+.ctag-colors {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-100);
-}
-
-.ctag-new {
-  margin-block-start: var(--ds-space-150);
 }
 
 .merge-list,

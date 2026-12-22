@@ -7,7 +7,7 @@ import { toast } from '../../components/Toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { Link, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
@@ -18,6 +18,7 @@ import { displayStatus, inr0, inr2, quoteNumber, statusAppearance, useNewQuote }
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { type Tools, useProjectTools } from './ProjectTools';
+import { useSnags } from './Snags';
 import { useVisitOptions } from '../../lib/visits';
 
 const t = labels.hub;
@@ -116,7 +117,7 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
   const pv = labels.projectView;
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
   const late = data.stages.filter((s) => isLate(s, data.today));
-  const snags = tools?.punch.filter((x) => x.status !== 'closed') ?? [];
+  const snags = useSnags(data.project.id, tools?.punch).items.filter((x) => x.status !== 'closed');
   const toCheck = snags.filter((x) => x.status === 'ready_for_review').length;
   const rfis = tools?.rfis.filter((x) => x.status === 'open').length ?? 0;
   const f = data.figures;
@@ -148,10 +149,9 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
         </Link>
       )}
       {data.canSeeMoney && f && (
-        <Link to={`${base}/${money ? 'materials' : 'money'}`} className="card tile">
+        <Link to={`${base}/money`} className="card tile">
           <span className="t-detail">{pv.spent}</span>
           <span className="t-num">{inr0(costsSoFar(f))}</span>
-          <span className="tile-sub">{pv.spentSub(inr0(f.purchases), f.purchaseOrders)}</span>
         </Link>
       )}
       {!money && (
@@ -163,6 +163,38 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
         </Link>
       )}
     </div>
+  );
+}
+
+interface Cost { key: string; date: string; who: string; what: string; amount: number; to: string | null }
+
+/** What the job has cost, one line each: date, who, what, how much. */
+export function ProjectCosts({ projectId }: { projectId: string }) {
+  const pv = labels.projectView;
+  const [all, setAll] = useState(false);
+  const q = useQuery({ queryKey: ['project-costs', projectId], queryFn: () => api<{ total: number; costs: Cost[] }>(`/api/projects/${projectId}/costs`) });
+  if (!q.data) return <ErrorNotice error={q.error} />;
+  const { costs, total } = q.data;
+  return (
+    <Card title={pv.spent} actions={costs.length > 0 && <span className="t-num-sm">{inr0(total)}</span>}>
+      {costs.length === 0 ? (
+        <p className="muted">{pv.noCosts}</p>
+      ) : (
+        <ul className="cost-rows">
+          {(all ? costs : costs.slice(0, 8)).map((c) => (
+            <li key={c.key}>
+              <span className="muted cost-date">{formatDate(c.date)}</span>
+              <span className="cost-main">
+                <span className="strong">{c.who}</span>
+                {c.to ? <Link className="lk" to={c.to}>{c.what}</Link> : <span className="muted">{c.what}</span>}
+              </span>
+              <span className="cost-amount">{inr0(c.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!all && costs.length > 8 && <Button appearance="subtle" spacing="compact" onClick={() => setAll(true)}>{pv.allCosts(costs.length)}</Button>}
+    </Card>
   );
 }
 

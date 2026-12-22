@@ -91,7 +91,7 @@ export interface ProjectDetail {
   reports: Report[];
   photoCount: number;
   today: string;
-  milestones: Array<{ id: string; label: string; percent: number; stageId: string | null; stageName: string | null; due: number | null; received: number; isDue: boolean }>;
+  milestones: Array<{ id: string; label: string; percent: number; stageId: string | null; stageName: string | null; due: number | null; received: number; isDue: boolean; invoice: { id: string; number: string | null; status: string; kind: string } | null; /** No tax invoice bills this step yet, and no unpaid advance invoice asks for it. */ canBill: boolean }>;
   milestoneTotal: number;
   coverUrl?: string | null;
   deal?: { id: string; number: number; name: string; stage: string | null; value: number | null } | null;

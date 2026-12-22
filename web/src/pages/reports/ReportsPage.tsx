@@ -1,10 +1,8 @@
-import Button, { LinkButton } from '../../ui/Button';
-import Select from '@atlaskit/select';
-import Textfield from '@atlaskit/textfield';
+import Button from '../../ui/Button';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
 import { MoneyField, SelectField, TextField } from '../../components/fields';
@@ -13,11 +11,16 @@ import { api } from '../../lib/api';
 import { inrShort, usePipelines } from '../../lib/deals';
 import { useMembers } from '../../lib/leads';
 import { PeopleField, PersonSelect } from '../../components/People';
+import { TextSelect } from '../../components/TextSelect';
+import { DayPick } from '../../components/DayPick';
+import { inr } from '../../lib/money';
+import { LostBreakdown } from './LostReport';
 import { labels } from '../../labels';
+import { useIsMobile } from '../../shell/use-is-mobile';
+import { leadValueBasis } from '../../lib/lead-value';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.reports;
-const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
 const KEYS = ['funnel', 'sources', 'acquisition', 'forecast', 'response', 'winloss', 'team', 'visits', 'collections', 'margin'] as const;
 type Key = (typeof KEYS)[number];
 /** Money columns the server sends as text ("Overpaid ₹32,851", "No purchases yet"). */
@@ -82,12 +85,12 @@ function rangeFor(key: string, todayIso: string): { from: string; to: string } {
 
 const niceDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-function fmt(v: string | number | null | undefined, format: Format): string {
-  if (v == null || v === '') return '—';
+function fmt(v: string | number | null | undefined, format: Format, full = false): string {
+  if (v == null || v === '') return '';
   if (typeof v === 'string') return v;
   switch (format) {
     case 'inr':
-      return inrShort(v);
+      return full ? inr(v) : inrShort(v);
     case 'pct':
       return `${v}%`;
     case 'minutes':
@@ -100,7 +103,9 @@ function fmt(v: string | number | null | undefined, format: Format): string {
 }
 
 export function ReportsPage() {
+  const isMobile = useIsMobile();
   const { can } = useSession();
+  const named = useNamed();
   const [params, setParams] = useSearchParams();
   const pipelines = usePipelines().data?.pipelines ?? [];
   const [todayIso] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
@@ -143,8 +148,8 @@ export function ReportsPage() {
   });
   const data = report.data?.key === (customId ? `custom:${customId}` : key) ? report.data : undefined;
 
-  const rangeOptions = Object.entries(t.ranges).map(([value, label]) => ({ value, label }));
-  const pipelineOptions = [{ value: '', label: t.allPipelines }, ...pipelines.map((p) => ({ value: p.id, label: p.name }))];
+  const rangeOptions = Object.entries(t.ranges).map(([value, label]) => ({ key: value, label }));
+  const pipelineOptions = [{ key: '', label: t.allPipelines }, ...pipelines.map((p) => ({ key: p.id, label: p.name }))];
 
   const exportCsv = () => {
     if (!data) return;
@@ -152,7 +157,7 @@ export function ReportsPage() {
       const safe = /^[=+\-@]/.test(v) ? `'${v}` : v;
       return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
     };
-    const head = data.columns.map((c) => c.label ?? t.col[c.key] ?? c.key);
+    const head = data.columns.map((c) => c.label ?? named(t.col, c.key));
     const lines = data.rows.map((r) => data.columns.map((c) => cell(c.key === 'step' ? (t.steps[String(r[c.key])] ?? String(r[c.key])) : r[c.key] == null ? '' : String(r[c.key]))).join(','));
     const blob = new Blob([`\uFEFF${[head.map(cell).join(','), ...lines].join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -171,16 +176,25 @@ export function ReportsPage() {
         actions={
           <span className="quick-actions no-print">
             {key === 'acquisition' && can('settings.workspace') && <Button onClick={() => setSpending(true)}>{t.spendButton}</Button>}
-            <LinkButton href="/app/reports/lost">{labels.lost.openReport}</LinkButton>
             <Button onClick={exportCsv} isDisabled={!data?.rows.length}>
               {t.exportCsv}
             </Button>
-            <Button onClick={() => window.print()}>{t.print}</Button>
+            {!isMobile && <Button onClick={() => window.print()}>{t.print}</Button>}
             <Button onClick={() => setScheduling(true)}>{t.schedule.button}</Button>
           </span>
         }
       />
       <div className="reports">
+        {isMobile ? (
+          <div className="no-print">
+            <TextSelect
+              label={t.title}
+              value={customId ?? key}
+              options={[...keys.map((k) => ({ key: k as string, label: t.list[k]!.name })), ...saved.map((r) => ({ key: r.id, label: r.name })), { key: 'new', label: t.newReport }]}
+              onChange={(v) => (v === 'new' ? setBuilding(true) : saved.some((r) => r.id === v) ? set({ custom: v, report: null }) : set({ report: v === 'funnel' ? null : v, custom: null }))}
+            />
+          </div>
+        ) : (
         <nav className="report-nav no-print" aria-label={t.title}>
           <div className="report-nav-group">
             <h2 className="report-nav-title">{t.myReports}</h2>
@@ -206,10 +220,11 @@ export function ReportsPage() {
             </div>
           ))}
         </nav>
+        )}
         <section className="report-main stack-sm">
           <div>
-            <h2 className="report-title">{customId ? (current?.name ?? data?.name ?? '') : t.list[key]!.name}</h2>
-            <p className="muted">{customId ? t.customAbout : t.list[key]!.about}</p>
+            {!isMobile && <h2 className="report-title">{customId ? (current?.name ?? data?.name ?? '') : t.list[key]!.name}</h2>}
+            {!customId && t.list[key]!.about && <p className="muted">{t.list[key]!.about}</p>}
             {customId && current && (
               <Button
                 spacing="compact"
@@ -226,29 +241,19 @@ export function ReportsPage() {
             )}
           </div>
           <div className="toolbar no-print">
-            <div className="toolbar-select toolbar-view">
-              <Select aria-label={t.range} options={rangeOptions} value={rangeOptions.find((o) => o.value === rangeKey)} onChange={(o) => set(o?.value === 'custom' ? { range: 'custom', from, to } : { range: o?.value === 'this_month' ? null : (o?.value ?? null), from: null, to: null })} {...sel} />
-            </div>
+            <TextSelect label={t.range} options={rangeOptions} value={rangeKey} onChange={(v) => set(v === 'custom' ? { range: 'custom', from, to } : { range: v === 'this_month' ? null : v, from: null, to: null })} />
             {custom && (
               <>
-                <div className="toolbar-date">
-                  <Textfield isCompact type="date" aria-label={t.from} value={from} max={to} onChange={(e) => set({ from: e.currentTarget.value })} />
-                </div>
-                <div className="toolbar-date">
-                  <Textfield isCompact type="date" aria-label={t.to} value={to} min={from} onChange={(e) => set({ to: e.currentTarget.value })} />
-                </div>
+                <DayPick label={t.from} value={from} onChange={(v) => set({ from: v })} />
+                <DayPick label={t.to} value={to} min={from} onChange={(v) => set({ to: v })} />
               </>
             )}
-            <div className={`toolbar-select${owner ? ' is-on' : ''}`}>
-              <PersonSelect label={t.owner} teams extra={[{ value: '', label: t.everyone }]} value={owner ?? ''} onChange={(v) => set({ owner: v || null })} />
-            </div>
+            <PersonSelect inline label={t.owner} teams extra={[{ value: '', label: t.everyone }]} value={owner ?? ''} onChange={(v) => set({ owner: v || null })} />
             {key === 'winloss' && pipelines.length > 1 && (
-              <div className={`toolbar-select${pipelineId ? ' is-on' : ''}`}>
-                <Select aria-label={t.pipeline} options={pipelineOptions} value={pipelineOptions.find((o) => o.value === pipelineId) ?? pipelineOptions[0]} onChange={(o) => set({ pipeline: o?.value ?? null })} {...sel} />
-              </div>
+              <TextSelect label={t.pipeline} options={pipelineOptions} value={pipelineId} onChange={(v) => set({ pipeline: v || null })} />
             )}
             <span className="spacer" />
-            {data?.previous && <span className="toolbar-note">{t.vsPrevious(niceDate(data.previous.from), niceDate(data.previous.to))}</span>}
+            {data?.previous && data.kpis.some((k) => k.prev) && <span className="toolbar-note">{t.vsPrevious(niceDate(data.previous.from), niceDate(data.previous.to))}</span>}
           </div>
           <ErrorNotice error={report.error} />
           {!data ? (
@@ -260,7 +265,7 @@ export function ReportsPage() {
                   <KpiTile key={k.key} kpi={k} />
                 ))}
               </div>
-              {data.chart && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
+              {data.chart && (customId || key !== 'winloss') && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
               <div className="surface">
                 {data.rows.length === 0 ? (
                   <p className="muted">{t.noRows}</p>
@@ -271,7 +276,7 @@ export function ReportsPage() {
                         <tr>
                           {data.columns.map((c) => (
                             <th key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r' : undefined}>
-                              {c.label ?? t.col[c.key] ?? c.key}
+                              {c.label ?? named(t.col, c.key)}
                             </th>
                           ))}
                         </tr>
@@ -280,7 +285,7 @@ export function ReportsPage() {
                         {data.rows.map((r, i) => (
                           <tr key={i}>
                             {data.columns.map((c, ci) => {
-                              const text = c.key === 'step' ? (t.steps[String(r[c.key])] ?? r[c.key]) : fmt(r[c.key], c.format);
+                              const text = c.key === 'step' ? (t.steps[String(r[c.key])] ?? r[c.key]) : fmt(r[c.key], c.format, true);
                               return (
                                 <td key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r num' : undefined}>
                                   {ci === 0 && typeof r._link === 'string' ? (
@@ -300,6 +305,7 @@ export function ReportsPage() {
                   </div>
                 )}
               </div>
+              {!customId && key === 'winloss' && <LostBreakdown from={from} to={to} owner={owner} />}
             </>
           )}
         </section>
@@ -464,18 +470,24 @@ function SpendModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
   );
 }
 
+/** Sums of lead values say whether they are before or with GST, as set in Organization details. */
+const ofLeads = new Set(['bookedValue', 'avgDeal', 'openValue', 'weighted', 'commit']);
+function useNamed() {
+  const { workspace } = useSession();
+  return (names: Record<string, string>, key: string) => (ofLeads.has(key) ? `${names[key] ?? key}, ${leadValueBasis(workspace)}` : (names[key] ?? key));
+}
+
 function KpiTile({ kpi }: { kpi: ReportData['kpis'][number] }) {
-  const has = kpi.prev !== undefined;
-  const change = has && kpi.value != null && kpi.prev != null && kpi.prev !== 0 ? Math.round(((kpi.value - kpi.prev) / Math.abs(kpi.prev)) * 100) : null;
+  const named = useNamed();
+  const change = kpi.prev !== undefined && kpi.value != null && kpi.prev != null && kpi.prev !== 0 ? Math.round(((kpi.value - kpi.prev) / Math.abs(kpi.prev)) * 100) : null;
   const good = change == null || change === 0 ? null : (change > 0) !== Boolean(kpi.lowerIsBetter);
   return (
     <div className="kpi">
-      <span className="kpi-label">{kpi.label ?? t.kpi[kpi.key] ?? kpi.key}</span>
-      <span className="kpi-value">{fmt(kpi.value, kpi.format)}</span>
-      {has && (
+      <span className="kpi-label">{kpi.label ?? named(t.kpi, kpi.key)}</span>
+      <span className="kpi-value">{fmt(kpi.value, kpi.format) || '—'}</span>
+      {change != null && (
         <span className={good == null ? 'kpi-sub is-flat' : good ? 'kpi-sub' : 'kpi-sub is-bad'}>
-          {change != null ? (change === 0 ? t.noChange : t.change(change)) : kpi.prev ? t.noChange : t.noPrevious}
-          {change != null && ` · ${fmt(kpi.prev, kpi.format)}`}
+          {change === 0 ? t.noChange : `${t.change(change)} · ${fmt(kpi.prev, kpi.format)}`}
         </span>
       )}
     </div>

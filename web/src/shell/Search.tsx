@@ -17,7 +17,7 @@ import { formatPhone, timeAgo, whatsappUrl } from '../lib/leads';
 import { pushRecent, recentItems } from '../lib/recent';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
-import { allNavItems, settingsItem, seesItem } from './nav';
+import { allNavItems, otherPages, settingsItem, seesItem } from './nav';
 import { useSettingsPages } from './SettingsLayout';
 
 const f = labels.find;
@@ -27,7 +27,6 @@ const typeName = (k: string) => f.types[k] ?? k;
 const TYPES = [
   { key: 'leads', path: '/app/leads' },
   { key: 'contacts', path: '/app/contacts' },
-  { key: 'deals', path: '/app/pipeline' },
   { key: 'projects', path: '/app/projects' },
   { key: 'quotations', path: '/app/quotations' },
   { key: 'invoices', path: '/app/invoices' },
@@ -147,7 +146,6 @@ export const goKeys: Array<{ key: string; path: string; label: string; permissio
   { key: 'w', path: '/app/tasks', label: labels.nav.tasks, permission: 'tasks.view' },
   { key: 'c', path: '/app/calendar', label: labels.nav.calendar, permission: 'calendar.view' },
   { key: 'l', path: '/app/leads', label: labels.nav.leads, permission: 'leads.view' },
-  { key: 'd', path: '/app/pipeline', label: labels.nav.pipeline, permission: 'deals.view' },
   { key: 'q', path: '/app/quotations', label: labels.nav.quotations, permission: 'quotations.view' },
   { key: 'n', path: '/app/contacts', label: labels.nav.contacts, permission: 'contacts.view' },
   { key: 'p', path: '/app/projects', label: labels.nav.projects, permission: 'projects.view' },
@@ -167,7 +165,7 @@ function usePageRows(term: string): Row[] {
   return useMemo(() => {
     const t = term.trim().toLowerCase();
     if (t.length < 2) return [];
-    const pages = [...allNavItems.filter((i) => seesItem(i, can)), settingsItem].map((i) => ({ key: `page${i.path}`, group: f.pages, to: i.path, title: i.label, sub: '', path: i.path }));
+    const pages = [...[...allNavItems, ...otherPages].filter((i) => seesItem(i, can)), settingsItem].map((i) => ({ key: `page${i.path}`, group: f.pages, to: i.path, title: i.label, sub: '', path: i.path }));
     const set = settings.flatMap((g) => g.items.filter((i) => i.show).map((i) => ({ key: `set${i.to}`, group: f.pages, to: i.to, title: i.label, sub: `${labels.nav.settings} · ${g.title}`, path: '/app/settings' })));
     return [...pages, ...set].filter((r) => r.title.toLowerCase().includes(t)).slice(0, 6);
   }, [term, can, settings]);
@@ -519,7 +517,6 @@ function useCommands(onClose: () => void): Command[] {
   return [
     ...(can('leads.create') ? [{ key: 'c-lead', group: f.create, label: f.createLabel(top.createLead), path: '/app/leads', run: create('lead', '/app/leads') }] : []),
     ...(can('contacts.create') ? [{ key: 'c-contact', group: f.create, label: f.createLabel(top.createContact), path: '/app/contacts', run: create('contact', '/app/contacts') }] : []),
-    ...(can('deals.create') ? [{ key: 'c-deal', group: f.create, label: f.createLabel(top.createDeal), path: '/app/pipeline', run: to('/app/pipeline?add=1') }] : []),
     ...(can('tasks.create') ? [{ key: 'c-task', group: f.create, label: f.createLabel(top.createTask), path: '/app/tasks', run: create('task', '/app/tasks') }] : []),
     ...(can('calendar.create') ? [{ key: 'c-meet', group: f.create, label: f.createLabel(top.createMeeting), path: '/app/calendar', run: to('/app/calendar?new=1') }] : []),
     ...(can('site_visits.create') ? [{ key: 'c-visit', group: f.create, label: f.createLabel(top.createVisit), path: '/app/site-visits', run: create('visit', '/app/site-visits') }] : []),

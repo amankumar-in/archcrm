@@ -2,7 +2,7 @@ import { Picks } from '../../ui/Picks';
 import { WhenField } from '../../components/WhenField';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';

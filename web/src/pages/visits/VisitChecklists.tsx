@@ -90,7 +90,7 @@ function ChecklistCard({ visit, list, saved, canEdit }: { visit: VisitRef; list:
                   {it.required ? ' *' : ''}
                 </span>
                 {it.type === 'choice' ? (
-                  <Select isDisabled={!canEdit} aria-label={it.label} isClearable options={(it.options ?? []).map((o) => ({ value: o, label: o }))} value={answers[it.id] ? { value: String(answers[it.id]), label: String(answers[it.id]) } : null} onChange={(o) => set(it.id, o?.value ?? null, true)} />
+                  <Select classNamePrefix="modal-select" isDisabled={!canEdit} aria-label={it.label} isClearable options={(it.options ?? []).map((o) => ({ value: o, label: o }))} value={answers[it.id] ? { value: String(answers[it.id]), label: String(answers[it.id]) } : null} onChange={(o) => set(it.id, o?.value ?? null, true)} />
                 ) : (
                   <Textfield
                     isDisabled={!canEdit}

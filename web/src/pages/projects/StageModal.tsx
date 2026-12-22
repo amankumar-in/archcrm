@@ -1,6 +1,6 @@
 // The one form for a stage, opened from the schedule list and from the timeline.
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, useConfirm } from '../../components/common';

@@ -1,10 +1,12 @@
+import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import Lozenge from '@atlaskit/lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ErrorNotice, PageHeader, Panel, useConfirm } from '../../components/common';
+import { ErrorNotice, PageHeader, useConfirm } from '../../components/common';
+import { Card } from '../../ui/Card';
 import { MultiSelectField, SelectField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { api } from '../../lib/api';
@@ -67,6 +69,8 @@ export function DeveloperSettings() {
   const [confirm, confirmUi] = useConfirm();
   const [secret, setSecret] = useState<{ title: string; value: string } | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  // The forms for a new key and a new webhook open only when asked for.
+  const [adding, setAdding] = useState<'key' | 'hook' | null>(null);
   const [k, setK] = useState({ name: '', access: 'read' });
   const [h, setH] = useState<{ url: string; events: string[] }>({ url: '', events: ['lead.created'] });
   const run = async (fn: () => Promise<void>) => {
@@ -80,13 +84,13 @@ export function DeveloperSettings() {
   const base = API_URL || window.location.origin;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
+      <BackToSettings />
+      <PageHeader title={t.title} />
       <ErrorNotice error={error ?? keys.error ?? hooks.error} />
       <div className="stack">
-        <Panel title={t.keys}>
+        <Card title={t.keys} actions={adding !== 'key' && <Button spacing="compact" onClick={() => setAdding('key')}>{t.newKey}</Button>}>
           <div className="form">
-            <p className="muted">{t.keysHelp(base)}</p>
-            {(keys.data?.keys ?? []).length === 0 ? (
+                        {(keys.data?.keys ?? []).length === 0 ? (
               <p className="muted">{t.noKeys}</p>
             ) : (
               <ul className="site-list">
@@ -117,8 +121,9 @@ export function DeveloperSettings() {
                 ))}
               </ul>
             )}
-            <fieldset className="fieldset">
+            {adding === 'key' && <fieldset className="fieldset">
               <legend>{t.newKey}</legend>
+              <p className="muted">{t.keysHelp(base)}</p>
               <TextField id="key-name" label={t.keyName} hint={t.keyNameHint} value={k.name} onChange={(name) => setK({ ...k, name })} />
               <SelectField id="key-access" label={t.access} options={Object.entries(t.accessOptions).map(([key, label]) => ({ key, label }))} value={k.access} onChange={(access) => setK({ ...k, access: access ?? 'read' })} />
               <span>
@@ -130,20 +135,21 @@ export function DeveloperSettings() {
                       const r = await api<{ token: string }>('/api/api-keys', { method: 'POST', json: { name: k.name.trim(), access: k.access } });
                       setSecret({ title: t.tokenOnce, value: r.token });
                       setK({ name: '', access: 'read' });
+                      setAdding(null);
                       await keys.refetch();
                     })
                   }
                 >
                   {t.create}
                 </Button>
+                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
               </span>
-            </fieldset>
+            </fieldset>}
           </div>
-        </Panel>
-        <Panel title={t.webhooks}>
+        </Card>
+        <Card title={t.webhooks} actions={adding !== 'hook' && <Button spacing="compact" onClick={() => setAdding('hook')}>{t.newWebhook}</Button>}>
           <div className="form">
-            <p className="muted">{t.webhooksHelp}</p>
-            {(hooks.data?.webhooks ?? []).length === 0 ? (
+                        {(hooks.data?.webhooks ?? []).length === 0 ? (
               <p className="muted">{t.noWebhooks}</p>
             ) : (
               <ul className="site-list">
@@ -184,8 +190,9 @@ export function DeveloperSettings() {
                 ))}
               </ul>
             )}
-            <fieldset className="fieldset">
+            {adding === 'hook' && <fieldset className="fieldset">
               <legend>{t.newWebhook}</legend>
+              <p className="muted">{t.webhooksHelp}</p>
               <TextField id="hook-url" label={t.url} type="url" inputMode="text" value={h.url} onChange={(url) => setH({ ...h, url })} />
               <MultiSelectField id="hook-events" label={t.events} options={(hooks.data?.events ?? []).map((e) => ({ key: e, label: t.eventNames[e] ?? e }))} value={h.events} onChange={(events) => setH({ ...h, events })} />
               <span>
@@ -197,16 +204,18 @@ export function DeveloperSettings() {
                       const r = await api<{ secret: string }>('/api/webhooks', { method: 'POST', json: { url: h.url.trim(), events: h.events } });
                       setSecret({ title: t.secretOnce, value: r.secret });
                       setH({ url: '', events: ['lead.created'] });
+                      setAdding(null);
                       await hooks.refetch();
                     })
                   }
                 >
                   {t.add}
                 </Button>
+                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
               </span>
-            </fieldset>
+            </fieldset>}
           </div>
-        </Panel>
+        </Card>
       </div>
       {confirmUi}
       {secret && <SecretModal title={secret.title} value={secret.value} onClose={() => setSecret(null)} />}

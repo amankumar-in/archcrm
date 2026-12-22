@@ -37,6 +37,11 @@ describe('data and privacy', () => {
     expect(log).toEqual(expect.arrayContaining(['teams.post', 'privacy.post']));
     const signins = (await call(app, owner, 'GET', '/api/audit?kind=signins')).json().entries;
     expect(signins.length).toBeGreaterThan(0);
+    // A deletion says what was deleted and by what name, never an address inside the app.
+    expect((await call(app, owner, 'DELETE', `/api/leads/${lead.id}`)).statusCode).toBeLessThan(300);
+    const gone = (await call(app, owner, 'GET', '/api/audit?kind=deletions')).json().entries;
+    expect(gone[0]).toMatchObject({ action: 'leads.delete', target: expect.stringMatching(/^Erased person/) });
+    expect(gone.some((e: { target: string | null }) => e.target?.startsWith('/api/'))).toBe(false);
   });
 });
 

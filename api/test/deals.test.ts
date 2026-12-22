@@ -55,8 +55,8 @@ describe('pipeline and deals', () => {
     const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Arjun Kapoor', phone: '9811122233', source: 'referral' })).json().lead;
     const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {})).json().deal;
     const won = stages.find((s) => s.kind === 'won')!;
-    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id })).json().message).toBe('Enter the deal value to mark it booked.');
-    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 500000 })).json().message).toBe('Enter the booking advance received.');
+    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id })).json().message).toBe('Enter the value to mark it booked.');
+    expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 500000 })).json().message).toBe('Enter the advance received.');
     expect((await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 500000, advanceAmount: 900000 })).statusCode).toBe(400);
     const ok = await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won.id, value: 500000, advanceAmount: 50000 });
     expect(ok.json().deal).toMatchObject({ advanceAmount: 50000, value: 500000 });
@@ -151,7 +151,7 @@ describe('pipeline editor (Pipedrive)', () => {
     expect((await call(app, owner, 'DELETE', `/api/deals/${dl.id}`)).statusCode).toBe(204);
     // With its deal gone the lead is open again, and a new deal never reuses the deleted one's number.
     const status = async () => (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().lead.status;
-    expect(await status()).toBe('qualified');
+    expect(await status()).toBe('contacted');
     const other = (await call(app, owner, 'POST', '/api/leads', { name: 'Next One', phone: '9812300004', source: 'website' })).json().lead;
     const next = (await call(app, owner, 'POST', '/api/deals', { leadId: other.id, name: 'Next deal', stageId: p.stages[0].id })).json().deal;
     expect(next.number).toBe(dl.number + 1);

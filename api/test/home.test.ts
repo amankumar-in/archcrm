@@ -44,4 +44,19 @@ describe('home and menu figures', () => {
     const dash = (await call(app, owner, 'GET', '/api/dashboard')).json();
     expect(dash.otherPipelines).toEqual([expect.objectContaining({ id: second.id, count: 1, value: 350000 })]);
   });
+
+  it('lists a promised call in Tasks until it is logged, and counts a late one', async () => {
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    const made = await call(app, owner, 'POST', '/api/leads', { name: 'Hetal Shah', phone: '9822000013', source: 'walk_in', ownerId, nextFollowUpAt: past });
+    const lead = made.json().lead;
+    const before = (await call(app, owner, 'GET', '/api/figures/menu')).json().tasks;
+    const find = async (query: string) => (await call(app, owner, 'GET', `/api/task-board?${query}`)).json().tasks.filter((x: { kind: string }) => x.kind === 'followup');
+    for (const query of ['scope=mine', 'scope=all&q=hetal', 'scope=all&q=call%20hetal', 'scope=mine&due=overdue']) {
+      expect(await find(query), query).toEqual([expect.objectContaining({ title: 'Call Hetal Shah', leadId: lead.id, assignedTo: ownerId })]);
+    }
+    expect(await find('scope=watching')).toEqual([]);
+    await call(app, owner, 'POST', `/api/leads/${lead.id}/activities`, { type: 'call', outcome: 'connected', nextFollowUpAt: null });
+    expect(await find('scope=mine')).toEqual([]);
+    expect((await call(app, owner, 'GET', '/api/figures/menu')).json().tasks).toBe(before - 1);
+  });
 });

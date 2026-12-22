@@ -1,34 +1,18 @@
 import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
-import Button, { IconButton } from '../../ui/Button';
-import { AddIcon, CalendarIcon } from '../../ui/icons';
-import { CalendarPlusIcon } from '../../ui/icons';
-import { CashIcon } from '../../ui/icons';
-import { ChevronRightIcon } from '../../ui/icons';
-import { WhatsappIcon } from '../../ui/icons';
-import { CopyIcon } from '../../ui/icons';
-import { DownloadIcon } from '../../ui/icons';
-import { EditIcon } from '../../ui/icons';
-import { EmailIcon } from '../../ui/icons';
-import { FileIcon } from '../../ui/icons';
-import { FocusAreaIcon } from '../../ui/icons';
-import { OfficeBuildingIcon } from '../../ui/icons';
-import { PersonIcon } from '../../ui/icons';
-import { PhoneIcon } from '../../ui/icons';
-import { ScorecardIcon } from '../../ui/icons';
-import ModalDialog, { ModalBody, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import Button from '../../ui/Button';
+import { AddIcon } from '../../ui/icons';
+import ModalDialog, { ModalBody, ModalHeader, ModalTitle } from '../../ui/Window';
 import TextArea from '@atlaskit/textarea';
 import { History } from '../../components/History';
 import { WhenField } from '../../components/WhenField';
-import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import { ErrorNotice } from '../../components/common';
 import { toast } from '../../components/Toast';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
-import { formatDate, formatDateTime, formatPhone, fromLocalInput, isOverdue, labelOf, toLocalInput, whatsappUrl, type Lead, type LeadActivity, type LeadOptions } from '../../lib/leads';
-import { dealNumber, inrShort } from '../../lib/deals';
+import { fromLocalInput, labelOf, toLocalInput, type LeadActivity, type LeadOptions } from '../../lib/leads';
+import { inrShort } from '../../lib/deals';
 import { labels } from '../../labels';
 
 const l = labels.leads;
@@ -65,61 +49,6 @@ export const mediaUrl = (id: string) => `${API_URL}/api/media/${id}?ws=${activeW
 const visitNumber = (n: number) => `SV-${String(n).padStart(4, '0')}`;
 const quoteNumber = (n: number, v: number) => `Q-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
 
-/**
- * Lead score out of 100, the way HubSpot and Zoho score: fit (budget, area, possession, contact details)
- * plus engagement (calls answered, site visit, recent touch) plus the priority the team set.
- */
-export function leadScore(lead: Lead, activities: LeadActivity[], visits: LeadVisit[]) {
-  let s = { hot: 25, warm: 15, cold: 5 }[lead.priority as 'hot' | 'warm' | 'cold'] ?? 10;
-  if (lead.budget) s += 10;
-  if (lead.carpetArea) s += 8;
-  if (lead.possessionDate && new Date(lead.possessionDate).getTime() - Date.parse(lead.createdAt) < 200 * 86_400_000) s += 7;
-  if (lead.email) s += 5;
-  s += Math.min(15, activities.filter((a) => a.type === 'call' && (a.outcome === 'connected' || a.outcome === 'call_back')).length * 5);
-  if (visits.some((v) => v.status === 'completed')) s += 20;
-  else if (visits.length) s += 10;
-  if (['qualified', 'converted'].includes(lead.status)) s += 10;
-  return Math.min(100, s);
-}
-
-function Kpi({ icon, label, value, tone, wide, title }: { icon: ReactNode; label: string; value: ReactNode; tone?: 'danger'; wide?: boolean; title?: string }) {
-  return (
-    <div className={wide ? 'lkpi is-wide' : 'lkpi'} title={title}>
-      <span className="lkpi-icon">{icon}</span>
-      <span className="lkpi-text">
-        <span className="lkpi-label">{label}</span>
-        <span className={tone === 'danger' ? 'lkpi-value is-danger' : 'lkpi-value'}>{value}</span>
-      </span>
-    </div>
-  );
-}
-
-/** The strip under the header on the reference: budget, carpet area, possession, next follow-up and lead score. */
-export function LeadKpis({ lead, options, score }: { lead: Lead; options?: LeadOptions; score: number }) {
-  const due = lead.nextFollowUpAt;
-  return (
-    <div className="lkpis">
-      <Kpi icon={<CashIcon label="" color="currentColor" />} label={l.budget} value={labelOf(options?.budgets, lead.budget) || '—'} />
-      <Kpi icon={<FocusAreaIcon label="" color="currentColor" />} label={r.carpetArea} value={lead.carpetArea ? `${lead.carpetArea.toLocaleString('en-IN')} sq ft` : '—'} />
-      <Kpi icon={<CalendarIcon label="" color="currentColor" />} label={r.possession} value={lead.possessionDate ? new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' }).format(new Date(lead.possessionDate)) : '—'} />
-      <Kpi icon={<CalendarPlusIcon label="" color="currentColor" />} label={l.nextFollowUp} value={due ? formatDateTime(due) : '—'} tone={due && isOverdue(due) ? 'danger' : undefined} />
-      {/* HubSpot explains a score on hover; the meter shows it out of 100 across the strip's last row. */}
-      <Kpi
-        icon={<ScorecardIcon label="" color="currentColor" />}
-        label={r.score}
-        title={r.scoreHow}
-        wide
-        value={
-          <span className="lkpi-score">
-            {r.scoreOf(score)}
-            <meter className="lkpi-meter" min={0} max={100} low={35} high={70} optimum={100} value={score} aria-label={r.scoreOf(score)} />
-          </span>
-        }
-      />
-    </div>
-  );
-}
-
 /** What can be written down after the fact. Messages and e-mails sent from the page log themselves; tasks and meetings to come are planned under Upcoming. */
 export type LogKind = 'note' | 'call';
 export const isLogKind = (k: string | null): k is LogKind => k === 'note' || k === 'call';
@@ -128,11 +57,13 @@ export const isLogKind = (k: string | null): k is LogKind => k === 'note' || k =
  * The Activity card of a lead, deal or contact: what has happened, newest first, with one button to add a note.
  * Pressing Call in the header opens the same form asking how the call went, so that is one tap once you hang up.
  */
-export function LogActivity({ lead, url, options, onSaved, initialKind = null, readOnly, action, children }: { lead?: Lead; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind | null; readOnly?: boolean; action?: ReactNode; children?: ReactNode }) {
+export function LogActivity({ followUpAt, url, options, onSaved, initialKind = null, readOnly, action, children, addAbove }: { /** "Note or call" is already pressed from the page's header, so the card does not repeat it. */ addAbove?: boolean; /** Given, a call also asks for the next follow-up; this is the one planned now. */ followUpAt?: string | null; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind | null; readOnly?: boolean; action?: ReactNode; children?: ReactNode }) {
   const [kind, setKind] = useState<LogKind | null>(initialKind);
   const [body, setBody] = useState('');
   const [outcome, setOutcome] = useState<string | null>(null);
-  const initial = toLocalInput(lead?.nextFollowUpAt ?? null);
+  // A call is the follow-up that was due, so its date is asked again rather than kept.
+  const [due] = useState(() => (followUpAt && new Date(followUpAt).getTime() > Date.now() ? followUpAt : null));
+  const initial = toLocalInput(due);
   const [next, setNext] = useState(initial);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,7 +77,7 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = null, r
       await api(url, {
         method: 'POST',
         quiet: true,
-        json: { type: kind, body: body.trim(), ...(kind === 'call' ? { outcome } : {}), ...(lead && next !== initial ? { nextFollowUpAt: fromLocalInput(next) } : {}) },
+        json: { type: kind, body: body.trim(), ...(kind === 'call' ? { outcome } : {}), ...(kind === 'call' && followUpAt !== undefined ? { nextFollowUpAt: fromLocalInput(next) } : {}) },
       });
       toast(r.logged[kind]);
       setBody('');
@@ -163,7 +94,7 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = null, r
     <section className="card next-card">
       <div className="hstack up-head">
         <h2 className="card-title fill">{r.timeline}</h2>
-        {!readOnly && kind === null && (
+        {!readOnly && !addAbove && kind === null && (
           <>
             <Button spacing="compact" iconBefore={AddIcon} onClick={() => setKind('note')}>{r.noteOrCall}</Button>
           </>
@@ -179,7 +110,7 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = null, r
             </div>
           )}
           <TextArea autoFocus={kind !== 'call'} aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
-          {kind === 'call' && lead && <WhenField id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} />}
+          {kind === 'call' && followUpAt !== undefined && <WhenField id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} />}
           <div className="log-foot">
             {kind === 'note' && <button type="button" className="lk log-swap" onClick={() => setKind('call')}>{r.wasCall}</button>}
             <Button appearance="subtle" onClick={() => setKind(null)}>{labels.common.cancel}</Button>
@@ -202,8 +133,10 @@ export function ActivityTimeline({ activities, visits, photos, quotes, options }
   // Read the clock on every render: a clock frozen at first render hid anything logged after the page opened.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
+  // The app writes a line when a visit is booked and when it is finished; the visit's own entry says both, with its photos.
+  const told = new Set(visits.map((v) => visitNumber(v.number)));
   const items: Item[] = [
-    ...activities.map((a): Item => {
+    ...activities.filter((a) => !(/^Site visit (SV-\d+)/.test(a.body) && told.has(/SV-\d+/.exec(a.body)![0]))).map((a): Item => {
       const kind = (['call', 'note', 'email', 'whatsapp', 'instagram', 'messenger', 'meeting'] as const).find((k) => k === a.type) ?? 'system';
       if (a.type === 'whatsapp' && a.outcome === 'received') return { key: a.id, at: a.createdAt, kind, title: r.whatsappReceived, body: a.body };
       if ((a.type === 'instagram' || a.type === 'messenger') && a.outcome) return { key: a.id, at: a.createdAt, kind, title: a.outcome === 'received' ? r.socialReceived(labels.inbox.channels[a.type]!) : labels.inbox.fromApp(labels.inbox.channels[a.type]!), body: a.body };
@@ -302,119 +235,5 @@ export function SitePhotos({ photos, total }: { photos: LeadPhoto[]; total: numb
         </ModalDialog>
       )}
     </RecordCard>
-  );
-}
-
-const kb = (n: number | null | undefined) => (!n ? '' : n > 1_000_000 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-
-/** Documents on the lead, newest first, with size, date and download (reference card). */
-export function LeadDocuments({ leadId, onUpload }: { leadId: string; onUpload: () => void }) {
-  const q = useQuery({
-    queryKey: ['documents', `leadId=${leadId}`, 'card'],
-    queryFn: () => api<{ documents: Array<{ id: string; title: string; currentRevision: number; fileName: string | null; mimeType: string | null; sizeBytes: number | null; updatedAt: string }> }>(`/api/documents?leadId=${leadId}`),
-  });
-  const docs = q.data?.documents ?? [];
-  return (
-    <RecordCard title={r.documents(docs.length)} action={<Button appearance="subtle" spacing="compact" onClick={onUpload}>{r.upload}</Button>}>
-      {docs.length === 0 ? (
-        <p className="muted">{r.noDocuments}</p>
-      ) : (
-        <ul className="ldocs">
-          {docs.slice(0, 6).map((d) => (
-            <li key={d.id}>
-              <span className={`ldoc-icon${d.mimeType?.includes('pdf') ? ' is-pdf' : ''}`}>
-                <FileIcon label="" size="small" color="currentColor" />
-              </span>
-              <Link to={`/app/documents/${d.id}`} className="ldoc-name">
-                {d.title}
-              </Link>
-              <span className="ldoc-meta">{[kb(d.sizeBytes), formatDate(d.updatedAt)].filter(Boolean).join(' · ')}</span>
-              <a className="ldoc-dl" href={`${API_URL}/api/documents/${d.id}/revisions/${d.currentRevision}/file?download=1&ws=${activeWorkspace.get() ?? ''}`} aria-label={`${r.download} ${d.title}`}>
-                <DownloadIcon label="" size="small" color="currentColor" />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </RecordCard>
-  );
-}
-
-function Copy({ text }: { text: string }) {
-  return (
-    <IconButton
-      appearance="subtle"
-      spacing="compact"
-      icon={CopyIcon}
-      label={r.copy}
-      onClick={async () => {
-        await navigator.clipboard?.writeText(text).catch(() => undefined);
-        toast(r.copied);
-      }}
-    />
-  );
-}
-
-/** Contact card with copy buttons, as on the reference. */
-export function ContactCard({ lead, onEdit }: { lead: Lead; onEdit?: () => void }) {
-  return (
-    <RecordCard title={r.contact} action={onEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={onEdit} />}>
-      <ul className="lcontact">
-        {lead.phone && (
-          <li>
-            <PhoneIcon label={l.phone} size="small" color="currentColor" />
-            <a href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a>
-            <Copy text={lead.phone} />
-          </li>
-        )}
-        {lead.email && (
-          <li>
-            <EmailIcon label={l.email} size="small" color="currentColor" />
-            <a href={`mailto:${lead.email}`}>{lead.email}</a>
-            <Copy text={lead.email} />
-          </li>
-        )}
-        {(lead.altPhone ?? lead.phone) && (
-          <li>
-            <WhatsappIcon label={l.whatsapp} size="small" color="currentColor" />
-            <a href={whatsappUrl(lead.altPhone ?? lead.phone)} target="_blank" rel="noreferrer">
-              {formatPhone(lead.altPhone ?? lead.phone)}
-              <span className="cc-tag">{l.whatsapp}</span>
-            </a>
-            <Copy text={(lead.altPhone ?? lead.phone)!} />
-          </li>
-        )}
-      </ul>
-    </RecordCard>
-  );
-}
-
-/** Associated deal and contact, each a card that opens the record (HubSpot's association cards). */
-export function Associated({ deal, client }: { deal: { id: string; number: number; value?: number | null; stageName?: string | null } | null; client: { id: string; name: string } | null }) {
-  return (
-    <>
-      {deal && (
-        <Link to={`/app/pipeline/${deal.id}`} className="rcard lassoc">
-          <OfficeBuildingIcon label="" color="currentColor" />
-          <span className="lassoc-text">
-            <strong>{r.assocDeal}</strong>
-            <span className="lassoc-main">{dealNumber(deal.number)}</span>
-            <span className="muted">{[deal.value ? `${r.value}: ${inrShort(deal.value)}` : null, deal.stageName ? `${r.stage}: ${deal.stageName}` : null].filter(Boolean).join(' · ')}</span>
-          </span>
-          <ChevronRightIcon label="" color="currentColor" />
-        </Link>
-      )}
-      {client && (
-        <Link to={`/app/contacts/${client.id}`} className="rcard lassoc">
-          <PersonIcon label="" color="currentColor" />
-          <span className="lassoc-text">
-            <strong>{r.assocContact}</strong>
-            <span className="lassoc-main">{client.name}</span>
-            <span className="muted">{r.primary}</span>
-          </span>
-          <ChevronRightIcon label="" color="currentColor" />
-        </Link>
-      )}
-    </>
   );
 }

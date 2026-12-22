@@ -235,13 +235,6 @@ a.home-num:hover {
   color: inherit;
 }
 
-.home-recent-name {
-  flex: 1;
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ---------- Customise Home ---------- */
 .home-layout {
   margin: 0;
@@ -294,48 +287,6 @@ a.home-num:hover {
   .home-setup-steps {
     flex-direction: column;
   }
-
-  .home-folds {
-    padding-block: var(--ds-space-050);
-  }
-
-  .home-folds > .nav-group-title {
-    padding-inline: 0;
-  }
-}
-
-/* A section that is one line until opened. */
-.home-fold {
-  border-block-start: var(--ds-border-width) solid var(--ds-border);
-}
-
-.home-fold:first-child,
-.nav-group-title + .home-fold {
-  border-block-start: 0;
-}
-
-.home-fold > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-150);
-  min-block-size: var(--app-touch-min);
-  padding-block: var(--ds-space-100);
-  color: var(--ds-text-subtle);
-  list-style: none;
-  cursor: pointer;
-}
-
-.home-fold > summary::-webkit-details-marker {
-  display: none;
-}
-
-.home-fold > summary .item-title,
-.home-fold > summary .item-detail {
-  display: block;
-}
-
-.home-fold[open] > summary {
-  padding-block-end: var(--ds-space-050);
 }
 
 /* The day's heading with its arrows, and the two add buttons at the far end. */
@@ -346,4 +297,17 @@ a.home-num:hover {
 .today-count {
   color: var(--ds-text-subtle);
   font-weight: var(--ds-font-weight-regular);
+}
+
+/* Today's rows are close set: many can be read at a glance. */
+.today .item {
+  padding-block: var(--ds-space-075);
+}
+
+.today-more {
+  display: block;
+  inline-size: 100%;
+  padding-block: var(--ds-space-150);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  text-align: start;
 }

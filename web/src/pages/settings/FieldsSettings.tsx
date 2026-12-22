@@ -12,6 +12,7 @@ import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { BackToSettings } from './SettingsHome';
 import { PageHeader, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
 import { DataTable, type Column } from '../../components/DataTable';
@@ -62,10 +63,9 @@ export function FieldsSettings() {
   ];
   return (
     <>
+      <BackToSettings />
       <PageHeader
-        crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]}
         title={t.title}
-        description={t.intro}
         actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>}
       />
       <Tabs
@@ -179,7 +179,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
           </div>
           <div className="field">
             <Label htmlFor="cf-type">{t.type}</Label>
-            <Select inputId="cf-type" options={fieldTypes.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: type, label: t.types[type] }} onChange={(o) => o && setType(o.value)} />
+            <Select classNamePrefix="modal-select" inputId="cf-type" options={fieldTypes.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: type, label: t.types[type] }} onChange={(o) => o && setType(o.value)} />
             <HelperMessage>{t.typeHelp[type]}</HelperMessage>
           </div>
           {hasOptions && (
@@ -197,7 +197,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
           {type === 'link' && (
             <div className="field">
               <Label htmlFor="cf-link">{t.linkObject}</Label>
-              <Select inputId="cf-link" options={targets} value={targets.find((x) => x.value === linkObject) ?? null} onChange={(o) => o && setLinkObject(o.value)} />
+              <Select classNamePrefix="modal-select" inputId="cf-link" options={targets} value={targets.find((x) => x.value === linkObject) ?? null} onChange={(o) => o && setLinkObject(o.value)} />
               <HelperMessage>{t.linkObjectHelp}</HelperMessage>
             </div>
           )}
@@ -210,14 +210,14 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
               </div>
               <div className="field">
                 <Label htmlFor="cf-formula-format">{t.formulaFormat}</Label>
-                <Select inputId="cf-formula-format" options={Object.entries(t.formulaFormats).map(([value, l]) => ({ value, label: l }))} value={{ value: formulaFormat, label: t.formulaFormats[formulaFormat]! }} onChange={(o) => o && setFormulaFormat(o.value as 'number' | 'currency')} />
+                <Select classNamePrefix="modal-select" inputId="cf-formula-format" options={Object.entries(t.formulaFormats).map(([value, l]) => ({ value, label: l }))} value={{ value: formulaFormat, label: t.formulaFormats[formulaFormat]! }} onChange={(o) => o && setFormulaFormat(o.value as 'number' | 'currency')} />
               </div>
             </>
           )}
           {type === 'select' && selectFields.length > 0 && (
             <fieldset className="field cf-options">
               <legend>{t.dependsOn}</legend>
-              <Select
+              <Select classNamePrefix="modal-select"
                 inputId="cf-depends"
                 aria-label={t.dependsOn}
                 options={[{ value: '', label: t.dependsNone }, ...selectFields.map((x) => ({ value: x.key, label: x.label }))]}
@@ -230,7 +230,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
                   {parent.options.map((po) => (
                     <div key={po.key} className="field">
                       <Label htmlFor={`cf-dep-${po.key}`}>{t.dependsFor(po.label)}</Label>
-                      <Select
+                      <Select classNamePrefix="modal-select"
                         inputId={`cf-dep-${po.key}`}
                         isMulti
                         options={options.filter((o) => o.label.trim()).map((o) => ({ value: o.key ?? o.label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''), label: o.label }))}
@@ -255,7 +255,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
           </div>
           <div className="field">
             <Label htmlFor="cf-hidden">{t.hiddenFrom}</Label>
-            <Select
+            <Select classNamePrefix="modal-select"
               inputId="cf-hidden"
               isMulti
               placeholder={t.hiddenNone}

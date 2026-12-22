@@ -9,7 +9,7 @@ import { toast } from './Toast';
 import { SelectField, TextField } from './fields';
 import { PeopleMenu, PersonSelect, usePeopleText } from './People';
 import { usePeople } from '../lib/people';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
@@ -177,6 +177,7 @@ export const decode = (q: string): ViewState => {
  */
 export function DataTable<R>({
   id,
+  storeId,
   rows,
   columns: ownColumns,
   rowKey,
@@ -196,9 +197,12 @@ export function DataTable<R>({
   defaultGroup,
   defaultView,
   defaultSort,
+  instead,
 }: {
   /** Module key: saved views and column choices are stored under it. */
   id: string;
+  /** Where this browser keeps the last view, when a list changed so much that the old one no longer fits. */
+  storeId?: string;
   rows: R[];
   columns: Array<Column<R>>;
   rowKey: (row: R) => string;
@@ -208,6 +212,8 @@ export function DataTable<R>({
   bulk?: Array<BulkAction<R>>;
   /** Search box and quick filters, shown before the table tools. */
   toolbar?: ReactNode;
+  /** The toolbar has its own list of views, "All" included, so the table's All tab shows only beside saved views. */
+  ownViews?: boolean;
   exportName?: string;
   empty?: ReactNode;
   /** Buttons shown at the end of a row while it is hovered (HubSpot's Preview, Zoho's row actions). */
@@ -227,6 +233,8 @@ export function DataTable<R>({
   defaultView?: string;
   /** How the list is ordered until the person picks something else (the column they work from). */
   defaultSort?: { key: string; dir: 1 | -1 };
+  /** Draws the rows the filters let through another way (a board) under the same lists, search and filters. Null keeps the table. */
+  instead?: (rows: R[]) => ReactNode;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -239,7 +247,7 @@ export function DataTable<R>({
     : ownColumns;
   const quick = byBranch ? [...ownQuick, 'branch'] : ownQuick;
   const [askConfirm, confirmDialog] = useConfirm();
-  const storeKey = `archcrm.table.${id}`;
+  const storeKey = `archcrm.table.${storeId ?? id}`;
   const [state, setState] = useState<ViewState>(() => {
     // A drill-down or a copied view link (?dt=) wins over the last view kept in this browser.
     const fromLink = new URLSearchParams(window.location.search).get('dt');
@@ -451,6 +459,10 @@ export function DataTable<R>({
     else if (activeBuiltIn) openBuiltIn(activeBuiltIn.key, activeBuiltIn.state);
     else openView(null);
   };
+  const other = instead?.(groupedRows) ?? null;
+  // A list that can be read at a glance keeps quiet: no All tab, Filter, Columns, count or pages until there is
+  // something to narrow. Anything the person has already set on it brings the tools back.
+  const short = rows.length <= 8 && !search && !saved.length && !state.filters.length && !state.cols;
   const quickCond = (key: string) => state.filters.find((f) => f.col === key && (f.op === 'in' || f.op === 'lastDays'));
   const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && (f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined)))), ...(cond ? [{ ...cond, quick: true }] : [])] });
   const sortable = columns.filter((c) => c.value);
@@ -590,6 +602,7 @@ export function DataTable<R>({
 
       {/* One line: the saved lists on the left; search, filter and columns on the right. */}
       <div className="dt-bar">
+      {(builtIn.length > 0 || saved.length > 0) && (
       <div className="tabs dt-views" role="tablist" aria-label={t.views}>
         <button type="button" role="tab" aria-selected={!viewId} className="tab" onClick={() => openView(null)}>
           {t.allNoun(noun(2).replace(/^\d+\s*/, ''))}
@@ -636,6 +649,7 @@ export function DataTable<R>({
           </Button>
         )}
       </div>
+      )}
       <div className="toolbar dt-toolbar">
         {search && (
           <span className="dt-search">
@@ -650,13 +664,15 @@ export function DataTable<R>({
           </span>
         )}
         {toolbar}
-        <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={showQuick} onClick={() => setShowQuick((x) => !x)}>
-          {t.filter}
-        </Button>
+        {!short && (
+          <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={showQuick} onClick={() => setShowQuick((x) => !x)}>
+            {t.filter}
+          </Button>
+        )}
         {/* On a computer the column headings sort. */}
         <span className="dt-sort">{SORT_MENU}</span>
         {GROUP_MENU}
-        {columnsMenu('icon')}
+        {!short && columnsMenu('icon')}
       </div>
       </div>
       {(changed || shownFilters.length > 0) && (
@@ -880,7 +896,7 @@ export function DataTable<R>({
           document.body,
         )}
 
-      {filtered.length === 0 ? (
+      {other ?? (filtered.length === 0 ? (
         <div className="dt-empty">
           {rows.length === 0 ? (
             empty
@@ -1040,12 +1056,13 @@ export function DataTable<R>({
             </tbody>
           </table>
         </div>
-      )}
+      ))}
 
       {/* One footer band: count, pages, page size, export and the view's save buttons. */}
+      {!other && !(short && !exportName) && (
       <div className="dt-bottom">
-        <span className="pill dt-count">{noun(filtered.length)}</span>
-        {filtered.length > 0 && (
+        {!short && <span className="pill dt-count">{noun(filtered.length)}</span>}
+        {filtered.length > 25 && (
         <nav className="dt-pages" aria-label={t.pagination}>
             <Button appearance="subtle" spacing="compact" iconBefore={ChevronLeftIcon} isDisabled={current <= 1} onClick={() => setPage(current - 1)}>
               {t.prevShort}
@@ -1092,8 +1109,8 @@ export function DataTable<R>({
         <span className="spacer" />
         <span className="dt-quiet">
           <button type="button" className="dt-quiet-link" onClick={() => setExporting({ name: `${exportName ?? id} - ${viewTitle()}`, all: false })}>{t.export}</button>
-          {' · '}
-          <button
+          {!short && ' · '}
+          {!short && <button
             type="button"
             className="dt-quiet-link"
             onClick={() => {
@@ -1102,9 +1119,10 @@ export function DataTable<R>({
             }}
           >
             {t.copyLink}
-          </button>
+          </button>}
         </span>
       </div>
+      )}
       {confirmDialog}
       {viewDialog && (
         <ViewDialog

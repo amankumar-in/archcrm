@@ -3,9 +3,9 @@ import { EditIcon } from '../../ui/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '../../ui/Window';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { ConsentCard, StoppedNotice } from '../../components/Consent';
 import { History } from '../../components/History';
@@ -18,6 +18,7 @@ import { MessageComposer } from '../../components/MessageComposer';
 import { MoreActions } from '../../components/Record';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import { toast } from '../../components/Toast';
+import { RowsCard as Section, type RowData } from '../../components/RecordRows';
 import { Upcoming } from '../../components/Upcoming';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
@@ -57,7 +58,7 @@ interface Detail {
   company: { id: string; name: string } | null;
   leads: LeadRow[];
   referred: LeadRow[];
-  deals: Array<{ id: string; number: number; name: string; value: number | null; closedAt: string | null; stage: string; kind: 'open' | 'won' | 'lost' }>;
+  deals: Array<{ id: string; leadId: string | null; number: number; name: string; value: number | null; closedAt: string | null; stage: string; kind: 'open' | 'won' | 'lost' }>;
   projects: Array<{ id: string; number: number; name: string; status: string; siteAddress: string | null; contractValue: number | null }>;
   visits: Array<{ id: string; number: number; purpose: string; status: string; scheduledAt: string; address: string | null; assignedName: string | null }>;
   quotations: Array<{ id: string; number: number; version: number; title: string; status: string; total: number; sentAt: string | null }>;
@@ -66,11 +67,11 @@ interface Detail {
   warranties: Array<{ id: string; item: string; endsOn: string; projectId: string; projectName: string; openClaims: number }>;
   documents: Array<{ id: string }>;
   activity: Array<{ id: string; type: string; body: string; createdAt: string; on: 'lead' | 'deal' | 'contact'; recordId: string; authorName: string | null }>;
-  money: { credited: number; invoiced: number; received: number; due: number; contractValue: number; overdueInvoices: number; advanceUnused: number };
+  money: { credited: number; invoiced: number; received: number; due: number; contractValue: number; overdueInvoices: number; advanceUnused: number; dueNotBilled: number };
 }
 type Tab = 'overview' | 'sales' | 'projects' | 'visits' | 'quotes' | 'money' | 'orders' | 'warranties' | 'documents';
 
-type Tone = 'success' | 'inprogress' | 'removed' | 'moved' | 'new' | 'default';
+type Tone = NonNullable<RowData['tone']>;
 const visitTone: Record<string, Tone> = { completed: 'success', scheduled: 'inprogress', checked_in: 'inprogress' };
 const doneTone: Record<string, Tone> = { accepted: 'success', invoiced: 'success', paid: 'success', closed: 'success', received: 'success', billed: 'success', sent: 'inprogress', viewed: 'inprogress', issued: 'inprogress', partly_paid: 'moved', partly_received: 'moved', declined: 'removed', expired: 'removed' };
 const projectTone: Record<string, Tone> = { in_progress: 'inprogress', completed: 'success', on_hold: 'moved' };
@@ -78,39 +79,6 @@ const rupees = (n: number | null | undefined) => (n == null ? '' : `₹${Math.ro
 const pad = (p: string, n: number) => `${p}-${String(n).padStart(4, '0')}`;
 
 /** One linked record: its name, what it is about, its status and amount. The whole row opens it. */
-interface RowData { key: string; to: string; title: string; detail?: Array<string | null | undefined | false>; status?: string; tone?: Tone; amount?: string }
-function Rows({ rows }: { rows: RowData[] }) {
-  return (
-    <ul className="go-list">
-      {rows.map((x) => (
-        <li key={x.key}>
-          <Link className="go-row" to={x.to}>
-            <span className="item-main">
-              <span className="item-title">{x.title}</span>
-              <span className="item-detail">{(x.detail ?? []).filter(Boolean).join(' · ')}</span>
-            </span>
-            {x.amount && <span className="go-amount">{x.amount}</span>}
-            {x.status && <span className="go-status"><Lozenge appearance={x.tone ?? 'default'}>{x.status}</Lozenge></span>}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** A tab's card: the records of one kind, with the button that adds one. */
-function Section({ title, rows, empty, action }: { title: string; rows: RowData[]; empty: string; action?: ReactNode }) {
-  return (
-    <section className="card next-card">
-      <div className="hstack">
-        <h2 className="card-title fill">{title}</h2>
-        {action}
-      </div>
-      {rows.length ? <Rows rows={rows} /> : <p className="muted">{empty}</p>}
-    </section>
-  );
-}
-
 function Copy({ text }: { text: string }) {
   return (
     <IconButton
@@ -145,6 +113,7 @@ export function ContactRecord() {
   const [editing, setEditing] = useState<ContactFieldId | null>(null);
   const [addingTask, setAddingTask] = useState(logParam === 'task');
   const [error, setError] = useState<Error | null>(null);
+  const [linking, setLinking] = useState(false);
   const smsOn = Boolean(useFirmTypes().data?.smsEnabled);
   const leadOptions = useLeadOptions().data;
   const purposes = useVisitOptions().data?.purposes ?? [];
@@ -201,14 +170,21 @@ export function ContactRecord() {
                 </DropdownMenu>
               );
 
-  const leadRow = (l: LeadRow): RowData => ({ key: l.id, to: `/app/leads/${l.id}`, title: `${labels.leadTop.leadWord} ${leadNumber(l.number)}`, detail: [l.name !== x.name && l.name, labels.leadTop.added(formatDate(l.createdAt))], status: labelOf(leadOptions?.statuses, l.status), tone: l.status === 'converted' ? 'success' : ['unqualified', 'not_now'].includes(l.status) ? 'default' : 'inprogress' });
-  const dealRow = (dl: Detail['deals'][number]): RowData => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, title: dl.name === x.name ? `${labels.deals.deal} ${dealNumber(dl.number)}` : dl.name, detail: [dl.name !== x.name && `${labels.deals.deal} ${dealNumber(dl.number)}`], amount: rupees(dl.value), status: dl.stage, tone: dl.kind === 'won' ? 'success' : dl.kind === 'lost' ? 'removed' : 'inprogress' });
+  const leadRow = (l: LeadRow): RowData => {
+    // A lead in the pipeline is one row, with its pipeline stage and value.
+    const dl = d.deals.find((y) => y.leadId === l.id);
+    const kind = dl?.kind ?? (l.status === 'unqualified' ? 'lost' : l.status === 'not_now' ? 'not_now' : 'open');
+    return { key: l.id, to: `/app/leads/${l.id}`, title: dl && dl.name !== x.name ? dl.name : l.name !== x.name ? l.name : `${labels.leadTop.leadWord} ${leadNumber(l.number)}`, detail: [leadNumber(l.number), labels.leadTop.added(formatDate(l.createdAt))], amount: rupees(dl?.value ?? null), status: dl?.stage ?? labelOf(leadOptions?.statuses, l.status), tone: kind === 'won' ? 'success' : kind === 'open' ? 'inprogress' : 'default' };
+  };
+  // One with no lead behind it keeps its own number.
+  const dealRow = (dl: Detail['deals'][number]): RowData => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, title: dl.name, detail: [dealNumber(dl.number)], amount: rupees(dl.value), status: dl.stage, tone: dl.kind === 'won' ? 'success' : dl.kind === 'lost' ? 'default' : 'inprogress' });
+  const alone = d.deals.filter((dl) => !d.leads.some((l) => l.id === dl.leadId));
   const projectRow = (p: Detail['projects'][number]): RowData => ({ key: p.id, to: `/app/projects/${p.id}`, title: p.name, detail: [`${labels.contactRecord.project} ${pad('P', p.number)}`, p.siteAddress], amount: rupees(p.contractValue), status: r.projectStatus[p.status] ?? p.status, tone: projectTone[p.status] });
-  // What is open with them now: running projects, then open deals, then open leads.
+  // What is open with them now: running projects, then open leads.
   const current = [
     ...d.projects.filter((p) => !['completed', 'cancelled'].includes(p.status)).map(projectRow),
-    ...d.deals.filter((dl) => dl.kind === 'open').map(dealRow),
-    ...d.leads.filter((l) => !['converted', 'unqualified'].includes(l.status)).map(leadRow),
+    ...alone.filter((dl) => dl.kind === 'open').map(dealRow),
+    ...d.leads.filter((l) => l.status !== 'unqualified' && (d.deals.find((dl) => dl.leadId === l.id)?.kind ?? 'open') === 'open').map(leadRow),
   ];
   const visitBtn = can('site_visits.create') && (
     <Button spacing="compact" iconBefore={AddIcon} onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button>
@@ -224,7 +200,7 @@ export function ContactRecord() {
 
   const allTabs: Array<{ key: Tab; label: string; count?: number; show: boolean }> = [
     { key: 'overview', label: r.overview, show: true },
-    { key: 'sales', label: r.sales, count: d.leads.length + d.deals.length + d.referred.length, show: !supplier || d.leads.length + d.deals.length + d.referred.length > 0 },
+    { key: 'sales', label: r.sales, count: d.leads.length + alone.length + d.referred.length, show: !supplier || d.leads.length + alone.length + d.referred.length > 0 },
     { key: 'projects', label: r.projects, count: d.projects.length, show: !supplier || d.projects.length > 0 },
     { key: 'orders', label: r.orders, count: d.orders.length, show: supplier || d.orders.length > 0 },
     { key: 'visits', label: r.visits, count: d.visits.length, show: can('site_visits.view') && (!supplier || d.visits.length > 0) },
@@ -269,7 +245,7 @@ export function ContactRecord() {
           ] : []),
           ...(x.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
           ...(smsOn && x.phone ? [{ key: 'sms', label: labels.messages.sms, icon: DeviceMobileIcon, onClick: () => setMessage('sms') }] : []),
-          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => setLog('note') }] : []),
+          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { setLog('note'); requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'center' })); } }] : []),
         ]}
         primary={!supplier && can('leads.create') ? <Button appearance="primary" iconBefore={AddIcon} onClick={() => setWindow('lead')}>{r.newLead}</Button> : null}
         more={
@@ -278,6 +254,7 @@ export function ContactRecord() {
             items={[
               canEdit && { label: c.edit, onClick: () => setEditing('name') },
               supplier && can('costs.view') && { label: r.vendorPage, onClick: () => navigate(`/app/purchase/vendors/${x.id}`) },
+              canEdit && { label: labels.relations.addTitle, onClick: () => { openTab('overview'); setLinking(true); } },
               canEdit && { label: r.merge, onClick: () => setWindow('merge') },
               { label: labels.recordHistory.viewHistory, onClick: () => setWindow('history') },
               can('data.export') && { label: labels.privacy.download, onClick: () => run(downloadPersonal(x.id)) },
@@ -295,7 +272,8 @@ export function ContactRecord() {
               object="contact"
               action={canEdit && <button type="button" className="lk" onClick={() => setEditing('name')}>{labels.common.edit}</button>}
               standard={{
-                phone: detail(c.phone, 'phone', x.phone && formatPhone(x.phone), c.addPhone),
+                // The number is in the header; here only when it is missing.
+                phone: x.phone ? null : detail(c.phone, 'phone', null, c.addPhone),
                 altPhone: detail(c.altPhone, 'altPhone', x.altPhone && formatPhone(x.altPhone)),
                 email: detail(c.email, 'email', x.email && <a className="lk" href={`mailto:${x.email}`}>{x.email}</a>, c.addEmail),
                 company: detail(r.company, 'company', d.company?.name ?? x.company),
@@ -329,6 +307,12 @@ export function ContactRecord() {
                         <dt>{r.due}</dt>
                         <dd className={m.overdueInvoices > 0 ? 'text-danger' : undefined}>{`${rupees(m.due)}${m.overdueInvoices > 0 ? ` · ${r.overdue(m.overdueInvoices)}` : ''}`}</dd>
                       </div>
+                      {m.dueNotBilled > 0 && (
+                        <div>
+                          <dt>{r.dueNotBilled}</dt>
+                          <dd>{rupees(m.dueNotBilled)}</dd>
+                        </div>
+                      )}
                     </dl>
                   </HsCard>
                 )
@@ -343,7 +327,7 @@ export function ContactRecord() {
         right={
           tab === 'overview' && (
             <>
-              <ContactRelationsCard contactId={x.id} canEdit={canEdit} />
+              <ContactRelationsCard contactId={x.id} canEdit={canEdit} adding={linking} onAdding={setLinking} />
               <CommissionCard contactId={x.id} />
               <PortalLinkCard contactId={x.id} vendor={supplier} />
               <ConsentCard kind="contact" id={x.id} canEdit={canEdit} />
@@ -360,16 +344,15 @@ export function ContactRecord() {
                 {current.length > 0 && <Section title={r.current} rows={current} empty="" />}
                 <Upcoming contactId={x.id} name={x.name} onVisit={supplier ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />
                 <div id="contact-log">
-                  <LogActivity key={log ?? 'closed'} url={`/api/contacts/${x.id}/activities`} options={leadOptions} onSaved={async () => { setLog(null); await refresh(); }} initialKind={log} readOnly={!canEdit}>
-                    <History items={d.activity.map((a) => ({ key: a.id, at: a.createdAt, kind: a.type, title: a.body, who: a.authorName, on: a.on === 'contact' ? undefined : { label: a.on === 'lead' ? labels.leadTop.leadWord : labels.deals.deal, to: a.on === 'lead' ? `/app/leads/${a.recordId}` : `/app/pipeline/${a.recordId}` } }))} />
+                  <LogActivity addAbove key={log ?? 'closed'} url={`/api/contacts/${x.id}/activities`} options={leadOptions} onSaved={async () => { setLog(null); await refresh(); }} initialKind={log} readOnly={!canEdit}>
+                    <History items={d.activity.map((a) => ({ key: a.id, at: a.createdAt, kind: a.type, title: a.body, who: a.authorName, on: a.on === 'contact' ? undefined : { label: labels.leadTop.leadWord, to: a.on === 'lead' ? `/app/leads/${a.recordId}` : `/app/pipeline/${a.recordId}` } }))} />
                   </LogActivity>
                 </div>
               </>
             )}
             {tab === 'sales' && (
               <>
-                <Section title={r.dealsTitle} rows={d.deals.map(dealRow)} empty={r.noDeals} />
-                <Section title={r.leadsTitle} rows={d.leads.map(leadRow)} empty={r.noLeads} />
+                <Section title={r.leadsTitle} rows={[...d.leads.map(leadRow), ...alone.map(dealRow)]} empty={r.noLeads} />
                 {d.referred.length > 0 && <Section title={c.referred} rows={d.referred.map((l) => ({ ...leadRow(l), title: l.name, detail: [leadNumber(l.number)] }))} empty="" />}
               </>
             )}

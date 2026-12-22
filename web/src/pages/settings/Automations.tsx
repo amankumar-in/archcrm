@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import { Card } from '../../ui/Card';
 import Button, { IconButton } from '../../ui/Button';
 import { PeopleSelect, PersonSelect } from '../../components/People';
@@ -86,7 +87,8 @@ export function AutomationsList() {
   ];
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/settings/automations/new')}>{t.create}</Button>} />
+      <BackToSettings />
+      <PageHeader title={t.title} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/settings/automations/new')}>{t.create}</Button>} />
       {q.isPending ? <Loading /> : q.error ? <ErrorNotice error={q.error} /> : (
         <DataTable id="automations" rows={q.data.automations} columns={columns} rowKey={(a) => a.id} rowHref={(a) => `/app/settings/automations/${a.id}`} noun={t.count} empty={<p className="muted">{t.empty}</p>} />
       )}
@@ -198,7 +200,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
         </Card>
         <Card title={t.when} className="auto-step">
           <div className="auto-row">
-            <Select
+            <Select classNamePrefix="modal-select"
               aria-label={t.object}
               options={objects.map((o) => ({ value: o, label: t.objects[o] }))}
               value={{ value: object, label: t.objects[object] }}
@@ -210,16 +212,16 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
                 setActions(actions.filter((x) => actionsFor(o.value).includes(x.type)));
               }}
             />
-            <Select
+            <Select classNamePrefix="modal-select"
               aria-label={t.trigger}
               options={triggersFor(object).map((k) => ({ value: k, label: t.triggers[k] }))}
               value={{ value: trigger.type, label: t.triggers[trigger.type] }}
               onChange={(o) => o && setTrigger(freshStart(o.value, object))}
             />
             {trigger.type === 'updated' && (
-              <Select aria-label={t.whichField} isClearable placeholder={t.anyField} options={fieldOptions} value={fieldOptions.find((f) => f.value === trigger.field) ?? null} onChange={(o) => setTrigger({ type: 'updated', field: o?.value ?? null })} />
+              <Select classNamePrefix="modal-select" aria-label={t.whichField} isClearable placeholder={t.anyField} options={fieldOptions} value={fieldOptions.find((f) => f.value === trigger.field) ?? null} onChange={(o) => setTrigger({ type: 'updated', field: o?.value ?? null })} />
             )}
-            {trigger.type === 'stage_entered' && <Select aria-label={t.stage} options={stageOptions} value={stageOptions.find((s) => s.value === trigger.stageId) ?? null} onChange={(o) => o && setTrigger({ type: 'stage_entered', stageId: o.value })} />}
+            {trigger.type === 'stage_entered' && <Select classNamePrefix="modal-select" aria-label={t.stage} options={stageOptions} value={stageOptions.find((s) => s.value === trigger.stageId) ?? null} onChange={(o) => o && setTrigger({ type: 'stage_entered', stageId: o.value })} />}
           </div>
           {trigger.type === 'created' && object === 'lead' && <p className="muted">{t.createdHint}</p>}
           {trigger.type === 'date' && <DateStart object={object} fields={fieldOptions} value={trigger} onChange={setTrigger} />}
@@ -248,7 +250,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
           {actions.map((a, i) => (
             <div key={i} className="auto-action">
               <div className="auto-row">
-                <Select
+                <Select classNamePrefix="modal-select"
                   aria-label={t.actionType}
                   options={actionsFor(object).map((k) => ({ value: k, label: t.actions[k] }))}
                   value={{ value: a.type, label: t.actions[a.type] }}
@@ -270,7 +272,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
               {a.type === 'assign' && <PeopleSelect label={t.rotateAmong} value={a.userIds} onChange={(userIds) => patchAction(i, { userIds })} placeholder={t.rotateAmong} />}
               {a.type === 'update_field' && (
                 <div className="auto-row">
-                  <Select aria-label={t.field} options={setFieldOptions} value={setFieldOptions.find((f) => f.value === a.field) ?? null} onChange={(o) => o && patchAction(i, { field: o.value, value: null })} />
+                  <Select classNamePrefix="modal-select" aria-label={t.field} options={setFieldOptions} value={setFieldOptions.find((f) => f.value === a.field) ?? null} onChange={(o) => o && patchAction(i, { field: o.value, value: null })} />
                   <TestValue field={setFieldOptions.find((f) => f.value === a.field)} value={a.value} label={t.value} onChange={(v) => patchAction(i, { value: v === 'true' ? true : v === 'false' ? false : v })} />
                 </div>
               )}

@@ -162,6 +162,7 @@ export function QuotationsList() {
             rowHref={(x) => `/app/quotations/${x.id}`}
             exportName="quotations"
             empty={empty}
+            ownViews
             toolbar={<>{tabs}{search_}</>}
             columns={[
               { key: 'number', label: t.colNumber, fixed: true, value: (x) => quoteNumber(x.number, x.version), render: (x) => (

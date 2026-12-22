@@ -25,7 +25,6 @@ import { PhoneIcon } from '../../ui/icons';
 import { PageIcon } from '../../ui/icons';
 import Popup from '@atlaskit/popup';
 import Textfield from '@atlaskit/textfield';
-import TextArea from '@atlaskit/textarea';
 import { AsyncSelect } from '@atlaskit/select';
 import Toggle from '@atlaskit/toggle';
 import Lozenge from '@atlaskit/lozenge';
@@ -72,7 +71,7 @@ import { TaskIcon } from '../../ui/icons';
 import { NotificationIcon } from '../../ui/icons';
 import { SearchIcon } from '../../ui/icons';
 import { EventModal } from './EventModal';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { toast } from '../../components/Toast';
 import { addDays, repeatWords, type CalendarEvent } from '../../lib/calendar';
 import { isOverdueTask } from '../../lib/taskboard';
@@ -171,7 +170,7 @@ export function CalendarPage() {
   const [error, setError] = useState<Error | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [quick, setQuick] = useState<{ col: number; from: number; to: number; title: string; type: string; tab?: 'event' | 'visit' | 'task'; guests?: string[]; location?: string; repeat?: string; phone?: string; purpose?: string; notes?: string; notify?: string; contacts?: Array<{ id: string; name: string }> } | null>(null);
+  const [quick, setQuick] = useState<{ col: number; from: number; to: number; title: string; type: string; tab?: 'event' | 'visit' | 'task'; guests?: string[]; location?: string; phone?: string; purpose?: string; contacts?: Array<{ id: string; name: string }> } | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [morePopup, setMorePopup] = useState<string | null>(null);
   // Back from Google's consent screen (?google=connected or failed): reopen the sync panel to say how it went.
@@ -411,7 +410,7 @@ export function CalendarPage() {
     const end = slotTime(col.day, Math.max(quick.from, quick.to) + 1);
     try {
       if (quick.tab === 'task') {
-        const res = await api<{ task: { id: string } }>('/api/tasks', { method: 'POST', quiet: true, json: { title: quick.title.trim() || t.untitledTask, dueAt: start.toISOString(), priority: 'normal', assignedTo: user?.id, notes: quick.notes?.trim() || null } });
+        const res = await api<{ task: { id: string } }>('/api/tasks', { method: 'POST', quiet: true, json: { title: quick.title.trim() || t.untitledTask, dueAt: start.toISOString(), priority: 'normal', assignedTo: user?.id } });
         toast(t.taskSaved, { actions: [{ label: t.undo, run: () => void api(`/api/tasks/${res.task.id}`, { method: 'DELETE', quiet: true }).then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] })) }] });
       } else {
         const res = await api<{ event: { id: string } }>('/api/calendar/events', {
@@ -425,9 +424,7 @@ export function CalendarPage() {
             attendees: quick.guests ?? [],
             guestContacts: (quick.contacts ?? []).map((c) => c.id),
             location: quick.location?.trim() || null,
-            notes: quick.notes?.trim() || null,
-            recurrence: quick.repeat || null,
-            reminders: quick.notify === 'none' ? [] : [Number(quick.notify ?? 30)],
+            reminders: [30],
           },
         });
         // Google: "Event saved" with Undo.
@@ -854,6 +851,66 @@ export function CalendarPage() {
     );
   };
 
+  /** "+3 more": everything at that day or hour, each opening its record. */
+  const moreList = (k: string, d: Date, list: CalendarItem[], text: string, className: string) => (
+    <Popup
+      key={`more-${k}`}
+      isOpen={morePopup === k}
+      onClose={() => setMorePopup(null)}
+      placement="bottom-start"
+      content={() => (
+        <div className="gc-pop gc-more" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="gc-pop-head">
+            <h3 className="gc-pop-title">{formatDay(d)}</h3>
+            <span className="gc-pop-tools">
+              <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.close} onClick={() => setMorePopup(null)} />
+            </span>
+          </div>
+          {list.map((item) => (
+            <button key={itemKey(item)} type="button" className={`gc-chip ${kindClass(item)}`} onClick={() => { setMorePopup(null); if (isMobile) setOpenKey(itemKey(item)); else openRecord(item); }}>
+              {!item.allDay && <span className="gc-chip-time">{formatTime(item.start)}</span>}
+              {item.title}
+            </button>
+          ))}
+        </div>
+      )}
+      trigger={(props) => (
+        <button {...props} type="button" className={className} onClick={() => setMorePopup(morePopup === k ? null : k)}>
+          {text}
+        </button>
+      )}
+    />
+  );
+  // Side by side only while a name can still be read: more on a wide single day than in a week of columns.
+  const maxLanes = cols.length === 1 ? (isMobile ? 2 : 4) : cols.length <= 4 ? (isMobile ? 1 : 3) : isMobile ? 1 : 2;
+  /** A crowded hour: who is where, one line each. The columns of a week on a phone hold only the count. */
+  const crowdBlock = (list: CalendarItem[], className: string, day: Date, rows: number) => {
+    const narrow = isMobile && cols.length > 3;
+    const across = cols.length === 1 && !isMobile ? 3 : 1;
+    const fits = Math.max(1, Math.floor((rows * 14 - 2) / 18)) * across;
+    const shown = list.length > fits ? fits - 1 : list.length;
+    const at = `${dayKey(day)}-${list[0]!.start}`;
+    return (
+      <div key={at} className={`gc-crowd ${className}${across > 1 ? ' is-wide' : ''}`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        {narrow ? (
+          <button type="button" className="gc-crowd-count" aria-label={`${formatDay(day)}, ${t.more(list.length)}`} onClick={() => update({ view: 'day', date: dayKey(day) })}>{list.length}</button>
+        ) : (
+          <>
+            {list.slice(0, shown).map((item) =>
+              anchored(item, (props) => (
+                <button {...props} type="button" className={`gc-crowd-line ${kindClass(item)}`} title={[when(item), item.title, item.location].filter(Boolean).join(' · ')} onClick={() => setOpenKey(itemKey(item))}>
+                  <span className="gc-crowd-time">{formatTime(item.start)}</span> <strong>{item.client || item.title}</strong>
+                  {item.location && <span>{` · ${item.location}`}</span>}
+                </button>
+              )),
+            )}
+            {list.length > shown && moreList(at, day, list, t.more(list.length - shown), 'gc-crowd-more')}
+          </>
+        )}
+      </div>
+    );
+  };
+
   const ghost = (col: number) => {
     if (drag?.mode === 'create' && drag.col === col) {
       const a = Math.min(drag.from, drag.to);
@@ -920,31 +977,16 @@ export function CalendarPage() {
                 </span>
               </p>
               {(quick.tab ?? 'event') === 'event' && (
-                <>
-                  <label className="gc-quick-row">
-                    <span className="gc-quick-label">{t.type}</span>
-                    <select className="gc-quick-select" value={quick.type} onChange={(e) => setQuick({ ...quick, type: e.currentTarget.value })}>
-                      {['client_meeting', 'call', 'showroom_visit', 'vendor_meeting', 'internal', 'other'].map((ty) => (
-                        <option key={ty} value={ty}>{t.types[ty]}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="gc-quick-row">
-                    <span className="gc-quick-label">{t.repeatLabel}</span>
-                    <select className="gc-quick-select" value={quick.repeat ?? ''} onChange={(e) => setQuick({ ...quick, repeat: e.currentTarget.value })}>
-                      {['', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'].map((r) => (
-                        <option key={r} value={r}>{repeatWords(r || null, c.day)}</option>
-                      ))}
-                    </select>
-                  </label>
-                </>
+                <p className="gc-quick-type">
+                  <TextSelect label={t.type} options={['client_meeting', 'showroom_visit', 'vendor_meeting', 'internal', 'leave', 'other'].map((key) => ({ key, label: t.types[key]! }))} value={quick.type} onChange={(type) => setQuick({ ...quick, type })} />
+                </p>
               )}
               {(quick.tab ?? 'event') === 'event' && (
                 <>
                   <div className="gc-quick-row">
                     <span className="gc-quick-label">{t.addGuests}</span>
                     <span className="gc-quick-grow">
-                      <AsyncSelect
+                      <AsyncSelect className="is-search"
                         aria-label={t.addGuests}
                         cacheOptions
                         defaultOptions={false}
@@ -979,17 +1021,8 @@ export function CalendarPage() {
                       ))}
                     </span>
                   )}
-                  <label className="gc-quick-row">
-                    <span className="gc-quick-label">{t.notifications}</span>
-                    <select className="gc-quick-select" value={quick.notify ?? '30'} onChange={(e) => setQuick({ ...quick, notify: e.currentTarget.value })}>
-                      {['none', '10', '30', '60', '1440'].map((m) => (
-                        <option key={m} value={m}>{m === 'none' ? t.noNotification : t.notifyBefore(Number(m))}</option>
-                      ))}
-                    </select>
-                  </label>
                 </>
               )}
-              <TextArea aria-label={t.description} placeholder={t.addDescription} minimumRows={1} resize="smart" value={quick.notes ?? ''} onChange={(e) => setQuick({ ...quick, notes: e.currentTarget.value })} />
               {quick.tab !== 'task' && (
                 <Textfield
                   aria-label={t.addLocation}
@@ -1168,7 +1201,7 @@ export function CalendarPage() {
               onPointerDown={(e) => onGridDown(e, i)}
             >
               {c.today && nowSlot && <div className={`gc-now gc-at-${nowSlot}`} aria-hidden="true" />}
-              {layoutDay(c.items, c.day).map(({ item, className }) => block(item, className, i))}
+              {layoutDay(c.items, c.day, maxLanes).map(({ item, className, crowd, startRow, endRow }) => (crowd ? crowdBlock(crowd, className, c.day, endRow - startRow) : block(item, className, i)))}
               {ghost(i)}
             </div>
           ))}
@@ -1182,38 +1215,7 @@ export function CalendarPage() {
   // items are chips in their day; anything past the third row folds into "+N more" for that day.
   const perRow = view === 'month' ? days.length / 6 : 7;
   const weeks = view === 'month' ? Array.from({ length: 6 }, (_, w) => days.slice(w * perRow, w * perRow + perRow)) : [];
-  const moreCard = (d: Date, list: CalendarItem[], hiddenN: number, col: number, row: number) => {
-    const k = dayKey(d);
-    return (
-      <Popup
-        key={`more-${k}`}
-        isOpen={morePopup === k}
-        onClose={() => setMorePopup(null)}
-        placement="bottom-start"
-        content={() => (
-          <div className="gc-pop gc-more" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="gc-pop-head">
-              <h3 className="gc-pop-title">{formatDay(d)}</h3>
-              <span className="gc-pop-tools">
-                <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.close} onClick={() => setMorePopup(null)} />
-              </span>
-            </div>
-            {list.map((item) => (
-              <button key={itemKey(item)} type="button" className={`gc-chip ${kindClass(item)}`} onClick={() => { setMorePopup(null); setOpenKey(itemKey(item)); }}>
-                {!item.allDay && <span className="gc-chip-time">{formatTime(item.start)}</span>}
-                {item.title}
-              </button>
-            ))}
-          </div>
-        )}
-        trigger={(props) => (
-          <button {...props} type="button" className={`gc-month-more gc-mc-${col} gc-mr-${row}`} onClick={() => setMorePopup(morePopup === k ? null : k)}>
-            {t.more(hiddenN)}
-          </button>
-        )}
-      />
-    );
-  };
+  const moreCard = (d: Date, list: CalendarItem[], hiddenN: number, col: number, row: number) => moreList(dayKey(d), d, list, t.more(hiddenN), `gc-month-more gc-mc-${col} gc-mr-${row}`);
   const month = (
     <div className={`gc-month gc-mcols-${perRow}`} role="grid" aria-label={formatMonth(anchor)}>
       <div className="gc-month-head">

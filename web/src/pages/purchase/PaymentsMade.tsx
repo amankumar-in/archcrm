@@ -68,6 +68,7 @@ export function PaymentsMade() {
         ) : (
           <DataTable
             id="payments-made"
+            ownViews
             noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
             rows={rows}
             rowKey={(p) => p.id}

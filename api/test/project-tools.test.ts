@@ -94,6 +94,8 @@ describe('project tools', () => {
       items: [{ description: 'BWP ply 18 mm', unit: 'sheet', quantity: 20, rate: 3000, gstRate: 18 }],
     });
     expect(save.statusCode).toBe(200);
+    // A draft is not a cost yet; it counts from the moment it goes to the vendor.
+    await call(app, owner, 'POST', `/api/purchase-orders/${po.id}/status`, { status: 'sent' });
     const tools = (await call(app, owner, 'GET', `/api/projects/${projectId}/tools`)).json();
     expect(tools.budget.find((b: { costCode: string }) => b.costCode === 'Carpentry')).toMatchObject({ budget: 400_000, committed: 60_000, remaining: 340_000 });
 

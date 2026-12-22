@@ -6,7 +6,7 @@ import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -136,7 +136,7 @@ export function ContractModal({ projectId, dealId, leadId, onClose }: { projectI
               {!given && (
                 <div className="field">
                   <label htmlFor="ct-record" className="field-legend">{t.record}</label>
-                  <AsyncSelect
+                  <AsyncSelect className="is-search"
                     inputId="ct-record"
                     cacheOptions
                     defaultOptions
@@ -274,7 +274,7 @@ export function ContractTemplatesSettings() {
   }
   return (
     <>
-      <PageHeader title={t.settingsTitle} description={t.settingsBody} actions={<Button appearance="primary" onClick={() => setEditing({ id: null, name: '', body: '' })}>{t.newTemplate}</Button>} />
+      <PageHeader title={t.settingsTitle} actions={<Button appearance="primary" onClick={() => setEditing({ id: null, name: '', body: '' })}>{t.newTemplate}</Button>} />
       <ErrorNotice error={error ?? q.error} />
       <div className="stack">
         <Panel title={t.own}>

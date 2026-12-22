@@ -2,7 +2,7 @@
 import { among, andAmong, sees, visiblePeople } from '../lib/record-access.js';
 import { cleanAddress } from '../lib/address.js';
 import { notify } from '../lib/notify.js';
-import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { syncGmail } from '../lib/gmail.js';
 import { connectUrl, disconnect, finishConnect, googleConfigured, linkFor, pushDelete, pushEvent, pushExisting, readState, syncLink } from '../lib/google-calendar.js';
@@ -462,10 +462,16 @@ async function calendarItems(
       .where(
         and(
           eq(lead.workspaceId, ctx.workspace.id),
+          isNull(lead.archivedAt),
           isNotNull(lead.nextFollowUpAt),
           gte(lead.nextFollowUpAt, from),
           lt(lead.nextFollowUpAt, to),
-          notInArray(lead.status, ['converted', 'unqualified', 'not_now']),
+          // A lead set aside has its re-engage date here: that is a call to make too. So is one whose lead is already in the
+          // pipeline (booking a site visit moves it there) while its deal is still open.
+          or(
+            notInArray(lead.status, ['converted', 'unqualified']),
+            sql`(${lead.status} = 'converted' and exists (select 1 from deal d join pipeline_stage ps on ps.id = d.stage_id where d.lead_id = ${lead.id} and ps.kind = 'open' and d.archived_at is null))`,
+          ),
           among(ctx, lead.ownerId, lead.createdBy),
           person ? eq(lead.ownerId, person) : undefined,
           filter.leadId ? eq(lead.id, filter.leadId) : undefined,

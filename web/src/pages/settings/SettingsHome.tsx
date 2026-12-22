@@ -18,7 +18,7 @@ export function SettingsHome() {
                 <li key={i.to}>
                   <Link to={i.to} className="settings-line">
                     <span className="settings-line-title">{i.label}</span>
-                    <span className="t-detail">{i.about}</span>
+                    {g.title !== labels.settings.groups.advanced && <span className="t-detail">{i.about}</span>}
                   </Link>
                 </li>
               ))}

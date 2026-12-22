@@ -1,6 +1,6 @@
 import Button from '../../ui/Button';
 import { ErrorMessage, Label } from '@atlaskit/form';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Textfield from '@atlaskit/textfield';
 import { useState } from 'react';
 import { toast } from '../../components/Toast';

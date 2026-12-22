@@ -1,6 +1,6 @@
 import Button from '../ui/Button';
 import Heading from '@atlaskit/heading';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';

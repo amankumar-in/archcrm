@@ -3,7 +3,7 @@ import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { ErrorMessage } from '@atlaskit/form';
 import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '../../ui/Window';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -518,7 +518,6 @@ export function UsersSettings() {
       <BackToSettings />
       <PageHeader
         title={s.users}
-        description={t.intro}
         actions={
           manage && (
             <span className="quick-actions">

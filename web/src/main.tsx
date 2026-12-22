@@ -10,6 +10,7 @@ import './styles/kitchen.css';
 import './styles/page.css';
 import './styles/inbox.css';
 import './styles/records.css';
+import './styles/settings.css';
 import './styles/site.css';
 import './styles/site-home.css';
 import './styles/print.css';

@@ -577,18 +577,6 @@
   font: var(--ds-font-body-small);
 }
 
-.gc-quick-select {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: 2rem;
-  padding: 0 var(--ds-space-075);
-  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-input);
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-}
-
 .gc-quick-guests {
   display: flex;
   flex-wrap: wrap;
@@ -1684,10 +1672,6 @@
   inline-size: 5rem;
 }
 
-.ev-unit {
-  inline-size: 9rem;
-}
-
 .ev-guest-name {
   display: flex;
   flex: 1 1 auto;
@@ -1752,13 +1736,6 @@
   display: flex;
   align-items: center;
   gap: var(--ds-space-100);
-}
-
-.ev-meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--ds-space-150);
-  align-items: end;
 }
 
 .ev-colors {
@@ -2281,4 +2258,85 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-050) var(--ds-space-150);
+}
+
+/* A crowded hour: one block across the day, a line for each person, never slivers. */
+.gc-crowd {
+  grid-column: 1;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-block-size: 0;
+  margin-block: 1px;
+  overflow: hidden;
+}
+
+.gc-crowd.is-wide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+}
+
+.gc-crowd-line,
+.gc-crowd-more,
+.gc-crowd-count {
+  flex: none;
+  min-inline-size: 0;
+  block-size: 1rem;
+  padding: 0 var(--ds-space-050);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--ds-radius-xsmall);
+  background-color: var(--cal-accent);
+  color: var(--cal-accent-text);
+  font: var(--ds-font-body-small);
+  line-height: 1rem;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gc-crowd-more {
+  background: none;
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.gc-crowd-more:hover {
+  text-decoration: underline;
+}
+
+.gc-crowd-count {
+  block-size: 100%;
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-bold);
+  text-align: center;
+}
+
+/* In a narrow column the name matters more than the hour, which the grid already shows. */
+.gc-cols-4 .gc-crowd-time,
+.gc-cols-5 .gc-crowd-time,
+.gc-cols-6 .gc-crowd-time,
+.gc-cols-7 .gc-crowd-time {
+  display: none;
+}
+
+.gc-quick-type {
+  margin: 0;
+}
+
+/* Seven things on one phone line, "Today" included: no space between them. */
+.gc-phone .gc-phone-bar {
+  gap: 0;
+}
+
+/* The odd meeting's settings: one under the other when the three do not fit side by side. */
+.ev-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-150) var(--ds-space-300);
 }

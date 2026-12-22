@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { AsyncCreatableSelect, AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
@@ -122,6 +122,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
   return (
     <DataTable
       id="purchase"
+      ownViews
       noun={t.count}
       rows={orders}
       rowKey={(o) => o.id}
@@ -652,7 +653,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                   <div className="po-row2">
                     <div className="field">
                       <label htmlFor="po-vendor" className="field-legend">{pv.vendor}</label>
-                      <AsyncCreatableSelect
+                      <AsyncCreatableSelect className="is-search"
                         inputId="po-vendor"
                         cacheOptions
                         defaultOptions
@@ -680,7 +681,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     </div>
                     <div className="field">
                       <label htmlFor="po-project" className="field-legend">{t.project}</label>
-                      <AsyncSelect
+                      <AsyncSelect className="is-search"
                         inputId="po-project"
                         cacheOptions
                         defaultOptions
@@ -753,7 +754,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                       showRate={data.seeCosts}
                       catalogue="purchase"
                       gstOptions={gstOptions}
-                      newRow={(patch) => ({ key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', gstRate: '18', receivedQty: 0, ...patch })}
+                      newRow={(patch) => ({ key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', gstRate: o.vendorGstin ? '18' : '0', receivedQty: 0, ...patch })}
                       note={(r) => (
                         <>
                           {editable && rateHint(r)}

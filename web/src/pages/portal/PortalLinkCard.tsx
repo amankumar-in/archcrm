@@ -71,8 +71,8 @@ export function PortalLinkCard({ contactId, vendor }: { contactId: string; vendo
         }
       >
         <ErrorNotice error={error ?? q.error} />
-        <div className="stack-sm">
-          <p className="muted">{portal && !portal.enabled ? t.isOff : portal ? (portal.lastSeenAt ? t.seen(formatDateTime(portal.lastSeenAt)) : t.notSeen) : vendor ? t.cardVendor : t.cardClient}</p>
+        <div className="stack">
+          {portal && <p className="muted">{!portal.enabled ? t.isOff : portal.lastSeenAt ? t.seen(formatDateTime(portal.lastSeenAt)) : t.notSeen}</p>}
           {may && portal?.enabled && (
             <span className="quick-actions">
               {portal?.enabled && (

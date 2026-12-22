@@ -269,7 +269,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           // (the same estimate the budget uses), flagged in the PO's notes so the buyer confirms it with the vendor.
           const rate = l.purchaseRate !== null ? Number(l.purchaseRate) : Math.round(Number(l.i.rate) * 0.75);
           if (l.purchaseRate === null) estimated.push(l.i.description);
-          const item = { description: l.i.brand && !l.i.description.includes(l.i.brand) ? `${l.i.description}, ${l.i.brand}` : l.i.description, hsnSac: l.i.hsnSac, unit: l.i.unit, quantity: x.quantity, rate, discountPercent: 0, gstRate: Number(l.i.gstRate), quotationItemId: l.i.id, rateEstimated: l.purchaseRate === null };
+          const item = { description: l.i.brand && !l.i.description.includes(l.i.brand) ? `${l.i.description}, ${l.i.brand}` : l.i.description, hsnSac: l.i.hsnSac, unit: l.i.unit, quantity: x.quantity, rate, discountPercent: 0, gstRate: v && !v.gstin ? 0 : Number(l.i.gstRate), quotationItemId: l.i.id, rateEstimated: l.purchaseRate === null };
           return { ...item, orderId: row!.id, position, amount: lineAmount(item) };
         });
         await tx.insert(purchaseOrderItem).values(items);
@@ -279,10 +279,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const notes = estimated.length ? [row!.notes, `Estimated at the quoted rate less 25% (no purchase rate in the catalogue): ${estimated.join('; ')}. Confirm with the vendor.`].filter(Boolean).join('\n') : row!.notes;
         await tx.update(purchaseOrder).set({ ...stored, notes, costCode: costHeadFor(first.category, first.i.section, first.i.description) }).where(eq(purchaseOrder.id, row!.id));
       }
-      if (body.items?.length) await tx.insert(purchaseOrderItem).values(body.items.map((it, position) => ({ ...it, orderId: row!.id, position, rate: 0, discountPercent: 0, gstRate: 18, amount: 0, rateEstimated: true })));
+      if (body.items?.length) await tx.insert(purchaseOrderItem).values(body.items.map((it, position) => ({ ...it, orderId: row!.id, position, rate: 0, discountPercent: 0, gstRate: v?.gstin ? 18 : 0, amount: 0, rateEstimated: true })));
       if (mr) {
         // The buyer prices each line with the vendor; the request's quantities carry over.
-        await tx.insert(purchaseOrderItem).values(mr.items.map((it) => ({ ...it, quantity: Math.round((it.quantity - (it.sent ?? 0)) * 1000) / 1000 })).filter((it) => it.quantity > 0).map((it, position) => ({ orderId: row!.id, position, description: it.description, unit: it.unit, quantity: it.quantity, rate: 0, discountPercent: 0, gstRate: 18, amount: 0, rateEstimated: true })));
+        await tx.insert(purchaseOrderItem).values(mr.items.map((it) => ({ ...it, quantity: Math.round((it.quantity - (it.sent ?? 0)) * 1000) / 1000 })).filter((it) => it.quantity > 0).map((it, position) => ({ orderId: row!.id, position, description: it.description, unit: it.unit, quantity: it.quantity, rate: 0, discountPercent: 0, gstRate: v?.gstin ? 18 : 0, amount: 0, rateEstimated: true })));
         await tx.update(purchaseOrder).set({ notes: [row!.notes, `From material request MR-${String(mr.number).padStart(4, '0')}${mr.neededBy ? `, needed on site by ${mr.neededBy}` : ''}. Enter the rates agreed with the vendor.`].filter(Boolean).join('\n'), expectedDate: mr.neededBy ?? null }).where(eq(purchaseOrder.id, row!.id));
         await tx.update(materialRequest).set({ status: 'ordered', purchaseOrderId: row!.id }).where(eq(materialRequest.id, mr.id));
       }

@@ -31,7 +31,7 @@ describe('pipeline views and stage editing', () => {
 
     const all = (await call(app, owner, 'GET', `/api/deals?pipelineId=${pipelineId}`)).json().deals;
     expect(all).toHaveLength(2);
-    const card = all.find((x: { name: string }) => x.name === 'Rohan Mehta');
+    const card = all.find((x: { name: string }) => x.name === 'Rohan Mehta, Full home interiors');
     expect(card).toMatchObject({ clientName: 'Rohan Mehta', city: 'Pune', source: 'instagram', service: 'full_home' });
     expect(card.nextTaskAt).toBeTruthy();
     expect((await call(app, owner, 'GET', `/api/deals?source=google_ads`)).json().deals.map((x: { name: string }) => x.name)).toEqual(['Office Gurugram']);
@@ -56,7 +56,7 @@ describe('pipeline views and stage editing', () => {
     expect(p.name).toBe('Residential projects');
     expect(p.stages.slice(0, 3).map((s: { name: string }) => s.name)).toEqual(['First site visit', 'Measurement', 'Design brief']);
     const dropUsed = edited.filter((s) => s.id !== stages[1]!.id);
-    expect((await call(app, owner, 'PUT', `/api/pipelines/${pipelineId}`, { name: 'R', stages: dropUsed })).json().message).toContain('Move the deals');
+    expect((await call(app, owner, 'PUT', `/api/pipelines/${pipelineId}`, { name: 'R', stages: dropUsed })).json().message).toContain('Move the leads');
     const twoWon = edited.map((s) => (s.name === 'Negotiation' ? { ...s, kind: 'won' } : s));
     expect((await call(app, owner, 'PUT', `/api/pipelines/${pipelineId}`, { name: 'R', stages: twoWon })).statusCode).toBe(400);
     expect((await call(app, owner, 'POST', '/api/pipelines', { name: 'Turnkey' })).statusCode).toBe(201);

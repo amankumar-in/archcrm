@@ -24,18 +24,19 @@ describe('projects', () => {
     const members = (await call(app, owner, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey: string }>;
     supervisorId = members.find((m) => m.roleKey === 'site_supervisor')!.userId;
     const stages = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].stages;
-    const d = (await call(app, owner, 'POST', '/api/deals', { name: 'Kulkarni 3 BHK', stageId: stages[0].id, value: 1800000, contact: { name: 'Asha Kulkarni', phone: '9876522222', source: 'referral' } })).json().deal;
+    const d = (await call(app, owner, 'POST', '/api/deals', { name: 'Kulkarni 3 BHK', stageId: stages[0].id, value: 1525424, contact: { name: 'Asha Kulkarni', phone: '9876522222', source: 'referral' } })).json().deal;
     dealId = d.id;
     const res = await call(app, owner, 'POST', '/api/projects', { dealId, startDate: '2027-01-04', supervisorId });
     expect(res.statusCode).toBe(201);
     const p = res.json().project;
     projectId = p.id;
+    // The lead's value is before GST; the contract is with it.
     expect(p).toMatchObject({ number: 1, name: 'Kulkarni 3 BHK', clientName: 'Asha Kulkarni', clientPhone: '+919876522222', contractValue: 1800000, status: 'planning', startDate: '2027-01-04' });
     const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
     expect(detail.stages).toHaveLength(8);
     expect(detail.stages[0]).toMatchObject({ name: 'Design sign-off', plannedStart: '2027-01-04', plannedEnd: '2027-01-13' });
     expect(detail.milestoneTotal).toBe(100);
-    expect(detail.milestones.map((m: { label: string; due: number }) => `${m.label}:${m.due}`)).toEqual(['Booking advance:180000', 'On design sign-off:720000', 'On installation:720000', 'On handover:180000']);
+    expect(detail.milestones.map((m: { label: string; due: number }) => `${m.label}:${m.due}`)).toEqual(['Advance:180000', 'On design sign-off:720000', 'On installation:720000', 'On handover:180000']);
     expect(detail.project.targetDate).toBe(detail.stages[7].plannedEnd);
     // Starting again from the same deal returns the existing project.
     expect((await call(app, owner, 'POST', '/api/projects', { dealId })).json().existing).toBe(true);

@@ -21,7 +21,7 @@ const isLate = (i: CalendarItem, now: number) => i.kind === 'visit' && i.status 
  * What is planned with this client: site visits, meetings and open tasks, in one card, on a lead, deal, contact or project.
  * Meetings and tasks are added from here, over the page, and site visits from the booking window.
  */
-export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, onAdding, onVisit, planned }: { /** Something else on this page is planned (a follow-up), so "nothing scheduled" would be untrue. */ planned?: boolean; /** Opens the booking window; without it, visits are not booked from here. */ onVisit?: () => void; leadId?: string; dealId?: string; /** A project's card; `contactId` is then only the client to invite. */ projectId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
+export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, onAdding, onVisit, planned, without }: { /** A task shown elsewhere on the page (the next follow-up). */ without?: string; /** Something else on this page is planned (a follow-up), so "nothing scheduled" would be untrue. */ planned?: boolean; /** Opens the booking window; without it, visits are not booked from here. */ onVisit?: () => void; leadId?: string; dealId?: string; /** A project's card; `contactId` is then only the client to invite. */ projectId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
   const { can } = useSession();
   const [meeting, setMeeting] = useState<'new' | string | null>(null);
   const [all, setAll] = useState(false);
@@ -40,11 +40,11 @@ export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, o
     },
   });
   const tasks = useQuery({ queryKey: ['tasks', key], enabled: can('tasks.view'), queryFn: () => api<{ tasks: Task[] }>(`/api/tasks?${key}`) });
-  const open = (tasks.data?.tasks ?? []).filter((x) => x.status === 'open').sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
+  const open = (tasks.data?.tasks ?? []).filter((x) => x.status === 'open' && x.id !== without).sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
   const items = plan.data ?? [];
   return (
     <section className="card next-card">
-      <div className="hstack up-head">
+      <div className="hstack wrap up-head">
         <h2 className="card-title fill">{t.title}</h2>
         {onVisit && can('site_visits.create') && <Button spacing="compact" iconBefore={AddIcon} aria-label={labels.visits.schedule} onClick={onVisit}>{t.siteVisit}</Button>}
         {can('calendar.create') && <Button spacing="compact" iconBefore={AddIcon} aria-label={t.scheduleMeeting} onClick={() => setMeeting('new')}>{t.meeting}</Button>}

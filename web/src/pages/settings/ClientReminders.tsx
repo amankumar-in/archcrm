@@ -1,8 +1,7 @@
-import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { ErrorNotice, Panel } from '../../components/common';
+import { useState } from 'react';
+import { Part } from './Part';
 import { SelectField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -16,65 +15,82 @@ interface Settings { on: boolean; channel: 'whatsapp' | 'sms'; hours: number[]; 
 export function ClientReminders({ templates }: { templates: WaTemplate[] }) {
   const q = useQuery({ queryKey: ['client-reminders'], queryFn: () => api<{ settings: Settings; whatsappConnected: boolean; smsReady: boolean }>('/api/client-reminders') });
   const [v, setV] = useState<Settings | null>(null);
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (q.data && !v) setV(q.data.settings);
-  }, [q.data, v]);
-  if (!v || !q.data) return null;
-  const tplKey = v.template ? `${v.template.name}|${v.template.language}` : '';
+  if (!q.data) return null;
+  const saved = q.data.settings;
+  const form = v ?? saved;
+  const tplKey = form.template ? `${form.template.name}|${form.template.language}` : '';
+  const rows: Array<[string, string]> = [
+    [t.title, saved.on ? labels.developer.on : labels.developer.off],
+    ...(saved.on
+      ? ([
+          [t.channel, t.channels[saved.channel] ?? saved.channel],
+          [t.when, saved.hours.map((h) => t.hours[String(h)]).join(', ')],
+        ] as Array<[string, string]>)
+      : []),
+  ];
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/api/client-reminders', { method: 'PUT', json: form, quiet: true });
+      await q.refetch();
+      setOpen(false);
+      toast(t.saved);
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Panel title={t.title}>
-      <div className="form">
-        <p className="muted">{t.body}</p>
-        <ErrorNotice error={error} />
-        <Checkbox label={t.on} isChecked={v.on} onChange={(e) => setV({ ...v, on: e.currentTarget.checked })} />
-        <SelectField id="cr-channel" label={t.channel} options={Object.entries(t.channels).filter(([key]) => key !== 'sms' || q.data.smsReady).map(([key, label]) => ({ key, label }))} value={v.channel === 'sms' && !q.data.smsReady ? null : v.channel} onChange={(c) => setV({ ...v, channel: (c as Settings['channel']) ?? 'whatsapp' })} />
-        {v.channel === 'whatsapp' && !q.data.whatsappConnected && <p className="text-warning">{t.needsWhatsApp}</p>}
-        {v.channel === 'sms' && !q.data.smsReady && <p className="text-warning">{t.needsSms}</p>}
-        <fieldset className="field">
-          <legend className="field-legend">{t.when}</legend>
-          {['24', '2'].map((h) => (
-            <Checkbox key={h} label={t.hours[h]} isChecked={v.hours.includes(Number(h))} onChange={(e) => setV({ ...v, hours: e.currentTarget.checked ? [...v.hours, Number(h)] : v.hours.filter((x) => x !== Number(h)) })} />
-          ))}
-        </fieldset>
-        {v.channel === 'whatsapp' &&
-          (templates.length ? (
-            <SelectField
-              id="cr-template"
-              label={t.template}
-              options={templates.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))}
-              value={tplKey || null}
-              onChange={(k) => {
-                const x = templates.find((y) => `${y.name}|${y.language}` === k);
-                setV({ ...v, template: x ? { name: x.name, language: x.language } : null });
-              }}
-              hint={t.templateHint}
-            />
-          ) : (
-            q.data.whatsappConnected && <p className="muted">{t.noTemplates}</p>
-          ))}
-        <div className="form-actions">
-          <Button
-            appearance="primary"
-            isLoading={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                await api('/api/client-reminders', { method: 'PUT', json: v });
-                toast(t.saved);
-              } catch (e) {
-                setError(e as Error);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {t.save}
-          </Button>
-        </div>
-      </div>
-    </Panel>
+    <Part
+      title={t.title}
+      open={open}
+      onOpen={() => {
+        setV(saved);
+        setError(null);
+        setOpen(true);
+      }}
+      onClose={() => setOpen(false)}
+      onSave={() => void save()}
+      saving={busy}
+      error={error}
+      rows={rows}
+      top={saved.on && saved.channel === 'whatsapp' && !q.data.whatsappConnected ? <p className="text-warning">{t.needsWhatsApp}</p> : undefined}
+    >
+      <Checkbox label={t.on} isChecked={form.on} onChange={(e) => setV({ ...form, on: e.currentTarget.checked })} />
+      {form.on && (
+        <>
+          <SelectField id="cr-channel" label={t.channel} options={Object.entries(t.channels).filter(([key]) => key !== 'sms' || q.data.smsReady).map(([key, label]) => ({ key, label }))} value={form.channel === 'sms' && !q.data.smsReady ? null : form.channel} onChange={(c) => setV({ ...form, channel: (c as Settings['channel']) ?? 'whatsapp' })} />
+          {form.channel === 'whatsapp' && !q.data.whatsappConnected && <p className="text-warning">{t.needsWhatsApp}</p>}
+          {form.channel === 'sms' && !q.data.smsReady && <p className="text-warning">{t.needsSms}</p>}
+          <fieldset className="field">
+            <legend className="field-legend">{t.when}</legend>
+            {['24', '2'].map((h) => (
+              <Checkbox key={h} label={t.hours[h]} isChecked={form.hours.includes(Number(h))} onChange={(e) => setV({ ...form, hours: e.currentTarget.checked ? [...form.hours, Number(h)] : form.hours.filter((x) => x !== Number(h)) })} />
+            ))}
+          </fieldset>
+          {form.channel === 'whatsapp' &&
+            (templates.length ? (
+              <SelectField
+                id="cr-template"
+                label={t.template}
+                options={templates.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))}
+                value={tplKey || null}
+                onChange={(k) => {
+                  const x = templates.find((y) => `${y.name}|${y.language}` === k);
+                  setV({ ...form, template: x ? { name: x.name, language: x.language } : null });
+                }}
+                hint={t.templateHint}
+              />
+            ) : (
+              q.data.whatsappConnected && <p className="muted">{t.noTemplates}</p>
+            ))}
+        </>
+      )}
+    </Part>
   );
 }

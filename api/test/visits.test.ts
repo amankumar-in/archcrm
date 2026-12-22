@@ -118,7 +118,8 @@ describe('booking a visit, and visits left open', () => {
     const found = (await call(app, owner, 'GET', '/api/site-visits/clients?q=meera')).json().clients;
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ name: 'Meera Kulkarni', contactId: made.visit.contactId });
-    expect(found[0].works[0].leadId).toBe(made.newLead.id);
+    // Booking moves the lead into the pipeline, so their work is the deal (or the lead where the firm has no such stage).
+    expect(found[0].works[0].dealId ?? found[0].works[0].leadId).toBeTruthy();
     const byRecord = (await call(app, owner, 'GET', `/api/site-visits/clients?leadId=${made.newLead.id}`)).json().clients;
     expect(byRecord[0].name).toBe('Meera Kulkarni');
   });

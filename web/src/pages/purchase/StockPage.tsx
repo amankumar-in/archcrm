@@ -3,7 +3,7 @@ import { BranchField } from '../../components/Branch';
 // every movement in and out. Material goes to a site, another warehouse, or is used up; a site can send it back.
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';

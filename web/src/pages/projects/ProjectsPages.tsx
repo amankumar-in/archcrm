@@ -2,6 +2,7 @@ import { Card } from '../../ui/Card';
 import { FilePick } from '../../components/FilePick';
 import { RecordBranch } from '../../components/Branch';
 import { ProjectWarranty } from './ProjectWarranty';
+import { PunchList, useSnags } from './Snags';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LabourTab, MaterialsTab } from './SiteOps';
 import { LayoutCards } from '../../components/LayoutCards';
@@ -9,7 +10,7 @@ import { Checkbox } from '@atlaskit/checkbox';
 import Button, { IconButton, LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,7 +25,9 @@ import { Initials } from '../../components/Initials';
 import { CameraIcon, EditIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
 import { SendQuote } from '../quotations/SendQuote';
 import { Journey } from '../../components/Journey';
+import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
 import { BookVisit } from '../visits/BookVisit';
+import { ClientSearch, type ClientChoice } from '../visits/ClientSearch';
 import { Measurements } from '../visits/Measurements';
 import {
   photoUrl,
@@ -41,14 +44,14 @@ import { PersonField } from '../../components/People';
 import { SameReference } from '../invoices/SameReference';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
-import { Activity, Overview, ProjectTiles, Quotes, StageList, Visits } from './ProjectHub';
+import { Activity, Overview, ProjectTiles, Quotes, StageList, Visits, ProjectCosts } from './ProjectHub';
 import { StageModal } from './StageModal';
 import { Upcoming } from '../../components/Upcoming';
 import { SummaryCard } from '../../components/SummaryCard';
 import { Picks } from '../../ui/Picks';
 import { mediaSrc, ProjectGallery } from '../../components/media/Gallery';
 import { TaskBoardPage } from '../tasks/TaskBoard';
-import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
+import { Budget, ChangeOrders, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { MapPlace } from '../../components/MapPlace';
@@ -204,15 +207,26 @@ export function ProjectsList() {
 }
 
 /** New project page, or edit when an id is given. */
+/** New and edit are the one window, over the page you came from. */
 export function ProjectForm() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const query = useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>(`/api/projects/${id}`), enabled: Boolean(id) });
+  const close = () => navigate(id ? `/app/projects/${id}` : '/app/projects');
   if (id && query.isPending) return <Loading />;
   if (id && !query.data) return <ErrorNotice error={query.error} />;
-  return <ProjectFormInner data={query.data} />;
+  return (
+    <>
+      {query.data ? <ProjectView data={query.data} /> : <ProjectsList />}
+      <CreatePanel title={id ? t.edit : t.newTitle} onClose={close}>
+        {() => <ProjectFormInner data={query.data} onClose={close} />}
+      </CreatePanel>
+    </>
+  );
 }
 
-function ProjectFormInner({ data }: { data?: ProjectDetail }) {
+function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: () => void }) {
+  const markDirty = useMarkDirty();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const p = data?.project;
@@ -230,6 +244,8 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
     notes: p?.notes ?? '',
     jobType: p?.jobType ?? 'full_home',
   });
+  // The client is a person in Contacts: found by name or phone, or added here.
+  const [client, setClient] = useState<ClientChoice | 'new' | undefined>(p ? { contactId: p.contactId ?? undefined, name: p.clientName, phone: p.clientPhone } : undefined);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
@@ -237,9 +253,12 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
     setSaving(true);
     setErrors({});
     setError(null);
+    if (!client) return (setSaving(false), setErrors({ clientName: t.pickClient }));
+    if (client === 'new' && !v.clientPhone.trim()) return (setSaving(false), setErrors({ clientPhone: t.clientPhoneNeeded }));
     try {
       const json = {
         ...v,
+        contactId: client === 'new' ? null : (client.contactId ?? null),
         clientPhone: v.clientPhone || null,
         siteAddress: v.siteAddress || null,
         startDate: v.startDate || null,
@@ -261,43 +280,56 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
     }
   };
   return (
-    <>
-      <PageHeader
-        crumbs={[{ label: p ? p.name : t.title, to: p ? `/app/projects/${p.id}` : '/app/projects' }]} title={p ? t.edit : t.newTitle} />
-      <form
-        className="stack"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <ErrorNotice error={error} />
-        <Panel>
-          <div className="form-grid">
-            <TextField id="pr-name" label={t.name} required value={v.name} onChange={(name) => setV({ ...v, name })} error={errors.name} />
-            <TextField id="pr-client" label={t.client} required value={v.clientName} onChange={(clientName) => setV({ ...v, clientName })} error={errors.clientName} />
-            <TextField id="pr-phone" label={t.clientPhone} type="tel" inputMode="tel" value={v.clientPhone} onChange={(clientPhone) => setV({ ...v, clientPhone })} error={errors.clientPhone} />
-            {p ? (
-              <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} />
-            ) : (
-              <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />
-            )}
-            <TextField id="pr-start" label={t.startDate} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} error={errors.startDate} />
-            <TextField id="pr-target" label={t.targetDate} type="date" value={v.targetDate} onChange={(targetDate) => setV({ ...v, targetDate })} error={errors.targetDate} />
-            <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} />
-            <PersonField id="pr-manager" label={t.manager} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} clearable />
-            <PersonField id="pr-supervisor" label={t.supervisor} value={v.supervisorId} onChange={(supervisorId) => setV({ ...v, supervisorId })} clearable />
-          </div>
-          <TextAreaField id="pr-address" label={t.siteAddress} value={v.siteAddress} onChange={(siteAddress) => setV({ ...v, siteAddress })} />
-          <TextAreaField id="pr-notes" label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
-        </Panel>
-        <div className="form-actions">
-          <Button type="submit" appearance="primary" isLoading={saving}>{p ? labels.common.save : t.create}</Button>
-          <LinkButton appearance="subtle" href={p ? `/app/projects/${p.id}` : '/app/projects'}>{labels.common.cancel}</LinkButton>
-        </div>
-      </form>
-    </>
+    <form
+      className="create-form"
+      noValidate
+      onChange={() => markDirty(true)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <ErrorNotice error={error} />
+      <div className="g2 create-row">
+        {client === 'new' ? (
+          <>
+            <TextField id="pr-client" label={t.client} required autoFocus value={v.clientName} onChange={(clientName) => setV({ ...v, clientName })} error={errors.clientName} />
+            <TextField id="pr-phone" label={t.clientPhone} required type="tel" inputMode="tel" value={v.clientPhone} onChange={(clientPhone) => setV({ ...v, clientPhone })} error={errors.clientPhone} />
+          </>
+        ) : (
+          <ClientSearch
+            chosen={client}
+            error={errors.clientName}
+            to={client?.contactId ? `/app/contacts/${client.contactId}` : undefined}
+            onPick={(c) => {
+              setClient(c);
+              setV({ ...v, clientName: c?.name ?? '', clientPhone: c?.phone ?? '' });
+            }}
+            onNew={(typed) => {
+              setClient('new');
+              setV({ ...v, clientName: typed, clientPhone: '' });
+            }}
+          />
+        )}
+        <TextField id="pr-name" label={t.name} required value={v.name} onChange={(name) => setV({ ...v, name })} error={errors.name} />
+        {p ? (
+          <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} />
+        ) : (
+          <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />
+        )}
+        <TextField id="pr-start" label={t.startDate} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} error={errors.startDate} />
+        <TextField id="pr-target" label={t.targetDate} type="date" value={v.targetDate} onChange={(targetDate) => setV({ ...v, targetDate })} error={errors.targetDate} />
+        <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} />
+        <PersonField id="pr-manager" label={t.manager} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} clearable />
+        <PersonField id="pr-supervisor" label={t.supervisor} value={v.supervisorId} onChange={(supervisorId) => setV({ ...v, supervisorId })} clearable />
+      </div>
+      <TextAreaField id="pr-address" rows={1} label={t.siteAddress} value={v.siteAddress} onChange={(siteAddress) => setV({ ...v, siteAddress })} />
+      {p && <TextAreaField id="pr-notes" rows={1} label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />}
+      <div className="create-foot">
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button type="submit" appearance="primary" isLoading={saving}>{p ? labels.common.save : t.create}</Button>
+      </div>
+    </form>
   );
 }
 
@@ -334,6 +366,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const base = `/app/projects/${p.id}`;
   const setTab = (k: Tab) => navigate(k === 'overview' ? base : `${base}/${k}`);
   const tools = useProjectTools(p.id).data;
+  const snags = useSnags(p.id, tools?.punch).items;
   const clientLink = useClientLink(p.id);
   const newQuote = useNewQuote();
   const [paying, setPaying] = useState<string | null | false>(false);
@@ -374,9 +407,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const pm = labels.projectMoney;
   const dueNow = data.milestones.filter((m) => m.isDue && m.due && m.received < m.due);
   const [reminding, setReminding] = useState<string | null>(null);
-  const projectInvoices = useQuery({ queryKey: ['invoices', `projectId=${p.id}`], enabled: tab === 'money' && can('invoices.view'), queryFn: () => api<{ invoices: InvoiceRow[] }>(`/api/invoices?projectId=${p.id}`) }).data?.invoices ?? [];
   /** The invoice already raised for an instalment, so "Raise invoice" is not offered twice. */
-  const invoiceFor = (milestoneId: string) => projectInvoices.find((x) => x.milestoneId === milestoneId && x.status !== 'void') ?? null;
 
   return (
     <>
@@ -487,7 +518,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             can('tasks.view') && { key: 'board', label: h.board },
             { key: 'reports', label: h.reports },
             { key: 'photos', label: h.photos },
-            { key: 'punch', label: h.punch, count: count(tools?.punch.filter((x) => x.status !== 'closed').length) },
+            { key: 'punch', label: h.punch, count: count(snags.filter((x) => x.status !== 'closed').length) },
             data.canSeeMoney && { key: 'money', label: h.money },
             { key: 'materials', label: h.materials },
             can('documents.view') && { key: 'documents', label: h.documents },
@@ -512,8 +543,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'money' && data.canSeeMoney && (
               <>
                 <ProjectTiles data={data} tools={tools} base={base} money />
-                {dueNow.map((m) => {
-                  const inv = invoiceFor(m.id);
+                {dueNow.slice(0, 1).map((m) => {
+                  const inv = m.invoice;
                   return (
                     <section key={m.id} className="card card-late whats-next">
                       <span className="item-main">
@@ -521,11 +552,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                         <span className="item-detail">{pm.dueSub(inr(m.received), inr(m.due!), inv?.number ?? (inv ? labels.invoices.draftNumber : null))}</span>
                       </span>
                       <span className="item-acts">
-                        {inv ? (
-                          <LinkButton href={`/app/invoices/${inv.id}`}>{pm.openInvoice}</LinkButton>
-                        ) : (
-                          can('invoices.create') && <Button onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button>
-                        )}
+                        {inv && <LinkButton href={`/app/invoices/${inv.id}`}>{pm.openInvoice}</LinkButton>}
+                        {m.canBill && can('invoices.create') && <Button onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button>}
                         {can('projects.edit') && <Button onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>}
                         {can('projects.edit') && <Button onClick={() => setReminding(m.id)}>{t.remindPayment}</Button>}
                       </span>
@@ -560,7 +588,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 <Visits data={data} />
               </>
             )}
-            {tab === 'warranty' && <ProjectWarranty projectId={p.id} completedOn={p.completedOn ?? null} completed={p.status === 'completed'} />}
+            {tab === 'warranty' && <ProjectWarranty projectId={p.id} completedOn={p.completedOn ?? null} />}
             {tab === 'activity' && <Activity data={data} tools={tools} />}
             {tab === 'reports' && (
               <>
@@ -696,7 +724,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       <thead>
                         <tr>
                           <th scope="col">{pm.payment}</th>
-                          <th scope="col" className="r">{pm.share}</th>
+                          <th scope="col" className="r wide-only">{pm.share}</th>
                           <th scope="col" className="r">{pm.amount}</th>
                           <th scope="col" className="wide-only">{pm.fallsDue}</th>
                           <th scope="col">{pm.status}</th>
@@ -710,15 +738,17 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                           return (
                             <tr key={m.id}>
                               <th scope="row">{m.label}</th>
-                              <td className="r">{`${Number(m.percent)}%`}</td>
+                              <td className="r wide-only">{`${Number(m.percent)}%`}</td>
                               <td className="r">{m.due !== null ? inr(m.due) : '—'}</td>
                               <td className="wide-only">
                                 {m.stageName ? pm.whenDone(m.stageName) : pm.atStart}
                                 {st?.plannedEnd && st.status !== 'done' && <span className="cell-sub">{pm.planned(formatDate(st.plannedEnd))}</span>}
                               </td>
                               <td>
-                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? pm.paid : m.isDue ? pm.dueNow(inr(left)) : pm.notDue}</span>
+                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? pm.paid : m.isDue ? pm.dueNow : pm.notDue}</span>
                                 {!paid && m.received > 0 && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
+                                {m.invoice && can('invoices.view') && <span className="cell-sub"><Link className="lk" to={`/app/invoices/${m.invoice.id}`}>{m.invoice.number ?? labels.invoices.draftNumber}</Link></span>}
+                                {m.canBill && (!m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
                               </td>
                             </tr>
                           );
@@ -728,7 +758,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                         <tfoot>
                           <tr>
                             <th scope="row">{pm.total}</th>
-                            <td className="r">{`${data.milestoneTotal}%`}</td>
+                            <td className="r wide-only">{`${data.milestoneTotal}%`}</td>
                             <td className="r">{inr(p.contractValue)}</td>
                             <td className="wide-only" />
                             <td>{pm.receivedPart(inr(data.received ?? 0))}</td>
@@ -772,6 +802,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
                   </Card>
                 )}
+                <ProjectCosts projectId={p.id} />
                 {can('quotations.view') && <Quotes data={data} />}
                 {tools && <Budget data={data} tools={tools} />}
               </>
@@ -804,7 +835,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               standard={{
                 client: (
                   <>
-                    <dt>{t.client}</dt>
+                    <dt>{labels.projects.colClient}</dt>
                     <dd>{p.clientName}{p.clientPhone ? <> · <a className="lk" href={`tel:${p.clientPhone}`}>{formatPhone(p.clientPhone)}</a></> : null}</dd>
                   </>
                 ),
@@ -842,7 +873,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 ),
                 contractValue: data.canSeeMoney && p.contractValue && (
                   <>
-                    <dt>{t.contractValue}</dt>
+                    <dt>{t.contract}</dt>
                     <dd>{inr(p.contractValue)}</dd>
                   </>
                 ),

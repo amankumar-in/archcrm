@@ -1,6 +1,6 @@
 import Button from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { ArrowRightIcon } from '../../ui/icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -67,7 +67,7 @@ export function LeadSources() {
   return (
     <>
       <BackToSettings />
-      <PageHeader title={c.title} description={c.intro} />
+      <PageHeader title={c.title} />
       <div className="stack">
         <ErrorNotice error={error} />
         {sources.length > 0 && !hasAssignmentRules && (

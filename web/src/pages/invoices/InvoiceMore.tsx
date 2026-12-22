@@ -7,7 +7,7 @@ import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { AsyncSelect } from '@atlaskit/select';
@@ -20,6 +20,7 @@ import { toast } from '../../components/Toast';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { BackLink } from '../../ui/BackLink';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import {MoreActions } from '../../components/Record';
 import { API_URL } from '../../config';
@@ -133,6 +134,7 @@ export function PaymentsReceived() {
             rowKey={(p) => `${p.type}-${p.id}`}
             rowHref={pageOf}
             exportName="payments-received"
+            ownViews
             toolbar={toolbar}
             empty={empty}
             columns={[
@@ -220,7 +222,7 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
           <ErrorNotice error={error} />
           <div className="field">
             <label htmlFor="rcv-client" className="field-legend">{t.receiveClient}</label>
-            <AsyncSelect
+            <AsyncSelect className="is-search"
               inputId="rcv-client"
               cacheOptions
               defaultOptions
@@ -992,7 +994,8 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
   const gstOptions = (workspace?.gstRates ?? [...allGstRates]).map((g) => ({ key: String(g), label: `${g}%` }));
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }, { label: t.sections.recurring, to: '/app/invoices/recurring' }]} title={p ? p.profileName : t.newRecurring} />
+      <div className="rec-back"><BackLink to="/app/invoices/recurring">{t.sections.recurring}</BackLink></div>
+      <PageHeader title={p ? p.profileName : t.newRecurring} />
       <ErrorNotice error={error} />
       <div className="stack">
         <Panel>
@@ -1000,7 +1003,7 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
             <TextField id="rp-name" label={t.profileName} required value={h.profileName} onChange={(profileName) => setH({ ...h, profileName })} />
             <div className="field">
               <label htmlFor="rp-client" className="field-legend">{t.client}</label>
-              <AsyncSelect
+              <AsyncSelect className="is-search"
                 inputId="rp-client"
                 cacheOptions
                 defaultOptions

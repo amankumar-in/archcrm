@@ -1,10 +1,9 @@
 import Button from '../../ui/Button';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
-import Lozenge from '@atlaskit/lozenge';
 import Textfield from '@atlaskit/textfield';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
-import { Panel } from '../../components/common';
+import { Card } from '../../ui/Card';
 import { toast } from '../../components/Toast';
 import { authClient } from '../../lib/auth-client';
 import { labels } from '../../labels';
@@ -21,6 +20,8 @@ export function TwoFactorSetup() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Closed until someone asks to turn it on or off: the password box is not left standing open.
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!setup) return;
     let live = true;
@@ -45,6 +46,7 @@ export function TwoFactorSetup() {
     setBusy(false);
     if (res.error) return setError(t.wrong);
     setSetup(null);
+    setOpen(false);
     setCode('');
     await session.refetch();
     toast(t.onToast, { kind: 'success' });
@@ -56,13 +58,14 @@ export function TwoFactorSetup() {
     setBusy(false);
     if (res.error) return setError(t.wrongPassword);
     setPassword('');
+    setOpen(false);
     await session.refetch();
     toast(t.offToast, { kind: 'success' });
   };
   return (
-    <Panel title={t.settingsTitle} actions={enabled ? <Lozenge appearance="success">{t.on}</Lozenge> : <Lozenge>{t.off}</Lozenge>}>
-      <div className="stack">
-        <p className="muted">{t.settingsIntro}</p>
+    <Card title={t.settingsTitle} actions={!open && !setup && <Button spacing="compact" onClick={() => setOpen(true)}>{enabled ? t.turnOff : t.turnOn}</Button>}>
+      <div className="stack-sm">
+        <p className="muted">{enabled ? t.on : t.settingsIntro}</p>
         {setup ? (
           <>
             <div className="fb-qr">
@@ -81,24 +84,21 @@ export function TwoFactorSetup() {
               <Button appearance="primary" isLoading={busy} onClick={() => void confirm()}>{t.confirm}</Button>
             </div>
           </>
-        ) : (
+        ) : open && (
           <>
             <div className="field">
               <Label htmlFor="tf-password">{t.password}</Label>
-              <Textfield id="tf-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+              <Textfield id="tf-password" type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
               <HelperMessage>{enabled ? t.passwordOff : t.passwordOn}</HelperMessage>
             </div>
-            <div>
-              {enabled ? (
-                <Button isLoading={busy} isDisabled={!password} onClick={() => void turnOff()}>{t.turnOff}</Button>
-              ) : (
-                <Button appearance="primary" isLoading={busy} isDisabled={!password} onClick={() => void start()}>{t.turnOn}</Button>
-              )}
+            <div className="hstack">
+              <Button appearance="primary" isLoading={busy} isDisabled={!password} onClick={() => void (enabled ? turnOff() : start())}>{enabled ? t.turnOff : t.turnOn}</Button>
+              <Button appearance="subtle" onClick={() => { setOpen(false); setPassword(''); setError(null); }}>{labels.common.cancel}</Button>
             </div>
           </>
         )}
         {error && <ErrorMessage>{error}</ErrorMessage>}
       </div>
-    </Panel>
+    </Card>
   );
 }

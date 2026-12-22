@@ -50,7 +50,7 @@ export async function portalMessageRoutes(app: FastifyInstance) {
     const [m] = await db.insert(portalMessage).values({ workspaceId: row.w.id, contactId: row.c.id, from: 'client', authorName: row.c.name, body: b.body }).returning();
     // The contact's owner hears about it, else the firm's owners.
     const owners = row.c.ownerId ? [row.c.ownerId] : ((await db.select({ id: membership.userId }).from(membership).innerJoin(role, eq(role.id, membership.roleId)).where(and(eq(membership.workspaceId, row.w.id), eq(membership.status, 'active'), eq(role.key, 'owner')))) as Array<{ id: string }>).map((x) => x.id);
-    await notify(owners, { workspaceId: row.w.id, actorId: null, kind: 'mention', action: 'wrote on their portal', recordType: 'contact', recordLabel: row.c.name, link: `/app/contacts/${row.c.id}`, snippet: b.body.slice(0, 120) }).catch(() => undefined);
+    await notify(owners, { workspaceId: row.w.id, actorId: null, kind: 'mention', action: 'wrote on their page', recordType: 'contact', recordLabel: row.c.name, link: `/app/contacts/${row.c.id}`, snippet: b.body.slice(0, 120) }).catch(() => undefined);
     return reply.code(201).send({ message: m });
   });
 

@@ -25,7 +25,7 @@ import { Toaster } from '../components/Toast';
 import { SearchIcon } from '../ui/icons';
 
 export function isActivePath(pathname: string, item: NavItem) {
-  return item.path === '/app' ? pathname === '/app' : pathname === item.path || pathname.startsWith(`${item.path}/`);
+  return item.path === '/app' ? pathname === '/app' : [item.path, ...(item.also ?? [])].some((x) => pathname === x || pathname.startsWith(`${x}/`));
 }
 
 /** How many things wait behind a menu item: unread chats, leads to call, late tasks, overdue invoices. One server source. */

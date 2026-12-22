@@ -1,5 +1,5 @@
 import Button from '../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import { useState } from 'react';
 import { PersonField } from './People';
 import { labels } from '../labels';

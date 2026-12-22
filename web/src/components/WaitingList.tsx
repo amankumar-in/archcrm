@@ -1,5 +1,5 @@
 import Button from '../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '../ui/Window';
 import { useState, useSyncExternalStore } from 'react';
 import { labels } from '../labels';
 import { formatDateTime } from '../lib/leads';

@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import Toggle from '@atlaskit/toggle';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -58,7 +59,8 @@ export function NotificationSettings() {
   ];
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={n.title} description={n.intro} />
+      <BackToSettings />
+      <PageHeader title={n.title} />
       {channels.push && (
         <section className="rcard nset">
           <div className="nset-device">

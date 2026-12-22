@@ -7,7 +7,7 @@ import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
@@ -113,10 +113,10 @@ export function InvoiceList() {
                 )}
               >
                 <DropdownItemGroup>
-                  <DropdownItem onClick={() => setNewKind('tax')}>{t.newTax}</DropdownItem>
-                  <DropdownItem onClick={() => setNewKind('proforma')}>{t.newProforma}</DropdownItem>
-                  <DropdownItem onClick={() => setNewKind('retainer')}>{t.newRetainer}</DropdownItem>
-                  <DropdownItem onClick={() => navigate('/app/invoices/recurring/new')}>{t.newRecurring}</DropdownItem>
+                  <DropdownItem description={t.newWhat.tax} onClick={() => setNewKind('tax')}>{t.tax}</DropdownItem>
+                  <DropdownItem description={t.newWhat.retainer} onClick={() => setNewKind('retainer')}>{t.retainer}</DropdownItem>
+                  <DropdownItem description={t.newWhat.proforma} onClick={() => setNewKind('proforma')}>{t.proforma}</DropdownItem>
+                  <DropdownItem description={t.newWhat.recurring} onClick={() => navigate('/app/invoices/recurring/new')}>{t.newRecurring}</DropdownItem>
                 </DropdownItemGroup>
               </DropdownMenu>
             )}
@@ -205,6 +205,7 @@ export function InvoiceList() {
                 <EmptyState header={t.empty} primaryAction={can('invoices.create') ? <Button onClick={() => setNewKind('tax')}>{t.newTax}</Button> : undefined} />
               )
             }
+            ownViews
             toolbar={
               <>
           <ViewPicker label={t.title} views={Object.entries(t.tabs).map(([key, label]) => ({ key, label }))} active={tab} onChange={(k) => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })} />
@@ -297,7 +298,7 @@ function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma' | 'retain
             <label htmlFor="ni-pick" className="field-legend">
               {t.newWho}
             </label>
-            <AsyncSelect
+            <AsyncSelect className="is-search"
               inputId="ni-pick"
               cacheOptions
               defaultOptions
@@ -867,7 +868,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                     <label htmlFor="in-contact" className="field-legend">
                       {t.pickClient}
                     </label>
-                  <AsyncSelect
+                  <AsyncSelect className="is-search"
                     inputId="in-contact"
                     cacheOptions
                     defaultOptions
@@ -891,7 +892,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                     <label htmlFor="in-project" className="field-legend">
                       {t.project}
                     </label>
-                    <AsyncSelect
+                    <AsyncSelect className="is-search"
                       inputId="in-project"
                       cacheOptions
                       defaultOptions

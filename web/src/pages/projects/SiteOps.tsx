@@ -5,7 +5,7 @@ import Button, { IconButton } from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
 import Lozenge from '@atlaskit/lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -91,7 +91,6 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
     <div className="stack">
       <ErrorNotice error={error ?? requests.error ?? stock.error} />
       <Panel title={t.requests} actions={canEdit && <Button appearance="primary" iconBefore={AddIcon} onClick={() => setAsking(true)}>{t.ask}</Button>}>
-        <p className="muted">{t.requestsIntro}</p>
         {(requests.data?.requests ?? []).length === 0 ? (
           <p className="muted">{t.noRequests}</p>
         ) : (
@@ -147,7 +146,6 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
         )}
       </Panel>
       <Panel title={t.stock} actions={canEdit && <Button onClick={() => setRecording('new')}>{t.record}</Button>}>
-        <p className="muted">{t.stockIntro}</p>
         {(stock.data?.stock ?? []).length === 0 ? (
           <p className="muted">{t.noStock}</p>
         ) : (
@@ -431,8 +429,7 @@ export function LabourTab({ projectId }: { projectId: string }) {
     <div className="stack">
       <ErrorNotice error={q.error} />
       <Panel title={t.labour} actions={canEdit && <Button appearance="primary" iconBefore={AddIcon} onClick={() => setMarking('new')}>{t.mark}</Button>}>
-        <p className="muted">{t.labourIntro}</p>
-        {d && (
+        {d && d.attendance.length > 0 && (
           <div className="kpi-strip">
             <div className="kpi">
               <span className="kpi-label">{t.manDays}</span>

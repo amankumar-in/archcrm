@@ -105,6 +105,23 @@ export const toProject = (x: Record<string, unknown>): ProjectFigures => ({
   warehouseStock: num(x.warehouse_stock) ?? 0,
 });
 
+export interface ProjectCost {
+  key: string;
+  date: string;
+  who: string;
+  what: string;
+  costCode: string | null;
+  amount: number;
+  kind: 'order' | 'bill' | 'expense' | 'labour' | 'stock';
+  sourceId: string;
+}
+
+/** Every cost on a project, once, newest first (the view project_cost): the rows that make up its cost so far. */
+export async function projectCosts(projectId: string): Promise<ProjectCost[]> {
+  const r = await rows<ProjectCost>(sql`select key, date::text as date, who, what, cost_code as "costCode", amount::float as amount, kind, source_id as "sourceId" from project_cost where project_id = ${projectId} order by date desc, key`);
+  return r.map((x) => ({ ...x, amount: Number(x.amount) }));
+}
+
 export async function contactFigures(list: string[]): Promise<Map<string, ContactFigures>> {
   if (!list.length) return new Map();
   const r = await rows<Record<string, unknown>>(sql`select * from figures_contact where id in (${ids(list)})`);
@@ -161,14 +178,14 @@ export async function receivables(workspaceId: string, where: SQL = sql`true`) {
 
 /**
  * The deal follows its work (one spine): starting a project on a deal that is still open books it. The deal moves to
- * its pipeline's first booked stage, keeps its value or takes the project's contract, and the change is logged.
+ * its pipeline's first booked stage, keeps its value or takes the one given (the project's contract, as the firm keeps lead values), and the change is logged.
  */
-export async function bookDealForProject(tx: Pick<typeof db, 'execute'>, dealId: string, projectNumber: number, contract: number | null, userId: string) {
+export async function bookDealForProject(tx: Pick<typeof db, 'execute'>, dealId: string, projectNumber: number, value: number | null, userId: string) {
   const r = await tx.execute(sql`
     with d as (select d.id, d.workspace_id, d.pipeline_id, d.value, s.kind, s.name as from_name from deal d join pipeline_stage s on s.id = d.stage_id where d.id = ${dealId}),
       won as (select s.id, s.name from pipeline_stage s join d on s.pipeline_id = d.pipeline_id where s.kind = 'won' order by s.position limit 1)
     update deal set stage_id = won.id, stage_changed_at = now(), closed_at = now(), booked_on = coalesce(deal.booked_on, (now() at time zone 'Asia/Kolkata')::date),
-      value = coalesce(deal.value, ${contract}), lost_reason = null, lost_to = null, revisit_on = null
+      value = coalesce(deal.value, ${value}), lost_reason = null, lost_to = null, revisit_on = null
     from d, won where deal.id = d.id and d.kind = 'open'
     returning deal.workspace_id as "workspaceId", d.from_name as "fromName", won.name as "toName"`);
   const moved = (r.rows as Array<{ workspaceId: string; fromName: string; toName: string }>)[0];
@@ -226,8 +243,9 @@ export async function payables(workspaceId: string, only: { projectId?: string; 
  * (Outstanding), Home ("Money owed to you") and Dues all read this, so they give one answer to "who owes me".
  * `managers` limits it to projects managed by those people.
  */
-export async function scheduleDues(workspaceId: string, managers?: string[] | null) {
+export async function scheduleDues(workspaceId: string, managers?: string[] | null, contactId?: string) {
   const mine = managers ? sql`and pr.manager_id in (${sql.join(managers.length ? managers.map((m) => sql`${m}`) : [sql`null`], sql`, `)})` : sql``;
+  const whose = contactId ? sql`and pr.contact_id = ${contactId}` : sql``;
   const ms = await rows<{ id: string; project_id: string; number: number; name: string; client_name: string; due: number; is_due: boolean; due_on: string | null; position: number }>(sql`
     select m.id, pr.id as project_id, pr.number, pr.name, pr.client_name, m.position,
       round(pr.contract_value * m.percent / 100)::bigint as due,
@@ -236,11 +254,11 @@ export async function scheduleDues(workspaceId: string, managers?: string[] | nu
     from project_milestone m
     join project pr on pr.id = m.project_id
     left join project_stage st on st.id = m.stage_id
-    where pr.workspace_id = ${workspaceId} and pr.status <> 'cancelled' and pr.contract_value is not null ${mine}
+    where pr.workspace_id = ${workspaceId} and pr.status <> 'cancelled' and pr.contract_value is not null ${mine} ${whose}
     order by pr.id, m.position`);
   const pays = await rows<{ project_id: string; milestone_id: string | null; amount: number }>(sql`
     select pay.project_id, pay.milestone_id, pay.amount from project_receipt pay join project pr on pr.id = pay.project_id
-    where pr.workspace_id = ${workspaceId} order by pay.received_on, pay.created_at`);
+    where pr.workspace_id = ${workspaceId} ${whose} order by pay.received_on, pay.created_at`);
   const num = (v: unknown) => Number(v ?? 0);
   const due = [...new Set(ms.map((m) => m.project_id))].flatMap((pid) =>
     allocate(
@@ -263,16 +281,18 @@ export async function scheduleDues(workspaceId: string, managers?: string[] | nu
   return { open, projects: [...byProject.values()], outstanding: open.reduce((s, r) => s + r.balance, 0) };
 }
 
-/**
- * "Money owed to you" in one place: what is on unpaid invoices, how much of that is overdue, and what has fallen due by
- * payment schedule but is not on an invoice yet (a project's schedule balance less its own unpaid invoices).
- */
+/** What has fallen due by payment schedule but is on no invoice yet: a project's schedule balance less its own unpaid invoices. */
+export async function dueNotBilled(workspaceId: string, contactId?: string) {
+  const sched = await scheduleDues(workspaceId, null, contactId);
+  const invoiced = new Map((await rows<{ project_id: string; due: string }>(sql`
+    select project_id, sum(due) as due from figures_invoice where workspace_id = ${workspaceId} and project_id is not null and due > 0 group by project_id`)).map((r) => [r.project_id, Number(r.due)]));
+  const open = sched.projects.map((p) => Math.max(0, p.balance - (invoiced.get(p.id) ?? 0))).filter((x) => x > 0);
+  return { amount: open.reduce((s, x) => s + x, 0), projects: open.length };
+}
+
+/** "Money owed to you" in one place: what is on unpaid invoices, how much of that is overdue, and what is due but not billed. */
 export async function moneyOwed(workspaceId: string) {
   const inv = await receivables(workspaceId);
-  const sched = await scheduleDues(workspaceId);
-  const invoicedByProject = new Map((await rows<{ project_id: string; due: string }>(sql`
-    select project_id, sum(due) as due from figures_invoice where workspace_id = ${workspaceId} and project_id is not null and due > 0 group by project_id`)).map((r) => [r.project_id, Number(r.due)]));
-  const notInvoiced = sched.projects.reduce((s, p) => s + Math.max(0, p.balance - (invoicedByProject.get(p.id) ?? 0)), 0);
-  const notInvoicedProjects = sched.projects.filter((p) => p.balance - (invoicedByProject.get(p.id) ?? 0) > 0).length;
-  return { invoiced: inv.due, overdue: inv.overdueDue, overdueCount: inv.overdue, notInvoiced, notInvoicedProjects, total: inv.due + notInvoiced };
+  const more = await dueNotBilled(workspaceId);
+  return { invoiced: inv.due, overdue: inv.overdueDue, overdueCount: inv.overdue, notInvoiced: more.amount, notInvoicedProjects: more.projects, total: inv.due + more.amount };
 }

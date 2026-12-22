@@ -203,6 +203,9 @@ export async function documentRoutes(app: FastifyInstance) {
         dealName: deal.name,
         projectId: document.projectId,
         projectName: sql<string | null>`(select name from project where id = ${document.projectId})`,
+        // Uploaded on a client's page, with no lead or project yet: it is still theirs.
+        contactId: document.contactId,
+        contactName: sql<string | null>`(select name from contact where id = ${document.contactId})`,
         folderId: document.folderId,
         updatedAt: document.updatedAt,
         starred: document.starred,

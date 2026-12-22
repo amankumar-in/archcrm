@@ -3,7 +3,7 @@
 // arithmetic the rate and quantity boxes accept.
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';

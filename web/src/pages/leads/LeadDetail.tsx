@@ -1,93 +1,579 @@
-import { EditIcon } from '../../ui/icons';
-import { Picks } from '../../ui/Picks';
-import { WhenField } from '../../components/WhenField';
-import { RecordBranch } from '../../components/Branch';
-import { mediaSrc } from '../../components/media/Gallery';
-import { PersonSelect } from '../../components/People';
-import { useFirmTypes } from '../auth/fields';
-import { RelatedCustomRecords } from '../custom/CustomRecords';
-import { LeadSequenceCard } from './LeadSequence';
-import { MessageComposer } from '../../components/MessageComposer';
-import { SummariseButton, SummaryCard } from '../../components/SummaryCard';
-import { LayoutCards } from '../../components/LayoutCards';
-import { PropertyHistoryPanel } from '../../components/RecordHistory';
-import Button, { IconButton, LinkButton } from '../../ui/Button';
-import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import Window, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { RecordBranch } from '../../components/Branch';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
-import { api } from '../../lib/api';
-import {
-  formatDate,
-  formatDateTime,
-  formatPhone,
-  labelOf,
-  leadNumber,
-  statusAppearance,
-  useLeadOptions,
-  type Duplicate,
-  type Lead,
-  type LeadActivity,
-  timeAgo,
-  toLocalInput,
-} from '../../lib/leads';
-import { MapPlace } from '../../components/MapPlace';
-import { dealNumber } from '../../lib/deals';
-import { Upcoming } from '../../components/Upcoming';
-import { RecordDocuments } from '../documents/DocumentsPages';
-import { labels } from '../../labels';
-import { useNewQuote } from '../../lib/quotations';
-import { Initials } from '../../components/Initials';
-import { toast } from '../../components/Toast';
-import { useRecent } from '../../lib/recent';
-import { ArrowRightIcon } from '../../ui/icons';
-import { WhatsappIcon } from '../../ui/icons';
-import { EmailIcon } from '../../ui/icons';
-import { PhoneIcon } from '../../ui/icons';
-import { ActivityTimeline, LogActivity, isLogKind, RecordCard, SitePhotos, leadScore, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
-import { HsRecord, useSideColumn } from '../../components/HsRecord';
-import { Journey } from '../../components/Journey';
-import { BookVisit } from '../visits/BookVisit';
-import { ConvertDeal } from '../deals/ConvertDeal';
-import { ClockIcon } from '../../ui/icons';
 import { ConsentCard, StoppedNotice } from '../../components/Consent';
-import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
-import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { ShowMoreHorizontalIcon } from '../../ui/icons';
+import { MoneyField, TextField } from '../../components/fields';
+import { HsRecord, useSideColumn } from '../../components/HsRecord';
+import { Initials } from '../../components/Initials';
+import { LayoutCards } from '../../components/LayoutCards';
+import Lozenge from '../../components/Lozenge';
+import { MapPlace } from '../../components/MapPlace';
+import { mediaSrc } from '../../components/media/Gallery';
+import { MessageComposer } from '../../components/MessageComposer';
+import { PersonSelect } from '../../components/People';
+import { PropertyHistoryPanel } from '../../components/RecordHistory';
+import { RowsCard } from '../../components/RecordRows';
+import { SummariseButton, SummaryCard } from '../../components/SummaryCard';
+import { TextSelect } from '../../components/TextSelect';
+import { toast } from '../../components/Toast';
+import { Upcoming } from '../../components/Upcoming';
+import { WhenField } from '../../components/WhenField';
+import { labels } from '../../labels';
+import { api } from '../../lib/api';
+import { usePipelines, type Deal } from '../../lib/deals';
+import { refreshLeads, type PathLead } from '../../lib/leadPath';
+import { formatDate, formatDateTime, formatPhone, fromLocalInput, labelOf, leadNumber, toLocalInput, useLeadOptions, type Lead, type LeadActivity } from '../../lib/leads';
+import { inr } from '../../lib/money';
+import { quoteNumber, useNewQuote } from '../../lib/quotations';
+import { useRecent } from '../../lib/recent';
+import { useVisitOptions, visitNumber } from '../../lib/visits';
 import { useSession } from '../../session/SessionProvider';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
+import { AddIcon, ArrowRightIcon, ClockIcon, EditIcon, EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
+import { useFirmTypes } from '../auth/fields';
+import { RelatedCustomRecords } from '../custom/CustomRecords';
+import { BookingDialog } from '../deals/BookingDialog';
+import { DealApproval } from '../deals/DealApproval';
+import { RecordDocuments } from '../documents/DocumentsPages';
+import { CommissionCard } from '../purchase/Commissions';
+import { BookVisit } from '../visits/BookVisit';
+import { Measurements } from '../visits/Measurements';
+import { wantOf } from './LeadCells';
+import { LeadDesign } from './LeadDesign';
+import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
+import { LeadSequenceCard } from './LeadSequence';
+import { StageBar, pipelineOf } from './StageBar';
+import { useMoveLead } from './useMoveLead';
 
 const l = labels.leads;
+const p = labels.leadPath;
+const d = labels.deals;
 
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
+interface KnownLead { id: string; number: number; name: string | null; ownerName: string | null; status?: string | null; canOpen: boolean }
+interface LeadAnswer {
+  lead: Lead & { ownerName: string | null };
+  pipelineId: string;
+  following: boolean;
+  activities: LeadActivity[];
+  duplicates: KnownLead[];
+  deal: { id: string; number: number; stageName: string; kind: 'open' | 'won' | 'lost'; pipelineId: string } | null;
+  project: { id: string; number: number; name: string; status: string } | null;
+  referredBy: { id: string; name: string } | null;
+  client: { id: string; name: string } | null;
+  visits: LeadVisit[];
+  photos: LeadPhoto[];
+  photoCount: number;
+  quotations: LeadQuote[];
+  counts: { documents: number };
+}
+interface DealAnswer {
+  deal: Deal & { ownerName: string | null; advanceAmount: number | null; bookedOn: string | null };
+  /** Whether this person may open the lead behind it. */
+  leadOpen: boolean;
+  lead: Partial<Lead> & { id: string; number: number; name: string; phone: string | null; email: string | null } | null;
+  activities: LeadActivity[];
+  followUp: { id: string; dueAt: string } | null;
+  figures: { acceptedQuote: number | null; latestQuote: number | null; billed: number; received: number; due: number } | null;
+  approval: { stageName: string; byName: string | null; at: string; canDecide: boolean; mine: boolean; approvers: string[] } | null;
+}
+
+const Row = ({ label, children }: { label: string; children?: ReactNode }) =>
+  children ? (
     <>
       <dt>{label}</dt>
-      <dd>{children || <span className="muted">{l.notSet}</span>}</dd>
+      <dd>{children}</dd>
     </>
+  ) : null;
+
+/** /app/leads/:id */
+export function LeadDetail() {
+  const { id = '' } = useParams();
+  return <LeadPage key={id} leadId={id} dealId={null} />;
+}
+
+/** /app/pipeline/:id, the address deals had: it opens the lead. One with no lead behind it, or none this person may see, opens the same page here. */
+export function PipelineLead() {
+  const { id = '' } = useParams();
+  const [params] = useSearchParams();
+  const q = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealAnswer>(`/api/deals/${id}`) });
+  if (q.isPending) return <Loading />;
+  if (!q.data) return <ErrorNotice error={q.error} />;
+  if (q.data.leadOpen) return <Navigate to={`/app/leads/${q.data.deal.leadId}${params.size ? `?${params}` : ''}`} replace />;
+  return <LeadPage key={id} leadId={null} dealId={id} />;
+}
+
+type Tab = 'overview' | 'site' | 'design' | 'quotes' | 'documents';
+
+/**
+ * One lead, from the first call to the booking: where it stands, what is next, what was said, and its visits, design,
+ * quotations and documents. Before the pipeline it is a lead; from the first pipeline stage a deal carries its stage and
+ * value behind it. The person reading sees one page either way.
+ */
+function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: string | null }) {
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const newQuote = useNewQuote();
+  const { can, workspace } = useSession();
+  const [params, setParams] = useSearchParams();
+  const logParam = params.get('log');
+  const [composer, setComposer] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
+  const [addingTask, setAddingTask] = useState(logParam === 'task');
+  const [tab, setTab] = useState<Tab>('overview');
+  const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
+  const [window_, setWindow] = useState<'visit' | 'history' | 'archive' | 'project' | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [sideOpen, setSideOpen] = useSideColumn();
+  const [openedAt] = useState(() => Date.now());
+  // The pipeline looked at before the lead is in one.
+  const [aimed, setAimed] = useState<string | null>(null);
+  const smsOn = Boolean(useFirmTypes().data?.smsEnabled);
+  const options = useLeadOptions().data;
+  const purposes = useVisitOptions().data?.purposes ?? [];
+  const pipelineData = usePipelines().data;
+  const pipelines = pipelineData?.pipelines ?? [];
+  const mover = useMoveLead(pipelines);
+
+  const leadQ = useQuery({ queryKey: ['lead', leadId], enabled: Boolean(leadId), queryFn: () => api<LeadAnswer>(`/api/leads/${leadId}`) });
+  const dealId = ownDeal ?? leadQ.data?.deal?.id ?? null;
+  const dealQ = useQuery({ queryKey: ['deal', dealId], enabled: Boolean(dealId) && can('deals.view'), queryFn: () => api<DealAnswer>(`/api/deals/${dealId}`) });
+  // Without the lead behind it, its visits and quotations come from their own lists.
+  const alone = Boolean(ownDeal);
+  const visitsQ = useQuery({ queryKey: ['visits', 'deal', ownDeal], enabled: alone && can('site_visits.view'), queryFn: () => api<{ visits: LeadVisit[] }>(`/api/site-visits?range=all&dealId=${ownDeal}`) });
+  const quotesQ = useQuery({ queryKey: ['quotations', `deal-${ownDeal}`], enabled: alone && can('quotations.view'), queryFn: () => api<{ quotations: LeadQuote[] }>(`/api/quotations?dealId=${ownDeal}`) });
+  const projectQ = useQuery({ queryKey: ['projects', 'deal', dealId], enabled: Boolean(dealId) && can('projects.view'), queryFn: () => api<{ projects: Array<{ id: string; number: number; name: string }> }>(`/api/projects?dealId=${dealId}`) });
+
+  const answer = leadQ.data;
+  const lead = answer?.lead ?? null;
+  const inPipeline = dealQ.data ?? null;
+  const deal = inPipeline?.deal ?? null;
+  const person = lead ?? inPipeline?.lead ?? null;
+  const name = person?.name ?? deal?.name ?? '';
+  const ref = person ? leadNumber(person.number) : deal ? `D-${String(deal.number).padStart(4, '0')}` : '';
+  useRecent(name ? { to: leadId ? `/app/leads/${leadId}` : `/app/pipeline/${ownDeal}`, title: name, sub: ref, path: '/app/leads' } : null);
+  const loaded = Boolean(name);
+  useEffect(() => {
+    if (!loaded || !logParam) return;
+    requestAnimationFrame(() => document.getElementById('lead-composer')?.scrollIntoView({ block: 'center' }));
+    setParams((x) => { x.delete('log'); return x; }, { replace: true });
+  }, [loaded, logParam, setParams]);
+
+  if ((leadId && leadQ.isPending) || (dealId && can('deals.view') && dealQ.isPending) || !pipelineData) return <Loading />;
+  if ((leadId && !answer) || (alone && !deal)) return <ErrorNotice error={leadQ.error ?? dealQ.error} />;
+
+  const pipeline = pipelineOf(pipelines, deal?.pipelineId ?? answer?.deal?.pipelineId ?? aimed ?? answer?.pipelineId)!;
+  const stage = deal ? pipeline.stages.find((s) => s.id === deal.stageId) : pipeline.stages.find((s) => s.name === answer?.deal?.stageName);
+  const kind: PathLead['kind'] = stage ? stage.kind : lead?.status === 'unqualified' ? 'lost' : lead?.status === 'not_now' ? 'not_now' : 'open';
+  const subject: PathLead = {
+    leadId, dealId, name, kind,
+    stage: stage ? stage.id : kind === 'open' ? (lead!.status === 'qualified' ? 'contacted' : lead!.status) : kind,
+    pipelineId: stage ? pipeline.id : null,
+    ownerId: deal?.ownerId ?? lead?.ownerId ?? null,
+    value: deal?.value ?? null,
+    expectedCloseDate: deal?.expectedCloseDate ?? null,
+    notes: deal?.notes ?? null,
+    dealCustom: deal?.custom ?? null,
+  };
+  const editLead = can('leads.edit') && Boolean(leadId);
+  const editDeal = can('deals.edit') && Boolean(deal);
+  const editAny = editLead || editDeal;
+  // In the pipeline the lead's own history is already part of the deal's; its opening line says the same as the lead's.
+  const activities: LeadActivity[] = inPipeline ? inPipeline.activities.filter((a) => !(a.type === 'created' && person && !(a as { asLead?: boolean }).asLead)) : (answer?.activities ?? []);
+  const visits = answer?.visits ?? visitsQ.data?.visits ?? [];
+  const quotes = answer?.quotations ?? quotesQ.data?.quotations ?? [];
+  const photos = answer?.photos ?? [];
+  const project = answer?.project ?? projectQ.data?.projects[0] ?? null;
+  const place = [person?.locality, person?.city].filter(Boolean).join(', ');
+  const want = person ? wantOf({ configuration: person.configuration ?? null, service: person.service ?? null, requirements: person.requirements ?? null }, options) : '';
+  const log = dealId && can('deals.view') ? `/api/deals/${dealId}/activities` : `/api/leads/${leadId}/activities`;
+  const record = dealId && can('deals.view') ? { dealId } : { leadId: leadId! };
+  const version = `${activities.length}-${activities[0]?.id ?? ''}`;
+
+  const canLog = dealId ? can('deals.view') : editLead;
+  const refresh = () => refreshLeads(client);
+  const save = async (work: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await work();
+      await refresh();
+      return true;
+    } catch (e) {
+      setError(e as Error);
+      return false;
+    }
+  };
+  const patchLead = (json: Record<string, unknown>) => save(() => api(`/api/leads/${leadId}`, { method: 'PATCH', json }));
+  const patchDeal = (json: Record<string, unknown>) => save(() => api(`/api/deals/${dealId}`, { method: 'PATCH', json }));
+
+  // The next follow-up, wherever it is kept: one line, one control, before the pipeline and in it.
+  const followAt = deal ? (inPipeline?.followUp?.dueAt ?? null) : (lead?.nextFollowUpAt ?? null);
+  const followLate = Boolean(followAt && new Date(followAt).getTime() < openedAt);
+  const setFollowUp = async (at: string | null) => {
+    const ok = await save(() => (deal ? api(`/api/deals/${dealId}/follow-up`, { method: 'PUT', quiet: true, json: { at } }) : api(`/api/leads/${leadId}`, { method: 'PATCH', quiet: true, json: { nextFollowUpAt: at } })));
+    if (ok && at) toast(labels.leadTop.followSet(formatDateTime(at)));
+  };
+
+  const createQuote = () => newQuote(dealId ? { dealId } : { leadId: leadId! }).catch((e: Error) => setError(e));
+
+  /** The one filled button: the next thing this lead needs. */
+  const quote = quotes.find((x) => x.status === 'accepted') ?? quotes.find((x) => ['draft', 'approved', 'sent', 'viewed'].includes(x.status));
+  const planned = visits.some((v) => ['scheduled', 'checked_in'].includes(v.status));
+  const next: { key: string; node: ReactNode } | null =
+    kind === 'won'
+      ? project
+        ? { key: 'project', node: <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/projects/${project.id}`}>{d.openProject}</LinkButton> }
+        : can('projects.create') && dealId ? { key: 'start', node: <Button appearance="primary" onClick={() => setWindow('project')}>{labels.projects.start}</Button> } : null
+      : kind !== 'open'
+        ? editAny ? { key: 'reopen', node: <Button appearance="primary" onClick={() => void mover.reopen(subject, lastOpen(activities))}>{labels.lost.reopen}</Button> } : null
+        : quote?.status === 'accepted' && stage && mover.mayMove(subject, pipeline.stages.find((s) => s.kind === 'won')!)
+          ? { key: 'book', node: <Button appearance="primary" onClick={() => void mover.move(subject, pipeline.stages.find((s) => s.kind === 'won')!)}>{p.book}</Button> }
+          : quote && can('quotations.view')
+            ? { key: 'quote', node: <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/quotations/${quote.id}`}>{p.openQuote(quoteNumber(quote.number, quote.version))}</LinkButton> }
+            : !visits.length && can('site_visits.create')
+              ? { key: 'visit', node: <Button appearance="primary" iconBefore={AddIcon} onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button> }
+              : can('quotations.create') && !planned
+                ? { key: 'quote', node: <Button appearance="primary" iconBefore={AddIcon} onClick={() => void createQuote()}>{labels.quotes.newQuote}</Button> }
+                : null;
+
+  const back = params.get('book') === '1' || params.get('lose') === '1';
+  if (back) {
+    // Old links that opened the booking or lost window on the deal's page.
+    const lose = params.get('lose') === '1';
+    queueMicrotask(() => {
+      setParams({}, { replace: true });
+      if (kind === 'open') void mover.move(subject, lose ? 'lost' : pipeline.stages.find((s) => s.kind === 'won')!);
+    });
+  }
+
+  const value = deal?.value != null ? `${inr(deal.value)} ${workspace?.dealValueIncludesGst ? d.withGst : d.beforeGst}` : null;
+  const same = (answer?.duplicates ?? []).filter((x) => x.canOpen);
+  const missing = lead ? ([[!want, labels.leadRecord.requirement], [!lead.budget, l.budget], [!place, labels.leadRecord.location]] as Array<[boolean, string]>).filter(([no]) => no).map(([, label]) => label.toLowerCase()) : [];
+  const editLink = editLead && <Link className="lk" to={`/app/leads/${leadId}/edit`}>{labels.common.edit}</Link>;
+
+  const about = tab === 'overview' && (
+    <>
+      {deal && <ValueCard answer={inPipeline!} pipelineId={pipeline.id} canEdit={editDeal} onSave={patchDeal} reason={pipelineData.lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason} />}
+      <LayoutCards
+        object="lead"
+        action={editLink}
+        standard={
+          person
+            ? {
+                requirement: <Row label={labels.leadRecord.requirement}>{[labelOf(options?.configurations, person.configuration), labelOf(options?.services, person.service)].filter(Boolean).join(' ')}</Row>,
+                propertyType: <Row label={l.propertyType}>{labelOf(options?.propertyTypes, person.propertyType)}</Row>,
+                location: <Row label={labels.leadRecord.location}>{place && <>{place} {leadId && <MapPlace kind="lead" id={leadId} address={place} />}</>}</Row>,
+                source: <Row label={l.source}>{[labelOf(options?.sources, person.source), lead?.sourceDetail].filter(Boolean).join(': ')}</Row>,
+                budget: <Row label={l.budget}>{labelOf(options?.budgets, person.budget)}</Row>,
+                carpetArea: <Row label={l.carpetArea}>{person.carpetArea ? person.carpetArea.toLocaleString('en-IN') : ''}</Row>,
+                possessionDate: <Row label={l.possessionDate}>{person.possessionDate && formatDate(person.possessionDate)}</Row>,
+                altPhone: <Row label={l.altPhone}>{lead?.altPhone && lead.altPhone !== lead.phone ? formatPhone(lead.altPhone) : ''}</Row>,
+              }
+            : {}
+        }
+        extra={
+          <>
+            {editLead && missing.length > 0 && kind === 'open' && <dd className="details-add"><Link className="lk lk-long" to={`/app/leads/${leadId}/edit`}>{labels.leadTop.addMissing(missing)}</Link></dd>}
+            <dt>{l.owner}</dt>
+            <dd>{editAny ? <PersonSelect inline label={l.owner} value={subject.ownerId} placeholder={l.unassigned} onChange={(v) => v && v !== subject.ownerId && void (editDeal ? patchDeal({ ownerId: v }) : patchLead({ ownerId: v }))} /> : (deal?.ownerName ?? lead?.ownerName ?? l.unassigned)}</dd>
+            {leadId ? <RecordBranch kind="lead" id={leadId} value={lead?.branchId} canEdit={editLead} /> : <RecordBranch kind="deal" id={dealId!} value={deal?.branchId} canEdit={editDeal} />}
+            {lead && kind === 'open' && (
+              <>
+                <dt>{l.priority}</dt>
+                <dd>{editLead && options ? <TextSelect label={l.priority} value={lead.priority} onChange={(priority) => void patchLead({ priority })} options={options.priorities} /> : labelOf(options?.priorities, lead.priority)}</dd>
+              </>
+            )}
+            {pipelines.length > 1 && kind === 'open' && (
+              <>
+                <dt>{d.pipeline}</dt>
+                <dd>
+                  {(stage ? editDeal : editLead && can('deals.create')) ? (
+                    <TextSelect label={d.pipeline} value={pipeline.id} onChange={(id) => { const to = pipelines.find((x) => x.id === id)!; if (!stage) setAimed(id); else void mover.move(subject, to.stages.find((s) => s.kind === 'open' && s.name === stage.name) ?? to.stages.find((s) => s.kind === 'open')!); }} options={pipelines.map((x) => ({ key: x.id, label: x.name }))} />
+                  ) : pipeline.name}
+                </dd>
+              </>
+            )}
+            {answer?.client && can('contacts.view') && <Row label={labels.leadRecord.contact}><Link className="lk" to={`/app/contacts/${answer.client.id}`}>{answer.client.name}</Link></Row>}
+            {answer?.referredBy && <Row label={labels.contacts.referredBy}><Link className="lk" to={`/app/contacts/${answer.referredBy.id}`}>{answer.referredBy.name}</Link></Row>}
+            {same.length > 0 && <Row label={p.otherLeads}>{same.map((x, i) => <span key={x.id}>{i > 0 && ', '}<Link className="lk" to={`/app/leads/${x.id}`}>{leadNumber(x.number)}</Link></span>)}</Row>}
+            {!deal && kind === 'lost' && <Row label={p.reason}>{labelOf(options?.unqualifiedReasons, lead?.unqualifiedReason)}</Row>}
+            <Row label={l.createdOn}>{formatDate(lead?.createdAt ?? deal!.createdAt)}</Row>
+          </>
+        }
+        footer={person?.requirements && <p className="prewrap about-words">{person.requirements}</p>}
+        after={lead && <SourceDetails lead={lead} />}
+        custom={lead?.custom ?? null}
+        endpoint={`/api/leads/${leadId}`}
+        canEdit={editLead}
+        queryKey={['lead', leadId ?? '']}
+      />
+    </>
+  );
+
+  return (
+    <>
+      {message && <MessageComposer channel={message} to={{ name, phone: person?.phone, email: person?.email }} logUrl={log} onClose={() => setMessage(null)} onSent={refresh} />}
+      <HsRecord
+        back={{ to: '/app/leads', label: l.title }}
+        highlight={
+          <>
+            <span className="hs-avatar"><Initials name={name} title={false} /></span>
+            <h1 className="hs-name">{name}</h1>
+            <span className="hs-tags">
+              {kind !== 'open' && <Lozenge appearance={kind === 'won' ? 'success' : 'default'}>{kind === 'won' ? stage!.name : kind === 'lost' ? p.lost : p.notNow}</Lozenge>}
+              {kind === 'open' && lead?.priority === 'hot' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
+              {lead?.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
+            </span>
+            <span className="hs-sub">
+              {[ref, value, want, place].filter(Boolean).join(' · ')}
+              {person?.phone && <>{' · '}<a className="lk" href={`tel:${person.phone}`}>{formatPhone(person.phone)}</a></>}
+              {!person?.phone && person?.email && <>{' · '}<a className="lk" href={`mailto:${person.email}`}>{person.email}</a></>}
+            </span>
+          </>
+        }
+        buttons={[
+          // Calling opens "how did it go", so writing it down is one press once you hang up.
+          ...(person?.phone ? [{ key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${person.phone}`, onClick: () => { setTab('overview'); setComposer('call'); } }, { key: 'wa', label: l.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp') }] : []),
+          ...(person?.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
+          ...(canLog ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); } }] : []),
+        ]}
+        primary={next?.node}
+        more={
+          <DropdownMenu<HTMLButtonElement>
+            placement="bottom-end"
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={labels.hsLead.more} />}
+          >
+            <DropdownItemGroup>
+              {/* A booked, lost or paused lead has no stage bar, so its way back is here when the button above is another. */}
+              {kind === 'won' && editDeal && <DropdownItem onClick={() => void mover.reopen(subject, lastOpen(activities))}>{labels.lost.reopen}</DropdownItem>}
+              {can('quotations.create') && !(next?.key === 'quote' && !quote) && <DropdownItem onClick={() => void createQuote()}>{labels.quotes.newQuote}</DropdownItem>}
+              {smsOn && person?.phone && <DropdownItem onClick={() => setMessage('sms')}>{labels.messages.sms}</DropdownItem>}
+              {leadId && (
+                <DropdownItem
+                  onClick={() => void save(async () => {
+                    await api(`/api/leads/${leadId}/follow`, { method: 'POST', quiet: true, json: { follow: !answer!.following } });
+                    toast(answer!.following ? labels.leadRecord.unfollowed : labels.leadRecord.followed);
+                  })}
+                >
+                  {answer!.following ? labels.leadRecord.following : labels.leadRecord.follow}
+                </DropdownItem>
+              )}
+              {leadId && <DropdownItem onClick={() => setWindow('history')}>{labels.recordHistory.viewHistory}</DropdownItem>}
+              <DropdownItem href={`https://www.google.com/search?q=${encodeURIComponent([name, person?.city].filter(Boolean).join(' '))}`} target="_blank">{labels.hsLead.searchGoogle}</DropdownItem>
+              <DropdownItem onClick={() => setSideOpen(!sideOpen)}>{sideOpen ? labels.hsRecord.hideRight : labels.hsRecord.showRight}</DropdownItem>
+            </DropdownItemGroup>
+            {kind !== 'won' && (leadId ? can('leads.delete') : can('deals.delete')) && (
+              <DropdownItemGroup hasSeparator>
+                <DropdownItem onClick={() => setWindow('archive')}>{labels.common.archive}</DropdownItem>
+              </DropdownItemGroup>
+            )}
+          </DropdownMenu>
+        }
+        strip={kind === 'open' && <StageBar lead={subject} pipeline={pipeline} history={activities} createdAt={lead?.createdAt ?? deal!.createdAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
+        hub
+        bare
+        about={about}
+        tabs={[
+          { key: 'overview', label: labels.contactRecord.overview },
+          ...(can('site_visits.view') ? [{ key: 'site', label: labels.nav.siteVisits, count: visits.length }] : []),
+          ...(dealId && can('documents.view') ? [{ key: 'design', label: d.tabDesign }] : []),
+          ...(can('quotations.view') ? [{ key: 'quotes', label: labels.quotes.title, count: quotes.length }] : []),
+          ...(can('documents.view') ? [{ key: 'documents', label: labels.nav.documents, count: answer?.counts.documents }] : []),
+        ]}
+        active={tab}
+        onTab={(k) => setTab(k as Tab)}
+        main={
+          <>
+            <ErrorNotice error={error ?? mover.error} />
+            {tab === 'overview' && (
+              <>
+                {leadId && <StoppedNotice kind="lead" id={leadId} />}
+                {inPipeline?.approval && <DealApproval dealId={dealId!} approval={inPipeline.approval} />}
+                {kind === 'not_now' && lead?.reengageOn && (
+                  <SectionMessage appearance="information" title={labels.lost.notNowBanner(formatDate(lead.reengageOn))}>
+                    {lead.closeNote && <p>{lead.closeNote}</p>}
+                  </SectionMessage>
+                )}
+                {lead?.returnedFromLeadId && (
+                  <SectionMessage appearance="information">
+                    <p>{labels.lost.returned} <Link to={`/app/leads/${lead.returnedFromLeadId}`}>{labels.lost.seeEarlier}</Link></p>
+                  </SectionMessage>
+                )}
+                {lead?.status === 'new' && lead.responseLateAt && workspace?.leadResponseMinutes != null && (
+                  <SectionMessage appearance="warning">
+                    <p>{l.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
+                  </SectionMessage>
+                )}
+                {kind === 'open' && (followAt || editAny) && (
+                  <section className={followLate ? 'card card-warn follow-bar is-late' : 'card follow-bar'}>
+                    <span className={followLate ? 'ic ic-late' : followAt ? 'ic' : 'ic ic-due'} aria-hidden="true"><ClockIcon label="" /></span>
+                    <span className="item-title fill">{followLate ? p.followLate : l.nextFollowUp}</span>
+                    {editAny ? <WhenField id="follow-at" label={l.nextFollowUp} hideLabel value={toLocalInput(followAt)} onChange={(x) => void setFollowUp(x ? fromLocalInput(x) : null)} /> : <span>{formatDateTime(followAt!)}</span>}
+                  </section>
+                )}
+                <Upcoming planned={Boolean(followAt)} without={inPipeline?.followUp?.id} {...(dealId ? { dealId } : { leadId: leadId! })} name={name} onVisit={next?.key === 'visit' ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />
+                <SummaryCard record={record} version={version} start={false} />
+                <div id="lead-composer">
+                  <LogActivity addAbove key={`${composer ?? 'closed'}-${followAt}`} followUpAt={kind === 'open' ? followAt : undefined} url={log} options={options} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} readOnly={!canLog} action={<SummariseButton record={record} version={version} />}>
+                    <ActivityTimeline activities={activities} visits={visits} photos={photos} quotes={dealId ? [] : quotes} options={options} />
+                  </LogActivity>
+                </div>
+              </>
+            )}
+            {tab === 'site' && (
+              <>
+                {/* What was measured comes first: it is what a designer opens this for. */}
+                <Measurements name={name} {...(dealId ? { dealId } : { leadId: leadId! })} />
+                <RowsCard
+                  title={labels.nav.siteVisits}
+                  empty={labels.contactRecord.noVisits}
+                  action={can('site_visits.create') && next?.key !== 'visit' && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button>}
+                  rows={visits.map((v) => ({ key: v.id, to: `/app/site-visits/${v.id}`, title: purposes.find((x) => x.key === v.purpose)?.label ?? visitNumber(v.number), detail: [formatDateTime(v.scheduledAt), v.outcome], status: labels.leadRecord.visitStatus[v.status] ?? v.status, tone: v.status === 'completed' ? 'success' : v.status === 'scheduled' ? 'inprogress' : 'default' }))}
+                />
+                {Boolean(answer?.photoCount) && <SitePhotos photos={photos} total={answer!.photoCount} />}
+              </>
+            )}
+            {tab === 'design' && dealId && <LeadDesign dealId={dealId} />}
+            {tab === 'quotes' && (
+              <RowsCard
+                title={labels.quotes.title}
+                empty={p.noQuotes}
+                action={can('quotations.create') && next?.key !== 'quote' && <Button spacing="compact" iconBefore={AddIcon} onClick={() => void createQuote()}>{labels.quotes.newQuote}</Button>}
+                rows={quotes.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, title: q.title || quoteNumber(q.number, q.version), detail: [quoteNumber(q.number, q.version), q.sentAt && formatDate(q.sentAt)], amount: inr(Math.round(q.total)), status: labels.quotes.status[q.status], tone: q.status === 'accepted' ? 'success' : q.status === 'sent' ? 'inprogress' : 'default' }))}
+              />
+            )}
+            {tab === 'documents' && <RecordDocuments {...(dealId ? { dealId } : { leadId: leadId! })} clientName={name} />}
+          </>
+        }
+        right={tab === 'overview' && (
+          <>
+            {leadId && kind === 'open' && !dealId && <LeadSequenceCard leadId={leadId} canEdit={editLead} />}
+            {leadId && <ConsentCard kind="lead" id={leadId} canEdit={editLead} />}
+            {dealId && <CommissionCard dealId={dealId} />}
+            {leadId && <RelatedCustomRecords kind="lead" id={leadId} label={name} />}
+            {dealId && <RelatedCustomRecords kind="deal" id={dealId} label={name} />}
+          </>
+        )}
+      />
+      {window_ === 'visit' && <BookVisit target={{ ...(dealId ? { dealId } : { leadId: leadId! }), name, ref, phone: formatPhone(person?.phone ?? null), area: place || undefined, configuration: person?.configuration }} onClose={() => { setWindow(null); void refresh(); }} />}
+      {window_ === 'history' && leadId && <PropertyHistoryPanel object="leads" recordId={leadId} name={name} onClose={() => setWindow(null)} onRestored={() => void refresh()} />}
+      <>
+        {window_ === 'project' && deal && <BookingDialog deal={deal} startOnly onClose={() => setWindow(null)} />}
+        {window_ === 'archive' && (
+          <Window onClose={() => setWindow(null)} width="small">
+            <ModalHeader><ModalTitle>{p.archiveTitle(name)}</ModalTitle></ModalHeader>
+            <ModalBody><p>{p.archiveBody}</p></ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setWindow(null)}>{labels.common.cancel}</Button>
+              <Button
+                appearance="danger"
+                onClick={() => void save(async () => {
+                  await (leadId ? api(`/api/leads/${leadId}`, { method: 'DELETE' }) : api('/api/deals/archive', { method: 'POST', json: { ids: [dealId], archived: true } }));
+                  navigate('/app/leads', { replace: true });
+                })}
+              >
+                {labels.common.archive}
+              </Button>
+            </ModalFooter>
+          </Window>
+        )}
+      </>
+      {mover.windows}
+    </>
+  );
+}
+
+/** The open stage it was in before it was booked or lost, from its history. */
+const lastOpen = (activities: LeadActivity[]) => activities.map((a) => /^Moved from (.+?) to /.exec(a.body)?.[1]).find(Boolean) ?? null;
+
+/** What it is worth: the value, when it should book, and the money once there is some. Edited in place. */
+function ValueCard({ answer, pipelineId, canEdit, onSave, reason }: { answer: DealAnswer; pipelineId: string; canEdit: boolean; onSave: (json: Record<string, unknown>) => Promise<boolean>; reason: string | null }) {
+  const { workspace } = useSession();
+  const { deal, figures: fig } = answer;
+  const [edit, setEdit] = useState<{ value: string; close: string; advance: string; name: string } | null>(null);
+  const booked = deal.advanceAmount != null;
+  const num = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
+  const quoted = fig ? (fig.acceptedQuote ?? fig.latestQuote) : null;
+  return (
+    <LayoutCards
+      object="deal"
+      pipelineId={pipelineId}
+      action={canEdit && !edit && <button type="button" className="lk" onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', close: deal.expectedCloseDate ?? '', advance: booked ? String(deal.advanceAmount) : '', name: deal.name })}>{labels.common.edit}</button>}
+      body={
+        edit && (
+          <form
+            className="form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await onSave({ value: num(edit.value), expectedCloseDate: edit.close || null, name: edit.name.trim() || deal.name, ...(booked ? { advanceAmount: num(edit.advance) ?? 0 } : {}) })) setEdit(null);
+            }}
+          >
+            <MoneyField id="edit-value" label={workspace?.dealValueIncludesGst ? p.valueWithGst : p.valueBeforeGst} value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
+            {booked ? <MoneyField id="edit-advance" label={d.advance} value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} /> : <TextField id="edit-close" label={p.bookingDate} type="date" value={edit.close} onChange={(close) => setEdit({ ...edit, close })} />}
+            <TextField id="edit-name" label={p.projectName} value={edit.name} onChange={(name) => setEdit({ ...edit, name })} />
+            <div className="form-actions">
+              <Button type="submit" appearance="primary">{labels.common.save}</Button>
+              <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
+            </div>
+          </form>
+        )
+      }
+      standard={{
+        value: deal.value != null ? <Row label={p.value}>{d.valueGst(inr(deal.value), Boolean(workspace?.dealValueIncludesGst))}</Row> : canEdit ? <Row label={p.value}><button type="button" className="lk" onClick={() => setEdit({ value: '', close: deal.expectedCloseDate ?? '', advance: '', name: deal.name })}>{p.addValue}</button></Row> : null,
+        money: fig && (
+          <>
+            {quoted != null && <Row label={fig.acceptedQuote != null ? d.figAccepted : d.figQuoted}>{inr(Math.round(quoted))}</Row>}
+            {(fig.billed > 0 || fig.received > 0) && (
+              <>
+                <Row label={d.figBilled}>{inr(Math.round(fig.billed))}</Row>
+                <Row label={d.figReceived}>{inr(Math.round(fig.received))}</Row>
+                <Row label={d.figDue}>{inr(Math.round(fig.due))}</Row>
+              </>
+            )}
+          </>
+        ),
+        expectedClose: !deal.bookedOn && deal.expectedCloseDate ? <Row label={p.bookingDate}>{formatDate(deal.expectedCloseDate)}</Row> : null,
+        advance: booked ? <Row label={d.advance}>{[inr(deal.advanceAmount!), deal.bookedOn ? formatDate(deal.bookedOn) : null].filter(Boolean).join(', ')}</Row> : null,
+      }}
+      extra={
+        <>
+          {deal.name !== answer.lead?.name && <Row label={p.projectName}>{deal.name}</Row>}
+          {deal.lostReason && <Row label={p.reason}>{reason}</Row>}
+          <Row label={p.wentWith}>{deal.lostTo}</Row>
+          <Row label={p.contactAgain}>{deal.lostReason && deal.revisitOn ? formatDate(deal.revisitOn) : null}</Row>
+        </>
+      }
+      custom={deal.custom}
+      endpoint={`/api/deals/${deal.id}`}
+      canEdit={canEdit}
+      queryKey={['deal', deal.id]}
+    />
   );
 }
 
 /** Where a captured lead came from: campaign, ad, form and website tracking (UTM) details. */
 function SourceDetails({ lead }: { lead: Lead }) {
-  const rows: Array<[string, string | null]> = [
-    [l.campaign, lead.campaign],
-    [l.adSet, lead.adSet],
-    [l.adName, lead.adName],
-    [l.formName, lead.formName],
-    [l.utmSource, lead.utmSource],
-    [l.utmMedium, lead.utmMedium],
-    [l.utmCampaign, lead.utmCampaign],
-    [l.utmTerm, lead.utmTerm],
-    [l.utmContent, lead.utmContent],
-    [l.landingPage, lead.landingPage],
-    [l.referrer, lead.referrer],
-    [l.clickId, lead.clickId],
-  ];
-  const filled = rows.filter(([, v]) => v);
+  const filled = (
+    [
+      [l.campaign, lead.campaign],
+      [l.adSet, lead.adSet],
+      [l.adName, lead.adName],
+      [l.formName, lead.formName],
+      [l.utmSource, lead.utmSource],
+      [l.utmMedium, lead.utmMedium],
+      [l.utmCampaign, lead.utmCampaign],
+      [l.utmTerm, lead.utmTerm],
+      [l.utmContent, lead.utmContent],
+      [l.landingPage, lead.landingPage],
+      [l.referrer, lead.referrer],
+      [l.clickId, lead.clickId],
+    ] as Array<[string, string | null]>
+  ).filter(([, v]) => v);
   const ad = lead.ad;
   if (!filled.length && !ad) return null;
   return (
@@ -98,556 +584,15 @@ function SourceDetails({ lead }: { lead: Lead }) {
           <figcaption>
             {ad.headline && <strong>{ad.headline}</strong>}
             {ad.body && <span className="lead-ad-text">{ad.body}</span>}
-            {ad.url && (
-              <a href={ad.url} target="_blank" rel="noreferrer noopener">
-                {l.adOpen}
-              </a>
-            )}
+            {ad.url && <a href={ad.url} target="_blank" rel="noreferrer noopener">{l.adOpen}</a>}
           </figcaption>
         </figure>
       )}
       <dl className="details details-wrap">
         {filled.map(([label, value]) => (
-          <Detail key={label} label={label}>
-            {/^https?:\/\//.test(value!) ? <a href={value!} target="_blank" rel="noreferrer noopener">{value}</a> : value}
-          </Detail>
+          <Row key={label} label={label}>{/^https?:\/\//.test(value!) ? <a href={value!} target="_blank" rel="noreferrer noopener">{value}</a> : value}</Row>
         ))}
       </dl>
     </Panel>
-  );
-}
-
-/** One line of the linked list: what it is, how many, and its action. It opens when it has something to show. */
-function Linked({ title, count, action, children }: { title: string; count?: number | string; action?: ReactNode; children?: ReactNode }) {
-  const head = (
-    <>
-      <span className="t-title fill">{title}</span>
-      {count !== undefined && <span className="t-detail">{count}</span>}
-    </>
-  );
-  return children ? (
-    <details className="linked-line">
-      <summary className="item item-sm">
-        {head}
-        {action && <span onClick={(e) => e.stopPropagation()}>{action}</span>}
-      </summary>
-      <div className="linked-body">{children}</div>
-    </details>
-  ) : (
-    <div className="item item-sm linked-line">
-      {head}
-      {action}
-    </div>
-  );
-}
-
-
-export function LeadDetail() {
-  const { id = '' } = useParams();
-  const navigate = useNavigate();
-  const newQuote = useNewQuote();
-  const queryClient = useQueryClient();
-  const { can, workspace } = useSession();
-  const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
-  const smsOn = Boolean(useFirmTypes().data?.smsEnabled);
-  const options = useLeadOptions().data;
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [statusError, setStatusError] = useState<Error | null>(null);
-  const [reasonFor, setReasonFor] = useState(false);
-  const [notNow, setNotNow] = useState(false);
-  const [converting, setConverting] = useState(false);
-  const [booking, setBooking] = useState(false);
-  const [history, setHistory] = useState(false);
-  const [sideOpen, setSideOpen] = useSideColumn();
-  // When the page was opened, for "is the follow-up overdue".
-  const [openedAt] = useState(() => Date.now());
-  const [tab, setTab] = useState<'overview' | 'site' | 'quotes' | 'tasks' | 'activity' | 'documents'>('overview');
-  // ?log=call|task|note (phone swipe actions, notifications) opens the composer on that kind.
-  const [params, setParams] = useSearchParams();
-  const logParam = params.get('log');
-  const [composer, setComposer] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
-  const [addingTask, setAddingTask] = useState(logParam === 'task');
-
-  const query = useQuery({
-    queryKey: ['lead', id],
-    queryFn: () =>
-      api<{
-        lead: Lead & { ownerName: string | null; ownerImage: string | null };
-        following: boolean;
-        activities: LeadActivity[];
-        duplicates: Duplicate[];
-        deal: { id: string; number: number; value?: number | null; stageName?: string | null } | null;
-        project: { id: string; number: number; name: string; status: string } | null;
-        referredBy: { id: string; name: string } | null;
-        client: { id: string; name: string; number: number } | null;
-        visits: LeadVisit[];
-        photos: LeadPhoto[];
-        photoCount: number;
-        quotations: LeadQuote[];
-        counts: { tasks: number; documents: number };
-      }>(
-        `/api/leads/${id}`,
-      ),
-  });
-
-  useRecent(query.data ? { to: `/app/leads/${id}`, title: query.data.lead.name, sub: leadNumber(query.data.lead.number), path: '/app/leads' } : null);
-  const loaded = Boolean(query.data);
-  useEffect(() => {
-    if (!loaded || !logParam) return;
-    // Bring the composer into view once, then drop the parameter so a reload does not jump again.
-    requestAnimationFrame(() => document.getElementById('lead-composer')?.scrollIntoView({ block: 'start' }));
-    setParams((p) => { p.delete('log'); return p; }, { replace: true });
-  }, [loaded, logParam, setParams]);
-  if (query.isPending) return <Loading />;
-  if (!query.data) return <ErrorNotice error={query.error} />;
-  const { lead, activities, duplicates, deal, project, referredBy, client, following, visits, photos, photoCount, quotations, counts } = query.data;
-  const score = leadScore(lead, activities, visits);
-  const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['lead', id] });
-    await queryClient.invalidateQueries({ queryKey: ['leads'] });
-  };
-  const canEdit = can('leads.edit');
-
-  const update = async (body: Record<string, unknown>) => {
-    setStatusError(null);
-    try {
-      await api(`/api/leads/${lead.id}`, { method: 'PATCH', json: body });
-      await queryClient.invalidateQueries({ queryKey: ['lead', id] });
-      await queryClient.invalidateQueries({ queryKey: ['leads'] });
-    } catch (e) {
-      setStatusError(e as Error);
-    }
-  };
-
-  const onOverview = tab === 'overview' || tab === 'activity' || tab === 'tasks';
-  const noteVersion = `${activities.length}-${activities[0]?.id ?? ''}`;
-  const place = [lead.locality, lead.city].filter(Boolean).join(', ');
-
-  const lastActivity = activities[0]?.createdAt ?? null;
-  const stageSteps = (options?.statuses ?? []).filter((st) => st.key !== 'unqualified' && st.key !== 'not_now');
-  const statusSince = activities.find((x) => x.type === 'status')?.createdAt ?? lead.createdAt;
-  const closed = lead.status === 'converted' || lead.status === 'unqualified' || lead.status === 'not_now';
-  const actionsMenu = (
-    <DropdownMenu<HTMLButtonElement>
-      placement="bottom-end"
-      shouldRenderToParent
-      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={labels.hsLead.more} />}
-    >
-      {/* How a lead ends without a deal comes first: it used to take four clicks to find. */}
-      {canEdit && lead.status !== 'converted' && (
-        <DropdownItemGroup>
-          {lead.status !== 'unqualified' && <DropdownItem onClick={() => setReasonFor(true)} description={labels.lost.unqualifiedAbout}>{l.markUnqualified}</DropdownItem>}
-          {lead.status !== 'not_now' && <DropdownItem onClick={() => setNotNow(true)} description={labels.lost.notNowAbout}>{labels.lost.notNow}</DropdownItem>}
-          {(lead.status === 'unqualified' || lead.status === 'not_now') && <DropdownItem onClick={() => void update({ status: 'contacted' })}>{labels.lost.reopen}</DropdownItem>}
-        </DropdownItemGroup>
-      )}
-      <DropdownItemGroup hasSeparator>
-        {canEdit && <DropdownItem onClick={() => navigate(`/app/leads/${lead.id}/edit`)}>{labels.hsLead.viewAllProperties}</DropdownItem>}
-        <DropdownItem onClick={() => setHistory(true)}>{labels.recordHistory.viewHistory}</DropdownItem>
-        <DropdownItem
-          onClick={async () => {
-            await api(`/api/leads/${lead.id}/follow`, { method: 'POST', json: { follow: !following } });
-            toast(following ? labels.leadRecord.unfollowed : labels.leadRecord.followed);
-            await refresh();
-          }}
-        >
-          {following ? labels.leadRecord.following : labels.leadRecord.follow}
-        </DropdownItem>
-        {smsOn && lead.phone && <DropdownItem onClick={() => setMessage('sms')}>{labels.messages.sms}</DropdownItem>}
-        {can('quotations.create') && <DropdownItem onClick={() => void newQuote(deal ? { dealId: deal.id } : { leadId: lead.id }).catch(() => undefined)}>{labels.quotes.newQuote}</DropdownItem>}
-        <DropdownItem href={`https://www.google.com/search?q=${encodeURIComponent([lead.name, lead.city].filter(Boolean).join(' '))}`} target="_blank">{labels.hsLead.searchGoogle}</DropdownItem>
-        <DropdownItem onClick={() => setSideOpen(!sideOpen)}>{sideOpen ? labels.hsRecord.hideRight : labels.hsRecord.showRight}</DropdownItem>
-      </DropdownItemGroup>
-      {can('leads.delete') && (
-        <DropdownItemGroup hasSeparator>
-          <DropdownItem onClick={() => setConfirmDelete(true)}>{labels.common.archive}</DropdownItem>
-        </DropdownItemGroup>
-      )}
-    </DropdownMenu>
-  );
-  const requirement = [labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ');
-  const details: Array<[string, string, ReactNode]> = [
-    ['requirement', labels.leadRecord.requirement, requirement],
-    ['propertyType', l.propertyType, labelOf(options?.propertyTypes, lead.propertyType)],
-    ['location', labels.leadRecord.location, place],
-    ['source', l.source, [labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')],
-    ['budget', l.budget, labelOf(options?.budgets, lead.budget)],
-    ['carpetArea', l.carpetArea, lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : ''],
-    ['possessionDate', l.possessionDate, lead.possessionDate && formatDate(lead.possessionDate)],
-    ['altPhone', l.altPhone, lead.altPhone && lead.altPhone !== lead.phone ? formatPhone(lead.altPhone) : ''],
-    ['score', labels.leadRecord.score, labels.leadTop.scoreOf(score)],
-  ];
-  const lacking = details.filter(([key, , value]) => !value && ['requirement', 'propertyType', 'budget', 'carpetArea', 'possessionDate'].includes(key)).map(([, label]) => label.replace(/ \(.*/, '').toLowerCase());
-  const setFollowUp = async (d: Date | null) => {
-    await update({ nextFollowUpAt: d ? d.toISOString() : null });
-    if (d) toast(labels.leadTop.followSet(formatDateTime(d)));
-  };
-  const followLate = Boolean(lead.nextFollowUpAt && new Date(lead.nextFollowUpAt).getTime() < openedAt);
-
-  return (
-    <>
-      {message && <MessageComposer channel={message} to={{ name: lead.name, phone: lead.phone, email: lead.email }} logUrl={`/api/leads/${lead.id}/activities`} onClose={() => setMessage(null)} onSent={() => queryClient.invalidateQueries({ queryKey: ['lead', id] })} />}
-      <HsRecord
-        back={{ to: '/app/leads', label: l.title }}
-        highlight={
-          <>
-            <span className="hs-avatar">
-              <Initials name={lead.name} title={false} />
-            </span>
-            <h1 className="hs-name">{lead.name}</h1>
-            <span className="hs-tags">
-              <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
-              {lead.priority === 'hot' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
-              {lead.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
-            </span>
-            {/* What the client wants sits right under the name; when it is missing the page asks for it here. */}
-            <span className="hs-sub">
-              {leadNumber(lead.number)}
-              {' · '}
-              {requirement || (lead.requirements ? (lead.requirements.length > 70 ? `${lead.requirements.slice(0, 68)}…` : lead.requirements) : canEdit ? <Link className="lk" to={`/app/leads/${lead.id}/edit`}>{labels.leadTop.addRequirement}</Link> : labels.leadsList.notFilled)}
-              {place && ` · ${place}`}
-              {lead.phone && (
-                <>
-                  {' · '}
-                  <a className="lk" href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a>
-                </>
-              )}
-              {lead.email && (
-                <>
-                  {' · '}
-                  <a className="lk" href={`mailto:${lead.email}`}>{lead.email}</a>
-                </>
-              )}
-            </span>
-          </>
-        }
-        buttons={[
-          { key: 'call', label: l.call, icon: PhoneIcon, href: lead.phone ? `tel:${lead.phone}` : undefined, onClick: () => { setTab('overview'); setComposer('call'); }, disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
-          { key: 'wa', label: l.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
-          ...(lead.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
-          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); } }] : []),
-        ]}
-        more={actionsMenu}
-        primary={
-          deal ? (
-            <LinkButton appearance="primary" href={`/app/pipeline/${deal.id}`} iconAfter={ArrowRightIcon}>
-              {labels.deals.openDeal(dealNumber(deal.number))}
-            </LinkButton>
-          ) : (
-            can('deals.create') &&
-            canEdit &&
-            lead.status !== 'unqualified' && (
-              <Button appearance="primary" iconAfter={ArrowRightIcon} onClick={() => setConverting(true)}>
-                {labels.deals.convert}
-              </Button>
-            )
-          )
-        }
-        strip={
-          <>
-            <Journey from="lead" id={lead.id} here="enquiry" />
-            {/* The lead's own status, as steps you press. Unqualified and Not now sit alongside. */}
-            {options && lead.status !== 'converted' && (
-              <div className="card status-path" role="group" aria-label={l.status}>
-                <span className="t-detail status-path-label">{l.status}</span>
-                <Picks label={l.status} disabled={!canEdit} value={lead.status} onChange={(status) => lead.status !== status && void update({ status })} options={stageSteps.filter((st) => st.key !== 'converted')} />
-                <span className="t-detail fill">{labels.hsLead.forTime(timeAgo(statusSince))}</span>
-                {canEdit && (
-                  <Picks label={l.status} value={lead.status} onChange={(k) => k !== lead.status && (k === 'not_now' ? setNotNow(true) : setReasonFor(true))} options={(['not_now', 'unqualified'] as const).map((key) => ({ key: key as string, label: labelOf(options.statuses, key) }))} />
-                )}
-              </div>
-            )}
-          </>
-        }
-        hub
-        bare
-        about={onOverview && (
-          <LayoutCards
-            object="lead"
-            action={canEdit && <Link className="lk" to={`/app/leads/${lead.id}/edit`}>{labels.common.edit}</Link>}
-            standard={Object.fromEntries(details.map(([key, label, value]) => [key, value && <Detail label={label}>{value}</Detail>]))}
-            extra={
-              <>
-                {canEdit && lacking.length > 0 && <dd className="details-add"><Link className="lk lk-long" to={`/app/leads/${lead.id}/edit`}>{labels.leadTop.addMissing(lacking)}</Link></dd>}
-                <dt>{l.owner}</dt>
-                <dd>
-                  {canEdit ? (
-                    <PersonSelect inline label={l.owner} value={lead.ownerId} placeholder={l.unassigned} onChange={(v) => v && v !== lead.ownerId && void update({ ownerId: v })} />
-                  ) : (
-                    (lead.ownerName ?? l.unassigned)
-                  )}
-                </dd>
-                <RecordBranch kind="lead" id={lead.id} value={lead.branchId} canEdit={canEdit} />
-                <dt>{l.priority}</dt>
-                <dd>
-                  {canEdit && options ? (
-                    <select className="hs-inline-select" aria-label={l.priority} value={lead.priority} onChange={(e) => void update({ priority: e.currentTarget.value })}>
-                      {options.priorities.map((pr) => (
-                        <option key={pr.key} value={pr.key}>{pr.label}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    labelOf(options?.priorities, lead.priority)
-                  )}
-                </dd>
-                <dt>{l.createdOn}</dt>
-                <dd>{formatDate(lead.createdAt)}</dd>
-                {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
-                {referredBy && (
-                  <Detail label={labels.contacts.referredBy}>
-                    <Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link>
-                  </Detail>
-                )}
-              </>
-            }
-            footer={lead.requirements && <p className="prewrap about-words">{lead.requirements}</p>}
-            after={<SourceDetails lead={lead} />}
-            custom={lead.custom}
-            endpoint={`/api/leads/${lead.id}`}
-            canEdit={canEdit}
-            queryKey={['lead', id]}
-          />
-        )}
-        tabs={[
-          { key: 'overview', label: labels.contactRecord.overview },
-          { key: 'site', label: labels.leadRecord.siteDetails },
-          ...(can('quotations.view') ? [{ key: 'quotes', label: labels.leadRecord.quotations, count: quotations.length }] : []),
-          ...(can('documents.view') ? [{ key: 'documents', label: labels.leadRecord.files, count: counts.documents }] : []),
-        ]}
-        active={onOverview ? 'overview' : tab}
-        onTab={(k) => setTab(k as typeof tab)}
-        main={
-          <>
-            {onOverview && (
-              <>
-            <ErrorNotice error={statusError} />
-            <StoppedNotice kind="lead" id={lead.id} />
-            {lead.status === 'not_now' && lead.reengageOn && (
-              <SectionMessage appearance="information" title={labels.lost.notNowBanner(formatDate(lead.reengageOn))}>
-                {lead.closeNote && <p>{lead.closeNote}</p>}
-              </SectionMessage>
-            )}
-            {lead.returnedFromLeadId && (
-              <SectionMessage appearance="information">
-                <p>
-                  {labels.lost.returned} <Link to={`/app/leads/${lead.returnedFromLeadId}`}>{labels.lost.seeEarlier}</Link>
-                </p>
-              </SectionMessage>
-            )}
-            {duplicates.length > 0 && (
-              <SectionMessage appearance="warning">
-                <p>
-                  {`${l.possibleDuplicate} `}
-                  {duplicates.map((dd, i) => (
-                    <span key={dd.id}>
-                      {i > 0 && ', '}
-                      {dd.canOpen ? <Link to={`/app/leads/${dd.id}`}>{`${dd.name} (${leadNumber(dd.number)})`}</Link> : `${leadNumber(dd.number)} (${l.duplicateHidden(dd.ownerName)})`}
-                    </span>
-                  ))}
-                </p>
-              </SectionMessage>
-            )}
-            {/* The next follow-up: amber with one-press answers when there is none, red when it is overdue. */}
-            {!closed && (
-              <section className={lead.nextFollowUpAt && !followLate ? 'card follow-bar' : followLate ? 'card card-warn follow-bar is-late' : 'card card-warn follow-bar'}>
-                <span className={followLate ? 'ic ic-late' : lead.nextFollowUpAt ? 'ic' : 'ic ic-due'} aria-hidden="true"><ClockIcon label="" /></span>
-                <span className="item-main">
-                  <span className="item-title">{lead.nextFollowUpAt ? (followLate ? labels.leadTop.followLate(formatDateTime(lead.nextFollowUpAt)) : labels.leadTop.followNext(formatDateTime(lead.nextFollowUpAt))) : labels.leadTop.followNone}</span>
-                  <span className="item-detail">{labels.leadTop.inStatus(labelOf(options?.statuses, lead.status), timeAgo(statusSince), lastActivity ? formatDateTime(lastActivity) : null)}</span>
-                </span>
-                {canEdit && (
-                  <WhenField id="follow-at" label={l.nextFollowUp} hideLabel value={toLocalInput(lead.nextFollowUpAt)} onChange={(x) => void setFollowUp(x ? new Date(x) : null)} />
-                )}
-              </section>
-            )}
-            {lead.status === 'new' && lead.responseLateAt && workspace?.leadResponseMinutes != null && (
-              <SectionMessage appearance="warning">
-                <p>{labels.leads.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
-              </SectionMessage>
-            )}
-            <Upcoming planned={Boolean(lead.nextFollowUpAt)} leadId={lead.id} name={lead.name} onVisit={() => setBooking(true)} adding={addingTask} onAdding={setAddingTask} />
-            <SummaryCard record={{ leadId: lead.id }} version={noteVersion} start={false} />
-            <div id="lead-composer">
-              <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-${composer}`} lead={lead} url={`/api/leads/${lead.id}/activities`} options={options} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} readOnly={!canEdit} action={<SummariseButton record={{ leadId: lead.id }} version={noteVersion} />}>
-                <ActivityTimeline activities={activities} visits={visits} photos={photos} quotes={quotations} options={options} />
-              </LogActivity>
-            </div>
-              </>
-            )}
-            {tab === 'site' && (
-              <>
-                <RecordCard title={l.sectionProperty}>
-                  <dl className="details">
-                    <Detail label={l.service}>{labelOf(options?.services, lead.service)}</Detail>
-                    <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>
-                    <Detail label={l.configuration}>{labelOf(options?.configurations, lead.configuration)}</Detail>
-                    <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
-                    <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
-                    <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
-                    <Detail label={l.locality}><>{place} <MapPlace kind="lead" id={lead.id} address={place} /></></Detail>
-                  </dl>
-                </RecordCard>
-                <SitePhotos photos={photos} total={photoCount} />
-              </>
-            )}
-            {tab === 'quotes' && (
-              <RecordCard title={labels.leadRecord.quotations}>
-                {quotations.length === 0 ? (
-                  <p className="muted">{deal ? labels.leadRecord.noQuotes : labels.leadRecord.quotesNeedDeal}</p>
-                ) : (
-                  <ul className="hs-assoc-list">
-                    {quotations.map((q) => (
-                      <li key={q.id}>
-                        <Link to={`/app/quotations/${q.id}`}>{`Q-${String(q.number).padStart(4, '0')}${q.version > 1 ? ` v${q.version}` : ''}`}</Link>
-                        <span>{q.title}</span>
-                        <span className="muted">{`₹${q.total.toLocaleString('en-IN')}${q.sentAt ? ` · ${formatDate(q.sentAt)}` : ''}`}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </RecordCard>
-            )}
-            {tab === 'documents' && (
-              <RecordDocuments leadId={lead.id} clientName={lead.name} />
-            )}
-          </>
-        }
-        right={onOverview && (
-          <>
-            {/* Everything linked to this lead as one list: a line each, with its count and its action. A line opens to show what it holds. */}
-            <section className="card linked" aria-label={labels.leadTop.linked}>
-              {client && <Linked title={labels.leadRecord.contact} action={<Link className="lk lk-long" to={`/app/contacts/${client.id}`}>{client.name}</Link>} />}
-              <Linked title={labels.hsLead.deals} count={deal ? undefined : labels.leadTop.noneYet} action={deal ? <Link className="lk" to={`/app/pipeline/${deal.id}`}>{dealNumber(deal.number)}</Link> : can('deals.create') && canEdit && lead.status !== 'unqualified' ? <button type="button" className="lk" onClick={() => setConverting(true)}>{labels.leadTop.convertShort}</button> : null} />
-              {project && <Linked title={labels.projects.colProject} action={<Link className="lk" to={`/app/projects/${project.id}`}>{`P-${String(project.number).padStart(4, '0')}`}</Link>} />}
-              <Linked title={labels.hsLead.visits} count={visits.length} action={can('site_visits.create') ? <button type="button" className="lk" onClick={() => setBooking(true)}>{labels.leadTop.book}</button> : null}>
-                {visits.length > 0 && (
-                  <ul className="hs-assoc-list">
-                    {visits.slice(0, 5).map((v) => (
-                      <li key={v.id}>
-                        <Link to={`/app/site-visits/${v.id}`}>{`SV-${String(v.number).padStart(4, '0')}`}</Link>
-                        <span className="muted">{formatDateTime(v.scheduledAt)}</span>
-                        <Lozenge appearance={v.status === 'completed' ? 'success' : v.status === 'cancelled' || v.status === 'no_show' ? 'default' : 'inprogress'}>{labels.leadRecord.visitStatus[v.status] ?? v.status}</Lozenge>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Linked>
-              <Linked title={labels.hsLead.photos} count={photoCount}>{photoCount > 0 && <SitePhotos photos={photos} total={photoCount} />}</Linked>
-              {can('documents.view') && <Linked title={labels.nav.documents} count={counts.documents} action={<button type="button" className="lk" onClick={() => setTab('documents')}>{labels.leadTop.upload}</button>} />}
-            </section>
-            <LeadSequenceCard leadId={lead.id} canEdit={canEdit} />
-            <ConsentCard kind="lead" id={lead.id} canEdit={canEdit} />
-            <RelatedCustomRecords kind="lead" id={lead.id} label={lead.name} />
-          </>
-        )}
-      />
-
-      {booking && <BookVisit target={{ leadId: lead.id, name: lead.name, ref: leadNumber(lead.number), phone: formatPhone(lead.phone), area: place, configuration: lead.configuration }} onClose={() => setBooking(false)} />}
-      <ModalTransition>
-        {confirmDelete && (
-          <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
-            <ModalHeader>
-              <ModalTitle appearance="danger">{l.deleteTitle}</ModalTitle>
-            </ModalHeader>
-            <ModalBody>
-              <p>{l.deleteBody}</p>
-            </ModalBody>
-            <ModalFooter>
-              <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
-              <Button
-                appearance="danger"
-                onClick={async () => {
-                  await api(`/api/leads/${lead.id}`, { method: 'DELETE' });
-                  await queryClient.invalidateQueries({ queryKey: ['leads'] });
-                  navigate('/app/leads', { replace: true });
-                }}
-              >
-                {labels.common.archive}
-              </Button>
-            </ModalFooter>
-          </ModalDialog>
-        )}
-        {notNow && (
-          <NotNowModal
-            onClose={() => setNotNow(false)}
-            onSave={async (date, note) => {
-              setNotNow(false);
-              await update({ status: 'not_now', reengageOn: date, closeNote: note || null });
-            }}
-          />
-        )}
-        {history && <PropertyHistoryPanel object="leads" recordId={lead.id} name={lead.name} onClose={() => setHistory(false)} onRestored={() => void refresh()} />}
-        {converting && <ConvertDeal leadId={lead.id} onClose={() => setConverting(false)} />}
-        {reasonFor && options && (
-          <ReasonModal
-            options={options.unqualifiedReasons}
-            onClose={() => setReasonFor(false)}
-            onSave={async (reason, note) => {
-              setReasonFor(false);
-              await update({ status: 'unqualified', unqualifiedReason: reason, closeNote: note || null });
-            }}
-          />
-        )}
-      </ModalTransition>
-    </>
-  );
-}
-
-function ReasonModal({ options, onClose, onSave }: { options: { key: string; label: string }[]; onClose: () => void; onSave: (r: string, note: string) => void }) {
-  const [reason, setReason] = useState<string | null>(null);
-  const [note, setNote] = useState('');
-  return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{labels.lost.unqualifiedTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <SelectField id="reason" label={l.unqualifiedReason} required options={options} value={reason} onChange={setReason} inModal />
-          <TextAreaField id="reason-note" label={labels.lost.note} value={note} onChange={setNote} rows={2} />
-          <p className="muted">{labels.lost.stayInContacts}</p>
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isDisabled={!reason} onClick={() => reason && onSave(reason, note)}>{labels.common.save}</Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
-
-/** Not now (spec step 7): the client is real but not ready; the lead reopens on the chosen day with a Call back task. */
-export const plusDays = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
-function NotNowModal({ onClose, onSave }: { onClose: () => void; onSave: (date: string, note: string) => void }) {
-  const [date, setDate] = useState('');
-  const [note, setNote] = useState('');
-  const [why, setWhy] = useState<string | null>(null);
-  return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{labels.lost.notNowTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <p className="muted">{labels.lost.notNowBody}</p>
-          <div className="field">
-            <span className="field-label" id="nn-why">{labels.lost.why}</span>
-            <Picks labelledBy="nn-why" value={why} onChange={(r) => setWhy(why === r ? null : r)} options={labels.lost.notNowReasons.map((r) => ({ key: r as string, label: r }))} />
-          </div>
-          <TextField id="reengage" label={labels.lost.reengageOn} type="date" required value={date} onChange={setDate} />
-          <Picks label={labels.lost.quick} value={date} onChange={setDate} options={labels.lost.quickDates.map(([days, label]) => ({ key: plusDays(days), label }))} />
-          <TextAreaField id="notnow-note" label={labels.lost.note} value={note} onChange={setNote} rows={2} hint={labels.lost.noteHint} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isDisabled={!date} onClick={() => onSave(date, [why, note.trim()].filter(Boolean).join(': '))}>{labels.common.save}</Button>
-      </ModalFooter>
-    </ModalDialog>
   );
 }

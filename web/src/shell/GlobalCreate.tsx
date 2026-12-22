@@ -1,11 +1,12 @@
 import Button from '../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { toast } from '../components/Toast';
 import { api } from '../lib/api';
+import type { LeadPath } from '../lib/leadPath';
 import { recentItems } from '../lib/recent';
 import type { BoardData } from '../lib/taskboard';
 import { labels } from '../labels';
@@ -42,7 +43,7 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** On a lead, deal or project page, Create fills in that record (spec step 4). */
+/** On a lead or project page, Create fills in that record (spec step 4). */
 function ownerFromPath(pathname: string): Pick<Owner, 'type' | 'id'> | null {
   const m = /^\/app\/(leads|pipeline|projects)\/([0-9a-f-]{36})/.exec(pathname);
   if (!m) return null;
@@ -71,10 +72,12 @@ export function GlobalCreate() {
     setOwner(null);
     close();
   };
-  // Invoices and purchase orders belong to a project; tasks, visits and files to any of the three.
+  // A task is typed at once: what it is about is one optional line in the form, filled in from the page.
+  if (kind === 'task') return <Proceed kind="task" owner={chosen ?? { type: 'project', id: '', name: '' }} onDone={finish} />;
+  // Invoices and purchase orders belong to a project; visits and files to any of the three.
   const allowed: Owner['type'][] = kind === 'invoice' || kind === 'po' ? ['project'] : ['lead', 'deal', 'project'];
   if (!chosen || !allowed.includes(chosen.type)) {
-    return <PickOwner kind={kind} allowed={allowed} onPick={setOwner} onSkip={kind === 'task' || kind === 'document' ? () => setOwner({ type: 'project', id: '', name: '' }) : undefined} onClose={finish} />;
+    return <PickOwner kind={kind} allowed={allowed} onPick={setOwner} onSkip={kind === 'document' ? () => setOwner({ type: 'project', id: '', name: '' }) : undefined} onClose={finish} />;
   }
   return <Proceed kind={kind} owner={chosen} onDone={finish} />;
 }
@@ -117,7 +120,7 @@ function Go({ kind, ids, onDone }: { kind: CreateKind; ids: Record<string, strin
   return null;
 }
 
-/** "For which lead, deal or project?" with search and recent items (spec step 4), so nothing is created orphaned. */
+/** "For which lead or project?" with search and recent items (spec step 4), so nothing is created orphaned. */
 function PickOwner({ kind, allowed, onPick, onSkip, onClose }: { kind: CreateKind; allowed: Owner['type'][]; onPick: (o: Owner) => void; onSkip?: () => void; onClose: () => void }) {
   const [term, setTerm] = useState('');
   const t = term.trim();
@@ -127,15 +130,14 @@ function PickOwner({ kind, allowed, onPick, onSkip, onClose }: { kind: CreateKin
     queryFn: async () => {
       const e = encodeURIComponent(t);
       const safe = <T,>(p: Promise<T>) => p.catch(() => null);
-      const [leads, deals, projects] = await Promise.all([
-        allowed.includes('lead') ? safe(api<{ leads: Array<{ id: string; name: string }> }>(`/api/leads?pageSize=5&q=${e}`)) : null,
-        allowed.includes('deal') ? safe(api<{ deals: Array<{ id: string; name: string }> }>(`/api/deals?q=${e}`)) : null,
+      const [leads, projects] = await Promise.all([
+        allowed.includes('lead') ? safe(api<LeadPath>(`/api/lead-path?q=${e}`)) : null,
         safe(api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${e}`)),
       ]);
       return [
         ...(projects?.projects ?? []).slice(0, 5).map((p) => ({ type: 'project' as const, id: p.id, name: `${p.name} · ${p.clientName}` })),
-        ...(deals?.deals ?? []).slice(0, 5).map((d) => ({ type: 'deal' as const, id: d.id, name: d.name })),
-        ...(leads?.leads ?? []).map((l) => ({ type: 'lead' as const, id: l.id, name: l.name })),
+        // In the pipeline, what is made goes on its deal; before it, on the lead. It reads as a lead either way.
+        ...(leads?.leads ?? []).slice(0, 6).map((l) => ({ type: l.dealId ? ('deal' as const) : ('lead' as const), id: l.dealId ?? l.id, name: `${l.name} · ${l.stageName}` })),
       ];
     },
   });

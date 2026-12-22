@@ -1,6 +1,6 @@
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useState } from 'react';
 import { ErrorNotice } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';

@@ -228,9 +228,12 @@ export const GRID_ROWS = 96;
 
 /**
  * Places timed items on the week grid: a starting row, a row span and a lane among items that overlap.
- * Items without a duration (tasks, follow-ups) take two 15-minute rows. Up to 4 lanes; more share the last.
+ * Items without a duration (tasks, follow-ups) take two 15-minute rows.
+ *
+ * Items side by side stop being readable past `maxLanes`. A run that needs more is not cut into slivers: each hour of it
+ * becomes one block across the whole column, `crowd` holding everything that starts in that hour, to be listed by name.
  */
-export function layoutDay(items: CalendarItem[], day: Date) {
+export function layoutDay(items: CalendarItem[], day: Date, maxLanes = 2) {
   const origin = new Date(day.getFullYear(), day.getMonth(), day.getDate(), GRID_START_HOUR).getTime();
   // Tasks and follow-ups due within the same half hour share one chip ("3 tasks"), instead of slivers.
   const point = new Map<number, CalendarItem[]>();
@@ -250,18 +253,29 @@ export function layoutDay(items: CalendarItem[], day: Date) {
       const rawEnd = item.start === item.end ? s + 2 : Math.ceil((new Date(item.end).getTime() - origin) / 900_000);
       const startRow = Math.min(s, GRID_ROWS - 1);
       const endRow = Math.max(startRow + 1, Math.min(rawEnd, GRID_ROWS));
-      return { item, group, startRow, endRow, lane: 0, lanes: 1 };
+      return { item, group, startRow, endRow, lane: 0, lanes: 1, crowd: null as CalendarItem[] | null };
     })
     .sort((a, b) => a.startRow - b.startRow || b.endRow - a.endRow);
   // Group overlapping items into clusters, then give each a lane.
   let cluster: typeof placed = [];
   let clusterEnd = -1;
+  const out: typeof placed = [];
   const finish = () => {
-    const lanes = Math.min(4, Math.max(1, ...cluster.map((p) => p.lane + 1)));
-    for (const p of cluster) {
-      p.lane = Math.min(p.lane, lanes - 1);
-      p.lanes = lanes;
+    const lanes = Math.max(1, ...cluster.map((p) => p.lane + 1));
+    if (lanes <= maxLanes) {
+      for (const p of cluster) out.push({ ...p, lanes });
+      return;
     }
+    const hours = [...new Set(cluster.map((p) => Math.floor(p.startRow / 4)))];
+    hours.forEach((hour, i) => {
+      const here = cluster.filter((p) => Math.floor(p.startRow / 4) === hour);
+      // As tall as what is in it, but never into the next hour's block.
+      const next = hours[i + 1];
+      const startRow = hour * 4;
+      const endRow = Math.min(GRID_ROWS, next === undefined ? Infinity : next * 4, Math.max(startRow + 4, ...here.map((p) => p.endRow)));
+      const all = here.flatMap((p) => p.group);
+      out.push({ ...here[0]!, startRow, endRow, lane: 0, lanes: 1, crowd: all.length > 1 ? all : null });
+    });
   };
   for (const p of placed) {
     if (p.startRow >= clusterEnd && cluster.length) {
@@ -277,7 +291,7 @@ export function layoutDay(items: CalendarItem[], day: Date) {
     clusterEnd = Math.max(clusterEnd, p.endRow);
   }
   if (cluster.length) finish();
-  return placed.map((p) => ({
+  return out.map((p) => ({
     ...p,
     className: `gc-at-${p.startRow + 1} gc-span-${p.endRow - p.startRow} gc-lane-${p.lane}-of-${p.lanes}${p.endRow - p.startRow <= 2 ? ' is-short' : ''}`,
   }));

@@ -4,7 +4,7 @@ import { MoneyFiles } from '../../components/MoneyFiles';
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '../../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';

@@ -14,6 +14,7 @@ import type { ConsentLine } from '../../lib/consent';
 import { formatDateTime, formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { Part } from './Part';
 
 const t = labels.consent;
 const PAGE = 50;
@@ -45,7 +46,7 @@ export function ConsentSettings({ download }: { download: (path: string, name: s
     const all = [{ value: '', label: any }, ...options.map(([value, label]) => ({ value, label }))];
     return (
       <div className="toolbar-select">
-        <Select aria-label={any} spacing="compact" options={all} value={all.find((o) => o.value === f[key])} onChange={(o) => set({ [key]: o?.value ?? '' })} />
+        <Select classNamePrefix="modal-select" aria-label={any} spacing="compact" options={all} value={all.find((o) => o.value === f[key])} onChange={(o) => set({ [key]: o?.value ?? '' })} />
       </div>
     );
   };
@@ -56,21 +57,20 @@ export function ConsentSettings({ download }: { download: (path: string, name: s
       <Panel
         title={t.logTitle}
         actions={
-          <Button iconBefore={DownloadIcon} spacing="compact" isDisabled={!total} onClick={() => void download(`/api/consents/export?${query}`, 'consent-log.csv')}>
+          total > 0 && <Button iconBefore={DownloadIcon} spacing="compact" onClick={() => void download(`/api/consents/export?${query}`, 'consent-log.csv')}>
             {t.download}
           </Button>
         }
       >
         <div className="stack">
-          <p className="muted">{t.logBody}</p>
-          <div className="toolbar">
+          {(total > 0 || filtered) && <div className="toolbar">
             <div className="toolbar-search">
               <Textfield isCompact aria-label={t.search} placeholder={t.search} value={f.q} onChange={(e) => set({ q: e.currentTarget.value })} />
             </div>
             {pick('purpose', t.anyPurpose, [['contact', t.purpose.contact], ['offers', t.purpose.offers]])}
             {pick('agreed', t.anyAnswer, [['yes', t.state.agreed], ['no', t.state.stopped]])}
             {pick('way', t.anyWay, Object.entries(t.ways))}
-          </div>
+          </div>}
           <ErrorNotice error={q.error} />
           {!rows.length ? (
             <p className="muted">{filtered ? t.noMatch : t.empty}</p>
@@ -112,38 +112,42 @@ export function ConsentSettings({ download }: { download: (path: string, name: s
 
 function Wording({ wording }: { wording: Log['wording'] }) {
   const queryClient = useQueryClient();
-  const [notice, setNotice] = useState(wording.notice ?? '');
-  const [offers, setOffers] = useState(wording.offers ?? '');
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [offers, setOffers] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/api/consents/wording', { method: 'PUT', quiet: true, json: { notice: notice || null, offers: offers || null } });
+      await queryClient.invalidateQueries({ queryKey: ['consents'] });
+      setOpen(false);
+      toast(t.wordingSaved, { kind: 'success' });
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Panel title={t.wordingTitle}>
-      <form
-        className="form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try {
-            await api('/api/consents/wording', { method: 'PUT', json: { notice: notice || null, offers: offers || null } });
-            await queryClient.invalidateQueries({ queryKey: ['consents'] });
-            toast(t.wordingSaved, { kind: 'success' });
-          } catch (err) {
-            setError(err);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <p className="muted">{t.wordingBody}</p>
-        <ErrorNotice error={error} />
-        <WordingFields id="firm" notice={notice} offers={offers} onNotice={setNotice} onOffers={setOffers} />
-        <div className="form-actions">
-          <Button type="submit" appearance="primary" isLoading={busy}>
-            {labels.common.save}
-          </Button>
-        </div>
-      </form>
-    </Panel>
+    <Part
+      title={t.wordingTitle}
+      open={open}
+      onOpen={() => {
+        setNotice(wording.notice ?? '');
+        setOffers(wording.offers ?? '');
+        setError(null);
+        setOpen(true);
+      }}
+      onClose={() => setOpen(false)}
+      onSave={() => void save()}
+      saving={busy}
+      error={error}
+      rows={[[t.notice, wording.notice], [t.offers, wording.offers]]}
+    >
+      <WordingFields id="firm" notice={notice} offers={offers} onNotice={setNotice} onOffers={setOffers} />
+    </Part>
   );
 }

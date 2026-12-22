@@ -40,7 +40,7 @@ describe('booking a deal starts its project', () => {
     won = pipeline.stages.find((s) => s.kind === 'won')!;
   });
 
-  it('uses the accepted quotation for stages, payment plan and tasks, records the advance and bills it', async () => {
+  it('uses the accepted quotation for stages, payment plan and tasks, records the advance and bills nothing by itself', async () => {
     const { deal, lead } = await newDeal(owner, 'Kavya Iyer', '9812345601');
     await acceptedQuote(owner, deal.id);
     const res = await call(app, owner, 'PATCH', `/api/deals/${deal.id}`, { stageId: won.id, value: 150000, advanceAmount: 70800, bookedOn: '2026-12-20', startProject: { startDate: '2027-01-04', mode: 'upi', reference: 'UTR1' } });
@@ -57,9 +57,8 @@ describe('booking a deal starts its project', () => {
     // Due by the end of the day, so it is not overdue that morning.
     expect(tasks.tasks[0].dueAt).toMatch(/T18:29:00/);
     const inv = (await call(app, owner, 'GET', '/api/invoices')).json().invoices.filter((i: { projectId: string }) => i.projectId === projectId);
-    expect(inv).toHaveLength(1);
-    expect(inv[0].status).toBe('paid');
-    // Pressing it again opens the same project, with one payment and one invoice.
+    expect(inv).toHaveLength(0);
+    // Pressing it again opens the same project, with one payment.
     const again = await call(app, owner, 'POST', '/api/projects', { dealId: deal.id, setUp: true });
     expect(again.json()).toMatchObject({ existing: true, project: { id: projectId } });
     expect((await call(app, owner, 'GET', `/api/projects/${projectId}`)).json().payments).toHaveLength(1);
@@ -88,7 +87,6 @@ describe('booking a deal starts its project', () => {
     const made = await call(app, owner, 'POST', '/api/projects', { setUp: true, quotationId: q.id, name: 'Direct job', clientName: 'Direct Client', contractValue: 11800, advance: 5000, receivedOn: '2026-12-20', mode: 'cash' });
     expect(made.statusCode, made.body).toBe(201);
     const p = (await call(app, owner, 'GET', `/api/projects/${made.json().project.id}`)).json();
-    // Split between the first payment's invoice and what is left for the next one.
     expect(p.payments.reduce((n: number, x: { amount: number }) => n + x.amount, 0)).toBe(5000);
     expect(p.payments[0].mode).toBe('cash');
     const twice = await call(app, owner, 'POST', '/api/projects', { setUp: true, quotationId: q.id, name: 'Direct job', clientName: 'Direct Client' });

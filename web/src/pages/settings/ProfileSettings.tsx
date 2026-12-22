@@ -2,119 +2,129 @@ import Button from '../../ui/Button';
 import Field from '@atlaskit/form/field';
 import Form from '@atlaskit/form';
 import { FormFooter } from '@atlaskit/form/form-footer';
-import { RadioGroup } from '@atlaskit/radio';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useState } from 'react';
-import { ErrorNotice, PageHeader, Panel } from '../../components/common';
+import { PageHeader } from '../../components/common';
+import { toast } from '../../components/Toast';
 import { TwoFactorSetup } from './TwoFactorSetup';
 import { authClient } from '../../lib/auth-client';
 import { labels, language, setLanguage, type Language } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useColorModePreference, type ColorModePreference } from '../../theme/color-mode';
+import { Card } from '../../ui/Card';
+import { Picks } from '../../ui/Picks';
 import { BackToSettings } from './SettingsHome';
+import { Part } from './Part';
 
 const s = labels.settings;
 
 export function ProfileSettings() {
   const { user, refresh, support } = useSession();
   const { preference, setPreference } = useColorModePreference();
-  const [nameMsg, setNameMsg] = useState<string | null>(null);
-  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [open, setOpen] = useState<'name' | 'password' | null>(null);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   if (!user) return null;
+  const close = () => {
+    setOpen(null);
+    setError(null);
+  };
+  const saveName = async () => {
+    if (!name.trim()) return setError(new Error(s.enterName));
+    setBusy(true);
+    const res = await authClient.updateUser({ name: name.trim() });
+    setBusy(false);
+    if (res.error) return setError(new Error(res.error.message ?? labels.common.errorGeneric));
+    await refresh();
+    close();
+    toast(labels.common.saved, { kind: 'success' });
+  };
 
   return (
     <>
       <BackToSettings />
-      <PageHeader title={s.profile} description={user.email} />
+      <PageHeader title={s.profile} />
       <div className="stack">
-        <ErrorNotice error={error} />
         {support ? <SectionMessage><p>{labels.support.profile}</p></SectionMessage> : (
           <>
-        <Panel title={labels.auth.fullName}>
-          {nameMsg && <SectionMessage appearance="success"><p>{nameMsg}</p></SectionMessage>}
-          <Form<{ name: string }>
-            noValidate
-            onSubmit={async ({ name }) => {
-              setError(null);
-              setNameMsg(null);
-              const res = await authClient.updateUser({ name: name.trim() });
-              if (res.error) return setError(new Error(res.error.message ?? labels.common.errorGeneric));
-              await refresh();
-              setNameMsg(labels.common.saved);
-            }}
-          >
-            {({ formProps, submitting }) => (
-              <form {...formProps} className="form">
-                <Field name="name" label={labels.auth.fullName} defaultValue={user.name} isRequired
-                  validate={(v) => (v?.trim() ? undefined : 'Enter your name.')}
-                  component={({ fieldProps }) => <Textfield {...fieldProps} autoComplete="name" />} />
-                <FormFooter align="start">
-                  <Button type="submit" appearance="primary" isLoading={submitting}>{labels.common.save}</Button>
-                </FormFooter>
-              </form>
-            )}
-          </Form>
-        </Panel>
+            <Part
+              title={s.you}
+              open={open === 'name'}
+              onOpen={() => {
+                setName(user.name);
+                setError(null);
+                setOpen('name');
+              }}
+              onClose={close}
+              onSave={() => void saveName()}
+              saving={busy}
+              error={error}
+              rows={[[labels.auth.fullName, user.name], [labels.auth.email, user.email]]}
+            >
+              <label className="pe-field">
+                <span>{labels.auth.fullName}</span>
+                <Textfield autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+              </label>
+            </Part>
 
-        <Panel title="Change password">
-          {pwMsg && <SectionMessage appearance="success"><p>{pwMsg}</p></SectionMessage>}
-          <Form<{ currentPassword: string; newPassword: string }>
-            noValidate
-            onSubmit={async (values, form) => {
-              setPwMsg(null);
-              if (values.newPassword.length < 8) return { newPassword: 'Use at least 8 characters.' };
-              const res = await authClient.changePassword({ ...values, revokeOtherSessions: true });
-              if (res.error) return { currentPassword: 'Current password is wrong.' };
-              form.reset();
-              setPwMsg('Password changed. You have been logged out on other devices.');
-            }}
-          >
-            {({ formProps, submitting }) => (
-              <form {...formProps} className="form">
-                <Field name="currentPassword" label="Current password" defaultValue="" isRequired
-                  component={({ fieldProps }) => <Textfield {...fieldProps} type="password" autoComplete="current-password" />} />
-                <Field name="newPassword" label="New password" defaultValue="" isRequired helperMessage={labels.auth.passwordHint}
-                  component={({ fieldProps }) => <Textfield {...fieldProps} type="password" autoComplete="new-password" />} />
-                <FormFooter align="start">
-                  <Button type="submit" appearance="primary" isLoading={submitting}>Change password</Button>
-                </FormFooter>
-              </form>
-            )}
-          </Form>
-        </Panel>
+            <Card title={labels.auth.password} actions={open !== 'password' && <Button spacing="compact" onClick={() => setOpen('password')}>{s.changePassword}</Button>}>
+              {open === 'password' && (
+                <Form<{ currentPassword: string; newPassword: string }>
+                  noValidate
+                  onSubmit={async (values) => {
+                    if (values.newPassword.length < 8) return { newPassword: labels.auth.passwordHint };
+                    const res = await authClient.changePassword({ ...values, revokeOtherSessions: true });
+                    if (res.error) return { currentPassword: s.wrongPassword };
+                    close();
+                    toast(s.passwordChanged, { kind: 'success' });
+                  }}
+                >
+                  {({ formProps, submitting }) => (
+                    <form {...formProps} className="form">
+                      <Field name="currentPassword" label={s.currentPassword} defaultValue="" isRequired
+                        component={({ fieldProps }) => <Textfield {...fieldProps} autoFocus type="password" autoComplete="current-password" />} />
+                      <Field name="newPassword" label={s.newPassword} defaultValue="" isRequired helperMessage={labels.auth.passwordHint}
+                        component={({ fieldProps }) => <Textfield {...fieldProps} type="password" autoComplete="new-password" />} />
+                      <FormFooter align="start">
+                        <Button type="submit" appearance="primary" isLoading={submitting}>{s.changePassword}</Button>
+                        <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
+                      </FormFooter>
+                    </form>
+                  )}
+                </Form>
+              )}
+            </Card>
 
-        <TwoFactorSetup />
+            <TwoFactorSetup />
           </>
         )}
 
-        <Panel title={s.appearance}>
-          <RadioGroup
-            name="theme"
-            value={preference}
-            onChange={(e) => setPreference(e.currentTarget.value as ColorModePreference)}
-            options={[
-              { name: 'theme', value: 'light', label: s.themeLight },
-              { name: 'theme', value: 'dark', label: s.themeDark },
-              { name: 'theme', value: 'auto', label: s.themeAuto },
-            ]}
-          />
-        </Panel>
-
-        <Panel title={labels.language.label}>
-          <RadioGroup
-            name="language"
-            value={language}
-            onChange={(e) => setLanguage(e.currentTarget.value as Language)}
-            options={[
-              { name: 'language', value: 'en', label: labels.language.english },
-              { name: 'language', value: 'hi', label: labels.language.hindi },
-            ]}
-          />
-          <p className="muted">{labels.language.note}</p>
-        </Panel>
+        <Card title={s.display}>
+          <dl className="lines firm-lines">
+            <dt>{s.theme}</dt>
+            <dd>
+              <Picks
+                label={s.theme}
+                options={[{ key: 'light', label: s.themeLight }, { key: 'dark', label: s.themeDark }, { key: 'auto', label: s.themeAuto }]}
+                value={preference}
+                onChange={(k) => setPreference(k as ColorModePreference)}
+              />
+            </dd>
+            <dt>{labels.language.label}</dt>
+            <dd>
+              <Picks
+                label={labels.language.label}
+                options={[{ key: 'en', label: labels.language.english }, { key: 'hi', label: labels.language.hindi }]}
+                value={language}
+                onChange={(k) => setLanguage(k as Language)}
+              />
+            </dd>
+          </dl>
+          {language === 'hi' && <p className="muted">{labels.language.note}</p>}
+        </Card>
       </div>
     </>
   );

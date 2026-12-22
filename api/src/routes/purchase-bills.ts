@@ -363,7 +363,9 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     // Reverse charge: the firm owes the GST itself, shown by component as Zoho's Reverse Charge Summary.
     const { state } = await firmAt(ctx.workspace, b.branchId);
     const interState = Boolean(state && b.vendorState && state !== b.vendorState);
-    const blockedItc = r2(items.filter((i) => !i.itcEligible).reduce((s, i) => s + (i.amount * Number(i.gstRate)) / 100, 0));
+    // A vendor with no GSTIN who is not marked registered has charged nothing that can be claimed (unless the firm pays it itself).
+    const claims = Boolean(b.vendorGstin) || b.reverseCharge || profile?.gstTreatment === 'registered';
+    const blockedItc = r2(items.filter((i) => !claims || !i.itcEligible).reduce((s, i) => s + (i.amount * Number(i.gstRate)) / 100, 0));
     return {
       bill: b,
       items,

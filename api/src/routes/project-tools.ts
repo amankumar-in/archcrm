@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { brand, clientDocuments, clientPhotos, shows } from '../lib/portal.js';
-import { projectFigures } from '../lib/figures.js';
+import { projectFigures, projectCosts } from '../lib/figures.js';
 import {
   changeOrder,
   membership,
@@ -40,6 +40,7 @@ import {
   siteVisit,
   user,
   workspace,
+  invoice,
 } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { env } from '../env.js';
@@ -177,30 +178,24 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
       where o.project_id = ${p.id} and o.status <> 'cancelled'
       group by o.cost_code`)
   ).rows as Array<{ costCode: string | null; spent: number }>;
-  // Money spent outside orders counts against its head too: approved site expenses, labour on site, and warehouse stock
-  // charged to the project. Without them a head could be over budget and still look fine.
-  const direct = new Map<string, number>();
-  const addDirect = (head: string, n: number) => direct.set(head, r2((direct.get(head) ?? 0) + n));
-  if (money) {
-    const other = (
-      await db.execute(sql`
-        select 'expense' as kind, cost_code as head, sum(taxable)::float as amount from expense where project_id = ${p.id} and approval = 'approved' group by 2
-        union all select 'labour', 'Labour', sum(amount)::float from labour_attendance where project_id = ${p.id} having sum(amount) > 0
-        union all select 'stock', material, sum(charge)::float from site_stock_move where project_id = ${p.id} and charge <> 0 group by 2`)
-    ).rows as Array<{ kind: string; head: string; amount: number }>;
-    for (const x of other) addDirect(x.kind === 'stock' ? costHeadFor(null, null, x.head) : x.head, Number(x.amount));
-  }
+  // Costs by head are the same rows as the project's cost list (bills without an order, expenses, labour and warehouse
+  // stock beside the orders), so a head cannot look fine with money missing from it.
+  const costs = money ? await projectCosts(p.id) : [];
+  const headOf = (c: (typeof costs)[number]) => (c.kind === 'stock' ? costHeadFor(null, null, c.what) : (c.costCode ?? 'Other'));
+  const byHead = (list: typeof costs) => list.reduce((m, c) => m.set(headOf(c), r2((m.get(headOf(c)) ?? 0) + c.amount)), new Map<string, number>());
+  const total = byHead(costs);
+  const direct = byHead(costs.filter((c) => c.kind !== 'order'));
   // What the client is paying for each head (the accepted quotation at selling price), for margin.
   const quotedByHead = new Map<string, number>();
   if (money) for (const l of await acceptedLines(p)) {
     const head = costHeadFor(l.category, l.i.section, l.i.description);
     quotedByHead.set(head, (quotedByHead.get(head) ?? 0) + Number(l.i.amount));
   }
-  const heads = [...new Set([...budget.map((b) => b.costCode), ...orders.map((o) => o.costCode ?? 'Other'), ...direct.keys()])];
+  const heads = [...new Set([...budget.map((b) => b.costCode), ...orders.map((o) => o.costCode ?? 'Other'), ...total.keys()])];
   const budgetRows = heads.map((code) => {
     const line = budget.find((b) => b.costCode === code);
     const extra = direct.get(code) ?? 0;
-    const committed = r2(orders.filter((o) => (o.costCode ?? 'Other') === code).reduce((s, o) => s + Number(o.taxable), extra));
+    const committed = total.get(code) ?? 0;
     const spent = r2(spentRows.filter((r) => (r.costCode ?? 'Other') === code).reduce((s, r) => s + Number(r.spent), extra));
     const amount = line?.budget ?? 0;
     const quoted = r2(quotedByHead.get(code) ?? 0);
@@ -341,6 +336,10 @@ export async function setupFromQuote(p: typeof project.$inferSelect, userId: str
   const done: string[] = [];
   if (quotationId) {
     const r = await db.update(quotation).set({ projectId: p.id }).where(and(eq(quotation.id, quotationId), eq(quotation.workspaceId, p.workspaceId), isNull(quotation.projectId))).returning({ id: quotation.id, total: quotation.total });
+    if (r[0]) {
+      await db.update(invoice).set({ projectId: p.id }).where(and(eq(invoice.workspaceId, p.workspaceId), isNull(invoice.projectId), eq(invoice.quotationId, quotationId)));
+      await db.execute(sql`update customer_advance a set project_id = ${p.id} from invoice i where i.id = a.retainer_id and i.project_id = ${p.id} and a.project_id is null`);
+    }
     if (r[0] && !p.contractValue) await db.update(project).set({ contractValue: Math.round(r[0].total) }).where(eq(project.id, p.id));
   }
   const [q] = await db

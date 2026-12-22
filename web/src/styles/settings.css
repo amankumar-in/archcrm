@@ -1,0 +1,37 @@
+/* Settings: lists of the firm's own words, read as words until one is pressed. */
+.name-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name-list li + li {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.name-line {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 2.25rem;
+  padding: var(--ds-space-050) 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.name-line:hover .name-word {
+  text-decoration: underline;
+}
+
+.name-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  max-inline-size: 24rem;
+  padding-block: var(--ds-space-100);
+}

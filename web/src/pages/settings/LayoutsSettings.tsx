@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import { closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragMoveEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import Button, { IconButton } from '../../ui/Button';
@@ -48,7 +49,8 @@ export function LayoutsSettings() {
   };
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
+      <BackToSettings />
+      <PageHeader title={t.title} />
       <Tabs label={t.title} tabs={layoutObjects.map((k) => ({ key: k, label: t.objects[k] ?? k }))} value={object} onChange={(k) => void leave(() => setObject(k))} />
       <ErrorNotice error={roles.error ?? layouts.error} />
       {roles.isPending || layouts.isPending ? (

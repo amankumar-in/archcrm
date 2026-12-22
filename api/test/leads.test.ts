@@ -72,7 +72,7 @@ describe('leads', () => {
     const ok = await call(app, owner, 'PATCH', `/api/leads/${ownerLeadId}`, { status: 'unqualified', unqualifiedReason: 'budget' });
     expect(ok.statusCode).toBe(200);
     const detail = (await call(app, owner, 'GET', `/api/leads/${ownerLeadId}`)).json();
-    expect(detail.activities[0].body).toBe('Status changed from New to Unqualified (Budget too low)');
+    expect(detail.activities[0].body).toBe('Moved from New to Lost (Budget too low)');
   });
 
   it('searches by name, phone digits and lead number, and filters open leads', async () => {

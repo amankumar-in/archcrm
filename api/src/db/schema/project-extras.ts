@@ -255,6 +255,11 @@ export const warrantyClaim = pgTable(
     dueDate: date('due_date'),
     visitId: uuid('visit_id'),
     photoId: uuid('photo_id').references(() => projectPhoto.id, { onDelete: 'set null' }),
+    /** The same as a snag's: who must fix it, and their photo and note once fixed. */
+    vendorId: uuid('vendor_id').references(() => contact.id, { onDelete: 'set null' }),
+    fixPhotoId: uuid('fix_photo_id').references(() => projectPhoto.id, { onDelete: 'set null' }),
+    fixedNote: text('fixed_note'),
+    fixedAt: timestamp('fixed_at', { withTimezone: true }),
     /** The client's name when they raised it on their project page; empty when the team did. */
     reportedBy: text('reported_by'),
     closedAt: timestamp('closed_at', { withTimezone: true }),

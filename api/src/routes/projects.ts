@@ -4,7 +4,10 @@ import { notify } from '../lib/notify.js';
 import { nextReceiptNumber } from '../lib/purchase-log.js';
 import { applyProjectCredits } from './invoices.js';
 import { mayEnter } from './deals.js';
+import { recordAdvance } from '../lib/advance.js';
 import { startProject } from '../lib/booking.js';
+import { contractFromLead, leadValueFromContract } from '../lib/lead-value.js';
+import { stepInvoices } from '../lib/already-billed.js';
 // Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -49,7 +52,7 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
       { name: 'Cleaning and handover', days: 3 },
     ],
     milestones: [
-      { label: 'Booking advance', percent: 10, stage: null },
+      { label: 'Advance', percent: 10, stage: null },
       { label: 'On design sign-off', percent: 40, stage: 0 },
       { label: 'On installation', percent: 40, stage: 5 },
       { label: 'On handover', percent: 10, stage: 7 },
@@ -65,7 +68,7 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
       { name: 'Handover', days: 2 },
     ],
     milestones: [
-      { label: 'Booking advance', percent: 10, stage: null },
+      { label: 'Advance', percent: 10, stage: null },
       { label: 'On design sign-off (production starts)', percent: 50, stage: 0 },
       { label: 'On delivery and installation', percent: 35, stage: 3 },
       { label: 'On handover', percent: 5, stage: 4 },
@@ -83,7 +86,7 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
       { name: 'Cleaning and handover', days: 2 },
     ],
     milestones: [
-      { label: 'Booking advance', percent: 20, stage: null },
+      { label: 'Advance', percent: 20, stage: null },
       { label: 'On civil work done', percent: 30, stage: 1 },
       { label: 'On tiling and flooring done', percent: 30, stage: 3 },
       { label: 'On handover', percent: 20, stage: 6 },
@@ -100,7 +103,7 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
       { name: 'Completion', days: 5 },
     ],
     milestones: [
-      { label: 'Retainer', percent: 10, stage: null },
+      { label: 'Advance', percent: 10, stage: null },
       { label: 'On concept design', percent: 15, stage: 0 },
       { label: 'On design development', percent: 20, stage: 1 },
       { label: 'On approvals', percent: 15, stage: 2 },
@@ -290,12 +293,35 @@ function assertMoney(ctx: WorkspaceContext) {
   if (!ctx.permissions.has('costs.view')) throw forbidden('Your role cannot see or change client payments.');
 }
 
+/**
+ * A project is always a person's in Contacts: the one chosen, else whoever has this phone number, else a new one.
+ * With no phone there is nothing safe to match on (two clients can share a name), so a new contact is added.
+ */
+export async function clientContact(ctx: WorkspaceContext, chosen: unknown, name: string, phone: string | null): Promise<string> {
+  const id = z.uuid().nullish().parse(chosen);
+  if (id) {
+    const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, id), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!c) throw badRequest('That client is not in your contacts.');
+    return c.id;
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${ctx.workspace.id}`}))`);
+    if (phone) {
+      const [found] = await tx.select({ id: contact.id }).from(contact).where(and(eq(contact.workspaceId, ctx.workspace.id), isNull(contact.archivedAt), or(eq(contact.phone, phone), eq(contact.altPhone, phone)))).limit(1);
+      if (found) return found.id;
+    }
+    const [max] = await tx.select({ n: sql<number>`coalesce(max(${contact.number}), 0)::int` }).from(contact).where(eq(contact.workspaceId, ctx.workspace.id));
+    const [row] = await tx.insert(contact).values({ workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, type: 'client', name, phone, ownerId: ctx.user.id, createdBy: ctx.user.id }).returning({ id: contact.id });
+    return row!.id;
+  });
+}
+
 /** New project, usually from a booked deal: client, site address and value are filled in, with the usual stages. A deal never gets a second one. */
 export async function createProject(ctx: WorkspaceContext, input: unknown): Promise<{ project: typeof project.$inferSelect; existing: boolean }> {
   const raw = (input ?? {}) as Record<string, unknown>;
   const fromDeal = z
     .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() })
-    .parse({ dealId: raw.dealId, startDate: raw.startDate, withStages: raw.withStages, jobType: raw.jobType, mode: raw.mode, reference: raw.reference });
+    .parse({ dealId: raw.dealId, startDate: raw.startDate ?? undefined, withStages: raw.withStages, jobType: raw.jobType, mode: raw.mode, reference: raw.reference });
   let defaults: Record<string, unknown> = {};
   let leadId: string | null = null;
   let contactId: string | null = null;
@@ -317,9 +343,10 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
       .limit(1);
     leadId = d.leadId;
     contactId = d.contactId;
-    // What the client pays: the accepted quotation's total (with GST), else the deal value.
+    // What the client pays, always with GST: the accepted quotation's total, else the lead's value with GST added when
+    // the firm keeps lead values before GST.
     const [accepted] = await db
-      .select({ total: quotation.total, paymentTerms: quotation.paymentTerms })
+      .select({ total: quotation.total, taxable: quotation.taxable, paymentTerms: quotation.paymentTerms })
       .from(quotation)
       .where(and(eq(quotation.dealId, d.id), eq(quotation.status, 'accepted')))
       .orderBy(desc(quotation.version))
@@ -332,7 +359,7 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
       clientName,
       clientPhone: c?.phone || l?.phone || null,
       siteAddress: visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
-      contractValue: accepted ? Math.round(accepted.total) : d.value,
+      contractValue: accepted ? Math.round(accepted.total) : d.value === null ? null : contractFromLead(ctx.workspace, d.value),
       managerId: d.ownerId,
       jobType: fromDeal.jobType ?? templateFor(l?.service),
       advance: d.advanceAmount,
@@ -344,6 +371,8 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
   const template = jobTemplates[body.jobType];
   await assertMember(ctx, body.managerId, 'project manager');
   await assertMember(ctx, body.supervisorId, 'site supervisor');
+  contactId ??= await clientContact(ctx, raw.contactId, body.clientName, body.clientPhone);
+  let first: string | null = null;
   const created = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`projects:${ctx.workspace.id}`}))`);
     const [max] = await tx.select({ value: sql<number>`coalesce(max(${project.number}), 0)::int` }).from(project).where(eq(project.workspaceId, ctx.workspace.id));
@@ -380,26 +409,14 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
           (stageTriggers(scheduleFromTerms(defaults.quoteTerms as string | null), template!.stages.map((x) => x.name)) ?? template!.milestones).map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })),
         )
         .returning();
-      // The booking advance already taken on the deal counts as received.
-      const advance = Number(defaults.advance ?? 0);
-      if (advance > 0) {
-        await tx.insert(projectPayment).values({
-          number: await nextReceiptNumber(ctx.workspace.id),
-          projectId: row!.id,
-          milestoneId: milestones[0]!.id,
-          amount: advance,
-          receivedOn: (defaults.bookedOn as string | null) ?? istToday(),
-          mode: fromDeal.mode ?? 'neft',
-          reference: fromDeal.reference || null,
-          note: 'Booking advance recorded on the lead',
-          createdBy: ctx.user.id,
-        });
-      }
+      first = milestones[0]?.id ?? null;
     }
     await carryToProject(tx, ctx.workspace.id, row!.id, { dealId: fromDeal.dealId ?? null, leadId: leadId ?? null });
-    if (fromDeal.dealId) await bookDealForProject(tx, fromDeal.dealId, row!.number, row!.contractValue, ctx.user.id);
+    if (fromDeal.dealId) await bookDealForProject(tx, fromDeal.dealId, row!.number, row!.contractValue === null ? null : leadValueFromContract(ctx.workspace, row!.contractValue), ctx.user.id);
     return row!;
   });
+  // The advance taken when the lead was booked counts as received.
+  await recordAdvance(ctx, created, first, { amount: Number(defaults.advance ?? 0), receivedOn: (defaults.bookedOn as string | null) ?? istToday(), mode: fromDeal.mode ?? 'neft', reference: fromDeal.reference || null });
   if (fromDeal.dealId) {
     await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: fromDeal.dealId, type: 'note', body: `Project ${projectNumber(created.number)} started`, createdBy: ctx.user.id });
   }
@@ -536,6 +553,8 @@ export async function projectRoutes(app: FastifyInstance) {
       milestones.length = 0;
       payments.length = 0;
     }
+    // The invoice of each payment step, so one already raised is shown instead of being raised again.
+    const billing = money ? await stepInvoices(db, p, milestones) : null;
     return {
       canSeeMoney: money,
       deliveries,
@@ -570,6 +589,8 @@ export async function projectRoutes(app: FastifyInstance) {
       milestones: allocate(
         milestones.map((m) => ({
           ...m,
+          invoice: billing?.get(m.id)?.invoice ?? null,
+          canBill: billing?.get(m.id)?.canBill ?? false,
           stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
           due: p.contractValue ? Math.round((p.contractValue * Number(m.percent)) / 100) : null,
           // Due now: the booking advance, or a milestone whose stage is done.
@@ -602,7 +623,10 @@ export async function projectRoutes(app: FastifyInstance) {
       if (open?.n) throw badRequest('Use "Complete project" on the overview: it runs the handover checklist and closes the open stages.');
     }
     const completedOn = body.status === 'completed' ? (p.completedOn ?? istToday()) : null;
-    const [row] = await db.update(project).set({ ...body, completedOn }).where(eq(project.id, p.id)).returning();
+    // Another client chosen, or an old project that has no contact yet.
+    const chosen = (request.body as { contactId?: unknown } | null)?.contactId;
+    const contactId = chosen || !p.contactId ? await clientContact(ctx, chosen, body.clientName, body.clientPhone) : p.contactId;
+    const [row] = await db.update(project).set({ ...body, completedOn, contactId }).where(eq(project.id, p.id)).returning();
     // A finished job makes the client a past client (Buildertrend's warranty stage), ready for a referral ask.
     if (body.status === 'completed' && p.status !== 'completed' && row?.contactId) await tagPastClient(ctx.workspace.id, row.contactId);
     return { project: row };

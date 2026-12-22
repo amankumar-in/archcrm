@@ -84,9 +84,36 @@ textarea {
   box-shadow: var(--app-shadow-dialog);
 }
 
+/* Nothing behind a window scrolls. */
+:root:has(.create-wrap) {
+  overflow: hidden;
+}
+
+.create-dialog:focus {
+  outline: none;
+}
+
+.create-dialog.is-small {
+  inline-size: min(26rem, 100%);
+}
+
+.create-dialog.is-large {
+  inline-size: min(52rem, 100%);
+}
+
+.create-dialog.is-xlarge {
+  inline-size: min(68rem, 100%);
+}
+
+.window-foot {
+  flex: none;
+  margin: 0;
+  padding: var(--ds-space-150) var(--ds-space-325, 1.625rem) var(--ds-space-250);
+}
+
 .create-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--ds-space-150);
   padding: var(--ds-space-300) var(--ds-space-325, 1.625rem) var(--ds-space-150);
 }
@@ -225,14 +252,15 @@ textarea {
     padding: 0;
   }
 
-  .create-dialog {
+  .create-dialog.create-dialog {
     inline-size: 100%;
     max-block-size: 94dvh;
     border-radius: var(--ds-radius-xlarge) var(--ds-radius-xlarge) 0 0;
   }
 
   .create-head,
-  .create-body {
+  .create-body,
+  .window-foot {
     padding-inline: var(--ds-space-200);
   }
 
@@ -252,8 +280,13 @@ textarea {
     flex-basis: 100%;
   }
 
+  .create-body:has(.create-foot) {
+    padding-block-end: 0;
+  }
+
   .create-foot {
     position: sticky;
+    z-index: 1;
     inset-block-end: 0;
     padding-block: var(--ds-space-125, 0.625rem);
     background-color: var(--ds-surface);

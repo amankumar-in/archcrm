@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { labels } from '../labels';
 import { api } from '../lib/api';
 
-type Key = 'enquiry' | 'visit' | 'deal' | 'quotation' | 'project' | 'paid';
+type Key = 'enquiry' | 'visit' | 'quotation' | 'project' | 'paid';
 interface Step {
   key: Key;
   state: 'done' | 'now' | 'todo';
@@ -12,13 +12,13 @@ interface Step {
 }
 
 /**
- * Where this client's job stands: Enquiry, Site visit, Deal, Quotation, Project, Paid. It is the same strip on the
- * lead, the deal, the quotation and the project, and each step that exists is a link, so the records of one job are
+ * Where this client's job stands: Lead (with its stage), Site visit, Quotation, Project, Paid. It is the same strip on
+ * the quotation, the visit and the project, and each step that exists is a link, so the records of one job are
  * one click apart in both directions. `here` is the step of the page you are on.
  */
-export function Journey({ from, id, here }: { from: 'lead' | 'deal' | 'project' | 'quotation' | 'visit' | 'invoice'; id: string; here: Key }) {
+export function Journey({ from, id, here }: { from: 'project' | 'quotation' | 'visit' | 'invoice'; id: string; here: Key }) {
   const q = useQuery({ queryKey: ['journey', from, id], queryFn: () => api<{ steps: Step[] }>(`/api/journey?${from}=${id}`), staleTime: 15_000 });
-  const steps = q.data?.steps ?? (['enquiry', 'visit', 'deal', 'quotation', 'project', 'paid'] as Key[]).map((key): Step => ({ key, state: 'todo', ref: null, to: null }));
+  const steps = q.data?.steps ?? (['enquiry', 'visit', 'quotation', 'project', 'paid'] as Key[]).map((key): Step => ({ key, state: 'todo', ref: null, to: null }));
   const t = labels.journey;
   // A record on its own (an invoice or a quotation for a walk-in) has no job to show.
   if (q.data && !steps.some((s) => s.ref && s.key !== here)) return null;

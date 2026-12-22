@@ -73,8 +73,6 @@ const SignIn = lazy(() => import('./pages/auth/SignIn').then((m) => ({ default: 
 const SignUp = lazy(() => import('./pages/auth/SignUp').then((m) => ({ default: m.SignUp })));
 const ForgotPassword = lazy(() => import('./pages/auth/PasswordReset').then((m) => ({ default: m.ForgotPassword })));
 const ResetPassword = lazy(() => import('./pages/auth/PasswordReset').then((m) => ({ default: m.ResetPassword })));
-const DealDetail = lazy(() => import('./pages/deals/DealDetail').then((m) => ({ default: m.DealDetail })));
-const PipelineBoard = lazy(() => import('./pages/deals/PipelineBoard').then((m) => ({ default: m.PipelineBoard })));
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
 const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })));
 const DocumentDetailPage = lazy(() => import('./pages/documents/DocumentsPages').then((m) => ({ default: m.DocumentDetailPage })));
@@ -111,6 +109,7 @@ const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m
 const VisitDetail = lazy(() => import('./pages/visits/VisitDetail').then((m) => ({ default: m.VisitDetail })));
 const VisitsList = lazy(() => import('./pages/visits/VisitsList').then((m) => ({ default: m.VisitsList })));
 const LeadDetail = lazy(() => import('./pages/leads/LeadDetail').then((m) => ({ default: m.LeadDetail })));
+const PipelineLead = lazy(() => import('./pages/leads/LeadDetail').then((m) => ({ default: m.PipelineLead })));
 const LeadFormPage = lazy(() => import('./pages/leads/LeadForm').then((m) => ({ default: m.LeadFormPage })));
 const LeadsList = lazy(() => import('./pages/leads/LeadsList').then((m) => ({ default: m.LeadsList })));
 const ModulePage = lazy(() => import('./pages/ModulePage').then((m) => ({ default: m.ModulePage })));
@@ -262,12 +261,12 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: '/app/dashboard', element: <Home /> },
-          { path: '/app/leads', element: <RequirePermission permission="leads.view"><LeadsList /></RequirePermission> },
-          { path: '/app/leads/new', element: <RequirePermission permission="leads.create"><LeadFormPage /></RequirePermission> },
+          { path: '/app/leads', element: <RequireLeads><LeadsList /></RequireLeads> },
+          { path: '/app/leads/new', element: <Navigate to="/app/leads?create=1" replace /> },
           { path: '/app/leads/:id', element: <RequirePermission permission="leads.view"><LeadDetail /></RequirePermission> },
-          { path: '/app/pipeline', element: <RequirePermission permission="deals.view"><PipelineBoard /></RequirePermission> },
-          { path: '/app/pipeline/new', element: <RequirePermission permission="deals.create"><NewDealRedirect /></RequirePermission> },
-          { path: '/app/pipeline/:id', element: <RequirePermission permission="deals.view"><DealDetail /></RequirePermission> },
+          { path: '/app/pipeline', element: <PipelineLink /> },
+          { path: '/app/pipeline/new', element: <Navigate to="/app/leads?create=1" replace /> },
+          { path: '/app/pipeline/:id', element: <RequirePermission permission="deals.view"><PipelineLead /></RequirePermission> },
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
           { path: '/app/map', element: withSuspense(<MapPage />) },
           { path: '/app/site-visits/route', element: <RequirePermission permission="site_visits.view">{withSuspense(<DayRoute />)}</RequirePermission> },
@@ -398,12 +397,23 @@ export function App() {
 }
 
 /** A page that fails to load: after a release, reload once into the new version; otherwise explain and offer Reload. */
-/** Old links to /app/pipeline/new open the Add deal dialog on the board instead (Pipedrive adds deals in a dialog). */
-function NewDealRedirect() {
+/** Leads are for those who see leads or what is in the pipeline: each sees their part of the one list. */
+function RequireLeads({ children }: { children: React.ReactNode }) {
+  const { can } = useSession();
+  return can('deals.view') ? children : <RequirePermission permission="leads.view">{children}</RequirePermission>;
+}
+
+/** Links to the old Deals screen open the same thing on Leads: its board, list or forecast, with the pipeline chosen. */
+function PipelineLink() {
   const [params] = useSearchParams();
-  const next = new URLSearchParams(params);
-  next.set('add', '1');
-  return <Navigate to={`/app/pipeline?${next.toString()}`} replace />;
+  const next = new URLSearchParams();
+  for (const k of ['pipeline', 'owner', 'source']) if (params.get(k)) next.set(k, params.get(k)!);
+  const filters = params.get('dt');
+  // The stage column is the lead's status column now.
+  if (filters) next.set('dt', filters.replaceAll('"col":"stage"', '"col":"status"'));
+  else if (params.get('view') !== 'list') next.set('view', params.get('view') === 'forecast' ? 'forecast' : 'board');
+  if (params.get('add')) next.set('create', '1');
+  return <Navigate to={`/app/leads?${next.toString()}`} replace />;
 }
 
 function RouteError() {

@@ -1,5 +1,5 @@
 import Button from '../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { WaStatus, WaTemplate } from '../lib/whatsapp';
@@ -39,6 +39,7 @@ export function MessageComposer({
   // AI drafts need the record: a lead's or contact's activities endpoint names it.
   const record = /\/api\/(leads|contacts)\/([0-9a-f-]{36})\//.exec(logUrl);
   const [ask, setAsk] = useState('');
+  const [asking, setAsking] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const vars = { name: to.name, first_name: to.name.split(/\s+/)[0], firm: workspace?.name, organization: workspace?.name, me: user?.name, my_phone: workspace?.phone };
   const [pick, setPick] = useState<string | null>(null);
@@ -119,14 +120,14 @@ export function MessageComposer({
         <div className="form">
           <ErrorNotice error={error} />
           {missing && <p className="muted">{channel === 'email' ? t.noEmail : t.noPhone}</p>}
-          {meta?.aiEnabled && record && (
+          {meta?.aiEnabled && record && (asking ? (
             <div className="ai-ask">
-              <TextField id="msg-ai" label={t.aiLabel} value={ask} onChange={setAsk} hint={`${t.aiPlaceholder}. ${t.aiHint}`} />
-              <span>
-                <Button isLoading={drafting} onClick={() => void draft()}>{t.aiWrite}</Button>
-              </span>
+              <TextField id="msg-ai" label={t.aiLabel} autoFocus placeholder={t.aiPlaceholder} value={ask} onChange={setAsk} />
+              <Button isLoading={drafting} isDisabled={!ask.trim()} onClick={() => void draft()}>{t.aiWrite}</Button>
             </div>
-          )}
+          ) : (
+            <div><button type="button" className="lk" onClick={() => setAsking(true)}>{t.aiLabel}</button></div>
+          ))}
           {waTemplates.length > 0 && (
             <SelectField
               id="msg-wa-template"

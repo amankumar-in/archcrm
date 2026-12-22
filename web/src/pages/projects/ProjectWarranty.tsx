@@ -1,45 +1,40 @@
-// A project's Warranty tab (Buildertrend): what is covered and until when, claims, and the visit that fixes each.
+// A project's Warranty tab (Buildertrend): what is covered and until when. Problems reported after handover are snags.
 import { TextSelect } from '../../components/TextSelect';
-import { WhenField } from '../../components/WhenField';
-import Button, { LinkButton } from '../../ui/Button';
-import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import Button from '../../ui/Button';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import Lozenge from '../../components/Lozenge';
-import { mediaSrc } from '../../components/media/Gallery';
 import { api, ApiError } from '../../lib/api';
 import type { DocumentRow } from '../../lib/documents';
-import { formatDate, formatDateTime, formatFullDate} from '../../lib/leads';
-import { PersonField } from '../../components/People';
+import { formatFullDate } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { VendorSelect } from '../purchase/pickers';
 
 const t = labels.warranty;
 
-interface Cover { id: string; item: string; months: number; startsOn: string; endsOn: string; terms: string | null; vendorId: string | null; vendorName: string | null; documentId: string | null; documentTitle: string | null }
-interface Claim {
+export interface Cover { id: string; item: string; months: number; startsOn: string; endsOn: string; terms: string | null; vendorId: string | null; vendorName: string | null; documentId: string | null; documentTitle: string | null }
+export interface Claim {
   id: string; number: number; title: string; description: string | null; location: string | null; priority: 'low' | 'medium' | 'high'; status: 'open' | 'scheduled' | 'closed';
   resolution: string | null; resolutionNote: string | null; warrantyId: string | null; item: string | null; endsOn: string | null; assigneeId: string | null; assigneeName: string | null; dueDate: string | null;
+  vendorId: string | null; vendorName: string | null; fixPhotoId: string | null; fixedNote: string | null; fixedAt: string | null;
   visitId: string | null; visitNumber: number | null; visitAt: string | null; visitStatus: string | null; photoId: string | null; reportedBy: string | null; createdAt: string;
 }
-interface Data { today: string; covers: Cover[]; claims: Claim[] }
+export interface WarrantyData { today: string; covers: Cover[]; claims: Claim[] }
 
 const fieldErrors = (e: unknown) => (e instanceof ApiError ? Object.fromEntries(e.fields.map((x) => [x.path.replace(/^\d+\./, ''), x.message])) : {});
 const daysTo = (today: string, day: string) => Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000);
 
-export function ProjectWarranty({ projectId, completedOn, completed }: { projectId: string; completedOn: string | null; completed: boolean }) {
+export function ProjectWarranty({ projectId, completedOn }: { projectId: string; completedOn: string | null }) {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const base = `/api/projects/${projectId}`;
-  const q = useQuery({ queryKey: ['project-warranty', projectId], queryFn: () => api<Data>(`${base}/warranty`) });
+  const q = useQuery({ queryKey: ['project-warranty', projectId], queryFn: () => api<WarrantyData>(`${base}/warranty`) });
   const [cover, setCover] = useState<Cover | 'new' | null>(null);
-  const [claim, setClaim] = useState<Claim | 'new' | null>(null);
-  const [closing, setClosing] = useState<Claim | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['project-warranty', projectId] }), queryClient.invalidateQueries({ queryKey: ['task-board'] })]);
   const run = async (fn: () => Promise<unknown>) => {
@@ -58,38 +53,10 @@ export function ProjectWarranty({ projectId, completedOn, completed }: { project
   return (
     <div className="stack">
       <ErrorNotice error={error} />
-      <Panel title={t.claims} actions={edit && <Button appearance="primary" onClick={() => setClaim('new')}>{t.newClaim}</Button>}>
-        {claims.length === 0 ? (
-          <EmptyState header={t.noClaims} description={t.noClaimsBody} />
-        ) : (
-          <ul className="tool-list">
-            {claims.map((c) => (
-              <li key={c.id} className={`tool-row${c.status === 'closed' ? ' is-closed' : ''}`}>
-                <span className="tool-key">{`W-${c.number}`}</span>
-                <span className="tool-main">
-                  <button type="button" className="link-button strong" disabled={!edit} onClick={() => setClaim(c)}>{c.title}</button>
-                  <span className="muted">{[c.location, c.item, c.assigneeName, c.reportedBy ? t.byClient(c.reportedBy) : null, formatDate(c.createdAt)].filter(Boolean).join(' · ')}</span>
-                  {c.endsOn && c.endsOn < c.createdAt.slice(0, 10) && <span className="text-warning">{t.afterEnd(formatFullDate(c.endsOn))}</span>}
-                  {c.visitId && c.visitAt && <Link to={`/app/site-visits/${c.visitId}`}>{t.visit(`SV-${String(c.visitNumber).padStart(4, '0')}`, formatDateTime(c.visitAt))}</Link>}
-                  {c.resolution && <span className="tool-note">{[t.resolutions[c.resolution], c.resolutionNote].filter(Boolean).join(': ')}</span>}
-                </span>
-                <span className={`priority-tag priority-${c.priority}`}>{labels.ptools.priorities[c.priority]}</span>
-                <Lozenge appearance={c.status === 'closed' ? 'success' : c.status === 'scheduled' ? 'inprogress' : 'moved'}>{t.status[c.status]}</Lozenge>
-                {edit && (
-                  <span className="tool-actions">
-                    {c.status === 'open' && can('site_visits.create') && <LinkButton spacing="compact" href={`/app/site-visits/new?projectId=${projectId}&claimId=${c.id}&purpose=warranty&note=${encodeURIComponent(`W-${c.number} ${c.title}`)}`}>{t.schedule}</LinkButton>}
-                    {c.status !== 'closed' && <Button spacing="compact" appearance={c.status === 'scheduled' ? 'primary' : 'default'} onClick={() => setClosing(c)}>{t.close}</Button>}
-                    {c.status === 'closed' && <Button spacing="compact" appearance="subtle" onClick={() => void run(() => api(`${base}/claims/${c.id}`, { method: 'PATCH', json: { status: 'open' } }))}>{t.reopen}</Button>}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      {claims.length > 0 && <p><Link className="lk" to={`/app/projects/${projectId}/punch`}>{t.complaintsInSnags(claims.length)}</Link></p>}
       <Panel title={t.covers} actions={edit && <Button onClick={() => setCover('new')}>{t.newCover}</Button>}>
         {covers.length === 0 ? (
-          <EmptyState header={t.noCovers} description={completed ? t.noCoversBody : t.noCoversYet} />
+          <p className="muted">{t.noCovers}</p>
         ) : (
           <ul className="tool-list">
             {covers.map((w) => {
@@ -111,8 +78,6 @@ export function ProjectWarranty({ projectId, completedOn, completed }: { project
         )}
       </Panel>
       {cover && <CoverModal base={base} projectId={projectId} item={cover === 'new' ? null : cover} from={completedOn ?? today} onClose={() => setCover(null)} onSaved={refresh} />}
-      {claim && <ClaimModal base={base} item={claim === 'new' ? null : claim} covers={covers} onClose={() => setClaim(null)} onSaved={refresh} />}
-      {closing && <CloseModal base={base} claim={closing} onClose={() => setClosing(null)} onSaved={refresh} />}
     </div>
   );
 }
@@ -180,44 +145,7 @@ function CoverModal({ base, projectId, item, from, onClose, onSaved }: { base: s
   );
 }
 
-function ClaimModal({ base, item, covers, onClose, onSaved }: { base: string; item: Claim | null; covers: Cover[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
-  const [v, setV] = useState({ title: item?.title ?? '', description: item?.description ?? '', location: item?.location ?? '', priority: item?.priority ?? 'medium', warrantyId: item?.warrantyId ?? '', assigneeId: item?.assigneeId ?? '', dueDate: item?.dueDate ?? '' });
-  const { busy, error, errors, save } = useSave(onSaved, onClose);
-  return (
-    <ModalDialog onClose={onClose}>
-      <ModalHeader>
-        <ModalTitle>{item ? `W-${item.number}` : t.newClaim}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <TextField id="cl-title" label={t.problem} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
-          <SelectField id="cl-cover" label={t.under} clearable options={covers.map((c) => ({ key: c.id, label: `${c.item} · ${t.until(formatFullDate(c.endsOn))}` }))} value={v.warrantyId || null} onChange={(warrantyId) => setV({ ...v, warrantyId: warrantyId ?? '' })} />
-          <div className="form-grid form-grid-pair">
-            <SelectField id="cl-loc" label={labels.ptools.location} clearable options={[...new Set([...labels.visits.roomSuggestions, ...(v.location ? [v.location] : [])])].map((x) => ({ key: x, label: x }))} value={v.location || null} onChange={(location) => setV({ ...v, location: location ?? '' })} />
-            <SelectField id="cl-pri" label={labels.ptools.priority} options={Object.entries(labels.ptools.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(p) => setV({ ...v, priority: (p as Claim['priority']) ?? 'medium' })} />
-            <PersonField id="cl-who" label={labels.ptools.assignee} clearable value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
-            <WhenField id="cl-due" label={labels.ptools.dueDate} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
-          </div>
-          <TextAreaField id="cl-desc" label={t.details} value={v.description} onChange={(description) => setV({ ...v, description })} />
-          {item?.photoId && <img className="snag-thumb" src={mediaSrc(`${base}/claims/${item.id}/photo`)} alt={t.photo} />}
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          onClick={() => void save(() => api(item ? `${base}/claims/${item.id}` : `${base}/claims`, { method: item ? 'PATCH' : 'POST', json: { ...v, description: v.description || null, location: v.location || null, warrantyId: v.warrantyId || null, assigneeId: v.assigneeId || null, dueDate: v.dueDate || null } }))}
-        >
-          {labels.common.save}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
-
-function CloseModal({ base, claim, onClose, onSaved }: { base: string; claim: Claim; onClose: () => void; onSaved: () => Promise<unknown> }) {
+export function CloseModal({ base, claim, onClose, onSaved }: { base: string; claim: { id: string; number: number }; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const [resolution, setResolution] = useState('fixed');
   const [note, setNote] = useState('');
   const { busy, error, save } = useSave(onSaved, onClose);

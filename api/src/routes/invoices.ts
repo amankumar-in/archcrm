@@ -26,7 +26,8 @@ import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { isValidGstin, stateKeys, stateFromAddress, stateFromGstin } from '../modules/india.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { filePath } from './media.js';
-import { firmDetails } from './quotations.js';
+import { firmDetails, quoteNumber } from './quotations.js';
+import { assertNotBilled, startedFrom } from '../lib/already-billed.js';
 
 export type Invoice = typeof invoice.$inferSelect;
 const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'] as const;
@@ -138,9 +139,7 @@ export async function settle(inv: Invoice) {
 async function milestoneItems(p: typeof project.$inferSelect, m: typeof projectMilestone.$inferSelect) {
   const pct = Number(m.percent);
   const label = `${m.label} (${pct}% of the contract for ${p.name})`;
-  const [accepted] = p.dealId
-    ? await db.select().from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1)
-    : [];
+  const [accepted] = await db.select().from(quotation).where(and(eq(quotation.workspaceId, p.workspaceId), startedFrom(p), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
   if (accepted) {
     // The lines as the client agreed them, after the quotation's discount and with its transport and adjustment.
     const byRate = new Map<number, { taxable: number; hsn: Set<string> }>();
@@ -324,7 +323,7 @@ export async function recordInvoicePayment(workspaceId: string, userId: string |
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`advance:${workspaceId}`}))`);
       const [max] = await tx.select({ n: sql<number>`coalesce(max(${customerAdvance.number}), 0)::int` }).from(customerAdvance).where(eq(customerAdvance.workspaceId, workspaceId));
-      await tx.insert(customerAdvance).values({ workspaceId, number: (max?.n ?? 0) + 1, contactId: inv.contactId, clientName: inv.clientName, projectId: inv.projectId, retainerId: inv.id, receivedOn: body.receivedOn, amount: body.amount + body.tds + body.bankCharges, mode: body.mode, reference: body.reference, depositTo: body.depositTo ?? null, placeOfSupply: inv.placeOfSupply, description: `Retainer ${inv.number ?? ''}`.trim(), createdBy: userId });
+      await tx.insert(customerAdvance).values({ workspaceId, number: (max?.n ?? 0) + 1, contactId: inv.contactId, clientName: inv.clientName, projectId: inv.projectId, retainerId: inv.id, receivedOn: body.receivedOn, amount: body.amount + body.tds + body.bankCharges, mode: body.mode, reference: body.reference, depositTo: body.depositTo ?? null, placeOfSupply: inv.placeOfSupply, description: `Advance ${inv.number ?? ''}`.trim(), createdBy: userId });
     });
   }
   await settle(inv);
@@ -403,6 +402,11 @@ export async function applyProjectCredits(projectId: string, onlyInvoiceId?: str
   return applied;
 }
 
+/** Its invoice voided or deleted, a quotation can be converted again. */
+async function unbillQuotation(inv: Invoice) {
+  if (inv.kind === 'tax' && inv.quotationId) await db.update(quotation).set({ invoicedAt: null }).where(eq(quotation.id, inv.quotationId));
+}
+
 /** A draft invoice for a project's payment stage, a quotation or a contact. */
 export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
   const body = z
@@ -411,16 +415,23 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
   const date = istToday();
   let values: Partial<typeof invoice.$inferInsert> = {};
   let items: Array<Omit<z.infer<typeof itemBody>, 'discountAmount'> & { discountAmount?: number | null }> = [];
+  let once: Parameters<typeof assertNotBilled>[2] | null = null;
   if (body.projectId || body.milestoneId) {
     const [m] = body.milestoneId ? await db.select().from(projectMilestone).where(eq(projectMilestone.id, body.milestoneId)) : [];
     const projectId = body.projectId ?? m?.projectId;
     const [p] = projectId ? await db.select().from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, ctx.workspace.id))) : [];
     if (!p || (m && m.projectId !== p.id)) throw badRequest('That project does not exist.');
     values = { ...(await projectClient(ctx, p)), milestoneId: m?.id ?? null };
-    if (m) items = await milestoneItems(p, m);
+    if (m) {
+      items = await milestoneItems(p, m);
+      once = { project: p, milestone: m };
+    }
   } else if (body.quotationId) {
     const [q] = await db.select().from(quotation).where(and(eq(quotation.id, body.quotationId), eq(quotation.workspaceId, ctx.workspace.id)));
     if (!q) throw badRequest('That quotation does not exist.');
+    if (body.kind === 'tax' && q.total <= 0) throw badRequest('This quotation has no items with rates, so there is nothing to bill.');
+    if (body.kind === 'tax' && q.status !== 'accepted' && q.status !== 'sent') throw badRequest('Send the quotation, or mark it accepted, before invoicing it.');
+    once = { quote: q, quoteLabel: quoteNumber(q.number, q.version, ctx.workspace.quotePrefix) };
     const [p] = q.dealId ? await db.select({ id: project.id }).from(project).where(eq(project.dealId, q.dealId)) : [];
     values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: q.placeOfSupply };
     items = await invoiceLines(q);
@@ -429,11 +440,14 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
     if (!c) throw badRequest('That contact does not exist.');
     values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? (await firmFor(ctx)).state };
   }
-  const [row] = await db
+  const branchState = (await firmFor(ctx)).state;
+  const [row] = await db.transaction(async (tx) => {
+    if (once && body.kind === 'tax') await assertNotBilled(tx, ctx.workspace.id, once);
+    return tx
     .insert(invoice)
     .values({
       clientName: body.clientName ?? '',
-      placeOfSupply: (await firmFor(ctx)).state,
+      placeOfSupply: branchState,
       ...values,
       workspaceId: ctx.workspace.id,
       kind: body.kind,
@@ -443,6 +457,7 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
       createdBy: ctx.user.id,
     })
     .returning();
+  });
   if (items.length) await saveItems(row!, items, ctx.workspace);
   await logPurchase(ctx.workspace.id, 'invoice', row!.id, 'Draft created', ctx.user.id);
   return row!;
@@ -703,6 +718,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status === 'void') throw badRequest('This invoice is already void.');
     if (payable(inv.kind) && (await paidByInvoice([inv.id])).get(inv.id)) throw badRequest('Remove the payments and credit notes recorded against this invoice before voiding it.');
     const [row] = await db.update(invoice).set({ status: 'void', voidedAt: now(), voidReason: reason }).where(eq(invoice.id, inv.id)).returning();
+    await unbillQuotation(inv);
     // Expenses billed on it become unbilled again, ready for the next invoice.
     await db.update(expense).set({ invoiceId: null }).where(eq(expense.invoiceId, inv.id));
     await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Invoice voided: ${reason}`, ctx.user.id);
@@ -720,6 +736,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status !== 'draft') throw badRequest('Only drafts can be deleted. Void an issued invoice instead.');
     await db.update(expense).set({ invoiceId: null }).where(eq(expense.invoiceId, inv.id));
     await db.delete(invoice).where(eq(invoice.id, inv.id));
+    await unbillQuotation(inv);
     return reply.code(204).send();
   });
 
@@ -733,7 +750,13 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (existing) return reply.code(200).send({ invoice: existing, existing: true });
     const { id: _i, seq: _s, fy: _f, number: _n, status: _st, shareToken: _t, issuedAt: _ia, voidedAt: _va, voidReason: _vr, createdAt: _c, updatedAt: _u, ...rest } = inv;
     const date = istToday();
-    const [row] = await db.insert(invoice).values({ ...rest, kind: 'tax', proformaId: inv.id, invoiceDate: date, dueDate: addDays(date, 15), createdBy: ctx.user.id }).returning();
+    const [q] = inv.quotationId ? await db.select().from(quotation).where(eq(quotation.id, inv.quotationId)) : [];
+    const [m] = inv.milestoneId ? await db.select().from(projectMilestone).where(eq(projectMilestone.id, inv.milestoneId)) : [];
+    const [p] = m ? await db.select().from(project).where(eq(project.id, m.projectId)) : [];
+    const [row] = await db.transaction(async (tx) => {
+      if (q || m) await assertNotBilled(tx, ctx.workspace.id, { quote: q, quoteLabel: q && quoteNumber(q.number, q.version, ctx.workspace.quotePrefix), project: p, milestone: m });
+      return tx.insert(invoice).values({ ...rest, kind: 'tax', proformaId: inv.id, invoiceDate: date, dueDate: addDays(date, 15), createdBy: ctx.user.id }).returning();
+    });
     const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (items.length) await db.insert(invoiceItem).values(items.map(({ id: _x, invoiceId: _y, ...i }) => ({ ...i, invoiceId: row!.id })));
     return reply.code(201).send({ invoice: row });

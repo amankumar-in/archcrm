@@ -22,11 +22,12 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { notify } from '../lib/notify.js';
+import { assertNotBilled } from '../lib/already-billed.js';
 import { invoiceLines } from '../lib/quote-lines.js';
 import { logPurchase, ownerIds, purchaseHistory } from '../lib/purchase-log.js';
 import { numberAndIssue, saveItems } from './invoices.js';
 import { filePath } from './media.js';
-import { applyStatus, quoteNumber } from './quotations.js';
+import { applyStatus, sentToLead, quoteNumber } from './quotations.js';
 
 type Quote = typeof quotation.$inferSelect;
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
@@ -57,10 +58,13 @@ export async function holdForApproval(ctx: WorkspaceContext, q: Quote) {
 
 /** Make the tax invoice for an accepted quotation (draft, or issued when asked and possible) and mark it Invoiced. */
 async function makeInvoice(w: Workspace, q: Quote, userId: string | null, issue: boolean) {
-  const [row] = await db
+  const [row] = await db.transaction(async (tx) => {
+    await assertNotBilled(tx, w.id, { quote: q, quoteLabel: quoteNumber(q.number, q.version, w.quotePrefix) });
+    return tx
     .insert(invoice)
     .values({ workspaceId: w.id, kind: 'tax', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientGstin: q.clientGstin, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: q.placeOfSupply ?? w.state, invoiceDate: istToday(), dueDate: addDays(istToday(), 15), notes: q.notes, terms: q.paymentTerms, createdBy: userId ?? q.createdBy })
     .returning();
+  });
   await saveItems(row!, await invoiceLines(q), w);
   let inv = (await db.select().from(invoice).where(eq(invoice.id, row!.id)))[0]!;
   if (issue && ((await firmAt(w, inv.branchId)).gstin || Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) === 0) && (w.invoiceApprovalLimit === null || Number(inv.total) <= w.invoiceApprovalLimit)) inv = await numberAndIssue(w.id, inv);
@@ -76,17 +80,29 @@ async function makeInvoice(w: Workspace, q: Quote, userId: string | null, issue:
  */
 export async function afterAccepted(w: Workspace, q: Quote, userId: string | null, advanceReceived = false) {
   await logPurchase(w.id, 'quotation', q.id, `Accepted${q.signedName ? ` by ${q.signedName}` : ''} for ${rupees(q.total)}`, userId);
-  if (!advanceReceived && q.retainerPercent && Number(q.retainerPercent) > 0) {
+  // A new version of an accepted quotation does not ask for the advance again.
+  const [asked] = await db.select({ id: invoice.id }).from(invoice).innerJoin(quotation, eq(quotation.id, invoice.quotationId)).where(and(eq(invoice.workspaceId, w.id), eq(quotation.number, q.number), eq(invoice.kind, 'retainer'), sql`${invoice.status} <> 'void'`)).limit(1);
+  if (!advanceReceived && !asked && q.retainerPercent && Number(q.retainerPercent) > 0) {
     const amount = Math.round((q.total * Number(q.retainerPercent)) / 100);
     const [ret] = await db
       .insert(invoice)
       .values({ workspaceId: w.id, kind: 'retainer', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: q.placeOfSupply ?? w.state, invoiceDate: istToday(), dueDate: addDays(istToday(), 7), createdBy: userId ?? q.createdBy })
       .returning();
-    await saveItems(ret!, [{ description: `Booking advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w);
-    const issued = await numberAndIssue(w.id, (await db.select().from(invoice).where(eq(invoice.id, ret!.id)))[0]!);
-    await logPurchase(w.id, 'quotation', q.id, `Retainer invoice ${issued.number} raised for ${rupees(amount)}`, userId);
+    await saveItems(ret!, [{ description: `Advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w);
+    // Someone in the team asked for it when they accepted. When the client accepts on their link it waits as a draft:
+    // a numbered invoice is never issued without a person pressing for it.
+    const issued = userId ? await numberAndIssue(w.id, (await db.select().from(invoice).where(eq(invoice.id, ret!.id)))[0]!) : null;
+    await logPurchase(w.id, 'quotation', q.id, `Advance invoice ${issued ? issued.number : '(draft)'} raised for ${rupees(amount)}`, userId);
   }
-  if (w.quoteAutoInvoice !== 'none') await makeInvoice(w, q, userId, w.quoteAutoInvoice === 'issue');
+  if (w.quoteAutoInvoice !== 'none') {
+    try {
+      await makeInvoice(w, q, userId, w.quoteAutoInvoice === 'issue');
+    } catch (e) {
+      // An earlier version is billed already: the acceptance stands, and that invoice is the one to change.
+      if (!(e instanceof HttpError && e.code === 'already_billed')) throw e;
+      await logPurchase(w.id, 'quotation', q.id, e.message, userId);
+    }
+  }
 }
 
 async function load(ctx: WorkspaceContext, id: string) {
@@ -131,7 +147,7 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
       if (q.total <= 0) throw badRequest('Add items with rates before sending the quotation.');
       if (await holdForApproval(ctx, q)) throw new HttpError(409, 'pending_approval', 'This quotation needs an owner’s approval before it goes to the client. It has been sent for approval.');
     }
-    if (q.status === 'draft' || q.status === 'approved') q = await applyStatus(ctx.workspace, ctx.user.id, q, 'sent', false);
+    if (q.status === 'draft' || q.status === 'approved') q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
     let token = q.shareToken;
     if (!token) {
       token = randomBytes(18).toString('base64url');
@@ -151,6 +167,7 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.create');
     const q = await load(ctx, request.params.id);
     if (q.status !== 'accepted' && q.status !== 'sent') throw badRequest('Send the quotation, or mark it accepted, before invoicing it.');
+    if (q.total <= 0) throw badRequest('This quotation has no items with rates, so there is nothing to bill.');
     const inv = await makeInvoice(ctx.workspace, q, ctx.user.id, false);
     return { invoice: inv };
   });

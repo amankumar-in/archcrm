@@ -30,7 +30,7 @@ export function FirmFields({ defaults }: { defaults?: { name?: string; firmType?
   const options = firmTypes.map((f) => ({ label: f.label, value: f.key }));
   return (
     <>
-      <Field name="firmName" label={a.firmName} isRequired defaultValue={defaults?.name ?? ''} validate={required('Enter your firm name.')}
+      <Field name="firmName" label={a.firmName} isRequired defaultValue={defaults?.name ?? ''} validate={required('Enter your organization name.')}
         component={({ fieldProps }) => <Textfield {...fieldProps} autoComplete="organization" />} />
       <Field<{ label: string; value: string } | null>
         name="firmType"

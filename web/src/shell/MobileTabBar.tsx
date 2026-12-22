@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { isActivePath } from './AppShell';
-import { allNavItems, mobileTabsFor } from './nav';
+import { allNavItems, mobileTabsFor, seesItem } from './nav';
 
 /** Bottom tab bar shown on phones only (see shell.css). "More" opens the full side menu. */
 export function MobileTabBar() {
@@ -12,7 +12,7 @@ export function MobileTabBar() {
 
   const tabs = mobileTabsFor(role?.key)
     .map((key) => allNavItems.find((i) => i.key === key))
-    .filter((i): i is NonNullable<typeof i> => Boolean(i) && (!i!.permission || can(i!.permission)));
+    .filter((i): i is NonNullable<typeof i> => i !== undefined && seesItem(i, can));
 
   return (
     <nav className="tabbar" aria-label="Quick links">

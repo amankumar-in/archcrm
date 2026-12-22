@@ -1,3 +1,4 @@
+import { contractFromLead } from './lead-value.js';
 import { firmAt, firmFor } from './branches.js';
 // The merge fields a contract can use, filled from the project, deal or lead it is made for (PandaDoc's variables).
 // Money is written the Indian way and amounts in words, so a contract never carries a bare number.
@@ -65,7 +66,7 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
   const q = quotes.find((x) => x.status === 'accepted') ?? quotes.find((x) => x.status === 'sent') ?? null;
   // Money needs the same permission here as on the quotation itself.
   const money = ctx.permissions.has('quotations.view') || ctx.permissions.has('costs.view');
-  const total = money ? (p?.contractValue ?? (q ? Number(q.total) : d?.value ? Number(d.value) : null)) : null;
+  const total = money ? (p?.contractValue ?? (q ? Number(q.total) : d?.value ? contractFromLead(ws, Number(d.value)) : null)) : null;
   const steps = p ? await db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)) : [];
   const schedule = steps.length && money ? steps.map((m) => `- ${m.label}: ${Number(m.percent)}%${total ? `, ${inr((total * Number(m.percent)) / 100)}` : ''}`).join('\n') : (q?.paymentTerms ?? '');
   const values: Record<string, string> = {
@@ -82,8 +83,8 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
     area: q?.area ? `${Number(q.area).toLocaleString('en-IN')} sq ft` : l?.carpetArea ? `${Number(l.carpetArea).toLocaleString('en-IN')} sq ft` : '',
     contract_value: total ? inr(total) : '',
     contract_value_words: total ? `Rupees ${indianWords(Math.round(total))} Only` : '',
-    value_before_gst: q && money ? inr(Number(q.taxable)) : '',
-    gst_amount: q && money ? inr(Number(q.cgst) + Number(q.sgst) + Number(q.igst)) : '',
+    value_before_gst: !money ? '' : q ? inr(Number(q.taxable)) : total ? inr(Math.round(total / 1.18)) : '',
+    gst_amount: !money ? '' : q ? inr(Number(q.cgst) + Number(q.sgst) + Number(q.igst)) : total ? inr(total - Math.round(total / 1.18)) : '',
     quotation_number: q ? `${ws.quotePrefix || 'Q'}-${String(q.number).padStart(4, '0')}` : '',
     quotation_date: day(q?.quoteDate),
     scope: q?.scope ?? '',

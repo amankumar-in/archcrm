@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
@@ -29,7 +30,8 @@ export function MessageTemplatesSettings() {
   ];
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>} />
+      <BackToSettings />
+      <PageHeader title={t.title} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>} />
       <ErrorNotice error={q.error} />
       <DataTable
         id="message-templates"

@@ -38,7 +38,7 @@ export function FieldInput({ field: f, value, onChange, id, invalid, parentValue
       return <DatePicker id={id} value={value ? String(value) : ''} isInvalid={invalid} locale="en-IN" dateFormat="D MMM YYYY" onChange={(v) => onChange(v || null)} />;
     case 'select':
       return (
-        <Select
+        <Select classNamePrefix="modal-select"
           inputId={id}
           isClearable
           isInvalid={invalid}
@@ -50,7 +50,7 @@ export function FieldInput({ field: f, value, onChange, id, invalid, parentValue
       );
     case 'multi_select':
       return (
-        <Select
+        <Select classNamePrefix="modal-select"
           inputId={id}
           isMulti
           isInvalid={invalid}

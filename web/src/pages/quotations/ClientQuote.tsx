@@ -5,7 +5,7 @@ import { ClientQuoteVisuals } from './QuoteVisuals';
 import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { PhoneIcon } from '../../ui/icons';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useState } from 'react';
 import Lozenge from '../../components/Lozenge';
 import { ErrorNotice } from '../../components/common';

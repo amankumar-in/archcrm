@@ -2,7 +2,7 @@
 // and what they still hold or are owed. The office sees everyone; other people see their own.
 import { PersonField } from '../../components/People';
 import Button from '../../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, Panel, useConfirm } from '../../components/common';

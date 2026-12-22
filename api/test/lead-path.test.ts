@@ -1,0 +1,153 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../src/db/client.js';
+import { runReengage } from '../src/lib/reengage.js';
+import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+
+let app: FastifyInstance;
+beforeAll(async () => {
+  app = await freshApp();
+});
+afterAll(async () => {
+  await app?.close();
+  await pool.end();
+});
+
+type Row = { id: string; leadId: string | null; dealId: string | null; to: string; ref: string; name: string; stage: string; stageName: string; kind: string; value: number | null; nextAt: string | null; ownerId: string | null };
+
+describe('one path from the first call to the booking', () => {
+  let owner: Client;
+  let sales: Client;
+  let stages: Array<{ id: string; name: string; kind: string }>;
+  let pipelineId: string;
+  const path = async (who: Client = owner) => (await call(app, who, 'GET', '/api/lead-path')).json().leads as Row[];
+  const row = async (id: string, who: Client = owner) => (await path(who)).find((r) => r.leadId === id || r.dealId === id);
+  const add = async (name: string, phone: string, more: object = {}) => (await call(app, owner, 'POST', '/api/leads', { name, phone, source: 'phone_call', ...more })).json().lead as { id: string };
+
+  it('moves a lead into the pipeline and back, keeping its value and follow-up', async () => {
+    ({ owner, member: sales } = await firmWithMember(app, 'accounts'));
+    const p = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
+    stages = p.stages;
+    pipelineId = p.id;
+    const l = await add('Kavya Iyer', '9812345678', { nextFollowUpAt: '2099-01-02T05:30:00.000Z' });
+    expect(await row(l.id)).toMatchObject({ stage: 'new', stageName: 'New', kind: 'open', ref: 'L-0001', nextAt: '2099-01-02T05:30:00.000Z' });
+
+    const made = await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { stageId: stages[2]!.id, value: 1200000 });
+    expect(made.statusCode).toBe(201);
+    const dealId = made.json().deal.id;
+    expect(await row(l.id)).toMatchObject({ dealId, stage: stages[2]!.id, stageName: 'Concept and 3D', value: 1200000, ref: 'L-0001', to: `/app/leads/${l.id}`, nextAt: '2099-01-02T05:30:00.000Z' });
+    expect((await path()).length).toBe(1);
+
+    // Undo: back before the pipeline, with its follow-up; the deal is set aside, not lost.
+    expect((await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { status: 'contacted' })).statusCode).toBe(200);
+    expect(await row(l.id)).toMatchObject({ dealId: null, stage: 'contacted', value: null, nextAt: '2099-01-02T05:30:00.000Z' });
+    const back = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json();
+    expect(back.deal).toBeNull();
+    expect(back.lead.nextFollowUpAt).toBe('2099-01-02T05:30:00.000Z');
+    expect(back.activities[0].body).toBe('Moved from Concept and 3D to Contacted');
+    expect((await call(app, owner, 'GET', `/api/deals?pipelineId=${pipelineId}`)).json().deals).toHaveLength(0);
+
+    // Forward again: the same deal, with the value it had, in the stage asked for.
+    const again = await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { stageId: stages[1]!.id });
+    expect(again.json().deal.id).toBe(dealId);
+    expect(await row(l.id)).toMatchObject({ dealId, stage: stages[1]!.id, value: 1200000 });
+    const open = (await call(app, owner, 'GET', `/api/tasks?dealId=${dealId}`)).json().tasks.filter((t: { status: string }) => t.status === 'open');
+    expect(open.map((t: { title: string }) => t.title)).toEqual(['Call Kavya Iyer']);
+  });
+
+  it('keeps one owner across both records', async () => {
+    const [r] = await path();
+    const members = (await call(app, owner, 'GET', '/api/members')).json().members as Array<{ userId: string; name: string }>;
+    const other = members.find((m) => m.userId !== r!.ownerId)!.userId;
+    await call(app, owner, 'PATCH', `/api/deals/${r!.dealId}`, { ownerId: other });
+    expect((await call(app, owner, 'GET', `/api/leads/${r!.leadId}`)).json().lead.ownerId).toBe(other);
+    await call(app, owner, 'PATCH', `/api/leads/${r!.leadId}`, { ownerId: r!.ownerId });
+    expect((await call(app, owner, 'GET', `/api/deals/${r!.dealId}`)).json().deal.ownerId).toBe(r!.ownerId);
+  });
+
+  it('puts one on hold from the pipeline and returns it to the stage it left', async () => {
+    const l = await add('Hetal Shah', '9812345000');
+    await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { stageId: stages[3]!.id, value: 500000 });
+    expect((await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { status: 'not_now', reengageOn: '2020-01-01' })).statusCode).toBe(200);
+    expect(await row(l.id)).toMatchObject({ kind: 'not_now', value: null });
+    await runReengage();
+    expect(await row(l.id)).toMatchObject({ kind: 'open', stage: stages[3]!.id, value: 500000 });
+    // The same by hand, with Reopen.
+    await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { status: 'not_now', reengageOn: '2099-01-01' });
+    await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { status: 'contacted' });
+    expect(await row(l.id)).toMatchObject({ kind: 'open', stage: stages[3]!.id });
+  });
+
+  it('will not take a booked lead back, and loses one in the pipeline only through its stage', async () => {
+    const l = await add('Arjun Kapoor', '9812345001');
+    const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { value: 900000 })).json().deal;
+    expect((await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { status: 'unqualified', unqualifiedReason: 'budget' })).statusCode).toBe(400);
+    const won = stages.find((s) => s.kind === 'won')!.id;
+    await call(app, owner, 'PATCH', `/api/deals/${d.id}`, { stageId: won, advanceAmount: 0 });
+    const res = await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { status: 'contacted' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('booked');
+    expect(await row(l.id)).toMatchObject({ kind: 'won', stageName: 'Booked' });
+  });
+
+  it('asks for what a stage requires, and sends the request when it needs approval', async () => {
+    const p = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
+    const members = (await call(app, owner, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey?: string }>;
+    await call(app, owner, 'PUT', `/api/pipelines/${p.id}`, { name: p.name, stages: p.stages.map((s: { name: string }) => ({ ...s, ...(s.name === 'Design brief' ? { requiredFields: ['value'] } : {}), ...(s.name === 'Negotiation' ? { approverIds: [members[0]!.userId] } : {}) })) });
+    const l = await add('Nitin Kale', '9812345002');
+    const bad = await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { stageId: stages[1]!.id });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().code).toBe('stage_requirements');
+    // Nothing was made by the refused move.
+    expect(await row(l.id)).toMatchObject({ stage: 'new', dealId: null });
+    expect((await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { stageId: stages[1]!.id, value: 700000 })).statusCode).toBe(201);
+  });
+
+  it('shows a deal that has no lead, and only what is in the pipeline to people who see deals alone', async () => {
+    const l = await add('Gone Lead', '9812345003');
+    const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { name: 'Office in Kharadi' })).json().deal;
+    await pool.query('delete from lead where id = $1', [l.id]);
+    expect(await row(d.id)).toMatchObject({ leadId: null, name: 'Office in Kharadi', ref: `D-000${d.number}`, to: `/app/pipeline/${d.id}` });
+    // Accounts sees deals, not leads: nothing before the pipeline, and links that open for them.
+    const early = await add('Only New', '9812345004');
+    const theirs = await path(sales);
+    expect(theirs.some((r) => r.name === 'Only New')).toBe(false);
+    expect(theirs.length).toBeGreaterThan(0);
+    expect(theirs.every((r) => r.to.startsWith('/app/pipeline/'))).toBe(true);
+    expect((await call(app, sales, 'GET', '/api/search?q=Kharadi')).json().groups[0]).toMatchObject({ type: 'leads', total: 1 });
+    expect(await row(early.id)).toBeTruthy();
+  });
+
+  it('archives a lead with its deal and restores both', async () => {
+    const l = await add('Archive Me', '9812345005');
+    await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { stageId: stages[0]!.id });
+    await call(app, owner, 'DELETE', `/api/leads/${l.id}`);
+    expect(await row(l.id)).toBeUndefined();
+    expect((await path()).some((r) => r.name === 'Archive Me')).toBe(false);
+    await call(app, owner, 'POST', '/api/records/leads/restore', { ids: [l.id] });
+    expect(await row(l.id)).toMatchObject({ stage: stages[0]!.id, kind: 'open' });
+  });
+
+  it('moves along by itself when a visit is booked, and only forward', async () => {
+    const l = await add('Visit Books', '9812345006');
+    await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, purpose: 'measurement', scheduledAt: '2099-01-02T05:30:00.000Z' });
+    expect(await row(l.id)).toMatchObject({ stageName: 'Site visit', kind: 'open' });
+    await call(app, owner, 'POST', `/api/deals/${(await row(l.id))!.dealId}/activities`, { type: 'call', outcome: 'connected', body: '', nextFollowUpAt: '2099-01-01T05:30:00.000Z' });
+    expect((await row(l.id))!.nextAt).toBe('2099-01-01T05:30:00.000Z');
+  });
+
+  it('says who a phone number belongs to, with a project typed in by hand too', async () => {
+    await call(app, owner, 'POST', '/api/projects', { name: 'Flat in Bopal', clientName: 'Mitali Desai', clientPhone: '98123 45099', withStages: false });
+    const known = (await call(app, owner, 'GET', '/api/leads/known?phone=9812345099')).json();
+    expect(known.person.name).toBe('Mitali Desai');
+    expect(known.projects.map((p: { name: string }) => p.name)).toEqual(['Flat in Bopal']);
+    const l = await add('Mitali Desai', '9812345099');
+    const again = (await call(app, owner, 'GET', '/api/leads/known?phone=9812345099')).json();
+    expect(again.leads.map((x: { id: string }) => x.id)).toEqual([l.id]);
+    // One person: the project and the lead are under the same contact.
+    const c = (await call(app, owner, 'GET', `/api/contacts/${again.person.contactId}`)).json();
+    expect(c.projects).toHaveLength(1);
+    expect(c.leads).toHaveLength(1);
+    expect((await call(app, owner, 'GET', '/api/leads/known?phone=9000000999')).json().person).toBeNull();
+  });
+});

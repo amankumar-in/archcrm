@@ -2,7 +2,7 @@
 // pasted from Excel. Purchase orders to this vendor pick them up, and warn when a line is priced above what was agreed.
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';

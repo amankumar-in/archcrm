@@ -5,12 +5,14 @@ import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { now } from '../lib/clock.js';
 import { sendSms } from '../lib/sms.js';
+import { plainMove } from './deals.js';
 import { sendFromOrgNumber } from './whatsapp.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { relink } from '../lib/field-links.js';
 import { db } from '../db/client.js';
+import { dueNotBilled } from '../lib/figures.js';
 import { contactBase } from '../lib/counts.js';
 import { vendorProfile, contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -204,8 +206,10 @@ export const lifecycleSql = (id: unknown) => sql<string>`case
   else 'other' end`;
 
 /** Some events are written on both the lead and its deal; on the person's page each is told once. */
-const once = <T extends { type: string; body: string; createdAt: string | Date }>(rows: T[]) =>
-  rows.filter((a, i) => !rows.slice(0, i).some((b) => b.type === a.type && b.body === a.body && Math.abs(+new Date(b.createdAt) - +new Date(a.createdAt)) < 5000));
+const once = <T extends { type: string; body: string; createdAt: string | Date }>(all: T[]) => {
+  const rows = all.map((a) => ({ ...a, body: plainMove(a.body) }));
+  return rows.filter((a, i) => !rows.slice(0, i).some((b) => b.type === a.type && b.body === a.body && Math.abs(+new Date(b.createdAt) - +new Date(a.createdAt)) < 5000));
+};
 
 const q2 = async (query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: unknown[] }).rows;
 
@@ -337,6 +341,8 @@ export async function contactRoutes(app: FastifyInstance) {
         due: Number(fig?.due ?? 0),
         overdueInvoices: Number(fig?.overdue ?? 0),
         advanceUnused: Number(fig?.advance ?? 0),
+        /** Fallen due by a project's payment schedule, on no invoice yet. */
+        dueNotBilled: (await dueNotBilled(ctx.workspace.id, row.id)).amount,
         contractValue: Number((await db.execute(sql`select coalesce(sum(contract), 0)::float as v from figures_project where contact_id = ${row.id}`)).rows[0]?.v ?? 0),
       },
     };

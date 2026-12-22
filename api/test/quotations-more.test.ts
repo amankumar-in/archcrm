@@ -72,7 +72,8 @@ describe('quotation preferences, approvals and acceptance', () => {
     // A 40% retainer invoice and a draft tax invoice with the transport line were made.
     const invs = (await call(app, owner, 'GET', '/api/invoices')).json().invoices;
     const retainer = invs.find((i: { kind: string }) => i.kind === 'retainer');
-    expect(retainer.number).toMatch(/^RET\//);
+    // Accepted on the client's link: a draft for the team to issue.
+    expect(retainer).toMatchObject({ status: 'draft', number: null });
     expect(retainer.total).toBe(Math.round(after.quotation.total * 0.4));
     const draft = invs.find((i: { kind: string; status: string }) => i.kind === 'tax' && i.status === 'draft');
     const d = (await call(app, owner, 'GET', `/api/invoices/${draft.id}`)).json();
@@ -83,7 +84,7 @@ describe('quotation preferences, approvals and acceptance', () => {
     expect(text).toContain('Submitted for approval');
     expect(text).toContain('Client opened');
     expect(text).toContain('Accepted by Rhea Kapoor');
-    expect(text).toContain('Retainer invoice');
+    expect(text).toContain('Advance invoice');
     expect(act.history.some((h: { kind: string }) => h.kind === 'client')).toBe(true);
     // Turning the link off stops it working.
     await call(app, owner, 'POST', `/api/quotations/${q.id}/link`, { disable: true });

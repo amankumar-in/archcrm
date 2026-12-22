@@ -1,11 +1,11 @@
 import Button from '../../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Part } from './Part';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '../../ui/Window';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useBlocker } from 'react-router';
 import { toast } from '../../components/Toast';
-import { Card } from '../../ui/Card';
 import { Picks } from '../../ui/Picks';
-import { ErrorNotice, PageHeader, useConfirm } from '../../components/common';
+import { PageHeader, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
@@ -114,8 +114,8 @@ export function FirmSettings() {
   return <FirmForm key={workspace.id} workspace={workspace} />;
 }
 
-type Part = 'about' | 'tax' | 'address' | 'bank' | 'contact';
-const keysOf: Record<Part, Array<keyof Draft>> = {
+type PartKey = 'about' | 'tax' | 'address' | 'bank' | 'contact';
+const keysOf: Record<PartKey, Array<keyof Draft>> = {
   about: ['name', 'firmType'],
   tax: ['legalName', 'gstin', 'pan', 'gstRates', 'dealValueIncludesGst'],
   address: ['addressLine', 'city', 'state', 'pincode'],
@@ -129,7 +129,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
   const meta = useFirmTypes().data;
   const editable = can('settings.workspace');
   const now = useMemo(() => fromWorkspace(workspace), [workspace]);
-  const [open, setOpen] = useState<Part | null>(null);
+  const [open, setOpen] = useState<PartKey | null>(null);
   const [draft, setDraft] = useState<Draft>(now);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -146,7 +146,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
     return () => window.removeEventListener('beforeunload', onUnload);
   }, [dirty]);
 
-  const start = async (part: Part | null) => {
+  const start = async (part: PartKey | null) => {
     if (dirty && !(await confirm({ title: labels.common.unsavedTitle, body: labels.common.unsavedBody, action: labels.common.discard }))) return;
     setDraft(now);
     setErrors({});
@@ -190,36 +190,10 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
   const rates = now.gstRates.split(',').filter(Boolean).map((r) => `${r}%`).join(', ');
   const chosen = draft.gstRates ? draft.gstRates.split(',').map(Number) : [];
 
-  const part = (key: Part, title: string, rows: Array<[string, string | undefined]>, form: ReactNode, top?: ReactNode) => (
-    <Card title={title} actions={editable && open !== key && <Button spacing="compact" aria-label={`${labels.common.edit}: ${title}`} onClick={() => void start(key)}>{labels.common.edit}</Button>}>
-      {top}
-      {open === key ? (
-        <form
-          className="stack-sm"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <ErrorNotice error={error} />
-          {form}
-          <div className="hstack">
-            <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
-            <Button appearance="subtle" onClick={() => void start(null)}>{labels.common.cancel}</Button>
-          </div>
-        </form>
-      ) : (
-        <dl className="lines firm-lines">
-          {rows.map(([label, value]) => (
-            <Fragment key={label}>
-              <dt>{label}</dt>
-              <dd>{value ? <span className="prewrap-inline">{value}</span> : <span className="muted">{f.notAdded}</span>}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      )}
-    </Card>
+  const part = (key: PartKey, title: string, rows: Array<[string, string | undefined]>, form: ReactNode, top?: ReactNode) => (
+    <Part title={title} editable={editable} open={open === key} onOpen={() => void start(key)} onClose={() => void start(null)} onSave={() => void save()} saving={saving} error={error} rows={rows} top={top}>
+      {form}
+    </Part>
   );
 
   return (

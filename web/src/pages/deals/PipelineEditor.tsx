@@ -213,7 +213,7 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
                     {/* Stage rules (Pipedrive's required fields per stage): a deal can't enter until these are filled. */}
                     <label className="pe-field">
                       <span>{t.requiredFields}</span>
-                      <Select
+                      <Select classNamePrefix="modal-select"
                         isMulti
                         spacing="compact"
                         aria-label={t.requiredFields}

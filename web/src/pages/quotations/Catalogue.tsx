@@ -8,12 +8,13 @@ import { StarUnstarredIcon as StarUnIcon } from '../../ui/icons';
 import { ArrowUpIcon, ChevronDownIcon } from '../../ui/icons';
 import { ArrowDownIcon } from '../../ui/icons';
 import { SearchIcon } from '../../ui/icons';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { BackLink } from '../../ui/BackLink';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { TextSelect } from '../../components/TextSelect';
 import { toast } from '../../components/Toast';
@@ -38,7 +39,8 @@ export function Catalogue() {
   const cat = query.data;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.sales }, { label: tq.title, to: '/app/quotations' }]} title={t.title} />
+      <div className="rec-back"><BackLink to="/app/quotations">{tq.title}</BackLink></div>
+      <PageHeader title={t.title} />
       <div className="stage-tabs" role="tablist" aria-label={t.title}>
         {tabKeys.map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={`stage-tab${tab === k ? ' is-active' : ''}`} onClick={() => setParams(k === 'items' ? {} : { tab: k })}>

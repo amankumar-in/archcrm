@@ -3,7 +3,7 @@
 // client's page in the same full-screen viewer as the project gallery; the team picks which ones the client sees.
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';

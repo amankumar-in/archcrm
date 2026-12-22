@@ -82,7 +82,7 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
       ) r where r.date between ${from} and ${to} order by r.date`),
     q(sql`select x.number, x.paid_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.number as bill
       from purchase_bill_payment x join purchase_bill b on b.id = x.bill_id where b.workspace_id = ${workspaceId} and x.credit_id is null ${only('b.branch_id')} and x.paid_on between ${from} and ${to} order by x.paid_on`),
-    q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.mode, e.reference, e.vendor_gstin as gstin, (select name from "user" where id = e.holder_id) as holder from expense e where e.workspace_id = ${workspaceId} and e.approval = 'approved' ${only('e.branch_id')} and e.date between ${from} and ${to} order by e.date`),
+    q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.reverse_charge, e.mode, e.reference, e.vendor_gstin as gstin, (select name from "user" where id = e.holder_id) as holder from expense e where e.workspace_id = ${workspaceId} and e.approval = 'approved' ${only('e.branch_id')} and e.date between ${from} and ${to} order by e.date`),
     q(sql`select c.kind, c.date, c.amount, c.mode, c.reference, c.note, u.name as person from cash_advance c join "user" u on u.id = c.user_id where c.workspace_id = ${workspaceId} ${only('(select m.branch_id from membership m where m.workspace_id = c.workspace_id and m.user_id = c.user_id)')} and c.date between ${from} and ${to} order by c.date`),
     // Vendor credit notes (returned material, a rate cut) are Debit Notes in Tally: they reduce the purchase and its input GST.
     q(sql`select v.number, v.date, v.vendor_name as party, c.gstin, c.state, v.amount, v.taxable, v.cgst, v.sgst, v.igst, v.reason, (select b.vendor_bill_number from purchase_bill b where b.id = v.bill_id) as against
@@ -230,7 +230,7 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
   for (const e of expenses) {
     const paidFrom = e.holder ? cashWith(s(e.holder)) : moneyLedger(s(e.mode));
     // GST on a site expense is claimed only when the bill allows it; otherwise it is part of the expense.
-    const itc = Boolean(e.itc_eligible);
+    const itc = Boolean(e.itc_eligible) && Boolean(e.gstin || e.reverse_charge);
     vouchers.push(
       voucher({
         type: 'Payment',

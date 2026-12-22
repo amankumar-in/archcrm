@@ -59,4 +59,22 @@ describe('warranties and claims', () => {
     expect(await sendWarrantyEnding()).toBe(1);
     expect(await sendWarrantyEnding()).toBe(0);
   });
+
+  it('files a project under one contact by phone, shows what is to collect, and gives a complaint to a contractor', async () => {
+    const { owner } = await firmWithMember(app, 'sales');
+    const make = async (name: string) => (await call(app, owner, 'POST', '/api/projects', { name, clientName: 'Mr. Iyer', clientPhone: '98220 22222', contractValue: 100000, startDate: null, targetDate: null })).json().project;
+    const a = await make('Iyer flat');
+    const b = await make('Iyer shop');
+    expect(a.contactId).toBeTruthy();
+    expect(b.contactId).toBe(a.contactId);
+    const list = (await call(app, owner, 'GET', '/api/projects')).json().projects;
+    expect(list.find((x: { id: string }) => x.id === a.id).toCollect).toBe(100000);
+
+    const vendor = (await call(app, owner, 'POST', '/api/contacts', { type: 'vendor', name: 'Ramesh Carpenter', phone: '9822033333' })).json().contact;
+    const res = await call(app, owner, 'POST', `/api/projects/${a.id}/claims`, { title: 'Hinge loose', vendorId: vendor.id });
+    expect(res.statusCode).toBe(201);
+    const share = (await call(app, owner, 'POST', `/api/projects/${a.id}/punch/share`, { vendorId: vendor.id })).json();
+    const page = (await app.inject({ method: 'GET', url: `/api/public/snags/${share.link.split('/').pop()}` })).json();
+    expect(page.items).toEqual([expect.objectContaining({ title: 'Hinge loose', status: 'open' })]);
+  });
 });

@@ -5,7 +5,7 @@ import { RecordBranch } from '../../components/Branch';
 import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -22,7 +22,6 @@ import { ItcCell, ItemTable } from '../../components/ItemTable';
 import { HsRecord } from '../../components/HsRecord';
 import { FilePick } from '../../components/FilePick';
 import { MoreActions } from '../../components/Record';
-import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
 import { ChevronDownIcon } from '../../ui/icons';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -36,6 +35,7 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { addDays, DateNoteModal, HistoryPanel, type HistoryItem, nowIst, num, PaidThroughField, ProjectSelect, tdsKey, VendorSelect } from './pickers';
+import { ExpenseModal } from './ExpensePages';
 import { DayChoice, Figures, PhoneRows, PurchaseHead } from './parts';
 
 const t = labels.pay;
@@ -140,6 +140,7 @@ export function PayAnyBill({ onClose }: { onClose: () => void }) {
 export function PayablesAgeing() {
   const { can } = useSession();
   const [paying, setPaying] = useState<string | null>(null);
+  const navigate = useNavigate();
   const isMobile = useIsMobile();
   const q = useQuery({ queryKey: ['payables-ageing'], queryFn: () => api<{ rows: PayablesRow[] }>('/api/purchase-bills/ageing') });
   const rows = q.data?.rows ?? [];
@@ -150,8 +151,11 @@ export function PayablesAgeing() {
   const ages = late.length ? (['current', ...late] as const) : [];
   return (
     <>
-      <PurchaseHead area="bills" view="ageing" actions={can('purchase.create') && <LinkButton appearance="primary" href="/app/purchase/bills/new">{t.newBill}</LinkButton>} />
+      <PurchaseHead area="bills" view="ageing" actions={can('purchase.create') && <LinkButton appearance="primary" href="/app/purchase/bills?new=1">{t.newBill}</LinkButton>} />
       <ErrorNotice error={q.error} />
+      <div className="toolbar">
+        <ViewPicker label={t.tabs.bills} views={[...Object.keys(t.billViews).map((key) => ({ key, label: t.billViews[key] ?? key })), { key: 'vendor', label: t.sub.ageing }]} active="vendor" onChange={(k) => k !== 'vendor' && navigate(k === 'all' ? '/app/purchase/bills' : `/app/purchase/bills?view=${k}`)} />
+      </div>
       <Panel>
         {q.isPending ? (
           <Loading />
@@ -229,6 +233,7 @@ export function BillsList() {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const isMobile = useIsMobile();
   const through = usePaidThrough();
   const view = params.get('view') ?? 'all';
@@ -240,8 +245,8 @@ export function BillsList() {
   const rows = all.filter((b) => match(b, view));
   const show = (k: string) => setParams(k === 'all' ? {} : { view: k });
   const tag = (b: BillRow) => <Lozenge appearance={appearance[shownStatus(b)] ?? 'default'}>{statusText(b)}</Lozenge>;
-  const newBill = can('purchase.create') && <LinkButton appearance="primary" href="/app/purchase/bills/new">{t.newBill}</LinkButton>;
-  const picker = <ViewPicker label={t.tabs.bills} views={Object.keys(t.billViews).map((key) => ({ key, label: t.billViews[key] ?? key, count: all.filter((b) => match(b, key)).length }))} active={view} onChange={show} />;
+  const newBill = can('purchase.create') && <Button appearance="primary" onClick={() => setParams(view === 'all' ? { new: '1' } : { view, new: '1' })}>{t.newBill}</Button>;
+  const picker = <ViewPicker label={t.tabs.bills} views={[...Object.keys(t.billViews).map((key) => ({ key, label: t.billViews[key] ?? key, count: all.filter((b) => match(b, key)).length })), { key: 'vendor', label: t.sub.ageing }]} active={view} onChange={(k) => (k === 'vendor' ? navigate('/app/purchase/ageing') : show(k))} />;
   const empty = <EmptyState header={labels.purchase.noBills} />;
   return (
     <>
@@ -280,6 +285,7 @@ export function BillsList() {
         ) : (
           <DataTable
             id="purchase-bills"
+            ownViews
             noun={(n) => `${n} ${n === 1 ? 'bill' : 'bills'}`}
             rows={rows}
             rowKey={(b) => b.id}
@@ -315,6 +321,7 @@ export function BillsList() {
           />
         )}
       </div>
+      {params.has('new') && can('purchase.create') && <ExpenseModal expense={null} startAs="later" paidThrough={through} onClose={() => setParams(view === 'all' ? {} : { view }, { replace: true })} onDone={() => queryClient.invalidateQueries({ queryKey: ['expenses'] })} />}
       {paying && paying.length > 0 && <BulkPayModal bills={paying} onClose={() => setPaying(null)} />}
       {one && <PayModal data={{ bill: one, balance: one.balance, paidThrough: through }} onClose={() => setOne(null)} onDone={async () => { await queryClient.invalidateQueries({ queryKey: ['purchase-bills'] }); }} />}
     </>
@@ -376,7 +383,7 @@ interface BillDetail {
 type Profile = { paymentTermsDays: number | null; tdsSection: string | null; tdsRate: number | null } | null;
 
 let lineSeq = 0;
-const blankLine = (costCode = ''): Line => ({ key: `n${++lineSeq}`, orderItemId: null, description: '', hsnSac: '', costCode, quantity: '1', unit: 'nos', rate: '', gstRate: '18', itcEligible: true });
+const blankLine = (costCode = ''): Line => ({ key: `n${++lineSeq}`, orderItemId: null, description: '', hsnSac: '', costCode, quantity: '1', unit: 'nos', rate: '', gstRate: '0', itcEligible: true });
 
 export function BillFormPage() {
   const { id } = useParams();
@@ -394,7 +401,7 @@ function vendorTerms(p: Profile) {
 }
 
 /** On a new bill, the vendor's orders still to bill (Zoho offers open POs on a new bill): one click bills an order. */
-function OrdersToBill({ vendorId, onError }: { vendorId: string; onError: (e: Error) => void }) {
+export function OrdersToBill({ vendorId, onError }: { vendorId: string; onError: (e: Error) => void }) {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ['orders-to-bill', vendorId], queryFn: () => api<{ orders: Array<{ id: string; number: number; total: number }> }>(`/api/purchase-orders?status=to_bill&vendorId=${vendorId}`) });
   const orders = q.data?.orders ?? [];
@@ -423,7 +430,7 @@ function OrdersToBill({ vendorId, onError }: { vendorId: string; onError: (e: Er
   );
 }
 
-/** What an expense window hands over when the answer turns out to be "to pay later" (and the other way round). */
+/** What the money window hands over to the full bill. */
 export interface Carried {
   vendor?: { id: string; label: string } | null;
   vendorName?: string;
@@ -485,13 +492,6 @@ function BillForm({ data }: { data: BillDetail | null }) {
   const tdsAmount = h.tdsOverride ? num(h.tdsOverride) : tdsAuto;
   const gstOptions = (workspace?.gstRates ?? [...allGstRates]).map((g) => ({ key: String(g), label: `${g}%` }));
   const due = h.terms === 'custom' ? h.dueDate : addDays(h.billDate, Number(h.terms));
-  // A bill already paid on the spot is an expense: the same facts go to that window, nothing typed twice.
-  const paidAlready = () => {
-    const first = lines.find((l) => l.description.trim());
-    const state: Carried = { vendor: h.vendor, vendorName: h.vendorName, project: h.project, amount: totals.total ? String(totals.total) : '', description: first?.description ?? '', file };
-    navigate('/app/purchase/expenses', { state: { expense: state } });
-  };
-
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -547,7 +547,6 @@ function BillForm({ data }: { data: BillDetail | null }) {
           void save();
         }}
       >
-        {!b && <Picks label={t.how.label} options={[{ key: 'later', label: t.how.later }, { key: 'paid', label: t.how.paid }]} value="later" onChange={(k) => k === 'paid' && paidAlready()} />}
         <Panel>
           <div className="form-grid">
             <VendorSelect
@@ -767,7 +766,7 @@ export function BillPage() {
                         <th scope="row">
                           <span className="cell-stack">
                             <span>{i.description}</span>
-                            <span className="muted">{[i.costCode, i.hsnSac ? `${t.colHsn} ${i.hsnSac}` : null, i.itcEligible ? null : t.itcBlocked].filter(Boolean).join(' · ')}</span>
+                            <span className="muted">{[i.costCode, i.hsnSac ? `${t.colHsn} ${i.hsnSac}` : null, i.itcEligible || !Number(i.gstRate) ? null : t.itcBlocked].filter(Boolean).join(' · ')}</span>
                           </span>
                         </th>
                         <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
@@ -807,10 +806,14 @@ export function BillPage() {
                     <dd>{`− ${inr2(b.tdsAmount)}`}</dd>
                   </>
                 )}
-                <dt>{t.paid}</dt>
-                <dd>{inr2(b.paid)}</dd>
-                <dt className="strong">{t.balanceDue}</dt>
-                <dd className="strong">{inr2(d.balance)}</dd>
+                {b.paid > 0 && (
+                  <>
+                    <dt>{t.paid}</dt>
+                    <dd>{inr2(b.paid)}</dd>
+                    <dt className="strong">{t.balanceDue}</dt>
+                    <dd className="strong">{inr2(d.balance)}</dd>
+                  </>
+                )}
               </dl>
             </Panel>
             <Tabs label={billNumber(b.number)} value={tab} onChange={setTab} tabs={[{ key: 'payments', label: t.paymentsTabName, count: payments.length }, { key: 'history', label: t.history }]} />

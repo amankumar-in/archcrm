@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
@@ -37,7 +38,8 @@ export function ChecklistsSettings() {
   ];
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>} />
+      <BackToSettings />
+      <PageHeader title={t.title} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>} />
       <DataTable
         id="visit-checklists"
         rows={q.data?.checklists ?? []}
@@ -114,7 +116,7 @@ function ChecklistPanel({ list, purposes, onClose, onSaved }: { list: Checklist 
           </div>
           <div className="field">
             <Label htmlFor="cl-purposes">{t.purposes}</Label>
-            <Select inputId="cl-purposes" isMulti options={purposeOptions} value={purposeOptions.filter((o) => chosen.includes(o.value))} onChange={(l) => setChosen(l.map((o) => o.value))} placeholder={t.everyVisit} />
+            <Select classNamePrefix="modal-select" inputId="cl-purposes" isMulti options={purposeOptions} value={purposeOptions.filter((o) => chosen.includes(o.value))} onChange={(l) => setChosen(l.map((o) => o.value))} placeholder={t.everyVisit} />
             <HelperMessage>{t.purposesHelp}</HelperMessage>
           </div>
           <fieldset className="fieldset fb">
@@ -123,7 +125,7 @@ function ChecklistPanel({ list, purposes, onClose, onSaved }: { list: Checklist 
               <div key={it.id} className="fb-q">
                 <div className="auto-row">
                   <Textfield aria-label={t.itemLabel} placeholder={t.itemPlaceholder} value={it.label} onChange={(e) => patch(i, { label: e.currentTarget.value })} />
-                  <Select aria-label={t.itemType} options={types.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: it.type, label: t.types[it.type] }} onChange={(o) => o && patch(i, { type: o.value })} />
+                  <Select classNamePrefix="modal-select" aria-label={t.itemType} options={types.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: it.type, label: t.types[it.type] }} onChange={(o) => o && patch(i, { type: o.value })} />
                 </div>
                 <div className="auto-row">
                   {it.type === 'choice' && <Textfield aria-label={t.options} placeholder={t.optionsPlaceholder} value={(it.options ?? []).join(', ')} onChange={(e) => patch(i, { options: e.currentTarget.value.split(',').map((x) => x.trim()).filter(Boolean) })} />}

@@ -42,7 +42,7 @@ export function CampaignsPage() {
     { key: 'when', label: t.col.when, value: when, filter: 'date', render: (c) => (when(c) ? formatDateTime(when(c)!) : <span className="muted">{t.notSent}</span>) },
     { key: 'by', label: t.col.by, value: (c) => c.by, secondary: true, render: (c) => c.by ?? '' },
   ];
-  const empty = <EmptyState header={t.emptyTitle} description={t.emptyBody} primaryAction={add} />;
+  const empty = <EmptyState header={t.emptyTitle} primaryAction={isMobile ? add : undefined} />;
   if (isMobile) {
     const rows = (q.data?.campaigns ?? []).filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()) && (!statuses.length || statuses.includes(c.status)));
     return (
@@ -86,7 +86,7 @@ export function CampaignsPage() {
   }
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.navGroups.sales }]} title={t.title} description={t.intro} actions={add} />
+      <PageHeader title={t.title} actions={add} />
       <div className="list-panel">
         <ErrorNotice error={q.error} />
         {q.isPending ? (

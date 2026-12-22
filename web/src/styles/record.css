@@ -575,21 +575,21 @@ details.linked-line > summary {
 .stage-card {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-125, 0.625rem);
-  padding: var(--ds-space-150) var(--ds-space-200);
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-100);
 }
 
-.stage-row {
+/* Every stage and the ways it ends share one line and one height. */
+.stage-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: stretch;
-  gap: var(--ds-space-100) var(--ds-space-150);
+  gap: var(--ds-space-100);
 }
 
 .stage-steps {
   display: flex;
   flex: 1;
-  gap: var(--ds-space-075);
+  gap: var(--ds-space-025);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -598,7 +598,7 @@ details.linked-line > summary {
 
 .stage-cell {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   min-inline-size: 0;
 }
 
@@ -610,14 +610,20 @@ details.linked-line > summary {
   justify-content: center;
   min-inline-size: 0;
   min-block-size: 3rem;
-  padding: var(--ds-space-050) var(--ds-space-100);
+  padding: var(--ds-space-050);
   border: 0;
   border-radius: var(--ds-radius-small);
   background-color: var(--ds-background-neutral);
   color: var(--ds-text-subtle);
-  font: var(--app-font-control-small);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-medium);
+  line-height: 1.2;
   text-align: center;
   cursor: pointer;
+}
+
+.stage-btn:disabled {
+  cursor: default;
 }
 
 .stage-btn:hover:enabled {
@@ -633,7 +639,6 @@ details.linked-line > summary {
 .stage-btn.is-now {
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);
-  cursor: default;
 }
 
 .stage-days {
@@ -644,19 +649,36 @@ details.linked-line > summary {
 
 .stage-ends {
   display: flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-  padding-inline-start: var(--ds-space-150);
-  border-inline-start: var(--ds-border-width) solid var(--ds-border);
+  flex: none;
+  gap: var(--ds-space-025);
 }
 
-.stage-won {
-  border-color: var(--ds-border-success);
-  color: var(--ds-text-success);
+.stage-ends .stage-btn {
+  flex: none;
+  padding-inline: var(--ds-space-100);
+  background: none;
+  color: var(--ds-text);
 }
 
-.stage-won.is-on {
-  background-color: var(--ds-background-success);
+.stage-ends .stage-btn:hover:enabled {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+/* On a phone: how far along, as a line of parts, and the stage by name. */
+.stage-segs {
+  display: flex;
+  gap: var(--ds-space-025);
+}
+
+.stage-segs > span {
+  flex: 1;
+  block-size: 0.25rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+}
+
+.stage-segs > .is-on {
+  background-color: var(--ds-background-success-bold);
 }
 
 .next-card,
@@ -664,26 +686,6 @@ details.linked-line > summary {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-125, 0.625rem);
-}
-
-@media (width < 48rem) {
-  .stage-steps {
-    flex-wrap: wrap;
-  }
-
-  .stage-cell {
-    flex: 1 1 30%;
-  }
-
-  .stage-ends {
-    flex-basis: 100%;
-    padding-inline-start: 0;
-    border: 0;
-  }
-
-  .stage-ends > .btn {
-    flex: 1;
-  }
 }
 
 .rec-acts > :last-child:not(.btn-primary) {
@@ -735,29 +737,6 @@ details.linked-line > summary {
   font: var(--app-font-detail);
 }
 
-/* What a booking will do, as numbered lines before the button. */
-.book-steps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-075);
-}
-
-.book-steps > p {
-  margin: 0;
-}
-
-.book-steps > ol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-050);
-  margin: 0;
-  padding-inline-start: var(--ds-space-250);
-}
-
-.book-steps > ol > li {
-  margin: 0;
-}
-
 /* ---------- A hub record (a project): section tabs across the page, figures, then the work ---------- */
 .hub-tabs {
   flex-wrap: wrap;
@@ -797,6 +776,15 @@ details.linked-line > summary {
 .tile-sub.text-success,
 .tile-sub.text-warning {
   font-weight: var(--ds-font-weight-semibold);
+}
+
+.tile-sub.text-danger,
+.cell-sub.text-danger {
+  color: var(--ds-text-danger);
+}
+
+.tile-sub.text-warning {
+  color: var(--ds-text-warning);
 }
 
 .proj-schedule {
@@ -932,8 +920,14 @@ details.linked-line > summary {
   }
 }
 
-.proj-tab > .rec-card + .rec-card {
-  margin-block-start: 0;
+/* Change orders: the contract as one sum. */
+.co-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--ds-space-150);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Purchase order ---------- */
@@ -1160,7 +1154,6 @@ details.linked-line > summary {
   }
 
   .up-head {
-    flex-wrap: nowrap;
     gap: var(--ds-space-050);
   }
 
@@ -1368,4 +1361,52 @@ details.linked-line > summary {
 /* A long address shows all its lines instead of being cut at one. */
 .create-form textarea {
   field-sizing: content;
+}
+
+/* What the job has cost: date, who and what, how much. */
+.cost-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cost-rows li {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  align-items: baseline;
+  gap: var(--ds-space-150);
+  padding-block: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.cost-rows li:last-child {
+  border-block-end: 0;
+}
+
+.cost-main {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--ds-space-100);
+  min-inline-size: 0;
+}
+
+.cost-amount {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* Who the project is for, found in Contacts: its matches need the whole row. */
+.create-row > .client-search,
+.create-row > :has(.client-chosen) {
+  grid-column: 1 / -1;
+}
+
+/* Upcoming: its three ways to add move under the title, together, rather than run into it. */
+.up-head {
+  flex-wrap: wrap;
+  column-gap: var(--ds-space-100);
+}
+
+.up-head > .card-title {
+  padding-inline-end: var(--ds-space-200);
 }

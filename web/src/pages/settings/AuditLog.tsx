@@ -1,7 +1,8 @@
+import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import { PersonSelect } from '../../components/People';
 import { DownloadIcon } from '../../ui/icons';
-import Select from '@atlaskit/select';
+import { TextSelect } from '../../components/TextSelect';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
@@ -35,26 +36,27 @@ export function AuditLog() {
   const what = (e: Entry) => {
     const [area, verb] = e.action.split('.');
     if (e.action === 'signin') return t.signin;
+    if (area === 'firm' && verb === 'post') return `${t.verbs.patch} ${t.areas.firm}`;
     if (area === 'support') return verb === 'started' ? t.supportStarted : t.supportEnded;
     return `${t.verbs[verb as 'post'] ?? verb} ${t.areas[area as 'roles'] ?? t.otherArea((area ?? '').replaceAll('-', ' '))}`;
   };
   const who = (e: Entry) => (e.support ? t.supportFor(e.who ?? '') : (e.who ?? ''));
   const columns: Array<Column<Entry>> = [
     { key: 'at', label: t.colWhen, fixed: true, render: (e) => formatDateTime(e.at), value: (e) => e.at, filter: 'date' },
-    { key: 'who', label: t.colWho, render: (e) => who(e) || '—', value: (e) => who(e) },
+    { key: 'who', label: t.colWho, render: (e) => who(e), value: (e) => who(e) },
     { key: 'what', label: t.colWhat, render: (e) => what(e), value: (e) => what(e), filter: 'text' },
-    { key: 'target', label: t.colTarget, render: (e) => e.target ?? '—', value: (e) => e.target ?? '' },
-    { key: 'ip', label: t.colIp, secondary: true, render: (e) => e.ip ?? '—', value: (e) => e.ip ?? '' },
+    { key: 'target', label: t.colTarget, render: (e) => e.target ?? '', value: (e) => e.target ?? '' },
   ];
-  const kinds = (['all', 'changes', 'deletions', 'signins', 'support'] as const).map((k) => ({ value: k, label: t.kinds[k] }));
-  const dayOptions = [7, 30, 90, 365].map((d) => ({ value: d, label: t.lastDays(d) }));
+  const kinds = (['all', 'changes', 'deletions', 'signins', 'support'] as const).map((k) => ({ key: k, label: t.kinds[k] }));
+  const dayOptions = [7, 30, 90, 365].map((d) => ({ key: String(d), label: t.lastDays(d) }));
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
-      <div className="auto-row">
-        <Select aria-label={t.kind} options={kinds} value={kinds.find((k) => k.value === kind)} onChange={(o) => o && setKind(o.value)} />
-        <Select aria-label={t.period} options={dayOptions} value={dayOptions.find((d) => d.value === days)} onChange={(o) => o && setDays(o.value)} />
-        <PersonSelect label={t.person} clearable placeholder={t.everyone} value={userId} onChange={setUserId} />
+      <BackToSettings />
+      <PageHeader title={t.title} />
+      <div className="hstack">
+        <TextSelect label={t.kind} options={kinds} value={kind} onChange={setKind} />
+        <TextSelect label={t.period} options={dayOptions} value={String(days)} onChange={(v) => setDays(Number(v))} />
+        <PersonSelect inline label={t.person} clearable placeholder={t.everyone} value={userId} onChange={setUserId} />
       </div>
       {q.isPending ? <Loading /> : q.error ? <ErrorNotice error={q.error} /> : <DataTable id="audit" rows={q.data.entries} columns={columns} rowKey={(e) => e.id} noun={t.count} exportName="audit-log" empty={<p className="muted">{t.empty}</p>} />}
     </>
@@ -84,7 +86,8 @@ export function DataPrivacy() {
   };
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.privacyTitle} description={t.privacyIntro} />
+      <BackToSettings />
+      <PageHeader title={t.privacyTitle} />
       <div className="lgrid lgrid-2">
         <Panel title={t.exportTitle}>
           <div className="stack">

@@ -886,6 +886,7 @@
 }
 
 .mw-kind {
+  white-space: nowrap;
   padding: 0 var(--ds-space-075);
   border-radius: var(--ds-radius-xsmall);
   font: var(--ds-font-body-small);
@@ -1297,4 +1298,9 @@ h2.mw-head.is-late {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ds-space-100) var(--ds-space-200);
+}
+
+.call-form {
+  display: grid;
+  gap: var(--ds-space-150);
 }

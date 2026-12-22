@@ -1,5 +1,4 @@
 import type { ComponentType } from 'react';
-import { BoardIcon } from '../ui/icons';
 import { CommentIcon } from '../ui/icons';
 import { CalendarIcon } from '../ui/icons';
 import { ChartBarIcon } from '../ui/icons';
@@ -25,6 +24,8 @@ export interface NavItem {
   key: string;
   label: string;
   path: string;
+  /** Other addresses that are this item, such as the one it had before. */
+  also?: string[];
   icon: ComponentType<NewCoreIconProps>;
   /** Permission needed to see the item. Undefined means everyone. */
   permission?: string;
@@ -47,10 +48,8 @@ const item = {
   dashboard: { tone: 'blue', key: 'home', label: n.dashboard, path: '/app', icon: HomeIcon },
   inbox: { tone: 'green', key: 'inbox', label: n.inbox, path: '/app/inbox', icon: CommentIcon, permission: 'leads.view',
     summary: 'Every client’s WhatsApp conversation in one place.' },
-  leads: { tone: 'teal', key: 'leads', label: n.leads, path: '/app/leads', icon: PersonAddIcon, permission: 'leads.view',
-    summary: 'Enquiries from ads, your website, WhatsApp, walk-ins and referrals, in one list.' },
-  pipeline: { tone: 'orange', key: 'pipeline', label: n.pipeline, path: '/app/pipeline', icon: BoardIcon, permission: 'deals.view',
-    summary: 'Deals by stage, from first enquiry to booking advance.' },
+  leads: { tone: 'teal', key: 'leads', label: n.leads, path: '/app/leads', also: ['/app/pipeline'], icon: PersonAddIcon, anyOf: ['leads.view', 'deals.view'],
+    summary: 'Every client from the first call to the booking, by stage.' },
   contacts: { tone: 'yellow', key: 'contacts', label: n.contacts, path: '/app/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
     summary: 'Clients, builders, channel partners, vendors and referrers.' },
   campaigns: { tone: 'red', key: 'campaigns', label: n.campaigns, path: '/app/campaigns', icon: MegaphoneIcon, permission: 'campaigns.view',
@@ -78,15 +77,18 @@ const item = {
 } satisfies Record<string, NavItem>;
 
 /**
- * The menu grouped by the spine (spec step 4): your day first, then Sales (Lead → Deal → Quote), then Projects with
- * the work that happens on them, then Money. Recent projects are added under Projects by the shell.
+ * The menu grouped by the work: your day first, then Sales (a lead, its quotation, the person), then Projects with what
+ * happens on them, then Money in and out. Recent projects are added under Projects by the shell.
  */
 export const navSections: NavSection[] = [
   { items: [item.dashboard, item.inbox, item.tasks, item.calendar] },
-  { title: labels.navGroups.sales, items: [item.leads, item.pipeline, item.quotations, item.contacts, item.campaigns] },
-  { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.map, item.purchase, item.documents] },
-  { title: labels.navGroups.money, items: [item.invoices, item.reports] },
+  { title: labels.navGroups.sales, items: [item.leads, item.quotations, item.contacts, item.campaigns] },
+  { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.documents] },
+  { title: labels.navGroups.money, items: [item.invoices, item.purchase, item.reports] },
 ];
+
+/** Pages without a menu line of their own: the map opens from Site visits, by its shortcut and from search. */
+export const otherPages: NavItem[] = [item.map];
 
 /** Whether a person with these permissions sees the item. */
 export const seesItem = (i: Pick<NavItem, 'permission' | 'anyOf'>, can: (p: string) => boolean) => (!i.permission || can(i.permission)) && (!i.anyOf || i.anyOf.some(can));
@@ -100,7 +102,7 @@ const tabsByRole: Record<string, string[]> = {
   owner: ['home', 'leads', 'projects', 'tasks'],
   admin: ['home', 'leads', 'projects', 'tasks'],
   sales: ['home', 'leads', 'site-visits', 'tasks'],
-  designer: ['home', 'pipeline', 'projects', 'tasks'],
+  designer: ['home', 'leads', 'projects', 'tasks'],
   site_supervisor: ['home', 'projects', 'site-visits', 'tasks'],
   accounts: ['home', 'invoices', 'purchase', 'projects'],
 };
@@ -111,6 +113,6 @@ export const mobileTabsFor = (roleKey: string | undefined) => tabsByRole[roleKey
 export function moduleFor(pathname: string): NavItem | undefined {
   const all = Object.values(item) as NavItem[];
   return all
-    .filter((i) => (i.path === '/app' ? pathname === '/app' : pathname === i.path || pathname.startsWith(`${i.path}/`)))
+    .filter((i) => (i.path === '/app' ? pathname === '/app' : [i.path, ...(i.also ?? [])].some((x) => pathname === x || pathname.startsWith(`${x}/`))))
     .sort((a, b) => b.path.length - a.path.length)[0];
 }

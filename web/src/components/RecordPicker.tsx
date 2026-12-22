@@ -13,7 +13,7 @@ export function RecordPicker({ object, id, value, onChange, placeholder, invalid
   // The list is short when it opens and grows as results arrive, so the side with room is chosen up front.
   const [above, setAbove] = useState(false);
   return (
-    <AsyncSelect
+    <AsyncSelect className="is-search"
       key={object}
       inputId={id}
       aria-label={label}

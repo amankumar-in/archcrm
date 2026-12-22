@@ -302,14 +302,17 @@
 
 /* Keep Save reachable on long forms on phones, above the tab bar. */
 .form-actions-sticky {
-  /* Primary on the far right, Cancel beside it (approved design form footer). */
-  flex-direction: row-reverse;
-  justify-content: flex-start;
+  /* Cancel, then the main button, bottom right, whatever order the form lists them in. */
+  justify-content: flex-end;
   position: sticky;
   inset-block-end: calc(var(--ds-space-800, 4rem) + env(safe-area-inset-bottom));
   z-index: 1;
   padding: var(--ds-space-150) 0;
   background-color: var(--ds-surface);
+}
+
+.form-actions-sticky > .btn-primary {
+  order: 1;
 }
 
 @media (width >= 48rem) {
@@ -1447,36 +1450,70 @@ dl.qdoc-totals dd {
   }
 }
 
-/* One person among other details: the name and an arrow, no box, like every other choice made of words. */
+/* Every dropdown in the app: the answer in words and an arrow. A box is only for typing, so only a search keeps one. */
 .person-inline {
   display: inline-block;
   min-inline-size: 0;
 }
 
-.person-inline .modal-select__control.modal-select__control {
+.modal-select__control.modal-select__control {
+  justify-content: flex-start;
   min-block-size: var(--app-control-height-small);
+  padding: 0;
   border-color: transparent;
+  border-inline-width: 0;
   background: none;
   box-shadow: none;
   font: var(--app-font-control);
   cursor: pointer;
 }
 
-.person-inline .modal-select__value-container.modal-select__value-container {
+.modal-select__control.modal-select__control--is-focused {
+  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
+}
+
+.modal-select__value-container.modal-select__value-container {
+  flex: 0 1 auto;
   padding-inline: 0;
 }
 
-.person-inline .modal-select__single-value {
+.modal-select__single-value,
+.modal-select__placeholder {
   font: var(--app-font-control);
 }
 
-.person-inline .modal-select__indicator.modal-select__indicator {
+.modal-select__placeholder.modal-select__placeholder {
+  color: var(--ds-link);
+}
+
+.modal-select__indicator.modal-select__indicator {
   padding-inline: var(--ds-space-025) 0;
 }
 
-.person-inline:has(:focus-visible) {
-  border-radius: var(--ds-radius-small);
-  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
+[data-invalid] .modal-select__control.modal-select__control {
+  border-color: var(--ds-border-danger);
+}
+
+/* The words start where the label above them starts. */
+.modal-select__single-value.modal-select__single-value,
+.modal-select__placeholder.modal-select__placeholder {
+  margin-inline: 0;
+}
+
+.is-search .modal-select__control.modal-select__control {
+  border-inline-width: var(--ds-border-width);
+  border-color: var(--ds-border-input);
+  background-color: var(--ds-background-input);
+}
+
+.is-search .modal-select__value-container.modal-select__value-container {
+  flex: 1 1 auto;
+  padding-inline: var(--ds-space-100);
+}
+
+.is-search .modal-select__placeholder.modal-select__placeholder {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body);
 }
 
 .person-icon {

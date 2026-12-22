@@ -5,10 +5,10 @@ import { FilePick } from '../../components/FilePick';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ViewPicker } from '../../components/ViewPicker';
@@ -22,8 +22,9 @@ import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
+import { toast } from '../../components/Toast';
 import { useSession } from '../../session/SessionProvider';
-import { type Carried, costHeads, modeOptions } from './BillPages';
+import { type Carried, costHeads, modeOptions, OrdersToBill } from './BillPages';
 import { DayChoice, Figures, PhoneRows, PurchaseHead } from './parts';
 import { CashPanel, useCash } from './CashPanel';
 import { nowIst, num, PaidThroughField, ProjectSelect, VendorSelect } from './pickers';
@@ -72,14 +73,11 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const location = useLocation();
   const isMobile = useIsMobile();
-  // Sent here from "New bill" because it turned out to be paid already: the window opens with what was typed.
-  const carried = (location.state as { expense?: Carried } | null)?.expense;
   const view = projectId ? 'all' : (params.get('view') ?? 'all');
   const shows = projectId ? 'expenses' : (params.get('show') ?? 'expenses');
-  const [picked, setEditing] = useState<ExpenseRow | 'new' | null>(carried ? 'new' : null);
+  // Create's "Expense" lands here with ?new=1, and &project= when it was pressed on a job.
+  const [picked, setEditing] = useState<ExpenseRow | 'new' | null>(!projectId && params.has('new') ? 'new' : null);
   const q = useQuery({
     queryKey: ['expenses', view, projectId ?? ''],
     queryFn: () => api<{ expenses: ExpenseRow[]; total: number; paidThrough: string[]; approvalLimit: number | null }>(`/api/expenses?view=${view}${projectId ? `&projectId=${projectId}` : ''}`),
@@ -91,8 +89,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
   const editing = picked ?? (openId ? (q.data?.expenses.find((e) => e.id === openId) ?? null) : null);
   const closeModal = () => {
     setEditing(null);
-    if (carried) navigate(location.pathname + location.search, { replace: true });
-    else if (openId) setParams(view === 'all' ? {} : { view }, { replace: true });
+    if (openId || params.has('new')) setParams(view === 'all' ? {} : { view }, { replace: true });
   };
   const limit = q.data?.approvalLimit;
   const rows = q.data?.expenses ?? [];
@@ -130,6 +127,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
         ) : (
           <DataTable
             id={projectId ? 'project-expenses' : 'expenses'}
+            ownViews
             noun={(n) => `${n} ${n === 1 ? 'expense' : 'expenses'}`}
             rows={rows}
             rowKey={(e) => e.id}
@@ -162,7 +160,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
           />
         )}
       </div>
-      {editing && <ExpenseModal key={editing === 'new' ? 'new' : editing.id} expense={editing === 'new' ? null : editing} projectId={projectId} carried={editing === 'new' ? carried : undefined} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={closeModal} onDone={() => Promise.all([queryClient.invalidateQueries({ queryKey: ['cash-advances'] }), queryClient.invalidateQueries({ queryKey: ['expenses'] }), queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] })])} />}
+      {editing && <ExpenseModal key={editing === 'new' ? 'new' : editing.id} expense={editing === 'new' ? null : editing} projectId={projectId} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={closeModal} onDone={() => Promise.all([queryClient.invalidateQueries({ queryKey: ['cash-advances'] }), queryClient.invalidateQueries({ queryKey: ['expenses'] }), queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] })])} />}
     </>
   );
   if (projectId)
@@ -249,7 +247,8 @@ function RecurringExpenses({ rows }: { rows: Recurring[] }) {
   );
 }
 
-export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose, onDone }: { expense: ExpenseRow | null; projectId?: string; carried?: Carried; paidThrough: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
+/** One window for money going out. "Paid already?" decides what it becomes: an expense, or a vendor's unpaid bill. */
+export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough, onClose, onDone }: { expense: ExpenseRow | null; projectId?: string; startAs?: 'paid' | 'later'; paidThrough: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
   const cash = useCash().data;
   const [reason, setReason] = useState<string | null>(null);
   const { workspace, can } = useSession();
@@ -257,12 +256,12 @@ export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose
   const e = expense;
   const [v, setV] = useState({
     date: e?.date ?? nowIst(),
-    description: e?.description ?? carried?.description ?? '',
-    costCode: e?.costCode ?? 'Other',
-    project: e?.projectId ? { id: e.projectId, label: e.projectName ?? '' } : (carried?.project ?? null),
-    amount: e ? String(e.amount) : (carried?.amount ?? ''),
+    description: e?.description ?? '',
+    costCode: e?.costCode ?? '',
+    project: e?.projectId ? { id: e.projectId, label: e.projectName ?? '' } : null,
+    amount: e ? String(e.amount) : '',
     gstRate: e ? String(Number(e.gstRate)) : '0',
-    vendor: e?.vendorId || e?.vendorName ? { id: e.vendorId ?? '', label: e.vendorName ?? '' } : carried?.vendor ? carried.vendor : carried?.vendorName ? { id: '', label: carried.vendorName } : null,
+    vendor: e?.vendorId || e?.vendorName ? { id: e.vendorId ?? '', label: e.vendorName ?? '' } : null,
     invoiceNumber: e?.invoiceNumber ?? '',
     mode: e?.mode ?? 'cash',
     paidThrough: e?.paidThrough ?? paidThrough.find((p) => /petty/i.test(p)) ?? paidThrough[0] ?? '',
@@ -276,8 +275,14 @@ export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose
     repeatEvery: '1-month',
     repeatEnds: '',
   });
-  const [file, setFile] = useState<File | null>(carried?.file ?? null);
+  const [file, setFile] = useState<File | null>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [params] = useSearchParams();
+  const [how, setHow] = useState(startAs);
+  const later = how === 'later' && !e;
+  const [vendorFacts, setVendorFacts] = useState<{ gstin: string | null; state: string | null }>({ gstin: null, state: null });
+  const [terms, setTerms] = useState('15');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const gstOptions = [{ key: '0', label: t.gstNone }, ...(workspace?.gstRates ?? [5, 18, 40]).filter((g) => g > 0).map((g) => ({ key: String(g), label: `${g}%` }))];
@@ -303,16 +308,66 @@ export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose
     }
   };
   const locked = Boolean(e && e.status === 'invoiced');
-  // Not paid yet means it is a bill: the same facts go to that form, nothing typed twice.
-  const payLater = () => {
+  // Opened from a job or a vendor: they are already answered.
+  const forProject = e ? null : params.get('project');
+  const forVendor = e ? null : params.get('vendor');
+  useEffect(() => {
+    if (forProject) void api<{ project: { id: string; name: string } }>(`/api/projects/${forProject}`).then((r) => setV((cur) => ({ ...cur, project: { id: r.project.id, label: r.project.name } })));
+    if (forVendor)
+      void api<{ vendor: { id: string; name: string; company: string | null; gstin: string | null; state: string | null } }>(`/api/vendors/${forVendor}`).then((r) => {
+        setV((cur) => ({ ...cur, vendor: { id: r.vendor.id, label: r.vendor.company ?? r.vendor.name } }));
+        setVendorFacts({ gstin: r.vendor.gstin, state: r.vendor.state });
+      });
+  }, [forProject, forVendor]);
+  // Items line by line and TDS live on the full bill, which takes what has been typed here.
+  const fullBill = () => {
     const state: Carried = { vendor: v.vendor?.id ? v.vendor : null, vendorName: v.vendor?.label, project: v.project, amount: v.amount, description: v.description, file };
     onClose();
     navigate('/app/purchase/bills/new', { state: { bill: state } });
   };
+  const saveBill = async () => {
+    const who = v.vendor?.label.trim();
+    if (!who) return setError(new Error(t.needVendor));
+    if (!(num(v.amount) > 0) || !v.description.trim()) return setError(new Error(`${t.amountIncl}: ${t.spentOn}`));
+    setBusy(true);
+    setError(null);
+    try {
+      const gstRate = num(v.gstRate);
+      const res = await api<{ bill: { id: string } }>('/api/purchase-bills', {
+        method: 'POST',
+        json: {
+          vendorId: v.vendor?.id || null,
+          vendorName: who,
+          vendorGstin: vendorFacts.gstin,
+          vendorState: vendorFacts.state,
+          projectId: projectId ?? v.project?.id ?? null,
+          vendorBillNumber: v.invoiceNumber || null,
+          billDate: v.date,
+          paymentTermsDays: Number(terms),
+          costCode: v.costCode || null,
+          // The amount typed is what is owed, so the rate is that amount before whatever GST is in it.
+          items: [{ description: v.description.trim(), unit: 'nos', quantity: 1, rate: Math.round((num(v.amount) / (1 + gstRate / 100)) * 100) / 100, discountPercent: 0, gstRate, itcEligible: v.itcEligible || gstRate > 0, costCode: v.costCode || null }],
+        },
+      });
+      if (file) {
+        const form = new FormData();
+        form.append('file', file);
+        await api(`/api/purchase-bills/${res.bill.id}/attachment`, { method: 'POST', body: form }).catch((err: Error) => toast(err.message, { kind: 'warning' }));
+      }
+      await queryClient.invalidateQueries({ queryKey: ['purchase-bills'] });
+      toast(t.billSaved(who));
+      onClose();
+      navigate(`/app/purchase/bills/${res.bill.id}`);
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <ModalDialog onClose={onClose} width="medium" shouldScrollInViewport>
       <ModalHeader>
-        <ModalTitle>{e ? `${t.editExpense} ${expenseNumber(e.number)}` : t.newExpense}</ModalTitle>
+        <ModalTitle>{e ? `${t.editExpense} ${expenseNumber(e.number)}` : later ? t.newBillShort : t.newExpense}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <fieldset className="fieldset form" disabled={locked}>
@@ -320,46 +375,68 @@ export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose
           {e?.approval === 'rejected' && e.rejectReason && <p className="text-warning">{c.rejectedNote(e.rejectReason)}</p>}
           {e?.approval === 'pending' && <p className="muted">{c.waiting}</p>}
           {reason !== null && <TextField id="ex-reject" label={c.rejectReason} required value={reason} onChange={setReason} />}
-          {!e && can('costs.view') && <Picks label={t.how.label} options={[{ key: 'paid', label: t.how.paid }, { key: 'later', label: t.how.later }]} value="paid" onChange={(k) => k === 'later' && payLater()} />}
+          {!e && can('costs.view') && (
+            <div className="field">
+              <span className="field-legend">{t.how.label}</span>
+              <Picks label={t.how.label} options={[{ key: 'paid', label: t.how.paid }, { key: 'later', label: t.how.later }]} value={how} onChange={(k) => setHow(k as 'paid' | 'later')} />
+            </div>
+          )}
+          {later && v.vendor?.id && <OrdersToBill vendorId={v.vendor.id} onError={setError} />}
+          <div className="form-grid form-grid-pair">
+            <MoneyField id="ex-amt" label={later ? t.amountOwed : t.amountIncl} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+            <TextField id="ex-what" label={t.spentOn} required value={v.description} onChange={(description) => setV({ ...v, description })} />
+          </div>
+          <div className="form-grid form-grid-pair">
+            {!projectId && <ProjectSelect id="ex-project" label={t.project} value={v.project} onChange={(project) => setV({ ...v, project })} />}
+            {can('costs.view') && (
+              <VendorSelect
+                id="ex-vendor"
+                label={later ? t.owedTo : t.paidTo}
+                value={v.vendor}
+                onName={(name) => {
+                  setV({ ...v, vendor: { id: '', label: name }, gstRate: '0' });
+                  setVendorFacts({ gstin: null, state: null });
+                }}
+                onChange={(x) => {
+                  // GST is assumed only for a vendor who has a GSTIN.
+                  setV({ ...v, vendor: x ? { id: x.id, label: x.company ?? x.name } : null, gstRate: later && x?.gstin ? '18' : '0' });
+                  setVendorFacts({ gstin: x?.gstin ?? null, state: x?.state ?? null });
+                }}
+              />
+            )}
+            {!later && holders.length > 1 && <SelectField id="ex-holder" label={c.paidFrom} options={holders} value={holder} onChange={(k) => setV({ ...v, holder: k ?? 'firm' })} hint={holder !== 'firm' ? c.paidFromHint : undefined} />}
+          </div>
+          <DayChoice id="ex-date" label={later ? t.billDate : t.colDate} value={v.date} onChange={(date) => setV({ ...v, date })} />
           <div className="field">
-            <span className="field-legend">{t.receipt}</span>
+            <span className="field-legend">{t.photoSlip}</span>
             {e?.hasReceipt && !file && <a href={`${API_URL}/api/expenses/${e.id}/receipt?ws=${activeWorkspace.get() ?? ''}`} target="_blank" rel="noopener noreferrer">{t.viewReceipt}</a>}
             <FilePick id="ex-receipt" accept="image/*,application/pdf" files={file ? [file] : []} onFiles={(f) => setFile(f[0] ?? null)} />
           </div>
-          <div className="form-grid form-grid-pair">
-            <MoneyField id="ex-amt" label={t.amountIncl} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-            <TextField id="ex-what" label={t.spentOn} required value={v.description} onChange={(description) => setV({ ...v, description })} />
-          </div>
-          <DayChoice id="ex-date" label={t.colDate} value={v.date} onChange={(date) => setV({ ...v, date })} />
-          <div className="form-grid form-grid-pair">
-            {!projectId && <ProjectSelect id="ex-project" label={t.project} value={v.project} onChange={(project) => setV({ ...v, project })} />}
-            <SelectField id="ex-head" label={t.costHead} options={costHeads.map((c) => ({ key: c, label: c }))} value={v.costCode} onChange={(costCode) => setV({ ...v, costCode: costCode ?? 'Other' })} />
-            <SelectField id="ex-holder" label={c.paidFrom} options={holders} value={holder} onChange={(k) => setV({ ...v, holder: k ?? 'firm' })} hint={holder !== 'firm' ? c.paidFromHint : undefined} />
-            {holder === 'firm' && <PaidThroughField id="ex-through" value={v.paidThrough} onChange={(x) => setV({ ...v, paidThrough: x })} options={paidThrough} hint={null} />}
-          </div>
-          <Checkbox label={t.billable} isChecked={v.billable} onChange={(ev) => setV({ ...v, billable: ev.currentTarget.checked })} />
           <div className="folds">
             <details className="fold">
               <summary>
                 <span className="fold-title">{t.moreDetails}</span>
-                <span className="fill">{[v.vendor?.label, v.invoiceNumber, v.gstRate !== '0' ? `GST ${v.gstRate}%` : null, v.reference].filter(Boolean).join(' · ') || t.moreDetailsSum}</span>
+                <span className="fill">{[v.costCode, v.invoiceNumber, v.gstRate !== '0' ? `GST ${v.gstRate}%` : null, later ? t.termsDays(Number(terms)) : v.paidThrough].filter(Boolean).join(' · ')}</span>
                 <ChevronDownIcon label="" size="small" color="currentColor" />
               </summary>
               <div className="form">
                 <div className="form-grid form-grid-pair">
-                  {can('costs.view') && <VendorSelect id="ex-vendor" label={t.vendorOptional} value={v.vendor} onName={(name) => setV({ ...v, vendor: { id: '', label: name } })} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null })} />}
-                  <TextField id="ex-inv" label={t.invoiceNo} value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />
+                  <SelectField id="ex-head" label={t.costHead} placeholder={t.costHead} clearable options={costHeads.map((h) => ({ key: h, label: h }))} value={v.costCode || null} onChange={(costCode) => setV({ ...v, costCode: costCode ?? '' })} />
+                  <TextField id="ex-inv" label={t.vendorBillNo} value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />
                   <SelectField id="ex-gst" label={t.gstIn} options={gstOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '0' })} />
-                  <SelectField id="ex-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'cash' })} />
-                  <TextField id="ex-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+                  {later && <SelectField id="ex-terms" label={t.terms} options={t.termOptions.filter((o) => o.key !== 'custom')} value={terms} onChange={(x) => setTerms(x ?? '15')} />}
+                  {!later && holder === 'firm' && <PaidThroughField id="ex-through" value={v.paidThrough} onChange={(x) => setV({ ...v, paidThrough: x })} options={paidThrough} hint={null} />}
+                  {!later && <SelectField id="ex-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'cash' })} />}
+                  {!later && <TextField id="ex-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />}
                 </div>
-                {v.gstRate !== '0' && (
+                {!later && <Checkbox label={t.billable} isChecked={v.billable} onChange={(ev) => setV({ ...v, billable: ev.currentTarget.checked })} />}
+                {!later && v.gstRate !== '0' && (
                   <>
                     <Checkbox label={t.itcEligible} isChecked={v.itcEligible} onChange={(ev) => setV({ ...v, itcEligible: ev.currentTarget.checked })} />
                     <Checkbox label={t.reverseCharge} isChecked={v.reverseCharge} onChange={(ev) => setV({ ...v, reverseCharge: ev.currentTarget.checked })} />
                   </>
                 )}
-                {!e && (
+                {!later && !e && (
                   <>
                     <Checkbox label={t.repeatExpense} isChecked={v.repeat} onChange={(ev) => setV({ ...v, repeat: ev.currentTarget.checked })} />
                     {v.repeat && (
@@ -370,6 +447,7 @@ export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose
                     )}
                   </>
                 )}
+                {later && <Button onClick={fullBill}>{t.linesAndTds}</Button>}
               </div>
             </details>
           </div>
@@ -401,13 +479,14 @@ export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose
             appearance={e?.approval === 'pending' && e.canApprove ? 'default' : 'primary'}
             isLoading={busy}
             onClick={async () => {
+              if (later) return saveBill();
               setBusy(true);
               setError(null);
               try {
                 const json = {
                   date: v.date,
                   projectId: projectId ?? v.project?.id ?? null,
-                  costCode: v.costCode,
+                  costCode: v.costCode || 'Other',
                   description: v.description,
                   vendorId: v.vendor?.id || null,
                   vendorName: v.vendor?.label ?? null,
@@ -431,6 +510,7 @@ export function ExpenseModal({ expense, projectId, carried, paidThrough, onClose
                   await api(`/api/expenses/${id}/receipt`, { method: 'POST', body: form });
                 }
                 await onDone();
+                if (!e) toast(t.expenseSaved);
                 onClose();
               } catch (err) {
                 setError(err as Error);

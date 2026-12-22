@@ -4,6 +4,7 @@ import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { carryLeadToDeal } from '../lib/spine.js';
 import { recordNumber } from '../lib/search.js';
 import { startProject } from '../lib/booking.js';
+import { contractFromLead } from '../lib/lead-value.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
@@ -131,6 +132,29 @@ const jobName = (l: typeof lead.$inferSelect) => {
  */
 const isSetAside = (d: { archivedAt: Date | null }, l: { status: string } | undefined | null) => Boolean(d.archivedAt && l && l.status !== 'converted');
 
+/** The pipeline a new lead belongs in: the firm's first, unless it is office or shop work and there is one named for that. */
+export function pipelineFor<P extends { name: string }>(l: { service: string | null; propertyType: string | null }, pipelines: P[]): P {
+  const business = l.service === 'commercial' || l.propertyType === 'office' || l.propertyType === 'retail';
+  return (business ? pipelines.find((p) => /commercial|office|retail/i.test(p.name)) : undefined) ?? pipelines[0]!;
+}
+
+/**
+ * What happened moves the lead along, as sending a quotation already does: a site visit booked puts it in "Site visit", a
+ * quotation sent in "Quotation sent". Only from before the pipeline, and only where the firm has that stage and asks
+ * nothing to enter it. Returns the deal, or null when the lead stayed where it was.
+ */
+export async function moveAlong(ctx: WorkspaceContext, leadId: string, stageName: 'site visit' | 'quotation sent', value?: number) {
+  const [l] = await db.select().from(lead).where(and(eq(lead.id, leadId), eq(lead.workspaceId, ctx.workspace.id), isNull(lead.archivedAt)));
+  if (!l || !['new', 'attempting', 'contacted', 'qualified'].includes(l.status)) return null;
+  const stage = pipelineFor(l, await loadPipelines(ctx.workspace.id)).stages.find((x) => x.kind === 'open' && x.name.trim().toLowerCase() === stageName);
+  if (!stage || stage.requiredFields.length || stage.approverIds.length) return null;
+  const { deal: d } = await convertLead(ctx, l, { stageId: stage.id, value });
+  // One that was set aside comes back where it was; move it on if this is further.
+  const [at] = await db.select({ position: pipelineStage.position }).from(pipelineStage).where(eq(pipelineStage.id, d.stageId));
+  if (d.pipelineId === stage.pipelineId && (at?.position ?? 0) < stage.position) await db.update(deal).set({ stageId: stage.id, stageChangedAt: now() }).where(eq(deal.id, d.id));
+  return d;
+}
+
 /** Puts a lead in the pipeline: makes its deal, brings back the one set aside, or returns the one it has. Used by the stage bar, the board and booking a lead's quotation. */
 export async function convertLead(
   ctx: WorkspaceContext,
@@ -145,7 +169,7 @@ export async function convertLead(
     return { deal: back!, existing: false as const };
   }
   const pipelines = await loadPipelines(ctx.workspace.id);
-  const stageId = body.stageId ?? pipelines[0]!.stages[0]!.id;
+  const stageId = body.stageId ?? pipelineFor(source, pipelines).stages[0]!.id;
   if (body.stageId) {
     const s = await stageIn(ctx, body.stageId);
     if (s.kind !== 'open') throw badRequest('Choose an open stage.');
@@ -189,23 +213,41 @@ async function lastOpenStage(d: typeof deal.$inferSelect) {
   return (open.find((x) => x.name === from) ?? open[0]!).id;
 }
 
-/** The next follow-up of a lead in the pipeline is an open task on it, so it is on the calendar and in Tasks. */
+/**
+ * The next follow-up of a lead in the pipeline is an open task on it, "Call Rohan Mehta", so it is on the calendar and in
+ * Tasks like the one kept on a lead before the pipeline. Older ones are titled "Follow up with".
+ */
 const followUpTask = (dealId: string) =>
-  db.select({ id: task.id, dueAt: task.dueAt }).from(task).where(and(eq(task.dealId, dealId), eq(task.status, 'open'), ilike(task.title, 'Follow up with %'), isNotNull(task.dueAt))).orderBy(asc(task.dueAt)).limit(1);
+  db
+    .select({ id: task.id, dueAt: task.dueAt })
+    .from(task)
+    .innerJoin(deal, eq(deal.id, task.dealId))
+    .leftJoin(lead, eq(lead.id, deal.leadId))
+    .where(and(eq(task.dealId, dealId), eq(task.status, 'open'), isNotNull(task.dueAt), or(ilike(task.title, 'Follow up with %'), sql`${task.title} = 'Call ' || coalesce(${lead.name}, ${deal.name})`)))
+    .orderBy(asc(task.dueAt))
+    .limit(1);
 
 /** Sets, moves or clears that follow-up. */
-async function setFollowUp(ctx: WorkspaceContext, d: typeof deal.$inferSelect, at: Date | null, name?: string) {
+async function setFollowUp(ctx: WorkspaceContext, d: typeof deal.$inferSelect, at: Date | null) {
   const [existing] = await followUpTask(d.id);
   if (existing && at) await db.update(task).set({ dueAt: at }).where(eq(task.id, existing.id));
   else if (existing) await db.delete(task).where(eq(task.id, existing.id));
   else if (at) {
-    const [l] = !name && d.leadId ? await db.select({ name: lead.name }).from(lead).where(eq(lead.id, d.leadId)) : [];
-    await addTaskFor(ctx.workspace.id, ctx.user.id, { title: `Follow up with ${name ?? l?.name ?? d.name}`, dueAt: at, assignedTo: d.ownerId ?? ctx.user.id, dealId: d.id, contactId: d.contactId });
+    const [l] = d.leadId ? await db.select({ name: lead.name }).from(lead).where(eq(lead.id, d.leadId)) : [];
+    await addTaskFor(ctx.workspace.id, ctx.user.id, { title: `Call ${l?.name ?? d.name}`, dueAt: at, assignedTo: d.ownerId ?? ctx.user.id, dealId: d.id, contactId: d.contactId });
   }
 }
 
-/** Older conversions were logged as "Converted to deal D-0007". On the one path that is a move into the first stage. */
-export const plainMove = (body: string, stage?: string | null) => (/^Converted to deal D-\d+/.test(body) ? `Moved to ${stage ?? 'the pipeline'}` : body);
+/** Whether a call logged now was the one planned: a follow-up due by the end of today (India) is done with it. */
+export const doneWithCall = (dueAt: Date | null | undefined) => Boolean(dueAt && new Date(dueAt.getTime() + 330 * 60_000).toISOString().slice(0, 10) <= new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10));
+
+/** Lines logged before leads and deals were one path, in the words of today: "Converted to deal D-0007" was the move into the first stage. */
+export function plainMove(body: string, stage?: string | null) {
+  if (/^Converted to deal D-\d+/.test(body)) return `Moved to ${stage ?? 'the pipeline'}`;
+  if (!/^(Moved|Status changed) from /.test(body)) return body;
+  const words: Array<[RegExp, string]> = [[/^Status changed/, 'Moved'], [/\bAttempting contact\b/g, 'No reply yet'], [/\bUnqualified\b/g, 'Lost'], [/\bQualified\b/g, 'Contacted'], [/\bConverted to deal\b/g, 'the pipeline']];
+  return words.reduce((text, [from, to]) => text.replace(from, to), body);
+}
 
 async function createDeal(
   ctx: WorkspaceContext,
@@ -253,7 +295,7 @@ async function markConverted(ctx: WorkspaceContext, leadId: string, to: typeof d
     : null;
   // A follow-up planned on the lead must not vanish: it becomes a task due at the same time, so it stays on the
   // calendar, in Tasks and on the page.
-  if (source?.nextFollowUpAt) await setFollowUp(ctx, { ...to, contactId, ownerId: source.ownerId ?? ctx.user.id }, source.nextFollowUpAt, source.name);
+  if (source?.nextFollowUpAt) await setFollowUp(ctx, { ...to, contactId, ownerId: source.ownerId ?? ctx.user.id }, source.nextFollowUpAt);
   await db.update(lead).set({ status: 'converted', unqualifiedReason: null, reengageOn: null, nextFollowUpAt: null, contactId }).where(eq(lead.id, leadId));
   if (contactId) await db.update(deal).set({ contactId }).where(eq(deal.id, to.id));
   await carryLeadToDeal(db, ctx.workspace.id, leadId, to.id);
@@ -360,7 +402,8 @@ export async function restoreDeletedDeal(ctx: WorkspaceContext, id: string): Pro
 export async function dealRoutes(app: FastifyInstance) {
   app.get('/api/pipelines', async (request) => {
     const ctx = await requireMember(request);
-    assertCan(ctx, 'deals.view');
+    // Stage names are what a lead's page and board show, so everyone who sees leads reads them.
+    if (!ctx.permissions.has('leads.view')) assertCan(ctx, 'deals.view');
     return { pipelines: await loadPipelines(ctx.workspace.id), lostReasons: await reasonsFor(ctx.workspace.id, 'lost') };
   });
 
@@ -716,7 +759,7 @@ export async function dealRoutes(app: FastifyInstance) {
       .where(and(eq(dealApproval.dealId, row.id), eq(dealApproval.status, 'pending')));
     const toStage = waiting ? await stageIn(ctx, waiting.stageId) : null;
     const approval = waiting && toStage ? { stageName: toStage.name, byName: waiting.byName, at: waiting.createdAt, canDecide: mayEnter(ctx, toStage, waiting.requestedBy), mine: waiting.requestedBy === ctx.user.id, approvers: (await approversOf(ctx, toStage, waiting.requestedBy)).map((p) => p.name) } : null;
-    return { approval, followUp: followUp ?? null, deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId), figures };
+    return { approval, leadOpen: Boolean(row.leadId && ctx.permissions.has('leads.view') && (await db.select({ ownerId: lead.ownerId, createdBy: lead.createdBy }).from(lead).where(eq(lead.id, row.leadId))).some((l) => canSeeRecord(ctx, l))), followUp: followUp ?? null, deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId), figures };
   });
 
   /** Edits a deal. A move into a stage that needs approval is kept back until an approver says yes. */
@@ -734,15 +777,15 @@ export async function dealRoutes(app: FastifyInstance) {
     // The advance can be corrected after booking, but never be more than the deal value.
     const nextValue = body.value !== undefined ? body.value : current.value;
     const nextAdvance = body.advanceAmount !== undefined ? body.advanceAmount : current.advanceAmount;
-    if (nextAdvance != null && nextValue != null && nextAdvance > nextValue) {
-      throw badRequest(`The value cannot be less than the booking advance (₹${nextAdvance.toLocaleString('en-IN')}).`);
+    if (nextAdvance != null && nextValue != null && nextAdvance > contractFromLead(ctx.workspace, nextValue)) {
+      throw badRequest(`The value cannot be less than the advance (₹${nextAdvance.toLocaleString('en-IN')}).`);
     }
     if (nextAdvance != null && nextValue == null && current.advanceAmount != null) throw badRequest('A booked lead needs a value.');
 
     const changes: Array<typeof dealActivity.$inferInsert> = [];
     const base = { workspaceId: ctx.workspace.id, dealId: current.id, createdBy: ctx.user.id };
     if (body.advanceAmount !== undefined && body.advanceAmount !== current.advanceAmount && !body.stageId) {
-      changes.push({ ...base, type: 'value', body: `Booking advance changed from ${inr(current.advanceAmount)} to ${inr(body.advanceAmount ?? null)}` });
+      changes.push({ ...base, type: 'value', body: `Advance changed from ${inr(current.advanceAmount)} to ${inr(body.advanceAmount ?? null)}` });
     }
     const patch: Partial<typeof deal.$inferInsert> = { ...body };
 
@@ -758,8 +801,8 @@ export async function dealRoutes(app: FastifyInstance) {
       if (to.kind === 'won') {
         const value = body.value !== undefined ? body.value : current.value;
         if (!value) throw badRequest('Enter the value to mark it booked.');
-        if (body.advanceAmount == null && current.advanceAmount == null) throw badRequest('Enter the booking advance received.');
-        if ((body.advanceAmount ?? current.advanceAmount ?? 0) > value) throw badRequest('The advance cannot be more than the value.');
+        if (body.advanceAmount == null && current.advanceAmount == null) throw badRequest('Enter the advance received.');
+        if ((body.advanceAmount ?? current.advanceAmount ?? 0) > contractFromLead(ctx.workspace, value)) throw badRequest('The advance cannot be more than the value.');
         patch.bookedOn = body.bookedOn ?? current.bookedOn ?? now().toISOString().slice(0, 10);
       }
       patch.pipelineId = to.pipelineId;
@@ -949,6 +992,7 @@ export async function dealRoutes(app: FastifyInstance) {
       .returning();
     await db.update(deal).set({ updatedAt: now() }).where(eq(deal.id, current.id));
     if (b.nextFollowUpAt !== undefined) await setFollowUp(ctx, current, b.nextFollowUpAt ? new Date(b.nextFollowUpAt) : null);
+    else if (b.type === 'call' && doneWithCall((await followUpTask(current.id))[0]?.dueAt)) await setFollowUp(ctx, current, null);
     return reply.code(201).send({ activity: created });
   });
 

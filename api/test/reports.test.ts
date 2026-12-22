@@ -37,7 +37,7 @@ describe('reports', () => {
     expect((await call(app, owner, 'PATCH', `/api/deals/${db_.id}`, { stageId: lost, lostReason: 'price' })).statusCode).toBe(200);
 
     const f = (await call(app, owner, 'GET', `/api/reports/funnel?${range}`)).json();
-    expect(f.rows.map((r: { count: number }) => r.count)).toEqual([3, 2, 2, 2, 1]);
+    expect(f.rows.map((r: { count: number }) => r.count)).toEqual([3, 2, 2, 1, 1]);
     expect(kpi(f, 'bookedValue')).toBe(2500000);
     expect(f.previous.to < today).toBe(true);
 

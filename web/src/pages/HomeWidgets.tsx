@@ -1,5 +1,5 @@
 import { Checkbox } from '@atlaskit/checkbox';
-import { AddIcon, ChevronLeftIcon, ChevronRightIcon, RupeeIcon, WhatsappIcon } from '../ui/icons';
+import { AddIcon, ChevronLeftIcon, ChevronRightIcon, RupeeIcon } from '../ui/icons';
 import { ArrowDownIcon } from '../ui/icons';
 import { ArrowUpIcon } from '../ui/icons';
 import { CalendarIcon } from '../ui/icons';
@@ -10,7 +10,7 @@ import { LocationIcon } from '../ui/icons';
 import { PhoneIcon } from '../ui/icons';
 import { TaskIcon } from '../ui/icons';
 import type { NewCoreIconProps } from '../ui/icons';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -19,9 +19,11 @@ import { toast } from '../components/Toast';
 import { labels } from '../labels';
 import { api } from '../lib/api';
 import { dayKey as dayParam } from '../lib/calendar';
-import { formatDate, formatDateTime, timeAgo, whatsappUrl } from '../lib/leads';
+import { formatDateTime, timeAgo } from '../lib/leads';
 import { inr } from '../lib/money';
-import { workHref, workKey, type BoardData, type BoardTask } from '../lib/taskboard';
+import { useIsMobile } from '../shell/use-is-mobile';
+import { CallModal, isCall } from './tasks/CallModal';
+import { workHref, type BoardData, type BoardTask } from '../lib/taskboard';
 import { useSession } from '../session/SessionProvider';
 import type { VisitSummary } from '../lib/visits';
 import Button, { IconButton, LinkButton, LinkIconButton } from '../ui/Button';
@@ -31,11 +33,11 @@ import { TaskPanel } from './tasks/TaskPanel';
 const h = labels.home;
 const t = h.t;
 
-export type WidgetKey = 'meetings' | 'tasks' | 'attention' | 'recent' | 'metrics' | 'charts' | 'pipeline' | 'team' | 'newLeads';
+export type WidgetKey = 'meetings' | 'tasks' | 'attention' | 'metrics' | 'charts' | 'pipeline' | 'team' | 'newLeads';
 type Layout = Array<{ key: WidgetKey; on: boolean }>;
 /** The cards of Home in their three places. A card can be hidden or moved within its place. */
 export const HOME_GROUPS: Array<{ title: string; note?: string; keys: WidgetKey[] }> = [
-  { title: h.groups.today, keys: ['attention', 'meetings', 'tasks', 'newLeads', 'recent'] },
+  { title: h.groups.today, keys: ['attention', 'meetings', 'tasks', 'newLeads'] },
   { title: h.groups.side, keys: ['metrics', 'pipeline'] },
   { title: h.biz, note: h.groups.owners, keys: ['charts', 'team'] },
 ];
@@ -83,10 +85,21 @@ interface Attention {
 }
 interface HomeLists {
   attention: Attention[];
-  recent: Array<{ kind: 'lead' | 'deal' | 'contact' | 'task'; id: string; title: string; status: string | null; at: string; href: string }>;
 }
 export const useHomeLists = () => useQuery({ queryKey: ['dashboard', 'home'], queryFn: () => api<HomeLists>('/api/dashboard/home'), refetchInterval: 120_000 });
 const DISMISS_KEY = 'archcrm.home.dismissed';
+
+/** The first of each kind, then the second of each, so a long run of one kind never hides the others. */
+function mixed(list: Row[]) {
+  const kinds = new Map<string, Row[]>();
+  for (const r of list) {
+    const kind = r.key.split(':')[0]!;
+    kinds.set(kind, [...(kinds.get(kind) ?? []), r]);
+  }
+  const out: Row[] = [];
+  for (let i = 0; out.length < list.length; i++) for (const k of kinds.values()) if (k[i]) out.push(k[i]!);
+  return out;
+}
 
 type Tone = 'late' | 'due' | 'plain';
 interface Row {
@@ -164,15 +177,19 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
     toast(h.taskDone, { actions: [{ label: t.undo, run: () => void set('open') }] });
   };
 
+  const [calling, setCalling] = useState<Parameters<typeof CallModal>[0]['task'] | null>(null);
+  const logCall = (id: string, name: string) => setCalling({ id, kind: 'followup', title: t.followToday(name), leadId: id, dealId: null });
+
   const rows: Row[] = [];
   // One action leads: only the first overdue invoice's Record payment is the solid blue button.
   let ledPayment = false;
   const quiet = (k: string) => <Button appearance="subtle" spacing="compact" onClick={() => dismiss(k)}>{t.dismiss}</Button>;
 
-  const reach = (phone: string, name: string) => (
+  // Ring, then say how it went. WhatsApp is on the record, one press on the name.
+  const ring = (id: string, name: string, phone?: string | null) => (
     <>
-      <LinkIconButton spacing="compact" appearance="subtle" href={`tel:${phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${name}`} />
-      <LinkIconButton spacing="compact" appearance="subtle" href={whatsappUrl(phone)} target="_blank" icon={WhatsappIcon} label={`${labels.leads.whatsapp} ${name}`} />
+      {phone && <LinkIconButton spacing="compact" appearance="subtle" href={`tel:${phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${name}`} />}
+      <Button spacing="compact" onClick={() => logCall(id, name)}>{t.call}</Button>
     </>
   );
 
@@ -189,13 +206,8 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
           actions: can('invoices.edit') && <LinkButton appearance={lead ? 'primary' : 'default'} spacing="compact" href={`${x.href}?pay=1`}>{t.recordPayment}</LinkButton> });
       } else if (x.kind === 'follow_up') {
         const href = `/app/leads/${x.id}`;
-        rows.push({ key: k, group: 'late', tone: 'late', Icon: PhoneIcon, title: x.title, detail: t.followDetail(x.at ? formatDate(x.at) : ''), href, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 2,
-          actions: (
-            <>
-              {x.phone && reach(x.phone, x.title)}
-              <LinkButton spacing="compact" href={x.href}>{t.call}</LinkButton>
-            </>
-          ) });
+        rows.push({ key: k, group: 'late', tone: 'late', Icon: PhoneIcon, title: t.followToday(x.title), detail: '', href, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 2, one: true,
+          actions: ring(x.id, x.title, x.phone) });
       } else if (x.kind === 'approval') {
         rows.push({ key: k, group: 'today', tone: 'due', Icon: CheckMarkIcon, title: x.title, detail: x.sub ?? t.approvalDetail, href: x.href, sort: -3, one: true, actions: <LinkButton spacing="compact" href={x.href}>{t.review}</LinkButton> });
       } else if (x.kind === 'reply') {
@@ -216,7 +228,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
       const when = x.allDay ? h.allDay : timeFmt.format(new Date(x.start));
       const where = [x.client && !x.title.includes(x.client) ? x.client : null, x.location].filter(Boolean).join(' · ');
       if (x.kind === 'visit') {
-        rows.push({ key: `visit:${x.id}`, group: 'today', tone: soon ? 'due' : 'plain', Icon: LocationIcon, title: `${when}  ${t.visitTitle(x.title)}`, detail: where || t.visit, href: `/app/site-visits/${x.id}`, pill, one: true, sort: start,
+        rows.push({ key: `visit:${x.id}`, group: 'today', tone: soon ? 'due' : 'plain', Icon: LocationIcon, title: `${when}  ${t.visitTitle(x.title)}`, detail: where, href: `/app/site-visits/${x.id}`, pill, one: true, sort: start,
           actions: x.location && <LinkButton spacing="compact" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.location)}`} target="_blank">{t.directions}</LinkButton> });
       } else if (x.kind === 'follow_up') {
         // An overdue follow-up is already in the Overdue group.
@@ -224,9 +236,9 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
         const href = `/app/leads/${x.leadId ?? x.id}`;
         const name = x.title.replace(/^Follow-up:\s*/i, '');
         const phone = dash.data?.leads?.today.find((l) => l.id === (x.leadId ?? x.id))?.phone;
-        rows.push({ key: `follow:${x.id}`, group: 'today', tone: 'plain', Icon: PhoneIcon, title: `${when}  ${t.followToday(name)}`, detail: where || labels.home.attentionKinds.follow_up!, href, sort: start, one: !phone, actions: <>{phone && reach(phone, name)}<LinkButton spacing="compact" href={`${href}?log=call`}>{t.call}</LinkButton></> });
+        rows.push({ key: `follow:${x.id}`, group: 'today', tone: 'plain', Icon: PhoneIcon, title: `${when}  ${t.followToday(name)}`, detail: where, href, sort: start, one: true, actions: ring(x.leadId ?? x.id, name, phone) });
       } else {
-        rows.push({ key: `event:${x.id}:${x.start}`, group: 'today', tone: soon ? 'due' : 'plain', Icon: CalendarIcon, title: `${when}  ${x.title}`, detail: [t.meeting, where].filter(Boolean).join(', '), href: `/app/calendar?event=${x.id}`, pill, sort: start });
+        rows.push({ key: `event:${x.id}:${x.start}`, group: 'today', tone: soon ? 'due' : 'plain', Icon: CalendarIcon, title: `${when}  ${x.title}`, detail: [x.title.startsWith(t.meeting) ? null : t.meeting, where].filter(Boolean).join(', '), href: `/app/calendar?event=${x.id}`, pill, sort: start });
       }
     }
   }
@@ -246,14 +258,20 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   const tasks = (board.data?.tasks ?? []) as BoardTask[];
   if (show.tasks) {
     for (const x of tasks.filter((y) => y.status !== 'done')) {
+      // Late follow-ups and today's are rows above; here only the coming week's.
+      if (x.kind === 'followup') {
+        const at = new Date(x.dueAt!).getTime();
+        if (isToday && at >= dayEnd && at < weekEnd) rows.push({ key: `follow:${x.id}`, group: 'week', tone: 'plain', Icon: PhoneIcon, title: x.title, detail: formatDateTime(x.dueAt!), href: workHref(x)!, sort: at, one: true, actions: ring(x.id, x.leadName!, x.phone) });
+        continue;
+      }
       const k = `task:${x.id}`;
       const due = x.dueAt ? new Date(x.dueAt).getTime() : null;
       const href = workHref(x) ?? `?task=${x.id}`;
-      const on = x.projectName ?? x.dealName ?? x.leadName ?? workKey(x);
+      const on = x.projectName ?? x.dealName ?? x.leadName ?? '';
       // A task about a drawing or document shows the page; other tasks the tick box.
       const Icon = x.documentId ? FileIcon : TaskIcon;
       // Snags and RFIs are closed on their project.
-      const actions = (x.kind ?? 'task') === 'task' && can('tasks.edit') && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => void complete(x.id)}>{t.done}</Button>;
+      const actions = (x.kind ?? 'task') === 'task' && can('tasks.edit') && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => (isCall(x) ? setCalling(x) : void complete(x.id))}>{t.done}</Button>;
       if (due !== null && due < now && isToday) {
         rows.push({ key: k, group: 'late', tone: 'late', Icon, title: x.title, detail: t.taskDetail(on, formatDue(x.dueAt!)), href, pill: { text: lateBy(x.dueAt, now), tone: 'late' }, sort: 1, one: true, actions });
       } else if (due !== null && due >= day.getTime() && due < dayEnd) {
@@ -267,9 +285,21 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   }
   rows.sort((a, b) => a.sort - b.sort);
 
+  // A bad Monday still fits the screen: what is late, then today, each to a handful; the rest is one line.
+  const isPhone = useIsMobile();
+  const [all, setAll] = useState(false);
+  const [lateMax, todayMax] = isPhone ? [3, 4] : [5, 7];
+  const late = mixed(rows.filter((r) => r.group === 'late'));
   const today = rows.filter((r) => r.group === 'today');
-  // Under today's schedule: what is overdue, what is coming, and what has no date yet.
-  const groups = ([['late', t.late], ['week', t.week], ['noDue', t.noDue]] as const).map(([key, name]) => ({ key, name, list: rows.filter((r) => r.group === key) })).filter((g) => g.list.length);
+  const coming = rows.filter((r) => r.group === 'week');
+  const undated = rows.filter((r) => r.group === 'noDue');
+  const groups = [
+    { key: 'late', name: t.late, list: late, max: lateMax },
+    { key: 'today', name: t.today, list: today, max: todayMax },
+    { key: 'week', name: t.week, list: coming, max: 0 },
+    { key: 'noDue', name: t.noDue, list: undated, max: 0 },
+  ];
+  const hidden = groups.map((g) => ({ name: g.name, n: Math.max(0, g.list.length - g.max) })).filter((g) => g.n);
   const pending = (show.attention && lists.isPending) || (show.meetings && cal.isPending) || (show.tasks && can('tasks.view') && board.isPending) || (show.meetings && can('site_visits.view') && visits.isPending);
   const heading = isToday ? t.title : weekdayFmt.format(day);
 
@@ -280,11 +310,13 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
       </span>
       <span className="item-main">
         {r.href ? <Link to={r.href} className="item-title">{r.title}</Link> : <span className="item-title">{r.title}</span>}
-        <span className="item-detail">
-          {r.detail}
-          {/* On a phone the state follows the detail in words, so the row stays two lines. */}
-          {r.pill && <span className={r.pill.tone === 'late' ? 'item-state t-late' : 'item-state t-due'}>{` · ${r.pill.text}`}</span>}
-        </span>
+        {(r.detail || r.pill) && (
+          <span className={r.detail ? 'item-detail' : 'item-detail narrow-only'}>
+            {r.detail}
+            {/* On a phone the state follows the detail in words, so the row stays two lines. */}
+            {r.pill && <span className={r.pill.tone === 'late' ? 'item-state t-late' : 'item-state t-due'}>{`${r.detail ? ' · ' : ''}${r.pill.text}`}</span>}
+          </span>
+        )}
       </span>
       {r.pill && <span className={r.pill.tone === 'late' ? 'pill pill-late item-pill' : 'pill pill-due item-pill'}>{r.pill.text}</span>}
       {r.actions && <span className="item-acts">{r.actions}</span>}
@@ -312,15 +344,23 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
         <p className="t-detail today-empty">{isToday ? t.nothing : t.nothingDay}</p>
       ) : (
         <>
-          {today.length > 0 && <ul className="home-list">{today.map(line)}</ul>}
-          {groups.map((g) => (
-            <Fragment key={g.key}>
-              <h3 className={g.key === 'late' ? 'today-group t-late' : 'today-group'}>
-                {g.name} <span className="today-count">{g.list.length}</span>
-              </h3>
-              <ul className="home-list">{g.list.map(line)}</ul>
-            </Fragment>
-          ))}
+          {!all && !late.length && !today.length && <p className="t-detail today-empty">{isToday ? t.nothing : t.nothingDay}</p>}
+          {groups.map((g) => {
+            const list = all ? g.list : g.list.slice(0, g.max);
+            return list.length > 0 && (
+              <Fragment key={g.key}>
+                <h3 className={g.key === 'late' ? 'today-group t-late' : 'today-group'}>
+                  {g.name} <span className="today-count">{g.list.length}</span>
+                </h3>
+                <ul className="home-list">{list.map(line)}</ul>
+              </Fragment>
+            );
+          })}
+          {hidden.length > 0 && (
+            <button type="button" className="lk today-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? t.less : t.more(hidden.map((g) => `${g.n} ${g.name.toLowerCase()}`))}
+            </button>
+          )}
         </>
       )}
 
@@ -331,6 +371,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
       )}
 
       {/* A task opens over Home, so closing it brings you back here. */}
+      {calling && <CallModal task={calling} onClose={() => setCalling(null)} />}
       {openTask && board.data && (
         <TaskPanel
           taskId={openTask === 'new' ? null : openTask}

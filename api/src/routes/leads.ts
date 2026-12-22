@@ -18,12 +18,12 @@ import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { assertRules } from '../lib/validation.js';
 import { db } from '../db/client.js';
 import { leadBase, openLead } from '../lib/counts.js';
-import { contact, deal, lead, project, leadActivity, membership, sequence, sequenceEnrollment, user } from '../db/schema/index.js';
+import { contact, deal, lead, project, leadActivity, membership, pipelineStage, sequence, sequenceEnrollment, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
-import { canSeeRecord, peopleFor, recordScope } from '../lib/record-access.js';
-import { convertLead, plainMove, setDealAside } from './deals.js';
+import { canSeeRecord, peopleFor, recordScope, sees } from '../lib/record-access.js';
+import { convertLead, doneWithCall, loadPipelines, pipelineFor, plainMove, setDealAside } from './deals.js';
 import { budgetBands, labelOf, leadOptionKeys, leadOptions, leadStatuses } from '../modules/lead-options.js';
 
 const k = leadOptionKeys;
@@ -479,6 +479,57 @@ export async function leadRoutes(app: FastifyInstance) {
     return { duplicates: normalized ? await findDuplicates(ctx, { phones: [normalized] }, exclude) : [] };
   });
 
+  /**
+   * Who has this phone number or e-mail already, and where their work stands: the person in Contacts, their leads, and
+   * their projects, including one typed in by hand. The New lead form says so before a client is added twice.
+   */
+  app.get('/api/leads/known', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.create');
+    const q = z.object({ phone: z.string().max(40).optional(), email: z.string().max(200).optional() }).parse(request.query);
+    const phone = q.phone ? normalizePhone(q.phone) : null;
+    const email = q.email?.trim().toLowerCase() || null;
+    if (!phone && !email) return { person: null, leads: [], projects: [] };
+    const ws = ctx.workspace.id;
+    const people = await db
+      .select({ id: contact.id, name: contact.name, ownerId: contact.ownerId, createdBy: contact.createdBy })
+      .from(contact)
+      .where(and(eq(contact.workspaceId, ws), isNull(contact.archivedAt), or(phone ? or(eq(contact.phone, phone), eq(contact.altPhone, phone)) : undefined, email ? sql`lower(${contact.email}) = ${email}` : undefined)))
+      .limit(5);
+    const ids = people.map((c) => c.id);
+    const [leads, projects] = await Promise.all([
+      db
+        .select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, ownerId: lead.ownerId, createdBy: lead.createdBy, ownerName: user.name, stage: pipelineStage.name, kind: pipelineStage.kind })
+        .from(lead)
+        .leftJoin(user, eq(user.id, lead.ownerId))
+        .leftJoin(deal, and(eq(deal.leadId, lead.id), eq(lead.status, 'converted')))
+        .leftJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+        .where(and(eq(lead.workspaceId, ws), isNull(lead.archivedAt), or(ids.length ? inArray(lead.contactId, ids) : undefined, phone ? or(eq(lead.phone, phone), eq(lead.altPhone, phone)) : undefined, email ? sql`lower(${lead.email}) = ${email}` : undefined)))
+        .orderBy(desc(lead.createdAt))
+        .limit(5),
+      db
+        .select({ id: project.id, number: project.number, name: project.name, clientName: project.clientName, status: project.status, managerId: project.managerId, supervisorId: project.supervisorId, createdBy: project.createdBy })
+        .from(project)
+        .where(and(eq(project.workspaceId, ws), isNull(project.archivedAt), sql`${project.status} <> 'cancelled'`, or(ids.length ? inArray(project.contactId, ids) : undefined, phone ? sql`right(regexp_replace(coalesce(${project.clientPhone}, ''), '\\D', '', 'g'), 10) = ${phone.slice(-10)}` : undefined)))
+        .orderBy(desc(project.createdAt))
+        .limit(5),
+    ]);
+    const seesProjects = ctx.permissions.has('projects.view');
+    const mayOpen = (p: (typeof projects)[number]) => seesProjects && sees(ctx, p.managerId, p.supervisorId, p.createdBy);
+    const openPerson = people.find((c) => ctx.permissions.has('contacts.view') && canSeeRecord(ctx, c));
+    // Someone else's client is named only to those who may see them; the rest learn who to ask.
+    const name = openPerson?.name ?? leads.find((l) => canSeeRecord(ctx, l))?.name ?? projects.find(mayOpen)?.clientName ?? null;
+    return {
+      person: people.length || leads.length || projects.length ? { name, contactId: openPerson?.id ?? null } : null,
+      leads: leads.map((l) => {
+        const canOpen = canSeeRecord(ctx, l);
+        const kind = l.kind ?? (l.status === 'unqualified' ? 'lost' : l.status === 'not_now' ? 'not_now' : 'open');
+        return { id: l.id, number: l.number, ownerName: l.ownerName, canOpen, kind, status: l.status, stage: canOpen ? (l.stage ?? labelOf(leadOptions.statuses, l.status)) : null };
+      }),
+      projects: projects.filter(mayOpen).map((p) => ({ id: p.id, number: p.number, name: p.name, status: p.status })),
+    };
+  });
+
   app.post('/api/leads', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'leads.create');
@@ -566,7 +617,7 @@ export async function leadRoutes(app: FastifyInstance) {
     const [madeProject] = ctx.permissions.has('projects.view') ? await db.select({ id: project.id, number: project.number, name: project.name, status: project.status }).from(project).where(and(eq(project.workspaceId, ctx.workspace.id), dealId ? or(eq(project.leadId, row.id), eq(project.dealId, dealId)) : eq(project.leadId, row.id))).limit(1) : [];
     const [visits, photos, photoCount, quotes, counts, dealInfo, ownerImage] = await Promise.all([
       db.execute(sql`select id, number, purpose, status, scheduled_at as "scheduledAt", check_out_at as "completedAt", outcome, next_step as "nextStep",
-        (select count(*)::int from site_media m where m.visit_id = site_visit.id and m.kind in ('photo', 'pano')) as "photoCount"
+        address, (select count(*)::int from site_media m where m.visit_id = site_visit.id and m.kind in ('photo', 'pano')) as "photoCount"
         from site_visit where lead_id = ${row.id} order by scheduled_at desc limit 20`),
       db.execute(sql`select m.id, m.visit_id as "visitId", m.caption, m.created_at as "createdAt" from site_media m join site_visit v on v.id = m.visit_id
         where v.lead_id = ${row.id} and m.kind in ('photo', 'pano') order by m.created_at desc limit 24`),
@@ -581,10 +632,12 @@ export async function leadRoutes(app: FastifyInstance) {
     ]);
     const rowsOf = (r: unknown) => ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Array<Record<string, unknown>>;
     // Set aside, the deal is out of sight until the lead moves forward again; without "See deals" its money is not sent.
-    const { value, ...stageInfo } = (rowsOf(dealInfo)[0] ?? {}) as { value?: number | null; stageName?: string };
+    const { value, ...stageInfo } = (rowsOf(dealInfo)[0] ?? {}) as { value?: number | null; stageName?: string; pipelineId?: string };
     for (const a of activities) a.body = plainMove(a.body, stageInfo.stageName);
     return {
       lead: { ...row, ownerName: owner[0]?.name ?? null, ownerImage: ownerImage[0]?.image ?? null },
+      // The pipeline this lead goes into when it moves past Contacted, until someone picks another.
+      pipelineId: stageInfo.pipelineId ?? pipelineFor(row, await loadPipelines(ctx.workspace.id)).id,
       following: row.watchers.includes(ctx.user.id),
       activities,
       duplicates,
@@ -841,7 +894,8 @@ export async function leadRoutes(app: FastifyInstance) {
         .set({
           updatedAt: now(),
           ...(nextStatus ? { status: nextStatus } : {}),
-          ...(nextFollowUpAt !== undefined ? { nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt) : null } : {}),
+          // A call logged without a new date was the one planned for today or earlier.
+          ...(nextFollowUpAt !== undefined ? { nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt) : null } : body.type === 'call' && doneWithCall(current.nextFollowUpAt) ? { nextFollowUpAt: null } : {}),
         })
         .where(eq(lead.id, current.id));
       return row;

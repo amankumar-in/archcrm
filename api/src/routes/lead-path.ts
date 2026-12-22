@@ -1,10 +1,10 @@
-import { and, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { deal, lead, pipelineStage, user } from '../db/schema/index.js';
-import { requireMember } from '../lib/context.js';
-import { dealBase, leadBase } from '../lib/counts.js';
+import { requireMember, type WorkspaceContext } from '../lib/context.js';
+import { dealBase, leadBase, openLead } from '../lib/counts.js';
 import { sqlNow } from '../lib/clock.js';
 import { forbidden } from '../lib/errors.js';
 import { reasonsFor } from '../lib/reasons.js';
@@ -54,6 +54,7 @@ const fields = {
   configuration: lead.configuration,
   propertyType: lead.propertyType,
   budget: lead.budget,
+  requirements: lead.requirements,
   priority: lead.priority,
   status: lead.status,
   leadOwner: lead.ownerId,
@@ -116,8 +117,7 @@ export async function leadPathRoutes(app: FastifyInstance) {
           .orderBy(desc(lead.createdAt))
           .limit(5000)
       : [];
-    // In the pipeline without a lead, or with one this person may not see.
-    const notListed = seeLeads ? sql`(${lead.id} is null or ${lead.archivedAt} is not null or not (${recordScope(ctx, lead) ?? sql`true`}))` : undefined;
+    const notListed = seeLeads ? notInLeads(ctx) : undefined;
     const fromDeals = seeDeals
       ? await db
           .select(fields)
@@ -152,7 +152,7 @@ export async function leadPathRoutes(app: FastifyInstance) {
         stageName: inPipeline ? r.stageName! : labelOf(leadOptions.statuses, early ?? 'new'),
         kind,
         pipelineId: r.pipelineId,
-        phone: r.phone, email: r.email, city: r.city, locality: r.locality, source: r.source, service: r.service, configuration: r.configuration, propertyType: r.propertyType, budget: r.budget, priority: r.priority,
+        phone: r.phone, email: r.email, city: r.city, locality: r.locality, source: r.source, service: r.service, configuration: r.configuration, propertyType: r.propertyType, budget: r.budget, requirements: r.requirements, priority: r.priority,
         ownerId: inPipeline ? r.dealOwner : r.leadOwner,
         ownerName: r.ownerName,
         branchId: inPipeline ? r.dealBranch : r.leadBranch,
@@ -181,6 +181,27 @@ export async function leadPathRoutes(app: FastifyInstance) {
     };
   });
 }
+
+/** Leads that need someone: new ones, and open ones whose next step is overdue. The badge beside Leads, and the same rows as its New and Overdue lists. */
+export async function leadsWaiting(ctx: WorkspaceContext) {
+  const seeLeads = ctx.permissions.has('leads.view');
+  const seeDeals = ctx.permissions.has('deals.view');
+  const late = sql`least(${lead.nextFollowUpAt}, ${nextTask}::timestamptz, ${nextVisit}::timestamptz) < ${sqlNow()}`;
+  const [a, b] = await Promise.all([
+    seeLeads
+      ? db.select({ n: count() }).from(lead).leftJoin(deal, and(eq(deal.leadId, lead.id), eq(lead.status, 'converted'))).leftJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+          .where(and(leadBase(ctx), isNull(deal.archivedAt), or(eq(lead.status, 'new'), and(sql`(${openLead} or ${pipelineStage.kind} = 'open')`, late))))
+      : [],
+    seeDeals
+      ? db.select({ n: count() }).from(deal).leftJoin(lead, eq(lead.id, deal.leadId)).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+          .where(and(dealBase(ctx), eq(pipelineStage.kind, 'open'), late, seeLeads ? notInLeads(ctx) : undefined))
+      : [],
+  ]);
+  return (a[0]?.n ?? 0) + (b[0]?.n ?? 0);
+}
+
+/** In the pipeline without a lead, or with one this person may not see among their leads. */
+const notInLeads = (ctx: WorkspaceContext) => sql`(${lead.id} is null or ${lead.archivedAt} is not null or not (${recordScope(ctx, lead) ?? sql`true`}))`;
 
 /** Name, phone, e-mail, place, the job's name, or the number (L-0012, and the D- number older messages carry). */
 export function matching(q: string): SQL | undefined {

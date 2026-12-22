@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
@@ -87,7 +88,8 @@ export function ValidationRules() {
   ];
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} actions={add} />
+      <BackToSettings />
+      <PageHeader title={t.title} actions={add} />
       <Tabs label={labels.fields.objectsLabel} tabs={objects.map((k) => ({ key: k, label: nameOf(k), count: (q.data?.rules ?? []).filter((r) => r.object === k).length }))} value={object} onChange={(k) => setParams({ object: k }, { replace: true })} />
       <ErrorNotice error={q.error} />
       {q.isPending ? (

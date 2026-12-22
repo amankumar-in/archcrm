@@ -1,6 +1,6 @@
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -297,6 +297,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
   const [askInvite, setAskInvite] = useState<Scope | 'none' | null>(null);
   const [pane, setPane] = useState<'details' | 'find'>('details');
+  const [moreOptions, setMoreOptions] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customBackup, setCustomBackup] = useState<Draft | null>(null);
   const [findDayOffset, setFindDayOffset] = useState(0);
@@ -324,7 +325,8 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
     });
   };
 
-  const typeOptions = Object.entries(t.types).map(([key, label]) => ({ key, label }));
+  // A call you promised is a task, not a meeting; one saved earlier as a call still says so.
+  const typeOptions = Object.entries(t.types).filter(([key]) => key !== 'call' || d.type === 'call').map(([key, label]) => ({ key, label }));
   const { start, end } = times(d);
   const people = [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x));
   const timeError = d.day && !d.allDay && end <= start ? t.endBeforeStart : null;
@@ -521,6 +523,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
               {!d.allDay && (
                 <>
                   <TimePick
+                    quarters
                     label={t.start}
                     value={d.start}
                     onChange={(sv) => {
@@ -531,7 +534,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                     }}
                   />
                   <span className="muted">{t.to}</span>
-                  <TimePick label={t.end} value={d.end} onChange={(v) => setD({ ...d, end: v })} />
+                  <TimePick quarters label={t.end} value={d.end} onChange={(v) => setD({ ...d, end: v })} />
                 </>
               )}
               {(d.allDay || d.endDay !== d.day) && (
@@ -558,7 +561,6 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   } else setD({ ...d, recurrence: v === 'none' || !v ? '' : v, recurrenceInterval: 1, recurrenceDays: [], ends: 'never', recurrenceCount: '', recurrenceUntil: '' });
                 }}
               />
-              <TextSelect label={t.timeZoneLabel} options={ZONES.map((z) => ({ key: z, label: zoneName(z) }))} value={d.timeZone} onChange={(v) => setD({ ...d, timeZone: v })} />
             </div>
             {customOpen && (
               <section className="ev-custom" aria-label={t.custom}>
@@ -669,42 +671,54 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 <SelectField id="ev-type" label={t.type} options={typeOptions} value={d.type} onChange={(type) => setD({ ...d, type: type ?? 'client_meeting', allDay: type === 'leave' ? true : d.allDay })} />
                 <ClientSearch optional chosen={client} to={linked?.[2] ?? (person && `/app/contacts/${person.id}`)} onPick={pickClient} />
                 <TextField id="ev-location" label={t.location} value={d.location} onChange={(location) => setD({ ...d, location })} />
-                {/* Notifications: one row each, number and unit, with Add notification (Google). */}
-                <div className="field">
-                  <span className="field-legend">{t.notifications}</span>
-                  {d.reminders.map((r, i) => (
-                    <div key={i} className="ev-row">
-                      <span className="ev-num">
-                        <Textfield isCompact type="number" min={0} aria-label={t.notifications} value={r.n} onChange={(e) => setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, n: e.currentTarget.value } : x)) })} />
-                      </span>
-                      <span className="ev-unit">
-                        <SelectField id={`ev-unit-${i}`} label={t.unit} hideLabel options={(['minutes', 'hours', 'days', 'weeks'] as const).map((u) => ({ key: u, label: t.reminderUnits[u] }))} value={r.unit} onChange={(v) => v && setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, unit: v as typeof r.unit } : x)) })} />
-                      </span>
-                      <span className="muted">{t.before}</span>
-                      <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeNotification} onClick={() => setD({ ...d, reminders: d.reminders.filter((_, j) => j !== i) })} />
-                    </div>
-                  ))}
-                  {d.reminders.length < 5 && (
-                    <div>
-                      <Button appearance="subtle" onClick={() => setD({ ...d, reminders: [...d.reminders, { n: '10', unit: 'minutes' }] })}>{t.addNotification}</Button>
-                    </div>
-                  )}
-                </div>
-                <div className="ev-meta">
-                  <PersonField id="ev-owner" label={t.organiser} value={d.ownerId} onChange={(ownerId) => setD({ ...d, ownerId, attendees: d.attendees.filter((x) => x !== ownerId) })} />
-                  <SelectField id="ev-showas" label={t.showAs} options={[{ key: 'busy', label: t.busyWord }, { key: 'free', label: t.freeWord }]} value={d.showAs} onChange={(v) => v && setD({ ...d, showAs: v as 'busy' | 'free' })} />
-                  <SelectField id="ev-vis" label={t.visibility} options={(['default', 'public', 'private'] as const).map((v) => ({ key: v, label: t.visibilities[v] }))} value={d.visibility} onChange={(v) => v && setD({ ...d, visibility: v as Draft['visibility'] })} />
-                </div>
-                <div className="field">
-                  <span className="field-legend">{t.colour}</span>
-                  <div className="ev-colors" role="radiogroup" aria-label={t.colour}>
-                    <button type="button" role="radio" aria-checked={!d.color} aria-label={t.defaultColour} className={!d.color ? 'ev-swatch is-default is-on' : 'ev-swatch is-default'} onClick={() => setD({ ...d, color: null })} />
-                    {EVENT_COLORS.map((c) => (
-                      <button key={c} type="button" role="radio" aria-checked={d.color === c} aria-label={t.colours[c]} title={t.colours[c]} className={`ev-swatch cal-color-${c}${d.color === c ? ' is-on' : ''}`} onClick={() => setD({ ...d, color: c })} />
-                    ))}
-                  </div>
-                </div>
                 <TextAreaField id="ev-notes" label={t.description} value={d.notes} onChange={(notes) => setD({ ...d, notes })} />
+                {/* What, who, when and where are above. The rest is for the odd meeting. */}
+                {!moreOptions ? (
+                  <div>
+                    <Button appearance="subtle" onClick={() => setMoreOptions(true)}>{t.moreOptions}</Button>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <TextSelect label={t.timeZoneLabel} options={ZONES.map((z) => ({ key: z, label: zoneName(z) }))} value={d.timeZone} onChange={(v) => setD({ ...d, timeZone: v })} />
+                    </div>
+                    {/* Notifications: one row each, number and unit, with Add notification (Google). */}
+                    <div className="field">
+                      <span className="field-legend">{t.notifications}</span>
+                      {d.reminders.map((r, i) => (
+                        <div key={i} className="ev-row">
+                          <span className="ev-num">
+                            <Textfield isCompact type="number" min={0} aria-label={t.notifications} value={r.n} onChange={(e) => setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, n: e.currentTarget.value } : x)) })} />
+                          </span>
+                          <span className="ev-unit">
+                            <SelectField id={`ev-unit-${i}`} label={t.unit} hideLabel options={(['minutes', 'hours', 'days', 'weeks'] as const).map((u) => ({ key: u, label: t.reminderUnits[u] }))} value={r.unit} onChange={(v) => v && setD({ ...d, reminders: d.reminders.map((x, j) => (j === i ? { ...x, unit: v as typeof r.unit } : x)) })} />
+                          </span>
+                          <span className="muted">{t.before}</span>
+                          <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeNotification} onClick={() => setD({ ...d, reminders: d.reminders.filter((_, j) => j !== i) })} />
+                        </div>
+                      ))}
+                      {d.reminders.length < 5 && (
+                        <div>
+                          <Button appearance="subtle" onClick={() => setD({ ...d, reminders: [...d.reminders, { n: '10', unit: 'minutes' }] })}>{t.addNotification}</Button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="ev-meta">
+                      <PersonField id="ev-owner" label={t.organiser} value={d.ownerId} onChange={(ownerId) => setD({ ...d, ownerId, attendees: d.attendees.filter((x) => x !== ownerId) })} />
+                      <SelectField id="ev-showas" label={t.showAs} options={[{ key: 'busy', label: t.busyWord }, { key: 'free', label: t.freeWord }]} value={d.showAs} onChange={(v) => v && setD({ ...d, showAs: v as 'busy' | 'free' })} />
+                      <SelectField id="ev-vis" label={t.visibility} options={(['default', 'public', 'private'] as const).map((v) => ({ key: v, label: t.visibilities[v] }))} value={d.visibility} onChange={(v) => v && setD({ ...d, visibility: v as Draft['visibility'] })} />
+                    </div>
+                    <div className="field">
+                      <span className="field-legend">{t.colour}</span>
+                      <div className="ev-colors" role="radiogroup" aria-label={t.colour}>
+                        <button type="button" role="radio" aria-checked={!d.color} aria-label={t.defaultColour} className={!d.color ? 'ev-swatch is-default is-on' : 'ev-swatch is-default'} onClick={() => setD({ ...d, color: null })} />
+                        {EVENT_COLORS.map((c) => (
+                          <button key={c} type="button" role="radio" aria-checked={d.color === c} aria-label={t.colours[c]} title={t.colours[c]} className={`ev-swatch cal-color-${c}${d.color === c ? ' is-on' : ''}`} onClick={() => setD({ ...d, color: c })} />
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -715,7 +729,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
             <h2 className="ev-side-title">{t.guests}</h2>
             <div className="field">
               <label htmlFor="ev-guest-add" className="field-legend">{t.addGuests}</label>
-              <AsyncSelect
+              <AsyncSelect className="is-search"
                 inputId="ev-guest-add"
                 cacheOptions
                 defaultOptions

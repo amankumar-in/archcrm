@@ -1,7 +1,6 @@
 import { CheckMarkIcon } from '../ui/icons';
-import { ChevronDownIcon } from '../ui/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { BarChart, ColumnChart } from '../components/Charts';
 import { ErrorNotice, Loading } from '../components/common';
@@ -9,13 +8,13 @@ import { listLink } from '../components/DataTable';
 import Lozenge from '../components/Lozenge';
 import { labels } from '../labels';
 import { api } from '../lib/api';
-import { labelOf, statusAppearance, timeAgo, useLeadOptions } from '../lib/leads';
+import { labelOf, statusAppearance, useLeadOptions } from '../lib/leads';
 import { inrShort } from '../lib/money';
 import { TextSelect } from '../components/TextSelect';
 import { useSession } from '../session/SessionProvider';
 import { useIsMobile } from '../shell/use-is-mobile';
 import Button from '../ui/Button';
-import { CustomiseHome, loadLayout, saveLayoutTo, TodayCard, useHomeLists, type WidgetKey } from './HomeWidgets';
+import { CustomiseHome, loadLayout, saveLayoutTo, TodayCard, type WidgetKey } from './HomeWidgets';
 
 const h = labels.home;
 
@@ -58,22 +57,6 @@ const periodOf = (range: Range): [string, string] => {
   return [at(first), at(next - 86_400_000)];
 };
 
-/** A section that is one line on a phone until it is opened (owner reporting should not push the day's work down). */
-function Fold({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
-  return (
-    <details className="home-fold">
-      <summary>
-        <span className="fill">
-          <span className="item-title">{title}</span>
-          <span className="item-detail">{summary}</span>
-        </span>
-        <ChevronDownIcon label="" color="currentColor" size="small" />
-      </summary>
-      {children}
-    </details>
-  );
-}
-
 export function Home() {
   const { can, user, role } = useSession();
   const isMobile = useIsMobile();
@@ -85,7 +68,6 @@ export function Home() {
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
   const overview = useQuery({ queryKey: ['dashboard', 'overview', range], queryFn: () => api<Overview>(`/api/dashboard/overview?range=${range}`), placeholderData: (prev) => prev });
   const setup = useQuery({ queryKey: ['setup'], queryFn: () => api<{ steps: Record<string, boolean> }>('/api/setup'), enabled: can('settings.workspace') });
-  const recent = useHomeLists().data?.recent ?? [];
 
   if (query.isPending) return <Loading label={h.loading} />;
   if (!query.data) return <ErrorNotice error={query.error} />;
@@ -349,25 +331,6 @@ export function Home() {
       )}
     </section>
   );
-  const recentList = (
-    <ul className="home-list">
-      {recent.map((x) => (
-        <li key={`${x.kind}-${x.id}`} className="item item-sm">
-          <span className="pill">{h.recentKinds[x.kind]}</span>
-          <Link to={x.href} className="lk home-recent-name">{x.title}</Link>
-          <span className="t-detail">{h.since(timeAgo(x.at))}</span>
-        </li>
-      ))}
-    </ul>
-  );
-  const recentCard = on('recent') && recent.length > 0 && (
-    <section className="card">
-      <div className="hstack">
-        <h2 className="card-title fill">{h.recentTitle}</h2>
-      </div>
-      {recentList}
-    </section>
-  );
 
   const showToday = on('attention') || on('meetings') || on('tasks');
   const side = [
@@ -408,7 +371,6 @@ export function Home() {
         <div className="home-main">
           {showToday && <TodayCard show={{ attention: on('attention'), meetings: on('meetings'), tasks: on('tasks') }} />}
           {!isMobile && leadsCard}
-          {!isMobile && recentCard}
         </div>
         {/* On a phone the person's own day comes first; the money follows it. */}
         {moneyCard}
@@ -419,6 +381,7 @@ export function Home() {
         )}
       </div>
 
+      {/* The sales charts are reading for the desk; on a phone they are in Reports. */}
       {hasBiz && !isMobile && (
         <>
           <div className="hstack">
@@ -431,36 +394,7 @@ export function Home() {
           </div>
         </>
       )}
-      {hasBiz && isMobile && (
-        <section className="card home-folds">
-          <h2 className="nav-group-title">{h.biz}</h2>
-          {leadsByWeek && on('charts') && (
-            <Fold title={h.chartWeeks} summary={`${h.chartWeeksSub}. ${leadsByWeek.at(-2)?.count ?? 0} last week, ${leadsByWeek.at(-1)?.count ?? 0} this week`}>
-              <ColumnChart narrow label={h.chartWeeks} data={leadsByWeek.map((w) => ({ label: weekFmt.format(new Date(`${w.week}T00:00:00+05:30`)), value: w.count }))} />
-            </Fold>
-          )}
-          {leadsBySource && on('charts') && leadsBySource.length > 0 && (
-            <Fold title={h.chartSources} summary={leadsBySource.slice(0, 6).map((x) => `${x.source} ${x.count}`).join(' · ')}>
-              <BarChart label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count }))} />
-            </Fold>
-          )}
-          {team && (
-            <Fold title={h.teamMonth[range]!} summary={team.slice(0, 2).map((m) => `${m.name}: ${inrShort(m.booked)} booked, ${m.won} won, ${inrShort(m.open)} open`).join(' · ')}>
-              <div className="table-wrap">{teamTable}</div>
-            </Fold>
-          )}
-        </section>
-      )}
-
       {isMobile && leadsCard}
-      {isMobile && on('recent') && recent.length > 0 && (
-        <section className="card home-folds">
-          <Fold title={h.recentTitle} summary={`${recent.slice(0, 3).map((x) => x.title).join(', ')}${recent.length > 3 ? ` and ${recent.length - 3} more` : ''}`}>
-            {recentList}
-          </Fold>
-        </section>
-      )}
-
       {customising && <CustomiseHome layout={layout} onSave={(l) => { saveLayoutTo(l); setLayout(l); setCustomising(false); }} onClose={() => setCustomising(false)} />}
     </div>
   );

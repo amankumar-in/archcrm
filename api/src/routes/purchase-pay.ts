@@ -21,10 +21,11 @@ import { addCredit, creditNumber, openCredits, paidThroughOptions } from '../lib
 import { logPurchase, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { notify } from '../lib/notify.js';
 import { firmMember, moneyPeople } from '../lib/stock.js';
-import { billFigures, payables, vendorFigures } from '../lib/figures.js';
+import { billFigures, payables, vendorFigures, projectCosts } from '../lib/figures.js';
 import { allGstRates, quoteTotals, units } from '../modules/quote-math.js';
 import { filePath } from './media.js';
 import { costCodes } from './project-tools.js';
+import { loadProject } from './projects.js';
 import { settle as settleBill } from './purchase-bills.js';
 import { paymentModes } from './projects.js';
 import { step } from '../lib/recurrence.js';
@@ -152,6 +153,17 @@ export async function purchasePayRoutes(app: FastifyInstance) {
 
   // ---------- Vendors ----------
   /** Zoho's Vendors list with what is owed to each, unused advances and credits, and open orders. */
+  /** A project's costs as one list (date, who, what, how much); the total is the project's "cost so far". */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/costs', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    assertCan(ctx, 'costs.view');
+    const p = await loadProject(ctx, request.params.id);
+    const paths = { order: (id: string) => `/app/purchase/${id}`, bill: (id: string) => `/app/purchase/bills/${id}`, expense: (id: string) => `/app/purchase/expenses?open=${id}` };
+    const costs = (await projectCosts(p.id)).map(({ sourceId, costCode: _c, ...c }) => ({ ...c, to: c.kind === 'labour' || c.kind === 'stock' ? null : paths[c.kind](sourceId) }));
+    return { costs, total: Math.round(costs.reduce((s, c) => s + c.amount, 0) * 100) / 100 };
+  });
+
   app.get('/api/vendors', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.view');

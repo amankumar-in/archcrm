@@ -1,4 +1,3 @@
-import { TextSelect } from '../../components/TextSelect';
 import { BranchField } from '../../components/Branch';
 import { CustomFieldInputs } from '../../components/CustomFields';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
@@ -6,16 +5,18 @@ import { WhenField } from '../../components/WhenField';
 import { ChevronDownIcon } from '../../ui/icons';
 import { toast } from '../../components/Toast';
 import Button from '../../ui/Button';
-import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
+import { KnownClient, type Known } from './KnownClient';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { HelperMessage, Label } from '@atlaskit/form';
 import { AsyncSelect } from '@atlaskit/select';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { fromLocalInput, leadNumber, toLocalInput, useLeadOptions, useMembers, type Duplicate, type Lead } from '../../lib/leads';
+import { usePipelines } from '../../lib/deals';
+import { refreshLeads } from '../../lib/leadPath';
+import { fromLocalInput, leadNumber, toLocalInput, useLeadOptions, useMembers, type Lead } from '../../lib/leads';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -38,8 +39,6 @@ interface Draft {
   carpetArea: string;
   budget: string | null;
   possessionDate: string;
-  status: string;
-  unqualifiedReason: string | null;
   priority: string;
   ownerId: string | null;
   nextFollowUpAt: string;
@@ -48,12 +47,12 @@ interface Draft {
   referredByLabel: string | null;
 }
 
-const fromLead = (lead?: Lead, userId?: string, city?: string | null): Draft => ({
+const fromLead = (lead?: Lead, userId?: string): Draft => ({
   name: lead?.name ?? '',
   phone: lead?.phone ?? '',
   altPhone: lead?.altPhone ?? '',
   email: lead?.email ?? '',
-  city: lead?.city ?? city ?? '',
+  city: lead?.city ?? '',
   locality: lead?.locality ?? '',
   source: lead?.source ?? '',
   sourceDetail: lead?.sourceDetail ?? '',
@@ -64,8 +63,6 @@ const fromLead = (lead?: Lead, userId?: string, city?: string | null): Draft => 
   carpetArea: lead?.carpetArea ? String(lead.carpetArea) : '',
   budget: lead?.budget ?? null,
   possessionDate: lead?.possessionDate ?? '',
-  status: lead?.status ?? 'new',
-  unqualifiedReason: lead?.unqualifiedReason ?? null,
   priority: lead?.priority ?? 'warm',
   ownerId: lead ? lead.ownerId : (userId ?? null),
   nextFollowUpAt: toLocalInput(lead?.nextFollowUpAt ?? null),
@@ -90,11 +87,8 @@ const toBody = (d: Draft) => ({
   carpetArea: d.carpetArea ? Number(d.carpetArea.replace(/[^\d]/g, '')) || null : null,
   budget: d.budget,
   possessionDate: d.possessionDate || null,
-  status: d.status,
-  unqualifiedReason: d.status === 'unqualified' ? d.unqualifiedReason : null,
   priority: d.priority,
   ownerId: d.ownerId,
-  nextFollowUpAt: fromLocalInput(d.nextFollowUpAt),
   requirements: d.requirements || null,
   referredById: d.referredById,
 });
@@ -130,17 +124,20 @@ export function LeadCreatePanel({ onClose, person }: { onClose: () => void; pers
 function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; lead?: Lead; referredName?: string | null; panel?: { onClose: () => void; onAnother: () => void } }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, workspace } = useSession();
+  const { user, can } = useSession();
+  const pipelines = usePipelines().data?.pipelines ?? [];
   const options = useLeadOptions().data!;
   const [draft, setDraft] = useState<Draft>(() => {
-    const start = fromLead(lead, user?.id, workspace?.city);
+    const start = fromLead(lead, user?.id);
     return person ? { ...start, name: person.name, phone: person.phone ?? '', altPhone: person.altPhone ?? '', email: person.email ?? '', city: person.city ?? start.city } : start;
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
   const [custom, setCustom] = useState<Record<string, unknown>>({});
-  const [duplicates, setDuplicates] = useState<Duplicate[]>([]);
+  const [known, setKnown] = useState<Known | null>(null);
+  /** The number and e-mail that were looked up, so a quick Create does not outrun the answer. */
+  const checked = useRef('');
   const [saving, setSaving] = useState(false);
 
   const markDirty = useMarkDirty();
@@ -150,24 +147,45 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
     if (errors[key]) setErrors((e) => ({ ...e, [key]: '' }));
   };
 
+  /** Who has this number or e-mail already. True when someone does, and the notice says who. */
+  const lookUp = async () => {
+    const phone = draft.phone.replace(/\D/g, '').length >= 10 ? draft.phone : '';
+    const key = `${phone}|${draft.email}`;
+    if (lead || !can('leads.create') || key === '|' || key === checked.current) return false;
+    checked.current = key;
+    const res = await api<Known>(`/api/leads/known?${new URLSearchParams({ ...(phone ? { phone } : {}), ...(draft.email ? { email: draft.email } : {}) })}`).catch(() => null);
+    setKnown(res?.person ? res : null);
+    if (res?.person) requestAnimationFrame(() => document.getElementById('known-client')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    return Boolean(res?.person);
+  };
+
   const save = async (allowDuplicate = false, another = false) => {
     const local: Record<string, string> = {};
     if (!draft.name.trim()) local.name = 'Enter a name.';
     if (!draft.phone.trim() && !draft.email.trim()) local.phone = l.phoneOrEmail;
     if (!draft.source) local.source = l.sourceRequired;
-    if (draft.status === 'unqualified' && !draft.unqualifiedReason) local.unqualifiedReason = 'Choose why the lead is unqualified.';
     setErrors(local);
     if (Object.keys(local).length) return;
 
     setSaving(true);
     setError(null);
     try {
-      const body = toBody(draft);
+      // The follow-up and the stage of a lead that exists are changed on its page.
+      const body = { ...toBody(draft), ...(lead ? {} : { nextFollowUpAt: fromLocalInput(draft.nextFollowUpAt) }) };
+      // Someone already known is shown first; the button in that notice, or pressing Create again, saves.
+      if (!lead && !allowDuplicate && (await lookUp())) return setSaving(false);
+      if (!lead && !can('leads.create')) {
+        // A role that works only in the pipeline adds a client straight into its first stage.
+        const made = await api<{ deal: { id: string } }>('/api/deals', { method: 'POST', json: { name: body.name, stageId: pipelines[0]!.stages.find((x) => x.kind === 'open')!.id, ownerId: body.ownerId, contact: { name: body.name, phone: body.phone, email: body.email, source: body.source } } });
+        await refreshLeads(queryClient);
+        markDirty(false);
+        panel?.onClose();
+        return navigate(`/app/pipeline/${made.deal.id}`);
+      }
       const res = lead
         ? await api<{ lead: Lead }>(`/api/leads/${lead.id}`, { method: 'PATCH', json: body })
         : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, ...(branchId ? { branchId } : {}), custom, allowDuplicate } });
-      await queryClient.invalidateQueries({ queryKey: ['leads'] });
-      await queryClient.invalidateQueries({ queryKey: ['lead', res.lead.id] });
+      await refreshLeads(queryClient);
       markDirty(false);
       if (panel) {
         // After saving you see the thing you made. "Create and add another" stays, with a link to the one just saved.
@@ -185,9 +203,8 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
     } catch (e) {
       setSaving(false);
       if (e instanceof ApiError && e.code === 'duplicate') {
-        setDuplicates((e.body as { duplicates: Duplicate[] }).duplicates);
-        // Shown next to the phone field and scrolled into view, so Save never looks dead (HubSpot).
-        setTimeout(() => document.getElementById('dup-warning')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+        checked.current = '';
+        await lookUp();
         return;
       }
       if (e instanceof ApiError && e.fields.length) {
@@ -208,63 +225,18 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
       required={Boolean(panel)}
       value={draft.phone}
       onChange={set('phone')}
-      onBlur={async () => {
-        if (lead || draft.phone.replace(/\D/g, '').length < 10) return;
-        const res = await api<{ duplicates: Duplicate[] }>(`/api/leads/check-phone?phone=${encodeURIComponent(draft.phone)}`).catch(() => null);
-        setDuplicates(res?.duplicates ?? []);
-      }}
+      onBlur={() => void lookUp()}
       error={errors.phone}
       hint={panel ? undefined : l.phoneHint}
     />
   );
-  const dupWarning = (
-    <>
-        {duplicates.length > 0 && (
-          <div id="dup-warning" className="dup-inline">
-          <SectionMessage
-            appearance="warning"
-            title={l.duplicateTitle}
-            actions={[<SectionMessageAction key="save" onClick={() => void save(true)}>{l.saveAnyway}</SectionMessageAction>]}
-          >
-            <p>{l.duplicateBody}</p>
-            <ul className="plain-list">
-              {duplicates.map((d) => (
-                <li key={d.id}>
-                  {d.canOpen ? (
-                    <span className="dup-row">
-                      <Link to={`/app/leads/${d.id}`}>{`${d.name} (${leadNumber(d.number)})`}</Link>
-                      {/* A returning client: reopen the old lead with its history instead of starting a new one (spec step 7). */}
-                      <Button
-                        spacing="compact"
-                        appearance="primary"
-                        onClick={async () => {
-                          const closed = d.status === 'unqualified' || d.status === 'not_now' || d.status === 'converted';
-                          if (closed && d.status !== 'converted') await api(`/api/leads/${d.id}`, { method: 'PATCH', json: { status: 'contacted' } });
-                          const note = [l.returnedNote, draft.requirements].filter(Boolean).join('\n');
-                          await api(`/api/leads/${d.id}/activities`, { method: 'POST', json: { type: 'note', body: note } });
-                          navigate(`/app/leads/${d.id}`);
-                        }}
-                      >
-                        {d.status === 'unqualified' || d.status === 'not_now' ? l.reopenOld : l.addToOld}
-                      </Button>
-                    </span>
-                  ) : (
-                    `${leadNumber(d.number)}: ${l.duplicateHidden(d.ownerName)}`
-                  )}
-                </li>
-              ))}
-            </ul>
-          </SectionMessage>
-          </div>
-        )}
-    </>
-  );
+  const dupWarning = known?.person && <KnownClient known={known} saving={saving} note={draft.requirements} onNew={() => void save(true)} />;
   const referredBy = (
     <>
             {(
               <div className="field">
                 <Label htmlFor="referredBy">{labels.contacts.referredBy}</Label>
-                <AsyncSelect
+                <AsyncSelect className="is-search"
                   inputId="referredBy"
                   cacheOptions
                   defaultOptions
@@ -298,7 +270,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void save(duplicates.length > 0);
+          void save(Boolean(known));
         }}
       >
         <ErrorNotice error={error} />
@@ -307,11 +279,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
           {phoneField}
         </div>
         {dupWarning}
-        <div className="field" role="group" aria-labelledby="source-label">
-          <span className="field-label" id="source-label">{l.source} <span className="required" aria-hidden="true">*</span></span>
-          <TextSelect label={l.source} value={draft.source} onChange={set('source')} options={[...(draft.source ? [] : [{ key: '', label: labels.leadNew.chooseSource }]), ...(options?.sources ?? [])]} />
-          {errors.source && <span className="field-error" role="alert">{errors.source}</span>}
-        </div>
+        <SelectField id="source" label={l.source} required options={options.sources} value={draft.source || null} onChange={(v) => set('source')(v ?? '')} error={errors.source} />
         {['referral', 'existing_client', 'builder'].includes(draft.source) && referredBy}
         <TextAreaField id="requirements" label={l.requirements} value={draft.requirements} onChange={set('requirements')} error={errors.requirements} rows={2} />
         <div className="g2 create-row">
@@ -335,17 +303,15 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
             <summary><span className="fold-title">{labels.leadNew.foldContact}</span><span className="t-detail fill">{labels.leadNew.foldContactIn}</span><ChevronDownIcon label="" size="small" /></summary>
             <div className="g2 create-row">
               <TextField id="altPhone" label={l.altPhone} type="tel" inputMode="tel" value={draft.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
-              <TextField id="email" label={l.email} type="email" inputMode="email" value={draft.email} onChange={set('email')} error={errors.email} />
+              <TextField id="email" label={l.email} type="email" inputMode="email" value={draft.email} onChange={set('email')} onBlur={() => void lookUp()} error={errors.email} />
               <TextField id="city" label={l.city} value={draft.city} onChange={set('city')} error={errors.city} />
               <TextField id="locality" label={l.locality} value={draft.locality} onChange={set('locality')} error={errors.locality} />
             </div>
           </details>
-          <details className="fold" open={has('unqualifiedReason') || undefined}>
+          <details className="fold" open={has('sourceDetail') || undefined}>
             <summary><span className="fold-title">{labels.leadNew.foldLead}</span><span className="t-detail fill">{labels.leadNew.foldLeadIn}</span><ChevronDownIcon label="" size="small" /></summary>
             <div className="g2 create-row">
               <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
-              <SelectField id="status" label={l.status} required options={options.statuses} value={draft.status} onChange={(v) => set('status')(v ?? 'new')} />
-              {draft.status === 'unqualified' && <SelectField id="unqualifiedReason" label={l.unqualifiedReason} required options={options.unqualifiedReasons} value={draft.unqualifiedReason} onChange={set('unqualifiedReason')} error={errors.unqualifiedReason} />}
               <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />
               <BranchField id="lead-branch" value={branchId} onChange={setBranchId} placeholder={labels.branches.ofOwner} clearable />
               <CustomFieldInputs object="lead" value={custom} onChange={setCustom} error={error?.message} />
@@ -354,7 +320,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
         </div>
         <div className="create-foot">
           <Button appearance="subtle" onClick={panel.onClose}>{labels.common.cancel}</Button>
-          <Button isDisabled={saving} onClick={() => void save(duplicates.length > 0, true)}>{l.createAnother}</Button>
+          <Button isDisabled={saving} onClick={() => void save(Boolean(known), true)}>{l.createAnother}</Button>
           <Button type="submit" appearance="primary" isLoading={saving}>{labels.leadNew.createOpen}</Button>
         </div>
       </form>
@@ -369,7 +335,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void save(duplicates.length > 0);
+          void save(Boolean(known));
         }}
       >
         <ErrorNotice error={error} />
@@ -404,14 +370,9 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
           <div className="form-grid">
             {['referral', 'existing_client', 'builder'].includes(draft.source) && referredBy}
             <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
-            <SelectField id="status" label={l.status} required options={options.statuses} value={draft.status} onChange={(v) => set('status')(v ?? 'new')} />
-            {draft.status === 'unqualified' && (
-              <SelectField id="unqualifiedReason" label={l.unqualifiedReason} required options={options.unqualifiedReasons} value={draft.unqualifiedReason} onChange={set('unqualifiedReason')} error={errors.unqualifiedReason} />
-            )}
             <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />
             <PersonField id="ownerId" label={l.owner} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />
             {!lead && <BranchField id="lead-branch" value={branchId} onChange={setBranchId} placeholder={labels.branches.ofOwner} clearable />}
-            <TextField id="nextFollowUpAt" label={l.nextFollowUp} type="datetime-local" value={draft.nextFollowUpAt} onChange={set('nextFollowUpAt')} error={errors.nextFollowUpAt} />
             {/* The firm's own fields chosen for the create form (Settings > Fields). */}
             {!lead && <CustomFieldInputs object="lead" value={custom} onChange={setCustom} error={error?.message} />}
           </div>

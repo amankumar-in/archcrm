@@ -15,7 +15,7 @@ import { contact, pipelineStage, project, deal, lead, leadActivity, membership, 
 import { isGoogleMapsUrl, metres, placeVisit, splitMapsLink } from '../lib/geo.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { loadDeal } from './deals.js';
+import { loadDeal, moveAlong } from './deals.js';
 import { loadLead } from './leads.js';
 import { loadProject } from './projects.js';
 import { addTaskFor } from './tasks.js';
@@ -471,6 +471,8 @@ export async function visitRoutes(app: FastifyInstance) {
       return row!;
     });
     if (created.mapsUrl) void placeVisit(created.id, created.mapsUrl);
+    // Someone who books a visit is past the first calls: the lead moves to the firm's Site visit stage.
+    if (leadId && !body.dealId && !body.projectId && salesPurposes.has(body.purpose)) await moveAlong(ctx, leadId, 'site visit');
     await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
     await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a site visit', recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: [istDateTime.format(created.scheduledAt), purposeLabel(created.purpose), created.instructions].filter(Boolean).join(' · ').slice(0, 300) });
     return reply.code(201).send({ visit: created, newLead });
@@ -607,6 +609,10 @@ export async function visitRoutes(app: FastifyInstance) {
     // The flat type goes to the lead where it has none. The rooms measured are not its carpet area: they may be three of nine.
     if ((body.result === 'measured' || body.result === 'partly_measured') && current.leadId && current.bhk) {
       await db.update(lead).set({ configuration: current.bhk }).where(and(eq(lead.id, current.leadId), isNull(lead.configuration)));
+    }
+    // Someone who has been visited is past the first calls: the lead is in Site visit, or at least contacted.
+    if (updated!.status === 'completed' && current.leadId && !current.projectId && !(await moveAlong(ctx, current.leadId, 'site visit'))) {
+      await db.update(lead).set({ status: 'contacted' }).where(and(eq(lead.id, current.leadId), inArray(lead.status, ['new', 'attempting'])));
     }
     // What has to happen next is someone's task, not a line in the history.
     if (body.nextStep) {

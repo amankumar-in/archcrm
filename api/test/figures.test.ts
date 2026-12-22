@@ -17,7 +17,7 @@ describe('one source of figures', () => {
     const { owner } = await firmWithMember(app, 'sales');
     const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Figures Client', phone: '9822211144', source: 'walk_in' })).json();
     const leadId = lead.lead?.id ?? lead.id;
-    const conv = (await call(app, owner, 'POST', `/api/leads/${leadId}/convert`, { value: 500000 })).json();
+    const conv = (await call(app, owner, 'POST', `/api/leads/${leadId}/convert`, { value: 423729 })).json();
     const dealId = conv.deal?.id;
     expect(dealId).toBeTruthy();
     const made = await call(app, owner, 'POST', '/api/projects', { dealId, withStages: false });

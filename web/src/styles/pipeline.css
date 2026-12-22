@@ -1854,3 +1854,71 @@
   flex: 1 1 220px;
   min-width: 0;
 }
+
+/* ---------- Leads board: the whole path ---------- */
+.lead-board {
+  align-items: stretch;
+  gap: var(--ds-space-100);
+}
+
+.lead-board > .dcol {
+  flex: 1 0 11.5rem;
+  min-inline-size: 11.5rem;
+  max-inline-size: 16rem;
+}
+
+/* A stage nobody is in takes only the room its name needs, and is still there to drop on. */
+.lead-board > .dcol.is-empty {
+  flex: 0 1 7rem;
+  min-inline-size: 6rem;
+}
+
+.lead-board .dcol-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.lead-board .is-blocked {
+  opacity: 0.45;
+}
+
+.lead-ends {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  inline-size: 6.5rem;
+}
+
+.lead-end {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-block-size: 5rem;
+  max-block-size: 9rem;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.lead-end:hover {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+.lead-end.is-won {
+  color: var(--ds-text-success);
+}
+
+.lead-end.is-over {
+  outline: var(--ds-border-width-selected, 2px) dashed var(--ds-border-selected);
+}
+
+.lead-end .dcol-name {
+  font: var(--ds-font-heading-xsmall);
+}

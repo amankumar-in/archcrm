@@ -7,7 +7,7 @@ import { ChevronDownIcon } from '../../ui/icons';
 import { HsRecord } from '../../components/HsRecord';
 import Button, { LinkButton } from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';

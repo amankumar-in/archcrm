@@ -16,7 +16,7 @@ const dayText = (key: string) => {
  */
 export function DayPick({ id, label, value, onChange, min, empty, disabled }: { id?: string; /** Read out; not shown. */ label: string; value: string; onChange: (day: string) => void; min?: string; empty?: string; disabled?: boolean }) {
   return (
-    <span className="text-select day-pick">
+    <span className={value ? 'text-select day-pick' : 'text-select day-pick is-empty'}>
       <span className="day-pick-text" aria-hidden="true">{value ? dayText(value) : empty}</span>
       <ChevronDownIcon label="" size="small" />
       <input

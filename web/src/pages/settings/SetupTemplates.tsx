@@ -1,3 +1,4 @@
+import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import Lozenge from '@atlaskit/lozenge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,7 +26,8 @@ export function SetupTemplates() {
   };
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
+      <BackToSettings />
+      <PageHeader title={t.title} />
       <ErrorNotice error={error ?? q.error} />
       <div className="stack">
         <Panel title={t.templates}>

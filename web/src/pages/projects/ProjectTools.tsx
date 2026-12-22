@@ -1,12 +1,9 @@
 // Project tools tabs (Procore, Buildertrend): timeline (Gantt), change orders, selections, snag list,
 // RFIs and budget. Data comes from /api/projects/:id/tools.
-import { FilePick } from '../../components/FilePick';
 import { WhenField } from '../../components/WhenField';
-import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,9 +13,8 @@ import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
-import { formatDate, formatDateTime, whatsappUrl } from '../../lib/leads';
-import { VendorSelect } from '../purchase/pickers';
-import { photoUrl, type ProjectDetail, type Stage } from '../../lib/projects';
+import { formatDate, formatDateTime } from '../../lib/leads';
+import { type ProjectDetail, type Stage } from '../../lib/projects';
 import { inr0, useNewQuote, useQuoteCatalogue } from '../../lib/quotations';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
@@ -76,7 +72,7 @@ interface Selection {
   overage: number | null;
   options: Option[];
 }
-interface Punch {
+export interface Punch {
   id: string;
   number: number;
   title: string;
@@ -360,19 +356,16 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
   const s = tools.changeSummary;
   return (
     <div className="stack">
-      {money && s && (
-        <div className="kpi-strip">
-          <Kpi label={t.originalContract} value={data.project.contractValue === null ? '—' : inr0(data.project.contractValue)} />
-          <Kpi label={t.approvedChanges} value={inrSigned(s.approved)} tone={s.approved ? 'success' : undefined} />
-          <Kpi label={t.pendingChanges} value={inrSigned(s.pending)} tone={s.pending ? 'warning' : undefined} />
-          <Kpi label={t.revisedContract} value={s.revisedContract === null ? '—' : inr0(s.revisedContract)} strong />
-          <Kpi label={t.scheduleImpact} value={t.days(s.scheduleDays)} />
-        </div>
-      )}
       <ErrorNotice error={error} />
       <Panel title={t.tabs.changes} actions={can('projects.edit') && money && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newChange}</Button>}>
+        {money && s && tools.changeOrders.length > 0 && s.revisedContract !== null && data.project.contractValue !== null && (
+          <p className="co-sum">
+            {t.sum(inr0(data.project.contractValue), inrSigned(s.approved), inr0(s.revisedContract))}
+            <span className="muted">{[s.pending ? t.pendingSum(inrSigned(s.pending)) : null, s.scheduleDays ? t.daysAdded(s.scheduleDays) : null].filter(Boolean).join(' · ')}</span>
+          </p>
+        )}
         {tools.changeOrders.length === 0 ? (
-          <EmptyState header={t.emptyChanges} description={t.emptyChangesBody} />
+          <p className="muted">{t.emptyChanges}</p>
         ) : (
           <ul className="tool-list">
             {tools.changeOrders.map((co) => (
@@ -429,15 +422,6 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
       </Panel>
       {editing && <ChangeOrderModal projectId={data.project.id} co={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {confirmDialog}
-    </div>
-  );
-}
-
-function Kpi({ label, value, tone, strong }: { label: string; value: string; tone?: 'success' | 'warning' | 'danger'; strong?: boolean }) {
-  return (
-    <div className={`kpi${tone ? ` kpi-${tone}` : ''}${strong ? ' kpi-strong' : ''}`}>
-      <span className="kpi-label">{label}</span>
-      <span className="kpi-value">{value}</span>
     </div>
   );
 }
@@ -526,7 +510,7 @@ export function Selections({ data, tools }: { data: ProjectDetail; tools: Tools 
     <Panel title={t.tabs.selections} actions={can('projects.edit') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newSelection}</Button>}>
       <ErrorNotice error={error} />
       {tools.selections.length === 0 ? (
-        <EmptyState header={t.emptySelections} description={t.emptySelectionsBody} />
+        <p className="muted">{t.emptySelections}</p>
       ) : (
         <div className="selection-list">
           {tools.selections.map((sel) => (
@@ -688,231 +672,6 @@ function SelectionModal({ data, sel, onClose }: { data: ProjectDetail; sel: Sele
   );
 }
 
-// ================= Snag list =================
-
-const punchAppearance: Record<string, 'default' | 'inprogress' | 'success'> = { open: 'default', ready_for_review: 'inprogress', closed: 'success' };
-
-export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }) {
-  const { can } = useSession();
-  const refresh = useRefresh(data.project.id);
-  const [editing, setEditing] = useState<Punch | 'new' | null>(null);
-  const [filter, setFilter] = useState<'all' | Punch['status']>('all');
-  const [sharing, setSharing] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const count = (s: Punch['status']) => tools.punch.filter((x) => x.status === s).length;
-  const setStatus = async (x: Punch, status: Punch['status']) => {
-    try {
-      await api(`/api/projects/${data.project.id}/punch/${x.id}`, { method: 'PATCH', json: { status } });
-      await refresh();
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
-  const rows = tools.punch.filter((x) => filter === 'all' || x.status === filter);
-  return (
-    <Panel
-      title={t.tabs.punch}
-      actions={
-        can('projects.edit') && (
-          <span className="quick-actions">
-            {tools.punch.some((x) => x.vendorId && x.status !== 'closed') && <Button onClick={() => setSharing(true)}>{t.snagShare}</Button>}
-            <Button appearance="primary" onClick={() => setEditing('new')}>{t.newSnag}</Button>
-          </span>
-        )
-      }
-    >
-      <ErrorNotice error={error} />
-      {sharing && <SnagShareModal data={data} punch={tools.punch} onClose={() => setSharing(false)} />}
-      {tools.punch.length === 0 ? (
-        <EmptyState header={t.emptyPunch} description={t.emptyPunchBody} />
-      ) : (
-        <div className="stack">
-          <Tabs label={t.tabs.punch} value={filter} onChange={setFilter} tabs={(['all', 'open', 'ready_for_review', 'closed'] as const).map((key) => ({ key, label: key === 'all' ? labels.quotes.tabs.all : t.punchStatus[key], count: key === 'all' ? tools.punch.length : count(key) }))} />
-          <ul className="tool-list">
-            {rows.map((x) => (
-              <li key={x.id} className={`tool-row${x.status === 'closed' ? ' is-closed' : ''}`}>
-                <span className="tool-key">{`#${x.number}`}</span>
-                <span className="tool-main">
-                  <button type="button" className="link-button strong" onClick={() => can('projects.edit') && setEditing(x)}>
-                    {x.title}
-                  </button>
-                  <span className="muted">{[x.location, x.trade, x.vendorName ?? x.assigneeName, x.dueDate ? `${t.dueDate} ${formatDate(x.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
-                </span>
-                <span className={`priority-tag priority-${x.priority}`}>{t.priorities[x.priority]}</span>
-                <Lozenge appearance={punchAppearance[x.status] ?? 'default'}>{t.punchStatus[x.status]}</Lozenge>
-                {can('projects.edit') && (
-                  <span className="tool-actions">
-                    {x.status === 'open' && <Button spacing="compact" onClick={() => void setStatus(x, 'ready_for_review')}>{t.markReady}</Button>}
-                    {x.status === 'ready_for_review' && <Button spacing="compact" appearance="primary" onClick={() => void setStatus(x, 'closed')}>{t.close}</Button>}
-                    {x.status === 'closed' && <Button spacing="compact" appearance="subtle" onClick={() => void setStatus(x, 'open')}>{t.reopen}</Button>}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {editing && <PunchModal data={data} item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
-    </Panel>
-  );
-}
-
-/** Links for each contractor with open snags here: copy, or send on WhatsApp. */
-function SnagShareModal({ data, punch, onClose }: { data: ProjectDetail; punch: Punch[]; onClose: () => void }) {
-  const { workspace } = useSession();
-  const [links, setLinks] = useState<Record<string, { url: string; phone: string | null }>>({});
-  const [error, setError] = useState<Error | null>(null);
-  const open = punch.filter((x) => x.vendorId && x.status !== 'closed');
-  const vendors = [...new Map(open.map((x) => [x.vendorId!, x.vendorName ?? ''])).entries()];
-  const getLink = async (vendorId: string) => {
-    if (links[vendorId]) return links[vendorId];
-    const res = await api<{ link: string; phone: string | null }>(`/api/projects/${data.project.id}/punch/share`, { method: 'POST', json: { vendorId } });
-    const entry = { url: `${window.location.origin}${res.link}`, phone: res.phone };
-    setLinks((cur) => ({ ...cur, [vendorId]: entry }));
-    return entry;
-  };
-  return (
-    <ModalDialog onClose={onClose}>
-      <ModalHeader>
-        <ModalTitle>{t.snagShareTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="stack-sm">
-          <ErrorNotice error={error} />
-          <p className="muted">{t.snagShareHint}</p>
-          {vendors.length === 0 ? (
-            <p className="muted">{t.snagShareNone}</p>
-          ) : (
-            <ul className="tool-list">
-              {vendors.map(([id, name]) => (
-                <li key={id} className="tool-row">
-                  <span className="tool-main">
-                    <span className="strong">{name}</span>
-                    <span className="muted">{t.snagShareCount(open.filter((x) => x.vendorId === id).length)}</span>
-                  </span>
-                  <span className="quick-actions">
-                    <Button
-                      onClick={async () => {
-                        try {
-                          const l = await getLink(id);
-                          await navigator.clipboard?.writeText(l.url).catch(() => undefined);
-                          toast(t.snagLinkCopied);
-                        } catch (e) {
-                          setError(e as Error);
-                        }
-                      }}
-                    >
-                      {t.snagCopyLink}
-                    </Button>
-                    <Button
-                      appearance="primary"
-                      onClick={async () => {
-                        try {
-                          const l = await getLink(id);
-                          const text = encodeURIComponent(t.snagWhatsAppText(workspace?.name ?? '', data.project.name, l.url));
-                          window.open(l.phone ? `${whatsappUrl(l.phone)}?text=${text}` : `https://wa.me/?text=${text}`, '_blank', 'noopener');
-                        } catch (e) {
-                          setError(e as Error);
-                        }
-                      }}
-                    >
-                      {t.snagWhatsApp}
-                    </Button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.close}</Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
-
-const tradeOptions = ['Carpenter', 'Electrician', 'Plumber', 'Painter', 'Mason', 'Tile layer', 'False ceiling', 'Fabricator', 'Polish', 'Civil'].map((x) => ({ key: x, label: x }));
-
-function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch | null; onClose: () => void }) {
-  const refresh = useRefresh(data.project.id);
-  const [v, setV] = useState({ title: item?.title ?? '', description: item?.description ?? '', location: item?.location ?? '', trade: item?.trade ?? '', priority: item?.priority ?? 'medium', assigneeId: item?.assigneeId ?? '', dueDate: item?.dueDate ?? '' });
-  const [vendor, setVendor] = useState<{ id: string; label: string } | null>(item?.vendorId ? { id: item.vendorId, label: item.vendorName ?? '' } : null);
-  const [photo, setPhoto] = useState<File | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<Error | null>(null);
-  const [busy, setBusy] = useState(false);
-  const rooms = [...new Set([...labels.visits.roomSuggestions])].map((x) => ({ key: x, label: x }));
-  return (
-    <ModalDialog onClose={onClose}>
-      <ModalHeader>
-        <ModalTitle>{item ? `${t.editSnag} #${item.number}` : t.newSnag}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <TextField id="pn-title" label={t.snagTitle} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
-          <div className="form-grid form-grid-pair">
-            <SelectField id="pn-loc" label={t.location} options={rooms} value={v.location || null} onChange={(location) => setV({ ...v, location: location ?? '' })} />
-            <SelectField id="pn-trade" label={t.trade} options={tradeOptions} value={v.trade || null} onChange={(trade) => setV({ ...v, trade: trade ?? '' })} />
-            <SelectField id="pn-pri" label={t.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: (priority as Punch['priority']) ?? 'medium' })} />
-            <PersonField id="pn-who" label={t.assignee} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
-          </div>
-          <WhenField id="pn-due" label={t.dueDate} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
-          <VendorSelect id="pn-vendor" label={t.snagContractor} value={vendor} onChange={(x) => setVendor(x ? { id: x.id, label: x.label } : null)} />
-          <TextAreaField id="pn-desc" label={t.coDescription} value={v.description} onChange={(description) => setV({ ...v, description })} />
-          <div className="field">
-            <span className="field-legend">{t.snagPhoto}</span>
-            {item?.photoId && !photo && <img className="snag-thumb" src={photoUrl(data.project.id, item.photoId)} alt={t.snagPhoto} />}
-            <FilePick id="pn-photo" accept="image/*" files={photo ? [photo] : []} onFiles={(f) => setPhoto(f[0] ?? null)} />
-          </div>
-          {item?.fixPhotoId && (
-            <div className="field">
-              <span className="field-legend">{t.snagFixedPhoto}</span>
-              <img className="snag-thumb" src={photoUrl(data.project.id, item.fixPhotoId)} alt={t.snagFixedPhoto} />
-              {item.fixedAt && <span className="muted">{[t.snagFixedBy(item.vendorName ?? '', formatDateTime(item.fixedAt)), item.fixedNote].filter(Boolean).join(' · ')}</span>}
-            </div>
-          )}
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          onClick={async () => {
-            setBusy(true);
-            setErrors({});
-            try {
-              let photoId = item?.photoId ?? null;
-              if (photo) {
-                const form = new FormData();
-                form.append('caption', `Snag: ${v.title}`.slice(0, 300));
-                if (v.location) form.append('room', v.location);
-                form.append('phase', 'before');
-                form.append('file', photo);
-                photoId = (await api<{ photo: { id: string } }>(`/api/projects/${data.project.id}/photos`, { method: 'POST', body: form })).photo.id;
-              }
-              const json = { ...v, description: v.description || null, location: v.location || null, trade: v.trade || null, assigneeId: v.assigneeId || null, dueDate: v.dueDate || null, vendorId: vendor?.id ?? null, photoId };
-              if (item) await api(`/api/projects/${data.project.id}/punch/${item.id}`, { method: 'PATCH', json });
-              else await api(`/api/projects/${data.project.id}/punch`, { method: 'POST', json });
-              await refresh();
-              onClose();
-            } catch (e) {
-              setErrors(fieldErrors(e));
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {labels.common.save}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
-
 // ================= RFIs =================
 
 const rfiAppearance: Record<string, 'default' | 'inprogress' | 'success'> = { open: 'inprogress', answered: 'success', closed: 'default' };
@@ -923,7 +682,7 @@ export function Rfis({ data, tools }: { data: ProjectDetail; tools: Tools }) {
   return (
     <Panel title={t.tabs.rfis} actions={can('projects.edit') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newRfi}</Button>}>
       {tools.rfis.length === 0 ? (
-        <EmptyState header={t.emptyRfis} description={t.emptyRfisBody} />
+        <p className="muted">{t.emptyRfis}</p>
       ) : (
         <ul className="tool-list">
           {tools.rfis.map((x) => (
@@ -1160,7 +919,6 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
       }
     >
       <ErrorNotice error={error} />
-      <p className="muted">{t.budgetHint}</p>
       {edit ? (
         <div className="stack">
           <ul className="option-edit-list">
@@ -1196,18 +954,18 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
           </div>
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState header={t.emptyBudget} description={t.emptyBudgetBody} />
+        <p className="muted">{t.emptyBudget}</p>
       ) : (
         <div className="rate-matrix-wrap">
           <table className="budget-table">
             <thead>
               <tr>
                 <th scope="col">{t.costCode}</th>
-                <th scope="col" className="num">{t.quotedCol}</th>
+                <th scope="col" className="num wide-only">{t.quotedCol}</th>
                 <th scope="col" className="num">{t.budgetCol}</th>
-                <th scope="col" className="num">{t.marginCol}</th>
+                <th scope="col" className="num wide-only">{t.marginCol}</th>
                 <th scope="col" className="num">{t.committed}</th>
-                <th scope="col" className="num">{t.spent}</th>
+                <th scope="col" className="num wide-only">{t.spent}</th>
                 <th scope="col" className="num">{t.remaining}</th>
                 <th scope="col" className="budget-bar-col" aria-label={t.committed} />
               </tr>
@@ -1224,11 +982,11 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
                       {r.costCode}
                       {r.description && <span className="cell-sub">{r.description}</span>}
                     </th>
-                    <td className="num">{r.quoted ? inr0(r.quoted) : '—'}</td>
+                    <td className="num wide-only">{r.quoted ? inr0(r.quoted) : '—'}</td>
                     <td className="num">{unset ? <span className="muted">{t.notSet}</span> : r.estimated ? <span className="text-warning">{`${inr0(r.budget)} · ${t.estimateTag}`}</span> : inr0(r.budget)}</td>
-                    <td className="num">{r.margin === null ? '—' : `${inr0(r.margin)} (${r.quoted ? Math.round((r.margin / r.quoted) * 100) : 0}%)`}</td>
+                    <td className="num wide-only">{r.margin === null ? '—' : `${inr0(r.margin)} (${r.quoted ? Math.round((r.margin / r.quoted) * 100) : 0}%)`}</td>
                     <td className="num">{inr0(r.committed)}</td>
-                    <td className="num">{inr0(r.spent)}</td>
+                    <td className="num wide-only">{inr0(r.spent)}</td>
                     <td className="num strong">{unset ? <span className="muted">{t.notSet}</span> : over ? <span className="budget-over">{`${t.overBudget} ${inr0(-r.remaining)}`}</span> : inr0(r.remaining)}</td>
                     <td className="budget-bar-col">
                       <svg className="budget-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={`${pct}%`}>
@@ -1243,11 +1001,11 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
             <tfoot>
               <tr>
                 <th scope="row">{t.budgetTotal}</th>
-                <td className="num strong">{inr0(rows.reduce((x, r) => x + r.quoted, 0))}</td>
+                <td className="num strong wide-only">{inr0(rows.reduce((x, r) => x + r.quoted, 0))}</td>
                 <td className="num strong">{inr0(sum('budget'))}</td>
-                <td className="num strong">{inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0))}</td>
+                <td className="num strong wide-only">{inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0))}</td>
                 <td className="num strong">{inr0(sum('committed'))}</td>
-                <td className="num strong">{inr0(sum('spent'))}</td>
+                <td className="num strong wide-only">{inr0(sum('spent'))}</td>
                 <td className="num strong">{sum('budget') ? inr0(sum('remaining')) : '—'}</td>
                 <td />
               </tr>

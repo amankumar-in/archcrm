@@ -3,14 +3,14 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { project, projectMilestone, projectPayment, quotation } from '../db/schema/index.js';
-import { applyProjectCredits, createInvoice, issueInvoice } from '../routes/invoices.js';
+import { project, projectMilestone, quotation } from '../db/schema/index.js';
+import { applyProjectCredits } from '../routes/invoices.js';
 import { setupFromQuote } from '../routes/project-tools.js';
 import { createProject } from '../routes/projects.js';
 import { now } from './clock.js';
 import type { WorkspaceContext } from './context.js';
 import { badRequest } from './errors.js';
-import { nextReceiptNumber } from './purchase-log.js';
+import { recordAdvance } from './advance.js';
 
 const startBody = z.object({
   quotationId: z.uuid().nullish(),
@@ -36,23 +36,10 @@ export async function startProject(ctx: WorkspaceContext, input: unknown): Promi
   if (made.existing) return made;
   const [first] = await db.select({ id: projectMilestone.id }).from(projectMilestone).where(eq(projectMilestone.projectId, made.project.id)).orderBy(asc(projectMilestone.position)).limit(1);
   if (!made.project.dealId && body.advance) {
-    await db.insert(projectPayment).values({ number: await nextReceiptNumber(ctx.workspace.id), projectId: made.project.id, milestoneId: first?.id ?? null, amount: body.advance, receivedOn: body.receivedOn ?? made.project.startDate ?? now().toISOString().slice(0, 10), mode: body.mode ?? 'upi', reference: body.reference || null, note: 'Booking advance', createdBy: ctx.user.id });
+    await recordAdvance(ctx, made.project, first?.id ?? null, { amount: body.advance, receivedOn: body.receivedOn ?? made.project.startDate ?? now().toISOString().slice(0, 10), mode: body.mode ?? 'upi', reference: body.reference || null });
   }
-  await invoiceAdvance(ctx, made.project.id, first?.id);
+  // The advance stays an advance. Nothing is billed here: the team raises the invoice from the payment schedule when they
+  // want one. Only an invoice already sent for this job takes the money.
+  await applyProjectCredits(made.project.id);
   return made;
-}
-
-/** The advance gets its GST paper the same day: a tax invoice for the first payment stage, settled by the advance. */
-async function invoiceAdvance(ctx: WorkspaceContext, projectId: string, milestoneId?: string) {
-  if (!milestoneId || !ctx.workspace.gstin || !ctx.permissions.has('invoices.create') || !ctx.permissions.has('invoices.edit')) return;
-  const [paid] = await db.select({ id: projectPayment.id }).from(projectPayment).where(eq(projectPayment.projectId, projectId)).limit(1);
-  if (!paid) return;
-  try {
-    const draft = await createInvoice(ctx, { kind: 'tax', projectId, milestoneId });
-    const issued = await issueInvoice(ctx, draft.id);
-    if (!('pendingApproval' in issued)) await applyProjectCredits(projectId, draft.id);
-  } catch (e) {
-    // The project stands without it; the team raises the invoice from the project's Money tab.
-    console.error('Advance invoice not raised', projectId, e instanceof Error ? e.message : e);
-  }
 }

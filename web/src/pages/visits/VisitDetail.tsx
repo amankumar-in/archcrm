@@ -4,20 +4,18 @@ import { usePlace } from '../../lib/map';
 import { HsRecord } from '../../components/HsRecord';
 import { PersonSelect } from '../../components/People';
 import { DayPick, TimePick } from '../../components/DayPick';
-import { ConvertDeal } from '../deals/ConvertDeal';
 import { toast } from '../../components/Toast';
 import { ArrowRightIcon, LocationIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
 import { VisitChecklists } from './VisitChecklists';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import Button, { LinkButton } from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { api, ApiError } from '../../lib/api';
-import { dealNumber } from '../../lib/deals';
 import { formatDateTime, fromLocalInput, leadNumber, toLocalInput, useLeadOptions, whatsappUrl } from '../../lib/leads';
 import { statusAppearance, useVisitOptions, visitNumber } from '../../lib/visits';
 import { labels } from '../../labels';
@@ -61,11 +59,12 @@ export function VisitDetail() {
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [finish, setFinish] = useState(emptyFinish);
-  const [converting, setConverting] = useState(false);
   const [askConfirm, confirmDialog] = useConfirm();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const place = usePlace('visit', id);
+  // Only what was really taken counts as recorded.
+  const media = useQuery({ queryKey: ['visit-media', id], queryFn: () => api<{ media: Array<{ id: string }> }>(`/api/site-visits/${id}/media`) });
   const [address, setAddress] = useState<{ address: string; mapsUrl: string } | null>(null);
   const [pinning, setPinning] = useState(false);
   const query = useQuery({ queryKey: ['visit', id], queryFn: () => api<VisitResponse>(`/api/site-visits/${id}`) });
@@ -235,7 +234,7 @@ export function VisitDetail() {
             {visit.status !== 'cancelled' && visit.status !== 'no_show' && (
               <ol className="card jsteps onsite" aria-label={v.onSite}>
                 <li className={visit.checkInAt ? 'jstep is-done' : visit.status === 'scheduled' ? 'jstep is-now' : 'jstep'}>{v.steps.checkIn}</li>
-                <li className={done ? 'jstep is-done' : visit.status === 'checked_in' ? 'jstep is-now' : 'jstep'}>{v.steps.record}<span className="jstep-sub">{v.recorded(rooms.length)}</span></li>
+                <li className={rooms.length || media.data?.media.length ? 'jstep is-done' : visit.status === 'checked_in' ? 'jstep is-now' : 'jstep'}>{v.steps.record}<span className="jstep-sub">{v.recorded(rooms.length)}</span></li>
                 <li className={done ? 'jstep is-done' : 'jstep'}>{v.steps.complete}</li>
               </ol>
             )}
@@ -249,12 +248,11 @@ export function VisitDetail() {
                 <span className="ic" aria-hidden="true"><ArrowRightIcon label="" /></span>
                 <span className="item-main">
                   <span className="item-title">{labels.next.title}</span>
-                  <span className="item-detail">{deal ? v.nextQuote : lead ? v.nextDeal : v.nextQuote}</span>
+                  <span className="item-detail">{v.nextQuote}</span>
                 </span>
                 <span className="item-acts">
-                  {lead && !deal && can('deals.create') && <Button appearance="primary" onClick={() => setConverting(true)}>{labels.deals.convert}</Button>}
-                  {deal && <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>}
-                  {can('quotations.create') && online && <Button appearance={lead && !deal && can('deals.create') ? 'default' : 'primary'} onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>{labels.quotes.fromVisit}</Button>}
+                  {(lead || deal) && <LinkButton href={lead ? `/app/leads/${lead.id}` : `/app/pipeline/${deal!.id}`}>{v.openLead}</LinkButton>}
+                  {can('quotations.create') && online && <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>{labels.quotes.fromVisit}</Button>}
                   {can('quotations.create') && aiEnabled && online && rooms.some((r) => r.lengthFt && r.widthFt) && <Button onClick={() => setAiDraft(true)}>{labels.aiQuote.open}</Button>}
                 </span>
               </section>
@@ -353,14 +351,14 @@ export function VisitDetail() {
               )}
               {lead && (
                 <>
-                  <dt>{labels.deals.fromLead}</dt>
+                  <dt>{labels.leadTop.leadWord}</dt>
                   <dd><Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link></dd>
                 </>
               )}
-              {deal && (
+              {deal && !lead && (
                 <>
-                  <dt>{labels.deals.title}</dt>
-                  <dd><Link to={`/app/pipeline/${deal.id}`}>{`${deal.name} (${dealNumber(deal.number)})`}</Link></dd>
+                  <dt>{labels.leadTop.leadWord}</dt>
+                  <dd><Link to={`/app/pipeline/${deal.id}`}>{deal.name}</Link></dd>
                 </>
               )}
               {visit.instructions && (
@@ -413,7 +411,6 @@ export function VisitDetail() {
       <ModalTransition>
         {pinning && <SetPlace kind="visit" id={visit.id} name={visit.contactName} address={visit.address} position={position} onClose={() => setPinning(false)} />}
         {aiDraft && <AiDraftDialog visitId={visit.id} onClose={() => setAiDraft(false)} />}
-        {converting && lead && <ConvertDeal leadId={lead.id} onClose={() => setConverting(false)} />}
         {confirmDelete && (
           <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
             <ModalHeader>

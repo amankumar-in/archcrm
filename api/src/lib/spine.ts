@@ -23,8 +23,8 @@ export async function carryToProject(tx: Tx, workspaceId: string, projectId: str
   }
   if (from.dealId) {
     await tx.execute(sql`update quotation set project_id = ${projectId} where workspace_id = ${workspaceId} and project_id is null and deal_id = ${from.dealId}`);
-    // A retainer raised on the quotation, and the money paid on it, belong to the project.
-    await tx.execute(sql`update invoice set project_id = ${projectId} where workspace_id = ${workspaceId} and project_id is null and kind = 'retainer' and deal_id = ${from.dealId}`);
+    // Invoices raised before the project, and the money paid on them, belong to the project.
+    await tx.execute(sql`update invoice set project_id = ${projectId} where workspace_id = ${workspaceId} and project_id is null and deal_id = ${from.dealId}`);
     await tx.execute(sql`update customer_advance a set project_id = ${projectId} from invoice i where i.id = a.retainer_id and i.project_id = ${projectId} and a.project_id is null`);
   }
 }
@@ -50,6 +50,11 @@ export async function resolveLinks(workspaceId: string, input: { leadId?: string
     const r = await db.execute(sql`select lead_id as "leadId" from deal where id = ${dealId} and workspace_id = ${workspaceId}`);
     leadId = ((r as unknown as { rows: Array<{ leadId: string | null }> }).rows ?? [])[0]?.leadId ?? null;
   }
+  // A lead in the pipeline has its deal too, so what is added to either shows on the one page.
+  if (leadId && !dealId) {
+    const r = await db.execute(sql`select d.id from deal d join lead l on l.id = d.lead_id where d.lead_id = ${leadId} and d.workspace_id = ${workspaceId} and d.archived_at is null and l.status = 'converted'`);
+    dealId = ((r as unknown as { rows: Array<{ id: string }> }).rows ?? [])[0]?.id ?? null;
+  }
   return { leadId, dealId, projectId, project };
 }
 
@@ -74,6 +79,8 @@ export async function linkLeadContact(workspaceId: string, leadId: string) {
         cid = ((ins as unknown as { rows: Array<{ id: string }> }).rows ?? [])[0]?.id;
       }
       if (cid) await tx.execute(sql`update lead set contact_id = ${cid} where id = ${leadId}`);
+      // A project typed in by hand for this client joins them, so one person is one contact.
+      if (cid && l.phone) await tx.execute(sql`update project set contact_id = ${cid} where workspace_id = ${workspaceId} and contact_id is null and right(regexp_replace(coalesce(client_phone, ''), '\\D', '', 'g'), 10) = ${l.phone.slice(-10)}`);
     });
   } catch (e) {
     console.error('Could not link the lead to a contact', e);

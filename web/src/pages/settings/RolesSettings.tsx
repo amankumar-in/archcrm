@@ -26,7 +26,6 @@ export function RolesSettings() {
       <BackToSettings />
       <PageHeader
         title={s.roles}
-        description="Each user has one role. A role sets which modules they can use and which records they can see."
         actions={can('settings.roles') && <Button appearance="primary" onClick={() => navigate('/app/settings/roles/new')}>{s.newRole}</Button>}
       />
       <ErrorNotice error={roles.error} />
@@ -40,7 +39,7 @@ export function RolesSettings() {
                 <Link to={`/app/settings/roles/${r.id}`} className="link-list-item">
                   <span className="link-list-text">
                     <span className="link-list-title">
-                      {r.name} <Lozenge>{r.isSystem ? s.defaultRole : s.customRole}</Lozenge>
+                      {r.name} {!r.isSystem && <Lozenge>{s.customRole}</Lozenge>}
                     </span>
                     <span className="link-list-body">{r.description}</span>
                     <span className="link-list-body">{s.usersOnRole(r.memberCount)}</span>

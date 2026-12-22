@@ -18,9 +18,9 @@ import { mediaSrc } from '../../components/media/Gallery';
 import { toast } from '../../components/Toast';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
-import Select, { AsyncSelect } from '@atlaskit/select';
+import { AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -46,6 +46,7 @@ import { formatDate, formatDateTime, formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { DataTable } from '../../components/DataTable';
+import { TextSelect } from '../../components/TextSelect';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.documents;
@@ -79,9 +80,9 @@ export function DocumentsPage() {
     setParams(next, { replace: true });
   };
   const docs = query.data?.documents ?? [];
-  const typeOptions = [{ label: t.allTypes, value: '' }, ...categoryOptions.map((c) => ({ label: c.label, value: c.key }))];
+  const typeOptions = [{ label: t.allTypes, key: '' }, ...categoryOptions.map((c) => ({ label: c.label, key: c.key as string }))];
   const isMobile = useIsMobile();
-  const statusOptions = [{ label: t.allStatuses, value: '' }, ...Object.entries(t.status).map(([value, label]) => ({ label, value }))];
+  const statusOptions = [{ label: t.allStatuses, key: '' }, ...Object.entries(t.status).map(([key, label]) => ({ label, key }))];
   const picker = <ViewPicker label={t.title} views={Object.entries(t.views).map(([key, label]) => ({ key, label }))} active={view} onChange={(k) => set('view', k === 'all' ? '' : k)} />;
 
   return (
@@ -101,12 +102,8 @@ export function DocumentsPage() {
           <div className="toolbar-search">
             <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
           </div>
-          <div className="toolbar-select">
-            <Select spacing="compact" aria-label={t.category} options={typeOptions} value={typeOptions.find((o) => o.value === category)} onChange={(o) => set('category', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-          </div>
-          <div className="toolbar-select">
-            <Select spacing="compact" aria-label={t.allStatuses} options={statusOptions} value={statusOptions.find((o) => o.value === status)} onChange={(o) => set('status', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-          </div>
+          <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
+          <TextSelect label={t.allStatuses} options={statusOptions} value={status} onChange={(v) => set('status', v)} />
         </form>
         )}
         <ErrorNotice error={query.error} />
@@ -124,12 +121,8 @@ export function DocumentsPage() {
           <div className="toolbar-search">
             <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
           </div>
-          <div className="toolbar-select">
-            <Select spacing="compact" aria-label={t.category} options={typeOptions} value={typeOptions.find((o) => o.value === category)} onChange={(o) => set('category', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-          </div>
-          <div className="toolbar-select">
-            <Select spacing="compact" aria-label={t.allStatuses} options={statusOptions} value={statusOptions.find((o) => o.value === status)} onChange={(o) => set('status', o?.value ?? '')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-          </div>
+          <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
+          <TextSelect label={t.allStatuses} options={statusOptions} value={status} onChange={(v) => set('status', v)} />
           </>} />
         )}
       </div>
@@ -176,23 +169,24 @@ function FolderBar({ folderId, onOpen }: { folderId: string; onOpen: (id: string
   };
   return (
     <div className="folder-bar">
-      <div className="folder-trail">
-        <nav aria-label={f.folder} className="folder-crumbs">
-          {trail.length > 0 && <button type="button" className="folder-crumb" onClick={() => onOpen('')}>{f.all}</button>}
-          {trail.map((x, i) => (
-            <span key={x.id} className="folder-crumb-wrap">
-              <span className="folder-sep" aria-hidden="true">›</span>
-              <button type="button" className={i === trail.length - 1 ? 'folder-crumb is-here' : 'folder-crumb'} aria-current={i === trail.length - 1 ? 'page' : undefined} onClick={() => onOpen(x.id)}>{x.name}</button>
-            </span>
-          ))}
-        </nav>
-        <span className="quick-actions">
-          {can('documents.create') && <Button spacing="compact" iconBefore={FolderAddIcon} onClick={() => { setName(''); setNaming('new'); }}>{f.newFolder}</Button>}
-          {here && can('documents.edit') && <Button spacing="compact" appearance="subtle" onClick={() => { setName(here.name); setNaming('rename'); }}>{f.rename}</Button>}
-          {here && can('documents.delete') && <Button spacing="compact" appearance="subtle" onClick={() => setRemoving(true)}>{f.remove}</Button>}
-        </span>
-      </div>
-      {children.length > 0 && (
+      {trail.length > 0 && (
+        <div className="folder-trail">
+          <nav aria-label={f.folder} className="folder-crumbs">
+            <button type="button" className="folder-crumb" onClick={() => onOpen('')}>{f.all}</button>
+            {trail.map((x, i) => (
+              <span key={x.id} className="folder-crumb-wrap">
+                <span className="folder-sep" aria-hidden="true">›</span>
+                <button type="button" className={i === trail.length - 1 ? 'folder-crumb is-here' : 'folder-crumb'} aria-current={i === trail.length - 1 ? 'page' : undefined} onClick={() => onOpen(x.id)}>{x.name}</button>
+              </span>
+            ))}
+          </nav>
+          <span className="quick-actions">
+            {here && can('documents.edit') && <Button spacing="compact" appearance="subtle" onClick={() => { setName(here.name); setNaming('rename'); }}>{f.rename}</Button>}
+            {here && can('documents.delete') && <Button spacing="compact" appearance="subtle" onClick={() => setRemoving(true)}>{f.remove}</Button>}
+          </span>
+        </div>
+      )}
+      {(children.length > 0 || can('documents.create')) && (
         <ul className="folder-tiles">
           {children.map((x) => (
             <li key={x.id}>
@@ -203,6 +197,7 @@ function FolderBar({ folderId, onOpen }: { folderId: string; onOpen: (id: string
               </button>
             </li>
           ))}
+          {can('documents.create') && <li className="folder-new"><Button spacing="compact" appearance="subtle" iconBefore={FolderAddIcon} onClick={() => { setName(''); setNaming('new'); }}>{f.newFolder}</Button></li>}
         </ul>
       )}
       {naming && (
@@ -323,9 +318,9 @@ function DocumentTable({ docs, empty, toolbar, bin, onMove }: { docs: DocumentRo
           ),
         },
         { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: cats, render: (d) => t.categories[d.category] },
-        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => d.revisionLabel ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision)) },
+        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.currentRevision === 0 ? null : d.revisionLabel ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision))) },
         { key: 'client', label: labels.linked.col, value: (d) => linkedName(d), filter: [...new Set(docs.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (d) => <LinkedTo record={d} /> },
-        { key: 'size', label: t.colSize, align: 'end', value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
+        { key: 'size', label: t.colSize, align: 'end', hidden: true, value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
         { key: 'updated', label: t.colUpdated, value: (d) => d.updatedAt, filter: 'date', render: (d) => formatDate(d.updatedAt) },
         { key: 'status', label: labels.leads.status, value: (d) => t.status[d.status] ?? d.status, filter: stats, render: (d) => <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge> },
       ]}
@@ -448,7 +443,7 @@ function DocumentList({ docs, showClient }: { docs: DocumentRow[]; showClient?: 
             <span className="doc-main">
               <span className="doc-title">{d.title}</span>
               <span className="doc-meta">
-                {[t.categories[d.category], d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision), showClient ? (d.dealName ?? d.leadName) : null, formatSize(d.sizeBytes), formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
+                {[t.categories[d.category], d.currentRevision === 0 ? null : d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision), showClient ? linkedName(d) : null, formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
               </span>
             </span>
             <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge>
@@ -577,7 +572,7 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
           {!dealId && !contactId && !projectId && (
             <div className="field">
               <label htmlFor="doc-client" className="field-legend">{t.client}</label>
-              <AsyncSelect
+              <AsyncSelect className="is-search"
                 inputId="doc-client"
                 cacheOptions
                 defaultOptions
@@ -694,6 +689,19 @@ function DocumentView({ data }: { data: Detail }) {
       setError(e as Error);
     }
   };
+  const main = can('documents.edit') && awaitingSend ? 'send' : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
+  const remind = async () => {
+    const win = window.open('', '_blank');
+    try {
+      const link = await shareLink();
+      const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
+      if (win) win.location.href = target;
+      else window.open(target, '_blank', 'noopener');
+    } catch (e) {
+      win?.close();
+      setError(e as Error);
+    }
+  };
   const markSent = async () => {
     try {
       await api(`/api/documents/${doc.id}/mark-sent`, { method: 'POST' });
@@ -722,37 +730,22 @@ function DocumentView({ data }: { data: Detail }) {
             {rev && (kind === 'pdf' || kind === 'image') && (
               <Button onClick={() => setMarking(true)}>{(markups.data?.open ?? 0) > 0 ? t.markup.openCount(markups.data!.open) : t.markup.open}</Button>
             )}
-            {rev && <LinkButton href={fileUrl(doc.id, rev.revision, true)}>{t.download}</LinkButton>}
-            {can('documents.edit') && doc.sourceText && <Button onClick={() => setWording(true)}>{labels.contracts.edit}</Button>}
-            {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
             {can('documents.edit') && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
-            {can('documents.edit') && doc.status === 'for_approval' && data.clientPhone && (
-              <Button
-                onClick={async () => {
-                  const win = window.open('', '_blank');
-                  try {
-                    const link = await shareLink();
-                    const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
-                    if (win) win.location.href = target;
-                    else window.open(target, '_blank', 'noopener');
-                  } catch (e) {
-                    win?.close();
-                    setError(e as Error);
-                  }
-                }}
-              >
-                {t.remind}
-              </Button>
-            )}
-            {can('documents.edit') && awaitingSend && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
             <DropdownMenu<HTMLButtonElement> placement="bottom-end" shouldRenderToParent trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}>
               <DropdownItemGroup>
+                {rev && main !== 'download' && <DropdownItem href={fileUrl(doc.id, rev.revision, true)}>{t.download}</DropdownItem>}
                 {rev && <DropdownItem href={url} target="_blank">{t.openNew}</DropdownItem>}
+                {can('documents.edit') && <DropdownItem onClick={() => setRevising(true)}>{t.newRevision}</DropdownItem>}
+                {can('documents.edit') && doc.sourceText && <DropdownItem onClick={() => setWording(true)}>{labels.contracts.edit}</DropdownItem>}
                 {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && <DropdownItem onClick={() => void copyLink()}>{t.copyLink}</DropdownItem>}
                 {can('documents.edit') && <DropdownItem onClick={() => setEditing(true)}>{t.edit}</DropdownItem>}
                 {can('documents.delete') && <DropdownItem onClick={() => void remove()}>{labels.common.delete}</DropdownItem>}
               </DropdownItemGroup>
             </DropdownMenu>
+            {/* One main action, by where the document stands: send it, chase the answer, or take the file. */}
+            {main === 'send' && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
+            {main === 'remind' && <Button appearance="primary" onClick={() => void remind()}>{t.remind}</Button>}
+            {main === 'download' && rev && <LinkButton appearance="primary" href={fileUrl(doc.id, rev.revision, true)}>{t.download}</LinkButton>}
           </span>
         }
       />
@@ -959,7 +952,7 @@ function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
           {!doc.dealId && (
             <div className="field">
               <label htmlFor="de-client" className="field-legend">{t.client}</label>
-              <AsyncSelect
+              <AsyncSelect className="is-search"
                 inputId="de-client"
                 cacheOptions
                 defaultOptions

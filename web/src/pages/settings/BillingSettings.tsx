@@ -1,9 +1,11 @@
+import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import Lozenge from '@atlaskit/lozenge';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
+import { Picks } from '../../ui/Picks';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { DataTable, type Column } from '../../components/DataTable';
 import { toast } from '../../components/Toast';
@@ -108,7 +110,8 @@ export function BillingSettings() {
   ];
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
+      <BackToSettings />
+      <PageHeader title={t.title} />
       {paidParam === '1' && <SectionMessage appearance="success"><p>{t.paidToast}</p></SectionMessage>}
       {paidParam === 'failed' && <SectionMessage appearance="error"><p>{t.payFailed}</p></SectionMessage>}
       {b.blocked && <SectionMessage appearance="error" title={t.blockedTitle}><p>{t.blockedBody}</p></SectionMessage>}
@@ -136,58 +139,69 @@ export function BillingSettings() {
             <dd>{t.seatsUsed(b.seatsUsed, b.includedSeats)}</dd>
           </dl>
         </Panel>
-        <Panel title={b.status === 'active' ? t.change : t.choose}>
-          <div className="stack">
-            <div className="bill-plans" role="radiogroup" aria-label={t.plan}>
+        {b.online ? (
+          <Panel title={b.status === 'active' ? t.change : t.choose}>
+            <div className="stack-sm">
+              <div className="bill-plans" role="radiogroup" aria-label={t.plan}>
+                {(['standard', 'professional', 'premium'] as const).map((p) => (
+                  <button key={p} type="button" role="radio" aria-checked={plan === p} className={plan === p ? 'bill-plan is-on' : 'bill-plan'} onClick={() => setPlan(p)}>
+                    <strong>{t.plans[p]}</strong>
+                    <span>{t.perSeat(inr(b.prices[p][cycle]))}</span>
+                  </button>
+                ))}
+              </div>
+              <Picks label={t.cycle} options={[{ key: 'yearly', label: t.payYearly }, { key: 'monthly', label: t.payMonthly }]} value={cycle} onChange={(c) => setCycle(c as 'yearly' | 'monthly')} />
+              <label className="pe-field">
+                <span>{t.seats}</span>
+                <Textfield type="number" min={b.seatsUsed} value={String(seatCount)} onChange={(e) => setSeats(Math.max(1, Math.round(Number(e.currentTarget.value) || 1)))} />
+              </label>
+              <label className="pe-field">
+                <span>{t.coupon}</span>
+                <Textfield value={coupon} onChange={(e) => setCoupon(e.currentTarget.value.toUpperCase())} />
+              </label>
+              {quote.data && (
+                <dl className="details">
+                  <dt>{t.subtotal}</dt>
+                  <dd>{inr(quote.data.quote.gross)}</dd>
+                  {quote.data.quote.discount > 0 && (
+                    <>
+                      <dt>{t.discount(quote.data.percentOff)}</dt>
+                      <dd>−{inr(quote.data.quote.discount)}</dd>
+                    </>
+                  )}
+                  <dt>{t.gst}</dt>
+                  <dd>{inr(quote.data.quote.gst)}</dd>
+                  <dt>{t.total(cycle)}</dt>
+                  <dd><strong>{inr(quote.data.quote.total)}</strong></dd>
+                </dl>
+              )}
+              {quote.error && <p className="text-danger">{(quote.error as Error).message}</p>}
+              {error && <p className="text-danger">{error}</p>}
+              <div>
+                <Button appearance="primary" isLoading={paying} isDisabled={Boolean(quote.error)} onClick={() => void pay()}>{t.pay}</Button>
+              </div>
+            </div>
+          </Panel>
+        ) : (
+          <Panel title={t.pricesTitle}>
+            <dl className="lines firm-lines">
               {(['standard', 'professional', 'premium'] as const).map((p) => (
-                <button key={p} type="button" role="radio" aria-checked={plan === p} className={plan === p ? 'bill-plan is-on' : 'bill-plan'} onClick={() => setPlan(p)}>
-                  <strong>{t.plans[p]}</strong>
-                  <span>{t.perSeat(inr(b.prices[p][cycle]))}</span>
-                </button>
+                <Fragment key={p}>
+                  <dt>{t.plans[p]}</dt>
+                  <dd>{t.perSeat(inr(b.prices[p].yearly))}</dd>
+                </Fragment>
               ))}
-            </div>
-            <div className="bill-plans" role="radiogroup" aria-label={t.cycle}>
-              {(['yearly', 'monthly'] as const).map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={cycle === c} className={cycle === c ? 'bill-plan is-on' : 'bill-plan'} onClick={() => setCycle(c)}>
-                  {c === 'yearly' ? t.payYearly : t.payMonthly}
-                </button>
-              ))}
-            </div>
-            <label className="pe-field">
-              <span>{t.seats}</span>
-              <Textfield type="number" min={b.seatsUsed} value={String(seatCount)} onChange={(e) => setSeats(Math.max(1, Math.round(Number(e.currentTarget.value) || 1)))} />
-            </label>
-            <label className="pe-field">
-              <span>{t.coupon}</span>
-              <Textfield value={coupon} onChange={(e) => setCoupon(e.currentTarget.value.toUpperCase())} />
-            </label>
-            {quote.data && (
-              <dl className="details">
-                <dt>{t.subtotal}</dt>
-                <dd>{inr(quote.data.quote.gross)}</dd>
-                {quote.data.quote.discount > 0 && (
-                  <>
-                    <dt>{t.discount(quote.data.percentOff)}</dt>
-                    <dd>−{inr(quote.data.quote.discount)}</dd>
-                  </>
-                )}
-                <dt>{t.gst}</dt>
-                <dd>{inr(quote.data.quote.gst)}</dd>
-                <dt>{t.total(cycle)}</dt>
-                <dd><strong>{inr(quote.data.quote.total)}</strong></dd>
-              </dl>
-            )}
-            {quote.error && <p className="text-danger">{(quote.error as Error).message}</p>}
-            {error && <p className="text-danger">{error}</p>}
-            {!b.online && <p className="muted">{t.offline}</p>}
-            <div>
-              <Button appearance="primary" isLoading={paying} isDisabled={!b.online || Boolean(quote.error)} onClick={() => void pay()}>{t.pay}</Button>
-            </div>
-          </div>
-        </Panel>
+            </dl>
+            <p className="muted">{t.offline}</p>
+          </Panel>
+        )}
       </div>
+      {b.invoices.length > 0 && (
+        <>
       <h2 className="rcard-title">{t.invoices}</h2>
-      <DataTable id="saas-invoices" rows={b.invoices} columns={columns} rowKey={(i) => i.id} noun={t.invoiceCount} empty={<p className="muted">{t.noInvoices}</p>} />
+      <DataTable id="saas-invoices" rows={b.invoices} columns={columns} rowKey={(i) => i.id} noun={t.invoiceCount} empty={null} />
+        </>
+      )}
     </>
   );
 }

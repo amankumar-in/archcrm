@@ -1,17 +1,19 @@
 import { CustomFieldsCard } from '../../components/CustomFields';
+import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
+import { useLeadPath } from '../../lib/leadPath';
 
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, DeleteIcon } from '../../ui/icons';
 import { CrossIcon } from '../../ui/icons';
 import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Select, { AsyncSelect } from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import CreatableSelect from '@atlaskit/select/CreatableSelect';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -68,7 +70,15 @@ export function TaskPanel({ taskId, board, defaults, onClose, onCreated }: { tas
   );
 }
 
-export function NewTask({
+export function NewTask(props: Parameters<typeof NewTaskForm>[0]) {
+  return (
+    <CreatePanel title={t.add} onClose={props.onClose}>
+      {() => <NewTaskForm {...props} />}
+    </CreatePanel>
+  );
+}
+
+function NewTaskForm({
   board,
   defaults,
   onClose,
@@ -98,6 +108,8 @@ export function NewTask({
     labels: [] as string[],
     location: '',
     projectId: defaults.projectId,
+    leadId: defaults.leadId ?? null,
+    dealId: defaults.dealId ?? null,
   });
   const projects = useQuery({
     queryKey: ['projects', 'picker'],
@@ -107,6 +119,20 @@ export function NewTask({
       }>('/api/projects?status=active'),
     enabled: can('projects.view'),
   });
+  const path = useLeadPath().data;
+  // One line for what the task is about: a project, or a lead (in the pipeline the task goes on its deal).
+  const links = [
+    ...(projects.data?.projects ?? []).map((p) => ({ key: `project:${p.id}`, label: `${p.name} · ${p.clientName}` })),
+    ...(path?.leads ?? []).map((l) => ({ key: l.dealId ? `deal:${l.dealId}` : `lead:${l.leadId}`, label: `${l.name} · ${l.stageName}`, leadId: l.leadId })),
+  ];
+  // Filled in from the page you are on; a converted lead's page points at its row in the pipeline.
+  const linked = v.projectId
+    ? `project:${v.projectId}`
+    : (links.find((x) => (v.dealId && x.key === `deal:${v.dealId}`) || (v.leadId && 'leadId' in x && x.leadId === v.leadId))?.key ?? null);
+  const link = (key: string | null) => {
+    const [type, id] = key?.split(':') ?? [];
+    setV((x) => ({ ...x, projectId: type === 'project' ? id! : null, dealId: type === 'deal' ? id! : null, leadId: type === 'lead' ? id! : null }));
+  };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -124,8 +150,8 @@ export function NewTask({
           dueAt: v.dueAt,
           priority: v.priority,
           projectId: v.projectId,
-          leadId: defaults.leadId ?? undefined,
-          dealId: defaults.dealId ?? undefined,
+          leadId: v.leadId ?? undefined,
+          dealId: v.dealId ?? undefined,
           labels: v.labels,
           location: v.location || null,
         },
@@ -139,15 +165,11 @@ export function NewTask({
       setBusy(false);
     }
   };
+  // A half-written task asks before it is thrown away.
+  const markDirty = useMarkDirty();
+  useEffect(() => markDirty(Boolean(v.title.trim() || v.notes.trim())), [markDirty, v.title, v.notes]);
   return (
-    // A half-written task is not lost to a click outside.
-    <ModalDialog onClose={() => !v.title.trim() && onClose()} width="medium" shouldCloseOnEscapePress={!v.title.trim()}>
-      <ModalHeader>
-        <ModalTitle>{t.add}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
         <form
-          id="new-task"
           className="form"
           noValidate
           onSubmit={(e) => {
@@ -160,9 +182,7 @@ export function NewTask({
           <DueField id="nt-due" value={v.dueAt} onChange={(dueAt) => setV((x) => ({ ...x, dueAt }))} />
           <div className="form-grid">
             <PersonField id="nt-assignee" label={b.assignee} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
-            {can('projects.view') && !defaults.leadId && !defaults.dealId && (
-              <SelectField id="nt-project" label={b.project} options={(projects.data?.projects ?? []).map((p) => ({ key: p.id, label: p.name }))} value={v.projectId} onChange={(projectId) => setV({ ...v, projectId })} clearable />
-            )}
+            <SelectField id="nt-link" label={b.linkRecord} options={links} value={linked} onChange={link} clearable />
           </div>
           <div className="form-grid">
             <SelectField id="nt-prio" label={b.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: priority ?? 'normal' })} />
@@ -171,17 +191,12 @@ export function NewTask({
             <MultiSelectField id="nt-labels" label={b.labels} options={board.labels.map((x) => ({ key: x.id, label: x.name }))} value={v.labels} onChange={(list) => setV({ ...v, labels: list })} />
           </div>
           <TextAreaField id="nt-notes" label={b.description} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={3} />
+          <div className="create-foot">
+            <span className="fill" />
+            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="primary" type="submit" isLoading={busy}>{t.add}</Button>
+          </div>
         </form>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>
-          {labels.common.cancel}
-        </Button>
-        <Button appearance="primary" type="submit" form="new-task" isLoading={busy}>
-          {t.add}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
   );
 }
 
@@ -327,7 +342,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         )}
         <dt>{b.labels}</dt>
         <dd>
-          <CreatableSelect
+          <CreatableSelect className="is-search"
             isMulti
             spacing="compact"
             aria-label={b.labels}
@@ -786,7 +801,7 @@ function Dependencies({ data, editable, onChanged }: { data: TaskDetail; editabl
       {blockers.length > 0 ? <ul className="tdeps">{blockers.map((x) => row(x, true))}</ul> : !editable && <p className="muted">{b.depNone}</p>}
       {editable && (
         <div className="tdep-add">
-          <AsyncSelect
+          <AsyncSelect className="is-search"
             aria-label={b.addBlocker}
             placeholder={b.addBlocker}
             spacing="compact"

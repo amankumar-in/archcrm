@@ -117,5 +117,27 @@ describe('purchase orders', () => {
     expect(vendorView.statusCode).toBe(200);
     expect(vendorView.json().items).toHaveLength(2);
   });
+
+  it('counts every cost on a job once: a chit with no order, cash hinges and the order, billed or not', async () => {
+    const job = (await call(app, owner, 'POST', '/api/projects', { name: 'Rao flat', clientName: 'Mrs. Rao' })).json().project;
+    const day = '2026-12-01';
+    // The carpenter: no GSTIN, no bill number, no GST.
+    const chit = await call(app, owner, 'POST', '/api/purchase-bills', { projectId: job.id, vendorName: 'Ramesh Mistry', billDate: day, items: [{ description: 'Carpentry labour', unit: 'lot', quantity: 1, rate: 28_000, gstRate: 0 }] });
+    expect(chit.statusCode).toBe(201);
+    expect(chit.json().bill.total).toBe(28_000);
+    await call(app, owner, 'POST', '/api/expenses', { date: day, projectId: job.id, costCode: 'Other', description: 'Hinges', amount: 640, mode: 'cash', paidThrough: 'Petty cash' });
+    const order = (await call(app, owner, 'POST', '/api/purchase-orders', { projectId: job.id })).json().order;
+    await call(app, owner, 'PUT', `/api/purchase-orders/${order.id}`, { projectId: job.id, vendorName: 'Ply shop', orderDate: day, items: [{ description: 'Ply', unit: 'nos', quantity: 10, rate: 1000, gstRate: 0 }] });
+    await call(app, owner, 'POST', `/api/purchase-orders/${order.id}/status`, { status: 'sent' });
+    const list = async () => (await call(app, owner, 'GET', `/api/projects/${job.id}/costs`)).json() as { total: number; costs: Array<{ who: string; amount: number; kind: string }> };
+    expect((await list()).total).toBe(38_640);
+    await call(app, owner, 'POST', `/api/purchase-orders/${order.id}/bill`, {});
+    const after = await list();
+    expect(after.total).toBe(38_640);
+    expect(after.costs.map((c) => c.kind).sort()).toEqual(['bill', 'expense', 'order']);
+    const f = (await call(app, owner, 'GET', `/api/figures?projects=${job.id}`)).json().projects[job.id];
+    expect(f.purchases + f.siteExpenses + f.labour + f.warehouseStock).toBe(38_640);
+    expect((await call(app, supervisor, 'GET', `/api/projects/${job.id}/costs`)).statusCode).not.toBe(200);
+  });
 });
 

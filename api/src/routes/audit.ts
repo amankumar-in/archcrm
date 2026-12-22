@@ -49,6 +49,9 @@ const nameOf: Array<[RegExp, string, string]> = [
   [/^\/api\/deals\/([0-9a-f-]{36})$/, 'deal', 'name'],
   [/^\/api\/projects\/([0-9a-f-]{36})$/, 'project', 'name'],
   [/^\/api\/documents\/([0-9a-f-]{36})$/, 'document', 'title'],
+  [/^\/api\/quotations\/([0-9a-f-]{36})$/, 'quotation', 'number'],
+  [/^\/api\/invoices\/([0-9a-f-]{36})$/, 'invoice', 'number'],
+  [/^\/api\/purchase-orders\/([0-9a-f-]{36})$/, 'purchase_order', 'number'],
 ];
 
 /** The record a change was made on, for support sessions, where changes inside a record are logged too. */
@@ -75,6 +78,20 @@ function nameIn(payload: unknown): string | null {
 }
 /** What was sent, without anything secret. */
 const safeBody = (body: unknown) => (body && typeof body === 'object' && !Array.isArray(body) ? Object.fromEntries(Object.entries(body).filter(([k]) => !/password|secret|token|key/i.test(k)).slice(0, 12)) : {});
+
+/** "Chrome on Mac": the browser and device a sign-in came from, not the whole user-agent line. */
+export function deviceOf(agent: string | null): string | null {
+  if (!agent) return null;
+  const browser = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : null;
+  const device = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android' : /Mac OS X/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : /Linux/.test(agent) ? 'Linux' : null;
+  return [browser, device].filter(Boolean).join(' on ') || null;
+}
+
+/** A line as it is read: a record's deletion says what kind of record, and an address in the app is never a name. */
+function readable<T extends { action: string; target: string | null; detail: Record<string, unknown> }>(row: T): T {
+  const area = row.action.startsWith('record.') && typeof row.detail.path === 'string' ? row.detail.path.split('/')[2] : null;
+  return { ...row, action: area ? `${area}.${row.action.split('.')[1]}` : row.action, target: row.target?.startsWith('/api/') ? null : row.target };
+}
 
 /** Writes each audited change to the firm's log after it succeeds (root hook, sees every route). */
 export function auditHooks(app: FastifyInstance) {
@@ -116,7 +133,7 @@ export function auditHooks(app: FastifyInstance) {
     try {
       const ctx = await requireMember(request);
       const name = (request as FastifyRequest & { auditName?: string }).auditName ?? nameIn(payload);
-      await audit(ctx, `${hit[1]}.${request.method.toLowerCase()}`, name ?? path, { path, ...safeBody(request.body) }, clientIp(request as FastifyRequest));
+      await audit(ctx, `${hit[1]}.${request.method.toLowerCase()}`, name ?? null, { path, ...safeBody(request.body) }, clientIp(request as FastifyRequest));
     } catch {
       // Not a firm request (sign-up, public form): nothing to log.
     }
@@ -149,7 +166,7 @@ export async function auditRoutes(app: FastifyInstance) {
           ).rows as Array<{ id: string; at: string; userId: string; action: string; who: string; ip: string | null; userAgent: string | null }>)
         : [],
     ]);
-    const rows = [...changes.map((c) => ({ ...c, support: Boolean(c.detail.support), at: new Date(c.at).toISOString() })), ...signins.map((s) => ({ ...s, at: new Date(s.at).toISOString(), support: false, target: s.userAgent, detail: {} }))].sort((a, b) => b.at.localeCompare(a.at));
+    const rows = [...changes.map((c) => readable(c)).map((c) => ({ ...c, support: Boolean(c.detail.support), at: new Date(c.at).toISOString() })), ...signins.map((s) => ({ ...s, at: new Date(s.at).toISOString(), support: false, target: deviceOf(s.userAgent), detail: {} }))].sort((a, b) => b.at.localeCompare(a.at));
     return { entries: rows.slice(0, 600) };
   });
 }

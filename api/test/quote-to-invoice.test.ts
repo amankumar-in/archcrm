@@ -50,8 +50,8 @@ describe('a quotation becoming invoices', () => {
       const q = await quote(extra);
       const inv = (await call(app, owner, 'POST', `/api/quotations/${q.id}/invoice`)).json().invoice;
       expect(Number(inv.total)).toBe(q.total);
-      const other = (await call(app, owner, 'POST', '/api/invoices', { quotationId: q.id })).json().invoice;
-      expect(Number((await call(app, owner, 'GET', `/api/invoices/${other.id}`)).json().invoice.total)).toBe(q.total);
+      // The same quotation is not billed twice, whichever way it is asked for.
+      expect((await call(app, owner, 'POST', '/api/invoices', { quotationId: q.id })).statusCode).toBe(409);
       // A copy keeps the discount too.
       const copy = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/clone`)).json().invoice;
       expect(Number((await call(app, owner, 'GET', `/api/invoices/${copy.id}`)).json().invoice.total)).toBe(q.total);

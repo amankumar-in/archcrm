@@ -1,6 +1,6 @@
 import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
-import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
+import { now, nowMs, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { overdueTask } from '../lib/counts.js';
 import { workItems } from '../lib/work-items.js';
+import { followUps } from '../lib/follow-ups.js';
 import { contact, deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskLabel, taskStatus, user } from '../db/schema/index.js';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -672,7 +673,48 @@ export async function taskRoutes(app: FastifyInstance) {
             updatedAt: w.updatedAt,
             coverId: null,
           }));
-    return { statuses, labels, tasks: [...rows.map((r) => ({ ...r, kind: 'task' as const, statusId: r.statusId ?? fallback(r.status) })), ...work] };
+    // Calls promised to leads: nothing to label, watch or file under a project, and never "done", only logged.
+    const dayStart = new Date(`${new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10)}T00:00:00+05:30`).getTime();
+    const calls = q.label || q.scope === 'watching' || q.scope === 'project' || q.due === 'none' || (q.priority && q.priority !== 'normal')
+      ? []
+      : (await followUps(ctx, { assignee: q.scope === 'mine' ? ctx.user.id : q.assignee === 'none' ? 'none' : peopleFor(ctx, q.assignee), createdBy: q.scope === 'created' ? ctx.user.id : undefined, q: q.q }))
+          .filter((c) => {
+            if (!q.due) return true;
+            const at = c.at!.getTime();
+            if (q.due === 'overdue') return at < nowMs();
+            return at >= dayStart && at < dayStart + (q.due === 'today' ? 1 : 7) * 86_400_000;
+          })
+          .map((c) => ({
+            id: c.id,
+            kind: 'followup' as const,
+            number: c.number,
+            title: `Call ${c.name}`,
+            phone: c.phone,
+            statusId: fallback('open'),
+            status: 'open',
+            position: 1e9,
+            priority: 'normal' as const,
+            dueAt: c.at,
+            labels: [] as string[],
+            assignedTo: c.ownerId,
+            assignedName: c.ownerName,
+            assignedImage: c.ownerImage,
+            projectId: null,
+            projectName: null,
+            leadId: c.id,
+            leadName: c.name,
+            dealId: null,
+            dealName: null,
+            completedAt: null,
+            checkTotal: 0,
+            checkDone: 0,
+            comments: 0,
+            attachments: 0,
+            createdAt: c.createdAt,
+            updatedAt: c.updatedAt,
+            coverId: null,
+          }));
+    return { statuses, labels, tasks: [...rows.map((r) => ({ ...r, kind: 'task' as const, statusId: r.statusId ?? fallback(r.status) })), ...work, ...calls] };
   });
 
   /** Drop a card in a column, between two cards (or at the top or bottom). */

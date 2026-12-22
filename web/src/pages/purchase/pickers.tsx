@@ -2,7 +2,7 @@
 // a date-with-note dialog (expected delivery or payment), and the Comments & History panel.
 import Button from '../../ui/Button';
 import { Label } from '@atlaskit/form';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { AsyncCreatableSelect, AsyncSelect, CreatableSelect } from '@atlaskit/select';
 import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
@@ -47,7 +47,7 @@ export function VendorSelect({ id, label, value, onChange, onName, hint, error, 
   return (
     <div className="field">
       <Label htmlFor={id}>{label}</Label>
-      {onName ? <AsyncCreatableSelect {...shared} formatCreateLabel={(x: string) => labels.poView.useName(x)} onCreateOption={(x: string) => onName(x.trim().slice(0, 160))} /> : <AsyncSelect {...shared} />}
+      {onName ? <AsyncCreatableSelect className="is-search" {...shared} formatCreateLabel={(x: string) => labels.poView.useName(x)} onCreateOption={(x: string) => onName(x.trim().slice(0, 160))} /> : <AsyncSelect className="is-search" {...shared} />}
       {error ? <span className="field-error">{error}</span> : hint && <span className="muted">{hint}</span>}
     </div>
   );
@@ -57,7 +57,7 @@ export function ProjectSelect({ id, label, value, onChange }: { id: string; labe
   return (
     <div className="field">
       <Label htmlFor={id}>{label}</Label>
-      <AsyncSelect
+      <AsyncSelect className="is-search"
         inputId={id}
         cacheOptions
         defaultOptions
@@ -84,7 +84,7 @@ export function PaidThroughField({ id, value, onChange, options, label, hint }: 
   return (
     <div className="field">
       <Label htmlFor={id}>{label ?? t.paidThrough}</Label>
-      <CreatableSelect
+      <CreatableSelect className="is-search"
         inputId={id}
         options={opts}
         value={value ? { value, label: value } : null}

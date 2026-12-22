@@ -10,7 +10,6 @@ import { ChevronRightIcon as ChevronRight } from '../../ui/icons';
 import { AddIcon } from '../../ui/icons';
 import { MinusIcon } from '../../ui/icons';
 import { LinkExternalIcon } from '../../ui/icons';
-import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -55,7 +54,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
   const [album, setAlbum] = useState('all');
   const [open, setOpen] = useState<number | null>(null);
   const [view, setView] = useState<'grid' | 'compare'>('grid');
-  const [uploadKind, setUploadKind] = useState<'photo' | 'render' | 'pano'>('photo');
+  const uploadKind = useRef<'photo' | 'render' | 'pano'>('photo');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -76,7 +75,8 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
     ...rooms.map((r) => ({ key: `room:${r}`, label: r, match: (i: MediaItem) => i.room === r })),
     ...stagesUsed.map((s) => ({ key: `stage:${s}`, label: s, match: (i: MediaItem) => i.stage === s })),
   ];
-  const current = albums.find((a) => a.key === album) ?? albums[0]!;
+  const filled = albums.map((a) => ({ ...a, count: items.filter(a.match).length })).filter((a) => a.key === 'all' || a.count > 0);
+  const current = filled.find((a) => a.key === album) ?? filled[0]!;
   const shown = items.filter(current.match);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['project-media', projectId] }).then(() => queryClient.invalidateQueries({ queryKey: ['project'] }));
   const upload = async (files: FileList) => {
@@ -85,7 +85,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
     try {
       for (const f of Array.from(files)) {
         const form = new FormData();
-        form.append('kind', uploadKind);
+        form.append('kind', uploadKind.current);
         if (album.startsWith('room:')) form.append('room', album.slice(5));
         form.append('file', f);
         await api(`/api/projects/${projectId}/photos`, { method: 'POST', body: form });
@@ -124,18 +124,18 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
       actions={
         canEdit && (
           <span className="quick-actions">
-            <span className="muted">{t.uploadAs}</span>
-            <Picks label={t.uploadAs} value={uploadKind} onChange={setUploadKind} options={(['photo', 'render', 'pano'] as const).map((key) => ({ key, label: t.kinds[key]! }))} />
             <input ref={input} type="file" multiple accept="image/*,.glb,model/gltf-binary" className="visually-hidden" aria-label={t.upload} onChange={(e) => e.currentTarget.files?.length && void upload(e.currentTarget.files)} />
             {items.some((i) => i.photoId) && <Button isSelected={picked !== null} onClick={() => { setPicked(picked ? null : []); setView('grid'); }}>{labels.portal.pick}</Button>}
-            <Button appearance="primary" isLoading={busy} onClick={() => input.current?.click()}>{t.upload}</Button>
+            {([['render', t.addRender], ['pano', t.addPano], ['photo', t.upload]] as const).map(([kind, label]) => (
+              <Button key={kind} spacing={kind === 'photo' ? undefined : 'compact'} appearance={kind === 'photo' ? 'primary' : 'subtle'} isLoading={busy && uploadKind.current === kind} isDisabled={busy} onClick={() => { uploadKind.current = kind; input.current?.click(); }}>{label}</Button>
+            ))}
           </span>
         )
       }
     >
       <ErrorNotice error={error} />
       <div className="gallery-bar">
-        <Tabs label={t.title} value={current.key} onChange={setAlbum} tabs={albums.map((a) => ({ key: a.key, label: a.label, count: items.filter(a.match).length }))} />
+        <Tabs label={t.title} value={current.key} onChange={setAlbum} tabs={filled} />
         {pairs.length > 0 && <Picks label={t.title} value={view} onChange={setView} options={[{ key: 'grid', label: t.grid }, { key: 'compare', label: t.beforeAfter }]} />}
       </div>
       {picked && (
@@ -154,7 +154,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
           ))}
         </div>
       ) : shown.length === 0 ? (
-        <EmptyState header={t.empty} description={t.emptyBody} />
+        <p className="muted">{t.empty}</p>
       ) : (
         <ul className="gallery-grid">
           {shown.map((i, n) => (

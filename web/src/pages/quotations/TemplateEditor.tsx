@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { BackLink } from '../../ui/BackLink';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -136,8 +137,8 @@ function Editor({ id, cat, template, lines: initialLines }: { id: string; cat: C
   const gstOptions = [...new Set([...rates, ...lines.map((l) => num(l.gstRate))])].sort((a, b) => a - b).map((r) => ({ key: String(r), label: `${r}%` }));
   return (
     <>
+      <div className="rec-back"><BackLink to="/app/quotations/catalogue?tab=templates">{t.title}</BackLink></div>
       <PageHeader
-        crumbs={[{ label: tq.title, to: '/app/quotations' }, { label: t.title, to: '/app/quotations/catalogue?tab=templates' }]}
         title={h.name || t.newTemplate}
         actions={editable && <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>}
       />

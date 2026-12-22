@@ -220,7 +220,7 @@ export const starterTemplates: Array<{ key: string; name: string; workType: Work
     workType: 'interiors',
     title: '2 BHK interiors',
     description: 'Kitchen, two bedrooms and living room with ceiling, lights and painting.',
-    paymentTerms: ['50% booking advance', '40% when materials reach site', '10% on handover'].join('\n'),
+    paymentTerms: ['50% advance', '40% when materials reach site', '10% on handover'].join('\n'),
     lines: [
       { section: 'Kitchen', material: 'Kitchen base units', per: 'fixed', qty: 10 },
       { section: 'Kitchen', material: 'Kitchen wall units', per: 'fixed', qty: 8 },

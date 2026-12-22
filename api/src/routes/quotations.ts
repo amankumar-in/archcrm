@@ -8,7 +8,8 @@ import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
 import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteRoomFeature, siteVisit, user, workspace } from '../db/schema/index.js';
 import { ensureCatalogue } from './quote-catalogue.js';
-import { convertLead } from './deals.js';
+import { convertLead, moveAlong } from './deals.js';
+import { leadValueOf } from '../lib/lead-value.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -33,7 +34,7 @@ export const defaultTerms = [
   'Site must be ready with power and water for work to start.',
   'Final measurements will be taken on site and quantities may change.',
 ].join('\n');
-export const defaultPaymentTerms = ['50% booking advance', '40% when materials reach site', '10% on handover'].join('\n');
+export const defaultPaymentTerms = ['50% advance', '40% when materials reach site', '10% on handover'].join('\n');
 
 /** Own-records roles see quotations they made or that belong to their deals. */
 export async function loadQuote(ctx: WorkspaceContext, id: string) {
@@ -670,9 +671,9 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sharing the quotation.');
       if (await holdForApproval(ctx, q)) throw new HttpError(409, 'pending_approval', 'This quotation needs an owner’s approval before it goes to the client. It has been sent for approval.');
-      q = await applyStatus(ctx.workspace, ctx.user.id, q, 'sent', false);
+      q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
     } else if (q.status === 'approved') {
-      q = await applyStatus(ctx.workspace, ctx.user.id, q, 'sent', false);
+      q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
     } else if (q.status === 'pending_approval') throw badRequest('This quotation is waiting for an owner’s approval.');
     let token = q.shareToken;
     // The link stays open until 90 days after the quote's validity (Zoho's Link Expiration Date), unless set otherwise.
@@ -745,13 +746,13 @@ export async function quotationRoutes(app: FastifyInstance) {
     const allowed: Record<string, string[]> = { draft: ['sent'], approved: ['sent', 'draft'], pending_approval: ['draft'], sent: ['accepted', 'rejected', 'draft'], accepted: ['sent'], rejected: ['sent'], superseded: [] };
     if (!allowed[q.status]?.includes(status)) throw badRequest(`A ${q.status} quotation cannot be marked ${status}.`);
     if (q.status === 'accepted' && !ctx.workspace.quoteEditAccepted) throw badRequest('Accepted quotations are locked. Revise it as a new version, or allow editing accepted quotes in Organization settings.');
-    if (status === 'sent') {
+    if (status === 'sent' || status === 'accepted') {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
-      if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sending the quotation.');
-      const held = await holdForApproval(ctx, q);
+      if (q.total <= 0 || !count?.n) throw badRequest(status === 'sent' ? 'Add items with rates before sending the quotation.' : 'This quotation has no items with rates, so there is nothing to accept.');
+      const held = status === 'sent' ? await holdForApproval(ctx, q) : null;
       if (held) return { quotation: held, pendingApproval: true };
     }
-    const updated = await applyStatus(ctx.workspace, ctx.user.id, q, status, updateDealValue, undefined, advanceReceived);
+    const updated = await applyStatus(ctx.workspace, ctx.user.id, status === 'sent' ? await sentToLead(ctx, q) : q, status, updateDealValue, undefined, advanceReceived);
     return { quotation: updated };
   });
 
@@ -838,7 +839,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (!l) throw badRequest('The lead for this quotation no longer exists.');
     // The deal is named for the client and place ("Kavya Iyer – Baner"), never the quote's default subject.
     const generic = !q.title || /^(quotation|interior work)$/i.test(q.title.trim());
-    const { deal: d } = await convertLead(ctx, l, { name: generic ? [l.name, l.locality].filter(Boolean).join(' – ') : q.title, value: Math.round(ctx.workspace.dealValueIncludesGst ? q.total : q.taxable) });
+    const { deal: d } = await convertLead(ctx, l, { name: generic ? [l.name, l.locality].filter(Boolean).join(' – ') : q.title, value: leadValueOf(ctx.workspace, q) });
     await db.update(quotation).set({ dealId: d.id }).where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.leadId, l.id), isNull(quotation.dealId)));
     return { dealId: d.id };
   });
@@ -891,6 +892,15 @@ export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect
   return row!;
 }
 
+/** A quotation sent to a lead that is not in the pipeline yet puts it there, in "Quotation sent", so the lead shows where it is. */
+export async function sentToLead(ctx: WorkspaceContext, q: typeof quotation.$inferSelect) {
+  if (q.dealId || !q.leadId) return q;
+  const d = await moveAlong(ctx, q.leadId, 'quotation sent', leadValueOf(ctx.workspace, q));
+  if (!d) return q;
+  await db.update(quotation).set({ dealId: d.id }).where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.leadId, q.leadId), isNull(quotation.dealId)));
+  return { ...q, dealId: d.id };
+}
+
 /** Records a status change and its effects on the deal, other versions and notifications. Used by the team and by the client's link. */
 export async function applyStatus(w: Workspace, actorId: string | null, q: typeof quotation.$inferSelect, status: 'sent' | 'accepted' | 'rejected' | 'draft', updateDealValue: boolean, by?: string, advanceReceived = false) {
     const [updated] = await db
@@ -926,8 +936,8 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
         // The client's yes sets the deal value to the accepted total (the booking advance can't exceed it).
         // Firms choose once whether deal values include GST (Firm settings); the default is before GST.
         if (status === 'accepted' && updateDealValue) {
-          const value = Math.round(w.dealValueIncludesGst ? q.total : q.taxable);
-          if (d.advanceAmount && d.advanceAmount > value) throw badRequest('The booking advance is more than this quotation. Change the advance first.');
+          const value = leadValueOf(w, q);
+          if (d.advanceAmount && d.advanceAmount > q.total) throw badRequest('The advance is more than this quotation. Change the advance first.');
           changes.value = value;
         }
         if (Object.keys(changes).length) await db.update(deal).set(changes).where(eq(deal.id, d.id));

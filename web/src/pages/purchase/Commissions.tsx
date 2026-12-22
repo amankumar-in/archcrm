@@ -3,7 +3,7 @@
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -14,7 +14,6 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { MoneyField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
-import { dealNumber } from '../../lib/deals';
 import { formatDate } from '../../lib/leads';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
@@ -74,7 +73,7 @@ function CommissionDialog({ c, onClose }: { c: Commission; onClose: () => void }
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <p>{`${dealNumber(c.dealNumber)} ${c.dealName}`}</p>
+          <p>{c.dealName}</p>
           <div className="form-grid form-grid-pair">
             <TextField id="cm-percent" label={t.percent} inputMode="decimal" value={v.percent} onChange={(percent) => setV({ ...v, percent })} />
             <MoneyField id="cm-base" label={t.base} hint={t.baseHint} value={v.base} onChange={(base) => setV({ ...v, base })} />
@@ -112,7 +111,7 @@ export function CommissionCard({ dealId, contactId }: { dealId?: string; contact
         {list.map((c) => (
           <li key={c.dealId} className="assoc-item">
             <span className="assoc-main">
-              {dealId ? <Link to={`/app/contacts/${c.contactId}`} className="strong">{c.contactName}</Link> : <Link to={`/app/pipeline/${c.dealId}`} className="strong">{`${dealNumber(c.dealNumber)} ${c.dealName}`}</Link>}
+              {dealId ? <Link to={`/app/contacts/${c.contactId}`} className="strong">{c.contactName}</Link> : <Link to={`/app/pipeline/${c.dealId}`} className="strong">{c.dealName}</Link>}
               <span className="muted">{c.percent != null ? t.line(inr2(c.amount), c.percent) : t.noRate}</span>
               <span>
                 <Lozenge appearance={look[c.status]}>{t.status[c.status]}</Lozenge>
@@ -157,7 +156,7 @@ export function CommissionsList() {
             empty={<EmptyState header={t.none} description={t.noneBody} />}
             columns={[
               { key: 'who', label: t.colWho, fixed: true, value: (c) => c.contactName, render: (c) => <Link to={`/app/contacts/${c.contactId}`} className="cell-main">{c.contactName}</Link> },
-              { key: 'deal', label: t.colDeal, value: (c) => c.dealName, render: (c) => <Link to={`/app/pipeline/${c.dealId}`}>{`${dealNumber(c.dealNumber)} ${c.dealName}`}</Link> },
+              { key: 'deal', label: t.colDeal, value: (c) => c.dealName, render: (c) => <Link to={`/app/pipeline/${c.dealId}`}>{c.dealName}</Link> },
               { key: 'booked', label: t.colBooked, filter: 'date', value: (c) => c.bookedOn, render: (c) => (c.bookedOn ? formatDate(c.bookedOn) : '') },
               { key: 'status', label: t.colStatus, value: (c) => t.status[c.status], render: (c) => <Lozenge appearance={look[c.status]}>{t.status[c.status]}</Lozenge> },
               { key: 'percent', label: t.percent, align: 'end', filter: 'number', value: (c) => c.percent, render: (c) => (c.percent != null ? `${c.percent}%` : '') },

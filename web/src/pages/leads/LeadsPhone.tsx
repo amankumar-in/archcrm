@@ -1,0 +1,161 @@
+import EmptyState from '@atlaskit/empty-state';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { ErrorNotice, Loading } from '../../components/common';
+import { PeopleChoices, mineOrNone, usePeopleText } from '../../components/People';
+import { BottomSheet, ChipRow, PhoneSearch, SheetChoices } from '../../components/Phone';
+import { TextSelect } from '../../components/TextSelect';
+import { labels } from '../../labels';
+import { inrShort } from '../../lib/deals';
+import { useLeadPath, type PathRow } from '../../lib/leadPath';
+import { formatPhone, labelOf, useLeadOptions, whatsappUrl } from '../../lib/leads';
+import { usePeople } from '../../lib/people';
+import { useSession } from '../../session/SessionProvider';
+import Button, { LinkIconButton } from '../../ui/Button';
+import { AddIcon, EmailIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
+import { Tabs } from '../../ui/Tabs';
+import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
+import { LeadCreatePanel } from './LeadForm';
+import { PipelinePick } from './LeadsList';
+import { pipelineOf } from './StageBar';
+
+const l = labels.leads;
+const t = labels.leadsList;
+const p = labels.leadPath;
+type ListKey = 'open' | 'mine' | 'new' | 'overdue' | 'won' | 'not_now' | 'lost' | 'all';
+const FILTERS = ['owner', 'source', 'priority', 'followUp', 'service'] as const;
+const STEP = 25;
+
+/** Leads on a phone: the same lists as the computer, one card a lead, and the board as one stage at a time. */
+export function LeadsPhone() {
+  const { user, can } = useSession();
+  const [params, setParams] = useSearchParams();
+  const options = useLeadOptions().data;
+  const { expand } = usePeople();
+  const ownerText = usePeopleText();
+  const [search, setSearch] = useState(params.get('q') ?? '');
+  const [q, setQ] = useState(search);
+  const [sheet, setSheet] = useState(false);
+  const [n, setN] = useState(STEP);
+  const [lane, setLane] = useState<string | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setQ(search.trim()), 300);
+    return () => clearTimeout(id);
+  }, [search]);
+  const path = useLeadPath(q);
+  const set = (patch: Record<string, string | null>) => {
+    setN(STEP);
+    setParams((x) => {
+      for (const [k, v] of Object.entries(patch)) if (v) x.set(k, v); else x.delete(k);
+      return x;
+    }, { replace: true });
+  };
+  if (path.isPending && !path.data) return <Loading />;
+  if (!path.data) return <ErrorNotice error={path.error} />;
+  const rows = path.data.leads;
+  const board = params.get('view') === 'board';
+  const inList: Record<ListKey, (x: PathRow) => boolean> = {
+    open: (x) => x.kind === 'open',
+    mine: (x) => x.kind === 'open' && x.ownerId === user?.id,
+    new: (x) => x.stage === 'new',
+    overdue: (x) => nextState(x) === 'overdue',
+    won: (x) => x.kind === 'won',
+    not_now: (x) => x.kind === 'not_now',
+    lost: (x) => x.kind === 'lost',
+    all: () => true,
+  };
+  const names: Record<ListKey, string> = { open: p.lists.open, mine: p.lists.mine, new: p.lists.new, overdue: p.lists.overdue, won: p.states.won, not_now: p.notNow, lost: p.lost, all: p.lists.all };
+  const asked = params.get('status') ?? 'open';
+  const list = (asked in inList ? asked : 'open') as ListKey;
+  const owners = params.get('owner');
+  const wanted = owners === 'me' ? [user?.id] : owners && owners !== 'unassigned' ? expand(owners) : null;
+  const filtered = rows
+    .filter(
+      (x) =>
+        (!owners || (owners === 'unassigned' ? !x.ownerId : (wanted ?? []).includes(x.ownerId ?? ''))) &&
+        (!params.get('source') || x.source === params.get('source')) &&
+        (!params.get('priority') || x.priority === params.get('priority')) &&
+        (!params.get('service') || x.service === params.get('service')) &&
+        (!params.get('followUp') || nextState(x) === params.get('followUp')),
+    );
+  // What needs someone first: nothing planned, then the most overdue, then the soonest.
+  const order = (x: PathRow) => (nextState(x) === 'closed' ? -new Date(x.createdAt).getTime() : x.nextAt ? new Date(x.nextAt).getTime() : 0);
+  const shown = filtered.filter(inList[list]).sort((a, b) => order(a) - order(b));
+  const pipeline = pipelineOf(path.data.pipelines, params.get('pipeline'))!;
+  const onBoard = filtered.filter((x) => x.kind === 'open' && (!x.pipelineId || x.pipelineId === pipeline.id));
+  const lanes = [...path.data.early.map((e) => ({ key: e.key as string, name: e.name })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name }))].map((x) => ({ ...x, rows: onBoard.filter((r) => r.stage === x.key).sort((a, b) => order(a) - order(b)) }));
+  const at = lanes.find((x) => x.key === lane) ?? lanes.find((x) => x.rows.length) ?? lanes[0]!;
+  const cards = board ? at.rows : shown.slice(0, n);
+  const lists = { source: options?.sources, priority: options?.priorities, service: options?.services, followUp: (['none', 'overdue', 'today', 'later'] as const).map((key) => ({ key: key as string, label: t.follow[key]! })) };
+  const titles: Record<(typeof FILTERS)[number], string> = { owner: t.owner, source: t.source, priority: t.priority, followUp: t.follow.label!, service: t.requirement };
+  const chips = FILTERS.filter((k) => params.get(k)).map((k) => ({ key: k, label: `${titles[k]}: ${k === 'owner' ? (owners === 'me' ? l.me : owners === 'unassigned' ? l.unassigned : ownerText(owners!)) : labelOf(lists[k], params.get(k))}`, onRemove: () => set({ [k]: null }) }));
+  const clear = () => set(Object.fromEntries(FILTERS.map((k) => [k, null])));
+  return (
+    <div className="ph-page">
+      <div className="hstack">
+        <h1 className="page-title fill">{l.title}</h1>
+        <Tabs label={p.view} value={board ? 'board' : 'list'} onChange={(v) => set({ view: v === 'board' ? 'board' : null })} tabs={[{ key: 'list', label: p.views.list }, { key: 'board', label: p.views.board }]} />
+        {(can('leads.create') || can('deals.create')) && <Button appearance="primary" iconBefore={AddIcon} onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
+      </div>
+      <PhoneSearch value={search} onChange={setSearch} placeholder={t.search} filterCount={chips.length} onFilter={() => setSheet(true)}>
+        {(icons) => (
+          <div className="hstack ph-pickers">
+            {board ? (
+              <TextSelect label={p.stage} value={at.key} onChange={setLane} options={lanes.map((x) => ({ key: x.key, label: `${x.name} (${x.rows.length})` }))} />
+            ) : (
+              <TextSelect label={t.view} value={list} onChange={(k) => set({ status: k === 'open' ? null : k })} options={(Object.keys(names) as ListKey[]).map((k) => ({ key: k, label: `${names[k]} (${filtered.filter(inList[k]).length})` }))} />
+            )}
+            {board && <PipelinePick pipelines={path.data.pipelines} value={pipeline.id} onChange={(id) => set({ pipeline: id })} />}
+            <span className="fill" />
+            {icons}
+          </div>
+        )}
+      </PhoneSearch>
+      <ChipRow chips={chips} onClearAll={clear} />
+      {cards.length ? (
+        <ul className="card-list">
+          {cards.map((x) => <LeadCard key={x.id} lead={x} stage={!board} />)}
+        </ul>
+      ) : rows.length || q || chips.length ? (
+        <p className="t-detail ph-none">{board ? labels.table.noneIn(at.name) : labels.table.noneIn(names[list])}</p>
+      ) : (
+        <EmptyState header={l.empty} description={l.emptyBody} />
+      )}
+      {!board && shown.length > n && <button type="button" className="ph-more" onClick={() => setN(n + STEP)}>{l.loadMore}</button>}
+      <BottomSheet open={sheet} title={labels.phone.filters} footer="done" onClose={() => setSheet(false)} onClear={clear}>
+        <PeopleChoices title={t.owner} teams extra={mineOrNone} value={owners} onChange={(v) => set({ owner: v })} />
+        {FILTERS.filter((k) => k !== 'owner').map((k) => (
+          <SheetChoices key={k} title={titles[k]} options={(lists[k as keyof typeof lists] ?? []).map((o) => ({ value: o.key, label: o.label }))} value={params.get(k) ? [params.get(k)!] : []} onChange={(v) => set({ [k]: v[0] ?? null })} />
+        ))}
+      </BottomSheet>
+      {params.get('create') === '1' && <LeadCreatePanel onClose={() => set({ create: null })} />}
+    </div>
+  );
+}
+
+function LeadCard({ lead: x, stage }: { lead: PathRow; stage: boolean }) {
+  const navigate = useNavigate();
+  const options = useLeadOptions().data;
+  const line = [wantOf(x, options), x.locality || x.city].filter(Boolean).join(', ');
+  return (
+    <li className="card lead-card2" onClick={() => navigate(x.to)}>
+      <div className="hstack">
+        <Link to={x.to} className="lk lead-card2-name fill">{x.name}</Link>
+        {x.priority === 'hot' && x.kind === 'open' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
+        {stage && <StageTag lead={x} />}
+      </div>
+      {(line || x.value != null) && <p className="item-detail">{[line, x.value != null ? inrShort(x.value) : null].filter(Boolean).join(' · ')}</p>}
+      <div className="hstack lead-card2-foot" onClick={(e) => e.stopPropagation()}>
+        <span className="fill"><NextStep lead={x} /></span>
+        {x.phone ? (
+          <>
+            <LinkIconButton appearance="subtle" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${l.call} ${x.name}, ${formatPhone(x.phone)}`} isTooltipDisabled />
+            <LinkIconButton appearance="subtle" href={whatsappUrl(x.phone)} target="_blank" icon={WhatsappIcon} label={`${l.whatsapp} ${x.name}`} isTooltipDisabled />
+          </>
+        ) : x.email ? (
+          <LinkIconButton appearance="subtle" href={`mailto:${x.email}`} icon={EmailIcon} label={`${labels.leadRecord.email} ${x.name}`} isTooltipDisabled />
+        ) : null}
+      </div>
+    </li>
+  );
+}

@@ -1,5 +1,4 @@
 import Button from '../../ui/Button';
-import SectionMessage from '@atlaskit/section-message';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
@@ -121,14 +120,12 @@ export function BranchesSettings() {
   return (
     <>
       <BackToSettings />
-      <PageHeader title={t.title} description={t.intro} actions={manage && <Button appearance="primary" onClick={() => setOpen('new')}>{t.add}</Button>} />
+      <PageHeader title={t.title} actions={manage && <Button appearance="primary" onClick={() => setOpen('new')}>{t.add}</Button>} />
       <ErrorNotice error={error} />
       {loading ? (
         <Loading />
       ) : !branches.length ? (
-        <SectionMessage title={t.emptyTitle}>
-          <p>{t.empty}</p>
-        </SectionMessage>
+        <p className="muted">{t.empty}</p>
       ) : (
         <ul className="people-cards">
           {branches.map((b) => {

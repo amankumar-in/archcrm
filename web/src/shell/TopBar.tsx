@@ -1,4 +1,3 @@
-import { BoardIcon } from '../ui/icons';
 import { CalendarIcon } from '../ui/icons';
 import { LocationIcon } from '../ui/icons';
 import { OfficeBuildingIcon } from '../ui/icons';
@@ -17,7 +16,7 @@ import { BookWithBookmarkIcon as BookOpenIcon } from '../ui/icons';
 import { LightbulbIcon as KeyboardIcon } from '../ui/icons';
 import { CommentIcon } from '../ui/icons';
 import { SearchIcon } from '../ui/icons';
-import ModalDialog, { ModalBody } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody } from '../ui/Window';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { labels } from '../labels';
@@ -56,8 +55,7 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
     {
       title: t.createGroupSales,
       items: [
-        { label: t.createLead, about: t.createLeadAbout, to: 'create:lead', ok: can('leads.create'), Icon: PersonAddIcon },
-        { label: t.createDeal, about: t.createDealAbout, to: '/app/pipeline/new', ok: can('deals.create'), Icon: BoardIcon },
+        { label: t.createLead, about: t.createLeadAbout, to: 'create:lead', ok: can('leads.create') || can('deals.create'), Icon: PersonAddIcon },
         { label: t.createContact, about: t.createContactAbout, to: 'create:contact', ok: can('contacts.create'), Icon: PeopleGroupIcon },
       ],
     },
@@ -76,6 +74,8 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
         { label: t.createQuote, about: t.createQuoteAbout, to: '/app/quotations/new', ok: can('quotations.create'), Icon: FileIcon },
         { label: t.createInvoice, about: t.createInvoiceAbout, to: 'create:invoice', ok: can('invoices.create'), Icon: FileIcon },
         { label: t.createPo, about: t.createPoAbout, to: 'create:po', ok: can('purchase.create'), Icon: FileIcon },
+        { label: t.createBill, about: t.createBillAbout, to: '/app/purchase/bills?new=1', ok: can('purchase.create') && can('costs.view'), Icon: FileIcon },
+        { label: t.createExpense, about: t.createExpenseAbout, to: '/app/purchase/expenses?new=1', ok: can('purchase.create'), Icon: FileIcon },
         { label: t.createDoc, about: t.createDocAbout, to: 'create:document', ok: can('documents.create'), Icon: FileIcon },
       ],
     },

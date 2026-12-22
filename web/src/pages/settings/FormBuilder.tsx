@@ -44,9 +44,9 @@ export function QuestionsEditor({ value, onChange, stepTitles, onStepTitles, pic
         return (
           <div key={q.id} className="fb-q">
             <div className="auto-row">
-              <Select aria-label={t.source} options={[{ value: 'question', label: t.newQuestion }, ...(fieldOptions.length ? [{ value: 'custom', label: t.leadField }] : [])]} value={{ value: q.source, label: q.source === 'custom' ? t.leadField : t.newQuestion }} onChange={(o) => o && patch(i, { source: o.value as FormQuestion['source'], key: o.value === 'custom' ? (fieldOptions[0]?.value ?? null) : null, label: o.value === 'custom' ? (fieldOptions[0]?.label ?? '') : q.label })} />
+              <Select classNamePrefix="modal-select" aria-label={t.source} options={[{ value: 'question', label: t.newQuestion }, ...(fieldOptions.length ? [{ value: 'custom', label: t.leadField }] : [])]} value={{ value: q.source, label: q.source === 'custom' ? t.leadField : t.newQuestion }} onChange={(o) => o && patch(i, { source: o.value as FormQuestion['source'], key: o.value === 'custom' ? (fieldOptions[0]?.value ?? null) : null, label: o.value === 'custom' ? (fieldOptions[0]?.label ?? '') : q.label })} />
               {q.source === 'custom' ? (
-                <Select aria-label={t.field} options={fieldOptions} value={fieldOptions.find((f) => f.value === q.key) ?? null} onChange={(o) => o && patch(i, { key: o.value, label: o.label })} />
+                <Select classNamePrefix="modal-select" aria-label={t.field} options={fieldOptions} value={fieldOptions.find((f) => f.value === q.key) ?? null} onChange={(o) => o && patch(i, { key: o.value, label: o.label })} />
               ) : (
                 <Textfield aria-label={t.question} placeholder={t.questionPlaceholder} value={q.label} onChange={(e) => patch(i, { label: e.currentTarget.value })} />
               )}
@@ -57,14 +57,14 @@ export function QuestionsEditor({ value, onChange, stepTitles, onStepTitles, pic
               </span>
             </div>
             <div className="auto-row">
-              {q.source === 'question' && <Select aria-label={t.type} options={types.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: q.type, label: t.types[q.type] }} onChange={(o) => o && patch(i, { type: o.value })} />}
+              {q.source === 'question' && <Select classNamePrefix="modal-select" aria-label={t.type} options={types.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: q.type, label: t.types[q.type] }} onChange={(o) => o && patch(i, { type: o.value })} />}
               {q.source === 'question' && q.type === 'select' && <Textfield aria-label={t.options} placeholder={t.optionsPlaceholder} value={q.options.join(', ')} onChange={(e) => patch(i, { options: e.currentTarget.value.split(',').map((x) => x.trim()).filter(Boolean) })} />}
-              <Select aria-label={t.step} options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: t.stepN(n) }))} value={{ value: q.step, label: t.stepN(q.step) }} onChange={(o) => o && patch(i, { step: o.value })} />
+              <Select classNamePrefix="modal-select" aria-label={t.step} options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: t.stepN(n) }))} value={{ value: q.step, label: t.stepN(q.step) }} onChange={(o) => o && patch(i, { step: o.value })} />
               <Checkbox isChecked={q.required} onChange={(e) => patch(i, { required: e.currentTarget.checked })} label={t.required} />
             </div>
             <div className="auto-row">
-              <Select aria-label={t.showIf} isClearable placeholder={t.always} options={parents.map((p) => ({ value: p.id, label: t.showIfLabel(p.label) }))} value={parent ? { value: parent.id, label: t.showIfLabel(parent.label) } : null} onChange={(o) => patch(i, { showIf: o ? { id: o.value, value: parents.find((p) => p.id === o.value)?.options[0] ?? '' } : null })} />
-              {parent && <Select aria-label={t.equals} options={parent.options.map((o) => ({ value: o, label: o }))} value={{ value: q.showIf!.value, label: q.showIf!.value }} onChange={(o) => o && patch(i, { showIf: { id: parent.id, value: o.value } })} />}
+              <Select classNamePrefix="modal-select" aria-label={t.showIf} isClearable placeholder={t.always} options={parents.map((p) => ({ value: p.id, label: t.showIfLabel(p.label) }))} value={parent ? { value: parent.id, label: t.showIfLabel(parent.label) } : null} onChange={(o) => patch(i, { showIf: o ? { id: o.value, value: parents.find((p) => p.id === o.value)?.options[0] ?? '' } : null })} />
+              {parent && <Select classNamePrefix="modal-select" aria-label={t.equals} options={parent.options.map((o) => ({ value: o, label: o }))} value={{ value: q.showIf!.value, label: q.showIf!.value }} onChange={(o) => o && patch(i, { showIf: { id: parent.id, value: o.value } })} />}
             </div>
           </div>
         );

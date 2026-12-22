@@ -1,7 +1,7 @@
 import Button, { IconButton } from '../../ui/Button';
 import { Label } from '@atlaskit/form';
 import { CrossIcon } from '../../ui/icons';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -24,14 +24,13 @@ interface Relation {
 }
 
 /** People linked to this contact and how (HubSpot's association labels): spouse, architect for, referred by. */
-export function ContactRelationsCard({ contactId, canEdit }: { contactId: string; canEdit: boolean }) {
+export function ContactRelationsCard({ contactId, canEdit, adding, onAdding: setAdding }: { contactId: string; canEdit: boolean; /** Opened from the page's ⋯ too, so an empty list needs no card. */ adding: boolean; onAdding: (on: boolean) => void }) {
   const q = useQuery({ queryKey: ['contact-relations', contactId], queryFn: () => api<{ relations: Relation[]; labels: Array<{ key: string; label: string }> }>(`/api/contacts/${contactId}/relations`) });
-  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const list = q.data?.relations ?? [];
   return (
     <>
-      <HsCard title={t.title} count={list.length} empty={t.none} action={canEdit ? <HsAdd label={t.add} onClick={() => setAdding(true)} /> : undefined}>
+      {list.length > 0 && <HsCard title={t.title} count={list.length} empty={t.none} action={canEdit ? <HsAdd label={t.add} onClick={() => setAdding(true)} /> : undefined}>
         <ErrorNotice error={q.error ?? error} />
         <ul className="hs-assoc-list">
           {list.map((r) => (
@@ -58,7 +57,7 @@ export function ContactRelationsCard({ contactId, canEdit }: { contactId: string
             </li>
           ))}
         </ul>
-      </HsCard>
+      </HsCard>}
       {adding && <LinkModal contactId={contactId} options={q.data?.labels ?? []} onClose={() => setAdding(false)} onDone={() => q.refetch()} />}
     </>
   );
@@ -80,7 +79,7 @@ function LinkModal({ contactId, options, onClose, onDone }: { contactId: string;
           <SelectField id="rel-label" label={t.how} options={options} value={label} onChange={setLabel} />
           <div className="field">
             <Label htmlFor="rel-contact">{t.contact}</Label>
-            <AsyncSelect
+            <AsyncSelect className="is-search"
               inputId="rel-contact"
               cacheOptions
               defaultOptions

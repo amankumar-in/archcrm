@@ -14,7 +14,7 @@ const t = labels.automations;
 export function TestValue({ field, value, onChange, label }: { field: TestField | undefined; value: unknown; onChange: (v: string | null) => void; label: string }) {
   const text = value == null ? '' : String(value);
   if (field?.kind === 'person') return <PersonSelect label={label} value={text || null} onChange={onChange} placeholder={t.choose} />;
-  if (field?.choices) return <Select aria-label={label} options={field.choices} value={field.choices.find((c) => c.value === text) ?? null} onChange={(o) => onChange(o?.value ?? null)} placeholder={t.choose} />;
+  if (field?.choices) return <Select classNamePrefix="modal-select" aria-label={label} options={field.choices} value={field.choices.find((c) => c.value === text) ?? null} onChange={(o) => onChange(o?.value ?? null)} placeholder={t.choose} />;
   if (field?.kind === 'date') return <DatePicker label={label} value={text} locale="en-IN" dateFormat="D MMM YYYY" placeholder={t.pickDay} onChange={(v) => onChange(v || null)} />;
   return <Textfield aria-label={label} inputMode={field?.kind === 'number' ? 'decimal' : undefined} value={text} onChange={(e) => onChange(e.currentTarget.value)} />;
 }
@@ -34,8 +34,8 @@ export function FieldTests({ fields, value, onChange, max = 20 }: { fields: Test
         const needsField = c.op === 'gt_field' || c.op === 'lt_field';
         return (
           <div key={i} className="test-row">
-            <Select aria-label={t.field} options={fields} value={f ?? null} placeholder={t.whichField} onChange={(o) => o && set(i, start(o))} />
-            <Select
+            <Select classNamePrefix="modal-select" aria-label={t.field} options={fields} value={f ?? null} placeholder={t.whichField} onChange={(o) => o && set(i, start(o))} />
+            <Select classNamePrefix="modal-select"
               aria-label={t.op}
               options={shown.filter((k) => (k !== 'gt_field' && k !== 'lt_field') || others.length > 0).map((k) => ({ value: k, label: opLabel(k, f?.kind) }))}
               value={{ value: c.op, label: opLabel(c.op, f?.kind) }}
@@ -45,7 +45,7 @@ export function FieldTests({ fields, value, onChange, max = 20 }: { fields: Test
             {!opTakesNothing(c.op) && (
               <div className="test-value">
               {needsField ? (
-                <Select aria-label={t.otherField} options={others} value={others.find((x) => x.value === c.value) ?? null} placeholder={t.whichField} onChange={(o) => set(i, { ...c, value: o?.value ?? null })} />
+                <Select classNamePrefix="modal-select" aria-label={t.otherField} options={others} value={others.find((x) => x.value === c.value) ?? null} placeholder={t.whichField} onChange={(o) => set(i, { ...c, value: o?.value ?? null })} />
               ) : c.op === 'shorter' || c.op === 'longer' ? (
                 <Textfield aria-label={t.value} type="number" min={1} value={c.value == null ? '' : String(c.value)} elemAfterInput={<span className="input-suffix">{t.characters}</span>} onChange={(e) => set(i, { ...c, value: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
               ) : (

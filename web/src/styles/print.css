@@ -34,10 +34,9 @@
 }
 
 .print-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--ds-space-200);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ds-space-300);
   padding-block-end: var(--ds-space-200);
   border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border-bold);
 }
@@ -45,6 +44,8 @@
 .print-firm {
   display: flex;
   gap: var(--ds-space-150);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .print-logo {
@@ -205,7 +206,8 @@
   }
 
   .print-head {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-200);
   }
 
   .print-meta {

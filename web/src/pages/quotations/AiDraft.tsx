@@ -1,7 +1,7 @@
 // "Draft with AI" on a site visit, and what the team should check on the draft it makes
 // (docs/research/ai-notes-and-quotes.md, AIQ-01 to AIQ-06). Rates only ever come from the firm's own catalogue.
 import Button from '../../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

@@ -53,6 +53,11 @@ describe('lost and returning leads', () => {
     const res = await call(app, owner, 'PATCH', `/api/deals/${deal.id}`, { stageId: lost.id, lostReason: 'chose_other', lostTo: 'Studio Rival', revisitOn: today });
     expect(res.statusCode, res.body.slice(0, 200)).toBe(200);
     await runReengage();
+    // The same question over the report's dates answers the same way; before them, nothing.
+    const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const dated = (await call(app, owner, 'GET', `/api/reports/lost?from=${day}&to=${day}`)).json();
+    expect(dated.byLost).toEqual((await call(app, owner, 'GET', '/api/reports/lost?days=30')).json().byLost);
+    expect((await call(app, owner, 'GET', '/api/reports/lost?from=2020-01-01&to=2020-01-31')).json().byLost).toEqual([]);
     const report = (await call(app, owner, 'GET', '/api/reports/lost?days=30')).json();
     expect(report.lostTo[0].competitor).toBe('Studio Rival');
     expect(report.winBack.length).toBe(1);

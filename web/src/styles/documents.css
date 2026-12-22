@@ -258,6 +258,10 @@
   color: var(--ds-text-subtlest);
 }
 
+.folder-new {
+  align-self: center;
+}
+
 .folder-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

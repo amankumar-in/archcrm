@@ -1128,7 +1128,7 @@ button.jstep {
   display: inline-flex;
   position: relative;
   align-items: center;
-  color: var(--ds-text-subtle);
+  color: var(--ds-text);
 }
 
 .text-select:hover {
@@ -1164,6 +1164,10 @@ button.jstep {
 .day-pick {
   min-block-size: var(--app-control-height-small);
   font: var(--app-font-control);
+}
+
+.day-pick.is-empty {
+  color: var(--ds-link);
 }
 
 .day-pick-text {
@@ -1243,8 +1247,50 @@ button.jstep {
   text-decoration: underline;
 }
 
-.pick.is-on {
+/* An answer among a few: a circle (one) or a square (several), filled when chosen. */
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-block-size: var(--app-control-height-small);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.choice-mark {
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-input);
+}
+
+.choice.is-many > .choice-mark {
+  border-radius: var(--ds-radius-xsmall);
+}
+
+.choice[aria-checked='true'] {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.choice[aria-checked='true'] > .choice-mark {
+  border: 0.3125rem solid var(--ds-background-brand-bold);
+}
+
+.choice:hover > .choice-mark {
+  border-color: var(--ds-border-brand);
+}
+
+.choice:disabled {
+  color: var(--ds-text-disabled);
+  cursor: default;
 }
 
 @media (width < 48rem) {

@@ -65,6 +65,9 @@ function group(iso: string) {
  * unread dot that can be toggled; clicking an item opens the record. Items needing attention (overdue tasks and
  * follow-ups) show at the top.
  */
+/** What the app says about a record with nobody doing it reads record first: "Ply 18 mm is running low". */
+const aboutRecord = /^(is |has |needs |acknowledged |chosen |opened |paid |approved |declined |replied |booked )/;
+
 export function NotificationsMenu() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -200,8 +203,16 @@ export function NotificationsMenu() {
                         )}
                         <span className="ntf-main">
                           <span className="ntf-text">
-                            {n.actorName && <strong>{n.actorName} </strong>}
-                            {n.action} <strong>{n.recordLabel}</strong>
+                            {!n.actorName && aboutRecord.test(n.action) ? (
+                              <>
+                                <strong>{n.recordLabel}</strong> {n.action}
+                              </>
+                            ) : (
+                              <>
+                                {n.actorName && <strong>{n.actorName} </strong>}
+                                {n.action} <strong>{n.recordLabel}</strong>
+                              </>
+                            )}
                           </span>
                           {n.snippet && <span className="ntf-snippet">{n.snippet}</span>}
                           <span className="ntf-meta">

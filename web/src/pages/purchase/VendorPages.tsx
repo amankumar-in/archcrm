@@ -8,7 +8,7 @@ import { ContactCreatePanel } from '../contacts/ContactsPages';
 import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -92,6 +92,7 @@ export function VendorsList() {
         ) : (
           <DataTable
             id="vendors"
+            ownViews
             noun={(n) => `${n} ${n === 1 ? 'vendor' : 'vendors'}`}
             rows={rows}
             rowKey={(v) => v.id}
@@ -240,7 +241,7 @@ export function VendorPage() {
         buttons={[]}
         primary={<>
             {can('purchase.create') && !isMobile && <Button onClick={() => void newOrder()}>{t.newPo}</Button>}
-            {can('purchase.create') && (owes ? <LinkButton href={`/app/purchase/bills/new?vendor=${v.id}`}>{t.newBill}</LinkButton> : <LinkButton appearance="primary" href={`/app/purchase/bills/new?vendor=${v.id}`}>{t.newBill}</LinkButton>)}
+            {can('purchase.create') && (owes ? <LinkButton href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton> : <LinkButton appearance="primary" href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton>)}
             {owes && can('purchase.edit') && <Button appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>}
             <MoreActions
               label={t.more}
