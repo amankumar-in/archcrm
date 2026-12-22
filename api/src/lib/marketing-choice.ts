@@ -59,11 +59,14 @@ export async function setMarketingChoice(input: { workspaceId: string; channel: 
     }
     const how = input.source === 'reply' ? ' They asked for this in a reply.' : input.source === 'provider' ? ` ${channelName[channel]} reported this.` : '';
     const body = `${input.optedOut ? `Opted out of offers on ${channelName[channel]}.` : `Opted back in to offers on ${channelName[channel]}.`}${how}`;
-    const leads = await tx.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, workspaceId), channel === 'email' ? eq(lead.email, address) : or(eq(lead.phone, address), eq(lead.altPhone, address))));
+    const leads = await tx.select({ id: lead.id, contactId: lead.contactId }).from(lead).where(and(eq(lead.workspaceId, workspaceId), channel === 'email' ? eq(lead.email, address) : or(eq(lead.phone, address), eq(lead.altPhone, address))));
     const contacts = await tx.select({ id: contact.id }).from(contact).where(and(eq(contact.workspaceId, workspaceId), channel === 'email' ? eq(contact.email, address) : or(eq(contact.phone, address), eq(contact.altPhone, address))));
     const createdBy = input.userId ?? null;
     if (leads.length) await tx.insert(leadActivity).values(leads.map((l) => ({ workspaceId, leadId: l.id, type: 'note' as const, body, createdBy })));
-    if (contacts.length) await tx.insert(contactActivity).values(contacts.map((c) => ({ workspaceId, contactId: c.id, type: 'note' as const, body, createdBy })));
+    // A contact's page already shows its leads' lines, so only a contact without such a lead gets its own.
+    const shown = new Set(leads.map((l) => l.contactId));
+    const alone = contacts.filter((c) => !shown.has(c.id));
+    if (alone.length) await tx.insert(contactActivity).values(alone.map((c) => ({ workspaceId, contactId: c.id, type: 'note' as const, body, createdBy })));
     return true;
   });
 }

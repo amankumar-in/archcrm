@@ -1,3 +1,4 @@
+import { MarketingChoiceCard } from '../campaigns/CampaignParts';
 import { useFirmTypes } from '../auth/fields';
 import MobileIcon from '@atlaskit/icon/core/device-mobile';
 import { useLayout } from '../../lib/layouts';
@@ -64,7 +65,7 @@ interface Detail {
   orders: Row[];
   warranties: Row[];
   documents: Row[];
-  activity: Array<{ id: string; type: string; body: string; createdAt: string; on: 'lead' | 'deal'; recordId: string; authorName: string | null }>;
+  activity: Array<{ id: string; type: string; body: string; createdAt: string; on: 'lead' | 'deal' | 'contact'; recordId: string; authorName: string | null }>;
   money: { invoiced: number; received: number; due: number; contractValue: number };
 }
 type Tab = 'overview' | 'sales' | 'projects' | 'visits' | 'quotes' | 'money' | 'orders' | 'warranties' | 'documents' | 'activity';
@@ -381,6 +382,7 @@ export function ContactRecord() {
             {assoc(r.visits, d.visits.length, d.visits.map((v) => ({ key: v.id, to: `/app/site-visits/${v.id}`, text: `SV-${String(v.number).padStart(4, '0')}`, sub: formatDateTime(String(v.scheduledAt)) })))}
             {assoc(r.quotes, d.quotations.length, d.quotations.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, text: `Q-${String(q.number).padStart(4, '0')} ${q.title}`, sub: rupees(q.total) })))}
             {assoc(r.documents, d.documents.length, d.documents.map((doc) => ({ key: doc.id, to: `/app/documents/${doc.id}`, text: String(doc.title), sub: formatDate(String(doc.updatedAt)) })))}
+            <MarketingChoiceCard kind="contact" id={x.id} canEdit={can('contacts.edit')} />
             <RelatedCustomRecords kind="contact" id={x.id} label={x.company ?? x.name} />
           </>
         }
@@ -435,8 +437,9 @@ function Timeline({ items }: { items: Detail['activity'] }) {
               <span className="ltl-main">
                 <span className="ltl-body">{a.body}</span>
                 <span className="ltl-who">
-                  <Link to={a.on === 'lead' ? `/app/leads/${a.recordId}` : `/app/pipeline/${a.recordId}`}>{a.on === 'lead' ? r.onLead : r.onDeal}</Link>
-                  {a.authorName ? ` · ${a.authorName}` : ''}
+                  {a.on !== 'contact' && <Link to={a.on === 'lead' ? `/app/leads/${a.recordId}` : `/app/pipeline/${a.recordId}`}>{a.on === 'lead' ? r.onLead : r.onDeal}</Link>}
+                  {a.on !== 'contact' && a.authorName ? ' · ' : ''}
+                  {a.authorName}
                 </span>
               </span>
             </li>

@@ -37,6 +37,7 @@ const TYPES = [
   { key: 'work', path: '/app/tasks' },
   { key: 'visits', path: '/app/site-visits' },
   { key: 'documents', path: '/app/documents' },
+  { key: 'campaigns', path: '/app/campaigns' },
   { key: 'notes', path: '/app/leads' },
 ] as const;
 type TypeKey = (typeof TYPES)[number]['key'];

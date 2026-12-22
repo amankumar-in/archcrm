@@ -262,6 +262,7 @@ export function ContactsList() {
                   ]
                 : []),
               ...(can('tasks.create') ? [{ label: labels.bulkTasks.action, run: () => undefined, dialog: (list: ContactSummary[], done: (saved: boolean) => void) => <BulkTaskDialog targets={list.map((x) => ({ contactId: x.id }))} noun={labels.bulkTasks.contacts} onClose={done} /> }] : []),
+              ...(can('campaigns.create') ? [{ label: labels.campaigns.bulk, run: (list: ContactSummary[]) => void navigate('/app/campaigns/new', { state: { audience: { who: 'contacts', contactIds: list.map((x) => x.id) } } }) }] : []),
               ...(can('contacts.delete') ? [{ label: labels.common.archive, confirm: c.bulkArchiveTitle, run: (list: ContactSummary[]) => bulkDelete(list) }] : []),
             ]}
             search={{ value: search, onChange: setSearch, placeholder: c.search }}

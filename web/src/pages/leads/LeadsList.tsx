@@ -196,6 +196,7 @@ function LeadsTable() {
                   ]
                 : []),
               ...(can('tasks.create') ? [{ label: labels.bulkTasks.action, run: () => undefined, dialog: (list: LeadSummary[], done: (saved: boolean) => void) => <BulkTaskDialog targets={list.map((x) => ({ leadId: x.id }))} noun={labels.bulkTasks.leads} onClose={done} /> }] : []),
+              ...(can('campaigns.create') ? [{ label: labels.campaigns.bulk, run: (list: LeadSummary[]) => void navigate('/app/campaigns/new', { state: { audience: { who: 'leads', leadIds: list.map((x) => x.id) } } }) }] : []),
               ...(can('leads.delete') ? [{ label: labels.common.archive, confirm: labels.leads.deleteTitle, run: (list: LeadSummary[]) => bulk(list, 'delete', null) }] : []),
             ]}
           />

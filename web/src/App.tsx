@@ -45,6 +45,9 @@ const ContractTemplatesSettings = lazy(() => import('./pages/documents/Contracts
 const StockPage = lazy(() => import('./pages/purchase/StockPage').then((m) => ({ default: m.StockPage })));
 const RatesPage = lazy(() => import('./pages/purchase/RatesPage').then((m) => ({ default: m.RatesPage })));
 const CertificatePage = lazy(() => import('./pages/documents/Certificate').then((m) => ({ default: m.CertificatePage })));
+const CampaignsPage = lazy(() => import('./pages/campaigns/CampaignsPage').then((m) => ({ default: m.CampaignsPage })));
+const CampaignEditor = lazy(() => import('./pages/campaigns/CampaignEditor').then((m) => ({ default: m.CampaignEditor })));
+const CampaignPage = lazy(() => import('./pages/campaigns/CampaignPage').then((m) => ({ default: m.CampaignPage })));
 const InboxPage = lazy(() => import('./pages/inbox/InboxPage').then((m) => ({ default: m.InboxPage })));
 const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardRoute })));
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
@@ -302,6 +305,9 @@ const router = createBrowserRouter([
           { path: '/app/contacts/:id', element: <RequirePermission permission="contacts.view"><ContactDetail /></RequirePermission> },
           { path: '/app/contacts/:id/edit', element: <RequirePermission permission="contacts.edit"><ContactFormPage /></RequirePermission> },
           { path: '/app/documents/:id/certificate/:responseId', element: <RequirePermission permission="documents.view">{withSuspense(<CertificatePage />)}</RequirePermission> },
+          { path: '/app/campaigns', element: <RequirePermission permission="campaigns.view">{withSuspense(<CampaignsPage />)}</RequirePermission> },
+          { path: '/app/campaigns/new', element: <RequirePermission permission="campaigns.create">{withSuspense(<CampaignEditor />)}</RequirePermission> },
+          { path: '/app/campaigns/:id', element: <RequirePermission permission="campaigns.view">{withSuspense(<CampaignPage />)}</RequirePermission> },
           { path: '/app/inbox', element: <RequirePermission permission="leads.view">{withSuspense(<InboxPage />)}</RequirePermission> },
           { path: '/app/tasks', element: <RequirePermission permission="tasks.view">{withSuspense(<TaskBoardPage />)}</RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },

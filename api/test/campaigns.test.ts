@@ -249,6 +249,11 @@ describe('WhatsApp campaigns', () => {
     const notes = async () => (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().activities.filter((x: { type: string; body: string }) => x.type === 'note').map((x: { body: string }) => x.body);
     expect(await notes()).toEqual(['Opted out of offers on WhatsApp. They asked for this in a reply.']);
     expect((await call(app, owner, 'POST', `/api/leads/${l.id}/activities`, { type: 'whatsapp', body: 'Your drawings are ready', send: true })).statusCode).toBe(201);
+    // Written on the lead and shown once on the contact's page, not once for each.
+    const person = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().lead.contactId;
+    expect(person).toBeTruthy();
+    const shown = (await call(app, owner, 'GET', `/api/contacts/${person}`)).json().activity.filter((x: { body: string }) => x.body.startsWith('Opted out'));
+    expect(shown).toHaveLength(1);
     await says('919876500061', 'START');
     expect((await call(app, owner, 'GET', `/api/marketing-choices/lead/${l.id}`)).json().choices[0]).toMatchObject({ channel: 'whatsapp', optedOut: false, source: 'reply' });
     await hook({ user_preferences: [{ wa_id: '919876500061', category: 'marketing_messages', value: 'stop' }] }, 'user_preferences');

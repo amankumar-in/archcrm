@@ -1,0 +1,170 @@
+/* Campaigns: the editor with its live count and preview, results, and the opt-out card on a record. */
+.cmp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-200);
+  align-items: start;
+}
+
+.cmp-layout .panel > :not(.panel-head) + * {
+  margin-block-start: var(--ds-space-150);
+}
+
+@media (width >= 64rem) {
+  .cmp-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  }
+
+  .cmp-side {
+    position: sticky;
+    inset-block-start: var(--ds-space-200);
+  }
+}
+
+.cmp-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--ds-space-150) var(--ds-space-200);
+  align-items: start;
+}
+
+.cmp-picked,
+.cmp-choice,
+.cmp-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100) var(--ds-space-200);
+}
+
+.cmp-choice,
+.cmp-person {
+  padding-block: var(--ds-space-100);
+}
+
+.cmp-choice-text,
+.cmp-person-main,
+.cmp-person-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.cmp-choice .muted,
+.cmp-person .muted {
+  font: var(--ds-font-body-small);
+}
+
+.cmp-person-state {
+  align-items: flex-end;
+  text-align: end;
+}
+
+.cmp-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--ds-space-100);
+}
+
+.cmp-test > .field {
+  flex: 1 1 12rem;
+}
+
+/* Lines the button up with the box, below its label. */
+.cmp-test > button {
+  margin-block-start: var(--ds-space-300);
+}
+
+.cmp-count strong {
+  font: var(--ds-font-heading-large);
+}
+
+.cmp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.cmp-phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-sunken);
+}
+
+.cmp-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-raised);
+  overflow-wrap: anywhere;
+}
+
+.cmp-image {
+  inline-size: 100%;
+  border-radius: var(--ds-radius-medium);
+}
+
+.cmp-footer {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.cmp-button {
+  padding: var(--ds-space-100);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-raised);
+  color: var(--ds-link);
+  text-align: center;
+}
+
+.cmp-sub,
+.cmp-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.cmp-tile {
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cmp-tile.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.cmp-reason {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-200);
+  inline-size: 100%;
+  padding: var(--ds-space-100) 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.cmp-reason:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.cmp-page {
+  align-self: center;
+  padding-inline: var(--ds-space-150);
+}

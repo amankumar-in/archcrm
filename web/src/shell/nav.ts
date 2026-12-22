@@ -8,6 +8,7 @@ import FileIcon from '@atlaskit/icon/core/file';
 import FolderClosedIcon from '@atlaskit/icon/core/folder-closed';
 import HomeIcon from '@atlaskit/icon/core/home';
 import LocationIcon from '@atlaskit/icon/core/location';
+import MegaphoneIcon from '@atlaskit/icon/core/megaphone';
 import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import PageIcon from '@atlaskit/icon/core/page';
 import PeopleGroupIcon from '@atlaskit/icon/core/people-group';
@@ -49,6 +50,8 @@ const item = {
     summary: 'Deals by stage, from first enquiry to booking advance.' },
   contacts: { tone: 'yellow', key: 'contacts', label: n.contacts, path: '/app/contacts', icon: PeopleGroupIcon, permission: 'contacts.view',
     summary: 'Clients, builders, channel partners, vendors and referrers.' },
+  campaigns: { tone: 'red', key: 'campaigns', label: n.campaigns, path: '/app/campaigns', icon: MegaphoneIcon, permission: 'campaigns.view',
+    summary: 'One message to many leads and contacts, with who read it and replied.' },
   projects: { tone: 'green', key: 'projects', label: n.projects, path: '/app/projects', icon: OfficeBuildingIcon, permission: 'projects.view',
     summary: 'Booked projects from design to handover, with milestones and daily progress.' },
   tasks: { tone: 'blue', key: 'tasks', label: n.tasks, path: '/app/tasks', icon: TaskIcon, permission: 'tasks.view',
@@ -75,7 +78,7 @@ const item = {
  */
 export const navSections: NavSection[] = [
   { items: [item.dashboard, item.inbox, item.tasks, item.calendar] },
-  { title: labels.navGroups.sales, items: [item.leads, item.pipeline, item.quotations, item.contacts] },
+  { title: labels.navGroups.sales, items: [item.leads, item.pipeline, item.quotations, item.contacts, item.campaigns] },
   { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.purchase, item.documents] },
   { title: labels.navGroups.money, items: [item.invoices, item.reports] },
 ];

@@ -51,6 +51,7 @@ import EmailIcon from '@atlaskit/icon/core/email';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import { ActivityTimeline, Associated, ContactCard, LeadDocuments, LeadKpis, LogActivity, RecordCard, SitePhotos, leadScore, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
+import { MarketingChoiceCard } from '../campaigns/CampaignParts';
 import TaskIcon from '@atlaskit/icon/core/task';
 import CopyIcon from '@atlaskit/icon/core/copy';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -512,6 +513,7 @@ export function LeadDetail() {
               </HsCard>
             )}
             <LeadSequenceCard leadId={lead.id} canEdit={canEdit} />
+            <MarketingChoiceCard kind="lead" id={lead.id} canEdit={canEdit} />
             <HsCard title={labels.hsLead.visits} count={visits.length} empty={labels.leadRecord.noVisits} action={can('site_visits.create') ? <HsAdd label={labels.hsLead.add} onClick={() => navigate(`/app/site-visits/new?leadId=${lead.id}`)} /> : undefined}>
               <ul className="hs-assoc-list">
                 {visits.slice(0, 5).map((v) => (

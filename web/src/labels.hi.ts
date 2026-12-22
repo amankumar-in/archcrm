@@ -21,6 +21,7 @@ export const hi: Translation = {
   swipe: { logCall: 'कॉल लिखें', task: 'काम', email: 'ई-मेल', note: 'नोट' },
   navGroups: { sales: 'बिक्री', projects: 'प्रोजेक्ट', money: 'पैसा', allProjects: 'सभी प्रोजेक्ट देखें' },
   nav: {
+    campaigns: 'कैंपेन',
     home: 'होम',
     dashboard: 'होम',
     leads: 'लीड्स',
