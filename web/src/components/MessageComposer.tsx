@@ -88,18 +88,18 @@ export function MessageComposer({
     setError(null);
     try {
       if (channel === 'whatsapp' && waAcc) {
-        await api(logUrl, { method: 'POST', json: { type: 'whatsapp', body, send: true, ...(waPick ? { template: { name: waPick.name, language: waPick.language, params: waParams } } : {}) } });
+        await api(logUrl, { method: 'POST', quiet: true, json: { type: 'whatsapp', body, send: true, ...(waPick ? { template: { name: waPick.name, language: waPick.language, params: waParams } } : {}) } });
         toast(t.whatsappSent, { kind: 'success' });
       } else if (channel === 'whatsapp') {
         // Open WhatsApp straight from the click (browsers block pop-ups opened later), then log it.
         window.open(`${whatsappUrl(to.phone ?? '')}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
-        await api(logUrl, { method: 'POST', json: { type: 'whatsapp', body } });
+        await api(logUrl, { method: 'POST', quiet: true, json: { type: 'whatsapp', body } });
         toast(t.logged, { kind: 'success' });
       } else if (channel === 'sms') {
-        await api(logUrl, { method: 'POST', json: { type: 'sms', body, send: true } });
+        await api(logUrl, { method: 'POST', quiet: true, json: { type: 'sms', body, send: true } });
         toast(t.smsSent, { kind: 'success' });
       } else {
-        await api(logUrl, { method: 'POST', json: { type: 'email', subject, body, send: true } });
+        await api(logUrl, { method: 'POST', quiet: true, json: { type: 'email', subject, body, send: true } });
         toast(t.sent, { kind: 'success' });
       }
       await onSent?.();

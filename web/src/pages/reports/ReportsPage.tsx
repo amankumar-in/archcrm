@@ -7,7 +7,7 @@ import { Link, useSearchParams } from 'react-router';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
-import { MoneyField, SelectField, TextField } from '../../components/fields';
+import { MoneyField, MultiSelectField, SelectField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { inrShort, usePipelines } from '../../lib/deals';
@@ -120,6 +120,7 @@ export function ReportsPage() {
   const to = custom ? (params.get('to') ?? preset.to) : preset.to;
   const owner = params.get('owner') ?? '';
   const [spending, setSpending] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const pipelineId = params.get('pipeline') ?? '';
 
   const set = (patch: Record<string, string | null>) => {
@@ -176,6 +177,7 @@ export function ReportsPage() {
               {t.exportCsv}
             </Button>
             <Button onClick={() => window.print()}>{t.print}</Button>
+            <Button onClick={() => setScheduling(true)}>{t.schedule.button}</Button>
           </span>
         }
       />
@@ -304,6 +306,7 @@ export function ReportsPage() {
         </section>
       </div>
       {spending && <SpendModal onClose={() => setSpending(false)} onSaved={() => report.refetch()} />}
+      {scheduling && <ScheduleModal reportKey={customId ? `custom:${customId}` : key} name={current?.name ?? t.list[key]?.name ?? ''} onClose={() => setScheduling(false)} />}
       {building && built.data && (
         <BuilderPanel
           catalogue={built.data.catalogue}
@@ -507,5 +510,75 @@ function Chart({ reportKey, chart }: { reportKey: string; chart: NonNullable<Rep
         </div>
       ))}
     </div>
+  );
+}
+
+interface Schedule { id: string; frequency: 'daily' | 'weekly' | 'monthly'; recipients: string[]; createdBy: string; byName: string | null }
+
+/** Schedule this report by e-mail (HubSpot's report subscriptions, Zoho Analytics' e-mail schedules). */
+function ScheduleModal({ reportKey, name, onClose }: { reportKey: string; name: string; onClose: () => void }) {
+  const s = t.schedule;
+  const { user } = useSession();
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const list = useQuery({ queryKey: ['report-schedules', reportKey], queryFn: () => api<{ schedules: Schedule[]; emailReady: boolean }>(`/api/report-schedules?report=${encodeURIComponent(reportKey)}`) });
+  const [frequency, setFrequency] = useState<string>('weekly');
+  const [recipients, setRecipients] = useState<string[]>(user ? [user.id] : []);
+  const [error, setError] = useState<Error | null>(null);
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      await list.refetch();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const who = (ids: string[]) => ids.map((id) => members.find((m) => m.userId === id)?.name).filter(Boolean).join(', ');
+  return (
+    <ModalDialog onClose={onClose} width="medium">
+      <ModalHeader>
+        <ModalTitle>{s.title(name)}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <p>{s.intro}</p>
+        {list.data && !list.data.emailReady && <p className="text-warning">{s.noEmail}</p>}
+        <ErrorNotice error={error} />
+        <h3 className="schedule-sub">{s.existing}</h3>
+        {list.isPending ? (
+          <Loading />
+        ) : (list.data?.schedules ?? []).length === 0 ? (
+          <p className="muted">{s.none}</p>
+        ) : (
+          <ul className="schedule-list">
+            {list.data!.schedules.map((x) => (
+              <li key={x.id} className="schedule-row">
+                <span className="schedule-main">
+                  <span>{s.frequencies[x.frequency]}</span>
+                  <span className="muted">{[who(x.recipients), x.byName ? s.by(x.byName) : null].filter(Boolean).join(' · ')}</span>
+                </span>
+                {list.data!.emailReady && (
+                  <Button spacing="compact" onClick={() => void run(async () => { const r = await api<{ sent: number }>(`/api/report-schedules/${x.id}/send`, { method: 'POST' }); toast(s.sentNow(r.sent)); })}>
+                    {s.sendNow}
+                  </Button>
+                )}
+                <Button spacing="compact" appearance="subtle" onClick={() => void run(() => api(`/api/report-schedules/${x.id}`, { method: 'DELETE' }))}>
+                  {s.remove}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="form-grid">
+          <SelectField id="sch-frequency" label={s.frequency} options={Object.entries(s.frequencies).map(([key, label]) => ({ key, label }))} value={frequency} onChange={(v) => setFrequency(v ?? 'weekly')} />
+          <MultiSelectField id="sch-recipients" label={s.recipients} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={recipients} onChange={setRecipients} hint={s.figuresNote} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.close}</Button>
+        <Button appearance="primary" isDisabled={recipients.length === 0} onClick={() => void run(async () => { await api('/api/report-schedules', { method: 'POST', json: { reportKey, frequency, recipients } }); toast(s.added); })}>
+          {s.add}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
   );
 }

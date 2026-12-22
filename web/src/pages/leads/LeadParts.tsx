@@ -153,8 +153,10 @@ export function LogActivity({ lead, contact, options, onSaved, initialKind = 'ca
         await api('/api/tasks', { method: 'POST', json: { title: body.trim(), ...(lead ? { leadId: lead.id } : { contactId: who.id }), priority: 'normal', dueAt: due ? fromLocalInput(due) : null } });
         await queryClient.invalidateQueries({ queryKey: ['tasks'] });
       } else {
+        // Its own toast says what was logged, so the generic "Activity logged" is kept quiet.
         await api(lead ? `/api/leads/${lead.id}/activities` : `/api/contacts/${who.id}/activities`, {
           method: 'POST',
+          quiet: true,
           json: { type: kind, body: body.trim(), ...(kind === 'call' ? { outcome } : {}), ...(lead && next !== initial ? { nextFollowUpAt: fromLocalInput(next) } : {}) },
         });
         toast(r.logged[kind]);
@@ -224,7 +226,8 @@ const FILTERS = ['all', 'call', 'note', 'visit', 'email'] as const;
 export function ActivityTimeline({ lead, activities, visits, photos, quotes, options }: { lead: Lead; activities: LeadActivity[]; visits: LeadVisit[]; photos: LeadPhoto[]; quotes: LeadQuote[]; options?: LeadOptions }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const [now] = useState(() => Date.now());
+  // Read the clock on every render: a clock frozen at first render hid anything logged after the page opened.
+  const now = Date.now();
   const items: Item[] = [
     ...activities.map((a): Item => {
       const kind = (['call', 'note', 'email', 'whatsapp', 'meeting'] as const).find((k) => k === a.type) ?? 'system';

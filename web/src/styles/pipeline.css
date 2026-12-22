@@ -1848,3 +1848,32 @@
 .pd-phone-pill > *:hover {
   background-color: var(--ds-background-brand-bold-hovered);
 }
+
+/* Report e-mail schedules: one row per schedule, its actions at the end. */
+.schedule-sub {
+  margin: var(--ds-space-200) 0 var(--ds-space-100);
+  font: var(--ds-font-heading-xsmall);
+}
+
+.schedule-list {
+  display: grid;
+  gap: var(--ds-space-100);
+  margin: 0 0 var(--ds-space-200);
+  padding: 0;
+  list-style: none;
+}
+
+.schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-100) 0;
+  border-bottom: var(--ds-border-width) solid var(--ds-border);
+}
+
+.schedule-main {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+}

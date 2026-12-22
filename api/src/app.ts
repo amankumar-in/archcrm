@@ -56,6 +56,7 @@ import { documentRoutes } from './routes/documents.js';
 import { esignRoutes } from './routes/esign.js';
 import { whatsappRoutes } from './routes/whatsapp.js';
 import { inboxRoutes } from './routes/inbox.js';
+import { reportScheduleRoutes } from './routes/report-schedules.js';
 import { projectRoutes } from './routes/projects.js';
 import { purchaseRoutes } from './routes/purchase.js';
 import { viewRoutes } from './routes/views.js';
@@ -195,6 +196,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(esignRoutes);
   await app.register(whatsappRoutes);
   await app.register(inboxRoutes);
+  await app.register(reportScheduleRoutes);
   await app.register(projectRoutes);
   await app.register(purchaseRoutes);
   await app.register(viewRoutes);

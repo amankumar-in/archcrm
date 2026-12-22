@@ -40,3 +40,28 @@ export const savedReport = pgTable(
   },
   (t) => [index('saved_report_ws_idx').on(t.workspaceId)],
 );
+
+/**
+ * A report e-mailed on a schedule (HubSpot's report subscriptions, Zoho Analytics' e-mail schedules): daily for
+ * yesterday, weekly on Monday for the last 7 days, monthly on the 1st for last month, at 8 AM India time.
+ */
+export const reportSchedule = pgTable(
+  'report_schedule',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** A standard report's key (funnel, sources…) or custom:<saved report id>. */
+    reportKey: text('report_key').notNull(),
+    frequency: text('frequency').$type<'daily' | 'weekly' | 'monthly'>().notNull(),
+    /** Members who receive it. The figures are what the person who set it up can see. */
+    recipients: text('recipients').array().notNull().default([]),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    lastSentOn: text('last_sent_on'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('report_schedule_ws_idx').on(t.workspaceId)],
+);

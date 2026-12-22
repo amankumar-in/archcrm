@@ -17,7 +17,7 @@ import { lostReasons } from '../modules/deal-options.js';
 import { allocate } from '../lib/milestones.js';
 
 export const reportKeys = ['funnel', 'sources', 'acquisition', 'forecast', 'team', 'response', 'winloss', 'visits', 'collections', 'margin'] as const;
-type ReportKey = (typeof reportKeys)[number];
+export type ReportKey = (typeof reportKeys)[number];
 
 type Format = 'number' | 'inr' | 'pct' | 'minutes' | 'days' | 'text' | 'date';
 interface Kpi {
@@ -578,7 +578,7 @@ async function acquisition(q: Q, p: Q): Promise<Report> {
   };
 }
 
-async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): Promise<Report> {
+export async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): Promise<Report> {
   switch (key) {
     case 'forecast':
       return forecast(q);
