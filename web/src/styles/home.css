@@ -1,0 +1,361 @@
+/* Home: the greeting, what to set up, one Today list beside the money and numbers, then owner reporting. */
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+}
+
+.page-title {
+  margin: 0;
+  font: var(--ds-font-heading-large);
+}
+
+.page-sub {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.home-gap {
+  margin: var(--ds-space-100) 0 0;
+}
+
+.home-figure {
+  margin: var(--ds-space-100) 0 0;
+}
+
+.home .card > p {
+  margin-block-end: 0;
+}
+
+.home .card > p.t-detail:not(.home-gap) {
+  margin-block-start: 0;
+}
+
+/* ---------- Setup: the steps by name, the missing one with its own link ---------- */
+.home-setup {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-150) var(--ds-space-200);
+}
+
+.home-setup-title {
+  flex: none;
+  margin: 0;
+}
+
+.home-setup-steps {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--ds-space-075) var(--ds-space-175, 0.875rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-setup-hide {
+  flex: none;
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-regular);
+}
+
+/* A step with its tick circle. */
+.ck {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.ck.is-done {
+  color: var(--ds-text);
+}
+
+.ck-dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: var(--ds-border-width-selected) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-full);
+  color: var(--ds-text-inverse);
+}
+
+.ck.is-done .ck-dot {
+  border-color: var(--ds-background-success-bold);
+  background-color: var(--ds-background-success-bold);
+}
+
+/* ---------- Today beside the side column ---------- */
+.home-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-200);
+}
+
+.home-top > .today {
+  flex: 1;
+}
+
+.home-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  inline-size: 20.625rem;
+}
+
+.today {
+  padding: var(--ds-space-075) var(--ds-space-225, 1.125rem) var(--ds-space-100);
+}
+
+.today-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+  padding-block: var(--ds-space-125, 0.625rem) var(--ds-space-075);
+}
+
+.today-head > .card-title {
+  flex: 1;
+}
+
+.today-tabs {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  order: 3;
+}
+
+.today-add {
+  display: flex;
+  flex: none;
+  gap: var(--ds-space-100);
+}
+
+.today-group {
+  margin: 0;
+  padding-block: var(--ds-space-125, 0.625rem) var(--ds-space-075);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  color: var(--ds-text);
+  font: var(--app-font-label);
+}
+
+.today-group.t-late {
+  color: var(--ds-text-danger);
+}
+
+.home-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-empty {
+  margin: 0;
+  padding-block: var(--ds-space-300);
+  text-align: center;
+}
+
+.today-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+  padding-block: var(--ds-space-125, 0.625rem) var(--ds-space-050);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.today-days {
+  display: flex;
+  gap: var(--ds-space-050);
+}
+
+/* ---------- Figures ---------- */
+.home-nums {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-150) var(--ds-space-125, 0.625rem);
+  margin-block-start: var(--ds-space-150);
+}
+
+.home-num {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.home-num:hover {
+  color: var(--ds-link);
+  text-decoration: none;
+}
+
+.home-stages {
+  margin: var(--ds-space-025) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  margin-block-start: var(--ds-space-100);
+  color: var(--ds-text);
+  font: var(--app-font-detail);
+  text-decoration: none;
+}
+
+.home-stage:hover {
+  color: var(--ds-link);
+  text-decoration: none;
+}
+
+.home-stage.t-good {
+  color: var(--ds-text-success);
+}
+
+.home-stage-bar {
+  flex: none;
+  inline-size: 4.375rem;
+}
+
+.home-stage-n {
+  flex: none;
+  min-inline-size: 4.625rem;
+  text-align: end;
+}
+
+.home-stage.t-good .home-stage-n {
+  color: inherit;
+}
+
+.home-recent-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Customise Home ---------- */
+.home-layout {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-layout-group {
+  margin-block-start: var(--ds-space-150);
+}
+
+/* ---------- Narrower screens: the side column goes under the list ---------- */
+@media (width < 75rem) {
+  .home-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .home-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    inline-size: auto;
+  }
+
+  .home-setup {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- Phone ---------- */
+@media (width < 48rem) {
+  .home-side {
+    display: flex;
+    gap: var(--ds-space-150);
+  }
+
+  .home-top {
+    gap: var(--ds-space-150);
+  }
+
+  .today {
+    padding-inline: var(--ds-space-175, 0.875rem);
+  }
+
+  .today-head > .card-title {
+    flex: 1;
+  }
+
+  .today-tabs {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .today-days {
+    flex: 1 0 100%;
+  }
+
+  .today-days > .btn {
+    flex: 1;
+    border-color: var(--ds-border);
+    background-color: var(--ds-surface);
+    color: var(--ds-text);
+  }
+
+  .home-setup-title,
+  .home-setup-steps {
+    flex-basis: 100%;
+  }
+
+  .home-setup-steps {
+    flex-direction: column;
+  }
+
+  .home-folds {
+    padding-block: var(--ds-space-050);
+  }
+
+  .home-folds > .nav-group-title {
+    padding-inline: 0;
+  }
+}
+
+/* A section that is one line until opened. */
+.home-fold {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.home-fold:first-child,
+.nav-group-title + .home-fold {
+  border-block-start: 0;
+}
+
+.home-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: var(--app-touch-min);
+  padding-block: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  list-style: none;
+  cursor: pointer;
+}
+
+.home-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.home-fold > summary .item-title,
+.home-fold > summary .item-detail {
+  display: block;
+}
+
+.home-fold[open] > summary {
+  padding-block-end: var(--ds-space-050);
+}

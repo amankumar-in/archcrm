@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import Form from '@atlaskit/form';
 import { FormFooter } from '@atlaskit/form/form-footer';
 import { useState } from 'react';

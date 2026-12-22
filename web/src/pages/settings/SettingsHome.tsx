@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router';
 import { useIsMobile } from '../../shell/use-is-mobile';
-import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
+import { ArrowRightIcon } from '../../ui/icons';
 import { Link } from 'react-router';
 import { PageHeader, Panel } from '../../components/common';
 import { labels } from '../../labels';

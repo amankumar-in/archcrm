@@ -1,8 +1,8 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import { AddIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
 import { RadioGroup } from '@atlaskit/radio';
 import TextArea from '@atlaskit/textarea';
 import Toggle from '@atlaskit/toggle';

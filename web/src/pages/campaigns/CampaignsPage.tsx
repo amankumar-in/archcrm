@@ -1,6 +1,6 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import AddIcon from '@atlaskit/icon/core/add';
+import { AddIcon } from '../../ui/icons';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';

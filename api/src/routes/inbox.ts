@@ -39,7 +39,7 @@ interface Row {
   unread: number;
 }
 
-async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
+export async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
   const uid = ctx.user.id;
   const leads = await db
     .select({

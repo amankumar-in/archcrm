@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useState } from 'react';

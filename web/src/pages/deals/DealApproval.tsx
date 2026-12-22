@@ -1,5 +1,5 @@
 // A deal waiting to enter a stage that needs approval: who asked, who can answer, and the answer.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import SectionMessage from '@atlaskit/section-message';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

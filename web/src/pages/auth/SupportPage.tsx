@@ -1,4 +1,4 @@
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { useEffect, useState } from 'react';
 import { Loading } from '../../components/common';
 import { labels } from '../../labels';

@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
 import Lozenge from '@atlaskit/lozenge';
 import Textfield from '@atlaskit/textfield';

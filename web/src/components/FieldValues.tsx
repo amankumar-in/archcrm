@@ -1,8 +1,8 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../ui/Button';
 import { ErrorMessage } from '@atlaskit/form';
-import AttachmentIcon from '@atlaskit/icon/core/attachment';
-import DeleteIcon from '@atlaskit/icon/core/delete';
-import LocationIcon from '@atlaskit/icon/core/location';
+import { AttachmentIcon } from '../ui/icons';
+import { DeleteIcon } from '../ui/icons';
+import { LocationIcon } from '../ui/icons';
 import Textfield from '@atlaskit/textfield';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';

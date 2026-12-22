@@ -1,6 +1,6 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import CrossIcon from '@atlaskit/icon/core/cross';
+import { CrossIcon } from '../../ui/icons';
 import Textfield from '@atlaskit/textfield';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';

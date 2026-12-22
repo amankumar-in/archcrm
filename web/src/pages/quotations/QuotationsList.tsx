@@ -1,13 +1,13 @@
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import SearchIcon from '@atlaskit/icon/core/search';
+import { SearchIcon } from '../../ui/icons';
 import Lozenge from '../../components/Lozenge';
 import { ViewPicker } from '../../components/ViewPicker';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import EyeIcon from '@atlaskit/icon/core/eye-open';
-import AttachmentIcon from '@atlaskit/icon/core/attachment';
+import { EyeOpenIcon as EyeIcon } from '../../ui/icons';
+import { AttachmentIcon } from '../../ui/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';

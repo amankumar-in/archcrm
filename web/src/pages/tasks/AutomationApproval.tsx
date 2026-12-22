@@ -1,5 +1,5 @@
 // A request from an automation (Power Automate's approvals): what it asks, about which record, and what a yes sets off.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';

@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import { useState, useSyncExternalStore } from 'react';
 import { labels } from '../labels';

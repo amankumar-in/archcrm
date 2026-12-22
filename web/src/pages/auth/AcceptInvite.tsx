@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';

@@ -1,8 +1,8 @@
 import Flag, { AutoDismissFlag, FlagGroup } from '@atlaskit/flag';
-import StatusErrorIcon from '@atlaskit/icon/core/status-error';
-import StatusInformationIcon from '@atlaskit/icon/core/status-information';
-import StatusSuccessIcon from '@atlaskit/icon/core/status-success';
-import StatusWarningIcon from '@atlaskit/icon/core/status-warning';
+import { StatusErrorIcon } from '../ui/icons';
+import { StatusInformationIcon } from '../ui/icons';
+import { StatusSuccessIcon } from '../ui/icons';
+import { StatusWarningIcon } from '../ui/icons';
 import { token } from '@atlaskit/tokens';
 import { useSyncExternalStore } from 'react';
 

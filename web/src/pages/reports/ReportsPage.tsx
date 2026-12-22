@@ -1,4 +1,4 @@
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';

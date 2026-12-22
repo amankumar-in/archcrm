@@ -1,8 +1,8 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { PersonField, PersonSelect } from '../../components/People';
 import { Checkbox } from '@atlaskit/checkbox';
-import CrossIcon from '@atlaskit/icon/core/cross';
-import EditIcon from '@atlaskit/icon/core/edit';
+import { CrossIcon } from '../../ui/icons';
+import { EditIcon } from '../../ui/icons';
 import Popup from '@atlaskit/popup';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { DatePicker } from '@atlaskit/datetime-picker';

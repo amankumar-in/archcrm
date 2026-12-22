@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';

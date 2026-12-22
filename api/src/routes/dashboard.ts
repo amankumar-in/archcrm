@@ -3,8 +3,8 @@ import { isNull, and, asc, count, eq, gte, isNotNull, lt, sql } from 'drizzle-or
 import type { FastifyInstance } from 'fastify';
 import { approvalsFor } from './approvals.js';
 import { db } from '../db/client.js';
-import { receivables } from '../lib/figures.js';
-import { dealBase, leadBase, openLead, overdueTask } from '../lib/counts.js';
+import { moneyOwed, payables, receivables } from '../lib/figures.js';
+import { dealBase, leadBase, openLead, overdueTask, overdueTaskSql } from '../lib/counts.js';
 import { calendarEvent, deal, dealActivity, lead, leadActivity, pipeline, pipelineStage, project, projectStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
 import { summarise } from './projects.js';
 import { z } from 'zod';
@@ -56,10 +56,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const can = (p: Parameters<typeof ctx.permissions.has>[0]) => ctx.permissions.has(p);
     const leadScope = leadBase(ctx);
     const unit = sql.raw(`'${range}'`);
+    // Postgres has no "1 quarter" interval (date_trunc does know quarters), so a quarter back is three months.
+    const back = sql.raw(`interval '${range === 'quarter' ? '3 months' : `1 ${range}`}'`);
     const ist = sql`(${sqlNow()} at time zone 'Asia/Kolkata')`;
     const startCur = sql`(date_trunc(${unit}, ${ist}) at time zone 'Asia/Kolkata')`;
-    const startPrev = sql`((date_trunc(${unit}, ${ist}) - ${sql.raw(`interval '1 ${range}'`)}) at time zone 'Asia/Kolkata')`;
-    const prevSameAt = sql`(${sqlNow()} - ${sql.raw(`interval '1 ${range}'`)})`;
+    const startPrev = sql`((date_trunc(${unit}, ${ist}) - ${back}) at time zone 'Asia/Kolkata')`;
+    const prevSameAt = sql`(${sqlNow()} - ${back})`;
     const out: Record<string, unknown> = { range };
 
     // Weekly sparkline: counts for the last 8 weeks (IST), oldest first.
@@ -103,7 +105,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (can('site_visits.view')) {
       const mine = among(ctx, siteVisit.assignedTo, siteVisit.createdBy);
       const base = and(eq(siteVisit.workspaceId, ws), mine, sql`${siteVisit.status} <> 'cancelled'`);
-      const [cur] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startCur), lt(siteVisit.scheduledAt, sql`${startCur} + ${sql.raw(`interval '1 ${range}'`)}`)));
+      const [cur] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startCur), lt(siteVisit.scheduledAt, sql`${startCur} + ${back}`)));
       const [prev] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startPrev), lt(siteVisit.scheduledAt, startCur)));
       const spark = await db.select({ w: wk(siteVisit.scheduledAt), n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, since8))).groupBy(wk(siteVisit.scheduledAt));
       out.visits = { count: cur?.n ?? 0, prev: prev?.n ?? 0, spark: weeks(spark) };
@@ -121,7 +123,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const booked = (from: unknown, to?: unknown) =>
         db.select({ v: sql<number>`coalesce(sum(${deal.value}),0)::float`, n: count() }).from(deal).where(and(scope, sql`${deal.stageId} in (select id from pipeline_stage where kind = 'won')`, sql`${bookedDay} >= (${from})::date`, to ? sql`${bookedDay} < (${to})::date` : undefined));
       const [cur] = await booked(sql`date_trunc(${unit}, ${ist})`);
-      const [prev] = await booked(sql`date_trunc(${unit}, ${ist}) - ${sql.raw(`interval '1 ${range}'`)}`, sql`date_trunc(${unit}, ${ist})`);
+      const [prev] = await booked(sql`date_trunc(${unit}, ${ist}) - ${back}`, sql`date_trunc(${unit}, ${ist})`);
       const spark = await db
         .select({ w: sql<string>`(date_trunc('week', ${bookedDay}::timestamp)::date)::text`, n: sql<number>`coalesce(sum(${deal.value}),0)::float` })
         .from(deal)
@@ -158,6 +160,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const today = new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10);
       const sum = await receivables(ws);
       out.collections = { due: sum.due, overdue: sum.overdueDue, overdueCount: sum.overdue };
+      // "Money owed to you": invoices, and what has fallen due by payment schedule but is not invoiced yet.
+      out.owed = await moneyOwed(ctx.workspace.id);
+    }
+    if (can('purchase.view')) {
+      // What the organization owes its vendors, from the same figures as Purchase > Bills.
+      out.payable = await payables(ctx.workspace.id);
     }
     if (can('projects.view')) {
       const today = new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10);
@@ -427,7 +435,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const ws = ctx.workspace.id;
     const seeAll = ctx.role.recordAccess === 'all';
     const q = async <T,>(query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: T[] }).rows;
-    type Item = { kind: string; id: string; title: string; sub: string | null; href: string; at: string | null };
+    type Item = { kind: string; id: string; title: string; sub: string | null; href: string; at: string | null; amount?: number; who?: string | null; ref?: string | null; phone?: string | null };
     const attention: Item[] = [];
     // Someone else is held up until I answer, so approvals come first.
     for (const a of (await approvalsFor(ctx)).slice(0, 5)) attention.push({ kind: 'approval', id: a.id, title: a.title, sub: [a.detail ? (a.kind === 'automation' ? a.detail : `Move to ${a.detail}`) : null, a.amount ? `₹${Math.round(a.amount).toLocaleString('en-IN')}` : null, a.byName].filter(Boolean).join(' · ') || null, href: a.link, at: new Date(a.at).toISOString() });
@@ -450,12 +458,14 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const rows = await q<{ id: string; name: string; phone: string; at: string }>(sql`select id, name, phone, next_follow_up_at as at from lead
         where workspace_id = ${ws} and archived_at is null and status not in ('converted','unqualified') and next_follow_up_at < ${sqlNow()}
         ${andAmong(ctx, sql`owner_id`)} order by next_follow_up_at limit 8`);
-      for (const r of rows) attention.push({ kind: 'follow_up', id: r.id, title: r.name, sub: r.phone, href: `/app/leads/${r.id}?log=call`, at: r.at });
+      for (const r of rows) attention.push({ kind: 'follow_up', id: r.id, title: r.name, sub: r.phone, phone: r.phone, href: `/app/leads/${r.id}?log=call`, at: r.at });
     }
     if (ctx.permissions.has('tasks.view')) {
-      const rows = await q<{ id: string; title: string; at: string }>(sql`select id, title, due_at as at from task
-        where workspace_id = ${ws} and assigned_to = ${ctx.user.id} and status = 'open' and due_at < ${sqlNow()} order by due_at limit 8`);
-      for (const r of rows) attention.push({ kind: 'task', id: r.id, title: r.title, sub: null, href: `/app/tasks?task=${r.id}`, at: r.at });
+      const rows = await q<{ id: string; title: string; at: string; number: number | null; on_name: string | null }>(sql`select t.id, t.title, t.due_at as at, t.number,
+          coalesce((select name from project where id = t.project_id), (select name from deal where id = t.deal_id), (select name from lead where id = t.lead_id)) as on_name
+        from task t
+        where t.workspace_id = ${ws} and t.assigned_to = ${ctx.user.id} and ${overdueTaskSql('t')} order by t.due_at limit 8`);
+      for (const r of rows) attention.push({ kind: 'task', id: r.id, title: r.title, sub: null, ref: r.number ? `T-${r.number}` : null, who: r.on_name, href: `/app/tasks?task=${r.id}`, at: r.at });
     }
     if (ctx.permissions.has('quotations.view')) {
       const rows = await q<{ id: string; title: string; client: string; at: string }>(sql`select id, title, client_name as client, sent_at as at from quotation
@@ -468,7 +478,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
           f.due::float as due
         from invoice i join figures_invoice f on f.id = i.id where i.workspace_id = ${ws} and f.overdue
         order by i.due_date limit 6`);
-      for (const r of rows) if (r.due > 0) attention.push({ kind: 'invoice', id: r.id, title: r.number ?? r.client, sub: `${r.client} · ₹${Math.round(r.due).toLocaleString('en-IN')}`, href: `/app/invoices/${r.id}`, at: r.at });
+      for (const r of rows) if (r.due > 0) attention.push({ kind: 'invoice', id: r.id, title: r.number ?? r.client, sub: `${r.client} · ₹${Math.round(r.due).toLocaleString('en-IN')}`, ref: r.number, who: r.client, amount: r.due, href: `/app/invoices/${r.id}`, at: r.at });
     }
     const recent = await q<{ kind: string; id: string; title: string; status: string | null; at: string }>(sql`
       select distinct on (kind, id) kind, id, title, status, at from (

@@ -1,4 +1,4 @@
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
+import { CheckMarkIcon } from '../ui/icons';
 import { brandIcons } from './brand-icons';
 import { leadSources, site } from './content';
 import { DemoForm } from './forms';

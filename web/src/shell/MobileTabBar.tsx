@@ -1,5 +1,4 @@
-import MenuIcon from '@atlaskit/icon/core/menu';
-import { useExpandSideNav } from '@atlaskit/navigation-system/layout/side-nav';
+import { ShowMoreHorizontalIcon as MenuIcon } from '../ui/icons';
 import { Link, useLocation } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
@@ -10,7 +9,6 @@ import { allNavItems, mobileTabsFor } from './nav';
 export function MobileTabBar() {
   const { pathname } = useLocation();
   const { can, role } = useSession();
-  const expandSideNav = useExpandSideNav();
 
   const tabs = mobileTabsFor(role?.key)
     .map((key) => allNavItems.find((i) => i.key === key))
@@ -33,18 +31,10 @@ export function MobileTabBar() {
           </Link>
         );
       })}
-      <button
-        type="button"
-        className="tabbar-item"
-        onClick={(event) => {
-          // Keep this click from reaching the side nav's "click outside closes it" listener.
-          event.stopPropagation();
-          expandSideNav();
-        }}
-      >
+      <Link to="/app/more" className={pathname === '/app/more' ? 'tabbar-item is-active' : 'tabbar-item'} aria-current={pathname === '/app/more' ? 'page' : undefined}>
         <MenuIcon label="" color="currentColor" />
         <span>{labels.nav.more}</span>
-      </button>
+      </Link>
     </nav>
   );
 }

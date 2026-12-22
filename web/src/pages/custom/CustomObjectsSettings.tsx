@@ -1,4 +1,4 @@
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

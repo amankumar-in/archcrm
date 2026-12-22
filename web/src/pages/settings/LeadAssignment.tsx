@@ -1,6 +1,6 @@
 import { useSession } from '../../session/SessionProvider';
 import { PeopleField } from '../../components/People';
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { RadioGroup } from '@atlaskit/radio';
 import SectionMessage from '@atlaskit/section-message';

@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';

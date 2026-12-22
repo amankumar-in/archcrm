@@ -1,7 +1,7 @@
 // Pieces shared by the quotation editor and the sent-quotation page (Zoho Books Quotes, PandaDoc): the approval
 // banner, Send Email, files, Activity with comments (and the client's questions), quote preferences, and the
 // arithmetic the rate and quantity boxes accept.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';

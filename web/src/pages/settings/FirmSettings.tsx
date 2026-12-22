@@ -1,5 +1,5 @@
 import { Checkbox } from '@atlaskit/checkbox';
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import SectionMessage from '@atlaskit/section-message';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import { useEffect, useMemo, useRef, useState } from 'react';

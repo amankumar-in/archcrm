@@ -21,11 +21,10 @@
     "declaration-property-value-allowed-list": {
       "/^border(-.+)?-radius$/": [
         "/^0$/",
-        "/^(var\\(--ds-radius-(xsmall|medium|full)\\)( |$))+$/",
-        "/^(0|var\\(--ds-radius-(xsmall|medium)\\))( (0|var\\(--ds-radius-(xsmall|medium)\\)))+$/"
+        "/^((0|var\\(--ds-radius-(xsmall|small|medium|large|xlarge|xxlarge|full)\\))( |$))+$/"
       ],
       "font": [
-        "/^var\\(--ds-font-[a-z-]+\\)$/",
+        "/^var\\(--(ds|app)-font-[a-z-]+\\)$/",
         "inherit"
       ]
     },
@@ -42,6 +41,20 @@
       "rules": {
         "declaration-property-value-allowed-list": null,
         "property-disallowed-list": null
+      }
+    },
+    {
+      "files": [
+        "src/styles/theme.css"
+      ],
+      "rules": {
+        "color-no-hex": null,
+        "declaration-property-value-disallowed-list": null,
+        "custom-property-pattern": null,
+        "declaration-property-value-allowed-list": null,
+        "color-hex-length": null,
+        "custom-property-empty-line-before": null,
+        "number-max-precision": null
       }
     }
   ]

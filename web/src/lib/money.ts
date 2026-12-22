@@ -6,3 +6,8 @@ export function inrShort(n: number | null | undefined) {
   return `₹${v.toLocaleString('en-IN')}`;
 }
 const trim = (x: number) => (Math.round(x * 10) / 10).toLocaleString('en-IN', { maximumFractionDigits: 1 });
+
+/** Whole rupees in full, the way amounts read in lists, tables and sentences: ₹12,00,000. */
+export function inr(n: number | null | undefined) {
+  return `₹${Math.round(Number(n ?? 0)).toLocaleString('en-IN')}`;
+}

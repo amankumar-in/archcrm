@@ -308,7 +308,7 @@
   font: var(--ds-font-body-small);
 }
 
-@media (max-width: 767px) {
+@media (width <= 767px) {
   .folder-tiles {
     grid-template-columns: 1fr 1fr;
   }
@@ -505,7 +505,7 @@
   gap: var(--ds-space-075);
 }
 
-@media (max-width: 1023px) {
+@media (width <= 1023px) {
   .markup {
     grid-template-columns: 1fr;
     min-height: 0;
@@ -583,7 +583,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 767px) {
+@media (width <= 767px) {
   .cert-row {
     grid-template-columns: 1fr;
     gap: var(--ds-space-025);

@@ -1,7 +1,7 @@
 // Booking a job (HubSpot "Closed won" + Buildertrend "Convert to job"), the one dialog for every place it can start: the
 // deal's Won button and stage bar, a card dropped on Booked, an accepted quotation, and Start project on a booked deal.
 // It records the booking advance, moves the deal to Booked and starts the project with the accepted quotation.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

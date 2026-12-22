@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

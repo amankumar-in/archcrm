@@ -1,6 +1,6 @@
 // The client's project page (Buildertrend's client portal): progress, schedule, payments, change
 // orders to approve and selections to make. Opened from WhatsApp without signing in.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';

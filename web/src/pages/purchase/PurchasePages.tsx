@@ -2,7 +2,7 @@ import { RecordBranch } from '../../components/Branch';
 import { Initials } from '../../components/Initials';
 import { HsRecord } from '../../components/HsRecord';
 import type { ReactNode } from 'react';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

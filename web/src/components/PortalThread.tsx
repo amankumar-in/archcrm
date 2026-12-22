@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import TextArea from '@atlaskit/textarea';
 import { useState } from 'react';
 import { formatDateTime } from '../lib/leads';

@@ -1,7 +1,7 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { PersonSelect } from '../../components/People';
 import EmptyState from '@atlaskit/empty-state';
-import ArrowLeftIcon from '@atlaskit/icon/core/arrow-left';
+import { ArrowLeftIcon } from '../../ui/icons';
 import Textfield from '@atlaskit/textfield';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';

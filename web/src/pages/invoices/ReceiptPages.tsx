@@ -3,7 +3,7 @@ import { MoneyFiles } from '../../components/MoneyFiles';
 // money not yet on an invoice, and Email. Payments live on projects or on invoices, so the address carries which.
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

@@ -1,5 +1,5 @@
-import Button from '@atlaskit/button/new';
-import AddIcon from '@atlaskit/icon/core/add';
+import Button from '../../ui/Button';
+import { AddIcon } from '../../ui/icons';
 import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';

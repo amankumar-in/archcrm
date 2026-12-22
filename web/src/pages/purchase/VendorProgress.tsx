@@ -1,6 +1,6 @@
 // The vendor's side of an order on their link: say no with a reason (Zoho's Decline), or post how far along it is
 // with photos (Buildertrend's subcontractor daily logs). The same list shows on the order inside the app.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useRef, useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';

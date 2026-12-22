@@ -1,0 +1,291 @@
+/*
+ * ArchCRM look. This is the one file where raw colours, sizes and font names are written.
+ * Every other stylesheet reads tokens (var(--ds-*) and var(--app-*)), so a change here changes the whole app.
+ *
+ * Colour has meaning and nothing else:
+ *   blue  = something you can press, and where you are
+ *   red   = late, overdue, failed
+ *   amber = needs you today, nothing planned
+ *   green = done, paid, on time
+ *   grey  = neutral ("Not started", "Draft")
+ */
+
+/* ---------- Type and shape (same in light and dark) ---------- */
+html[data-theme]:root:root {
+  --app-font-text: "Figtree Variable", figtree, system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+  --app-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Figtree Variable", system-ui, sans-serif;
+
+  --ds-dynamic-font-family: var(--app-font-text);
+  --ds-font-family-body: var(--app-font-text);
+  --ds-font-family-heading: var(--app-font-text);
+  --ds-font-family-brand-body: var(--app-font-text);
+  --ds-font-family-brand-heading: var(--app-font-display);
+
+  --ds-font-weight-regular: 400;
+  --ds-font-weight-medium: 500;
+  --ds-font-weight-semibold: 600;
+  --ds-font-weight-bold: 650;
+
+  --ds-font-body: normal 400 0.90625rem/1.42 var(--app-font-text);
+  --ds-font-body-large: normal 400 1rem/1.5 var(--app-font-text);
+  --ds-font-body-small: normal 400 0.84375rem/1.42 var(--app-font-text);
+  --ds-font-heading-xxlarge: normal 650 2rem/1.15 var(--app-font-display);
+  --ds-font-heading-xlarge: normal 650 1.75rem/1.15 var(--app-font-display);
+  --ds-font-heading-large: normal 650 1.5rem/1.2 var(--app-font-display);
+  --ds-font-heading-medium: normal 650 1.25rem/1.25 var(--app-font-display);
+  --ds-font-heading-small: normal 650 1rem/1.3 var(--app-font-text);
+  --ds-font-heading-xsmall: normal 650 0.90625rem/1.35 var(--app-font-text);
+  --ds-font-heading-xxsmall: normal 700 0.78125rem/1.35 var(--app-font-text);
+  --ds-font-metric-large: normal 650 1.75rem/1.2 var(--app-font-display);
+  --ds-font-metric-medium: normal 650 1.375rem/1.25 var(--app-font-display);
+  --ds-font-metric-small: normal 650 1rem/1.25 var(--app-font-display);
+
+  /* Extra text sizes the app needs that the library has no name for. */
+  --app-font-label: normal 650 0.8125rem/1.35 var(--app-font-text);
+  --app-font-caption: normal 650 0.78125rem/1.35 var(--app-font-text);
+  --app-font-group: normal 700 0.71875rem/1.3 var(--app-font-text);
+  --app-font-control: normal 650 0.84375rem/1.42 var(--app-font-text);
+  --app-font-control-small: normal 650 0.8125rem/1.42 var(--app-font-text);
+  --app-font-logo: normal 700 1.0625rem/1.2 var(--app-font-display);
+  --app-font-detail: normal 400 0.84375rem/1.42 var(--app-font-text);
+
+  --ds-radius-xsmall: 0.25rem;
+  --ds-radius-small: 0.5625rem;
+  --ds-radius-medium: 0.6875rem;
+  --ds-radius-large: 0.875rem;
+  --ds-radius-xlarge: 1.125rem;
+  --ds-radius-xxlarge: 1.25rem;
+
+  /* Sizes of things you press. One height for every input, select and button of a kind. */
+  --app-control-height: 2.3125rem;
+  --app-control-height-small: 1.9375rem;
+  --app-touch-min: 2.5rem;
+  --app-side-width: 13.25rem;
+  --app-aside-width: 21.25rem;
+  --app-form-width: 37.5rem;
+}
+
+/* ---------- Light ---------- */
+/* :root is repeated so these win over the library's own brand theme, whatever order the styles load in. */
+html[data-color-mode="light"][data-theme]:root:root:root {
+  --app-bg: #F4F6FA;
+  --app-pill-text: #44546F;
+  --app-next-border: #CFE1FD;
+  --app-warn-border: #F5D99A;
+  --app-avatar-bg: #DCE7FB;
+  --app-avatar-text: #0C4AA6;
+  --app-track: #E6EAF0;
+  --app-marker: #F2B544;
+  --app-shadow-dialog: 0 24px 60px #091E424D;
+
+  --ds-surface: #FFFFFF;
+  --ds-surface-hovered: #F4F6FA;
+  --ds-surface-pressed: #E9EDF3;
+  --ds-surface-raised: #FFFFFF;
+  --ds-surface-raised-hovered: #F4F6FA;
+  --ds-surface-raised-pressed: #E9EDF3;
+  --ds-surface-overlay: #FFFFFF;
+  --ds-surface-overlay-hovered: #F4F6FA;
+  --ds-surface-overlay-pressed: #E9EDF3;
+  --ds-surface-sunken: #EEF1F5;
+  --ds-elevation-surface-current: #FFFFFF;
+
+  --ds-text: #292A2E;
+  --ds-text-subtle: #626F86;
+  --ds-text-subtlest: #626F86;
+  --ds-text-disabled: #9AA5B8;
+  --ds-text-inverse: #FFFFFF;
+  --ds-text-brand: #0C66E4;
+  --ds-text-selected: #0C66E4;
+  --ds-link: #0C66E4;
+  --ds-link-pressed: #0056C6;
+  --ds-link-visited: #0C66E4;
+  --ds-text-danger: #C9372C;
+  --ds-text-warning: #A45C00;
+  --ds-text-success: #1A7B52;
+  --ds-text-information: #0056C6;
+
+  --ds-icon: #292A2E;
+  --ds-icon-subtle: #626F86;
+  --ds-icon-subtlest: #626F86;
+  --ds-icon-disabled: #9AA5B8;
+  --ds-icon-brand: #0C66E4;
+  --ds-icon-selected: #0C66E4;
+  --ds-icon-danger: #C9372C;
+  --ds-icon-warning: #A45C00;
+  --ds-icon-success: #1F845A;
+  --ds-icon-information: #0C66E4;
+
+  --ds-border: #E1E6EE;
+  --ds-border-bold: #9AA5B8;
+  --ds-border-input: #C5CCD8;
+  --ds-border-input-search: #E1E6EE;
+  --ds-border-disabled: #E1E6EE;
+  --ds-border-brand: #0C66E4;
+  --ds-border-selected: #0C66E4;
+  --ds-border-focused: #0C66E4;
+  --ds-border-danger: #C9372C;
+  --ds-border-warning: #A45C00;
+  --ds-border-success: #1F845A;
+  --ds-border-information: #0C66E4;
+
+  --ds-background-input: #FFFFFF;
+  --ds-background-input-hovered: #FAFBFD;
+  --ds-background-input-pressed: #FFFFFF;
+  --ds-background-disabled: #EEF1F5;
+  --ds-background-neutral: #EEF1F5;
+  --ds-background-neutral-hovered: #E1E6EE;
+  --ds-background-neutral-pressed: #D3DAE5;
+  --ds-background-neutral-subtle: #00000000;
+  --ds-background-neutral-subtle-hovered: #EEF1F5;
+  --ds-background-neutral-subtle-pressed: #E1E6EE;
+  --ds-background-neutral-bold: #44546F;
+  --ds-background-neutral-bold-hovered: #2C3A52;
+
+  --ds-background-brand-bold: #0C66E4;
+  --ds-background-brand-bold-hovered: #0056C6;
+  --ds-background-brand-bold-pressed: #09449B;
+  --ds-background-brand-subtlest: #E9F2FF;
+  --ds-background-brand-subtlest-hovered: #D8E8FF;
+  --ds-background-selected: #E9F2FF;
+  --ds-background-selected-hovered: #D8E8FF;
+  --ds-background-selected-pressed: #C3DBFF;
+  --ds-background-selected-bold: #0C66E4;
+  --ds-background-selected-bold-hovered: #0056C6;
+
+  --ds-background-danger: #FFECEB;
+  --ds-background-danger-hovered: #FFD5D2;
+  --ds-background-danger-bold: #C9372C;
+  --ds-background-danger-bold-hovered: #AE2E24;
+  --ds-background-warning: #FFF0CC;
+  --ds-background-warning-hovered: #FBE3A6;
+  --ds-background-warning-bold: #F2B544;
+  --ds-background-warning-bold-hovered: #E5A52C;
+  --ds-background-success: #DCF5E7;
+  --ds-background-success-hovered: #C4EBD5;
+  --ds-background-success-bold: #1F845A;
+  --ds-background-success-bold-hovered: #196B49;
+  --ds-background-information: #E9F2FF;
+  --ds-background-information-hovered: #D8E8FF;
+  --ds-background-information-bold: #0C66E4;
+  --ds-background-information-bold-hovered: #0056C6;
+
+  --ds-blanket: #091E426B;
+  --ds-skeleton: #E6EAF0;
+  --ds-skeleton-subtle: #EEF1F5;
+  --ds-shadow-raised: 0 0 0 0 #00000000;
+  --ds-shadow-overlay: 0 12px 32px #091E4238;
+  --ds-shadow-overflow: 0 0 10px #091E421F;
+}
+
+/* ---------- Dark: the same roles on a dark, slightly cool ground ---------- */
+html[data-color-mode="dark"][data-theme]:root:root:root {
+  --app-bg: #14171C;
+  --app-pill-text: #B6C0CF;
+  --app-next-border: #24426E;
+  --app-warn-border: #5C4514;
+  --app-avatar-bg: #1E3358;
+  --app-avatar-text: #A9C8FF;
+  --app-track: #2A313B;
+  --app-marker: #F2B544;
+  --app-shadow-dialog: 0 24px 60px #00000099;
+
+  --ds-surface: #1C2027;
+  --ds-surface-hovered: #232831;
+  --ds-surface-pressed: #2A313B;
+  --ds-surface-raised: #1C2027;
+  --ds-surface-raised-hovered: #232831;
+  --ds-surface-raised-pressed: #2A313B;
+  --ds-surface-overlay: #232831;
+  --ds-surface-overlay-hovered: #2A313B;
+  --ds-surface-overlay-pressed: #323A46;
+  --ds-surface-sunken: #101216;
+  --ds-elevation-surface-current: #1C2027;
+
+  --ds-text: #DDE2EA;
+  --ds-text-subtle: #9BA7B8;
+  --ds-text-subtlest: #9BA7B8;
+  --ds-text-disabled: #5E6878;
+  --ds-text-inverse: #10141A;
+  --ds-text-brand: #7FB0FF;
+  --ds-text-selected: #7FB0FF;
+  --ds-link: #7FB0FF;
+  --ds-link-pressed: #A9C8FF;
+  --ds-link-visited: #7FB0FF;
+  --ds-text-danger: #FF9C92;
+  --ds-text-warning: #F5C451;
+  --ds-text-success: #6FD3A2;
+  --ds-text-information: #8FBBFF;
+
+  --ds-icon: #DDE2EA;
+  --ds-icon-subtle: #9BA7B8;
+  --ds-icon-subtlest: #9BA7B8;
+  --ds-icon-disabled: #5E6878;
+  --ds-icon-brand: #7FB0FF;
+  --ds-icon-selected: #7FB0FF;
+  --ds-icon-danger: #FF9C92;
+  --ds-icon-warning: #F5C451;
+  --ds-icon-success: #6FD3A2;
+  --ds-icon-information: #7FB0FF;
+
+  --ds-border: #2C333D;
+  --ds-border-bold: #5E6878;
+  --ds-border-input: #45505F;
+  --ds-border-input-search: #2C333D;
+  --ds-border-disabled: #2C333D;
+  --ds-border-brand: #5A9BFF;
+  --ds-border-selected: #5A9BFF;
+  --ds-border-focused: #7FB0FF;
+  --ds-border-danger: #F26D60;
+  --ds-border-warning: #E0A82E;
+  --ds-border-success: #3FB07F;
+  --ds-border-information: #5A9BFF;
+
+  --ds-background-input: #171B21;
+  --ds-background-input-hovered: #1C2027;
+  --ds-background-input-pressed: #171B21;
+  --ds-background-disabled: #232831;
+  --ds-background-neutral: #2A313B;
+  --ds-background-neutral-hovered: #323A46;
+  --ds-background-neutral-pressed: #3B4452;
+  --ds-background-neutral-subtle: #00000000;
+  --ds-background-neutral-subtle-hovered: #2A313B;
+  --ds-background-neutral-subtle-pressed: #323A46;
+  --ds-background-neutral-bold: #B6C0CF;
+  --ds-background-neutral-bold-hovered: #DDE2EA;
+
+  --ds-background-brand-bold: #4C8DF6;
+  --ds-background-brand-bold-hovered: #6BA3FF;
+  --ds-background-brand-bold-pressed: #8FBBFF;
+  --ds-background-brand-subtlest: #17263F;
+  --ds-background-brand-subtlest-hovered: #1E3358;
+  --ds-background-selected: #17263F;
+  --ds-background-selected-hovered: #1E3358;
+  --ds-background-selected-pressed: #24426E;
+  --ds-background-selected-bold: #4C8DF6;
+  --ds-background-selected-bold-hovered: #6BA3FF;
+
+  --ds-background-danger: #3D1F1C;
+  --ds-background-danger-hovered: #532822;
+  --ds-background-danger-bold: #F26D60;
+  --ds-background-danger-bold-hovered: #FF9C92;
+  --ds-background-warning: #3A2D12;
+  --ds-background-warning-hovered: #4D3B16;
+  --ds-background-warning-bold: #F2B544;
+  --ds-background-warning-bold-hovered: #F5C451;
+  --ds-background-success: #16332A;
+  --ds-background-success-hovered: #1D4437;
+  --ds-background-success-bold: #3FB07F;
+  --ds-background-success-bold-hovered: #6FD3A2;
+  --ds-background-information: #17263F;
+  --ds-background-information-hovered: #1E3358;
+  --ds-background-information-bold: #4C8DF6;
+  --ds-background-information-bold-hovered: #6BA3FF;
+
+  --ds-blanket: #000000A3;
+  --ds-skeleton: #2A313B;
+  --ds-skeleton-subtle: #232831;
+  --ds-shadow-raised: 0 0 0 0 #00000000;
+  --ds-shadow-overlay: 0 12px 32px #00000080;
+  --ds-shadow-overflow: 0 0 10px #00000066;
+}

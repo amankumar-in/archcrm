@@ -4,7 +4,7 @@ import { HsRecord } from '../../components/HsRecord';
 import { VisitChecklists } from './VisitChecklists';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

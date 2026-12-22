@@ -1,4 +1,4 @@
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import { ChevronDownIcon } from '../ui/icons';
 import { Link } from 'react-router';
 import { company, home, site, whatsappLink } from './content';
 

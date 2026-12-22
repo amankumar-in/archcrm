@@ -1,6 +1,6 @@
 // Project tools tabs (Procore, Buildertrend): timeline (Gantt), change orders, selections, snag list,
 // RFIs and budget. Data comes from /api/projects/:id/tools.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

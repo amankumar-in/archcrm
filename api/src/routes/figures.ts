@@ -4,6 +4,11 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireMember } from '../lib/context.js';
 import { contactFigures, dealFigures, invoiceFigures, projectFigures, receivables } from '../lib/figures.js';
+import { lead, task } from '../db/schema/index.js';
+import { and, count, eq, isNotNull, lt, or } from 'drizzle-orm';
+import { leadBase, openLead, overdueTask } from '../lib/counts.js';
+import { sqlNow } from '../lib/clock.js';
+import { conversations } from './inbox.js';
 
 /**
  * GET /api/figures: the one source of money figures for any page, tile or badge. Pass ids per type
@@ -34,5 +39,24 @@ export async function figureRoutes(app: FastifyInstance) {
       invoices: Object.fromEntries(invoices),
       receivables: none && has('invoices.view') ? await receivables(ws) : null,
     };
+  });
+
+  /**
+   * The numbers beside menu items: what is waiting for this person. Each is the same set its page shows:
+   * Inbox = chats with an unread reply; Leads = leads to call ("New, not contacted" plus "Overdue follow-ups");
+   * My work = my late tasks; Invoices = overdue invoices.
+   */
+  app.get('/api/figures/menu', async (request) => {
+    const ctx = await requireMember(request);
+    const has = (p: Parameters<typeof ctx.permissions.has>[0]) => ctx.permissions.has(p);
+    const [inbox, leads, tasks, invoices] = await Promise.all([
+      has('leads.view') ? conversations(ctx).then((rows) => rows.filter((r) => r.unread > 0).length) : 0,
+      has('leads.view')
+        ? db.select({ n: count() }).from(lead).where(and(leadBase(ctx), or(eq(lead.status, 'new'), and(openLead, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()))))).then((r) => r[0]?.n ?? 0)
+        : 0,
+      has('tasks.view') ? db.select({ n: count() }).from(task).where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), overdueTask())).then((r) => r[0]?.n ?? 0) : 0,
+      has('invoices.view') ? receivables(ctx.workspace.id).then((r) => r.overdue) : 0,
+    ]);
+    return { inbox, leads, tasks, invoices };
   });
 }

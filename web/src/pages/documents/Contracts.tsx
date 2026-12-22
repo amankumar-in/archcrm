@@ -1,6 +1,6 @@
 // Contracts from a template (PandaDoc): pick one, it fills from the project, deal or lead, check the wording, and it
 // becomes a PDF in Documents, ready to send for approval or signature.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';

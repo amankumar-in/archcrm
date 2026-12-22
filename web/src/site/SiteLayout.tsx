@@ -1,5 +1,5 @@
-import CrossIcon from '@atlaskit/icon/core/cross';
-import MenuIcon from '@atlaskit/icon/core/menu';
+import { CrossIcon } from '../ui/icons';
+import { MenuIcon } from '../ui/icons';
 import { useSetColorMode } from '@atlaskit/app-provider';
 import { useEffect, useState } from 'react';
 import { storedColorMode } from '../theme/color-mode';

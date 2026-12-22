@@ -1,7 +1,7 @@
 import { RecordBranch } from '../../components/Branch';
 import { Initials } from '../../components/Initials';
 import { HsRecord } from '../../components/HsRecord';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

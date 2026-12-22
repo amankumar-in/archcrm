@@ -1,4 +1,4 @@
-import LocationIcon from '@atlaskit/icon/core/location';
+import { LocationIcon } from '../ui/icons';
 import { labels } from '../labels';
 import { directionsUrl } from '../lib/visits';
 

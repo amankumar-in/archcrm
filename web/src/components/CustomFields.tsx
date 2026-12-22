@@ -1,5 +1,5 @@
-import Button, { IconButton } from '@atlaskit/button/new';
-import EditIcon from '@atlaskit/icon/core/edit';
+import Button, { IconButton } from '../ui/Button';
+import { EditIcon } from '../ui/icons';
 import { FieldValue, FileField, LocationField, opens } from './FieldValues';
 import { PersonSelect } from './People';
 import { RecordPicker, type PickedRecord } from './RecordPicker';

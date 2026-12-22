@@ -1,13 +1,13 @@
 import { useFields } from '../../lib/fields';
 import { PeopleSelect } from '../../components/People';
 import Select from '@atlaskit/select';
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
-import DragHandleIcon from '@atlaskit/icon/core/drag-handle-vertical';
-import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
+import { AddIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
+import { DragHandleVerticalIcon as DragHandleIcon } from '../../ui/icons';
+import { ShowMoreHorizontalIcon } from '../../ui/icons';
 import Textfield from '@atlaskit/textfield';
 import Toggle from '@atlaskit/toggle';
 import { useQueryClient } from '@tanstack/react-query';

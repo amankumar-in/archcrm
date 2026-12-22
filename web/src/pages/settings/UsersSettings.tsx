@@ -1,8 +1,8 @@
 import Avatar from '@atlaskit/avatar';
-import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { ErrorMessage } from '@atlaskit/form';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import { AddIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';

@@ -1,73 +1,61 @@
-import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
-import AddIcon from '@atlaskit/icon/core/add';
-import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
-import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
-import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
-import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
-import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
-import CrossIcon from '@atlaskit/icon/core/cross';
+import { AddIcon } from '../ui/icons';
+import { ArrowDownIcon } from '../ui/icons';
+import { ArrowUpIcon } from '../ui/icons';
+import { CalendarIcon } from '../ui/icons';
+import { CheckMarkIcon } from '../ui/icons';
+import { CommentIcon } from '../ui/icons';
+import { FileIcon } from '../ui/icons';
+import { LocationIcon } from '../ui/icons';
+import { PageIcon } from '../ui/icons';
+import { PhoneIcon } from '../ui/icons';
+import { TaskIcon } from '../ui/icons';
+import type { NewCoreIconProps } from '../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { TaskPanel } from './tasks/TaskPanel';
-import { useSession } from '../session/SessionProvider';
 import { Loading } from '../components/common';
-import { PriorityIcon } from '../components/PriorityIcon';
 import { toast } from '../components/Toast';
 import { labels } from '../labels';
 import { api } from '../lib/api';
-import { formatDate, timeAgo } from '../lib/leads';
 import { dayKey as dayParam } from '../lib/calendar';
-import { workHref, workKey, type BoardData } from '../lib/taskboard';
+import { formatDate, timeAgo } from '../lib/leads';
+import { inr } from '../lib/money';
+import { workHref, workKey, type BoardData, type BoardTask } from '../lib/taskboard';
+import { useSession } from '../session/SessionProvider';
+import Button, { IconButton, LinkButton } from '../ui/Button';
+import { TaskPanel } from './tasks/TaskPanel';
 
 const h = labels.home;
+const t = h.t;
 
 export type WidgetKey = 'meetings' | 'tasks' | 'attention' | 'recent' | 'metrics' | 'charts' | 'pipeline' | 'team' | 'newLeads';
-export const DEFAULT_LAYOUT: Array<{ key: WidgetKey; on: boolean }> = [
-  { key: 'attention', on: true },
-  { key: 'meetings', on: true },
-  { key: 'tasks', on: true },
-  { key: 'metrics', on: true },
-  { key: 'recent', on: true },
-  { key: 'charts', on: true },
-  { key: 'pipeline', on: true },
-  { key: 'team', on: true },
-  { key: 'newLeads', on: true },
+type Layout = Array<{ key: WidgetKey; on: boolean }>;
+/** The cards of Home in their three places. A card can be hidden or moved within its place. */
+export const HOME_GROUPS: Array<{ title: string; note?: string; keys: WidgetKey[] }> = [
+  { title: h.groups.today, keys: ['attention', 'meetings', 'tasks'] },
+  { title: h.groups.side, keys: ['metrics', 'pipeline'] },
+  { title: h.biz, note: h.groups.owners, keys: ['charts', 'team', 'newLeads', 'recent'] },
 ];
+export const DEFAULT_LAYOUT: Layout = HOME_GROUPS.flatMap((g) => g.keys.map((key) => ({ key, on: true })));
 const LAYOUT_KEY = 'archcrm.home.layout';
-export function loadLayout() {
+export function loadLayout(): Layout {
   try {
-    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null') as Array<{ key: WidgetKey; on: boolean }> | null;
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null') as Layout | null;
     if (!saved) return DEFAULT_LAYOUT;
-    // New widgets added after the layout was saved go at the end, switched on.
+    // Cards added after the layout was saved go at the end, switched on.
     return [...saved.filter((w) => DEFAULT_LAYOUT.some((d) => d.key === w.key)), ...DEFAULT_LAYOUT.filter((d) => !saved.some((w) => w.key === d.key))];
   } catch {
     return DEFAULT_LAYOUT;
   }
 }
-export const saveLayoutTo = (l: Array<{ key: WidgetKey; on: boolean }>) => localStorage.setItem(LAYOUT_KEY, JSON.stringify(l));
+export const saveLayoutTo = (l: Layout) => localStorage.setItem(LAYOUT_KEY, JSON.stringify(l));
 
 const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
-const weekdayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-const dayKey = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
-/** One card shape for every homepage widget: "Title • count", actions at the right (HubSpot). */
-export function HomeWidget({ title, count, actions, children }: { title: string; count?: number; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="panel hw">
-      <div className="panel-head">
-        <h2 className="panel-title">
-          {title}
-          {count !== undefined && <span className="hw-count">{` • ${count}`}</span>}
-        </h2>
-        {actions && <span className="hw-actions">{actions}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
+const weekdayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const DAY = 86_400_000;
 
 interface CalItem {
   kind: string;
@@ -78,80 +66,61 @@ interface CalItem {
   allDay: boolean;
   client?: string | null;
   location: string | null;
-  workKind?: 'snag' | 'rfi' | 'claim';
-  projectId?: string;
+  leadId?: string | null;
 }
-const useDay = (day: Date, kinds: string) =>
-  useQuery({
-    queryKey: ['calendar', 'home', kinds, day.toDateString()],
-    queryFn: () => {
-      const from = dayKey(day);
-      const to = new Date(from.getTime() + 86_400_000);
-      return api<{ items: CalItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&kinds=${kinds}`);
-    },
-  });
+interface Attention {
+  kind: 'follow_up' | 'task' | 'quote' | 'invoice' | 'reply' | 'approval';
+  id: string;
+  title: string;
+  sub: string | null;
+  href: string;
+  at: string | null;
+  amount?: number;
+  who?: string | null;
+  ref?: string | null;
+  phone?: string | null;
+}
+interface HomeLists {
+  attention: Attention[];
+  recent: Array<{ kind: 'lead' | 'deal' | 'contact' | 'task'; id: string; title: string; status: string | null; at: string; href: string }>;
+}
+export const useHomeLists = () => useQuery({ queryKey: ['dashboard', 'home'], queryFn: () => api<HomeLists>('/api/dashboard/home'), refetchInterval: 120_000 });
+const DISMISS_KEY = 'archcrm.home.dismissed';
 
-/** Meetings and site visits for a day, with ‹ › to move between days and + to book one (same data as the calendar). */
-export function MeetingsWidget() {
+type Tone = 'late' | 'due' | 'plain';
+type Tab = 'all' | 'attention' | 'meetings' | 'tasks' | 'done';
+interface Row {
+  key: string;
+  group: 'late' | 'today';
+  tab: Exclude<Tab, 'all' | 'done'>;
+  tone: Tone;
+  Icon: ComponentType<NewCoreIconProps>;
+  title: string;
+  detail: string;
+  href?: string;
+  pill?: { text: string; tone: Tone };
+  actions: ReactNode;
+  /** One action only: it stays at the right of the row on a phone instead of taking a line of its own. */
+  one?: boolean;
+  sort: number;
+}
+
+/** How overdue, counted in calendar days (due 19 Dec, today 22 Dec = 3 days), or hours when it fell due today. */
+const lateBy = (at: string | null, now: number) => {
+  if (!at) return '';
+  const days = Math.round((startOf(new Date(now)).getTime() - startOf(new Date(at)).getTime()) / DAY);
+  return days < 1 ? t.hoursLate(Math.max(1, Math.round((now - new Date(at).getTime()) / 3_600_000))) : t.daysLate(days);
+};
+
+/**
+ * One list for "what must I do": what is late (red), then today in time order. Meetings, site visits, follow-ups,
+ * tasks and things waiting on you used to sit in three cards with three counts; here each appears once, and the
+ * tabs are the counts.
+ */
+export function TodayCard({ show }: { show: { attention: boolean; meetings: boolean; tasks: boolean } }) {
+  const { user, can } = useSession();
   const navigate = useNavigate();
-  const [day, setDay] = useState(() => dayKey(new Date()));
-  const q = useDay(day, 'event,visit');
-  const items = (q.data?.items ?? []).sort((a, b) => a.start.localeCompare(b.start));
-  // The clock moves once a minute so "Starting soon" appears and goes on time.
-  const [now, setNow] = useState(() => new Date().getTime());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date().getTime()), 60_000);
-    return () => window.clearInterval(id);
-  }, []);
-  const soon = (x: CalItem) => {
-    const mins = (new Date(x.start).getTime() - now) / 60_000;
-    return mins > 0 && mins <= 30;
-  };
-  const shift = (n: number) => setDay(new Date(day.getTime() + n * 86_400_000));
-  return (
-    <HomeWidget
-      title={h.w.meetings}
-      count={items.length}
-      actions={
-        <>
-          {dayKey(new Date()).getTime() !== day.getTime() && (
-            <Button appearance="subtle" spacing="compact" onClick={() => setDay(dayKey(new Date()))}>{h.today}</Button>
-          )}
-          <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={h.prevDay} onClick={() => shift(-1)} />
-          <span className="hw-day">{dayKey(new Date()).getTime() === day.getTime() ? h.todayDate(formatDate(day)) : weekdayFmt.format(day)}</span>
-          <IconButton appearance="subtle" spacing="compact" icon={ChevronRightIcon} label={h.nextDay} onClick={() => shift(1)} />
-          <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={h.newMeeting} onClick={() => navigate(`/app/calendar?new=1&newDay=${dayParam(day)}`)} />
-        </>
-      }
-    >
-      {q.isPending ? (
-        <Loading />
-      ) : items.length === 0 ? (
-        <p className="muted">{h.noMeetings}</p>
-      ) : (
-        <ul className="hw-list">
-          {items.map((x) => (
-            <li key={`${x.kind}-${x.id}-${x.start}`}>
-              <Link to={x.kind === 'visit' ? `/app/site-visits/${x.id}` : `/app/calendar?event=${x.id}`} className="hw-row">
-                <span className="hw-time">{x.allDay ? h.allDay : timeFmt.format(new Date(x.start))}</span>
-                <span className="hw-main">
-                  <span className="cell-main">{x.title}</span>
-                  {(x.client || x.location) && <span className="cell-sub">{[x.client && !x.title.includes(x.client) ? x.client : null, x.location].filter(Boolean).join(' · ')}</span>}
-                </span>
-                {soon(x) && <span className="loz loz-inprogress">{h.startingSoon}</span>}
-                {x.kind === 'visit' && <span className="loz loz-success">{h.kind.visit}</span>}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </HomeWidget>
-  );
-}
-
-/** My open (or completed) work: tasks, snags and RFIs, completed in place, + to add (the same list as My work). */
-export function TasksWidget() {
-  const { user } = useSession();
+  const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const openTask = params.get('task');
   const setTask = (id: string | null) =>
@@ -160,244 +129,260 @@ export function TasksWidget() {
       else p.delete('task');
       return p;
     });
-  const queryClient = useQueryClient();
-  const [show, setShow] = useState<'open' | 'done'>('open');
-  const q = useQuery({ queryKey: ['task-board', 'home'], queryFn: () => api<BoardData>('/api/task-board?scope=mine&doneDays=7') });
-  const all = q.data?.tasks ?? [];
-  const list = all
-    .filter((x) => (show === 'open' ? x.status !== 'done' : x.status === 'done'))
-    .sort((a, b) => (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999'))
-    .slice(0, 8);
-  const complete = async (id: string) => {
-    await api(`/api/tasks/${id}`, { method: 'PATCH', quiet: true, json: { status: 'done' } });
-    toast(h.taskDone);
-    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
-  };
-  return (
-    <HomeWidget
-      title={h.w.tasks}
-      count={all.filter((x) => x.status !== 'done').length}
-      actions={
-        <>
-          <span className="seg" role="group" aria-label={h.w.tasks}>
-            {(['open', 'done'] as const).map((k) => (
-              <button key={k} type="button" aria-pressed={show === k} className={show === k ? 'is-on' : undefined} onClick={() => setShow(k)}>
-                {h.taskTabs[k]}
-              </button>
-            ))}
-          </span>
-          <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={h.newTask} onClick={() => setTask('new')} />
-        </>
-      }
-    >
-      {q.isPending ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <p className="muted">{show === 'open' ? h.noTasks : h.noDone}</p>
-      ) : (
-        <ul className="hw-list">
-          {list.map((x) => {
-            const late = x.dueAt && x.status !== 'done' && new Date(x.dueAt) < new Date();
-            const href = workHref(x) ?? `?task=${x.id}`;
-            return (
-              <li key={x.id} className="hw-row">
-                {(x.kind ?? 'task') === 'task' && x.status !== 'done' ? (
-                  <IconButton appearance="subtle" spacing="compact" icon={CheckCircleIcon} label={h.complete(x.title)} onClick={() => void complete(x.id)} />
-                ) : (
-                  <span className="hw-key">{workKey(x)}</span>
-                )}
-                <Link to={href} className="hw-main">
-                  <span className={x.status === 'done' ? 'cell-main is-done' : 'cell-main'}>{x.title}</span>
-                  <span className="cell-sub">{x.projectName ?? x.dealName ?? x.leadName ?? workKey(x)}</span>
-                </Link>
-                <PriorityIcon priority={x.priority} label={labels.tasks.priorities[x.priority] ?? x.priority} />
-                {x.dueAt && <span className={late ? 'hw-due is-late' : 'hw-due'}>{formatDate(x.dueAt)}</span>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {/* HubSpot and Jira open a task over the page you are on, so closing it brings you back to Home. */}
-      {openTask && q.data && (
-        <TaskPanel
-          taskId={openTask === 'new' ? null : openTask}
-          board={q.data}
-          defaults={{ assignedTo: user?.id ?? null, projectId: null }}
-          onClose={() => {
-            setTask(null);
-            void queryClient.invalidateQueries({ queryKey: ['task-board'] });
-          }}
-          onCreated={(id) => setTask(id)}
-        />
-      )}
-    </HomeWidget>
-  );
-}
-
-interface HomeLists {
-  attention: Array<{ kind: 'follow_up' | 'task' | 'quote' | 'invoice' | 'reply'; id: string; title: string; sub: string | null; href: string; at: string | null }>;
-  recent: Array<{ kind: 'lead' | 'deal' | 'contact' | 'task'; id: string; title: string; status: string | null; at: string; href: string }>;
-}
-const useHomeLists = () => useQuery({ queryKey: ['dashboard', 'home'], queryFn: () => api<HomeLists>('/api/dashboard/home'), refetchInterval: 120_000 });
-const DISMISS_KEY = 'archcrm.home.dismissed';
-
-/** "Needs your attention": each item with its action (Call, Open, Follow up, Record payment) and × to dismiss it for now. */
-export function AttentionWidget() {
-  const q = useHomeLists();
+  const [tab, setTab] = useState<Tab>('all');
+  const [day, setDay] = useState(() => startOf(new Date()));
+  const isToday = startOf(new Date()).getTime() === day.getTime();
+  // The clock moves once a minute so "Starting soon" and "late" turn on time.
+  const [now, setNow] = useState(() => new Date().getTime());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date().getTime()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const [dismissed, setDismissed] = useState<string[]>(() => JSON.parse(sessionStorage.getItem(DISMISS_KEY) ?? '[]') as string[]);
-  const list = (q.data?.attention ?? []).filter((x) => !dismissed.includes(`${x.kind}:${x.id}`));
   const dismiss = (k: string) => {
     const next = [...dismissed, k];
     setDismissed(next);
     sessionStorage.setItem(DISMISS_KEY, JSON.stringify(next));
   };
-  return (
-    <HomeWidget title={h.w.attention} actions={list.length > 0 ? <span className="hw-pill">{list.length}</span> : undefined}>
-      {q.isPending ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <p className="muted">{h.allClear}</p>
-      ) : (
-        <ul className="hw-list">
-          {list.map((x) => (
-            <li key={`${x.kind}-${x.id}`} className="hw-row">
-              <span className={`twork-kind k-${x.kind === 'invoice' || x.kind === 'follow_up' ? 'snag' : x.kind === 'reply' ? 'reply' : 'rfi'}`}>{h.attentionKinds[x.kind]}</span>
-              <span className="hw-main">
-                <span className="cell-main">{x.title}</span>
-                <span className="cell-sub">{[x.sub, x.at ? h.since(timeAgo(x.at)) : null].filter(Boolean).join(' · ')}</span>
-              </span>
-              <Link to={x.href} className="hw-action">{h.attentionAction[x.kind]}</Link>
-              <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={h.dismiss} onClick={() => dismiss(`${x.kind}:${x.id}`)} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </HomeWidget>
-  );
-}
 
-/** Records I worked on lately, newest first: type, name, and "You worked on this … ago". */
-export function RecentWidget() {
-  const q = useHomeLists();
-  const list = q.data?.recent ?? [];
-  return (
-    <HomeWidget title={h.w.recent}>
-      {q.isPending ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <p className="muted">{h.noRecent}</p>
-      ) : (
-        <ul className="hw-cards">
-          {list.map((x) => (
-            <li key={`${x.kind}-${x.id}`}>
-              <Link to={x.href} className="hw-card">
-                <span className="cell-sub">{h.recentKinds[x.kind]}</span>
-                <span className="cell-main">{x.title}</span>
-                <span className="cell-sub">{h.youWorked(timeAgo(x.at))}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </HomeWidget>
-  );
-}
-
-/** "Your day at a glance": plain counts first (Overview), then today's meetings or tasks (HubSpot's side panel). */
-export function DayPanel() {
-  const [tab, setTab] = useState<'overview' | 'meetings' | 'tasks'>('overview');
-  const today = dayKey(new Date());
-  const meetings = useDay(today, 'event,visit');
-  const work = useQuery({ queryKey: ['task-board', 'home'], queryFn: () => api<BoardData>('/api/task-board?scope=mine&doneDays=7') });
   const lists = useHomeLists();
-  const due = (work.data?.tasks ?? []).filter((x) => x.status !== 'done' && x.dueAt && new Date(x.dueAt) < new Date(today.getTime() + 86_400_000));
+  const cal = useQuery({
+    queryKey: ['calendar', 'home', day.toDateString()],
+    queryFn: () => api<{ items: CalItem[] }>(`/api/calendar?from=${encodeURIComponent(day.toISOString())}&to=${encodeURIComponent(new Date(day.getTime() + DAY).toISOString())}&kinds=event,visit,follow_up`),
+    enabled: show.meetings,
+  });
+  const board = useQuery({ queryKey: ['task-board', 'home'], queryFn: () => api<BoardData>('/api/task-board?scope=mine&doneDays=7'), enabled: can('tasks.view') });
+
+  const complete = async (id: string) => {
+    await api(`/api/tasks/${id}`, { method: 'PATCH', quiet: true, json: { status: 'done' } });
+    toast(h.taskDone, { actions: [{ label: t.undo, run: async () => { await api(`/api/tasks/${id}`, { method: 'PATCH', quiet: true, json: { status: 'open' } }); await queryClient.invalidateQueries({ queryKey: ['task-board'] }); await queryClient.invalidateQueries({ queryKey: ['menu-counts'] }); } }] });
+    await queryClient.invalidateQueries({ queryKey: ['task-board'] });
+    await queryClient.invalidateQueries({ queryKey: ['menu-counts'] });
+  };
+
+  const rows: Row[] = [];
+  const quiet = (k: string) => <Button appearance="subtle" spacing="compact" onClick={() => dismiss(k)}>{t.dismiss}</Button>;
+  const openBtn = (href: string, label: string = t.open) => <LinkButton spacing="compact" href={href}>{label}</LinkButton>;
+
+  /* Things waiting on you. Late ones only show while looking at today. */
+  if (show.attention && isToday) {
+    for (const x of lists.data?.attention ?? []) {
+      const k = `${x.kind}:${x.id}`;
+      if (dismissed.includes(k) || x.kind === 'task') continue;
+      if (x.kind === 'invoice') {
+        rows.push({ key: k, group: 'late', tab: 'attention', tone: 'late', Icon: PageIcon, title: t.invoiceTitle(x.ref ?? x.title, x.who ?? '', inr(x.amount ?? 0)), detail: t.invoiceDetail, href: x.href, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 0,
+          actions: <>{can('invoices.edit') && <LinkButton appearance="primary" spacing="compact" href={`${x.href}?pay=1`}>{t.recordPayment}</LinkButton>}{openBtn(x.href)}{quiet(k)}</> });
+      } else if (x.kind === 'follow_up') {
+        rows.push({ key: k, group: 'late', tab: 'attention', tone: 'late', Icon: PhoneIcon, title: t.followTitle(x.title), detail: t.followDetail(x.phone ?? null, x.at ? formatDate(x.at) : ''), href: `/app/leads/${x.id}`, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 2,
+          actions: <>{openBtn(x.href, t.call)}{quiet(k)}</> });
+      } else if (x.kind === 'approval') {
+        rows.push({ key: k, group: 'today', tab: 'attention', tone: 'due', Icon: CheckMarkIcon, title: x.title, detail: x.sub ?? t.approvalDetail, href: x.href, sort: -3, one: true, actions: openBtn(x.href, t.review) });
+      } else if (x.kind === 'reply') {
+        rows.push({ key: k, group: 'today', tab: 'attention', tone: 'due', Icon: CommentIcon, title: t.replyTitle(x.title), detail: x.sub ?? '', href: x.href, sort: -2, actions: <>{openBtn(x.href, t.reply)}{quiet(k)}</> });
+      } else {
+        rows.push({ key: k, group: 'today', tab: 'attention', tone: 'due', Icon: FileIcon, title: t.quoteTitle(x.title), detail: t.quoteDetail(x.sub, x.at ? timeAgo(x.at) : ''), href: x.href, sort: -1, actions: <>{openBtn(x.href)}{quiet(k)}</> });
+      }
+    }
+  }
+
+  /* Meetings, site visits and follow-ups of the day, in time order. */
+  if (show.meetings) {
+    for (const x of cal.data?.items ?? []) {
+      const start = new Date(x.start).getTime();
+      const mins = (start - now) / 60_000;
+      const soon = isToday && mins > 0 && mins <= 30;
+      const when = x.allDay ? h.allDay : timeFmt.format(new Date(x.start));
+      const where = [x.client && !x.title.includes(x.client) ? x.client : null, x.location].filter(Boolean).join(' · ');
+      if (x.kind === 'visit') {
+        const href = `/app/site-visits/${x.id}`;
+        rows.push({ key: `visit:${x.id}`, group: 'today', tab: 'meetings', tone: soon ? 'due' : 'plain', Icon: LocationIcon, title: `${when}  ${t.visitTitle(x.title)}`, detail: where || t.visit, href, pill: soon ? { text: h.startingSoon, tone: 'due' } : undefined, sort: start,
+          actions: <>{x.location && <LinkButton spacing="compact" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.location)}`} target="_blank">{t.directions}</LinkButton>}{openBtn(href)}</> });
+      } else if (x.kind === 'follow_up') {
+        // An overdue follow-up is already in the Late group.
+        if (isToday && start < now) continue;
+        const href = `/app/leads/${x.leadId ?? x.id}`;
+        rows.push({ key: `follow:${x.id}`, group: 'today', tab: 'meetings', tone: 'plain', Icon: PhoneIcon, title: `${when}  ${t.followToday(x.title.replace(/^Follow-up:\s*/i, ''))}`, detail: where || labels.home.attentionKinds.follow_up!, href, sort: start, one: true, actions: openBtn(`${href}?log=call`, t.call) });
+      } else {
+        const href = `/app/calendar?event=${x.id}`;
+        rows.push({ key: `event:${x.id}:${x.start}`, group: 'today', tab: 'meetings', tone: soon ? 'due' : 'plain', Icon: CalendarIcon, title: `${when}  ${x.title}`, detail: [t.meeting, where].filter(Boolean).join(', '), href, pill: soon ? { text: h.startingSoon, tone: 'due' } : undefined, sort: start, one: true, actions: openBtn(href) });
+      }
+    }
+  }
+
+  /* My tasks: late ones (while looking at today), then the ones due on this day. */
+  const tasks = (board.data?.tasks ?? []) as BoardTask[];
+  const openTasks = tasks.filter((x) => x.status !== 'done');
+  const dayEnd = day.getTime() + DAY;
+  let later = 0;
+  if (show.tasks) {
+    for (const x of openTasks) {
+      const due = x.dueAt ? new Date(x.dueAt).getTime() : null;
+      const href = workHref(x) ?? `?task=${x.id}`;
+      const isTask = (x.kind ?? 'task') === 'task';
+      const on = x.projectName ?? x.dealName ?? x.leadName ?? null;
+      const acts = <>{isTask && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => void complete(x.id)}>{t.done}</Button>}{openBtn(href)}</>;
+      if (due !== null && due < now && isToday) {
+        rows.push({ key: `task:${x.id}`, group: 'late', tab: 'tasks', tone: 'late', Icon: TaskIcon, title: x.title, detail: t.taskDetail(workKey(x), on, t.dueOn(formatDate(x.dueAt!))), href, pill: { text: lateBy(x.dueAt, now), tone: 'late' }, sort: 1, actions: acts });
+      } else if (due !== null && due >= day.getTime() && due < dayEnd) {
+        rows.push({ key: `task:${x.id}`, group: 'today', tab: 'tasks', tone: 'plain', Icon: TaskIcon, title: x.title, detail: t.taskDetail(workKey(x), on, isToday ? t.dueToday : ''), href, sort: Number.MAX_SAFE_INTEGER - 1, actions: acts });
+      } else if (due === null || due >= dayEnd) later += 1;
+    }
+  }
+  rows.sort((a, b) => (a.group === b.group ? a.sort - b.sort : a.group === 'late' ? -1 : 1));
+
+  const done = tasks.filter((x) => x.status === 'done');
+  const count = (k: Tab) => (k === 'all' ? rows.length : k === 'done' ? done.length : rows.filter((r) => r.tab === k).length);
+  const tabs: Tab[] = ['all', ...(show.attention ? (['attention'] as Tab[]) : []), ...(show.meetings ? (['meetings'] as Tab[]) : []), ...(show.tasks ? (['tasks', 'done'] as Tab[]) : [])];
+  const shown = tab === 'all' ? rows : rows.filter((r) => r.tab === tab);
+  const pending = (show.attention && lists.isPending) || (show.meetings && cal.isPending) || (show.tasks && can('tasks.view') && board.isPending);
+
+  const line = (r: Row) => (
+    <li key={r.key} className={r.one ? 'item item-one' : 'item'}>
+      <span className={r.tone === 'late' ? 'ic ic-late' : r.tone === 'due' ? 'ic ic-due' : 'ic'} aria-hidden="true">
+        <r.Icon label="" color="currentColor" />
+      </span>
+      <span className="item-main">
+        {r.href ? <Link to={r.href} className="item-title">{r.title}</Link> : <span className="item-title">{r.title}</span>}
+        <span className="item-detail">
+          {r.detail}
+          {/* On a phone the state follows the detail in words, so the row stays two lines. */}
+          {r.pill && <span className={r.pill.tone === 'late' ? 'item-state t-late' : 'item-state t-due'}>{` · ${r.pill.text}`}</span>}
+        </span>
+      </span>
+      {r.pill && <span className={r.pill.tone === 'late' ? 'pill pill-late item-pill' : 'pill pill-due item-pill'}>{r.pill.text}</span>}
+      <span className="item-acts">{r.actions}</span>
+    </li>
+  );
+  const group = (g: 'late' | 'today') => {
+    const list = shown.filter((r) => r.group === g);
+    if (!list.length) return null;
+    return (
+      <>
+        <h3 className={g === 'late' ? 'today-group t-late' : 'today-group'}>{g === 'late' ? t.late : isToday ? t.today : weekdayFmt.format(day)}</h3>
+        <ul className="home-list">{list.map(line)}</ul>
+      </>
+    );
+  };
+
   return (
-    <aside className="day-panel" aria-label={h.dayTitle}>
-      <h2>{h.dayTitle}</h2>
-      <div className="seg" role="tablist" aria-label={h.dayTitle}>
-        {(['overview', 'meetings', 'tasks'] as const).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : undefined} onClick={() => setTab(k)}>
-            {h.dayTabs[k]}
-          </button>
-        ))}
+    <section className="card today" aria-labelledby="home-today">
+      <div className="today-head">
+        <h2 className="card-title" id="home-today">{isToday ? t.title : weekdayFmt.format(day)}</h2>
+        <div className="tabs today-tabs" role="tablist" aria-label={t.title}>
+          {tabs.map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className="tab tab-chip" onClick={() => setTab(k)}>
+              {t.tabs[k]}
+              {k !== 'done' && <span className={count(k) ? 'tab-n' : 'tab-n is-zero'}>{count(k)}</span>}
+            </button>
+          ))}
+        </div>
+        <span className="today-add">
+          {can('tasks.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setTask('new')}>{t.addTask}</Button>}
+          {can('calendar.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => navigate(`/app/calendar?new=1&newDay=${dayParam(day)}`)}>{t.addMeeting}</Button>}
+        </span>
       </div>
-      {tab === 'overview' && (
-        <dl className="day-counts">
-          <div>
-            <dt>{h.dayTabs.meetings}</dt>
-            <dd>{meetings.data?.items.length ?? '—'}</dd>
-          </div>
-          <div>
-            <dt>{h.dueToday}</dt>
-            <dd>{work.data ? due.length : '—'}</dd>
-          </div>
-          <div>
-            <dt>{h.w.attention}</dt>
-            <dd>{lists.data?.attention.length ?? '—'}</dd>
-          </div>
-        </dl>
+
+      {pending ? (
+        <Loading />
+      ) : tab === 'done' ? (
+        done.length === 0 ? (
+          <p className="t-detail today-empty">{t.nothingTab.done}</p>
+        ) : (
+          <ul className="home-list">
+            {done.slice(0, 12).map((x) => (
+              <li key={x.id} className="item">
+                <span className="ic ic-done" aria-hidden="true"><CheckMarkIcon label="" color="currentColor" /></span>
+                <span className="item-main">
+                  <Link to={workHref(x) ?? `?task=${x.id}`} className="item-title">{x.title}</Link>
+                  <span className="item-detail">{x.projectName ?? x.dealName ?? x.leadName ?? workKey(x)}</span>
+                </span>
+                <span className="pill pill-done">{t.done}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : shown.length === 0 ? (
+        <p className="t-detail today-empty">{!isToday ? t.nothingDay : tab === 'all' ? t.nothing : t.nothingTab[tab]}</p>
+      ) : (
+        <>
+          {group('late')}
+          {group('today')}
+        </>
       )}
-      {tab === 'meetings' && (
-        <ul className="hw-list">
-          {(meetings.data?.items ?? []).map((x) => (
-            <li key={`${x.kind}-${x.id}-${x.start}`}>
-              <Link to={x.kind === 'visit' ? `/app/site-visits/${x.id}` : `/app/calendar?event=${x.id}`} className="hw-row">
-                <span className="hw-time">{x.allDay ? h.allDay : timeFmt.format(new Date(x.start))}</span>
-                <span className="cell-main">{x.title}</span>
-              </Link>
-            </li>
-          ))}
-          {meetings.data && meetings.data.items.length === 0 && <li className="muted">{h.noMeetings}</li>}
-        </ul>
+
+      <div className="today-foot">
+        {show.tasks && can('tasks.view') && <span className="t-detail fill">{later > 0 ? t.moreLater(later) : ''}</span>}
+        {show.tasks && can('tasks.view') && <Link className="lk" to="/app/tasks">{t.openWork}</Link>}
+        <span className="today-days">
+          {!isToday && <Button appearance="subtle" spacing="compact" onClick={() => setDay(startOf(new Date()))}>{t.backToday}</Button>}
+          <Button appearance="subtle" spacing="compact" onClick={() => setDay(new Date(day.getTime() - DAY))}>{t.prevDay}</Button>
+          <Button appearance="subtle" spacing="compact" onClick={() => setDay(new Date(day.getTime() + DAY))}>{t.nextDay}</Button>
+        </span>
+      </div>
+
+      {/* A task opens over Home, so closing it brings you back here. */}
+      {openTask && board.data && (
+        <TaskPanel
+          taskId={openTask === 'new' ? null : openTask}
+          board={board.data}
+          defaults={{ assignedTo: user?.id ?? null, projectId: null }}
+          onClose={() => {
+            setTask(null);
+            void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+            void queryClient.invalidateQueries({ queryKey: ['menu-counts'] });
+          }}
+          onCreated={(id) => setTask(id)}
+        />
       )}
-      {tab === 'tasks' && (
-        <ul className="hw-list">
-          {due.map((x) => (
-            <li key={x.id}>
-              <Link to={workHref(x) ?? `?task=${x.id}`} className="hw-row">
-                <span className={x.dueAt && new Date(x.dueAt) < today ? 'hw-time is-late' : 'hw-time'}>{x.dueAt ? formatDate(x.dueAt) : ''}</span>
-                <span className="cell-main">{x.title}</span>
-              </Link>
-            </li>
-          ))}
-          {work.data && due.length === 0 && <li className="muted">{h.noTasks}</li>}
-        </ul>
-      )}
-    </aside>
+    </section>
   );
 }
 
-/** Customize Home: which widgets show and in what order, with Cancel and Save (HubSpot's Customize layout). */
-export function CustomiseHome({ layout, onSave, onClose }: { layout: Array<{ key: WidgetKey; on: boolean }>; onSave: (l: Array<{ key: WidgetKey; on: boolean }>) => void; onClose: () => void }) {
+/** Customise Home: which cards show and in what order within their place on the page. Only you see this layout. */
+export function CustomiseHome({ layout, onSave, onClose }: { layout: Layout; onSave: (l: Layout) => void; onClose: () => void }) {
   const [list, setList] = useState(layout);
-  const move = (i: number, by: number) =>
+  const inGroup = (keys: WidgetKey[]) => list.filter((w) => keys.includes(w.key));
+  const move = (key: WidgetKey, keys: WidgetKey[], by: number) =>
     setList((l) => {
+      const g = l.filter((w) => keys.includes(w.key));
+      const i = g.findIndex((w) => w.key === key);
+      const other = g[i + by];
+      if (!other) return l;
       const n = [...l];
-      const [x] = n.splice(i, 1);
-      n.splice(i + by, 0, x!);
+      const a = n.findIndex((w) => w.key === key);
+      const b = n.findIndex((w) => w.key === other.key);
+      [n[a], n[b]] = [n[b]!, n[a]!];
       return n;
     });
   return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
+    <ModalDialog onClose={onClose} width="medium">
+      <ModalHeader hasCloseButton>
         <ModalTitle>{h.customise}</ModalTitle>
       </ModalHeader>
       <ModalBody>
-        <p className="muted">{h.customiseIntro}</p>
-        <ol className="home-layout">
-          {list.map((w, i) => (
-            <li key={w.key}>
-              <Checkbox label={h.w[w.key]} isChecked={w.on} onChange={(e) => setList((l) => l.map((x) => (x.key === w.key ? { ...x, on: e.currentTarget.checked } : x)))} />
-              <span className="spacer" />
-              <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={h.moveUp(h.w[w.key])} isDisabled={i === 0} onClick={() => move(i, -1)} />
-              <IconButton appearance="subtle" spacing="compact" icon={ArrowDownIcon} label={h.moveDown(h.w[w.key])} isDisabled={i === list.length - 1} onClick={() => move(i, 1)} />
-            </li>
-          ))}
-        </ol>
+        <p className="t-detail">{h.customiseIntro}</p>
+        {HOME_GROUPS.map((g) => (
+          <section key={g.title} className="home-layout-group">
+            <h3 className="today-group">
+              {g.title}
+              {g.note && <span className="t-detail"> {g.note}</span>}
+            </h3>
+            <ol className="home-layout">
+              {inGroup(g.keys).map((w, i, all) => (
+                <li key={w.key} className="item item-sm">
+                  <Checkbox label={<span><span className="t-title">{h.w[w.key]}</span> <span className="t-detail">{h.wAbout[w.key]}</span></span>} isChecked={w.on} onChange={(e) => setList((l) => l.map((x) => (x.key === w.key ? { ...x, on: e.currentTarget.checked } : x)))} />
+                  <span className="fill" />
+                  <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={h.moveUp(h.w[w.key])} isDisabled={i === 0} onClick={() => move(w.key, g.keys, -1)} />
+                  <IconButton appearance="subtle" spacing="compact" icon={ArrowDownIcon} label={h.moveDown(h.w[w.key])} isDisabled={i === all.length - 1} onClick={() => move(w.key, g.keys, 1)} />
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={() => setList(DEFAULT_LAYOUT)}>{h.resetLayout}</Button>
-        <span className="spacer" />
+        <button type="button" className="lk" onClick={() => setList(DEFAULT_LAYOUT)}>{h.resetLayout}</button>
+        <span className="fill" />
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button appearance="primary" onClick={() => onSave(list)}>{labels.common.save}</Button>
       </ModalFooter>

@@ -1,13 +1,13 @@
 // Project photos (Houzz Pro, Buildertrend and Procore photos): every picture of the job in one gallery, with albums
 // by room, stage, kind and source; a full-screen viewer with swipe and arrow keys; before-and-after; 3D models and
 // 360° panoramas; upload, sort into albums and set the cover.
-import Button, { IconButton } from '@atlaskit/button/new';
-import CrossIcon from '@atlaskit/icon/core/close';
-import ChevronLeft from '@atlaskit/icon/core/chevron-left';
-import ChevronRight from '@atlaskit/icon/core/chevron-right';
-import AddIcon from '@atlaskit/icon/core/add';
-import MinusIcon from '@atlaskit/icon/core/minus';
-import LinkExternalIcon from '@atlaskit/icon/core/link-external';
+import Button, { IconButton } from '../../ui/Button';
+import { CloseIcon as CrossIcon } from '../../ui/icons';
+import { ChevronLeftIcon as ChevronLeft } from '../../ui/icons';
+import { ChevronRightIcon as ChevronRight } from '../../ui/icons';
+import { AddIcon } from '../../ui/icons';
+import { MinusIcon } from '../../ui/icons';
+import { LinkExternalIcon } from '../../ui/icons';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';

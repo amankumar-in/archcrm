@@ -4,17 +4,6 @@
   color: var(--ds-text-success);
 }
 
-.nav-count {
-  min-width: 20px;
-  padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-full);
-  background-color: var(--ds-background-success-bold);
-  color: var(--ds-text-inverse);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-  text-align: center;
-}
-
 .inbox {
   display: grid;
   grid-template-columns: minmax(280px, 360px) 1fr;
@@ -405,14 +394,14 @@
 }
 
 /* Tablet: narrower list. */
-@media (max-width: 1023px) {
+@media (width <= 1023px) {
   .inbox {
     grid-template-columns: minmax(240px, 300px) 1fr;
   }
 }
 
 /* Phone: the list, or the open thread full height (WhatsApp's own layout). */
-@media (max-width: 767px) {
+@media (width <= 767px) {
   .inbox {
     grid-template-columns: 1fr;
     height: calc(100dvh - 240px);

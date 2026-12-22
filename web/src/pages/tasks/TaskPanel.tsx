@@ -1,9 +1,9 @@
 import { CustomFieldsCard } from '../../components/CustomFields';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
-import CrossIcon from '@atlaskit/icon/core/cross';
+import { AddIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
+import { CrossIcon } from '../../ui/icons';
 import { Initials } from '../../components/Initials';
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import DateTimePicker from '@atlaskit/datetime-picker/date-time-picker';
@@ -27,10 +27,10 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 import { BottomSheet, SheetChoices } from '../../components/Phone';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
-import CalendarIcon from '@atlaskit/icon/core/calendar';
-import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
+import { ShowMoreHorizontalIcon } from '../../ui/icons';
+import { ChevronDownIcon } from '../../ui/icons';
+import { CalendarIcon } from '../../ui/icons';
+import { CheckCircleIcon } from '../../ui/icons';
 import { toast } from '../../components/Toast';
 import { PriorityIcon } from '../../components/PriorityIcon';
 

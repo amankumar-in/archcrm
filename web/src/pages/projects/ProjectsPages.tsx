@@ -4,7 +4,7 @@ import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LabourTab, MaterialsTab } from './SiteOps';
 import { LayoutCards } from '../../components/LayoutCards';
 import { Checkbox } from '@atlaskit/checkbox';
-import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -20,12 +20,12 @@ import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import { RecordTasks } from '../tasks/TaskParts';
 import { Initials } from '../../components/Initials';
-import EditIcon from '@atlaskit/icon/core/edit';
-import ImageIcon from '@atlaskit/icon/core/image';
-import TaskIcon from '@atlaskit/icon/core/task';
-import LocationIcon from '@atlaskit/icon/core/location';
-import PhoneIcon from '@atlaskit/icon/core/phone';
-import CommentIcon from '@atlaskit/icon/core/comment';
+import { EditIcon } from '../../ui/icons';
+import { ImageIcon } from '../../ui/icons';
+import { TaskIcon } from '../../ui/icons';
+import { LocationIcon } from '../../ui/icons';
+import { PhoneIcon } from '../../ui/icons';
+import { CommentIcon } from '../../ui/icons';
 import {
   isLate,
   photoUrl,

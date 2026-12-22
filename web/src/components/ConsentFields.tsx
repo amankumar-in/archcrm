@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { labels } from '../labels';
 import { TextAreaField } from './fields';

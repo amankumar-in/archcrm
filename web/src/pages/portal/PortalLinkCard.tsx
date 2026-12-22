@@ -1,5 +1,5 @@
 // On a contact or vendor: their page's link (create, send, copy, look, turn off), when they last opened it, and messages.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, useConfirm } from '../../components/common';

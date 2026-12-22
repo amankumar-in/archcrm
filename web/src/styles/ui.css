@@ -1,0 +1,927 @@
+/*
+ * Shared pieces every screen is built from: buttons, cards, pills, chips, tabs, switches, list rows, fields.
+ * One definition of each, so no screen has its own version. Values come from theme.css.
+ */
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-075);
+  box-sizing: border-box;
+  min-block-size: var(--app-control-height);
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0 var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--app-font-control);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+
+.btn:hover {
+  background-color: var(--ds-surface-hovered);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.btn:active {
+  background-color: var(--ds-surface-pressed);
+}
+
+.btn:focus-visible {
+  outline: var(--ds-border-width-focused) solid var(--ds-border-focused);
+  outline-offset: var(--ds-space-025);
+}
+
+.btn-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-ic {
+  display: inline-flex;
+  flex: none;
+}
+
+.btn-sm {
+  gap: var(--ds-space-050);
+  min-block-size: var(--app-control-height-small);
+  padding: 0 var(--ds-space-125, 0.625rem);
+  border-radius: var(--ds-radius-small);
+  font: var(--app-font-control-small);
+}
+
+.btn-fill {
+  display: flex;
+  inline-size: 100%;
+}
+
+/* The one blue button on a screen: the next step. */
+.btn-primary {
+  border-color: var(--ds-background-brand-bold);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.btn-primary:hover {
+  border-color: var(--ds-background-brand-bold-hovered);
+  background-color: var(--ds-background-brand-bold-hovered);
+  color: var(--ds-text-inverse);
+}
+
+.btn-primary:active {
+  border-color: var(--ds-background-brand-bold-pressed);
+  background-color: var(--ds-background-brand-bold-pressed);
+}
+
+/* Quiet buttons: no box until you point at them. */
+.btn-subtle {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--ds-text-subtle);
+}
+
+.btn-subtle:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+}
+
+.btn-subtle:active {
+  background-color: var(--ds-background-neutral-subtle-pressed);
+}
+
+/* Red is only for deleting and other things that cannot be taken back. */
+.btn-danger {
+  border-color: var(--ds-background-danger-bold);
+  background-color: var(--ds-background-danger-bold);
+  color: var(--ds-text-inverse);
+}
+
+.btn-danger:hover {
+  border-color: var(--ds-background-danger-bold-hovered);
+  background-color: var(--ds-background-danger-bold-hovered);
+  color: var(--ds-text-inverse);
+}
+
+.btn-warning {
+  border-color: var(--app-warn-border);
+  background-color: var(--ds-background-warning);
+  color: var(--ds-text-warning);
+}
+
+.btn-warning:hover {
+  background-color: var(--ds-background-warning-hovered);
+  color: var(--ds-text-warning);
+}
+
+.btn-discovery {
+  border-color: var(--app-next-border);
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+}
+
+.btn.is-selected {
+  border-color: var(--app-next-border);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.btn:disabled,
+.btn.is-disabled {
+  border-color: transparent;
+  background-color: var(--ds-background-disabled);
+  color: var(--ds-text-disabled);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.btn-subtle:disabled,
+.btn-subtle.is-disabled {
+  background-color: transparent;
+}
+
+.btn-icon {
+  inline-size: var(--app-control-height);
+  padding: 0;
+}
+
+.btn-icon.btn-sm {
+  inline-size: var(--app-control-height-small);
+}
+
+.btn-round {
+  border-radius: var(--ds-radius-full);
+}
+
+.btn.is-loading > :not(.btn-spin) {
+  visibility: hidden;
+}
+
+.btn.is-loading {
+  position: relative;
+}
+
+.btn-spin {
+  position: absolute;
+  inset: 0;
+  inline-size: var(--ds-space-200);
+  block-size: var(--ds-space-200);
+  margin: auto;
+  border: var(--ds-border-width-selected) solid currentcolor;
+  border-block-start-color: transparent;
+  border-radius: var(--ds-radius-full);
+  animation: btn-spin 700ms linear infinite;
+}
+
+.btn-primary .btn-spin,
+.btn-danger .btn-spin {
+  color: var(--ds-text-inverse);
+}
+
+.btn.is-loading:disabled {
+  color: var(--ds-text-subtle);
+}
+
+.btn-primary.is-loading:disabled {
+  border-color: var(--ds-background-brand-bold);
+  background-color: var(--ds-background-brand-bold);
+}
+
+@keyframes btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-spin {
+    animation-duration: 2s;
+  }
+}
+
+/* Phones: nothing you press is under 40px tall. */
+@media (width < 48rem) {
+  .btn {
+    min-block-size: 2.625rem;
+    padding-inline: var(--ds-space-175, 0.875rem);
+    font: var(--ds-font-heading-xsmall);
+  }
+
+  .btn-sm {
+    min-block-size: var(--app-touch-min);
+    padding-inline: var(--ds-space-150);
+    font: var(--app-font-control);
+  }
+
+  .btn-icon {
+    inline-size: 2.625rem;
+    padding: 0;
+  }
+
+  .btn-icon.btn-sm {
+    inline-size: var(--app-touch-min);
+  }
+}
+
+/* ---------- Cards ---------- */
+.card {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: var(--ds-space-200) var(--ds-space-225, 1.125rem);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+}
+
+/* Amber: this needs you. */
+.card-warn {
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border-color: var(--app-warn-border);
+  background-color: var(--ds-background-warning);
+}
+
+/* Blue: the next step. */
+.card-next {
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border-color: var(--app-next-border);
+  background-color: var(--ds-background-information);
+}
+
+.card-title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+@media (width < 48rem) {
+  .card {
+    padding: var(--ds-space-175, 0.875rem);
+  }
+}
+
+/* ---------- Layout helpers ---------- */
+.hstack {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-inline-size: 0;
+}
+
+.hstack-wrap {
+  flex-wrap: wrap;
+}
+
+.hstack-top {
+  align-items: flex-start;
+}
+
+.vstack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  min-inline-size: 0;
+}
+
+.fill {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* ---------- Text roles ---------- */
+.t-title {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.t-detail {
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.t-num {
+  font: var(--ds-font-metric-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.t-late {
+  color: var(--ds-text-danger);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.t-due {
+  color: var(--ds-text-warning);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.t-good {
+  color: var(--ds-text-success);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.lk {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: inherit;
+  font-weight: var(--ds-font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lk:hover {
+  color: var(--ds-link-pressed);
+  text-decoration: underline;
+}
+
+/* ---------- Pills: the state of a thing, always in words ---------- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: var(--ds-space-025) var(--ds-space-125, 0.625rem);
+  overflow: hidden;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--app-pill-text);
+  font: var(--app-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pill-late {
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+}
+
+.pill-due {
+  background-color: var(--ds-background-warning);
+  color: var(--ds-text-warning);
+}
+
+.pill-done {
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.pill-now {
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+}
+
+/* A count inside a blue button or tab. */
+.cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--ds-space-200);
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  font: var(--app-font-group);
+}
+
+/* ---------- Chips: one-press choices ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  box-sizing: border-box;
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--app-font-control);
+  font-weight: var(--ds-font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background-color: var(--ds-surface-hovered);
+}
+
+.chip.is-on,
+.chip[aria-pressed="true"],
+.chip[aria-checked="true"] {
+  border-color: var(--ds-background-brand-bold);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.chip-sm {
+  min-block-size: 1.625rem;
+  padding: 0 var(--ds-space-125, 0.625rem);
+  font: var(--app-font-control-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-075);
+}
+
+@media (width < 48rem) {
+  .chip {
+    min-block-size: var(--app-touch-min);
+    padding-inline: var(--ds-space-175, 0.875rem);
+  }
+
+  .chip-sm {
+    min-block-size: var(--app-touch-min);
+    padding-inline: var(--ds-space-150);
+  }
+}
+
+/* ---------- Tabs: pills in a row; the open one is a white card ---------- */
+.tabs {
+  display: flex;
+  gap: var(--ds-space-075);
+  min-inline-size: 0;
+}
+
+.tabs-line {
+  padding-block-end: var(--ds-space-125, 0.625rem);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-075);
+  box-sizing: border-box;
+  min-block-size: 2.0625rem;
+  padding: 0 var(--ds-space-150);
+  border: var(--ds-border-width) solid transparent;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-control);
+  font-weight: var(--ds-font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.tab.is-active,
+.tab[aria-selected="true"],
+.tab[aria-current="page"] {
+  border-color: var(--ds-border);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+}
+
+/* The number on a tab: amber when something waits, grey when it is zero. */
+.tab-n {
+  color: var(--ds-text-warning);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.tab-n.is-zero {
+  color: var(--ds-text-subtle);
+}
+
+@media (width < 48rem) {
+  .tab {
+    min-block-size: var(--app-touch-min);
+  }
+}
+
+/* ---------- Two- or three-way switch ---------- */
+.seg {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.seg-item,
+.seg > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-block-size: 2rem;
+  padding: 0 var(--ds-space-150);
+  border: 0;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-control-small);
+  font-weight: var(--ds-font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.seg-item:hover,
+.seg > button:hover {
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.seg-item.is-on,
+.seg > button.is-on,
+.seg > button[aria-pressed="true"],
+.seg-item[aria-pressed="true"],
+.seg-item[aria-checked="true"],
+.seg-item[aria-selected="true"] {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+@media (width < 48rem) {
+  .seg {
+    display: flex;
+  }
+
+  .seg-item,
+  .seg > button {
+    flex: 1;
+    justify-content: center;
+    min-block-size: var(--app-touch-min);
+  }
+}
+
+/* ---------- List rows: icon tile, title and detail, then state and actions ---------- */
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-inline-size: 0;
+  padding-block: var(--ds-space-125, 0.625rem);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.item:first-child,
+.item.is-first {
+  border-block-start: 0;
+}
+
+.item-sm {
+  gap: var(--ds-space-125, 0.625rem);
+  padding-block: var(--ds-space-100);
+  font: var(--app-font-detail);
+}
+
+.item-main {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.item-title {
+  display: block;
+  margin: 0;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+a.item-title:hover {
+  color: var(--ds-link);
+}
+
+.item-detail {
+  display: block;
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+  overflow-wrap: anywhere;
+}
+
+.item-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+/* The state in words after the detail: phones only (desktop shows the pill). */
+.item-state {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .item {
+    align-items: flex-start;
+  }
+
+  .item:has(> .item-acts):not(.item-one) {
+    flex-wrap: wrap;
+  }
+
+  .item:has(> .item-acts):not(.item-one) > .item-main {
+    flex-basis: calc(100% - 3.25rem);
+  }
+
+  .item:has(> .item-acts):not(.item-one) > .item-acts {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    padding-inline-start: 2.875rem;
+  }
+
+  .item-pill {
+    display: none;
+  }
+
+  .item-state {
+    display: inline;
+  }
+
+  .item > .pill,
+  .item > .loz {
+    flex: none;
+    align-self: center;
+  }
+
+  /* Filter tabs become outlined pills that wrap. */
+  .tab-chip {
+    border-color: var(--ds-border-input);
+    border-radius: var(--ds-radius-full);
+    background-color: var(--ds-surface);
+    color: var(--ds-text);
+  }
+
+  .tab-chip[aria-selected="true"] {
+    border-color: var(--ds-background-brand-bold);
+    background-color: var(--ds-background-brand-bold);
+    color: var(--ds-text-inverse);
+  }
+
+  .tab-chip[aria-selected="true"] .tab-n {
+    color: inherit;
+  }
+}
+
+/* Icon tile: the colour says what kind of thing the row is about. */
+.ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-information);
+  color: var(--ds-icon-brand);
+}
+
+.ic-late {
+  background-color: var(--ds-background-danger);
+  color: var(--ds-icon-danger);
+}
+
+.ic-due {
+  background-color: var(--ds-background-warning);
+  color: var(--ds-icon-warning);
+}
+
+.ic-done {
+  background-color: var(--ds-background-success);
+  color: var(--ds-icon-success);
+}
+
+/* ---------- Avatars: one calm blue for everybody ---------- */
+.av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  overflow: hidden;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--app-avatar-bg);
+  color: var(--app-avatar-text);
+  font: var(--app-font-group);
+  object-fit: cover;
+}
+
+.av-sm {
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+}
+
+.av-lg {
+  inline-size: 3rem;
+  block-size: 3rem;
+  font: var(--ds-font-heading-small);
+}
+
+/* ---------- Progress and step strips ---------- */
+.bar {
+  block-size: var(--ds-space-100);
+  overflow: hidden;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--app-track);
+}
+
+.bar-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-brand-bold);
+}
+
+.jsteps {
+  display: flex;
+  gap: var(--ds-space-075);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jstep {
+  flex: 1;
+  min-inline-size: 0;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: center;
+  text-decoration: none;
+}
+
+.jstep::before {
+  display: block;
+  block-size: var(--ds-space-075);
+  margin-block-end: var(--ds-space-075);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-border);
+  content: "";
+}
+
+.jstep.is-done {
+  color: var(--ds-text-success);
+}
+
+.jstep.is-done::before {
+  background-color: var(--ds-background-success-bold);
+}
+
+.jstep.is-now {
+  color: var(--ds-text);
+}
+
+.jstep.is-now::before {
+  background-color: var(--ds-background-brand-bold);
+}
+
+.jstep.is-late {
+  color: var(--ds-text-danger);
+}
+
+.jstep.is-late::before {
+  background-color: var(--ds-background-danger-bold);
+}
+
+a.jstep:hover,
+button.jstep:hover {
+  color: var(--ds-link);
+  text-decoration: none;
+}
+
+button.jstep {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.jstep-sub {
+  display: block;
+  overflow: hidden;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-group);
+  font-weight: var(--ds-font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Label and value pairs ---------- */
+.kv {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--ds-space-075) var(--ds-space-150);
+  margin: 0;
+  font: var(--app-font-detail);
+}
+
+.kv dt {
+  color: var(--ds-text-subtle);
+}
+
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Bar widths in tenths, so no screen sets a width by hand. */
+.bar-fill[data-w="0"] { inline-size: 0; }
+.bar-fill[data-w="1"] { inline-size: 10%; }
+.bar-fill[data-w="2"] { inline-size: 20%; }
+.bar-fill[data-w="3"] { inline-size: 30%; }
+.bar-fill[data-w="4"] { inline-size: 40%; }
+.bar-fill[data-w="5"] { inline-size: 50%; }
+.bar-fill[data-w="6"] { inline-size: 60%; }
+.bar-fill[data-w="7"] { inline-size: 70%; }
+.bar-fill[data-w="8"] { inline-size: 80%; }
+.bar-fill[data-w="9"] { inline-size: 90%; }
+.bar-fill[data-w="10"] { inline-size: 100%; }
+
+/* ---------- Plain tables inside cards: rules only between rows ---------- */
+.ptable {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.ptable th,
+.ptable td {
+  padding: var(--ds-space-125, 0.625rem) var(--ds-space-100);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.ptable th {
+  padding-block: var(--ds-space-050) var(--ds-space-100);
+  border-block-start: 0;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-caption);
+}
+
+.ptable th:first-child,
+.ptable td:first-child {
+  padding-inline-start: 0;
+}
+
+.ptable th:last-child,
+.ptable td:last-child {
+  padding-inline-end: 0;
+}
+
+.ptable .lk {
+  white-space: normal;
+}
+
+.ptable td:has(> .loz),
+.ptable td:has(> .pill) {
+  inline-size: 1%;
+  white-space: nowrap;
+}
+
+.ptable .r {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Grids ---------- */
+.g2,
+.g3,
+.g4 {
+  display: grid;
+  gap: var(--ds-space-175, 0.875rem);
+}
+
+@media (width >= 48rem) {
+  .g2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .g3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .g4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 75rem) {
+  .g3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .g4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

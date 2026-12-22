@@ -2,9 +2,9 @@
 // summary with the total, readable room sections, optional items the client can include, the price summary,
 // payment plan and terms, and a sticky Accept / Decline bar. The PDF view (QuoteSheet) stays for printing.
 import { ClientQuoteVisuals } from './QuoteVisuals';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import PhoneIcon from '@atlaskit/icon/core/phone';
+import { PhoneIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useState } from 'react';
 import Lozenge from '../../components/Lozenge';

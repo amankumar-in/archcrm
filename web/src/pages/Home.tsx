@@ -1,24 +1,20 @@
-import BoardIcon from '@atlaskit/icon/core/board';
-import FileIcon from '@atlaskit/icon/core/file';
-import LocationIcon from '@atlaskit/icon/core/location';
-import PersonAddIcon from '@atlaskit/icon/core/person-add';
-import Button, { IconButton } from '@atlaskit/button/new';
-import SidebarIcon from '@atlaskit/icon/core/layout-two-columns-sidebar-right';
-import { listLink } from '../components/DataTable';
-import { AttentionWidget, CustomiseHome, DayPanel, HomeWidget, loadLayout, MeetingsWidget, RecentWidget, saveLayoutTo, TasksWidget, type WidgetKey } from './HomeWidgets';
-import { Initials } from '../components/Initials';
-import { BarChart, ColumnChart } from '../components/Charts';
-import { useIsMobile } from '../shell/use-is-mobile';
-import Lozenge from '../components/Lozenge';
+import { CheckMarkIcon } from '../ui/icons';
+import { ChevronDownIcon } from '../ui/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { BarChart, ColumnChart } from '../components/Charts';
 import { ErrorNotice, Loading } from '../components/common';
-import { api } from '../lib/api';
-import { formatDate, labelOf, statusAppearance, useLeadOptions } from '../lib/leads';
-import { inrShort } from '../lib/money';
+import { listLink } from '../components/DataTable';
+import Lozenge from '../components/Lozenge';
 import { labels } from '../labels';
+import { api } from '../lib/api';
+import { labelOf, statusAppearance, timeAgo, useLeadOptions } from '../lib/leads';
+import { inrShort } from '../lib/money';
 import { useSession } from '../session/SessionProvider';
+import { useIsMobile } from '../shell/use-is-mobile';
+import Button from '../ui/Button';
+import { CustomiseHome, loadLayout, saveLayoutTo, TodayCard, useHomeLists, type WidgetKey } from './HomeWidgets';
 
 const h = labels.home;
 
@@ -27,305 +23,438 @@ interface Overview {
   visits?: { count: number; prev: number };
   quotes?: { value: number; count: number; prevValue: number };
   booked?: { value: number; count: number; prevValue: number };
-  collections?: { due: number; overdue: number };
+  owed?: { invoiced: number; overdue: number; overdueCount: number; notInvoiced: number; notInvoicedProjects: number; total: number };
+  payable?: { owed: number; overdue: number; bills: number; overdueBills: number };
   team?: Array<{ userId: string; name: string; booked: number; won: number; open: number }>;
 }
 
 interface Dashboard {
-  kpis: { wonValue?: number; wonCount?: number; quotesOutValue?: number; quotesOutCount?: number; visitsWeek?: number; visitsToday?: number } | null;
   pipelineStages: Array<{ id: string; name: string; kind: string; count: number; value: number }> | null;
-  todayItems: Array<{ kind: string; id: string; time: string | null; title: string; sub: string | null; to: string }>;
   newLeads: Array<{ id: string; name: string; phone: string | null; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; ownerName: string | null; createdAt: string }> | null;
-  leads: { open: number; new: number; last7Days: number } | null;
   leadsByWeek: Array<{ week: string; count: number }> | null;
   leadsBySource: Array<{ source: string; count: number }> | null;
 }
 
+type Range = 'week' | 'month' | 'quarter';
 const weekFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
-
 const dateFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 const greetingWord = () => {
   const hr = new Date().getHours();
   return hr < 12 ? h.morning : hr < 17 ? h.afternoon : h.evening;
 };
-const setupLinks = { firm: '/app/settings/firm', team: '/app/settings/users', source: '/app/settings/lead-sources', rates: '/app/quotations/catalogue', lead: '/app/leads/new' } as const;
+const setupOrder = ['firm', 'lead', 'team', 'rates', 'source'] as const;
+const setupLinks: Record<(typeof setupOrder)[number], string> = { firm: '/app/settings/firm', team: '/app/settings/users', source: '/app/settings/lead-sources', rates: '/app/quotations/catalogue', lead: '/app/leads/new' };
+
+/** A section that is one line on a phone until it is opened (owner reporting should not push the day's work down). */
+function Fold({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  return (
+    <details className="home-fold">
+      <summary>
+        <span className="fill">
+          <span className="item-title">{title}</span>
+          <span className="item-detail">{summary}</span>
+        </span>
+        <ChevronDownIcon label="" color="currentColor" size="small" />
+      </summary>
+      {children}
+    </details>
+  );
+}
 
 export function Home() {
-  const { can, user } = useSession();
-  const [layout, setLayout] = useState(loadLayout);
-  const saveLayout = (l: typeof layout) => {
-    saveLayoutTo(l);
-    setLayout(l);
-  };
-  const [customising, setCustomising] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('archcrm.home.panel') !== '0' && window.matchMedia('(min-width: 75rem)').matches);
-  const setPanel = (on: boolean) => {
-    localStorage.setItem('archcrm.home.panel', on ? '1' : '0');
-    setPanelOpen(on);
-  };
-  const options = useLeadOptions().data;
+  const { can, user, role } = useSession();
   const isMobile = useIsMobile();
-  const { role } = useSession();
-  const [range, setRange] = useState<'week' | 'month' | 'quarter'>('month');
-  const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
-  const overview = useQuery({ queryKey: ['dashboard', 'overview', range], queryFn: () => api<Overview>(`/api/dashboard/overview?range=${range}`) });
-  const setup = useQuery({ queryKey: ['setup'], queryFn: () => api<{ steps: Record<string, boolean> }>('/api/setup'), enabled: can('settings.workspace') });
+  const options = useLeadOptions().data;
+  const [layout, setLayout] = useState(loadLayout);
+  const [customising, setCustomising] = useState(false);
+  const [range, setRange] = useState<Range>('month');
   const [hideSetup, setHideSetup] = useState(() => localStorage.getItem('archcrm.setup.hidden') === '1');
-  if (query.isPending) return <Loading />;
+  const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
+  const overview = useQuery({ queryKey: ['dashboard', 'overview', range], queryFn: () => api<Overview>(`/api/dashboard/overview?range=${range}`), placeholderData: (prev) => prev });
+  const setup = useQuery({ queryKey: ['setup'], queryFn: () => api<{ steps: Record<string, boolean> }>('/api/setup'), enabled: can('settings.workspace') });
+  const recent = useHomeLists().data?.recent ?? [];
+
+  if (query.isPending) return <Loading label={h.loading} />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { kpis, pipelineStages, newLeads, leads, leadsByWeek, leadsBySource } = query.data;
-
+  const { pipelineStages, newLeads, leadsByWeek, leadsBySource } = query.data;
   const o = overview.data;
-  // Always against the same part of the previous period (HubSpot's comparison): a % when there is a base, else the difference.
-  const change = (cur: number, prev: number, fmt: (n: number) => string = String) =>
-    cur === prev ? `${h.same} ${h.vsPrev[range]}` : prev === 0 ? `↑ ${fmt(cur)} ${h.vsPrev[range]}` : `${cur > prev ? '↑' : '↓'} ${Math.abs(Math.round(((cur - prev) / prev) * 100))}% ${h.vsPrev[range]} (${fmt(prev)})`;
-  const stats: Array<{ label: string; value: string; sub: string; up: boolean; to: string }> = o
-    ? ([
-        o.leads && { label: h.k.leads, value: String(o.leads.added), sub: change(o.leads.added, o.leads.addedPrev), up: o.leads.added >= o.leads.addedPrev, to: '/app/leads' },
-        o.visits && { label: h.k.visits, value: String(o.visits.count), sub: change(o.visits.count, o.visits.prev), up: o.visits.count >= o.visits.prev, to: '/app/site-visits' },
-        o.quotes && { label: h.k.quotes, value: inrShort(o.quotes.value), sub: [h.quotesCount(o.quotes.count), change(o.quotes.value, o.quotes.prevValue, inrShort)].filter(Boolean).join(' · '), up: o.quotes.value >= o.quotes.prevValue, to: '/app/quotations' },
-        o.booked && { label: h.k.booked, value: inrShort(o.booked.value), sub: [h.dealsCount(o.booked.count), change(o.booked.value, o.booked.prevValue, inrShort)].filter(Boolean).join(' · '), up: o.booked.value >= o.booked.prevValue, to: '/app/pipeline' },
-        o.collections && { label: h.k.due, value: inrShort(o.collections.due), sub: o.collections.overdue ? h.overdueAmt(inrShort(o.collections.overdue)) : h.nothingOverdue, up: !o.collections.overdue, to: '/app/invoices?tab=unpaid' },
-      ] as Array<{ label: string; value: string; sub: string; up: boolean; to: string } | undefined | null>).filter((k): k is NonNullable<typeof k> => Boolean(k))
-    : [];
-  const steps = setup.data?.steps;
-  const setupLeft = steps ? Object.values(steps).filter((v) => !v).length : 0;
-  type Card = { label: string; value: string; sub: string; to: string; tone: string; Icon: typeof PersonAddIcon; up?: boolean };
-  const cards: Card[] = ([
-    leads && { label: h.kpiOpen, value: String(leads.open), sub: h.kpiOpenSub(leads.last7Days), to: '/app/leads', tone: 'teal', Icon: PersonAddIcon, up: leads.last7Days > 0 },
-    kpis?.visitsWeek !== undefined && { label: h.kpiVisits, value: String(kpis.visitsWeek), sub: h.kpiVisitsSub(kpis.visitsToday ?? 0), to: '/app/site-visits', tone: 'green', Icon: LocationIcon },
-    kpis?.quotesOutValue !== undefined && { label: h.kpiQuotes, value: inrShort(kpis.quotesOutValue), sub: h.kpiQuotesSub(kpis.quotesOutCount ?? 0), to: '/app/quotations?status=sent', tone: 'yellow', Icon: FileIcon },
-    kpis?.wonValue !== undefined && { label: h.kpiWon, value: inrShort(kpis.wonValue), sub: h.kpiWonSub(kpis.wonCount ?? 0), to: '/app/pipeline', tone: 'blue', Icon: BoardIcon, up: (kpis.wonCount ?? 0) > 0 },
-  ] as Array<Card | null | false | undefined>).filter((c): c is Card => Boolean(c));
+  const on = (k: WidgetKey) => layout.find((w) => w.key === k)?.on !== false;
+  const order = (k: WidgetKey) => layout.findIndex((w) => w.key === k);
+  const isOwner = role?.key === 'owner' || role?.key === 'admin';
 
-  // HubSpot's homepage: date and greeting, Customize Home, widgets in the order you choose, and "Your day at a glance".
-  const widgets: Record<WidgetKey, React.ReactNode> = {
-    meetings: <MeetingsWidget />,
-    tasks: <TasksWidget />,
-    attention: <AttentionWidget />,
-    recent: <RecentWidget />,
-    metrics: (
-      <HomeWidget title={h.w.metrics}>
-      <div className="dash-range seg" role="group" aria-label={h.rangeLabel}>
-        {(['week', 'month', 'quarter'] as const).map((r) => (
-          <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'is-on' : undefined} onClick={() => setRange(r)}>
-            {h.ranges[r]}
-          </button>
-        ))}
-      </div>
-      {stats.length > 0 ? (
-        <div className="kpi-grid kpi-grid-5">
-          {stats.map((c) => (
-            <Link key={c.label} to={c.to} className="kpi">
-              <span className="kpi-label">{c.label}</span>
-              <span className="kpi-value">{c.value}</span>
-              <span className={c.up ? 'kpi-sub' : 'kpi-sub is-down'}>{c.sub}</span>
-            </Link>
-          ))}
-        </div>
+  const steps = setup.data?.steps;
+  const stepsDone = steps ? setupOrder.filter((k) => steps[k]).length : 0;
+
+  /* ---- Money owed to you: invoices, and what is due by payment schedule but not invoiced yet ---- */
+  const owed = o?.owed;
+  const owedCard = owed && on('metrics') && (
+    <section className="card" aria-labelledby="home-owed">
+      <h2 className="card-title" id="home-owed">{h.owed.title}</h2>
+      {owed.total > 0 ? (
+        <>
+          <p className="home-figure">
+            <span className="t-num">{inrShort(owed.invoiced)}</span> <span className="t-detail">{h.owed.invoiced}</span>
+          </p>
+          <p className={owed.overdue > 0 ? 't-detail t-late' : 't-detail t-good'}>{owed.overdue > 0 ? h.owed.overdue(inrShort(owed.overdue), owed.overdueCount) : h.owed.noneOverdue}</p>
+          {owed.notInvoiced > 0 && <p className="t-detail home-gap">{h.owed.notInvoiced(inrShort(owed.notInvoiced), owed.notInvoicedProjects)}</p>}
+        </>
       ) : (
-        cards.length > 0 && (
-          <div className="kpi-grid">
-            {cards.map((c) => (
-              <Link key={c.label} to={c.to} className="kpi">
-                <span className="kpi-label">{c.label}</span>
-                <span className="kpi-value">{c.value}</span>
-                <span className={c.up ? 'kpi-sub' : 'kpi-sub is-flat'}>{c.sub}</span>
-              </Link>
-            ))}
-          </div>
-        )
+        <p className="t-detail home-gap">{h.owed.nothing}</p>
       )}
-      </HomeWidget>
-    ),
-    charts: (leadsByWeek || leadsBySource) ? (
-        <div className="dash-charts">
-          {leadsByWeek && (
-            <section className="panel">
-              <div className="panel-head">
-                <h2 className="panel-title">{h.chartWeeks}</h2>
-                <span className="muted">{h.chartWeeksSub}</span>
-              </div>
-              <ColumnChart
-                narrow={isMobile}
-                label={h.chartWeeks}
-                data={leadsByWeek.map((w) => {
-                  const start = `${w.week}T00:00:00+05:30`;
-                  const end = new Date(new Date(start).getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
-                  // Each week's bar opens the leads added that week.
-                  return { label: weekFmt.format(new Date(start)), value: w.count, to: listLink('/app/leads', { filters: [{ col: 'created', op: 'after', value: w.week }, { col: 'created', op: 'before', value: end }] }) };
-                })}
-              />
-            </section>
-          )}
-          {leadsBySource && (
-            <section className="panel">
-              <div className="panel-head">
-                <h2 className="panel-title">{h.chartSources}</h2>
-                <span className="muted">{h.chartSourcesSub}</span>
-              </div>
-              {leadsBySource.length ? <BarChart colours label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count, to: listLink('/app/leads', { filters: [{ col: 'source', op: 'in', value: x.source, quick: true }] }) }))} /> : <p className="muted">{h.chartEmpty}</p>}
-            </section>
-          )}
-        </div>
-    ) : null,
-    pipeline: pipelineStages ? (
-          <section className="panel">
-            <div className="panel-head">
-              <h2 className="panel-title">{h.pipelineTitle}</h2>
-              <Link to="/app/pipeline">{h.openPipeline}</Link>
-            </div>
-            <BarChart colours label={h.pipelineTitle} format={inrShort} data={pipelineStages.map((st) => ({ label: st.name, value: st.value, note: h.dealsCount(st.count), won: st.kind === 'won', to: listLink('/app/pipeline?view=list', { filters: [{ col: 'stage', op: 'in', value: st.name, quick: true }] }) }))} />
-          </section>
-    ) : null,
-    team: o?.team && o.team.length > 0 && (role?.key === 'owner' || role?.key === 'admin') ? (
-        <section className="panel">
-          <div className="panel-head">
-            <h2 className="panel-title">{h.teamTitle}</h2>
-            <span className="muted">{h.ranges[range]}</span>
-          </div>
-          <table className="dtable">
-            <thead>
-              <tr>
-                <th>{h.colOwner}</th>
-                <th className="r">{h.teamBooked}</th>
-                <th className="r">{h.teamWon}</th>
-                <th className="r">{h.teamOpen}</th>
+      {can('reports.view') && can('costs.view') ? (
+        <p className="home-gap"><Link className="lk" to="/app/reports?report=collections">{h.owed.see}</Link></p>
+      ) : (
+        <p className="home-gap"><Link className="lk" to="/app/invoices?tab=unpaid">{labels.nav.invoices}</Link></p>
+      )}
+    </section>
+  );
+
+  /* ---- Phone: the two money figures a contractor asks for, first thing on the screen ---- */
+  const moneyCard = isMobile && (owed || o?.payable) && on('metrics') && (
+    <section className="card" aria-labelledby="home-money">
+      <div className="hstack">
+        <h2 className="card-title fill" id="home-money">{h.owed.money}</h2>
+        {owed && can('reports.view') && can('costs.view') && <Link className="lk" to="/app/reports?report=collections">{h.owed.byProject} ›</Link>}
+      </div>
+      <div className="home-nums">
+        {owed && (
+          <Link to="/app/invoices?tab=unpaid" className="home-num">
+            <span className="t-detail">{h.owed.clientsOwe}</span>
+            <span className="t-num">{inrShort(owed.invoiced)}</span>
+            <span className={owed.overdue > 0 ? 't-detail t-late' : 't-detail'}>{owed.overdue > 0 ? h.owed.overdue(inrShort(owed.overdue), owed.overdueCount) : h.owed.invoiced}</span>
+            {owed.notInvoiced > 0 && <span className="t-detail">{h.owed.plusSchedule(inrShort(owed.notInvoiced))}</span>}
+          </Link>
+        )}
+        {o?.payable && (
+          <Link to="/app/purchase/bills" className="home-num">
+            <span className="t-detail">{h.owed.youOwe}</span>
+            <span className="t-num">{inrShort(o.payable.owed)}</span>
+            <span className={o.payable.overdueBills > 0 ? 't-detail t-late' : 't-detail'}>{h.owed.bills(o.payable.bills, o.payable.overdueBills)}</span>
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+
+  /* ---- Numbers: the same four figures for a week, a month or a quarter ---- */
+  const moved = o
+    ? ([
+        o.leads && { k: 'leads', cur: o.leads.added, prev: o.leads.addedPrev },
+        o.visits && { k: 'visits', cur: o.visits.count, prev: o.visits.prev },
+        o.quotes && { k: 'quotes', cur: o.quotes.value, prev: o.quotes.prevValue },
+        o.booked && { k: 'booked', cur: o.booked.value, prev: o.booked.prevValue },
+      ].filter(Boolean) as Array<{ k: string; cur: number; prev: number }>)
+    : [];
+  const up = moved.filter((m) => m.cur > m.prev).map((m) => h.n.names[m.k]!);
+  const down = moved.filter((m) => m.cur < m.prev).map((m) => h.n.names[m.k]!);
+  const trend = !moved.length ? '' : !down.length && up.length === moved.length ? h.n.allUp(h.n.last[range]!) : !down.length && !up.length ? h.n.allSame(h.n.last[range]!) : h.n.mixed(up, down, h.n.last[range]!);
+  const numbersCard = o && moved.length > 0 && on('metrics') && (
+    <section className="card" aria-labelledby="home-numbers">
+      <div className="hstack">
+        <h2 className="card-title fill" id="home-numbers">{h.n.title}</h2>
+        <span className="seg" role="group" aria-label={h.rangeLabel}>
+          {(['week', 'month', 'quarter'] as const).map((r) => (
+            <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'is-on' : undefined} onClick={() => setRange(r)}>
+              {h.n.ranges[r]}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="home-nums">
+        {o.leads && (
+          <Link to="/app/leads" className="home-num">
+            <span className="t-num">{o.leads.added}</span>
+            <span className="t-detail">{h.n.leads}</span>
+          </Link>
+        )}
+        {o.visits && (
+          <Link to="/app/site-visits" className="home-num">
+            <span className="t-num">{o.visits.count}</span>
+            <span className="t-detail">{h.n.visits}</span>
+          </Link>
+        )}
+        {o.quotes && (
+          <Link to="/app/quotations" className="home-num">
+            <span className="t-num">{inrShort(o.quotes.value)}</span>
+            <span className="t-detail">{h.n.quotes(o.quotes.count)}</span>
+          </Link>
+        )}
+        {o.booked && (
+          <Link to="/app/pipeline" className="home-num">
+            <span className="t-num">{inrShort(o.booked.value)}</span>
+            <span className="t-detail">{h.n.booked(o.booked.count)}</span>
+          </Link>
+        )}
+      </div>
+      {trend && <p className="t-detail home-gap">{trend}</p>}
+    </section>
+  );
+
+  /* ---- Open pipeline: the total printed, then each stage ---- */
+  const openStages = (pipelineStages ?? []).filter((st) => st.kind === 'open');
+  const wonStages = (pipelineStages ?? []).filter((st) => st.kind === 'won');
+  const openTotal = openStages.reduce((s, st) => s + st.value, 0);
+  const openCount = openStages.reduce((s, st) => s + st.count, 0);
+  const maxStage = Math.max(1, ...openStages.map((st) => st.value));
+  const stageLink = (name: string) => listLink('/app/pipeline?view=list', { filters: [{ col: 'stage', op: 'in', value: name, quick: true }] });
+  const pipelineCard = pipelineStages && on('pipeline') && (
+    <section className="card" aria-labelledby="home-pipeline">
+      <div className="hstack">
+        <h2 className="card-title fill" id="home-pipeline">{h.p.title}</h2>
+        <span className="t-title">{inrShort(openTotal)}</span>
+      </div>
+      {isMobile ? (
+        <p className="t-detail home-gap">
+          {[h.p.line(inrShort(openTotal), openCount), ...openStages.filter((st) => st.count > 0).map((st) => `${st.name} ${inrShort(st.value)}`), ...wonStages.filter((st) => st.count > 0).map((st) => `${h.p.booked} ${inrShort(st.value)} in ${st.count}`)].join(' · ')}
+        </p>
+      ) : (
+        <ul className="home-stages">
+          {openStages.map((st) => (
+            <li key={st.id}>
+              <Link to={stageLink(st.name)} className="home-stage">
+                <span className="fill">{st.name}</span>
+                <span className="bar home-stage-bar" aria-hidden="true">
+                  <span className="bar-fill" data-w={Math.round((st.value / maxStage) * 10)} />
+                </span>
+                <span className="t-detail home-stage-n">{st.count ? `${inrShort(st.value)} · ${st.count}` : '0'}</span>
+              </Link>
+            </li>
+          ))}
+          {wonStages.map((st) => (
+            <li key={st.id}>
+              <Link to={stageLink(st.name)} className="home-stage t-good">
+                <span className="fill">{h.p.booked}</span>
+                <span className="home-stage-n">{`${inrShort(st.value)} · ${st.count}`}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="home-gap"><Link className="lk" to="/app/pipeline">{h.p.open}</Link></p>
+    </section>
+  );
+
+  /* ---- How the business is doing (owners) ---- */
+  const weeksCard = leadsByWeek && on('charts') && (
+    <section className="card">
+      <div className="hstack">
+        <h2 className="card-title fill">{h.chartWeeks}</h2>
+        <span className="t-detail">{h.weeks8}</span>
+      </div>
+      <ColumnChart
+        narrow
+        label={h.chartWeeks}
+        data={leadsByWeek.map((w) => {
+          const start = `${w.week}T00:00:00+05:30`;
+          const end = new Date(new Date(start).getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
+          return { label: weekFmt.format(new Date(start)), value: w.count, to: listLink('/app/leads', { filters: [{ col: 'created', op: 'after', value: w.week }, { col: 'created', op: 'before', value: end }] }) };
+        })}
+      />
+    </section>
+  );
+  const sourcesCard = leadsBySource && on('charts') && (
+    <section className="card">
+      <div className="hstack">
+        <h2 className="card-title fill">{h.chartSources}</h2>
+        <span className="t-detail">{h.days90}</span>
+      </div>
+      {leadsBySource.length ? <BarChart label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count, to: listLink('/app/leads', { filters: [{ col: 'source', op: 'in', value: x.source, quick: true }] }) }))} /> : <p className="t-detail home-gap">{h.chartEmpty}</p>}
+    </section>
+  );
+  const team = o?.team && o.team.length > 0 && isOwner && on('team') ? o.team : null;
+  const teamTable = team && (
+    <table className="ptable">
+      <thead>
+        <tr>
+          <th>{h.colOwner}</th>
+          <th className="r">{h.teamBooked}</th>
+          <th className="r">{h.teamWonShort}</th>
+          <th className="r">{h.teamOpenShort}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {team.map((m) => (
+          <tr key={m.userId}>
+            <td>{m.name}</td>
+            <td className="r">{inrShort(m.booked)}</td>
+            <td className="r">{m.won}</td>
+            <td className="r">{inrShort(m.open)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  const teamCard = team && (
+    <section className="card">
+      <h2 className="card-title">{h.teamMonth[range]}</h2>
+      {teamTable}
+    </section>
+  );
+  const hasBiz = Boolean(weeksCard || sourcesCard || teamCard);
+
+  const wants = (l: NonNullable<Dashboard['newLeads']>[number]) => [l.service, l.locality ?? l.city].filter(Boolean).join(', ');
+  const leadsShown = (newLeads ?? []).slice(0, isMobile ? 3 : 6);
+  const leadsCard = newLeads && on('newLeads') && (
+    <section className="card">
+      <div className="hstack">
+        <h2 className="card-title fill">{h.newLeads}</h2>
+        <Link className="lk" to="/app/leads">{h.viewAllLeads}</Link>
+      </div>
+      {newLeads.length === 0 ? (
+        <p className="t-detail home-gap">{h.noLeads}</p>
+      ) : isMobile ? (
+        <ul className="home-list">
+          {leadsShown.map((l) => (
+            <li key={l.id} className="item">
+              <span className="item-main">
+                <Link to={`/app/leads/${l.id}`} className="lk">{l.name}</Link>
+                <span className="item-detail">{[l.source, l.city].filter(Boolean).join(' · ')}</span>
+              </span>
+              <Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{labelOf(options?.statuses, l.status)}</Lozenge>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <table className="ptable">
+          <thead>
+            <tr>
+              <th>{h.colName}</th>
+              <th>{h.colSource}</th>
+              <th>{h.colWants}</th>
+              <th>{h.colStage}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {leadsShown.map((l) => (
+              <tr key={l.id}>
+                <td><Link to={`/app/leads/${l.id}`} className="lk">{l.name}</Link></td>
+                <td>{l.source}</td>
+                <td>{wants(l) || <span className="t-detail">{h.notFilled}</span>}</td>
+                <td><Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{labelOf(options?.statuses, l.status)}</Lozenge></td>
               </tr>
-            </thead>
-            <tbody>
-              {o.team.map((m) => (
-                <tr key={m.userId}>
-                  <td>
-                    <span className="cell-person">
-                      <Initials name={m.name} small title={false} />
-                      {m.name}
-                    </span>
-                  </td>
-                  <td className="num">{inrShort(m.booked)}</td>
-                  <td className="num">{m.won}</td>
-                  <td className="num">{inrShort(m.open)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-    ) : null,
-    newLeads: newLeads ? (
-        <section className="panel">
-          <div className="panel-head">
-            <h2 className="panel-title">{h.newLeads}</h2>
-            <Link to="/app/leads">{h.viewAllLeads}</Link>
-          </div>
-          {newLeads.length === 0 ? (
-            <p className="muted">{h.noLeads}</p>
-          ) : (
-            <div className="table-wrap">
-              <table className="dtable">
-                <thead>
-                  <tr>
-                    <th>{h.colName}</th>
-                    <th>{h.colSource}</th>
-                    <th>{h.colProject}</th>
-                    <th>{h.colCity}</th>
-                    <th className="r">{h.colBudget}</th>
-                    <th>{h.colStage}</th>
-                    <th>{h.colOwner}</th>
-                    <th>{labels.leads.addedCol}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {newLeads.map((l) => (
-                    <tr key={l.id}>
-                      <td>
-                        <Link to={`/app/leads/${l.id}`} className="cell-main">{l.name}</Link>
-                      </td>
-                      <td>{l.source}</td>
-                      <td>{l.service ?? '—'}</td>
-                      <td>{[l.locality, l.city].filter(Boolean).join(', ') || '—'}</td>
-                      <td className="r">{l.budget ?? '—'}</td>
-                      <td>
-                        <Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{labelOf(options?.statuses, l.status)}</Lozenge>
-                      </td>
-                      <td>{l.ownerName ? <Initials name={l.ownerName} small /> : '—'}</td>
-                      <td>{formatDate(l.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-    ) : null,
-  };
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+  const recentList = (
+    <ul className="home-list">
+      {recent.map((x) => (
+        <li key={`${x.kind}-${x.id}`} className="item item-sm">
+          <span className="pill">{h.recentKinds[x.kind]}</span>
+          <Link to={x.href} className="lk home-recent-name">{x.title}</Link>
+          <span className="t-detail">{h.since(timeAgo(x.at))}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  const recentCard = on('recent') && recent.length > 0 && (
+    <section className="card">
+      <div className="hstack">
+        <h2 className="card-title fill">{h.recentTitle}</h2>
+        <span className="t-detail">{h.recentCount(recent.length)}</span>
+      </div>
+      {recentList}
+    </section>
+  );
+
+  const showToday = on('attention') || on('meetings') || on('tasks');
+  const side = [
+    { k: 'metrics' as WidgetKey, node: owedCard, id: 'owed' },
+    { k: 'metrics' as WidgetKey, node: numbersCard, id: 'numbers' },
+    { k: 'pipeline' as WidgetKey, node: pipelineCard, id: 'pipeline' },
+  ]
+    .filter((x) => x.node)
+    .sort((a, b) => order(a.k) - order(b.k));
+
   return (
     <div className="home">
-      <header className="home-head">
-        <div>
-          <p className="home-date">{dateFmt.format(new Date())}</p>
-          <h1 className="home-greeting">{h.greetingTime(greetingWord(), (user?.name ?? '').split(' ')[0] ?? '')}</h1>
+      <header className="hstack">
+        <div className="fill">
+          <p className="page-sub">{dateFmt.format(new Date())}</p>
+          <h1 className="page-title">{h.greetingTime(greetingWord(), (user?.name ?? '').split(' ')[0] ?? '')}</h1>
         </div>
-        <span className="quick-actions">
-          <Button onClick={() => setCustomising(true)}>{h.customise}</Button>
-          <IconButton icon={SidebarIcon} label={panelOpen ? h.hidePanel : h.showPanel} isSelected={panelOpen} onClick={() => setPanel(!panelOpen)} />
-        </span>
+        <Button spacing="compact" onClick={() => setCustomising(true)}>{isMobile ? h.customiseShort : h.customise}</Button>
       </header>
-      {steps && setupLeft > 0 && !hideSetup && setupLeft > 1 && (
-        <section className="rcard setup">
-          <div className="rcard-head">
-            <h2 className="rcard-title">{h.setupProgress(5 - setupLeft, 5)}</h2>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                localStorage.setItem('archcrm.setup.hidden', '1');
-                setHideSetup(true);
-              }}
-            >
-              {h.hideSetup}
-            </button>
-          </div>
-          <meter className="setup-meter" min={0} max={5} value={5 - setupLeft} aria-label={h.setupProgress(5 - setupLeft, 5)} />
-          <ol className="setup-steps">
-            {(
-              [
-                ['firm', '/app/settings/firm'],
-                ['team', '/app/settings/users'],
-                ['source', '/app/settings/lead-sources'],
-                ['rates', '/app/quotations/catalogue'],
-                ['lead', '/app/leads/new'],
-              ] as const
-            ).map(([k, to]) => (
-              <li key={k} className={steps[k] ? 'is-done' : undefined}>
-                <span className="setup-check" aria-hidden="true">{steps[k] ? '✓' : ''}</span>
-                <span className="setup-text">
-                  <span className="setup-name">{h.setup[k]!.name}</span>
-                  <span className="muted">{h.setup[k]!.about}</span>
-                </span>
-                {!steps[k] && <Link to={to}>{h.setup[k]!.action}</Link>}
+
+      {steps && stepsDone < setupOrder.length && !hideSetup && (
+        <section className="card home-setup" aria-label={h.setupProgress(stepsDone, setupOrder.length)}>
+          <p className="t-title home-setup-title">{h.setupProgress(stepsDone, setupOrder.length)}</p>
+          <ul className="home-setup-steps">
+            {setupOrder.map((k) => (
+              <li key={k} className={steps[k] ? 'ck is-done' : 'ck'} title={h.setup[k]!.about}>
+                <span className="ck-dot" aria-hidden="true">{steps[k] && <CheckMarkIcon label="" size="small" color="currentColor" />}</span>
+                <span>{h.setup[k]!.name}</span>
+                {!steps[k] && <Link className="lk" to={setupLinks[k]}>{h.setup[k]!.action}</Link>}
               </li>
             ))}
-          </ol>
+          </ul>
+          <button type="button" className="lk home-setup-hide" onClick={() => { localStorage.setItem('archcrm.setup.hidden', '1'); setHideSetup(true); }}>{h.hideSetup}</button>
         </section>
       )}
-      {steps && setupLeft === 1 && !hideSetup && (
-        // Nearly set up: one line, not a full card on every visit (design audit).
-        <p className="setup-line">
-          <meter className="setup-meter" min={0} max={5} value={4} aria-label={h.setupProgress(4, 5)} />
-          <span>{h.setupProgress(4, 5)}</span>
-          {(['firm', 'team', 'source', 'rates', 'lead'] as const).filter((k) => !steps[k]).map((k) => (
-            <Link key={k} to={setupLinks[k]}>{h.setup[k]!.action}</Link>
-          ))}
-          <button type="button" className="link-button" onClick={() => { localStorage.setItem('archcrm.setup.hidden', '1'); setHideSetup(true); }}>{h.hideSetup}</button>
-        </p>
-      )}
-      <div className={panelOpen ? 'home-grid has-panel' : 'home-grid'}>
-        <div className="home-main">
-          {layout.filter((w) => w.on).map((w) => (widgets[w.key] ? <div key={w.key} className={`home-slot w-${w.key}`}>{widgets[w.key]}</div> : null))}
-        </div>
-        {panelOpen && <DayPanel />}
+
+      {moneyCard}
+
+      <div className="home-top">
+        {showToday && <TodayCard show={{ attention: on('attention'), meetings: on('meetings'), tasks: on('tasks') }} />}
+        {side.length > 0 && (
+          <div className="home-side">
+            {side.map((x) => (isMobile && x.id === 'owed' ? null : <div key={x.id} className="home-side-slot">{x.node}</div>))}
+          </div>
+        )}
       </div>
-      {customising && <CustomiseHome layout={layout} onSave={(l) => { saveLayout(l); setCustomising(false); }} onClose={() => setCustomising(false)} />}
+
+      {hasBiz && !isMobile && (
+        <>
+          <div className="hstack">
+            <h2 className="card-title fill">{h.biz}</h2>
+            <span className="t-detail">{h.bizHint}</span>
+          </div>
+          <div className="g3">
+            {weeksCard}
+            {sourcesCard}
+            {teamCard}
+          </div>
+        </>
+      )}
+      {hasBiz && isMobile && (
+        <section className="card home-folds">
+          <h2 className="nav-group-title">{h.biz}</h2>
+          {leadsByWeek && on('charts') && (
+            <Fold title={h.chartWeeks} summary={`${h.chartWeeksSub}. ${leadsByWeek.at(-2)?.count ?? 0} last week, ${leadsByWeek.at(-1)?.count ?? 0} this week`}>
+              <ColumnChart narrow label={h.chartWeeks} data={leadsByWeek.map((w) => ({ label: weekFmt.format(new Date(`${w.week}T00:00:00+05:30`)), value: w.count }))} />
+            </Fold>
+          )}
+          {leadsBySource && on('charts') && leadsBySource.length > 0 && (
+            <Fold title={h.chartSources} summary={leadsBySource.slice(0, 6).map((x) => `${x.source} ${x.count}`).join(' · ')}>
+              <BarChart label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count }))} />
+            </Fold>
+          )}
+          {team && (
+            <Fold title={h.teamMonth[range]!} summary={team.slice(0, 2).map((m) => `${m.name}: ${inrShort(m.booked)} booked, ${m.won} won, ${inrShort(m.open)} open`).join(' · ')}>
+              <div className="table-wrap">{teamTable}</div>
+            </Fold>
+          )}
+        </section>
+      )}
+
+      {(leadsCard || recentCard) && !isMobile && (
+        <div className="g2">
+          {leadsCard}
+          {recentCard}
+        </div>
+      )}
+      {isMobile && leadsCard}
+      {isMobile && on('recent') && recent.length > 0 && (
+        <section className="card home-folds">
+          <Fold title={h.recentTitle} summary={`${h.recentCount(recent.length)}: ${recent.slice(0, 3).map((x) => x.title).join(', ')}${recent.length > 3 ? ` and ${recent.length - 3} more` : ''}`}>
+            {recentList}
+          </Fold>
+        </section>
+      )}
+
+      {customising && <CustomiseHome layout={layout} onSave={(l) => { saveLayoutTo(l); setLayout(l); setCustomising(false); }} onClose={() => setCustomising(false)} />}
     </div>
   );
 }

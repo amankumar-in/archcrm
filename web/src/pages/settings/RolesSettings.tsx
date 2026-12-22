@@ -1,5 +1,5 @@
-import Button from '@atlaskit/button/new';
-import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
+import Button from '../../ui/Button';
+import { ArrowRightIcon } from '../../ui/icons';
 import Lozenge from '../../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';

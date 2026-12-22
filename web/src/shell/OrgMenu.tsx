@@ -1,6 +1,7 @@
 import { DropdownItem, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import { ChevronDownIcon } from '../ui/icons';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Initials } from '../components/Initials';
 import { API_URL } from '../config';
@@ -17,6 +18,8 @@ const t = labels.org;
 export function OrgMenu() {
   const { workspace, workspaces, switchWorkspace, can } = useSession();
   const navigate = useNavigate();
+  // If the logo file cannot be shown, the organization's initials stand in (never a broken picture).
+  const [logoFailed, setLogoFailed] = useState(false);
   if (!workspace) return null;
   return (
     <DropdownMenu<HTMLButtonElement>
@@ -25,7 +28,7 @@ export function OrgMenu() {
       trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
         <button {...props} ref={triggerRef} type="button" className="org-trigger" aria-label={t.menu(workspace.name)}>
           <span className="org-logo">
-            {workspace.logoKey ? <img src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" /> : <Initials name={workspace.name} title={false} />}
+            {workspace.logoKey && !logoFailed ? <img src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" onError={() => setLogoFailed(true)} /> : <Initials name={workspace.name} title={false} />}
           </span>
           <span className="org-name">{workspace.name}</span>
           <ChevronDownIcon label="" size="small" color="currentColor" />

@@ -174,9 +174,10 @@ export const fromLocalInput = (value: string) => (value ? new Date(value).toISOS
 export const statusAppearance: Record<string, 'default' | 'inprogress' | 'moved' | 'removed' | 'success'> = {
   new: 'inprogress',
   attempting: 'moved',
-  contacted: 'inprogress',
+  // Colour by meaning: blue = new, amber = needs you, green = moved forward, grey = everything neutral. Red is kept for late.
+  contacted: 'default',
   qualified: 'success',
-  unqualified: 'removed',
+  unqualified: 'default',
   converted: 'success',
 };
 

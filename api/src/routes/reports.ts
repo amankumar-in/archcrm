@@ -15,7 +15,7 @@ import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { firstResponseAtSql, overdueTaskSql } from '../lib/counts.js';
 import { lostReasons } from '../modules/deal-options.js';
-import { allocate } from '../lib/milestones.js';
+import { scheduleDues } from '../lib/figures.js';
 
 export const reportKeys = ['funnel', 'sources', 'acquisition', 'forecast', 'team', 'response', 'winloss', 'visits', 'collections', 'margin'] as const;
 export type ReportKey = (typeof reportKeys)[number];
@@ -337,30 +337,7 @@ async function received(q: Q) {
 async function collections(q: Q, p: Q): Promise<Report> {
   // What clients owe now: milestones that are due (booking advance, or their stage is done) less what
   // was paid, with payments applied to the schedule exactly as the project page does.
-  const ms = await rows<{ id: string; project_id: string; number: number; name: string; client_name: string; due: number; is_due: boolean; due_on: string | null; position: number }>(sql`
-    select m.id, pr.id as project_id, pr.number, pr.name, pr.client_name, m.position,
-      round(pr.contract_value * m.percent / 100)::bigint as due,
-      (m.stage_id is null or st.status = 'done') as is_due,
-      coalesce(st.actual_end, pr.start_date, (pr.created_at at time zone 'Asia/Kolkata')::date)::text as due_on
-    from project_milestone m
-    join project pr on pr.id = m.project_id
-    left join project_stage st on st.id = m.stage_id
-    where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and pr.contract_value is not null ${ownerIs(sql`pr.manager_id`, q)}
-    order by pr.id, m.position`);
-  const pays = await rows<{ project_id: string; milestone_id: string | null; amount: number }>(sql`
-    select pay.project_id, pay.milestone_id, (pay.amount + pay.tds) as amount from project_payment pay join project pr on pr.id = pay.project_id
-    where pr.workspace_id = ${q.ws} order by pay.received_on, pay.created_at`);
-  const due = [...new Set(ms.map((m) => m.project_id))].flatMap((pid) =>
-    allocate(
-      ms.filter((m) => m.project_id === pid).map((m) => ({ ...m, due: n(m.due) })),
-      pays.filter((x) => x.project_id === pid).map((x) => ({ milestoneId: x.milestone_id, amount: n(x.amount) })),
-    )
-      .filter((m) => m.is_due)
-      .map((m) => ({ ...m, amount: m.due })),
-  );
-  const today = istToday();
-  const age = (d: string | null) => (d ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000)) : 0);
-  const open = due.map((r) => ({ ...r, balance: Math.max(0, n(r.amount) - n(r.received)), days: age(r.due_on) })).filter((r) => r.balance > 0);
+  const { open } = await scheduleDues(q.ws, q.owners ?? null);
   const buckets = [
     ['0–30 days', 0, 30],
     ['31–60 days', 31, 60],

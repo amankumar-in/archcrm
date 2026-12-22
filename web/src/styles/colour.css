@@ -75,20 +75,18 @@
   font: var(--ds-font-body-small);
 }
 
-/* Status tags (approved design .loz): meaning-only colour. */
+/* Status tags: a pill, coloured only by meaning (see ui.css .pill). */
 .loz {
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  block-size: 1.25rem;
   max-inline-size: 100%;
-  padding: 0 var(--ds-space-075);
+  padding: var(--ds-space-025) var(--ds-space-125, 0.625rem);
   overflow: hidden;
-  border-radius: var(--ds-radius-xsmall);
+  border-radius: var(--ds-radius-full);
   background-color: var(--ds-background-neutral);
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-medium);
+  color: var(--app-pill-text);
+  font: var(--app-font-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -114,9 +112,8 @@
 }
 
 .loz-new {
-  /* "Discovery" is purple in ADS, and purple is not used in this product: teal instead. */
-  background-color: var(--ds-background-accent-teal-subtlest);
-  color: var(--ds-text-accent-teal);
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
 }
 
 /* ---------- Record pages (approved design: path, tabs, two columns) ---------- */
@@ -413,68 +410,6 @@
 .settings-main {
   min-inline-size: 0;
   max-inline-size: 64rem;
-}
-
-/* Person colours: one bold accent per person, white initials (Jira, HubSpot). No purple. */
-.avatar-initials.av-1 {
-  background-color: var(--ds-background-accent-blue-bolder);
-  color: var(--ds-text-inverse);
-}
-
-.avatar-initials.av-2 {
-  background-color: var(--ds-background-accent-teal-bolder);
-  color: var(--ds-text-inverse);
-}
-
-.avatar-initials.av-3 {
-  background-color: var(--ds-background-accent-green-bolder);
-  color: var(--ds-text-inverse);
-}
-
-.avatar-initials.av-4 {
-  background-color: var(--ds-background-accent-orange-bolder);
-  color: var(--ds-text-inverse);
-}
-
-.avatar-initials.av-5 {
-  background-color: var(--ds-background-accent-red-bolder);
-  color: var(--ds-text-inverse);
-}
-
-.avatar-initials.av-6 {
-  background-color: var(--ds-background-accent-yellow-bolder);
-  color: var(--ds-text-inverse);
-}
-
-/* Dark mode: ADS's dark "subtler" accents match the light "bolder" ones, so a person keeps the same colour in both themes. */
-html[data-color-mode="dark"] .avatar-initials.av-1 {
-  background-color: var(--ds-background-accent-blue-subtler);
-  color: var(--ds-text);
-}
-
-html[data-color-mode="dark"] .avatar-initials.av-2 {
-  background-color: var(--ds-background-accent-teal-subtler);
-  color: var(--ds-text);
-}
-
-html[data-color-mode="dark"] .avatar-initials.av-3 {
-  background-color: var(--ds-background-accent-green-subtler);
-  color: var(--ds-text);
-}
-
-html[data-color-mode="dark"] .avatar-initials.av-4 {
-  background-color: var(--ds-background-accent-orange-subtler);
-  color: var(--ds-text);
-}
-
-html[data-color-mode="dark"] .avatar-initials.av-5 {
-  background-color: var(--ds-background-accent-red-subtler);
-  color: var(--ds-text);
-}
-
-html[data-color-mode="dark"] .avatar-initials.av-6 {
-  background-color: var(--ds-background-accent-yellow-subtler);
-  color: var(--ds-text);
 }
 
 /* A status tag that opens a menu to change it (Jira status button). */

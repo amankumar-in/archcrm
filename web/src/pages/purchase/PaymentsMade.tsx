@@ -2,7 +2,7 @@
 // and a printable payment voucher.
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

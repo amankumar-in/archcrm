@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import { useRef, useState } from 'react';
-import type { NewCoreIconProps } from '@atlaskit/icon';
+import type { NewCoreIconProps } from '../ui/icons';
 
 export interface SwipeAction {
   key: string;

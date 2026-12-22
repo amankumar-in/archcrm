@@ -1,7 +1,7 @@
-import PriorityHighIcon from '@atlaskit/icon/core/priority-high';
-import PriorityHighestIcon from '@atlaskit/icon/core/priority-highest';
-import PriorityLowIcon from '@atlaskit/icon/core/priority-low';
-import PriorityMediumIcon from '@atlaskit/icon/core/priority-medium';
+import { PriorityHighIcon } from '../ui/icons';
+import { PriorityHighestIcon } from '../ui/icons';
+import { PriorityLowIcon } from '../ui/icons';
+import { PriorityMediumIcon } from '../ui/icons';
 
 /** Jira's priority arrows: red for urgent, orange for high, yellow for normal, blue for low. */
 export function PriorityIcon({ priority, label }: { priority: string; label: string }) {

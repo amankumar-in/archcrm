@@ -118,6 +118,7 @@
 /* Lightbox (Google Photos style): one-line header, large edge arrows, zoom, and a thumbnail strip. */
 .lightbox {
   position: fixed;
+
   /* Under ADS layers (menus, flags) so the viewer's dropdowns open above it; above the app's own chrome. */
   z-index: 300;
   inset: 0;

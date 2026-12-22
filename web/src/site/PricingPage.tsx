@@ -1,4 +1,4 @@
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
+import { CheckMarkIcon } from '../ui/icons';
 import { home, homeFaq, planComparison, plans, pricing } from './content';
 import { usePageMeta } from './meta';
 import { PlanCards } from './plans';

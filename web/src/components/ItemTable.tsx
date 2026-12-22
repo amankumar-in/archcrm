@@ -1,7 +1,7 @@
 // One item table for every money document (Zoho's item table on invoices, recurring invoices, bills and purchase
 // orders): item and HSN, any extra columns the document needs, quantity, unit, rate, discount, GST, the line amount and
 // a remove button, with Add line and Add from catalogue under it. On a phone each line becomes a small card.
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';

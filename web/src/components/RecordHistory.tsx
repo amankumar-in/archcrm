@@ -1,6 +1,6 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import CrossIcon from '@atlaskit/icon/core/cross';
+import { CrossIcon } from '../ui/icons';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';

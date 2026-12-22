@@ -1,5 +1,5 @@
 // Settings > Client and vendor pages: their colour, the welcome line, and what clients can see.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { useState } from 'react';
 import { Link } from 'react-router';

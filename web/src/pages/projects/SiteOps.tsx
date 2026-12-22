@@ -1,8 +1,8 @@
 // A project's Materials and Labour tabs (Powerplay's site app): ask the office for material, approve and order it, see
 // what is on site, and mark daily labour attendance. All of it hangs off the project, so costs reach its margin.
-import Button, { IconButton } from '@atlaskit/button/new';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import Button, { IconButton } from '../../ui/Button';
+import { AddIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
 import Lozenge from '@atlaskit/lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

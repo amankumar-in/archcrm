@@ -1,6 +1,6 @@
-import Button, { IconButton } from '@atlaskit/button/new';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import Button, { IconButton } from '../../ui/Button';
+import { AddIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, PageHeader, useConfirm } from '../../components/common';

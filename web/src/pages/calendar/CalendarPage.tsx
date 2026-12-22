@@ -1,6 +1,6 @@
-import NotificationIcon from '@atlaskit/icon/core/notification';
-import CrossIcon from '@atlaskit/icon/core/cross';
-import Button, { IconButton } from '@atlaskit/button/new';
+import { NotificationIcon } from '../../ui/icons';
+import { CrossIcon } from '../../ui/icons';
+import Button, { IconButton } from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';

@@ -1,7 +1,7 @@
 // Create PO from BOQ (Procore's commitment from budget, Buildertrend's PO from estimate): pick lines of the
 // accepted quotation and the quantity still to order; the PO opens with them, at catalogue purchase rates
 // (or the quoted rate less 25%, flagged in the PO's notes).
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

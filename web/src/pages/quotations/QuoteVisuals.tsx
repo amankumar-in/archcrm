@@ -1,7 +1,7 @@
 // Pictures on the quotation (PandaDoc's images in a quote, the leader's research): the designer's renders, 360° views and
 // 3D models, and site photos, from the quote's project, deal and lead. Shown on the editor, the sent quotation and the
 // client's page in the same full-screen viewer as the project gallery; the team picks which ones the client sees.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

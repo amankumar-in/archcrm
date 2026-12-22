@@ -4,7 +4,7 @@ import { MoneyFiles } from '../../components/MoneyFiles';
 // the GST e-invoice panel on an invoice; invoice settings; and the client portal page.
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

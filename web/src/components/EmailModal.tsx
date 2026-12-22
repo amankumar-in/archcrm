@@ -1,6 +1,6 @@
 // Zoho's Send Email dialog, shared by invoices, receipts, bills and purchase orders: To, Cc, Subject and Message,
 // sent by the server, which adds the document's link or details below the message.
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useState } from 'react';
 import { api } from '../lib/api';

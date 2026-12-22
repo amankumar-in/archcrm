@@ -7,12 +7,12 @@ import type { WardrobePlan } from '../../lib/wardrobe';
 // customer, number, dates and validity at the top; one line table with search-as-you-type from the
 // catalogue, free-text rows, section headings and area × rate rows; GST per line, a live total, and
 // autosave as a draft. Templates, tiers and package rates are an optional "Start from template".
-import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import ShowMoreIcon from '@atlaskit/icon/core/show-more-horizontal';
-import DragIcon from '@atlaskit/icon/core/drag-handle-vertical';
+import { ShowMoreHorizontalIcon as ShowMoreIcon } from '../../ui/icons';
+import { DragHandleVerticalIcon as DragIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import TextArea from '@atlaskit/textarea';

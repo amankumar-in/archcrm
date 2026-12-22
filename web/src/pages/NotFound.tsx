@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { useLocation, useNavigate } from 'react-router';
 

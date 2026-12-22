@@ -119,7 +119,7 @@
   color: var(--ds-text-subtlest);
 }
 
-@media (max-width: 63.99rem) {
+@media (width <= 63.99rem) {
   .lay-editor {
     grid-template-columns: minmax(0, 1fr);
   }

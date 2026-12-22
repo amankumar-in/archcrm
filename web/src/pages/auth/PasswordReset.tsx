@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import SectionMessage from '@atlaskit/section-message';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';

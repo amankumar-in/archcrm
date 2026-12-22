@@ -1,4 +1,4 @@
-import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
+import { CheckCircleIcon } from '../../ui/icons';
 import type { ReactNode } from 'react';
 
 /** One choice in a radio group, drawn as a card (Zoho's template picker, Buildertrend's estimate start). */

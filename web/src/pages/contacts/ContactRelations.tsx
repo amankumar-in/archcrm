@@ -1,6 +1,6 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { Label } from '@atlaskit/form';
-import CrossIcon from '@atlaskit/icon/core/cross';
+import { CrossIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';

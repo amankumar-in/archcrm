@@ -1,9 +1,9 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { authClient } from '../../lib/auth-client';
-import { IconButton } from '@atlaskit/button/new';
+import { IconButton } from '../../ui/Button';
 import Field from '@atlaskit/form/field';
-import EyeIcon from '@atlaskit/icon/core/eye-open';
-import EyeOffIcon from '@atlaskit/icon/core/eye-open-strikethrough';
+import { EyeOpenIcon as EyeIcon } from '../../ui/icons';
+import { EyeOpenStrikethroughIcon as EyeOffIcon } from '../../ui/icons';
 import { useState } from 'react';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';

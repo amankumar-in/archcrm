@@ -1,6 +1,6 @@
-import EmailIcon from '@atlaskit/icon/core/email';
-import GlobeIcon from '@atlaskit/icon/core/globe';
-import LinkIcon from '@atlaskit/icon/core/link';
+import { EmailIcon } from '../ui/icons';
+import { GlobeIcon } from '../ui/icons';
+import { LinkIcon } from '../ui/icons';
 import { brandIcons } from './brand-icons';
 import { leadSources, metaNote } from './content';
 

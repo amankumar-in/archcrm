@@ -1,7 +1,7 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../ui/Button';
 import { DatePicker } from '@atlaskit/datetime-picker';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import { AddIcon } from '../ui/icons';
+import { DeleteIcon } from '../ui/icons';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { opLabel, opTakesNothing, opsFor, type FieldTest, type TestField, type TestOp } from '../lib/field-tests';

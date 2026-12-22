@@ -1,5 +1,5 @@
 // The starts and steps of the automation builder that need more than one box (docs/research/automations.md).
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import SectionMessage from '@atlaskit/section-message';
 import Toggle from '@atlaskit/toggle';
 import { Link } from 'react-router';

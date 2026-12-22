@@ -1,5 +1,5 @@
 import { Checkbox } from '@atlaskit/checkbox';
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';

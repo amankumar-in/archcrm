@@ -1,6 +1,6 @@
 import { goToPayu, type PayuForm } from '../../lib/payu';
 import SectionMessage from '@atlaskit/section-message';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { useQuery } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { useEffect, useState, type ReactNode } from 'react';

@@ -1,5 +1,5 @@
 import { CustomFieldInputs } from '../../components/CustomFields';
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { ErrorMessage, Label } from '@atlaskit/form';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { AsyncCreatableSelect } from '@atlaskit/select';

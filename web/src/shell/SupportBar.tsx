@@ -1,5 +1,4 @@
-import Button from '@atlaskit/button/new';
-import { Banner } from '@atlaskit/navigation-system/layout/banner';
+import Button from '../ui/Button';
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
 import { labels } from '../labels';
@@ -48,7 +47,7 @@ function SupportBar() {
 /** In the app: the space above the top bar, so it stays in view on every page and size. */
 export function SupportBanner() {
   const { support } = useSession();
-  return support ? <Banner height={48}><SupportBar /></Banner> : null;
+  return support ? <div className="support-banner"><SupportBar /></div> : null;
 }
 
 /** On pages without the app's menu (print pages, a paused firm). */

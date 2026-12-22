@@ -1,6 +1,6 @@
 // Firm setting: purchase orders above a limit go to an owner before they can be sent, and expenses above one wait to be
 // approved before they count (Zoho's Simple Approval with a "Total >= amount" criterion).
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
 import { TextField } from '../../components/fields';

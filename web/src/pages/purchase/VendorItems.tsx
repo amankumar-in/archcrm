@@ -1,5 +1,5 @@
 // The catalogue items the firm buys from a vendor, on the vendor's page (Programa's supplier on each product).
-import { LinkButton } from '@atlaskit/button/new';
+import { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { DataTable } from '../../components/DataTable';

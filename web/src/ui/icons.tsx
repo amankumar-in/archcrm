@@ -1,0 +1,221 @@
+/**
+ * ArchCRM's icons: one line-drawn set (Lucide), used by every screen through this file, so the set can be changed in one place.
+ * Each takes the same props the screens already passed: label (read out; empty when the icon sits beside its words), color and size.
+ */
+import {
+  ArrowDown,
+  ArrowDownWideNarrow,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpNarrowWide,
+  Banknote,
+  Bell,
+  BookMarked,
+  Building2,
+  Calendar,
+  CalendarPlus,
+  Camera,
+  ChartColumn,
+  ChartGantt,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronsUp,
+  CircleAlert,
+  CircleCheck,
+  CircleDot,
+  CircleHelp,
+  CirclePause,
+  CircleUser,
+  Clipboard,
+  Clock,
+  Columns3,
+  Component,
+  Copy,
+  Download,
+  Ellipsis,
+  EllipsisVertical,
+  Equal,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  File,
+  FileText,
+  Flag,
+  Focus,
+  Folder,
+  Gauge,
+  Globe,
+  GripVertical,
+  History,
+  House,
+  Image,
+  IndianRupee,
+  Info,
+  Lightbulb,
+  Link,
+  List,
+  ListChecks,
+  ListFilter,
+  Lock,
+  LogOut,
+  Mail,
+  Map,
+  MapPin,
+  Megaphone,
+  Menu,
+  MessageCircle,
+  MessageSquare,
+  Minus,
+  Package,
+  PanelRight,
+  Paperclip,
+  Pencil,
+  Phone,
+  Plus,
+  Printer,
+  RefreshCw,
+  Scale,
+  Search,
+  Send,
+  Settings,
+  Share2,
+  Smartphone,
+  SquareCheck,
+  Star,
+  Tag,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+  Upload,
+  User,
+  UserPlus,
+  UserX,
+  Users,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+
+export interface NewCoreIconProps {
+  label: string;
+  color?: string;
+  size?: 'small' | 'medium';
+  spacing?: string;
+  testId?: string;
+}
+
+function make(Shape: LucideIcon, filled = false) {
+  return function Icon({ label, color, size, testId }: NewCoreIconProps) {
+    const px = size === 'small' ? 14 : 18;
+    return <Shape className="icon" width={px} height={px} strokeWidth={1.8} color={color ?? 'currentColor'} fill={filled ? 'currentColor' : 'none'} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true} data-testid={testId} />;
+  };
+}
+
+export const AddIcon = make(Plus);
+export const ArrowDownIcon = make(ArrowDown);
+export const ArrowLeftIcon = make(ArrowLeft);
+export const ArrowRightIcon = make(ArrowRight);
+export const ArrowUpIcon = make(ArrowUp);
+export const AttachmentIcon = make(Paperclip);
+export const BoardIcon = make(Columns3);
+export const BookWithBookmarkIcon = make(BookMarked);
+export const CalendarIcon = make(Calendar);
+export const CalendarPlusIcon = make(CalendarPlus);
+export const CashIcon = make(Banknote);
+export const ChartBarIcon = make(ChartColumn);
+export const CheckCircleIcon = make(CircleCheck);
+export const CheckMarkIcon = make(Check);
+export const CheckboxCheckedIcon = make(SquareCheck);
+export const ChevronDoubleLeftIcon = make(ChevronsLeft);
+export const ChevronDoubleRightIcon = make(ChevronsRight);
+export const ChevronDownIcon = make(ChevronDown);
+export const ChevronLeftIcon = make(ChevronLeft);
+export const ChevronRightIcon = make(ChevronRight);
+export const ChevronUpIcon = make(ChevronUp);
+export const ClipboardIcon = make(Clipboard);
+export const ClockIcon = make(Clock);
+export const CloseIcon = make(X);
+export const CommentIcon = make(MessageSquare);
+export const ComponentIcon = make(Component);
+export const CopyIcon = make(Copy);
+export const CrossIcon = make(X);
+export const DeleteIcon = make(Trash2);
+export const DeviceMobileIcon = make(Smartphone);
+export const DownloadIcon = make(Download);
+export const DragHandleVerticalIcon = make(GripVertical);
+export const EditIcon = make(Pencil);
+export const EmailIcon = make(Mail);
+export const EyeOpenIcon = make(Eye);
+export const EyeOpenStrikethroughIcon = make(EyeOff);
+export const FieldRadioGroupIcon = make(CircleDot);
+export const FileIcon = make(FileText);
+export const FilterIcon = make(ListFilter);
+export const FlagIcon = make(Flag);
+export const FocusAreaIcon = make(Focus);
+export const FolderClosedIcon = make(Folder);
+export const GlobeIcon = make(Globe);
+export const HomeIcon = make(House);
+export const ImageIcon = make(Image);
+export const InformationCircleIcon = make(Info);
+export const LayoutTwoColumnsSidebarRightIcon = make(PanelRight);
+export const LightbulbIcon = make(Lightbulb);
+export const LinkIcon = make(Link);
+export const LinkExternalIcon = make(ExternalLink);
+export const ListBulletedIcon = make(List);
+export const ListChecklistIcon = make(ListChecks);
+export const LocationIcon = make(MapPin);
+export const LockLockedIcon = make(Lock);
+export const LogOutIcon = make(LogOut);
+export const MegaphoneIcon = make(Megaphone);
+export const MenuIcon = make(Menu);
+export const MinusIcon = make(Minus);
+export const NotificationIcon = make(Bell);
+export const OfficeBuildingIcon = make(Building2);
+export const PageIcon = make(File);
+export const PeopleGroupIcon = make(Users);
+export const PersonIcon = make(User);
+export const PersonAddIcon = make(UserPlus);
+export const PersonAvatarIcon = make(CircleUser);
+export const PhoneIcon = make(Phone);
+export const PriorityHighIcon = make(ChevronUp);
+export const PriorityHighestIcon = make(ChevronsUp);
+export const PriorityLowIcon = make(ChevronDown);
+export const PriorityMediumIcon = make(Equal);
+export const QuestionCircleIcon = make(CircleHelp);
+export const RefreshIcon = make(RefreshCw);
+export const ScalesIcon = make(Scale);
+export const ScorecardIcon = make(Gauge);
+export const SearchIcon = make(Search);
+export const SettingsIcon = make(Settings);
+export const ShareIcon = make(Share2);
+export const ShowMoreHorizontalIcon = make(Ellipsis);
+export const ShowMoreVerticalIcon = make(EllipsisVertical);
+export const SortAscendingIcon = make(ArrowUpNarrowWide);
+export const SortDescendingIcon = make(ArrowDownWideNarrow);
+export const StarStarredIcon = make(Star, true);
+export const StarUnstarredIcon = make(Star);
+export const StatusErrorIcon = make(CircleAlert);
+export const StatusInformationIcon = make(Info);
+export const StatusSuccessIcon = make(CircleCheck);
+export const StatusWarningIcon = make(TriangleAlert);
+export const TagIcon = make(Tag);
+export const TaskIcon = make(SquareCheck);
+export const TimelineIcon = make(ChartGantt);
+export const UndoIcon = make(Undo2);
+export const WarningIcon = make(TriangleAlert);
+export const BoxIcon = make(Package);
+export const CameraIcon = make(Camera);
+export const HistoryIcon = make(History);
+export const MapIcon = make(Map);
+export const PauseIcon = make(CirclePause);
+export const PrintIcon = make(Printer);
+export const RupeeIcon = make(IndianRupee);
+export const SendIcon = make(Send);
+export const UploadIcon = make(Upload);
+export const UserXIcon = make(UserX);
+export const WhatsappIcon = make(MessageCircle);

@@ -1,7 +1,7 @@
-import { IconButton, LinkButton } from '@atlaskit/button/new';
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
-import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
-import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import { IconButton, LinkButton } from '../ui/Button';
+import { ChevronDownIcon } from '../ui/icons';
+import { ChevronLeftIcon } from '../ui/icons';
+import { ChevronRightIcon } from '../ui/icons';
 import { BottomSheet, SheetChoices } from './Phone';
 import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -13,7 +13,7 @@ import { useIsMobile } from '../shell/use-is-mobile';
 
 const h = labels.hsRecord;
 
-import type { NewCoreIconProps } from '@atlaskit/icon';
+import type { NewCoreIconProps } from '../ui/icons';
 type IconLike = ComponentType<NewCoreIconProps>;
 export interface RoundAction {
   key: string;

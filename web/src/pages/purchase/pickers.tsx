@@ -1,6 +1,6 @@
 // Pickers and small dialogs shared by the purchase screens: vendor and project search, "paid through" accounts,
 // a date-with-note dialog (expected delivery or payment), and the Comments & History panel.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Label } from '@atlaskit/form';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { AsyncSelect, CreatableSelect } from '@atlaskit/select';

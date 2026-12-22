@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
@@ -30,10 +30,10 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { toast } from '../../components/Toast';
 import { EVENT_COLORS, inZone, zonedInstant } from '../../lib/calendar';
-import CrossIcon from '@atlaskit/icon/core/cross';
-import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
-import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
-import { IconButton } from '@atlaskit/button/new';
+import { CrossIcon } from '../../ui/icons';
+import { ChevronLeftIcon } from '../../ui/icons';
+import { ChevronRightIcon } from '../../ui/icons';
+import { IconButton } from '../../ui/Button';
 import { createPortal } from 'react-dom';
 
 const t = labels.calendar;

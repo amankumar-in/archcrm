@@ -10,16 +10,6 @@
   white-space: nowrap;
 }
 
-.profile-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--ds-space-025);
-  border: 0;
-  border-radius: var(--ds-radius-full);
-  background: none;
-  cursor: pointer;
-}
 
 .profile-trigger:hover {
   background-color: var(--ds-background-neutral-subtle-hovered);
@@ -34,10 +24,16 @@
 }
 
 .profile-avatar .avatar-initials {
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-bold);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--app-avatar-bg);
+  color: var(--app-avatar-text);
+  font: var(--app-font-group);
+  object-fit: cover;
 }
 
 .profile-text {
@@ -61,26 +57,6 @@
 .profile-meta {
   font: var(--ds-font-body-small);
   color: var(--ds-text-subtle);
-}
-
-/* Page area. Phones get a smaller gutter and room for the tab bar. */
-.page {
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-block-size: 100%;
-  padding: var(--ds-space-150) var(--ds-space-150) calc(var(--ds-space-1000, 5rem) + env(safe-area-inset-bottom));
-}
-
-/* Full width at every size, like the approved design: no centred column on wide screens. */
-@media (width >= 48rem) {
-  .page {
-    padding: var(--ds-space-200);
-  }
-}
-
-/* Approved design (style C): a light grey canvas (#F4F6F8) with white panels, tables and cards on it. */
-#main-content {
-  background-color: var(--ds-surface-sunken);
 }
 
 /* Phone tab bar: fixed to the bottom on small screens, hidden from tablets up. */
@@ -135,127 +111,7 @@
   white-space: nowrap;
 }
 
-/* The ADS logo link wraps our logo; keep it free of link underline. */
-a:has(.logo),
-a:has(.logo-mark) {
-  text-decoration: none;
-}
 
-/* ADS sizes the layout with 100vh. On Android Chrome that is the height with the address bar
-   hidden, so the whole page (header and menu included) slides by the bar's height when you swipe.
-   Use the dynamic viewport height instead, and let only the page area and the menu scroll. */
-html:has(#unsafe-design-system-page-layout-root),
-html:has(#unsafe-design-system-page-layout-root) body {
-  block-size: 100dvh;
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
-#unsafe-design-system-page-layout-root {
-  min-block-size: 100dvh;
-}
-
-#main-content,
-nav[data-layout-slot][aria-label='Main menu'] {
-  /* ADS layout variables: banner and top bar heights. */
-  /* stylelint-disable-next-line custom-property-pattern */
-  block-size: calc(100dvh - var(--n_bnrM, 0px) - var(--n_tNvM, 0px));
-  overscroll-behavior: contain;
-}
-
-/* While the phone menu is open, the page behind it stays still. */
-@media (width < 64rem) {
-  html:has(nav[data-layout-slot][data-visible*='small']) #main-content {
-    overflow: hidden;
-  }
-
-  nav[data-layout-slot][data-visible*='small'] {
-    overflow-y: auto;
-  }
-
-  /* A dim backdrop behind the open menu, as on Jira and HubSpot mobile; tapping it closes the menu. */
-  html:has(nav[data-layout-slot][data-visible*='small']) #main-content::before {
-    position: fixed;
-    z-index: 1;
-    inset: 0;
-    background-color: var(--ds-blanket);
-    content: "";
-  }
-}
-
-/* The pipeline board uses the full width so every stage column fits. */
-
-
-/* ---------- Top bar: search, Create, notifications, help, avatar ---------- */
-.top-middle {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--ds-space-100);
-  inline-size: min(40rem, 60vw);
-  min-inline-size: 0;
-}
-
-.top-search {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--ds-space-100);
-  min-inline-size: 0;
-  block-size: 2rem;
-  padding: 0 var(--ds-space-100);
-  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-input);
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body);
-  text-align: start;
-  cursor: text;
-}
-
-.top-search-text {
-  flex: 1;
-  text-align: start;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.top-search:hover {
-  background-color: var(--ds-background-input-hovered);
-}
-
-.top-search-key {
-  padding: 0 var(--ds-space-050);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  font: var(--ds-font-body-small);
-}
-
-@media (width < 48rem) {
-  .top-search-key {
-    display: none;
-  }
-}
-
-.top-icon-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 2rem;
-  block-size: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ds-radius-medium);
-  background: none;
-  color: var(--ds-icon);
-  cursor: pointer;
-}
-
-.top-icon-btn:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
-}
 
 .top-badge {
   position: absolute;
@@ -393,68 +249,6 @@ form,
   margin-block-start: 0;
 }
 
-/* Create menu: wide enough for an icon, a name and a short description, as in Atlassian products. */
-.create-menu {
-  min-inline-size: 18rem;
-}
-
-/* Tablet icon rail (48rem to 64rem): fixed on the left under the top bar; the page moves over to make room. */
-.tablet-rail {
-  display: none;
-}
-
-@media (width >= 48rem) and (width < 64rem) {
-  .tablet-rail {
-    position: fixed;
-    z-index: 2;
-    inset-block: 3rem 0;
-    inset-inline-start: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--ds-space-025);
-    inline-size: 4.5rem;
-    padding: var(--ds-space-100) var(--ds-space-050);
-    overflow-y: auto;
-    border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
-    background-color: var(--ds-surface);
-  }
-
-  #main-content .page {
-    inline-size: auto;
-    margin-inline-start: 4.5rem;
-  }
-}
-
-.rail-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-025);
-  padding: var(--ds-space-075) var(--ds-space-025);
-  border-radius: var(--ds-radius-medium);
-  color: var(--ds-text-subtle);
-  text-align: center;
-  text-decoration: none;
-}
-
-.rail-item:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
-  color: var(--ds-text);
-  text-decoration: none;
-}
-
-.rail-item.is-active {
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
-}
-
-.rail-label {
-  max-inline-size: 100%;
-  overflow: hidden;
-  font: var(--ds-font-body-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .search-hit-text {
   display: flex;
@@ -739,53 +533,6 @@ form,
 
 /* .route-error is styled in index.html, so it still looks right when this stylesheet or the theme failed to load. */
 
-/* Recent projects under Projects in the side menu (Jira's recent projects). */
-.nav-recent {
-  list-style: none;
-}
-
-.nav-recent-link {
-  display: block;
-  overflow: hidden;
-  padding: var(--ds-space-050) var(--ds-space-100) var(--ds-space-050) var(--ds-space-500);
-  border-radius: var(--ds-radius-medium);
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nav-recent-link:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
-  color: var(--ds-text);
-}
-
-.nav-recent-link.is-active {
-  color: var(--ds-text-selected);
-  font-weight: var(--ds-font-weight-semibold);
-}
-
-.nav-recent-link.is-all {
-  color: var(--ds-link);
-}
-
-.top-create {
-  display: contents;
-}
-
-/* On a phone, a screen with its own floating + (calendar, leads, contacts, deals) does not show a second + in the top bar. */
-@media (width < 48rem) {
-  body:has(.ph-fab) .top-create {
-    display: none;
-  }
-}
-
-/* Dark mode: the selected side-nav item uses a subtle tint instead of the brand theme's saturated navy (design audit S12). */
-html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]) {
-  background-color: var(--ds-background-neutral-subtle-pressed);
-}
-
 /* ---------- Global search panel and command menu (Jira, HubSpot) ---------- */
 .find-wrap {
   position: fixed;
@@ -1048,43 +795,202 @@ html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]
   font: var(--ds-font-body-small);
 }
 
-/* The organization at the top of the sidebar: logo, name and its menu. */
+/* ================= The frame: menu on the left, top bar over the page ================= */
+html:has(.shell),
+html:has(.shell) body {
+  block-size: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background-color: var(--app-bg);
+}
+
+.shell {
+  display: grid;
+  grid-template: "banner banner" auto "side main" minmax(0, 1fr) / var(--app-side-width) minmax(0, 1fr);
+  block-size: 100dvh;
+  background-color: var(--app-bg);
+}
+
+.shell > .support-banner {
+  grid-area: banner;
+}
+
+.skip-link {
+  position: absolute;
+  inset-block-start: var(--ds-space-100);
+  inset-inline-start: var(--ds-space-100);
+  z-index: 100;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* ---------- Menu ---------- */
+.side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-block-size: 0;
+  padding: var(--ds-space-175, 0.875rem) var(--ds-space-150);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-end: var(--ds-border-width) solid var(--ds-border);
+  background-color: var(--ds-surface);
+}
+
+.side-brand {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--ds-space-075) var(--ds-space-100);
+  text-decoration: none;
+}
+
+.side-brand:hover,
+.topbar-brand:hover {
+  text-decoration: none;
+}
+
+.logo-mark {
+  block-size: 1.75rem;
+}
+
+.logo-word {
+  font: var(--app-font-logo);
+}
+
+.side-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+}
+
+.nav-group-title {
+  margin: 0;
+  padding: var(--ds-space-125, 0.625rem) var(--ds-space-125, 0.625rem) var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-group);
+  letter-spacing: 0.02em;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem);
+  min-block-size: 2.125rem;
+  padding: 0 var(--ds-space-125, 0.625rem);
+  border-radius: var(--ds-radius-small);
+  color: var(--app-pill-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+  text-decoration: none;
+}
+
+.nav-item:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.nav-item.is-active {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.nav-label {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Something is waiting here. */
+.nav-count {
+  flex: none;
+  min-inline-size: 0;
+  padding: var(--ds-space-025) var(--ds-space-100);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+  font: var(--app-font-group);
+  font-weight: var(--ds-font-weight-bold);
+  text-align: center;
+}
+
+.side-foot {
+  margin-block-start: var(--ds-space-100);
+}
+
+/* The organization you are in: its mark, its name and its menu. */
 .org-trigger {
   display: flex;
   align-items: center;
   gap: var(--ds-space-100);
   inline-size: 100%;
-  margin-block-end: var(--ds-space-100);
-  padding: var(--ds-space-075) var(--ds-space-100);
+  margin-block-end: var(--ds-space-050);
+  padding: var(--ds-space-075) var(--ds-space-125, 0.625rem);
   border: 0;
-  border-radius: var(--ds-radius-medium);
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: var(--ds-text);
-  font: var(--ds-font-heading-xsmall);
+  font: var(--app-font-control);
   text-align: start;
   cursor: pointer;
 }
 
 .org-trigger:hover {
-  background: var(--ds-background-neutral-subtle-hovered);
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.org-trigger > [role="img"],
+.org-trigger > span:last-child {
+  color: var(--ds-text-subtle);
 }
 
 .org-logo {
-  display: inline-flex;
+  display: grid;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--ds-space-400);
-  block-size: var(--ds-space-400);
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
   overflow: hidden;
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-background-neutral);
+  border-radius: var(--ds-radius-xsmall);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  font: var(--app-font-group);
 }
 
 .org-logo img {
   inline-size: 100%;
   block-size: 100%;
+  background-color: var(--ds-surface);
   object-fit: contain;
+}
+
+.org-logo .avatar-initials {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
 }
 
 .org-name {
@@ -1093,4 +999,223 @@ html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------- Top bar ---------- */
+.shell-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.topbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem);
+  padding: var(--ds-space-150) var(--ds-space-325, 1.625rem);
+}
+
+.top-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ds-space-100);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 27rem;
+  min-block-size: 2.5rem;
+  padding: 0 var(--ds-space-175, 0.875rem);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: text;
+}
+
+.top-search:hover {
+  border-color: var(--ds-border-input);
+}
+
+.top-search-text {
+  flex: 1;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-search-key {
+  padding: 0 var(--ds-space-075);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-xsmall);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-caption);
+}
+
+.top-icon-btn {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--app-control-height);
+  block-size: var(--app-control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-icon-subtle);
+  cursor: pointer;
+}
+
+.top-icon-btn:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-icon);
+}
+
+.profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: none;
+  cursor: pointer;
+}
+
+.profile-trigger .avatar-initials {
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+}
+
+/* ---------- Page area: the only part that scrolls ---------- */
+.shell-page {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 100%;
+  padding: var(--ds-space-050) var(--ds-space-325, 1.625rem) var(--ds-space-300);
+}
+
+.page > :empty {
+  display: none;
+}
+
+/* ---------- Between phone and desktop: the menu is a rail of icons with short names ---------- */
+@media (width >= 48rem) and (width < 64rem) {
+  .shell {
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+  }
+
+  .side {
+    padding-inline: var(--ds-space-075);
+  }
+
+  .side-brand .logo-word,
+  .org-name,
+  .org-trigger > :last-child,
+  .nav-group-title {
+    display: none;
+  }
+
+  .side-brand,
+  .org-trigger {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .nav-group + .nav-group {
+    margin-block-start: var(--ds-space-075);
+    padding-block-start: var(--ds-space-075);
+    border-block-start: var(--ds-border-width) solid var(--ds-border);
+  }
+
+  .nav-item {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--ds-space-025);
+    min-block-size: 3rem;
+    padding: var(--ds-space-050) 0;
+  }
+
+  .nav-label {
+    flex: none;
+    max-inline-size: 100%;
+    font: var(--app-font-group);
+    font-weight: var(--ds-font-weight-semibold);
+  }
+
+  .nav-count {
+    position: absolute;
+    inset-block-start: var(--ds-space-025);
+    inset-inline-end: var(--ds-space-050);
+    padding: 0 var(--ds-space-050);
+  }
+
+  .topbar,
+  .page {
+    padding-inline: var(--ds-space-200);
+  }
+}
+
+/* ---------- Phone: no side menu; a top bar, the page, five tabs ---------- */
+@media (width < 48rem) {
+  .shell {
+    grid-template: "banner" auto "main" minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .side {
+    display: none;
+  }
+
+  .topbar {
+    gap: var(--ds-space-075);
+    padding: var(--ds-space-100) var(--ds-space-175, 0.875rem);
+    border-block-end: var(--ds-border-width) solid var(--ds-border);
+    background-color: var(--ds-surface);
+  }
+
+  .topbar-brand {
+    display: flex;
+    align-items: center;
+    text-decoration: none;
+  }
+
+  .top-icon-btn {
+    inline-size: var(--app-touch-min);
+    block-size: var(--app-touch-min);
+  }
+
+  .page {
+    gap: var(--ds-space-150);
+    padding: var(--ds-space-175, 0.875rem) var(--ds-space-175, 0.875rem) calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  .tabbar-item {
+    min-block-size: 3.5rem;
+    font: var(--app-font-group);
+    font-weight: var(--ds-font-weight-semibold);
+  }
+}
+
+/* Create menu: wide enough for an icon, a name and a one-line description. */
+.create-menu {
+  min-inline-size: 19rem;
 }

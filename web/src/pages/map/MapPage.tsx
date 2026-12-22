@@ -1,6 +1,6 @@
-import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import CrossIcon from '@atlaskit/icon/core/cross';
+import { CrossIcon } from '../../ui/icons';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';

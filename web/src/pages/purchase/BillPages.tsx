@@ -2,7 +2,7 @@ import { RecordBranch } from '../../components/Branch';
 // Vendor bills and payments made, after Zoho Books Bills (current UI): list with views, ageing and MSME limits, bulk
 // payment; New Bill with source of supply, payment terms, cost heads, ITC per line, reverse charge and TDS; and the bill
 // page with What's next, Record Payment, Use Credits, Expected Payment Date, Clone, Void and Comments & History.
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

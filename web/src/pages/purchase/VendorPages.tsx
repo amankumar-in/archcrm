@@ -3,7 +3,7 @@
 // Also the Advances and credits list, and the dialogs to record an advance, a credit note or a refund.
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

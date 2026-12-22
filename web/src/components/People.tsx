@@ -1,6 +1,6 @@
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
-import PeopleGroupIcon from '@atlaskit/icon/core/people-group';
-import PersonAvatarIcon from '@atlaskit/icon/core/person-avatar';
+import { ChevronDownIcon } from '../ui/icons';
+import { PeopleGroupIcon } from '../ui/icons';
+import { PersonAvatarIcon } from '../ui/icons';
 import Popup from '@atlaskit/popup';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';

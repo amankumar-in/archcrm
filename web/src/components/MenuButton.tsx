@@ -1,8 +1,8 @@
 // A labelled button that opens a short menu ("Send ▾", "PDF ▾", "Convert ▾"), as Zoho groups record actions.
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import { ChevronDownIcon } from '../ui/icons';
 
 type Item = { label: string; onClick: () => unknown } | false | null | undefined | '';
 

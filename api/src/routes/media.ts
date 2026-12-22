@@ -288,6 +288,8 @@ export async function mediaRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     if (!ctx.workspace.logoKey) throw notFound('Logo');
     const full = filePath(ctx.workspace.logoKey);
+    // A logo whose file is gone is "not found", not a server error.
+    if (!(await stat(full).catch(() => null))) throw notFound('Logo');
     const ext = path.extname(full).slice(1);
     reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
     reply.header('Cache-Control', 'private, max-age=300');

@@ -68,10 +68,11 @@
 
 .bar-chart-row {
   display: grid;
-  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr) 8.5rem;
+  grid-template-columns: minmax(4.5rem, 8rem) minmax(2.5rem, 1fr) auto;
   align-items: center;
-  gap: var(--ds-space-150);
-  min-block-size: 2rem;
+  gap: var(--ds-space-100);
+  min-block-size: 1.75rem;
+  font: var(--app-font-detail);
 }
 
 .bar-chart-label {
@@ -92,25 +93,25 @@
 .bar-chart-meter {
   display: block;
   inline-size: 100%;
-  block-size: 1rem;
+  block-size: var(--ds-space-100);
   appearance: none;
 }
 
 .bar-chart-meter::-webkit-meter-bar {
   box-sizing: border-box;
-  block-size: 1rem;
+  block-size: var(--ds-space-100);
   border: 0;
-  border-radius: var(--ds-radius-xsmall);
-  background: var(--ds-background-neutral);
+  border-radius: var(--ds-radius-full);
+  background: var(--app-track);
 }
 
 .bar-chart-meter::-webkit-meter-optimum-value {
-  border-radius: var(--ds-radius-xsmall);
+  border-radius: var(--ds-radius-full);
   background: var(--ds-background-brand-bold);
 }
 
 .bar-chart-meter::-moz-meter-bar {
-  border-radius: var(--ds-radius-xsmall);
+  border-radius: var(--ds-radius-full);
   background: var(--ds-background-brand-bold);
 }
 
@@ -223,7 +224,8 @@
   font: var(--ds-font-body-small);
 }
 
-.chart-bar[class*="s-"] {
+/* A series colour (s-1…s-6). The space matters: without it "is-link" matched and every linked bar went black. */
+.chart-bar[class*=" s-"] {
   fill: var(--series);
 }
 

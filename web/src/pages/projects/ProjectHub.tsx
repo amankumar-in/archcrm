@@ -3,7 +3,7 @@
 import { SummaryCard } from '../../components/SummaryCard';
 import { featureLine } from '../visits/RoomFeatures';
 import type { RoomFeature } from '../../lib/visits';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import SectionMessage from '@atlaskit/section-message';
 import { toast } from '../../components/Toast';

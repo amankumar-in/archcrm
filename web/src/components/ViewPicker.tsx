@@ -1,9 +1,9 @@
 // Zoho's list view picker ("All Bills ▾"), shared by every money list: one button naming the current view, opening the
 // views with their counts. It replaces rows of chips, so lists look the same and fit a phone.
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import { ChevronDownIcon } from '../ui/icons';
 
 export interface View {
   key: string;

@@ -1,9 +1,9 @@
 import '@atlaskit/css-reset';
-import '@fontsource/ibm-plex-sans/400.css';
-import '@fontsource/ibm-plex-sans/500.css';
-import '@fontsource/ibm-plex-sans/600.css';
-import '@fontsource/ibm-plex-sans/700.css';
+import '@fontsource-variable/figtree';
+import '@fontsource-variable/bricolage-grotesque';
+import './styles/theme.css';
 import './styles/base.css';
+import './styles/ui.css';
 import './styles/shell.css';
 import './styles/auth.css';
 import './styles/kitchen.css';
@@ -39,6 +39,7 @@ import './styles/summary.css';
 import './styles/support.css';
 import './styles/layouts.css';
 import './styles/map.css';
+import './styles/home.css';
 
 import AppProvider from '@atlaskit/app-provider';
 import { onlineManager, QueryClient } from '@tanstack/react-query';

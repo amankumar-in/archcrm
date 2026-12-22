@@ -1,5 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';
+import { now } from './clock.js';
+import { allocate } from './milestones.js';
 
 /**
  * The one source for derived figures. The definitions live in the database views figures_invoice, figures_project,
@@ -176,7 +178,66 @@ export async function vendorFigures(list: string[]): Promise<Map<string, VendorF
 /** What the firm owes all its vendors: total, late, and due in the next 7 days. */
 export async function payables(workspaceId: string, only: { projectId?: string; vendorId?: string } = {}) {
   const [r] = await rows<Record<string, unknown>>(sql`select coalesce(sum(due), 0) as owed, coalesce(sum(due) filter (where overdue), 0) as overdue,
-    coalesce(sum(due) filter (where due_date >= (now() at time zone 'Asia/Kolkata')::date and due_date <= (now() at time zone 'Asia/Kolkata')::date + 7), 0) as due_week
+    coalesce(sum(due) filter (where due_date >= (now() at time zone 'Asia/Kolkata')::date and due_date <= (now() at time zone 'Asia/Kolkata')::date + 7), 0) as due_week,
+    count(*) filter (where due > 0)::int as bills, count(*) filter (where overdue and due > 0)::int as overdue_bills
     from figures_bill where workspace_id = ${workspaceId}${only.projectId ? sql` and project_id = ${only.projectId}` : sql``}${only.vendorId ? sql` and vendor_id = ${only.vendorId}` : sql``}`);
-  return { owed: num(r?.owed) ?? 0, overdue: num(r?.overdue) ?? 0, dueWeek: num(r?.due_week) ?? 0 };
+  return { owed: num(r?.owed) ?? 0, overdue: num(r?.overdue) ?? 0, dueWeek: num(r?.due_week) ?? 0, bills: Number(r?.bills ?? 0), overdueBills: Number(r?.overdue_bills ?? 0) };
+}
+
+
+/**
+ * What clients owe by payment schedule, per project: instalments that have fallen due (the booking advance, or their
+ * stage is done) less what was paid, with payments applied to the schedule exactly as the project page does. Reports
+ * (Outstanding), Home ("Money owed to you") and Dues all read this, so they give one answer to "who owes me".
+ * `managers` limits it to projects managed by those people.
+ */
+export async function scheduleDues(workspaceId: string, managers?: string[] | null) {
+  const mine = managers ? sql`and pr.manager_id in (${sql.join(managers.length ? managers.map((m) => sql`${m}`) : [sql`null`], sql`, `)})` : sql``;
+  const ms = await rows<{ id: string; project_id: string; number: number; name: string; client_name: string; due: number; is_due: boolean; due_on: string | null; position: number }>(sql`
+    select m.id, pr.id as project_id, pr.number, pr.name, pr.client_name, m.position,
+      round(pr.contract_value * m.percent / 100)::bigint as due,
+      (m.stage_id is null or st.status = 'done') as is_due,
+      coalesce(st.actual_end, pr.start_date, (pr.created_at at time zone 'Asia/Kolkata')::date)::text as due_on
+    from project_milestone m
+    join project pr on pr.id = m.project_id
+    left join project_stage st on st.id = m.stage_id
+    where pr.workspace_id = ${workspaceId} and pr.status <> 'cancelled' and pr.contract_value is not null ${mine}
+    order by pr.id, m.position`);
+  const pays = await rows<{ project_id: string; milestone_id: string | null; amount: number }>(sql`
+    select pay.project_id, pay.milestone_id, (pay.amount + pay.tds) as amount from project_payment pay join project pr on pr.id = pay.project_id
+    where pr.workspace_id = ${workspaceId} order by pay.received_on, pay.created_at`);
+  const num = (v: unknown) => Number(v ?? 0);
+  const due = [...new Set(ms.map((m) => m.project_id))].flatMap((pid) =>
+    allocate(
+      ms.filter((m) => m.project_id === pid).map((m) => ({ ...m, due: num(m.due) })),
+      pays.filter((x) => x.project_id === pid).map((x) => ({ milestoneId: x.milestone_id, amount: num(x.amount) })),
+    )
+      .filter((m) => m.is_due)
+      .map((m) => ({ ...m, amount: m.due })),
+  );
+  const today = new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  const age = (d: string | null) => (d ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000)) : 0);
+  const open = due.map((r) => ({ ...r, balance: Math.max(0, num(r.amount) - num(r.received)), days: age(r.due_on) })).filter((r) => r.balance > 0);
+  const byProject = new Map<string, { id: string; number: number; name: string; client: string; balance: number; oldest: number }>();
+  for (const r of open) {
+    const cur = byProject.get(r.project_id) ?? { id: r.project_id, number: r.number, name: r.name, client: r.client_name, balance: 0, oldest: 0 };
+    cur.balance += r.balance;
+    cur.oldest = Math.max(cur.oldest, r.days);
+    byProject.set(r.project_id, cur);
+  }
+  return { open, projects: [...byProject.values()], outstanding: open.reduce((s, r) => s + r.balance, 0) };
+}
+
+/**
+ * "Money owed to you" in one place: what is on unpaid invoices, how much of that is overdue, and what has fallen due by
+ * payment schedule but is not on an invoice yet (a project's schedule balance less its own unpaid invoices).
+ */
+export async function moneyOwed(workspaceId: string) {
+  const inv = await receivables(workspaceId);
+  const sched = await scheduleDues(workspaceId);
+  const invoicedByProject = new Map((await rows<{ project_id: string; due: string }>(sql`
+    select project_id, sum(due) as due from figures_invoice where workspace_id = ${workspaceId} and project_id is not null and due > 0 group by project_id`)).map((r) => [r.project_id, Number(r.due)]));
+  const notInvoiced = sched.projects.reduce((s, p) => s + Math.max(0, p.balance - (invoicedByProject.get(p.id) ?? 0)), 0);
+  const notInvoicedProjects = sched.projects.filter((p) => p.balance - (invoicedByProject.get(p.id) ?? 0) > 0).length;
+  return { invoiced: inv.due, overdue: inv.overdueDue, overdueCount: inv.overdue, notInvoiced, notInvoicedProjects, total: inv.due + notInvoiced };
 }

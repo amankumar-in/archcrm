@@ -1,6 +1,6 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { PersonSelect } from '../../components/People';
-import DownloadIcon from '@atlaskit/icon/core/download';
+import { DownloadIcon } from '../../ui/icons';
 import Select from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

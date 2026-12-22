@@ -1,8 +1,8 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { PeopleSelect, PersonSelect } from '../../components/People';
 import { ErrorMessage, Label } from '@atlaskit/form';
-import AddIcon from '@atlaskit/icon/core/add';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import { AddIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
 import Lozenge from '@atlaskit/lozenge';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';

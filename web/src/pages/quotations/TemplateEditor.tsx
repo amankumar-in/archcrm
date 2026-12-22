@@ -1,6 +1,6 @@
 // A base quotation: sections and lines whose quantities are fixed or per sq ft of area. Material lines
 // take the brand and rate of the tier chosen when the quotation is made; the preview shows the result.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import Select from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

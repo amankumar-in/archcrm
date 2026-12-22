@@ -2,7 +2,6 @@ import { NavLink, Outlet } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { useIsMobile } from './use-is-mobile';
-import { useFoldedSideNav } from './useFoldedSideNav';
 
 const s = labels.settings;
 
@@ -47,7 +46,6 @@ export function useSettingsPages() {
 /** Settings pages with their own menu on the left, as in Jira and HubSpot settings. Phones use the settings list instead. */
 export function SettingsLayout() {
   const isMobile = useIsMobile();
-  useFoldedSideNav(!isMobile);
   const groups = useSettingsPages();
   if (isMobile) return <Outlet />;
   return (

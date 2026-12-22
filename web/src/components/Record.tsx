@@ -1,10 +1,10 @@
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import { useState } from 'react';
 import { labels } from '../labels';
-import { IconButton } from '@atlaskit/button/new';
+import { IconButton } from '../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
+import { ShowMoreHorizontalIcon } from '../ui/icons';
 import type { ReactNode } from 'react';
 
 /**

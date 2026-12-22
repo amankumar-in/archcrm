@@ -1,10 +1,10 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import AddIcon from '@atlaskit/icon/core/add';
-import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
-import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
-import DeleteIcon from '@atlaskit/icon/core/delete';
-import DownloadIcon from '@atlaskit/icon/core/download';
+import { AddIcon } from '../../ui/icons';
+import { ArrowDownIcon } from '../../ui/icons';
+import { ArrowUpIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
+import { DownloadIcon } from '../../ui/icons';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import QRCode from 'qrcode';

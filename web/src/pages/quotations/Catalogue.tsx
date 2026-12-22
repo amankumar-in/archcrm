@@ -1,13 +1,13 @@
 // Quotation catalogue (Zoho Books Items + Price Lists, tailored for builders): materials with a brand
 // and rate per tier, package rates per sq ft, base templates, and the firm's kinds of work and tiers.
-import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import StarIcon from '@atlaskit/icon/core/star-starred';
-import StarUnIcon from '@atlaskit/icon/core/star-unstarred';
-import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
-import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
-import SearchIcon from '@atlaskit/icon/core/search';
+import { StarStarredIcon as StarIcon } from '../../ui/icons';
+import { StarUnstarredIcon as StarUnIcon } from '../../ui/icons';
+import { ArrowUpIcon } from '../../ui/icons';
+import { ArrowDownIcon } from '../../ui/icons';
+import { SearchIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';

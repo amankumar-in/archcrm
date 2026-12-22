@@ -1,8 +1,8 @@
 import { BranchField, RecordBranch } from '../../components/Branch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 import { LinkedTo } from '../../components/LinkedTo';
-import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import { ChevronDownIcon } from '../../ui/icons';
+import Button, { LinkButton } from '../../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
@@ -418,7 +418,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | 'delete' | 'remove' | 'writeoff' | 'expected' | 'email' | null>(null);
+  // Home's "Record payment" opens the invoice with the payment window already up (?pay=1).
+  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | 'delete' | 'remove' | 'writeoff' | 'expected' | 'email' | null>(() => (new URLSearchParams(window.location.search).get('pay') && data.invoice.status !== 'draft' ? 'pay' : null));
   const [removeId, setRemoveId] = useState<string | null>(null);
   const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) }));
   const totals = quoteTotals(items, data.firm.state, h.placeOfSupply || null);

@@ -1,8 +1,8 @@
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
-import CrossIcon from '@atlaskit/icon/core/cross';
-import LockLockedIcon from '@atlaskit/icon/core/lock-locked';
+import { CheckMarkIcon } from '../ui/icons';
+import { CrossIcon } from '../ui/icons';
+import { LockLockedIcon } from '../ui/icons';
 import { Radio } from '@atlaskit/radio';
 import SectionMessage from '@atlaskit/section-message';
 import { useQueryClient } from '@tanstack/react-query';

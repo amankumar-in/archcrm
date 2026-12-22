@@ -1,6 +1,6 @@
 // Commission owed to the people who refer clients (Sell.Do's brokerage): worked out from each booked deal, changed or
 // waived here, and recorded as a bill with TDS, which is then paid like any vendor bill.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';

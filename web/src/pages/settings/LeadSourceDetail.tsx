@@ -2,7 +2,7 @@ import { WordingFields } from '../../components/ConsentFields';
 import { mediaSrc } from '../../components/media/Gallery';
 import { FormQr, QuestionsEditor } from './FormBuilder';
 import { API_URL } from '../../config';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';

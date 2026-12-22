@@ -1,5 +1,5 @@
-import Button, { IconButton } from '@atlaskit/button/new';
-import EditIcon from '@atlaskit/icon/core/edit';
+import Button, { IconButton } from '../../ui/Button';
+import { EditIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

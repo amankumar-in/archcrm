@@ -1,8 +1,8 @@
-import { IconButton } from '@atlaskit/button/new';
-import AddIcon from '@atlaskit/icon/core/add';
-import CrossIcon from '@atlaskit/icon/core/cross';
-import FilterIcon from '@atlaskit/icon/core/filter';
-import SearchIcon from '@atlaskit/icon/core/search';
+import { IconButton } from '../ui/Button';
+import { AddIcon } from '../ui/icons';
+import { CrossIcon } from '../ui/icons';
+import { FilterIcon } from '../ui/icons';
+import { SearchIcon } from '../ui/icons';
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { labels } from '../labels';

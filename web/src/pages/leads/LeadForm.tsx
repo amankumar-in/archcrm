@@ -2,7 +2,7 @@ import { BranchField } from '../../components/Branch';
 import { CustomFieldInputs } from '../../components/CustomFields';
 import { CreatePanel } from '../../components/CreatePanel';
 import { toast } from '../../components/Toast';
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

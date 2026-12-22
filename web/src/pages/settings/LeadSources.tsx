@@ -1,8 +1,8 @@
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
-import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
+import { ArrowRightIcon } from '../../ui/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';

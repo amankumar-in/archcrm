@@ -1,5 +1,5 @@
-import Button, { IconButton } from '@atlaskit/button/new';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import Button, { IconButton } from '../../ui/Button';
+import { DeleteIcon } from '../../ui/icons';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

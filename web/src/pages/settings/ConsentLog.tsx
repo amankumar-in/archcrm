@@ -1,5 +1,5 @@
-import Button from '@atlaskit/button/new';
-import DownloadIcon from '@atlaskit/icon/core/download';
+import Button from '../../ui/Button';
+import { DownloadIcon } from '../../ui/icons';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';

@@ -1,6 +1,6 @@
 // A vendor's rate card (Zoho's purchase price list, a rate contract): rates agreed for a period, typed one at a time or
 // pasted from Excel. Purchase orders to this vendor pick them up, and warn when a line is priced above what was agreed.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

@@ -1,6 +1,6 @@
 // Pieces of the quotation page: tier switch, tier comparison, brand picker per line, catalogue picker,
 // Zoho's "What's next?" banner and the quotation's history.
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import Select from '@atlaskit/select';

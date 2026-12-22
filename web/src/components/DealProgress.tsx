@@ -1,4 +1,4 @@
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import Popup from '@atlaskit/popup';
 import { useState } from 'react';
 import { labels } from '../labels';

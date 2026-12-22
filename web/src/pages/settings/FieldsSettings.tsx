@@ -1,11 +1,11 @@
 import { useRoles } from './RolesSettings';
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
-import AddIcon from '@atlaskit/icon/core/add';
-import ArrowDownIcon from '@atlaskit/icon/core/arrow-down';
-import ArrowUpIcon from '@atlaskit/icon/core/arrow-up';
-import DeleteIcon from '@atlaskit/icon/core/delete';
+import { AddIcon } from '../../ui/icons';
+import { ArrowDownIcon } from '../../ui/icons';
+import { ArrowUpIcon } from '../../ui/icons';
+import { DeleteIcon } from '../../ui/icons';
 import Lozenge from '@atlaskit/lozenge';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';

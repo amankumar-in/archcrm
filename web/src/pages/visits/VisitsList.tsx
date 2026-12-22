@@ -1,8 +1,8 @@
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
-import Button, { LinkIconButton } from '@atlaskit/button/new';
+import Button, { LinkIconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import LocationIcon from '@atlaskit/icon/core/location';
-import PhoneIcon from '@atlaskit/icon/core/phone';
+import { LocationIcon } from '../../ui/icons';
+import { PhoneIcon } from '../../ui/icons';
 import Lozenge from '../../components/Lozenge';
 import Select from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';

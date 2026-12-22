@@ -1,4 +1,4 @@
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
+import { CheckMarkIcon } from '../ui/icons';
 import { Link } from 'react-router';
 import { home, modules, site } from './content';
 import { ScreenCard, UiCard } from './home-media';

@@ -1,6 +1,6 @@
 // Summary on a lead, deal or project (docs/research/ai-notes-and-quotes.md, AIS-01 to AIS-08): what its calls, notes,
 // visits and site reports say, and suggested next steps. A step becomes a task only when a person adds it.
-import Button from '@atlaskit/button/new';
+import Button from '../ui/Button';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';

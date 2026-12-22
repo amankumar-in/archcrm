@@ -1,7 +1,7 @@
 // Cash with people (Zoho Expense's advances, a site's petty cash): what each person was given, what they spent from it,
 // and what they still hold or are owed. The office sees everyone; other people see their own.
 import { PersonField } from '../../components/People';
-import Button from '@atlaskit/button/new';
+import Button from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

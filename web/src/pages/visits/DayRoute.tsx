@@ -1,9 +1,9 @@
 import { useSession } from '../../session/SessionProvider';
-import { IconButton, LinkButton } from '@atlaskit/button/new';
+import { IconButton, LinkButton } from '../../ui/Button';
 import { usePeople } from '../../lib/people';
 import { PersonSelect } from '../../components/People';
-import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
-import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import { ChevronLeftIcon } from '../../ui/icons';
+import { ChevronRightIcon } from '../../ui/icons';
 import Lozenge from '@atlaskit/lozenge';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';

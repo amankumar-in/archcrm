@@ -1,5 +1,5 @@
 import Heading from '@atlaskit/heading';
-import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
+import { CheckMarkIcon } from '../../ui/icons';
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '../../components/Logo';
