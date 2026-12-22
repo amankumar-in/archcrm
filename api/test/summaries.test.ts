@@ -14,7 +14,6 @@ let asked: string[] = [];
 let reply: unknown;
 const good = {
   summary: 'The client wants a modular kitchen and is waiting for a quotation.',
-  points: ['Budget is about 8 lakh', 'Wants a white finish'],
   steps: [
     { title: 'Send the kitchen quotation', why: 'They asked for it by Friday.', dueInDays: 2 },
     { title: 'Share finish samples', why: 'They want to see white laminates.', dueInDays: null },
@@ -75,7 +74,7 @@ describe('Summary of a record’s notes', () => {
     await call(app, owner, 'POST', `/api/site-visits/${v.id}/notes`, { body: 'Seepage on the sink wall.' });
     const made = await call(app, owner, 'POST', '/api/ai/summary', { leadId: l.id });
     expect(made.statusCode).toBe(200);
-    expect(made.json().summary).toMatchObject({ summary: good.summary, points: good.points, byName: 'Asha Rao', newNotes: 0, changed: false });
+    expect(made.json().summary).toMatchObject({ summary: good.summary, byName: 'Asha Rao', newNotes: 0, changed: false });
     expect(asked[0]).toContain('call, connected] Connected: Wants a white modular kitchen');
     expect(asked[0]).toContain('[phone]');
     expect(asked[0]).not.toContain('98200 22222');

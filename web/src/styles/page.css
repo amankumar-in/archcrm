@@ -412,6 +412,11 @@
     flex: 1 1 100%;
   }
 
+  /* The Summary card's one short button fits beside its heading. */
+  .summary-card .panel-head > button {
+    flex: none;
+  }
+
   /* A lone menu button stays beside the heading. */
   .panel-head > [aria-haspopup]:not(:has(+ *)) {
     flex: none;

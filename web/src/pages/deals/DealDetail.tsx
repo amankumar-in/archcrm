@@ -1,4 +1,5 @@
 import { useLayout } from '../../lib/layouts';
+import { SummaryCard } from '../../components/SummaryCard';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { MessageComposer } from '../../components/MessageComposer';
 import { CustomFieldsCard } from '../../components/CustomFields';
@@ -502,6 +503,7 @@ export function DealDetail() {
             {stage?.kind === 'won' && can('projects.create') && <NoProjectYet dealId={deal.id} onStart={() => setBooking('start')} />}
             {tab === 'overview' && (
               <>
+                <SummaryCard record={{ dealId: deal.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
                 {/* Pipedrive's main column: a composer, Focus (what is planned) and History. */}
                 <Panel title={d.composer}>
                   <div className="pd-composer">

@@ -1,5 +1,6 @@
 // Project hub tabs (Procore project home, Buildertrend job): overview, site rooms, visits, quotations,
 // team and activity. The other tabs live in ProjectsPages and ProjectTools.
+import { SummaryCard } from '../../components/SummaryCard';
 import { featureLine } from '../visits/RoomFeatures';
 import type { RoomFeature } from '../../lib/visits';
 import Button, { LinkButton } from '@atlaskit/button/new';
@@ -199,6 +200,7 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
           </ul>
         </Panel>
       )}
+      <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
       <div className="hub-grid">
         <Panel title={t.schedule}>
           {/* A compact table (stage, dates, status), not a list with each date at the far edge of the card. */}

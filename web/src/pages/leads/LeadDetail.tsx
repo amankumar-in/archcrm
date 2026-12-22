@@ -6,6 +6,7 @@ import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LeadSequenceCard } from './LeadSequence';
 import { MessageComposer } from '../../components/MessageComposer';
+import { SummaryCard } from '../../components/SummaryCard';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
@@ -449,6 +450,7 @@ export function LeadDetail() {
             {(tab === 'overview' || tab === 'activity' || tab === 'tasks') && (
               <>
                 <LeadKpis lead={lead} options={options} score={score} />
+                <SummaryCard record={{ leadId: lead.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
                 <div id="lead-composer">
                   <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-${composer}`} lead={lead} options={options} onSaved={refresh} initialKind={composer} />
                 </div>

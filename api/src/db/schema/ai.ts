@@ -34,7 +34,6 @@ export const recordSummary = pgTable(
     /** Which kinds of notes it was made from. Only people who may see all of those kinds are shown it. */
     sources: text('sources').notNull(),
     summary: text('summary').notNull(),
-    points: jsonb('points').$type<string[]>().notNull().default([]),
     steps: jsonb('steps').$type<SummaryStep[]>().notNull().default([]),
     /** The notes it was made from, each with a mark of its wording, to tell when they have changed since. */
     noteKeys: jsonb('note_keys').$type<string[]>().notNull().default([]),

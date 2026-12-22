@@ -913,6 +913,23 @@ const en = {
     suspended: 'This organization’s ArchCRM account is paused. Contact ArchCRM support to restore it; your data is safe.',
     dismiss: 'Dismiss',
   },
+  /** The Summary card on leads, deals and projects. */
+  summary: {
+    title: 'Summary',
+    intro: 'A short summary of the calls, notes and visits here, with suggested next steps.',
+    tooLittle: 'Nothing to summarise yet. Log a call or add a note first.',
+    write: 'Summarise',
+    again: 'Write again',
+    update: 'Update summary',
+    newNotes: (n: number) => (n === 1 ? '1 new note since this was written.' : `${n} new notes since this was written.`),
+    notesChanged: 'The notes have changed since this was written.',
+    steps: 'Suggested next steps',
+    by: (date: string) => `By ${date}.`,
+    skip: 'Skip',
+    added: 'Task added',
+    done: 'Done',
+    madeBy: (name: string | null, when: string) => `Written by AI${name ? ` for ${name}` : ''}, ${when}. Check it against the notes.`,
+  },
   /** Site checklists: the firm's site-survey forms, filled in on visits. */
   messages: {
     title: 'Messages',
