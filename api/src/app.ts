@@ -59,6 +59,10 @@ import { inboxRoutes } from './routes/inbox.js';
 import { reportScheduleRoutes } from './routes/report-schedules.js';
 import { documentMarkupRoutes } from './routes/document-markups.js';
 import { purchaseRateRoutes } from './routes/purchase-rates.js';
+import { warrantyRoutes } from './routes/warranty.js';
+import { contractRoutes } from './routes/contracts.js';
+import { assertStorage } from './lib/storage.js';
+import { requireMember } from './lib/context.js';
 import { projectRoutes } from './routes/projects.js';
 import { purchaseRoutes } from './routes/purchase.js';
 import { viewRoutes } from './routes/views.js';
@@ -103,6 +107,13 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   const captureCors = { origin: true, credentials: false, methods: ['GET', 'POST', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization', 'X-Api-Key'], maxAge: 86400 };
   await app.register(cors, {
     delegator: (request, callback) => callback(null, request.url?.startsWith('/api/capture/') ? captureCors : appCors),
+  });
+
+  // Every upload by a member counts against the plan's storage, wherever in the app it is made.
+  app.addHook('preHandler', async (request) => {
+    if (!String(request.headers['content-type'] ?? '').startsWith('multipart/form-data') || /^\/api\/(public|capture|platform)\//.test(request.url)) return;
+    const { workspace } = await requireMember(request);
+    await assertStorage(workspace, Number(request.headers['content-length'] ?? 0));
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -201,6 +212,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(reportScheduleRoutes);
   await app.register(documentMarkupRoutes);
   await app.register(purchaseRateRoutes);
+  await app.register(warrantyRoutes);
+  await app.register(contractRoutes);
   await app.register(projectRoutes);
   await app.register(purchaseRoutes);
   await app.register(viewRoutes);

@@ -14,6 +14,8 @@ export const workspace = pgTable('workspace', {
   plan: text('plan').notNull().default('trial'),
   /** Paid seats; null means the plan's default. */
   seats: integer('seats'),
+  /** File storage in GB set by ArchCRM for this organization; null means the plan's. */
+  storageGb: integer('storage_gb'),
   trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
   /** Paused by ArchCRM (unpaid, abuse, on request): members can't open the firm until reinstated. */
   suspendedAt: timestamp('suspended_at', { withTimezone: true }),

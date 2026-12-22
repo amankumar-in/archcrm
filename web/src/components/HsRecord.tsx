@@ -152,13 +152,14 @@ export function HsRecord({
                 trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
                   <button {...props} ref={triggerRef} type="button" className="hs-section-pick">
                     {/* "Showing:" so the menu doesn't read as a second "Activity" right under the Activity tab. */}
-                    {h.showing(tabs.find((x) => x.key === active)?.label ?? '')}
+                    {h.showing(tabs.flatMap((x) => x.items ?? [x]).find((x) => x.key === active)?.label ?? '')}
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </button>
                 )}
               >
                 <DropdownItemRadioGroup id="hs-section" title={h.sections}>
-                  {tabs.map((x) => (
+                  {/* The sections under More are listed here directly: there is no second menu on a phone. */}
+                  {tabs.flatMap((x) => x.items ?? [x]).map((x) => (
                     <DropdownItemRadio key={x.key} id={x.key} isSelected={active === x.key} onClick={() => onTab(x.key)}>
                       {x.count !== undefined ? `${x.label} (${x.count})` : x.label}
                     </DropdownItemRadio>

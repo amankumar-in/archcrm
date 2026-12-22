@@ -5,6 +5,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/client.js';
 import { now } from './clock.js';
 import { notify } from './notify.js';
+import { sendWarrantyEnding } from '../routes/warranty.js';
 
 const rows = async <T>(q: ReturnType<typeof sql>) => (await db.execute(q)).rows as T[];
 const time = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -58,6 +59,7 @@ export function startTaskReminderJob(log: FastifyBaseLogger) {
     void (async () => {
       await sendTaskReminders();
       await sendDueDigest();
+      await sendWarrantyEnding();
     })().catch((err) => log.warn({ err }, 'Task reminder job failed'));
   const timer = setInterval(run, 5 * 60 * 1000);
   timer.unref();

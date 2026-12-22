@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { configurations } from '../modules/lead-options.js';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, user } from '../db/schema/index.js';
+import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, user, warrantyClaim } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -24,6 +24,7 @@ export const visitPurposes = [
   { key: 'material_check', label: 'Material delivery check' },
   { key: 'quality_check', label: 'Quality and stage inspection' },
   { key: 'handover', label: 'Handover or snag inspection' },
+  { key: 'warranty', label: 'Warranty service' },
   { key: 'other', label: 'Other' },
 ] as const;
 const purposeKeys = visitPurposes.map((p) => p.key) as [string, ...string[]];
@@ -122,6 +123,9 @@ const roomBody = z.object({
   inCarpet: z.boolean().optional(),
 });
 
+/** A warranty claim whose service visit fell through needs a new date. */
+const reopenClaim = (visitId: string) => db.update(warrantyClaim).set({ status: 'open', visitId: null }).where(and(eq(warrantyClaim.visitId, visitId), eq(warrantyClaim.status, 'scheduled')));
+
 const resultText: Record<string, string> = { measured: 'measured', partly_measured: 'partly measured', client_absent: 'client not available', rescheduled: 'rescheduled', site_not_ready: 'site not ready', cancelled: 'cancelled' };
 
 async function logOnLead(ctx: WorkspaceContext, leadId: string | null, body: string) {
@@ -205,11 +209,12 @@ export async function visitRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'site_visits.create');
     const custom = await cleanCustom(ctx.workspace.id, 'site_visit', customBody.parse((request.body as { custom?: unknown } | null)?.custom), null);
-    const body = z
+    const parsed = z
       .object(visitFields)
       .omit({ outcome: true, nextStep: true, status: true })
-      .extend({ durationMinutes: visitFields.durationMinutes.default(60), purpose: visitFields.purpose.default('measurement') })
+      .extend({ durationMinutes: visitFields.durationMinutes.default(60), purpose: visitFields.purpose.default('measurement'), warrantyClaimId: z.uuid().nullish() })
       .parse(request.body);
+    const { warrantyClaimId, ...body } = parsed;
 
     let contactName = body.contactName ?? '';
     let contactPhone = body.contactPhone ?? null;
@@ -220,6 +225,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (spine.project) {
       contactName = contactName || spine.project.clientName;
       address = address ?? spine.project.siteAddress;
+      contactPhone = contactPhone ?? spine.project.clientPhone;
     }
     leadId = spine.leadId;
     body.dealId = spine.dealId;
@@ -241,6 +247,11 @@ export async function visitRoutes(app: FastifyInstance) {
     if (!contactName) throw badRequest('Enter who you are visiting.');
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
     if (assignedTo) await assertActiveMember(ctx, assignedTo);
+    // A service visit for a warranty claim: booking it marks the claim scheduled.
+    if (warrantyClaimId) {
+      const [claim] = await db.select({ id: warrantyClaim.id }).from(warrantyClaim).where(and(eq(warrantyClaim.id, warrantyClaimId), eq(warrantyClaim.workspaceId, ctx.workspace.id), eq(warrantyClaim.projectId, body.projectId ?? sql`null`)));
+      if (!claim) throw badRequest('That warranty claim is not on this project.');
+    }
 
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`visits:${ctx.workspace.id}`}))`);
@@ -264,6 +275,7 @@ export async function visitRoutes(app: FastifyInstance) {
           createdBy: ctx.user.id,
         })
         .returning();
+      if (warrantyClaimId) await tx.update(warrantyClaim).set({ visitId: row!.id, status: 'scheduled' }).where(eq(warrantyClaim.id, warrantyClaimId));
       return row!;
     });
     await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
@@ -315,6 +327,7 @@ export async function visitRoutes(app: FastifyInstance) {
       await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} moved to ${istDateTime.format(new Date(scheduledAt))}`);
     }
     if (body.status && body.status !== current.status && body.status !== 'scheduled') {
+      await reopenClaim(current.id);
       await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} ${body.status === 'cancelled' ? 'cancelled' : 'marked as client not available'}`);
     }
     return { visit: updated };
@@ -382,6 +395,9 @@ export async function visitRoutes(app: FastifyInstance) {
       const [row] = await db.insert(siteVisit).values({ ...copy, number: (max?.n ?? 0) + 1, scheduledAt: new Date(body.rescheduleAt), status: 'scheduled', createdBy: ctx.user.id }).returning();
       next = row ?? null;
     }
+    // A warranty claim follows its service visit: the new date when rescheduled, open again when it did not happen.
+    if (next) await db.update(warrantyClaim).set({ visitId: next.id }).where(eq(warrantyClaim.visitId, current.id));
+    else if (body.result === 'cancelled' || body.result === 'client_absent') await reopenClaim(current.id);
     return { visit: updated, next };
   });
 
@@ -389,6 +405,7 @@ export async function visitRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'site_visits.delete');
     const current = await loadVisit(ctx, request.params.id);
+    await reopenClaim(current.id);
     await db.delete(siteVisit).where(eq(siteVisit.id, current.id));
     return reply.code(204).send();
   });

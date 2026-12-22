@@ -41,6 +41,8 @@ export interface DocumentDetail {
     clientResponseRevision: number | null;
     sharedRevision: number | null;
     sentAt: string | null;
+    shareExpiresOn?: string | null;
+    sourceText?: string | null;
     lockedUntil: string | null;
     locked: boolean;
     createdAt: string;
@@ -68,6 +70,7 @@ export const fileUrl = (docId: string, rev: number, download = false) =>
 export const formatSize = (bytes: number | null) => {
   if (!bytes) return '';
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(bytes < 10 * 1024 ** 3 ? 1 : 0).replace(/\.0$/, '')} GB`;
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 };
 

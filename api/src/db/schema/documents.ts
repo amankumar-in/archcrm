@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Documents: drawings, 3D views, agreements and other files for a client, with revisions (R0, R1, …)
 // and an optional client approval through a view-only link.
-import { bigint, boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, doublePrecision, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -39,6 +39,10 @@ export const document = pgTable(
     deletedBy: text('deleted_by').references(() => user.id, { onDelete: 'set null' }),
     /** Secret for the client's view-and-approve link. */
     shareToken: text('share_token').unique(),
+    /** The client's link stops working after this date (Drive's Add expiration); null keeps it open. */
+    shareExpiresOn: date('share_expires_on'),
+    /** The wording of a contract made from a template, so it can be edited into a new revision. */
+    sourceText: text('source_text'),
     clientResponseBy: text('client_response_by'),
     clientResponseNote: text('client_response_note'),
     clientResponseAt: timestamp('client_response_at', { withTimezone: true }),
@@ -170,4 +174,25 @@ export const documentMarkup = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('document_markup_doc_idx').on(t.documentId, t.revision)],
+);
+
+/** The organization's own contract templates (PandaDoc): text with {{fields}} filled from the project, deal or lead. */
+export const contractTemplate = pgTable(
+  'contract_template',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    body: text('body').notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(() => now())
+      .$onUpdate(() => now()),
+  },
+  (t) => [index('contract_template_ws_idx').on(t.workspaceId)],
 );

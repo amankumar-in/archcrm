@@ -28,7 +28,7 @@ export interface CalendarItem {
   phone?: string | null;
   notes?: string | null;
   /** Snags and RFIs shown with the tasks, and the project they open on. */
-  workKind?: 'snag' | 'rfi';
+  workKind?: 'snag' | 'rfi' | 'claim';
   projectId?: string;
 }
 

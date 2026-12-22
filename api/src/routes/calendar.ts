@@ -263,7 +263,7 @@ export type CalendarItem = {
   phone?: string | null;
   notes?: string | null;
   /** Snags and RFIs on the calendar: which kind, and the project to open. */
-  workKind?: 'snag' | 'rfi';
+  workKind?: 'snag' | 'rfi' | 'claim';
   projectId?: string;
 };
 
@@ -433,7 +433,7 @@ async function calendarItems(
       items.push({
         kind: 'task',
         id: w.id,
-        title: `${w.kind === 'snag' ? 'Snag' : 'RFI'}: ${w.title}`,
+        title: `${w.kind === 'snag' ? 'Snag' : w.kind === 'claim' ? 'Warranty claim' : 'RFI'}: ${w.title}`,
         start: day,
         end: day,
         allDay: true,

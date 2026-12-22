@@ -39,7 +39,7 @@ export function SharedDocument() {
       const res = await fetch(base);
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
-        throw new Error(body.code === 'not_shared' && body.message ? body.message : res.status === 404 ? t.linkNotFound : labels.common.errorGeneric);
+        throw new Error((body.code === 'not_shared' || body.code === 'link_expired') && body.message ? body.message : res.status === 404 ? t.linkNotFound : labels.common.errorGeneric);
       }
       return (await res.json()) as Shared;
     },

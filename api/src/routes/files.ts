@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { storageLimit, storageUsed } from '../lib/storage.js';
 import { assertCan, requireMember } from '../lib/context.js';
 
 type Source = 'document' | 'quote' | 'bill' | 'expense' | 'visit' | 'photo';
@@ -86,6 +87,6 @@ export async function fileRoutes(app: FastifyInstance) {
     const files = await allFiles(ctx.workspace.id, ctx.permissions.has('costs.view'));
     const sized = files.filter((f) => f.size !== null);
     const bySource = Object.entries(sized.reduce<Record<string, number>>((m, f) => ({ ...m, [f.source]: (m[f.source] ?? 0) + (f.size ?? 0) }), {})).map(([source, bytes]) => ({ source, bytes }));
-    return { totalBytes: sized.reduce((x, f) => x + (f.size ?? 0), 0), bySource, largest: [...sized].sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).slice(0, 50) };
+    return { usedBytes: await storageUsed(ctx.workspace.id), limitBytes: storageLimit(ctx.workspace), totalBytes: sized.reduce((x, f) => x + (f.size ?? 0), 0), bySource, largest: [...sized].sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).slice(0, 50) };
   });
 }

@@ -1878,6 +1878,11 @@ button.tb-pill[aria-pressed='true'] {
   color: var(--ds-text-warning);
 }
 
+.twork-kind.k-claim {
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+}
+
 .twork-kind.k-rfi {
   background-color: var(--ds-background-information);
   color: var(--ds-text-information);

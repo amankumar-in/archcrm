@@ -1,12 +1,12 @@
-// Snags (punch list) and RFIs are work like tasks: they show in My work, on the task board and on the calendar
+// Snags (punch list), RFIs and warranty claims are work like tasks: they show in My work, on the task board and on the calendar
 // as the same kind of card, each opening its own record on the project. One reader keeps those places alike.
 import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { project, punchItem, rfi, user } from '../db/schema/index.js';
+import { project, punchItem, rfi, user, warrantyClaim } from '../db/schema/index.js';
 import type { WorkspaceContext } from './context.js';
 
 export interface WorkItem {
-  kind: 'snag' | 'rfi';
+  kind: 'snag' | 'rfi' | 'claim';
   id: string;
   number: number;
   title: string;
@@ -28,7 +28,7 @@ export interface WorkItem {
 
 export async function workItems(ctx: WorkspaceContext, opts: { assignee?: string | 'none'; createdBy?: string; projectId?: string; dueFrom?: Date; dueTo?: Date; openOnly?: boolean; doneDays?: number; q?: string }) {
   if (!ctx.permissions.has('projects.view')) return [] as WorkItem[];
-  const common = (t: typeof punchItem | typeof rfi): (SQL | undefined)[] => [
+  const common = (t: typeof punchItem | typeof rfi | typeof warrantyClaim): (SQL | undefined)[] => [
     eq(t.workspaceId, ctx.workspace.id),
     opts.assignee === 'none' ? sql`${t.assigneeId} is null` : opts.assignee ? eq(t.assigneeId, opts.assignee) : undefined,
     opts.createdBy ? eq(t.createdBy, opts.createdBy) : undefined,
@@ -40,7 +40,7 @@ export async function workItems(ctx: WorkspaceContext, opts: { assignee?: string
     opts.doneDays !== undefined ? sql`(${t.status} <> 'closed' or ${t.updatedAt} >= now() - (${opts.doneDays} || ' days')::interval)` : undefined,
   ];
   const like = opts.q ? `%${opts.q.replace(/[%_\\]/g, '\\$&')}%` : null;
-  const [snags, rfis] = await Promise.all([
+  const [snags, rfis, claims] = await Promise.all([
     db
       .select({ i: punchItem, projectName: project.name, assignedName: user.name, assignedImage: user.image })
       .from(punchItem)
@@ -54,6 +54,13 @@ export async function workItems(ctx: WorkspaceContext, opts: { assignee?: string
       .innerJoin(project, eq(project.id, rfi.projectId))
       .leftJoin(user, eq(user.id, rfi.assigneeId))
       .where(and(...common(rfi), like ? sql`${rfi.subject} ilike ${like}` : undefined))
+      .limit(500),
+    db
+      .select({ i: warrantyClaim, projectName: project.name, assignedName: user.name, assignedImage: user.image })
+      .from(warrantyClaim)
+      .innerJoin(project, eq(project.id, warrantyClaim.projectId))
+      .leftJoin(user, eq(user.id, warrantyClaim.assigneeId))
+      .where(and(...common(warrantyClaim), like ? sql`${warrantyClaim.title} ilike ${like}` : undefined))
       .limit(500),
   ]);
   const prio = (p: string) => (p === 'high' ? 'high' : p === 'low' ? 'low' : 'normal') as WorkItem['priority'];
@@ -95,6 +102,26 @@ export async function workItems(ctx: WorkspaceContext, opts: { assignee?: string
       createdAt: i.createdAt,
       updatedAt: i.updatedAt,
       closedAt: i.answeredAt,
+    })),
+    ...claims.map(({ i, projectName, assignedName, assignedImage }) => ({
+      kind: 'claim' as const,
+      id: i.id,
+      number: i.number,
+      title: i.title,
+      // A claim with its service visit booked is being worked on.
+      stage: (i.status === 'closed' ? 'done' : i.status === 'scheduled' ? 'review' : 'open') as WorkItem['stage'],
+      priority: prio(i.priority),
+      dueDate: i.dueDate,
+      assigneeId: i.assigneeId,
+      assignedName,
+      assignedImage,
+      projectId: i.projectId,
+      projectName,
+      location: i.location,
+      createdBy: i.createdBy,
+      createdAt: i.createdAt,
+      updatedAt: i.updatedAt,
+      closedAt: i.closedAt,
     })),
   ];
 }

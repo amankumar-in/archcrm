@@ -1,6 +1,7 @@
 import { DxfPreview } from '../../components/DxfPreview';
 import { SignButton, SignPanel } from './SignPanel';
 import { MarkupViewer, useMarkups } from './Markup';
+import { ContractEditModal, ContractModal } from './Contracts';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
 import Button, { IconButton } from '@atlaskit/button/new';
@@ -51,6 +52,7 @@ export function DocumentsPage() {
   const { can } = useSession();
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [uploading, setUploading] = useState(params.get('upload') === '1');
+  const [contracting, setContracting] = useState(false);
   const category = params.get('category') ?? '';
   const status = params.get('status') ?? '';
   // Drive's left-hand places as views: documents, starred, every file in the firm, storage, and the bin.
@@ -79,7 +81,7 @@ export function DocumentsPage() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button>} />
+      <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <span className="quick-actions"><Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button><Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button></span>} />
       {docView === 'all' && view !== 'files' && view !== 'storage' && !params.get('q') && <FolderBar folderId={folderId} onOpen={(id) => set('folder', id)} />}
       <div className="list-panel">
         {isMobile && (
@@ -126,6 +128,7 @@ export function DocumentsPage() {
           </>} />
         )}
       </div>
+      {contracting && <ContractModal onClose={() => setContracting(false)} />}
       {uploading && <UploadModal folderId={folderId || undefined} onClose={() => setUploading(false)} />}
       {moving && <MoveModal docs={moving} onClose={() => setMoving(null)} />}
     </>
@@ -385,13 +388,18 @@ interface FileItem {
  *  it belongs to, or the storage view with the largest files first. */
 function AllFiles({ view, q, picker }: { view: 'files' | 'storage'; q: string; picker: ReactNode }) {
   const files = useQuery({ queryKey: ['files', q], enabled: view === 'files', queryFn: () => api<{ files: FileItem[] }>(`/api/files${q ? `?q=${encodeURIComponent(q)}` : ''}`) });
-  const storage = useQuery({ queryKey: ['files-storage'], enabled: view === 'storage', queryFn: () => api<{ totalBytes: number; bySource: Array<{ source: string; bytes: number }>; largest: FileItem[] }>('/api/files/storage') });
+  const storage = useQuery({ queryKey: ['files-storage'], enabled: view === 'storage', queryFn: () => api<{ usedBytes: number; limitBytes: number; totalBytes: number; bySource: Array<{ source: string; bytes: number }>; largest: FileItem[] }>('/api/files/storage') });
   const rows = view === 'files' ? (files.data?.files ?? []) : (storage.data?.largest ?? []);
   const kinds = Object.values(t.sources).map((label) => ({ value: label, label }));
   return (
     <>
       {view === 'storage' && storage.data && (
-        <p className="muted">{t.storageUsed(formatSize(storage.data.totalBytes), storage.data.bySource.map((x) => `${t.sources[x.source] ?? x.source} ${formatSize(x.bytes)}`).join(' · '))}</p>
+        <div className="storage-meter">
+          <span className="strong">{t.storageOf(formatSize(storage.data.usedBytes) || '0 KB', formatSize(storage.data.limitBytes))}</span>
+          <progress className="bar-meter" max={storage.data.limitBytes} value={storage.data.usedBytes} aria-label={t.storageOf(formatSize(storage.data.usedBytes) || '0 KB', formatSize(storage.data.limitBytes))} />
+          {storage.data.usedBytes > storage.data.limitBytes * 0.9 && <p className="text-warning">{t.storageNearly}</p>}
+          <p className="muted">{t.storageUsed(storage.data.bySource.map((x) => `${t.sources[x.source] ?? x.source} ${formatSize(x.bytes)}`).join(' · '))}</p>
+        </div>
       )}
       <ErrorNotice error={files.error ?? storage.error} />
       <DataTable
@@ -450,6 +458,7 @@ function DocumentList({ docs, showClient }: { docs: DocumentRow[]; showClient?: 
 export function RecordDocuments({ leadId, dealId, projectId, clientName }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string }) {
   const { can } = useSession();
   const [uploading, setUploading] = useState(false);
+  const [contracting, setContracting] = useState(false);
   const key = projectId ? `projectId=${projectId}` : leadId ? `leadId=${leadId}` : `dealId=${dealId}`;
   const query = useQuery({ queryKey: ['documents', 'record', key], queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${key}`) });
   const docs = query.data?.documents ?? [];
@@ -457,10 +466,12 @@ export function RecordDocuments({ leadId, dealId, projectId, clientName }: { lea
     <div className="stack-sm">
       {docs.length ? <DocumentList docs={docs} /> : <p className="muted">{t.emptyRecord}</p>}
       {can('documents.create') && (
-        <div>
+        <div className="quick-actions">
           <Button onClick={() => setUploading(true)}>{t.upload}</Button>
+          <Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button>
         </div>
       )}
+      {contracting && <ContractModal leadId={leadId} dealId={dealId} projectId={projectId} onClose={() => setContracting(false)} />}
       {uploading && <UploadModal leadId={leadId} dealId={dealId} projectId={projectId} clientName={clientName} onClose={() => setUploading(false)} />}
     </div>
   );
@@ -616,6 +627,7 @@ function DocumentView({ data }: { data: Detail }) {
   const asked = Number(searchParams.get('markup') ?? NaN);
   const [shown, setShown] = useState(Number.isInteger(asked) && data.revisions.some((r) => r.revision === asked) ? asked : doc.currentRevision);
   const [revising, setRevising] = useState(false);
+  const [wording, setWording] = useState(false);
   const [marking, setMarking] = useState(searchParams.get('markup') !== null);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -727,6 +739,7 @@ function DocumentView({ data }: { data: Detail }) {
           <Button appearance="subtle" onClick={() => void copyLink()}>{copied ? t.linkCopied : t.copyLink}</Button>
         )}
         {can('documents.edit') && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
+        {can('documents.edit') && doc.sourceText && <Button onClick={() => setWording(true)}>{labels.contracts.edit}</Button>}
         {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
       </div>
       <ErrorNotice error={error} />
@@ -780,6 +793,26 @@ function DocumentView({ data }: { data: Detail }) {
           {!kind && <p className="muted">{t.noPreview}</p>}
         </Panel>
         <div className="stack">
+          {can('documents.edit') && doc.shared && (
+            <Panel>
+              <TextField
+                id="doc-expiry"
+                type="date"
+                label={t.linkEnds}
+                hint={t.linkEndsHint}
+                value={doc.shareExpiresOn ?? ''}
+                onChange={async (v) => {
+                  try {
+                    await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { shareExpiresOn: v || null } });
+                    await refresh();
+                  } catch (e) {
+                    setError(e as Error);
+                  }
+                }}
+              />
+              {doc.shareExpiresOn && doc.shareExpiresOn < new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10) && <p className="text-warning">{t.linkEnded}</p>}
+            </Panel>
+          )}
           <Panel title={t.revisions}>
             <ul className="followups">
               {data.revisions.map((r) => (
@@ -841,6 +874,7 @@ function DocumentView({ data }: { data: Detail }) {
       </div>
       {revising && <RevisionModal docId={doc.id} onClose={() => setRevising(false)} onDone={(n) => setShown(n)} />}
       {marking && rev && <MarkupViewer docId={doc.id} title={doc.title} revision={rev.revision} revLabel={rev.label ?? revLabel(rev.revision)} mime={rev.mimeType} onClose={() => setMarking(false)} />}
+      {wording && doc.sourceText && <ContractEditModal docId={doc.id} text={doc.sourceText} onClose={() => setWording(false)} onSaved={async (r) => { await refresh(); setShown(r); }} />}
       {editing && <EditModal data={data} onClose={() => setEditing(false)} />}
       {askSent && (
         <ModalDialog onClose={() => setAskSent(false)} width="small">

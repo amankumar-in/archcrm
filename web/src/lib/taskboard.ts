@@ -15,7 +15,7 @@ export interface BoardLabel {
 export interface BoardTask {
   id: string;
   /** Tasks, and snags and RFIs from projects shown as the same kind of work. */
-  kind?: 'task' | 'snag' | 'rfi';
+  kind?: 'task' | 'snag' | 'rfi' | 'claim';
   number: number | null;
   title: string;
   statusId: string;
@@ -96,9 +96,9 @@ export const taskKey = (n: number | null) => (n ? `T-${n}` : 'T-');
 export const isOverdueTask = (t: { dueAt: string | null; status: string }) => t.status === 'open' && Boolean(t.dueAt && new Date(t.dueAt).getTime() < Date.now());
 
 /** The key shown on a card: T-12 for a task, S-3 for a snag, RFI-2 for an RFI. */
-export const workKey = (x: { kind?: 'task' | 'snag' | 'rfi'; number: number | null }) => (x.kind === 'snag' ? `S-${x.number}` : x.kind === 'rfi' ? `RFI-${x.number}` : taskKey(x.number));
+export const workKey = (x: { kind?: 'task' | 'snag' | 'rfi' | 'claim'; number: number | null }) => (x.kind === 'snag' ? `S-${x.number}` : x.kind === 'rfi' ? `RFI-${x.number}` : x.kind === 'claim' ? `W-${x.number}` : taskKey(x.number));
 /** Where a snag or RFI opens: its project's Snags or RFIs tab. */
-export const workHref = (x: { kind?: 'task' | 'snag' | 'rfi'; projectId: string | null }) => (x.kind === 'snag' ? `/app/projects/${x.projectId}?tab=punch` : x.kind === 'rfi' ? `/app/projects/${x.projectId}?tab=rfis` : null);
+export const workHref = (x: { kind?: 'task' | 'snag' | 'rfi' | 'claim'; projectId: string | null }) => (x.kind === 'snag' ? `/app/projects/${x.projectId}?tab=punch` : x.kind === 'rfi' ? `/app/projects/${x.projectId}?tab=rfis` : x.kind === 'claim' ? `/app/projects/${x.projectId}?tab=warranty` : null);
 
 /** A task this one waits for, or one waiting for it. */
 export interface TaskDep { id: string; number: number | null; title: string; status: 'open' | 'done'; dueAt: string | null; assigneeName: string | null }

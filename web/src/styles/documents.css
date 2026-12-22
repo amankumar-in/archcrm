@@ -589,3 +589,73 @@
     gap: var(--ds-space-025);
   }
 }
+
+/* Contracts: the wording to edit, and the same text laid out as it will print. */
+.contract-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.contract-insert {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 var(--ds-space-100);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}
+
+.contract-text {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52vh;
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.contract-paper {
+  max-height: 60vh;
+  padding: var(--ds-space-300);
+  overflow-y: auto;
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-surface);
+  font: var(--ds-font-body);
+}
+
+.contract-paper h3 {
+  margin: 0 0 var(--ds-space-200);
+  font: var(--ds-font-heading-medium);
+  text-align: center;
+}
+
+.contract-paper h4 {
+  margin: var(--ds-space-200) 0 var(--ds-space-075);
+  font: var(--ds-font-heading-xsmall);
+}
+
+.contract-bullet {
+  margin: 0 0 var(--ds-space-050) var(--ds-space-200);
+}
+
+.contract-bullet::before {
+  content: '• ';
+}
+
+.storage-meter {
+  display: grid;
+  gap: var(--ds-space-075);
+  max-width: 420px;
+  padding: var(--ds-space-200) var(--ds-space-200) 0;
+}

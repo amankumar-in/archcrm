@@ -897,6 +897,20 @@
       "when": 1797921459783,
       "tag": "0127_client_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1797922362575,
+      "tag": "0128_warranty",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1797922656816,
+      "tag": "0129_contracts_storage",
+      "breakpoints": true
     }
   ]
 }

@@ -208,3 +208,57 @@ export const projectBudgetLine = pgTable(
   },
   (t) => [index('project_budget_idx').on(t.projectId, t.position)],
 );
+
+/** What the firm (or a vendor) guarantees after handover, and until when (Buildertrend's warranty). */
+export const projectWarranty = pgTable(
+  'project_warranty',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: ws(),
+    projectId: proj(),
+    /** What is covered: modular woodwork, waterproofing, chimney and hob… */
+    item: text('item').notNull(),
+    months: integer('months').notNull(),
+    startsOn: date('starts_on').notNull(),
+    endsOn: date('ends_on').notNull(),
+    /** The vendor who backs it, when it is not the firm's own. */
+    vendorId: uuid('vendor_id').references(() => contact.id, { onDelete: 'set null' }),
+    /** The warranty card, in Documents. */
+    documentId: uuid('document_id'),
+    terms: text('terms'),
+    /** When the manager was told it is about to end. */
+    endingNotifiedAt: timestamp('ending_notified_at', { withTimezone: true }),
+    ...stamps(),
+  },
+  (t) => [index('project_warranty_project_idx').on(t.projectId), index('project_warranty_ends_idx').on(t.endsOn)],
+);
+
+/** A problem reported after handover. A service visit is a site visit (visitId). */
+export const warrantyClaim = pgTable(
+  'warranty_claim',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: ws(),
+    projectId: proj(),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    location: text('location'),
+    priority: text('priority').$type<'low' | 'medium' | 'high'>().notNull().default('medium'),
+    status: text('status').$type<'open' | 'scheduled' | 'closed'>().notNull().default('open'),
+    /** How it ended: fixed under warranty, fixed and charged, or not covered. */
+    resolution: text('resolution').$type<'fixed' | 'charged' | 'not_covered'>(),
+    resolutionNote: text('resolution_note'),
+    warrantyId: uuid('warranty_id').references(() => projectWarranty.id, { onDelete: 'set null' }),
+    assigneeId: text('assignee_id').references(() => user.id, { onDelete: 'set null' }),
+    dueDate: date('due_date'),
+    visitId: uuid('visit_id'),
+    photoId: uuid('photo_id').references(() => projectPhoto.id, { onDelete: 'set null' }),
+    /** The client's name when they raised it on their project page; empty when the team did. */
+    reportedBy: text('reported_by'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedBy: text('closed_by').references(() => user.id, { onDelete: 'set null' }),
+    ...stamps(),
+  },
+  (t) => [uniqueIndex('warranty_claim_number_idx').on(t.projectId, t.number)],
+);

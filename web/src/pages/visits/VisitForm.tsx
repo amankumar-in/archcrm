@@ -36,6 +36,8 @@ export function VisitForm() {
   const leadId = params.get('leadId');
   const dealId = params.get('dealId');
   const projectId = params.get('projectId');
+  // A service visit booked from a warranty claim.
+  const claimId = params.get('claimId');
   const linkedLead = useQuery({
     queryKey: ['lead', leadId],
     queryFn: () => api<{ lead: { name: string; locality: string | null; city: string | null } }>(`/api/leads/${leadId}`),
@@ -46,20 +48,26 @@ export function VisitForm() {
     queryFn: () => api<{ deal: { name: string }; lead: { locality: string | null; city: string | null } | null }>(`/api/deals/${dealId}`),
     enabled: Boolean(dealId),
   });
-  const fromName = linkedLead.data?.lead.name ?? linkedDeal.data?.deal.name ?? null;
+  // A project knows its client and site, so a visit booked from it asks for neither.
+  const linkedProject = useQuery({
+    queryKey: ['project', projectId],
+    queryFn: () => api<{ project: { clientName: string; siteAddress: string | null } }>(`/api/projects/${projectId}`),
+    enabled: Boolean(projectId),
+  });
+  const fromName = linkedLead.data?.lead.name ?? linkedDeal.data?.deal.name ?? linkedProject.data?.project.clientName ?? null;
   const area = linkedLead.data?.lead ?? linkedDeal.data?.lead ?? null;
-  const suggestedAddress = area ? [area.locality, area.city].filter(Boolean).join(', ') : '';
+  const suggestedAddress = area ? [area.locality, area.city].filter(Boolean).join(', ') : (linkedProject.data?.project.siteAddress ?? '');
   const leadOptions = useLeadOptions();
   const [f, setF] = useState({
     contactName: '',
     contactPhone: '',
-    purpose: 'measurement',
+    purpose: params.get('purpose') ?? 'measurement',
     scheduledAt: toLocalInput(defaultVisitTime()),
     durationMinutes: '60',
     address: '',
     mapsUrl: '',
     assignedTo: user?.id ?? '',
-    instructions: '',
+    instructions: params.get('note') ?? '',
     landmark: '',
     gateNote: '',
     bhk: '',
@@ -69,7 +77,7 @@ export function VisitForm() {
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (value: string | null) => setF((s) => ({ ...s, [k]: value ?? '' }));
-  const linked = Boolean(leadId || dealId);
+  const linked = Boolean(leadId || dealId || projectId);
 
   return (
     <>
@@ -94,6 +102,7 @@ export function VisitForm() {
                 leadId: leadId || undefined,
                 dealId: dealId || undefined,
                 projectId: projectId || undefined,
+                warrantyClaimId: claimId || undefined,
                 contactName: f.contactName || undefined,
                 contactPhone: f.contactPhone || undefined,
                 purpose: f.purpose,

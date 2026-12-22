@@ -78,7 +78,7 @@ interface CalItem {
   allDay: boolean;
   client?: string | null;
   location: string | null;
-  workKind?: 'snag' | 'rfi';
+  workKind?: 'snag' | 'rfi' | 'claim';
   projectId?: string;
 }
 const useDay = (day: Date, kinds: string) =>

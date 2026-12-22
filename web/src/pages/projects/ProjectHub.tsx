@@ -153,6 +153,7 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
           <p>{labels.hub.completedBody}</p>
           <div className="quick-actions">
             <Button appearance="primary" onClick={referral}>{labels.hub.askReferral}</Button>
+            <LinkButton href={`${base}/warranty`}>{labels.warranty.add}</LinkButton>
           </div>
         </SectionMessage>
       )}

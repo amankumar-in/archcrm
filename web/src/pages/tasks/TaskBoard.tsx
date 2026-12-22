@@ -1366,7 +1366,7 @@ function Column({ statusId, tone, isOver, overLimit, children }: { statusId: str
 }
 
 function Card({ task, data, disabled, dropBefore, dragging, onOpen }: { task: BoardTask; data: BoardData; disabled: boolean; dropBefore: boolean; dragging: boolean; onOpen: (id: string) => void }) {
-  // Snags and RFIs move through their own steps on the project, so they are not dragged between task columns.
+  // Snags, RFIs and warranty claims move through their own steps on the project, so they are not dragged between task columns.
   const drag = useDraggable({ id: task.id, disabled: disabled || (task.kind ?? 'task') !== 'task' });
   const drop = useDroppable({ id: task.id });
   return (
@@ -1377,6 +1377,8 @@ function Card({ task, data, disabled, dropBefore, dragging, onOpen }: { task: Bo
       }}
       className={`tcard-wrap${dropBefore ? ' drop-before' : ''}${dragging ? ' is-dragging' : ''}`}
       {...drag.attributes}
+      // A card that cannot be dragged still opens, so it is not disabled to a screen reader.
+      aria-disabled={undefined}
       {...drag.listeners}
       onClick={() => onOpen(task.id)}
       onKeyDown={(e) => {

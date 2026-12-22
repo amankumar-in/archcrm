@@ -14,7 +14,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z, ZodError } from 'zod';
 import { db } from '../db/client.js';
 import { env } from '../env.js';
-import { contact, deal, dealActivity, document, documentFolder, documentResponse, documentRevision, lead, leadActivity, task, user, workspace } from '../db/schema/index.js';
+import { contact, deal, dealActivity, document, documentFolder, documentResponse, documentRevision, lead, leadActivity, project, task, user, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -289,6 +289,11 @@ export async function documentRoutes(app: FastifyInstance) {
       const [row] = await db.update(document).set({ starred: star.data.starred }).where(eq(document.id, doc.id)).returning();
       return { document: row };
     }
+    const expiry = z.object({ shareExpiresOn: z.iso.date().nullable() }).strict().safeParse(request.body);
+    if (expiry.success) {
+      const [row] = await db.update(document).set({ shareExpiresOn: expiry.data.shareExpiresOn }).where(eq(document.id, doc.id)).returning();
+      return { document: row };
+    }
     const move = z.object({ folderId: z.uuid().nullable() }).strict().safeParse(request.body);
     if (move.success) {
       await checkFolder(ctx, move.data.folderId);
@@ -483,6 +488,7 @@ export async function documentRoutes(app: FastifyInstance) {
       .where(eq(document.shareToken, token));
     // Nothing is visible until a revision has been marked as sent; drafts are never shown.
     if (!row || row.doc.deletedAt) throw notFound('Document');
+    if (row.doc.shareExpiresOn && row.doc.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask the organization for a fresh one.');
     if (row.doc.sharedRevision === null) throw new HttpError(404, 'not_shared', 'This document has not been shared yet. The designer will send it when it is ready.');
     const [rev] = await db
       .select()
@@ -623,7 +629,13 @@ async function clientPhoneFor(doc: Doc) {
       .leftJoin(contact, eq(contact.id, deal.contactId))
       .leftJoin(lead, eq(lead.id, deal.leadId))
       .where(eq(deal.id, doc.dealId));
-    return d?.contactPhone ?? d?.leadPhone ?? null;
+    const phone = d?.contactPhone ?? d?.leadPhone;
+    if (phone) return phone;
+  }
+  if (doc.projectId) {
+    // A project started without a lead still knows its client.
+    const [p] = await db.select({ phone: project.clientPhone }).from(project).where(eq(project.id, doc.projectId));
+    if (p?.phone) return p.phone;
   }
   return null;
 }

@@ -3,13 +3,13 @@
 import Button from '@atlaskit/button/new';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
-import { formatDate, formatFullDate } from '../../lib/leads';
+import { formatDate, formatDateTime, formatFullDate } from '../../lib/leads';
 import { inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
 
@@ -22,6 +22,7 @@ interface Portal {
   payments: { contract: number | null; received: number; schedule: Array<{ label: string; percent: number; amount: number | null }> };
   changeOrders: Array<{ id: string; number: number; title: string; description: string | null; amount: number; gstRate: number; scheduleDays: number; status: string; decidedBy: string | null }>;
   selections: Array<{ id: string; title: string; room: string | null; allowance: number; dueDate: string | null; status: string; chosenOptionId: string | null; options: Array<{ id: string; name: string; brand: string | null; description: string | null; price: number }> }>;
+  warranty?: { covers: Array<{ id: string; item: string; startsOn: string; endsOn: string; terms: string | null }>; claims: Array<{ id: string; number: number; title: string; status: string; resolution: string | null; createdAt: string; visitAt: string | null }> } | null;
   updates?: Array<{ date: string; workDone: string; weather: string | null; nextPlan: string | null }>;
 }
 
@@ -102,6 +103,8 @@ export function ClientProject() {
           ))}
         </ol>
       </section>
+
+      {d.warranty && <PortalWarranty base={base} warranty={d.warranty} onSent={() => query.refetch()} />}
 
       {d.changeOrders.length > 0 && (
         <section className="portal-card" aria-labelledby="pp-changes">
@@ -231,5 +234,92 @@ export function ClientProject() {
         </ModalDialog>
       )}
     </div>
+  );
+}
+
+/** After handover: what is covered, the claims raised, and a form to report a problem with a photo. */
+function PortalWarranty({ base, warranty, onSent }: { base: string; warranty: NonNullable<Portal['warranty']>; onSent: () => Promise<unknown> }) {
+  const w = labels.warranty;
+  const empty = { title: '', location: '', description: '', name: '' };
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState(empty);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [sent, setSent] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      for (const [k, x] of Object.entries(v)) if (x.trim()) form.append(k, x.trim());
+      if (photo) form.append('file', photo);
+      const res = await fetch(`${base}/claims`, photo ? { method: 'POST', body: form } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(v) });
+      const body = (await res.json().catch(() => ({}))) as { number?: number; message?: string };
+      if (!res.ok) throw new Error(body.message ?? labels.common.errorGeneric);
+      setSent(body.number ?? 0);
+      setOpen(false);
+      setV({ ...empty, name: v.name });
+      setPhoto(null);
+      await onSent();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="portal-card" aria-labelledby="pp-warranty">
+      <h2 id="pp-warranty" className="portal-h2">{w.portalTitle}</h2>
+      {warranty.covers.length > 0 && (
+        <ul className="tool-list">
+          {warranty.covers.map((c) => (
+            <li key={c.id} className="tool-row">
+              <span className="tool-main">
+                <span className="strong">{c.item}</span>
+                <span className="muted">{w.span(formatFullDate(c.startsOn), formatFullDate(c.endsOn))}</span>
+                {c.terms && <span className="tool-note">{c.terms}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {warranty.claims.length > 0 && (
+        <ul className="tool-list" aria-label={w.claims}>
+          {warranty.claims.map((c) => (
+            <li key={c.id} className="tool-row">
+              <span className="tool-key">{`W-${c.number}`}</span>
+              <span className="tool-main">
+                <span className="strong">{c.title}</span>
+                <span className="muted">{c.visitAt ? w.portalVisit(formatDateTime(c.visitAt)) : c.resolution ? w.resolutions[c.resolution] : formatDate(c.createdAt)}</span>
+              </span>
+              <Lozenge appearance={c.status === 'closed' ? 'success' : c.status === 'scheduled' ? 'inprogress' : 'moved'}>{w.status[c.status]}</Lozenge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {sent !== null && <p role="status">{w.portalSent(sent)}</p>}
+      {open ? (
+        <div className="form">
+          <ErrorNotice error={error} />
+          <TextField id="pw-title" label={w.problem} required value={v.title} onChange={(title) => setV({ ...v, title })} />
+          <TextField id="pw-loc" label={w.portalWhere} value={v.location} onChange={(location) => setV({ ...v, location })} />
+          <TextAreaField id="pw-desc" label={w.details} value={v.description} onChange={(description) => setV({ ...v, description })} />
+          <TextField id="pw-name" label={t.yourName} required value={v.name} onChange={(name) => setV({ ...v, name })} autoComplete="name" />
+          <input ref={input} type="file" accept="image/*" className="visually-hidden" aria-label={w.portalPhoto} onChange={(e) => setPhoto(e.currentTarget.files?.[0] ?? null)} />
+          <span className="quick-actions">
+            <Button onClick={() => input.current?.click()}>{w.portalPhoto}</Button>
+            {photo && <span className="muted">{photo.name}</span>}
+          </span>
+          <div className="form-actions">
+            <Button appearance="primary" isLoading={busy} isDisabled={!v.title.trim() || !v.name.trim()} onClick={() => void send()}>{w.portalSend}</Button>
+            <Button appearance="subtle" onClick={() => setOpen(false)}>{labels.common.cancel}</Button>
+          </div>
+        </div>
+      ) : (
+        <Button onClick={() => setOpen(true)}>{w.portalReport}</Button>
+      )}
+    </section>
   );
 }

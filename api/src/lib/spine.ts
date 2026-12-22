@@ -32,14 +32,14 @@ export async function resolveLinks(workspaceId: string, input: { leadId?: string
   const { db } = await import('../db/client.js');
   let { leadId = null, dealId = null } = input;
   const projectId = input.projectId ?? null;
-  let project: { clientName: string; siteAddress: string | null } | null = null;
+  let project: { clientName: string; siteAddress: string | null; clientPhone: string | null } | null = null;
   if (projectId) {
-    const r = await db.execute(sql`select deal_id as "dealId", lead_id as "leadId", client_name as "clientName", site_address as "siteAddress" from project where id = ${projectId} and workspace_id = ${workspaceId}`);
-    const p = ((r as unknown as { rows: Array<{ dealId: string | null; leadId: string | null; clientName: string; siteAddress: string | null }> }).rows ?? [])[0];
+    const r = await db.execute(sql`select deal_id as "dealId", lead_id as "leadId", client_name as "clientName", site_address as "siteAddress", client_phone as "clientPhone" from project where id = ${projectId} and workspace_id = ${workspaceId}`);
+    const p = ((r as unknown as { rows: Array<{ dealId: string | null; leadId: string | null; clientName: string; siteAddress: string | null; clientPhone: string | null }> }).rows ?? [])[0];
     if (!p) throw badRequest('That project does not exist.');
     dealId = dealId ?? p.dealId;
     leadId = leadId ?? p.leadId;
-    project = { clientName: p.clientName, siteAddress: p.siteAddress };
+    project = { clientName: p.clientName, siteAddress: p.siteAddress, clientPhone: p.clientPhone };
   }
   if (dealId && !leadId) {
     const r = await db.execute(sql`select lead_id as "leadId" from deal where id = ${dealId} and workspace_id = ${workspaceId}`);

@@ -1,4 +1,5 @@
 import { useLayout } from '../../lib/layouts';
+import { ProjectWarranty } from './ProjectWarranty';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LabourTab, MaterialsTab } from './SiteOps';
 import { CustomFieldsCard } from '../../components/CustomFields';
@@ -313,8 +314,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
-  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'rfis' | 'purchase' | 'materials' | 'labour' | 'money' | 'documents' | 'team' | 'activity';
-  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'rfis', 'purchase', 'materials', 'labour', 'money', 'documents', 'team', 'activity'];
+  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'warranty' | 'rfis' | 'purchase' | 'materials' | 'labour' | 'money' | 'documents' | 'team' | 'activity';
+  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'warranty', 'rfis', 'purchase', 'materials', 'labour', 'money', 'documents', 'team', 'activity'];
   // Older and natural names for tabs still open the right one (/quotations, /payments, /snags…).
   const legacy: Record<string, Tab> = { stages: 'schedule', timeline: 'schedule', payments: 'money', budget: 'money', invoices: 'money', quotations: 'quotes', tasks: 'board', gallery: 'photos', media: 'photos', snags: 'punch', 'change-orders': 'changes', reports: 'reports' };
   const { tab: tabParam } = useParams();
@@ -506,6 +507,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           ...(data.canSeeMoney ? [{ key: 'changes' as const, label: labels.hub.tabs.changes, count: tools?.changeOrders.length }] : []),
           { key: 'selections', label: labels.hub.tabs.selections, count: tools?.selections.length },
           { key: 'punch', label: labels.hub.tabs.punch, count: tools?.punch.filter((x) => x.status !== 'closed').length },
+          { key: 'warranty', label: labels.hub.tabs.warranty },
           { key: 'rfis', label: labels.hub.tabs.rfis, count: tools?.rfis.filter((x) => x.status === 'open').length },
           ...(can('purchase.view') ? [{ key: 'purchase' as const, label: labels.hub.tabs.purchase }] : []),
           { key: 'materials', label: labels.hub.tabs.materials },
@@ -551,6 +553,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'visits' && <Visits data={data} />}
             {tab === 'quotes' && <Quotes data={data} />}
             {tab === 'team' && <Team data={data} tools={tools} />}
+            {tab === 'warranty' && <ProjectWarranty projectId={p.id} completedOn={p.completedOn ?? null} completed={p.status === 'completed'} />}
             {tab === 'activity' && <Activity data={data} tools={tools} />}
             {tab === 'reports' && (
               <>

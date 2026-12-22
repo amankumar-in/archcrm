@@ -39,6 +39,7 @@ const VendorPage = lazy(() => import('./pages/purchase/VendorPages').then((m) =>
 const CreditsList = lazy(() => import('./pages/purchase/VendorPages').then((m) => ({ default: m.CreditsList })));
 const ExpensesList = lazy(() => import('./pages/purchase/ExpensePages').then((m) => ({ default: m.ExpensesList })));
 const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
+const ContractTemplatesSettings = lazy(() => import('./pages/documents/Contracts').then((m) => ({ default: m.ContractTemplatesSettings })));
 const RatesPage = lazy(() => import('./pages/purchase/RatesPage').then((m) => ({ default: m.RatesPage })));
 const CertificatePage = lazy(() => import('./pages/documents/Certificate').then((m) => ({ default: m.CertificatePage })));
 const InboxPage = lazy(() => import('./pages/inbox/InboxPage').then((m) => ({ default: m.InboxPage })));
@@ -334,6 +335,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/whatsapp', element: <RequirePermission permission="settings.workspace"><WhatsAppSettings /></RequirePermission> },
               { path: '/app/settings/ad-conversions', element: <RequirePermission permission="settings.workspace"><AdConversions /></RequirePermission> },
               { path: '/app/settings/sequences', element: <RequirePermission permission="settings.workspace"><SequencesSettings /></RequirePermission> },
+              { path: '/app/settings/contracts', element: <RequirePermission permission="settings.workspace">{withSuspense(<ContractTemplatesSettings />)}</RequirePermission> },
               { path: '/app/settings/messages', element: <RequirePermission permission="settings.workspace"><MessageTemplatesSettings /></RequirePermission> },
               { path: '/app/settings/checklists', element: <RequirePermission permission="settings.workspace"><ChecklistsSettings /></RequirePermission> },
               { path: '/app/settings/teams', element: <RequirePermission permission="settings.users"><TeamsSettings /></RequirePermission> },

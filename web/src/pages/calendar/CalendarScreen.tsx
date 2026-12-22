@@ -311,7 +311,7 @@ export function CalendarPage() {
   });
 
   const recordPath = (item: CalendarItem) =>
-    item.kind === 'visit' ? `/app/site-visits/${item.id}` : item.kind === 'follow_up' ? `/app/leads/${item.id}` : item.kind === 'stage' ? `/app/projects/${item.id}` : item.kind === 'delivery' ? `/app/purchase/${item.id}` : item.workKind ? `/app/projects/${item.projectId}?tab=${item.workKind === 'snag' ? 'punch' : 'rfis'}` : `/app/tasks?task=${item.id}`;
+    item.kind === 'visit' ? `/app/site-visits/${item.id}` : item.kind === 'follow_up' ? `/app/leads/${item.id}` : item.kind === 'stage' ? `/app/projects/${item.id}` : item.kind === 'delivery' ? `/app/purchase/${item.id}` : item.workKind ? `/app/projects/${item.projectId}?tab=${item.workKind === 'snag' ? 'punch' : item.workKind === 'claim' ? 'warranty' : 'rfis'}` : `/app/tasks?task=${item.id}`;
   const openRecord = (item: CalendarItem) => {
     if (item.kind === 'event') update({ event: item.id, occ: item.repeats ? item.start : null });
     else if (item.kind === 'visit') navigate(`/app/site-visits/${item.id}`);

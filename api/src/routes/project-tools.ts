@@ -48,6 +48,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { allGstRates } from '../modules/quote-math.js';
+import { clientWarranty } from './warranty.js';
 import { jobTemplates, loadProject, projectNumber, scheduleFromTerms, stageTriggers, tagPastClient } from './projects.js';
 import { boardStatuses } from './tasks.js';
 
@@ -1128,6 +1129,8 @@ export async function projectToolRoutes(app: FastifyInstance) {
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),
       selections: tools.selections.map(({ createdBy: _c, workspaceId: _w, ...s }) => s),
+      // After handover: what is under warranty and the claims raised (Buildertrend's client portal).
+      warranty: p.status === 'completed' ? await clientWarranty(p.id) : null,
       // Daily reports the team chose to share (Buildertrend's client-visible daily logs).
       updates: await db
         .select({ date: projectReport.reportDate, workDone: projectReport.workDone, weather: projectReport.weather, nextPlan: projectReport.nextPlan })
