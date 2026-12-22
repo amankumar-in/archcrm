@@ -507,7 +507,10 @@ function DocumentView({ data }: { data: Detail }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: data.dealName ?? data.leadName ?? t.title, to: doc.dealId ? `/app/pipeline/${doc.dealId}` : doc.leadId ? `/app/leads/${doc.leadId}` : '/app/documents' }]}
+        crumbs={[
+          { label: t.title, to: '/app/documents' },
+          ...(data.dealName || data.leadName ? [{ label: (data.dealName ?? data.leadName)!, to: doc.dealId ? `/app/pipeline/${doc.dealId}` : `/app/leads/${doc.leadId}` }] : []),
+        ]}
         title={doc.title}
         description={
           <span className="lead-head-meta">
@@ -575,7 +578,8 @@ function DocumentView({ data }: { data: Detail }) {
           <p>{t.draftNotice(current, revLabel(doc.sharedRevision))}</p>
         </SectionMessage>
       )}
-      {latest && (
+      {/* Only the answer on the revision now with the client shows as a banner; older answers live in History (PandaDoc, Procore). */}
+      {latest && latest.revision === (doc.sharedRevision ?? doc.currentRevision) && (
         <SectionMessage appearance={latest.decision === 'approved' ? 'success' : 'warning'}>
           <p>
             {latest.decision === 'approved'

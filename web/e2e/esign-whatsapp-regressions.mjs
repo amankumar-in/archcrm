@@ -41,6 +41,9 @@ check('PDF uploaded for the check', doc.status === 201, String(doc.status));
 await p.goto(`${APP}/app/documents/${doc.id}`);
 const send = p.getByRole('button', { name: 'Send for signature' });
 await send.waitFor({ timeout: 20000 }).catch(() => {});
+// Click-through review [34]: the breadcrumb leads back to Documents.
+check('a document page has Documents in its breadcrumb', (await p.locator('nav a, .crumbs a, [aria-label*="readcrumb"] a').filter({ hasText: /^Documents$/ }).count()) > 0);
+await send.waitFor({ timeout: 20000 }).catch(() => {});
 check('A PDF document shows Send for signature', await send.isVisible());
 if (await send.isVisible()) {
   await send.click();
