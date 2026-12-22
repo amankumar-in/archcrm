@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { costHeadFor } from './project-tools.js';
 import { db } from '../db/client.js';
-import { contact, materialRequest, project, purchaseBill, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, user, vendorCredit } from '../db/schema/index.js';
+import { contact, materialRequest, project, purchaseBill, purchaseOrder, purchaseOrderItem, purchaseReceipt, projectPhoto, quotation, quotationItem, quoteLibraryItem, stockLocation, user, vendorCredit } from '../db/schema/index.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { notify } from '../lib/notify.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
@@ -19,6 +19,7 @@ import { normalizePhone } from '../lib/phone.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { firmDetails } from './quotations.js';
+import { loadLocation } from '../lib/stock.js';
 
 export const poNumber = (n: number) => `PO-${String(n).padStart(4, '0')}`;
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
@@ -32,7 +33,8 @@ export const defaultPoTerms = [
 type Order = typeof purchaseOrder.$inferSelect;
 
 async function canSee(ctx: WorkspaceContext, o: Order) {
-  if (ctx.role.recordAccess === 'all' || o.createdBy === ctx.user.id) return true;
+  // A warehouse serves every site, so what is coming to it is open to everyone who can receive goods.
+  if (ctx.role.recordAccess === 'all' || o.createdBy === ctx.user.id || o.locationId) return true;
   if (!o.projectId) return false;
   const [p] = await db.select({ m: project.managerId, s: project.supervisorId }).from(project).where(eq(project.id, o.projectId));
   return p?.m === ctx.user.id || p?.s === ctx.user.id;
@@ -103,13 +105,16 @@ const orderBody = z.object({
   orderDate: z.iso.date(),
   expectedDate: z.iso.date().nullish(),
   deliveryAddress: text(500),
+  /** A warehouse of the firm, when it is not going to the site. */
+  locationId: z.uuid().nullish(),
   costCode: text(80),
   notes: text(2000),
   terms: text(2000),
   items: z.array(itemBody).max(300),
 });
 
-async function checkLinks(ctx: WorkspaceContext, body: { projectId?: string | null; vendorId?: string | null }) {
+async function checkLinks(ctx: WorkspaceContext, body: { projectId?: string | null; vendorId?: string | null; locationId?: string | null }) {
+  if (body.locationId) await loadLocation(ctx, body.locationId, false);
   if (body.projectId) {
     const [p] = await db.select({ id: project.id }).from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id)));
     if (!p) throw badRequest('That project does not exist.');
@@ -126,7 +131,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     assertCan(ctx, 'purchase.view');
     const q = z.object({ q: z.string().trim().max(100).optional(), status: z.string().optional(), projectId: z.uuid().optional(), vendorId: z.uuid().optional() }).parse(request.query);
     const filters: (SQL | undefined)[] = [eq(purchaseOrder.workspaceId, ctx.workspace.id)];
-    if (ctx.role.recordAccess !== 'all') filters.push(or(eq(purchaseOrder.createdBy, ctx.user.id), eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id)));
+    if (ctx.role.recordAccess !== 'all') filters.push(or(eq(purchaseOrder.createdBy, ctx.user.id), sql`${purchaseOrder.locationId} is not null`, eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id)));
     // Zoho's views: by order status, and by how much has been billed (Billed / Partially Billed).
     const billedSql = sql`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`;
     // Open means sent and still to arrive; drafts have their own view (Zoho keeps them apart).
@@ -186,6 +191,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
         fromQuote: z.array(z.object({ quotationItemId: z.uuid(), quantity: z.number().positive().max(10_000_000) })).max(300).optional(),
         /** Order an approved material request from site: its items become the order's lines, priced by the buyer. */
         fromRequest: z.uuid().optional(),
+        /** Deliver to a warehouse, with these lines to order (what is below its minimum). */
+        locationId: z.uuid().optional(),
+        items: z.array(z.object({ description: z.string().trim().min(1).max(500), unit: z.enum(units.map((u) => u.key) as [string, ...string[]]), quantity: z.number().positive().max(10_000_000) })).max(300).optional(),
         /** A new vendor typed in the picker ("Add vendor"): saved to Contacts and used on the order. */
         newVendor: z.object({ name: z.string().trim().min(1, 'Enter the vendor name.').max(160), phone: z.string().trim().max(20).nullish() }).optional(),
       })
@@ -202,6 +210,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     await checkLinks(ctx, body);
     const [p] = body.projectId ? await db.select().from(project).where(eq(project.id, body.projectId)) : [];
     const [v] = body.vendorId ? await db.select().from(contact).where(eq(contact.id, body.vendorId)) : [];
+    const loc = body.locationId ? await loadLocation(ctx, body.locationId) : null;
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`po:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${purchaseOrder.number}), 0)::int` }).from(purchaseOrder).where(eq(purchaseOrder.workspaceId, ctx.workspace.id));
@@ -217,7 +226,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
           vendorPhone: v?.phone ?? null,
           vendorState: v?.state ?? ctx.workspace.state,
           orderDate: istToday(),
-          deliveryAddress: p?.siteAddress ?? null,
+          deliveryAddress: loc ? [loc.name, loc.address].filter(Boolean).join(', ') : (p?.siteAddress ?? null),
+          locationId: loc?.id ?? null,
           terms: defaultPoTerms,
           createdBy: ctx.user.id,
         })
@@ -248,9 +258,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const notes = estimated.length ? [row!.notes, `Estimated at the quoted rate less 25% (no purchase rate in the catalogue): ${estimated.join('; ')}. Confirm with the vendor.`].filter(Boolean).join('\n') : row!.notes;
         await tx.update(purchaseOrder).set({ ...stored, notes, costCode: costHeadFor(first.category, first.i.section, first.i.description) }).where(eq(purchaseOrder.id, row!.id));
       }
+      if (body.items?.length) await tx.insert(purchaseOrderItem).values(body.items.map((it, position) => ({ ...it, orderId: row!.id, position, rate: 0, discountPercent: 0, gstRate: 18, amount: 0, rateEstimated: true })));
       if (mr) {
         // The buyer prices each line with the vendor; the request's quantities carry over.
-        await tx.insert(purchaseOrderItem).values(mr.items.map((it, position) => ({ orderId: row!.id, position, description: it.description, unit: it.unit, quantity: it.quantity, rate: 0, discountPercent: 0, gstRate: 18, amount: 0, rateEstimated: true })));
+        await tx.insert(purchaseOrderItem).values(mr.items.map((it) => ({ ...it, quantity: Math.round((it.quantity - (it.sent ?? 0)) * 1000) / 1000 })).filter((it) => it.quantity > 0).map((it, position) => ({ orderId: row!.id, position, description: it.description, unit: it.unit, quantity: it.quantity, rate: 0, discountPercent: 0, gstRate: 18, amount: 0, rateEstimated: true })));
         await tx.update(purchaseOrder).set({ notes: [row!.notes, `From material request MR-${String(mr.number).padStart(4, '0')}${mr.neededBy ? `, needed on site by ${mr.neededBy}` : ''}. Enter the rates agreed with the vendor.`].filter(Boolean).join('\n'), expectedDate: mr.neededBy ?? null }).where(eq(purchaseOrder.id, row!.id));
         await tx.update(materialRequest).set({ status: 'ordered', purchaseOrderId: row!.id }).where(eq(materialRequest.id, mr.id));
       }
@@ -275,6 +286,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         .orderBy(desc(purchaseReceipt.receivedOn)),
       o.projectId ? db.select({ id: project.id, name: project.name, number: project.number }).from(project).where(eq(project.id, o.projectId)) : Promise.resolve([]),
     ]);
+    const [location] = o.locationId ? await db.select({ id: stockLocation.id, name: stockLocation.name }).from(stockLocation).where(eq(stockLocation.id, o.locationId)) : [];
     const [history, bills, advances, [approver]] = await Promise.all([
       purchaseHistory('order', o.id),
       db.select({ id: purchaseBill.id, number: purchaseBill.number, vendorBillNumber: purchaseBill.vendorBillNumber, billDate: purchaseBill.billDate, status: purchaseBill.status, total: purchaseBill.total, paid: purchaseBill.paid, tdsAmount: purchaseBill.tdsAmount }).from(purchaseBill).where(eq(purchaseBill.orderId, o.id)).orderBy(asc(purchaseBill.number)),
@@ -292,6 +304,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       items: seeCosts ? items : items.map((i) => ({ ...i, rate: null, amount: null, discountPercent: null })),
       receipts: receipts.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.receiptId === r.id).map((ph) => ph.id) })),
       project: proj ?? null,
+      location: location ?? null,
       firm: firmDetails(ctx.workspace),
       interState: Boolean(ctx.workspace.state && o.vendorState && ctx.workspace.state !== o.vendorState),
       seeCosts,
@@ -322,6 +335,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     }
     if (body.expectedDate && body.expectedDate < body.orderDate) throw badRequest('Expected delivery must be on or after the order date.');
     await checkLinks(ctx, body);
+    // Stock already received is counted where the order was delivered, so that stays put.
+    if (body.locationId !== undefined && (body.locationId ?? null) !== o.locationId && before.some((i) => Number(i.receivedQty) > 0)) throw badRequest('Material has already been received on this order, so where it is delivered cannot change. Send the stock across instead.');
     const { items, ...header } = body;
     // A vendor typed on the order is saved to Contacts (Zoho adds the vendor), so the next order can pick them.
     if (!header.vendorId && header.vendorName && header.vendorName.trim().toLowerCase() !== 'vendor') {
@@ -533,7 +548,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       return r!;
     });
     const got = lines.map((l) => { const it = items.find((i) => i.id === l.itemId)!; return `${l.quantity} ${it.unit} ${it.description}${l.rejected ? ` (${l.rejected} rejected)` : ''}`; }).join('; ');
-    await logPurchase(ctx.workspace.id, 'order', o.id, `Received on site${body.challanNumber ? `, challan ${body.challanNumber}` : ''}: ${got}`, ctx.user.id);
+    await logPurchase(ctx.workspace.id, 'order', o.id, `Received ${o.locationId ? 'in the warehouse' : 'on site'}${body.challanNumber ? `, challan ${body.challanNumber}` : ''}: ${got}`, ctx.user.id);
     return reply.code(201).send({ receipt });
   });
 

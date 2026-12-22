@@ -552,7 +552,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       purchaseHistory('invoice', inv.id),
       // Billable expenses on the same project not yet on an invoice (Zoho's "Unbilled Expenses available").
       inv.projectId && inv.status === 'draft'
-        ? db.select({ id: expense.id, number: expense.number, date: expense.date, description: expense.description, costCode: expense.costCode, amount: expense.amount, taxable: expense.taxable, gstRate: expense.gstRate }).from(expense).where(and(eq(expense.projectId, inv.projectId), eq(expense.billable, true), sql`${expense.invoiceId} is null`))
+        ? db.select({ id: expense.id, number: expense.number, date: expense.date, description: expense.description, costCode: expense.costCode, amount: expense.amount, taxable: expense.taxable, gstRate: expense.gstRate }).from(expense).where(and(eq(expense.projectId, inv.projectId), eq(expense.billable, true), eq(expense.approval, 'approved'), sql`${expense.invoiceId} is null`))
         : Promise.resolve([]),
     ]);
     return { ...view, history, unbilledExpenses: unbilled };
@@ -861,7 +861,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const inv = await loadInvoice(ctx, request.params.id);
     if (inv.status !== 'draft' || !inv.projectId) throw badRequest('Expenses can be added to a draft project invoice.');
     const { ids } = z.object({ ids: z.array(z.uuid()).min(1).max(200) }).parse(request.body);
-    const rows = await db.select().from(expense).where(and(inArray(expense.id, ids), eq(expense.projectId, inv.projectId), eq(expense.billable, true), sql`${expense.invoiceId} is null`));
+    const rows = await db.select().from(expense).where(and(inArray(expense.id, ids), eq(expense.projectId, inv.projectId), eq(expense.billable, true), eq(expense.approval, 'approved'), sql`${expense.invoiceId} is null`));
     if (!rows.length) throw badRequest('These expenses are already billed.');
     const existing = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
     const lines = [

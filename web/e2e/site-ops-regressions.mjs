@@ -32,7 +32,9 @@ try {
   await p.getByRole('button', { name: 'Ask for material' }).click();
   await p.locator('#mr-item-0').fill(`E2E plywood ${stamp}`);
   await p.locator('#mr-qty-0').fill('12');
-  await p.locator('#mr-unit-0').fill('sheet');
+  await p.locator('#mr-unit-0').focus();
+  await p.keyboard.press('ArrowDown');
+  await p.getByRole('option', { name: 'sheet', exact: true }).click();
   await p.getByRole('button', { name: 'Send request' }).click();
   await p.getByText(`E2E plywood ${stamp} × 12 sheet`).waitFor({ timeout: 8000 });
   check('a material request from site shows on the project', true);

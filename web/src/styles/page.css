@@ -412,6 +412,11 @@
     flex: 1 1 100%;
   }
 
+  /* A lone menu button stays beside the heading. */
+  .panel-head > [aria-haspopup]:not(:has(+ *)) {
+    flex: none;
+  }
+
   .panel-head .quick-actions {
     flex-wrap: wrap;
   }

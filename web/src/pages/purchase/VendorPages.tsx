@@ -25,6 +25,7 @@ import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { billNumber, creditNumber, modeOptions, PurchaseTabs } from './BillPages';
+import { RateCard } from './RateCard';
 import { nowIst, num, PaidThroughField, tdsKey, VendorSelect } from './pickers';
 
 const t = labels.pay;
@@ -139,13 +140,14 @@ interface CreditRow {
   note: string | null;
 }
 
-type VTab = 'bills' | 'orders' | 'credits' | 'payments' | 'statement';
+type VTab = 'rates' | 'bills' | 'orders' | 'credits' | 'payments' | 'statement';
 
 export function VendorPage() {
   const { id = '' } = useParams();
   const { can } = useSession();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<VTab>('bills');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<VTab>(params.get('tab') === 'rates' ? 'rates' : 'bills');
   const [modal, setModal] = useState<'profile' | 'advance' | 'credit' | null>(null);
   const q = useQuery({ queryKey: ['vendor', id], queryFn: () => api<VendorDetail>(`/api/vendors/${id}`) });
   if (q.isPending) return <Loading />;
@@ -237,6 +239,7 @@ export function VendorPage() {
               tabs={[
                 { key: 'bills', label: t.vendorTabs.bills, count: d.bills.length },
                 { key: 'orders', label: t.vendorTabs.orders, count: d.orders.length },
+                { key: 'rates', label: labels.rateCard.tab },
                 { key: 'credits', label: t.vendorTabs.credits, count: d.credits.length },
                 { key: 'payments', label: t.vendorTabs.payments, count: d.payments.length },
                 { key: 'statement', label: t.vendorTabs.statement },
@@ -258,6 +261,7 @@ export function VendorPage() {
                 />
               </Panel>
             )}
+            {tab === 'rates' && <RateCard vendorId={v.id} />}
             {tab === 'credits' && (
               <Panel>
                 <CreditsTable credits={d.credits} onChange={refresh} />

@@ -5,12 +5,14 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, labourAttendance, materialRequest, project, siteStockMove, user } from '../db/schema/index.js';
+import { contact, labourAttendance, materialRequest, project, user } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
+import { moveStock, placeMoves, placeStock } from '../lib/stock.js';
 import { loadProject } from './projects.js';
+import { destination, moveBody } from './stock.js';
 
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -29,29 +31,6 @@ async function loadRequest(ctx: WorkspaceContext, id: string) {
   if (!row) throw notFound('Material request');
   await loadProject(ctx, row.projectId);
   return row;
-}
-
-/** Stock on a site: delivered on purchase orders (accepted quantity), plus moves in, less material used or sent away. */
-export async function siteStock(projectId: string) {
-  const rows = await db.execute(sql`
-    with received as (
-      select i.description as material, i.unit, sum((l->>'quantity')::numeric) as qty
-      from purchase_receipt r
-      join purchase_order o on o.id = r.order_id
-      cross join lateral jsonb_array_elements(r.lines) l
-      join purchase_order_item i on i.id = (l->>'itemId')::uuid
-      where o.project_id = ${projectId} and o.status <> 'cancelled'
-      group by i.description, i.unit
-    ), moved as (
-      select material, unit, sum(quantity) filter (where quantity > 0) as qin, -sum(quantity) filter (where kind = 'used') as used, -sum(quantity) filter (where quantity < 0 and kind <> 'used') as qout
-      from site_stock_move where project_id = ${projectId} group by material, unit
-    )
-    select coalesce(r.material, m.material) as material, coalesce(r.unit, m.unit) as unit,
-      coalesce(r.qty, 0)::float as received, coalesce(m.qin, 0)::float as "movedIn", coalesce(m.used, 0)::float as used, coalesce(m.qout, 0)::float as "movedOut",
-      (coalesce(r.qty, 0) + coalesce(m.qin, 0) - coalesce(m.used, 0) - coalesce(m.qout, 0))::float as "inStock"
-    from received r full join moved m on lower(m.material) = lower(r.material) and m.unit = r.unit
-    order by 1`);
-  return rows.rows as Array<{ material: string; unit: string; received: number; movedIn: number; used: number; movedOut: number; inStock: number }>;
 }
 
 export async function siteOpsRoutes(app: FastifyInstance) {
@@ -140,49 +119,19 @@ export async function siteOpsRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.view');
     const p = await loadProject(ctx, request.params.id);
-    const moves = await db
-      .select({ m: siteStockMove, byName: user.name, otherName: sql<string | null>`(select name from project where id = ${siteStockMove.otherProjectId})` })
-      .from(siteStockMove)
-      .leftJoin(user, eq(user.id, siteStockMove.createdBy))
-      .where(eq(siteStockMove.projectId, p.id))
-      .orderBy(desc(siteStockMove.date), desc(siteStockMove.createdAt))
-      .limit(200);
-    return { stock: await siteStock(p.id), moves: moves.map((x) => ({ ...x.m, byName: x.byName, otherName: x.otherName })) };
+    return { stock: await placeStock({ projectId: p.id }), moves: (await placeMoves({ projectId: p.id })).map((m) => ({ ...m, charge: ctx.permissions.has('costs.view') ? m.charge : null })) };
   });
 
-  /** Record material used, sent to another site, or a count correction. A transfer also brings it into the other site. */
+  /** Record material used, sent to another site or a warehouse, or a count correction. A transfer also reaches the other place. */
   app.post<{ Params: { id: string } }>('/api/projects/:id/stock', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
     const p = await loadProject(ctx, request.params.id);
-    const b = z
-      .object({
-        kind: z.enum(['used', 'transfer_out', 'adjust', 'opening']),
-        date: z.iso.date().optional(),
-        material: z.string().trim().min(1, 'Choose the material.').max(300),
-        unit: z.string().trim().max(20).default('nos'),
-        quantity: z.number().refine((n) => n !== 0, 'Enter the quantity.').refine((n) => Math.abs(n) <= 10_000_000, 'That is too much.'),
-        otherProjectId: z.uuid().nullish(),
-        note: z.string().trim().max(500).nullish(),
-      })
-      .parse(request.body);
-    if (b.kind === 'transfer_out' && !b.otherProjectId) throw badRequest('Choose the site it goes to.');
-    const other = b.otherProjectId ? await loadProject(ctx, b.otherProjectId) : null;
-    if (other?.id === p.id) throw badRequest('Choose another site.');
-    // Used and sent away take stock out; a count correction can go either way; opening stock comes in.
-    const signed = b.kind === 'used' || b.kind === 'transfer_out' ? -Math.abs(b.quantity) : b.kind === 'opening' ? Math.abs(b.quantity) : b.quantity;
-    if (signed < 0) {
-      const have = (await siteStock(p.id)).find((s) => s.material.toLowerCase() === b.material.toLowerCase() && s.unit === b.unit)?.inStock ?? 0;
-      if (have + signed < -0.0005) throw badRequest(`Only ${have} ${b.unit} of ${b.material} is on this site.`);
-    }
-    const date = b.date ?? istToday();
-    const rows = await db.transaction(async (tx) => {
-      const made = await tx.insert(siteStockMove).values({ workspaceId: ctx.workspace.id, projectId: p.id, date, material: b.material, unit: b.unit, quantity: signed, kind: b.kind, otherProjectId: other?.id ?? null, note: b.note ?? null, createdBy: ctx.user.id }).returning();
-      if (b.kind === 'transfer_out' && other)
-        await tx.insert(siteStockMove).values({ workspaceId: ctx.workspace.id, projectId: other.id, date, material: b.material, unit: b.unit, quantity: Math.abs(b.quantity), kind: 'transfer_in', otherProjectId: p.id, note: b.note ?? null, createdBy: ctx.user.id });
-      return made;
-    });
-    return reply.code(201).send({ move: rows[0], stock: await siteStock(p.id) });
+    const b = moveBody.parse(request.body);
+    b.charge = null;
+    const to = await destination(ctx, b, { projectId: p.id });
+    const move = await moveStock(ctx, { projectId: p.id, name: p.name }, to, { ...b, date: b.date ?? istToday() });
+    return reply.code(201).send({ move, stock: await placeStock({ projectId: p.id }) });
   });
 
   // ---------- Labour attendance ----------

@@ -27,6 +27,7 @@ import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
 import { BoqOrderDialog } from './BoqOrderDialog';
 import { billNumber, creditNumber, PurchaseTabs } from './BillPages';
+import { useWarehouses } from './StockPage';
 import { DateNoteModal, HistoryPanel, nowIst } from './pickers';
 import { mediaSrc } from '../../components/media/Gallery';
 import { CreditModal } from './VendorPages';
@@ -236,6 +237,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     orderDate: o.orderDate,
     expectedDate: o.expectedDate ?? '',
     deliveryAddress: o.deliveryAddress ?? '',
+    locationId: o.locationId ?? null,
     notes: o.notes ?? '',
     terms: o.terms ?? '',
   });
@@ -287,6 +289,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           orderDate: h.orderDate,
           expectedDate: h.expectedDate || null,
           deliveryAddress: h.deliveryAddress || null,
+          locationId: h.locationId,
           notes: h.notes || null,
           terms: h.terms || null,
           items: rows
@@ -351,6 +354,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   };
 
   // What each line last cost and the lowest rate any vendor charged (rate comparison), while the order is written.
+  const places = (useWarehouses(editable).data?.locations ?? []).filter((w) => !w.closedAt || w.id === h.locationId);
   const lookupItems = editable && data.seeCosts ? rows.filter((r) => r.description.trim().length >= 3).map((r) => ({ description: r.description, unit: r.unit })) : [];
   const [lookupKey, setLookupKey] = useState('');
   useEffect(() => {
@@ -359,14 +363,32 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   }, [JSON.stringify(lookupItems)]); // eslint-disable-line react-hooks/exhaustive-deps
   const rateLook = useQuery({
     queryKey: ['purchase-rates', 'lookup', o.id, lookupKey],
-    queryFn: () => api<{ items: Record<string, { best: { vendorName: string; rate: number; date: string }; last: { vendorName: string; rate: number; date: string }; vendors: number }> }>('/api/purchase/rates/lookup', { method: 'POST', quiet: true, json: { items: JSON.parse(lookupKey || '[]'), excludeOrderId: o.id } }),
+    queryFn: () => api<{ items: Record<string, { best: { vendorName: string; rate: number; date: string } | null; last: { vendorName: string; rate: number; date: string } | null; vendors: number; agreed: Array<{ vendorId: string; vendorName: string; rate: number; gstRate: number; hsnSac: string | null; minQty: number | null; validTo: string | null }> }> }>('/api/purchase/rates/lookup', { method: 'POST', quiet: true, json: { items: JSON.parse(lookupKey || '[]'), excludeOrderId: o.id } }),
     enabled: Boolean(lookupKey) && lookupKey !== '[]',
     staleTime: 60_000,
   });
   const rateHint = (r: Row) => {
     const x = rateLook.data?.items[`${r.description.trim().toLowerCase().replace(/\s+/g, ' ')}|${r.unit}`];
     if (!x) return null;
-    const rate = Number(r.rate);
+    const rate = num(r.rate);
+    // The agreed rate for this quantity comes first: the highest quantity break the line reaches.
+    const mine = x.agreed.filter((a) => a.vendorId === h.vendorId && (a.minQty ?? 0) <= num(r.quantity)).sort((a, b) => (b.minQty ?? 0) - (a.minQty ?? 0))[0];
+    if (mine) {
+      const same = Math.abs(rate - mine.rate) < 0.005;
+      return (
+        <span className={rate > mine.rate + 0.005 ? 'item-note-warn' : 'cell-sub'}>
+          {rate > mine.rate + 0.005 ? labels.rateCard.hintAbove(inr2(mine.rate)) : labels.rateCard.hintAgreed(inr2(mine.rate), mine.validTo ? formatDate(mine.validTo) : null)}
+          {!same && (
+            <Button spacing="compact" appearance="subtle" onClick={() => setRow(r.key, { rate: String(mine.rate), gstRate: String(mine.gstRate), hsnSac: r.hsnSac || (mine.hsnSac ?? ''), rateEstimated: false })}>
+              {labels.rateCard.useAgreed}
+            </Button>
+          )}
+        </span>
+      );
+    }
+    const other = x.agreed.filter((a) => a.vendorId !== h.vendorId && (a.minQty ?? 0) <= num(r.quantity)).sort((a, b) => a.rate - b.rate)[0];
+    if (other && rate > other.rate + 0.005) return <span className="item-note-warn">{labels.rateCard.hintOther(inr2(other.rate), other.vendorName)}</span>;
+    if (!x.best || !x.last) return null;
     const cheaper = rate > 0 && x.best.rate < rate - 0.005 && x.best.vendorName.toLowerCase() !== h.vendorName.trim().toLowerCase();
     return cheaper ? (
       <span className="item-note-warn">{labels.pay.rates.hintCheaper(inr2(x.best.rate), x.best.vendorName, formatDate(x.best.date))}</span>
@@ -511,7 +533,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                         value={(h.projectId ? { value: h.projectId, label: h.projectLabel } : null) as never}
                         onChange={(opt) => {
                           const sel = opt as { value: string; label: string; address: string | null } | null;
-                          setH({ ...h, projectId: sel?.value ?? null, projectLabel: sel?.label ?? '', deliveryAddress: h.deliveryAddress || sel?.address || '' });
+                          setH({ ...h, projectId: sel?.value ?? null, projectLabel: sel?.label ?? '', deliveryAddress: h.deliveryAddress || (h.locationId ? '' : (sel?.address ?? '')) });
                         }}
                         menuPosition="fixed"
                         menuPortalTarget={document.body}
@@ -526,7 +548,19 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     <TextField id="po-date" label={t.orderDate} type="date" value={h.orderDate} onChange={(orderDate) => setH({ ...h, orderDate })} />
                     <TextField id="po-exp" label={t.expectedDate} type="date" value={h.expectedDate} onChange={(expectedDate) => setH({ ...h, expectedDate })} />
                   </div>
-                  <TextAreaField id="po-deliver" label={t.deliveryAddress} value={h.deliveryAddress} onChange={(deliveryAddress) => setH({ ...h, deliveryAddress })} rows={2} />
+                  {places.length > 0 && (
+                    <SelectField
+                      id="po-place"
+                      label={labels.stock.deliverTo}
+                      options={[{ key: 'site', label: labels.stock.siteAddress }, ...places.map((w) => ({ key: w.id, label: w.name }))]}
+                      value={h.locationId ?? 'site'}
+                      onChange={(k) => {
+                        const w = places.find((x) => x.id === k);
+                        setH({ ...h, locationId: w?.id ?? null, deliveryAddress: w ? [w.name, w.address].filter(Boolean).join(', ') : '' });
+                      }}
+                    />
+                  )}
+                  <TextAreaField id="po-deliver" label={places.length > 0 ? t.deliveryAddressText : t.deliveryAddress} value={h.deliveryAddress} onChange={(deliveryAddress) => setH({ ...h, deliveryAddress })} rows={2} />
                 </Panel>
                 <Panel title={t.items}>
                   <div className="stack">

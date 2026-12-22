@@ -897,6 +897,20 @@ html[data-color-mode="dark"] .avatar-initials.av-6 {
   background-color: var(--ds-surface);
 }
 
+/* A phone is narrower than the row: the pages wrap under the count instead of pushing Export off the edge. */
+@media (width < 40rem) {
+  .dt-bottom {
+    flex-wrap: wrap;
+  }
+
+  .dt-bottom > .dt-pages {
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    padding: 0;
+  }
+}
+
 .dt-count {
   padding: var(--ds-space-050) var(--ds-space-150);
   border-radius: var(--ds-radius-full);

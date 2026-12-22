@@ -95,6 +95,7 @@
 /* Round labelled activity buttons under the name. */
 .hs-round-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: var(--ds-space-050);
 }
@@ -357,8 +358,7 @@
 }
 
 .hs-phone .hs-round-row {
-  justify-content: space-between;
-  overflow-x: auto;
+  row-gap: var(--ds-space-100);
 }
 
 /* ---------- Lead board (HubSpot lead pipeline board) ---------- */

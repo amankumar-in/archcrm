@@ -119,6 +119,7 @@ export const CONTACT_LINKS = [
   ['site_visit', 'contact_id'],
   ['task', 'contact_id'],
   ['vendor_credit', 'vendor_id'],
+  ['vendor_rate', 'vendor_id'],
 ] as const;
 
 /** Moves every link from other to keep, sets the chosen values, records the other's number, archives the other and logs the merge. */

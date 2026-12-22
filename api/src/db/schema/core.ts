@@ -53,6 +53,8 @@ export const workspace = pgTable('workspace', {
   googleReviewUrl: text('google_review_url'),
   /** Purchase orders above this total (₹, incl. GST) wait for an owner's approval before they can be sent; null = no approval. */
   poApprovalLimit: integer('po_approval_limit'),
+  /** Expenses above this amount (₹) wait for approval before they count; 0 = every expense, null = no approval. */
+  expenseApprovalLimit: integer('expense_approval_limit'),
   /** Invoices above this total (₹) go to an owner before they are issued; null = no approval. */
   invoiceApprovalLimit: integer('invoice_approval_limit'),
   /** The look of printed invoices: standard, compact (no GST table) or detailed (HSN summary, signature, UPI QR). */

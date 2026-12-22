@@ -26,6 +26,7 @@ import { billingRoutes } from './routes/billing.js';
 import { payuRoutes } from './routes/payu.js';
 import { messageRoutes } from './routes/messages.js';
 import { siteOpsRoutes } from './routes/site-ops.js';
+import { stockRoutes } from './routes/stock.js';
 import { marketingRoutes } from './routes/marketing.js';
 import { developerRoutes } from './routes/developer.js';
 import { bookingRoutes } from './routes/booking.js';
@@ -188,6 +189,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(payuRoutes);
   await app.register(messageRoutes);
   await app.register(siteOpsRoutes);
+  await app.register(stockRoutes);
   await app.register(marketingRoutes);
   await app.register(developerRoutes);
   await app.register(bookingRoutes);

@@ -11,12 +11,14 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
-import { contact, expense, invoice, quotation, project, purchaseBill, purchaseBillPayment, purchaseEvent, purchaseOrder, recurringExpense, user, vendorCredit, vendorProfile, workspace, type ExpenseTemplate } from '../db/schema/index.js';
+import { cashAdvance, contact, expense, membership, invoice, quotation, project, purchaseBill, purchaseBillPayment, purchaseEvent, purchaseOrder, recurringExpense, user, vendorCredit, vendorProfile, workspace, type ExpenseTemplate } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { addCredit, creditNumber, openCredits, paidThroughOptions } from '../lib/purchase-credits.js';
 import { logPurchase, purchaseHistory, rupees } from '../lib/purchase-log.js';
+import { notify } from '../lib/notify.js';
+import { firmMember, moneyPeople } from '../lib/stock.js';
 import { billFigures, payables, vendorFigures } from '../lib/figures.js';
 import { allGstRates, quoteTotals, units } from '../modules/quote-math.js';
 import { filePath } from './media.js';
@@ -84,6 +86,8 @@ const expenseBody = z.object({
   paidThrough: z.string().trim().min(1, 'Choose where the money came from.').max(60),
   reference: text(80),
   billable: z.boolean().default(false),
+  /** Paid from this person's advance or own pocket; null = straight from a firm account. */
+  holderId: z.string().max(80).nullish().transform((v) => v || null),
 });
 
 /** Optional on a new expense: repeat it every week, month or year (Zoho's Make Recurring). */
@@ -123,7 +127,10 @@ export async function runRecurringExpenses(log?: FastifyBaseLogger) {
         .returning({ id: recurringExpense.id });
       if (!claimed) break;
       const t = r.template;
-      const row = await insertExpense(r.workspaceId, { ...t, costCode: t.costCode as (typeof costCodes)[number], mode: t.mode as (typeof paymentModes)[number], date, recurringId: r.id, invoiceNumber: null, reference: null, paidBy: r.createdBy, createdBy: r.createdBy }, null);
+      // Approved once, it stays approved each time it repeats; still waiting, each one waits too.
+      const [ok] = await db.select({ id: expense.id }).from(expense).where(and(eq(expense.recurringId, r.id), eq(expense.approval, 'approved'))).limit(1);
+      const [any] = ok ? [ok] : await db.select({ id: expense.id }).from(expense).where(eq(expense.recurringId, r.id)).limit(1);
+      const row = await insertExpense(r.workspaceId, { ...t, approval: any && !ok ? 'pending' : 'approved', costCode: t.costCode as (typeof costCodes)[number], mode: t.mode as (typeof paymentModes)[number], date, recurringId: r.id, invoiceNumber: null, reference: null, paidBy: r.createdBy, createdBy: r.createdBy }, null);
       await logPurchase(r.workspaceId, 'expense', row.id, `Made by a recurring expense, every ${r.every > 1 ? `${r.every} ${r.unit}s` : r.unit}`, null);
       made++;
     }
@@ -436,29 +443,32 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.view');
     const q = z
-      .object({ projectId: z.uuid().optional(), from: z.iso.date().optional(), to: z.iso.date().optional(), costCode: z.string().max(80).optional(), view: z.enum(['all', 'billable', 'unbilled', 'non_billable', 'invoiced']).default('all'), q: z.string().trim().max(100).optional() })
+      .object({ projectId: z.uuid().optional(), from: z.iso.date().optional(), to: z.iso.date().optional(), costCode: z.string().max(80).optional(), holderId: z.string().max(80).optional(), view: z.enum(['all', 'pending', 'rejected', 'billable', 'unbilled', 'non_billable', 'invoiced']).default('all'), q: z.string().trim().max(100).optional() })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(expense.workspaceId, ctx.workspace.id)];
-    if (!ctx.permissions.has('costs.view')) filters.push(or(eq(expense.createdBy, ctx.user.id), eq(expense.paidBy, ctx.user.id)));
+    if (!ctx.permissions.has('costs.view')) filters.push(or(eq(expense.createdBy, ctx.user.id), eq(expense.paidBy, ctx.user.id), eq(expense.holderId, ctx.user.id)));
     if (q.projectId) filters.push(eq(expense.projectId, q.projectId));
     if (q.from) filters.push(gte(expense.date, q.from));
     if (q.to) filters.push(lte(expense.date, q.to));
     if (q.costCode) filters.push(eq(expense.costCode, q.costCode));
+    if (q.holderId) filters.push(eq(expense.holderId, q.holderId));
+    if (q.view === 'pending' || q.view === 'rejected') filters.push(eq(expense.approval, q.view));
     if (q.view === 'billable') filters.push(eq(expense.billable, true));
     if (q.view === 'unbilled') filters.push(and(eq(expense.billable, true), sql`${expense.invoiceId} is null`));
     if (q.view === 'non_billable') filters.push(eq(expense.billable, false));
     if (q.view === 'invoiced') filters.push(sql`${expense.invoiceId} is not null`);
     if (q.q) filters.push(or(ilike(expense.description, `%${q.q}%`), ilike(expense.vendorName, `%${q.q}%`), ilike(expense.reference, `%${q.q}%`)));
     const rows = await db
-      .select({ e: expense, projectName: project.name, paidByName: user.name })
+      .select({ e: expense, projectName: project.name, paidByName: user.name, holderName: sql<string | null>`(select name from "user" where id = ${sql.raw('"expense"."holder_id"')})` })
       .from(expense)
       .leftJoin(project, eq(project.id, expense.projectId))
       .leftJoin(user, eq(user.id, expense.paidBy))
       .where(and(...filters))
       .orderBy(desc(expense.date), desc(expense.number))
       .limit(500);
-    const list = rows.map(({ e, projectName, paidByName }) => ({ ...e, receiptKey: undefined, hasReceipt: Boolean(e.receiptKey), projectName, paidByName, status: e.invoiceId ? 'invoiced' : e.billable ? 'unbilled' : 'non_billable' }));
-    return { expenses: list, total: r2(list.reduce((s, e) => s + e.amount, 0)), costCodes, paymentModes, paidThrough: await paidThroughOptions(ctx.workspace.id) };
+    const list = rows.map(({ e, projectName, paidByName, holderName }) => ({ ...e, receiptKey: undefined, hasReceipt: Boolean(e.receiptKey), projectName, paidByName, holderName, status: e.invoiceId ? 'invoiced' : e.billable ? 'unbilled' : 'non_billable' }));
+    // Rejected expenses are listed, and left out of the total.
+    return { expenses: list, total: r2(list.filter((e) => e.approval !== 'rejected').reduce((s, e) => s + e.amount, 0)), canApprove: canDecide(ctx), approvalLimit: ctx.workspace.expenseApprovalLimit, costCodes, paymentModes, paidThrough: await paidThroughOptions(ctx.workspace.id) };
   });
 
   app.post('/api/expenses', async (request, reply) => {
@@ -467,8 +477,10 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     const body = expenseCreateBody.parse(request.body);
     await checkExpense(ctx, body);
     const { repeat, ...fields } = body;
-    const row = await insertExpense(ctx.workspace.id, fields, ctx.user.id);
-    await logPurchase(ctx.workspace.id, 'expense', row.id, `Expense of ${rupees(row.amount)} recorded`, ctx.user.id);
+    const held = needsApproval(ctx, fields.amount);
+    const row = await insertExpense(ctx.workspace.id, { ...fields, approval: held ? 'pending' : 'approved' }, ctx.user.id);
+    await logPurchase(ctx.workspace.id, 'expense', row.id, `Expense of ${rupees(row.amount)} recorded${held ? ', waiting for approval' : ''}`, ctx.user.id);
+    if (held) await askApproval(ctx, row);
     let recurring = null;
     if (repeat) {
       if (repeat.endsOn && repeat.endsOn < fields.date) throw badRequest('The end date is before the first expense.');
@@ -521,8 +533,16 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     const e = await loadExpense(ctx, request.params.id);
     if (e.invoiceId) throw badRequest('This expense is on a client invoice and cannot be changed.');
     const body = expenseBody.parse(request.body);
-    await checkExpense(ctx, body);
-    const [row] = await db.update(expense).set({ ...body, ...splitGst(body.amount, body.gstRate) }).where(eq(expense.id, e.id)).returning();
+    if (body.holderId === null && !('holderId' in (request.body as object))) body.holderId = e.holderId;
+    await checkExpense(ctx, body, e.holderId);
+    // A changed amount, or one sent back and corrected, is looked at again; an approved one that stays the same is not.
+    const again = needsApproval(ctx, body.amount) && (e.approval !== 'approved' || body.amount > e.amount + 0.005);
+    const approval = again ? ('pending' as const) : needsApproval(ctx, body.amount) ? e.approval : ('approved' as const);
+    const [row] = await db.update(expense).set({ ...body, ...splitGst(body.amount, body.gstRate), approval, ...(again ? { approvedBy: null, approvedAt: null, rejectReason: null } : approval === 'approved' ? { rejectReason: null } : {}) }).where(eq(expense.id, e.id)).returning();
+    if (again && e.approval !== 'pending') {
+      await logPurchase(ctx.workspace.id, 'expense', e.id, 'Sent for approval again', ctx.user.id);
+      await askApproval(ctx, row!);
+    }
     if (Math.abs(row!.amount - e.amount) > 0.005) await logPurchase(ctx.workspace.id, 'expense', e.id, `Amount changed: ${rupees(e.amount)} → ${rupees(row!.amount)}`, ctx.user.id);
     return { expense: row };
   });
@@ -534,6 +554,74 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     if (e.invoiceId) throw badRequest('This expense is on a client invoice.');
     await db.delete(expense).where(eq(expense.id, e.id));
     if (e.receiptKey) await rm(filePath(e.receiptKey), { force: true });
+    return reply.code(204).send();
+  });
+
+  /** Approve an expense, or send it back with a reason. Nobody but an owner decides on their own. */
+  app.post<{ Params: { id: string } }>('/api/expenses/:id/approval', async (request) => {
+    const ctx = await requireMember(request);
+    if (!canDecide(ctx)) throw forbidden('Expenses are approved by an owner or the accounts team.');
+    const e = await loadExpense(ctx, request.params.id);
+    const b = z.object({ decision: z.enum(['approve', 'reject']), reason: text(300) }).parse(request.body);
+    if (e.approval !== 'pending') throw badRequest('This expense is not waiting for approval.');
+    if (ctx.role.key !== OWNER_ROLE_KEY && (e.createdBy === ctx.user.id || e.holderId === ctx.user.id)) throw forbidden('Someone else has to approve your own expense.');
+    if (b.decision === 'reject' && !b.reason) throw badRequest('Say why it is sent back.');
+    const [row] = await db
+      .update(expense)
+      .set(b.decision === 'approve' ? { approval: 'approved', approvedBy: ctx.user.id, approvedAt: now(), rejectReason: null } : { approval: 'rejected', approvedBy: null, approvedAt: null, rejectReason: b.reason })
+      .where(and(eq(expense.id, e.id), eq(expense.approval, 'pending')))
+      .returning();
+    if (!row) throw badRequest('This expense is not waiting for approval.');
+    await logPurchase(ctx.workspace.id, 'expense', e.id, b.decision === 'approve' ? 'Approved' : `Sent back: ${b.reason}`, ctx.user.id);
+    await notify([...new Set([e.createdBy, e.holderId])], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: b.decision === 'approve' ? 'accepted' : 'rejected', action: b.decision === 'approve' ? 'approved' : 'sent back', recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: `/app/purchase/expenses?open=${e.id}`, snippet: b.decision === 'approve' ? rupees(e.amount) : `${rupees(e.amount)}: ${b.reason}` });
+    return { expense: row };
+  });
+
+  // ---------- Cash with people ----------
+  /** What each person holds of the firm's cash: given, less returned, less what they spent. Below zero, the firm owes them. */
+  app.get('/api/cash-advances', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    const all = ctx.permissions.has('costs.view');
+    const me = sql`${ctx.user.id}`;
+    const people = (
+      await db.execute(sql`
+        select u.id, u.name, coalesce(a.given, 0)::float as given, coalesce(a.returned, 0)::float as returned, coalesce(e.spent, 0)::float as spent, coalesce(e.pending, 0)::float as pending,
+          (coalesce(a.given, 0) - coalesce(a.returned, 0) - coalesce(e.spent, 0) - coalesce(e.pending, 0))::float as balance
+        from "user" u
+        left join (select user_id, sum(amount) filter (where kind = 'given') as given, sum(amount) filter (where kind = 'returned') as returned from cash_advance where workspace_id = ${ctx.workspace.id} group by 1) a on a.user_id = u.id
+        left join (select holder_id, sum(amount) filter (where approval = 'approved') as spent, sum(amount) filter (where approval = 'pending') as pending from expense where workspace_id = ${ctx.workspace.id} group by 1) e on e.holder_id = u.id
+        where (a.user_id is not null or e.holder_id is not null) ${all ? sql`` : sql`and u.id = ${me}`}
+        order by u.name`)
+    ).rows;
+    const entries = (
+      await db.execute(sql`
+        select c.id, c.user_id as "userId", c.kind, c.date::text as date, c.amount::float as amount, c.mode, c.paid_through as "paidThrough", c.reference, c.note, b.name as "byName"
+        from cash_advance c left join "user" b on b.id = c.created_by where c.workspace_id = ${ctx.workspace.id} ${all ? sql`` : sql`and c.user_id = ${me}`} order by c.date desc, c.created_at desc limit 500`)
+    ).rows;
+    const members = all ? await db.select({ id: user.id, name: user.name }).from(user).innerJoin(membership, eq(membership.userId, user.id)).where(eq(membership.workspaceId, ctx.workspace.id)).orderBy(user.name) : [];
+    return { people, entries, members, me: ctx.user.id, canEdit: all && ctx.permissions.has('purchase.edit') };
+  });
+
+  app.post('/api/cash-advances', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.edit');
+    money(ctx);
+    const b = z.object({ userId: z.string().min(1, 'Choose the person.'), kind: z.enum(['given', 'returned']), date: z.iso.date(), amount: z.number().positive('Enter the amount.').max(100_000_000), mode: z.enum(paymentModes), paidThrough: z.string().trim().min(1, 'Choose where the money came from.').max(60), reference: text(80), note: text(300) }).parse(request.body);
+    if (b.date > istToday()) throw badRequest('The date cannot be in the future.');
+    await firmMember(ctx, b.userId);
+    const [row] = await db.insert(cashAdvance).values({ ...b, workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();
+    await notify([b.userId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'payment', action: b.kind === 'given' ? 'gave you cash' : 'recorded cash you returned', recordType: 'cash', recordLabel: rupees(b.amount), link: '/app/purchase/expenses', snippet: [b.paidThrough, b.note].filter(Boolean).join(' · ') });
+    return reply.code(201).send({ entry: row });
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/cash-advances/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.delete');
+    money(ctx);
+    const id = z.uuid().safeParse(request.params.id);
+    const [gone] = id.success ? await db.delete(cashAdvance).where(and(eq(cashAdvance.id, id.data), eq(cashAdvance.workspaceId, ctx.workspace.id))).returning({ id: cashAdvance.id }) : [];
+    if (!gone) throw notFound('Entry');
     return reply.code(204).send();
   });
 
@@ -590,9 +678,10 @@ export async function purchasePayRoutes(app: FastifyInstance) {
   app.put('/api/purchase-settings', async (request) => {
     const ctx = await requireMember(request);
     if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can change purchase approvals.');
-    const body = z.object({ poApprovalLimit: z.number().int().min(0).max(1_000_000_000).nullable() }).parse(request.body);
-    await db.update(workspace).set({ poApprovalLimit: body.poApprovalLimit }).where(eq(workspace.id, ctx.workspace.id));
-    return { poApprovalLimit: body.poApprovalLimit };
+    const limit = z.number().int().min(0).max(1_000_000_000).nullable().optional();
+    const body = z.object({ poApprovalLimit: limit, expenseApprovalLimit: limit }).parse(request.body);
+    const [w] = await db.update(workspace).set({ poApprovalLimit: body.poApprovalLimit === undefined ? ctx.workspace.poApprovalLimit : body.poApprovalLimit, expenseApprovalLimit: body.expenseApprovalLimit === undefined ? ctx.workspace.expenseApprovalLimit : body.expenseApprovalLimit }).where(eq(workspace.id, ctx.workspace.id)).returning();
+    return { poApprovalLimit: w!.poApprovalLimit, expenseApprovalLimit: w!.expenseApprovalLimit };
   });
 }
 
@@ -617,7 +706,21 @@ async function loadExpense(ctx: WorkspaceContext, id: string) {
   return e;
 }
 
-async function checkExpense(ctx: WorkspaceContext, body: z.infer<typeof expenseBody>) {
+/** Who approves expenses: an owner, or anyone who sees money and can change purchases (accounts). */
+const canDecide = (ctx: WorkspaceContext) => ctx.role.key === OWNER_ROLE_KEY || (ctx.permissions.has('costs.view') && ctx.permissions.has('purchase.edit'));
+
+/** An owner's own expense never waits; anyone else's does above the organization's limit. */
+const needsApproval = (ctx: WorkspaceContext, amount: number) => ctx.role.key !== OWNER_ROLE_KEY && ctx.workspace.expenseApprovalLimit !== null && amount > ctx.workspace.expenseApprovalLimit;
+
+async function askApproval(ctx: WorkspaceContext, e: typeof expense.$inferSelect) {
+  await notify((await moneyPeople(ctx.workspace.id)).filter((x) => x !== ctx.user.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval for', recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: '/app/purchase/expenses?view=pending', snippet: rupees(e.amount) });
+}
+
+async function checkExpense(ctx: WorkspaceContext, body: z.infer<typeof expenseBody>, holderBefore: string | null = null) {
+  if (body.holderId && body.holderId !== holderBefore) {
+    if (body.holderId !== ctx.user.id && !ctx.permissions.has('costs.view')) throw forbidden('You can record only what you spent yourself.');
+    await firmMember(ctx, body.holderId);
+  }
   if (body.date > istToday()) throw badRequest('An expense cannot be in the future.');
   if (body.reverseCharge && !body.invoiceNumber) throw badRequest('Enter the invoice number for a reverse-charge expense.');
   if (body.projectId) {

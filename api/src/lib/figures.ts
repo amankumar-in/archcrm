@@ -41,6 +41,8 @@ export interface ProjectFigures {
   /** Labour on site (attendance) and site expenses before GST: costs with the purchase orders in the margin. */
   labour: number;
   siteExpenses: number;
+  /** Warehouse stock sent to the site that no order on the project paid for. */
+  warehouseStock: number;
 }
 export interface ContactFigures {
   id: string;
@@ -97,6 +99,7 @@ export const toProject = (x: Record<string, unknown>): ProjectFigures => ({
   unapplied: num(x.unapplied) ?? 0,
   labour: num(x.labour) ?? 0,
   siteExpenses: num(x.site_expenses) ?? 0,
+  warehouseStock: num(x.warehouse_stock) ?? 0,
 });
 
 export async function contactFigures(list: string[]): Promise<Map<string, ContactFigures>> {

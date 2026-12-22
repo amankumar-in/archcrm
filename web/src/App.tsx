@@ -40,6 +40,7 @@ const CreditsList = lazy(() => import('./pages/purchase/VendorPages').then((m) =
 const ExpensesList = lazy(() => import('./pages/purchase/ExpensePages').then((m) => ({ default: m.ExpensesList })));
 const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
 const ContractTemplatesSettings = lazy(() => import('./pages/documents/Contracts').then((m) => ({ default: m.ContractTemplatesSettings })));
+const StockPage = lazy(() => import('./pages/purchase/StockPage').then((m) => ({ default: m.StockPage })));
 const RatesPage = lazy(() => import('./pages/purchase/RatesPage').then((m) => ({ default: m.RatesPage })));
 const CertificatePage = lazy(() => import('./pages/documents/Certificate').then((m) => ({ default: m.CertificatePage })));
 const InboxPage = lazy(() => import('./pages/inbox/InboxPage').then((m) => ({ default: m.InboxPage })));
@@ -257,6 +258,7 @@ const router = createBrowserRouter([
           { path: '/app/purchase', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseList />)}</RequirePermission> },
           { path: '/app/x/:key', element: withSuspense(<CustomRecordsList />) },
           { path: '/app/x/:key/:id', element: withSuspense(<CustomRecordPage />) },
+          { path: '/app/purchase/stock', element: <RequirePermission permission="purchase.view">{withSuspense(<StockPage />)}</RequirePermission> },
           { path: '/app/purchase/rates', element: <RequirePermission permission="costs.view">{withSuspense(<RatesPage />)}</RequirePermission> },
           { path: '/app/purchase/ageing', element: <RequirePermission permission="costs.view">{withSuspense(<PayablesAgeing />)}</RequirePermission> },
           { path: '/app/purchase/bills', element: <RequirePermission permission="purchase.view">{withSuspense(<BillsList />)}</RequirePermission> },

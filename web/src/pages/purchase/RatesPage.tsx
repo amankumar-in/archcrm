@@ -18,7 +18,7 @@ import { PurchaseTabs } from './BillPages';
 const r = labels.pay.rates;
 
 export interface RateVendor { vendorId: string | null; vendorName: string; lastRate: number; lastDate: string; lastOrderId: string; lastOrderNumber: number | null; lowestRate: number; orders: number }
-interface RateItem { key: string; description: string; unit: string; orders: number; vendors: RateVendor[]; best: { vendorName: string; rate: number; date: string }; last: { vendorName: string; rate: number; date: string }; spread: number | null }
+interface RateItem { key: string; description: string; unit: string; orders: number; vendors: RateVendor[]; best: { vendorName: string; rate: number; date: string } | null; last: { vendorName: string; rate: number; date: string } | null; spread: number | null; agreed: Array<{ id: string; vendorId: string; vendorName: string; rate: number; minQty: number | null; validTo: string | null }> }
 
 /** Vendor rate comparison (Zoho Inventory's purchase history per item, a builder's rate register). */
 export function RatesPage() {
@@ -65,8 +65,9 @@ export function RatesPage() {
               { key: 'item', label: r.item, fixed: true, value: (x) => x.description, render: (x) => <button type="button" className="link-button strong" onClick={() => setOpen(x)}>{x.description}</button> },
               { key: 'unit', label: r.unit, value: (x) => x.unit, render: (x) => x.unit },
               { key: 'vendors', label: r.vendors, align: 'end', value: (x) => x.vendors.length, filter: 'number', render: (x) => x.vendors.length },
-              { key: 'best', label: r.best, align: 'end', value: (x) => x.best.rate, filter: 'number', render: (x) => <span className="cell-stack"><span className="strong">{inr2(x.best.rate)}</span><span className="cell-sub">{x.best.vendorName}</span></span> },
-              { key: 'last', label: r.last, align: 'end', value: (x) => x.last.date, filter: 'date', render: (x) => <span className="cell-stack"><span>{inr2(x.last.rate)}</span><span className="cell-sub">{`${x.last.vendorName} · ${formatDate(x.last.date)}`}</span></span> },
+              { key: 'best', label: r.best, align: 'end', value: (x) => x.best?.rate ?? null, filter: 'number', render: (x) => !x.best ? '—' : <span className="cell-stack"><span className="strong">{inr2(x.best.rate)}</span><span className="cell-sub">{x.best.vendorName}</span></span> },
+              { key: 'agreed', label: labels.rateCard.agreed, align: 'end', value: (x) => x.agreed[0]?.rate ?? null, filter: 'number', render: (x) => (!x.agreed[0] ? '—' : <span className="cell-stack"><span className="strong">{inr2(x.agreed[0].rate)}</span><span className="cell-sub">{x.agreed[0].vendorName}</span></span>) },
+              { key: 'last', label: r.last, align: 'end', value: (x) => x.last?.date ?? null, filter: 'date', render: (x) => !x.last ? '—' : <span className="cell-stack"><span>{inr2(x.last.rate)}</span><span className="cell-sub">{`${x.last.vendorName} · ${formatDate(x.last.date)}`}</span></span> },
               { key: 'spread', label: r.spread, align: 'end', value: (x) => x.spread ?? -1, filter: 'number', render: (x) => (x.spread == null ? '—' : <span title={r.spreadTip} className={x.spread >= 10 ? 'text-warning strong' : undefined}>{`${x.spread}%`}</span>) },
               { key: 'orders', label: r.orders, align: 'end', value: (x) => x.orders, filter: 'number', render: (x) => x.orders },
             ]}
@@ -79,7 +80,20 @@ export function RatesPage() {
             <ModalTitle>{`${open.description} · ${open.unit}`}</ModalTitle>
           </ModalHeader>
           <ModalBody>
-            <table className="rates-table">
+            {open.agreed.length > 0 && (
+              <ul className="site-list">
+                {open.agreed.map((a) => (
+                  <li key={a.id} className="site-list-item">
+                    <span className="site-list-head">
+                      <Link to={`/app/purchase/vendors/${a.vendorId}?tab=rates`}>{a.vendorName}</Link>
+                      <span className="strong">{labels.rateCard.hintAgreed(r.perUnit(inr2(a.rate), open.unit), a.validTo ? formatDate(a.validTo) : null)}</span>
+                    </span>
+                    {a.minQty !== null && <span className="muted">{labels.rateCard.fromQty(a.minQty, open.unit)}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {open.vendors.length > 0 && <table className="rates-table">
               <thead>
                 <tr>
                   <th scope="col">{r.colVendor}</th>
@@ -104,7 +118,7 @@ export function RatesPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table>}
           </ModalBody>
           <ModalFooter>
             <Button appearance="primary" onClick={() => setOpen(null)}>{labels.common.close}</Button>

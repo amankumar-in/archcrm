@@ -118,6 +118,13 @@ export const expense = pgTable(
     receiptName: text('receipt_name'),
     receiptType: text('receipt_type'),
     receiptSize: integer('receipt_size'),
+    /** Paid from this person's cash advance or own pocket, not from a firm account: it comes off what they hold. */
+    holderId: text('holder_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Only approved expenses count in costs, exports and invoices. */
+    approval: text('approval').$type<'approved' | 'pending' | 'rejected'>().notNull().default('approved'),
+    approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    rejectReason: text('reject_reason'),
     paidBy: text('paid_by').references(() => user.id, { onDelete: 'set null' }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
@@ -209,4 +216,55 @@ export const recurringExpense = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('recurring_expense_next_idx').on(t.status, t.nextOn)],
+);
+
+/** Cash the firm gives a person for site spending, or gets back (Zoho Expense's Advances). Their expenses come off it. */
+export const cashAdvance = pgTable(
+  'cash_advance',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'given' | 'returned'>().notNull(),
+    date: date('date').notNull(),
+    amount: money('amount').notNull(),
+    mode: text('mode').notNull(),
+    paidThrough: text('paid_through').notNull(),
+    reference: text('reference'),
+    note: text('note'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('cash_advance_user_idx').on(t.workspaceId, t.userId, t.date)],
+);
+
+/** A rate agreed with a vendor for a period (Zoho's purchase price list, a rate contract). */
+export const vendorRate = pgTable(
+  'vendor_rate',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => contact.id, { onDelete: 'cascade' }),
+    description: text('description').notNull(),
+    hsnSac: text('hsn_sac'),
+    unit: text('unit').notNull(),
+    rate: money('rate').notNull(),
+    gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
+    /** The rate holds from this quantity up. */
+    minQty: numeric('min_qty', { precision: 12, scale: 3, mode: 'number' }),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    note: text('note'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('vendor_rate_vendor_idx').on(t.workspaceId, t.vendorId)],
 );

@@ -8,6 +8,24 @@ import { project } from './projects.js';
 
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: 'number' });
 
+export const stockLocation = pgTable(
+  'stock_location',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    address: text('address'),
+    /** Who looks after it. */
+    keeperId: text('keeper_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Closed warehouses keep their history and leave the pickers. */
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('stock_location_ws_idx').on(t.workspaceId)],
+);
+
 export const purchaseOrder = pgTable(
   'purchase_order',
   {
@@ -34,6 +52,8 @@ export const purchaseOrder = pgTable(
     orderDate: date('order_date').notNull(),
     expectedDate: date('expected_date'),
     deliveryAddress: text('delivery_address'),
+    /** Delivered to a warehouse, not to the site: what arrives is that warehouse's stock. */
+    locationId: uuid('location_id').references(() => stockLocation.id, { onDelete: 'set null' }),
     /** Secret for the vendor's view of the order, shared on WhatsApp. */
     shareToken: text('share_token').unique(),
     /** The vendor confirmed the order on their link, with the date they will deliver. */

@@ -48,6 +48,7 @@ export interface PoDetail {
     orderDate: string;
     expectedDate: string | null;
     deliveryAddress: string | null;
+    locationId?: string | null;
     notes: string | null;
     terms: string | null;
     subtotal: number | null;
@@ -67,6 +68,7 @@ export interface PoDetail {
   items: Array<PoItem & { id: string; receivedQty: number }>;
   receipts: Array<{ id: string; receivedOn: string; challanNumber: string | null; vehicleNumber?: string | null; ewayBillNumber?: string | null; lines: Array<{ itemId: string; quantity: number; rejected?: number }>; notes: string | null; byName: string | null; photos: string[] }>;
   project: { id: string; name: string; number: number } | null;
+  location?: { id: string; name: string } | null;
   firm: import('./quotations').QuoteDetail['firm'];
   interState: boolean;
   seeCosts: boolean;

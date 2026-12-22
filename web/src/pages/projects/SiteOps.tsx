@@ -17,7 +17,9 @@ import { formatDate } from '../../lib/leads';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { units } from '../../lib/quote-math';
 import { ProjectSelect, VendorSelect } from '../purchase/pickers';
+import { unitLabel, useWarehouses, type Warehouse, type WarehouseRow } from '../purchase/StockPage';
 
 const t = labels.siteOps;
 const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -26,9 +28,9 @@ const num = (v: string) => Number(v.replace(/[^0-9.-]/g, '')) || 0;
 interface MaterialRequest {
   id: string;
   number: number;
-  status: 'requested' | 'approved' | 'ordered' | 'rejected';
+  status: 'requested' | 'approved' | 'ordered' | 'issued' | 'rejected';
   neededBy: string | null;
-  items: Array<{ description: string; unit: string; quantity: number }>;
+  items: Array<{ description: string; unit: string; quantity: number; sent?: number }>;
   note: string | null;
   rejectReason: string | null;
   purchaseOrderId: string | null;
@@ -56,6 +58,7 @@ interface Attendance {
   amount: number | null;
 }
 
+const unitOptions = units.map((u) => ({ key: u.key, label: u.label }));
 const mrNumber = (n: number) => `MR-${String(n).padStart(4, '0')}`;
 
 export function MaterialsTab({ projectId, projectName }: { projectId: string; projectName: string }) {
@@ -63,6 +66,9 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canEdit = can('projects.edit');
+  const canSend = can('purchase.edit');
+  const warehouses = (useWarehouses(can('purchase.view')).data?.locations ?? []).filter((w) => !w.closedAt);
+  const [sending, setSending] = useState<MaterialRequest | null>(null);
   const canBuy = can('purchase.create') && can('costs.view');
   const requests = useQuery({ queryKey: ['material-requests', projectId], queryFn: () => api<{ requests: MaterialRequest[] }>(`/api/material-requests?projectId=${projectId}`) });
   const stock = useQuery({ queryKey: ['site-stock', projectId], queryFn: () => api<{ stock: StockRow[] }>(`/api/projects/${projectId}/stock`) });
@@ -70,7 +76,7 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
   const [recording, setRecording] = useState<StockRow | 'new' | null>(null);
   const [rejecting, setRejecting] = useState<MaterialRequest | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['material-requests', projectId] }), queryClient.invalidateQueries({ queryKey: ['site-stock', projectId] })]);
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['material-requests', projectId] }), queryClient.invalidateQueries({ queryKey: ['site-stock', projectId] }), queryClient.invalidateQueries({ queryKey: ['warehouses'] })]);
   const act = async (fn: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -93,10 +99,10 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
               <li key={r.id} className="site-list-item">
                 <span className="site-list-head">
                   <strong>{mrNumber(r.number)}</strong>
-                  <Lozenge appearance={r.status === 'ordered' ? 'success' : r.status === 'approved' ? 'inprogress' : r.status === 'rejected' ? 'removed' : 'default'}>{t.status[r.status]}</Lozenge>
+                  <Lozenge appearance={r.status === 'ordered' || r.status === 'issued' ? 'success' : r.status === 'approved' ? 'inprogress' : r.status === 'rejected' ? 'removed' : 'default'}>{t.status[r.status]}</Lozenge>
                   {r.neededBy && <span className="muted">{`${t.colNeeded} ${formatDate(r.neededBy)}`}</span>}
                 </span>
-                <span>{r.items.map((i) => `${i.description} × ${i.quantity} ${i.unit}`).join(', ')}</span>
+                <span>{r.items.map((i) => `${i.description} × ${i.quantity} ${unitLabel(i.unit)}${i.sent ? ` (${labels.stock.sentSoFar(i.sent, unitLabel(i.unit))})` : ''}`).join(', ')}</span>
                 {(r.byName || r.rejectReason) && <span className="muted">{[r.byName, r.rejectReason].filter(Boolean).join(' · ')}</span>}
                 <span className="quick-actions">
                   {canBuy && r.status === 'requested' && (
@@ -108,6 +114,11 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
                         {t.reject}
                       </Button>
                     </>
+                  )}
+                  {canSend && r.status === 'approved' && warehouses.some((w) => w.materials > 0) && (
+                    <Button spacing="compact" onClick={() => setSending(r)}>
+                      {labels.stock.issue}
+                    </Button>
                   )}
                   {canBuy && r.status === 'approved' && (
                     <Button
@@ -144,16 +155,17 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
               <li key={`${x.material}|${x.unit}`} className="site-list-item">
                 <span className="site-list-head">
                   {canEdit ? <button type="button" className="link-button" onClick={() => setRecording(x)}>{x.material}</button> : <strong>{x.material}</strong>}
-                  <strong>{t.onSite(x.inStock, x.unit)}</strong>
+                  <strong>{t.onSite(x.inStock, unitLabel(x.unit))}</strong>
                 </span>
-                <span className="muted">{t.stockLine(x.received, x.used, x.movedIn, x.movedOut, x.unit)}</span>
+                <span className="muted">{t.stockLine(x.received, x.used, x.movedIn, x.movedOut, unitLabel(x.unit))}</span>
               </li>
             ))}
           </ul>
         )}
       </Panel>
       {asking && <AskPanel projectId={projectId} onClose={() => setAsking(false)} onSaved={refresh} />}
-      {recording && <RecordModal projectId={projectId} projectName={projectName} stock={stock.data?.stock ?? []} row={recording === 'new' ? null : recording} onClose={() => setRecording(null)} onSaved={refresh} />}
+      {recording && <RecordModal projectId={projectId} projectName={projectName} stock={stock.data?.stock ?? []} row={recording === 'new' ? null : recording} warehouses={warehouses} onClose={() => setRecording(null)} onSaved={refresh} />}
+      {sending && <IssueModal request={sending} warehouses={warehouses.filter((w) => w.materials > 0)} onClose={() => setSending(null)} onSaved={refresh} />}
       {rejecting && <RejectModal request={rejecting} onClose={() => setRejecting(null)} onSaved={refresh} />}
     </div>
   );
@@ -197,7 +209,7 @@ function AskPanel({ projectId, onClose, onSaved }: { projectId: string; onClose:
             <fieldset key={i} className="fieldset">
               <TextField id={`mr-item-${i}`} label={t.item} value={x.description} hint={i === 0 ? t.itemPlaceholder : undefined} onChange={(description) => patch(i, { description })} />
               <TextField id={`mr-qty-${i}`} label={t.qty} inputMode="decimal" value={x.quantity} onChange={(quantity) => patch(i, { quantity })} />
-              <TextField id={`mr-unit-${i}`} label={t.unit} value={x.unit} onChange={(unit) => patch(i, { unit })} />
+              <SelectField id={`mr-unit-${i}`} label={t.unit} options={unitOptions} value={x.unit} onChange={(unit) => patch(i, { unit: unit ?? 'nos' })} />
               {items.length > 1 && (
                 <span>
                   <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={t.removeItem(i + 1)} onClick={() => setItems(items.filter((_, j) => j !== i))} />
@@ -263,7 +275,8 @@ function RejectModal({ request, onClose, onSaved }: { request: MaterialRequest; 
   );
 }
 
-function RecordModal({ projectId, projectName, stock, row, onClose, onSaved }: { projectId: string; projectName: string; stock: StockRow[]; row: StockRow | null; onClose: () => void; onSaved: () => Promise<unknown> }) {
+function RecordModal({ projectId, projectName, stock, row, warehouses, onClose, onSaved }: { projectId: string; projectName: string; stock: StockRow[]; row: StockRow | null; warehouses: Warehouse[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const [to, setTo] = useState('site');
   const [kind, setKind] = useState('used');
   const [material, setMaterial] = useState(row?.material ?? stock[0]?.material ?? '');
   const [unit, setUnit] = useState(row?.unit ?? stock[0]?.unit ?? 'nos');
@@ -285,13 +298,13 @@ function RecordModal({ projectId, projectName, stock, row, onClose, onSaved }: {
           {kind === 'opening' || !stock.length ? (
             <>
               <TextField id="stk-mat" label={t.item} value={material} onChange={setMaterial} />
-              <TextField id="stk-unit" label={t.unit} value={unit} onChange={setUnit} />
+              <SelectField id="stk-unit" label={t.unit} options={unitOptions} value={unit} onChange={(u) => setUnit(u ?? 'nos')} />
             </>
           ) : (
             <SelectField
               id="stk-mat"
               label={t.item}
-              options={stock.map((s) => ({ key: s.material, label: `${s.material} (${s.inStock} ${s.unit})` }))}
+              options={stock.map((s) => ({ key: s.material, label: `${s.material} (${s.inStock} ${unitLabel(s.unit)})` }))}
               value={material}
               onChange={(v) => {
                 setMaterial(v ?? '');
@@ -299,8 +312,9 @@ function RecordModal({ projectId, projectName, stock, row, onClose, onSaved }: {
               }}
             />
           )}
-          <TextField id="stk-qty" label={known ? `${t.qty} (${known.unit})` : t.qty} inputMode="decimal" value={qty} onChange={setQty} hint={kind === 'adjust' ? t.adjustHint : undefined} />
-          {kind === 'transfer_out' && <ProjectSelect id="stk-other" label={t.otherSite} value={other} onChange={setOther} />}
+          <TextField id="stk-qty" label={known ? `${t.qty} (${unitLabel(known.unit)})` : t.qty} inputMode="decimal" value={qty} onChange={setQty} hint={kind === 'adjust' ? t.adjustHint : undefined} />
+          {kind === 'transfer_out' && warehouses.length > 0 && <SelectField id="stk-to" label={t.otherSite} options={[{ key: 'site', label: labels.stock.aSite }, ...warehouses.map((w) => ({ key: w.id, label: w.name }))]} value={to} onChange={(k) => setTo(k ?? 'site')} />}
+          {kind === 'transfer_out' && to === 'site' && <ProjectSelect id="stk-other" label={warehouses.length ? labels.stock.site : t.otherSite} value={other} onChange={setOther} />}
           <TextAreaField id="stk-note" label={t.note} value={note} onChange={setNote} />
         </div>
       </ModalBody>
@@ -311,12 +325,12 @@ function RecordModal({ projectId, projectName, stock, row, onClose, onSaved }: {
         <Button
           appearance="primary"
           isLoading={busy}
-          isDisabled={!material.trim() || !num(qty) || (kind === 'transfer_out' && !other)}
+          isDisabled={!material.trim() || !num(qty) || (kind === 'transfer_out' && to === 'site' && !other)}
           onClick={async () => {
             setBusy(true);
             setError(null);
             try {
-              await api(`/api/projects/${projectId}/stock`, { method: 'POST', json: { kind, material, unit, quantity: num(qty), otherProjectId: other?.id ?? null, note: note || null } });
+              await api(`/api/projects/${projectId}/stock`, { method: 'POST', json: { kind, material, unit, quantity: num(qty), otherProjectId: kind === 'transfer_out' && to === 'site' ? (other?.id ?? null) : null, otherLocationId: kind === 'transfer_out' && to !== 'site' ? to : null, note: note || null } });
               await onSaved();
               toast(t.recorded, { kind: 'success' });
               onClose();
@@ -328,6 +342,71 @@ function RecordModal({ projectId, projectName, stock, row, onClose, onSaved }: {
           }}
         >
           {t.save}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+/** Meets an approved request from a warehouse: each item is matched to what is there, in the same unit. */
+function IssueModal({ request, warehouses, onClose, onSaved }: { request: MaterialRequest; warehouses: Warehouse[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const s = labels.stock;
+  const [from, setFrom] = useState(warehouses[0]!.id);
+  const [picks, setPicks] = useState<Record<number, { material?: string; quantity?: string }>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const q = useQuery({ queryKey: ['warehouses', from], queryFn: () => api<{ stock: WarehouseRow[] }>(`/api/stock/locations/${from}`) });
+  const lines = request.items
+    .map((item, index) => ({ item, index, left: Math.round((item.quantity - (item.sent ?? 0)) * 1000) / 1000 }))
+    .filter((x) => x.left > 0)
+    .map((x) => {
+      const choices = (q.data?.stock ?? []).filter((y) => y.unit === x.item.unit && y.inStock > 0);
+      // Same name first; otherwise nothing is chosen, so the wrong material is never sent by default.
+      const material = picks[x.index]?.material ?? choices.find((y) => y.material.toLowerCase() === x.item.description.trim().toLowerCase())?.material ?? '';
+      const have = choices.find((y) => y.material === material)?.inStock ?? 0;
+      return { ...x, choices, material, quantity: picks[x.index]?.quantity ?? String(Math.min(x.left, have || x.left)) };
+    });
+  const send = lines.filter((x) => x.material && num(x.quantity) > 0);
+  const patch = (i: number, p: { material?: string; quantity?: string }) => setPicks({ ...picks, [i]: { ...picks[i], ...p } });
+  return (
+    <ModalDialog onClose={onClose} width="medium" shouldScrollInViewport>
+      <ModalHeader>
+        <ModalTitle>{s.issueTitle(mrNumber(request.number))}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error ?? q.error} />
+          <SelectField id="is-from" label={s.issueFrom} options={warehouses.map((w) => ({ key: w.id, label: w.name }))} value={from} onChange={(k) => { setFrom(k ?? from); setPicks({}); }} />
+          {lines.map((x) => (
+            <div key={x.index} className="form-grid form-grid-pair">
+              <SelectField id={`is-item-${x.index}`} label={s.issueItem(x.item.description)} options={[{ key: '', label: s.issueNone }, ...x.choices.map((y) => ({ key: y.material, label: `${y.material} (${y.inStock} ${unitLabel(y.unit)})` }))]} value={x.material} onChange={(m) => patch(x.index, { material: m ?? '', quantity: undefined })} hint={q.data && !x.choices.length ? s.issueNoMatch(unitLabel(x.item.unit)) : undefined} />
+              {x.material && <TextField id={`is-qty-${x.index}`} label={s.issueQty(`${x.left} ${unitLabel(x.item.unit)}`)} inputMode="decimal" value={x.quantity} onChange={(quantity) => patch(x.index, { quantity })} />}
+            </div>
+          ))}
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          isLoading={busy}
+          isDisabled={!send.length}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await api(`/api/material-requests/${request.id}/issue`, { method: 'POST', quiet: true, json: { locationId: from, items: send.map((x) => ({ index: x.index, material: x.material, quantity: num(x.quantity) })) } });
+              await onSaved();
+              toast(s.issued, { kind: 'success' });
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {s.issue}
         </Button>
       </ModalFooter>
     </ModalDialog>

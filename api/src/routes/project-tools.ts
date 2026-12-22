@@ -175,17 +175,31 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
       where o.project_id = ${p.id} and o.status <> 'cancelled'
       group by o.cost_code`)
   ).rows as Array<{ costCode: string | null; spent: number }>;
+  // Money spent outside orders counts against its head too: approved site expenses, labour on site, and warehouse stock
+  // charged to the project. Without them a head could be over budget and still look fine.
+  const direct = new Map<string, number>();
+  const addDirect = (head: string, n: number) => direct.set(head, r2((direct.get(head) ?? 0) + n));
+  if (money) {
+    const other = (
+      await db.execute(sql`
+        select 'expense' as kind, cost_code as head, sum(taxable)::float as amount from expense where project_id = ${p.id} and approval = 'approved' group by 2
+        union all select 'labour', 'Labour', sum(amount)::float from labour_attendance where project_id = ${p.id} having sum(amount) > 0
+        union all select 'stock', material, sum(charge)::float from site_stock_move where project_id = ${p.id} and charge <> 0 group by 2`)
+    ).rows as Array<{ kind: string; head: string; amount: number }>;
+    for (const x of other) addDirect(x.kind === 'stock' ? costHeadFor(null, null, x.head) : x.head, Number(x.amount));
+  }
   // What the client is paying for each head (the accepted quotation at selling price), for margin.
   const quotedByHead = new Map<string, number>();
   if (money) for (const l of await acceptedLines(p)) {
     const head = costHeadFor(l.category, l.i.section, l.i.description);
     quotedByHead.set(head, (quotedByHead.get(head) ?? 0) + Number(l.i.amount));
   }
-  const heads = [...new Set([...budget.map((b) => b.costCode), ...orders.map((o) => o.costCode ?? 'Other')])];
+  const heads = [...new Set([...budget.map((b) => b.costCode), ...orders.map((o) => o.costCode ?? 'Other'), ...direct.keys()])];
   const budgetRows = heads.map((code) => {
     const line = budget.find((b) => b.costCode === code);
-    const committed = r2(orders.filter((o) => (o.costCode ?? 'Other') === code).reduce((s, o) => s + Number(o.taxable), 0));
-    const spent = r2(spentRows.filter((r) => (r.costCode ?? 'Other') === code).reduce((s, r) => s + Number(r.spent), 0));
+    const extra = direct.get(code) ?? 0;
+    const committed = r2(orders.filter((o) => (o.costCode ?? 'Other') === code).reduce((s, o) => s + Number(o.taxable), extra));
+    const spent = r2(spentRows.filter((r) => (r.costCode ?? 'Other') === code).reduce((s, r) => s + Number(r.spent), extra));
     const amount = line?.budget ?? 0;
     const quoted = r2(quotedByHead.get(code) ?? 0);
     const estimated = line?.estimated ?? false;

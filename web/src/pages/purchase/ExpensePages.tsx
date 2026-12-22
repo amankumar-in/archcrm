@@ -20,6 +20,7 @@ import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { costHeads, modeOptions, PurchaseTabs } from './BillPages';
+import { CashPanel, useCash } from './CashPanel';
 import { nowIst, num, PaidThroughField, ProjectSelect, VendorSelect } from './pickers';
 
 const t = labels.pay;
@@ -49,6 +50,10 @@ export interface ExpenseRow {
   hasReceipt: boolean;
   paidByName: string | null;
   status: string;
+  approval: 'approved' | 'pending' | 'rejected';
+  rejectReason: string | null;
+  holderId: string | null;
+  holderName: string | null;
 }
 
 export function ExpensesList({ projectId }: { projectId?: string }) {
@@ -56,11 +61,19 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const view = projectId ? 'all' : (params.get('view') ?? 'all');
-  const [editing, setEditing] = useState<ExpenseRow | 'new' | null>(null);
+  const [picked, setEditing] = useState<ExpenseRow | 'new' | null>(null);
   const q = useQuery({
     queryKey: ['expenses', view, projectId ?? ''],
-    queryFn: () => api<{ expenses: ExpenseRow[]; total: number; paidThrough: string[] }>(`/api/expenses?view=${view}${projectId ? `&projectId=${projectId}` : ''}`),
+    queryFn: () => api<{ expenses: ExpenseRow[]; total: number; paidThrough: string[]; canApprove: boolean; approvalLimit: number | null }>(`/api/expenses?view=${view}${projectId ? `&projectId=${projectId}` : ''}`),
   });
+  // A notification links straight to one expense.
+  const openId = projectId ? null : params.get('open');
+  const editing = picked ?? (openId ? (q.data?.expenses.find((e) => e.id === openId) ?? null) : null);
+  const closeModal = () => {
+    setEditing(null);
+    if (openId) setParams(view === 'all' ? {} : { view }, { replace: true });
+  };
+  const limit = q.data?.approvalLimit;
   const table = (
     <>
       <ErrorNotice error={q.error} />
@@ -98,15 +111,16 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
               },
               ...(projectId ? [] : [{ key: 'project', label: t.project, value: (e: ExpenseRow) => e.projectName, render: (e: ExpenseRow) => e.projectName ?? '—' }]),
               { key: 'through', label: t.colPaidThrough, value: (e) => e.paidThrough, render: (e) => e.paidThrough },
+              { key: 'holder', label: labels.cash.colHolder, hidden: true, value: (e) => e.holderName, render: (e) => e.holderName ?? '—' },
               { key: 'by', label: t.colPaidBy, hidden: true, value: (e) => e.paidByName, render: (e) => e.paidByName ?? '—' },
-              { key: 'status', label: t.colStatus, value: (e) => t.expenseStatus[e.status], render: (e) => <Lozenge appearance={statusLook[e.status] ?? 'default'}>{t.expenseStatus[e.status]}</Lozenge> },
+              { key: 'status', label: t.colStatus, value: (e) => (e.approval === 'approved' ? t.expenseStatus[e.status] : t.expenseViews[e.approval]), render: (e) => e.approval !== 'approved' ? <Lozenge appearance={e.approval === 'pending' ? 'inprogress' : 'removed'}>{t.expenseViews[e.approval]}</Lozenge> : <Lozenge appearance={statusLook[e.status] ?? 'default'}>{t.expenseStatus[e.status]}</Lozenge> },
               { key: 'receipt', label: t.receipt, value: (e) => (e.hasReceipt ? t.yes : ''), render: (e) => (e.hasReceipt ? <a href={`${API_URL}/api/expenses/${e.id}/receipt?ws=${activeWorkspace.get() ?? ''}`} target="_blank" rel="noopener noreferrer" onClick={(ev) => ev.stopPropagation()}>{t.viewReceipt}</a> : '—') },
               { key: 'amount', label: t.colAmount, align: 'end', value: (e) => e.amount, filter: 'number', render: (e) => <span className="strong">{inr2(e.amount)}</span> },
             ]}
           />
         )}
       </div>
-      {editing && <ExpenseModal expense={editing === 'new' ? null : editing} projectId={projectId} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={() => setEditing(null)} onDone={() => Promise.all([queryClient.invalidateQueries({ queryKey: ['expenses'] }), queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] })])} />}
+      {editing && <ExpenseModal key={editing === 'new' ? 'new' : editing.id} canApprove={q.data?.canApprove ?? false} expense={editing === 'new' ? null : editing} projectId={projectId} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={closeModal} onDone={() => Promise.all([queryClient.invalidateQueries({ queryKey: ['cash-advances'] }), queryClient.invalidateQueries({ queryKey: ['expenses'] }), queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] })])} />}
     </>
   );
   if (projectId)
@@ -124,8 +138,12 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
     <>
       <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.expenses} description={t.expensesIntro} actions={can('purchase.create') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newExpense}</Button>} />
       <PurchaseTabs active="expenses" />
+      <div className="stack">
+      <CashPanel paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} />
       {can('costs.view') && <RecurringExpenses />}
-      {table}
+      {limit != null && <p className="muted">{limit > 0 ? labels.cash.holdNote(inr2(limit)) : labels.cash.holdAll}</p>}
+      <div>{table}</div>
+      </div>
     </>
   );
 }
@@ -179,7 +197,9 @@ function RecurringExpenses() {
   );
 }
 
-export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone }: { expense: ExpenseRow | null; projectId?: string; paidThrough: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
+export function ExpenseModal({ expense, projectId, canApprove = false, paidThrough, onClose, onDone }: { expense: ExpenseRow | null; projectId?: string; canApprove?: boolean; paidThrough: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const cash = useCash().data;
+  const [reason, setReason] = useState<string | null>(null);
   const { workspace, can } = useSession();
   const [askConfirm, confirmDialog] = useConfirm();
   const e = expense;
@@ -198,6 +218,8 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
     billable: e?.billable ?? false,
     itcEligible: e?.itcEligible ?? false,
     reverseCharge: e?.reverseCharge ?? false,
+    // Undefined until chosen: then a person who holds the organization's cash is taken to spend from it.
+    holder: (e ? (e.holderId ?? 'firm') : undefined) as string | undefined,
     repeat: false,
     repeatEvery: '1-month',
     repeatEnds: '',
@@ -207,6 +229,27 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const gstOptions = [{ key: '0', label: t.gstNone }, ...(workspace?.gstRates ?? [5, 18, 40]).filter((g) => g > 0).map((g) => ({ key: String(g), label: `${g}%` }))];
+  const holder = v.holder ?? (cash && !can('costs.view') && cash.people.some((p) => p.id === cash.me && p.balance > 0) ? cash.me : 'firm');
+  const c = labels.cash;
+  const holders = [
+    { key: 'firm', label: c.firm },
+    ...(cash ? [{ key: cash.me, label: c.me }] : []),
+    ...(cash?.members ?? []).filter((m) => m.id !== cash?.me).map((m) => ({ key: m.id, label: c.person2(m.name) })),
+    ...(e?.holderId && e.holderId !== cash?.me && !cash?.members.some((m) => m.id === e.holderId) ? [{ key: e.holderId, label: c.person2(e.holderName ?? '') }] : []),
+  ];
+  const decide = async (decision: 'approve' | 'reject') => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/expenses/${e!.id}/approval`, { method: 'POST', json: { decision, reason } });
+      await onDone();
+      onClose();
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   const locked = Boolean(e && e.status === 'invoiced');
   return (
     <ModalDialog onClose={onClose} width="medium" shouldScrollInViewport>
@@ -216,6 +259,9 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
       <ModalBody>
         <fieldset className="fieldset form" disabled={locked}>
           <ErrorNotice error={error} />
+          {e?.approval === 'rejected' && e.rejectReason && <p className="text-warning">{c.rejectedNote(e.rejectReason)}</p>}
+          {e?.approval === 'pending' && <p className="muted">{c.waiting}</p>}
+          {reason !== null && <TextField id="ex-reject" label={c.rejectReason} required value={reason} onChange={setReason} />}
           <TextField id="ex-what" label={t.spentOn} required value={v.description} onChange={(description) => setV({ ...v, description })} />
           <div className="form-grid form-grid-pair">
             <TextField id="ex-amt" label={t.amountIncl} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
@@ -223,7 +269,8 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
             <SelectField id="ex-head" label={t.costHead} options={costHeads.map((c) => ({ key: c, label: c }))} value={v.costCode} onChange={(costCode) => setV({ ...v, costCode: costCode ?? 'Other' })} />
             {!projectId && <ProjectSelect id="ex-project" label={t.project} value={v.project} onChange={(project) => setV({ ...v, project })} />}
             <SelectField id="ex-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'cash' })} />
-            <PaidThroughField id="ex-through" value={v.paidThrough} onChange={(x) => setV({ ...v, paidThrough: x })} options={paidThrough} />
+            <SelectField id="ex-holder" label={c.paidFrom} options={holders} value={holder} onChange={(k) => setV({ ...v, holder: k ?? 'firm' })} hint={holder !== 'firm' ? c.paidFromHint : undefined} />
+            {holder === 'firm' && <PaidThroughField id="ex-through" value={v.paidThrough} onChange={(x) => setV({ ...v, paidThrough: x })} options={paidThrough} />}
             <SelectField id="ex-gst" label={t.gstIn} options={gstOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '0' })} />
             {can('costs.view') && <VendorSelect id="ex-vendor" label={t.vendorOptional} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null })} />}
             <TextField id="ex-inv" label={t.invoiceNo} value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />
@@ -276,9 +323,15 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
           </Button>
         )}
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        {!locked && (
+        {e?.approval === 'pending' && canApprove && (
+          <>
+            <Button isDisabled={busy || reason === ''} onClick={() => (reason === null ? setReason('') : void decide('reject'))}>{c.reject}</Button>
+            {reason === null && <Button appearance="primary" isLoading={busy} onClick={() => void decide('approve')}>{c.approve}</Button>}
+          </>
+        )}
+        {!locked && reason === null && (
           <Button
-            appearance="primary"
+            appearance={e?.approval === 'pending' && canApprove ? 'default' : 'primary'}
             isLoading={busy}
             onClick={async () => {
               setBusy(true);
@@ -298,6 +351,7 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
                   reverseCharge: v.gstRate !== '0' && v.reverseCharge,
                   mode: v.mode,
                   paidThrough: v.paidThrough,
+                  holderId: holder === 'firm' ? null : holder,
                   reference: v.reference || null,
                   billable: v.billable,
                 };

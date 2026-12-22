@@ -59,7 +59,7 @@ const s = (v: unknown) => (v == null ? '' : String(v));
 
 export async function tallyExport(workspaceId: string, companyName: string, firmState: string | null, from: string, to: string) {
   const firmCode = indianStates.find((x) => x.key === firmState)?.code ?? '';
-  const [invoices, bills, received, paidBills, expenses, debitNotes] = await Promise.all([
+  const [invoices, bills, received, paidBills, expenses, advances, debitNotes] = await Promise.all([
     q(sql`select i.kind, i.number, i.invoice_date as date, i.client_name as party, i.client_gstin as gstin, i.place_of_supply as state, i.taxable, i.cgst, i.sgst, i.igst, i.round_off, i.total, (select number from invoice c where c.id = i.credit_for_id) as against
       from invoice i where i.workspace_id = ${workspaceId} and i.kind in ('tax', 'credit_note', 'debit_note') and i.number is not null and i.status not in ('draft', 'void', 'pending_approval')
         and i.invoice_date between ${from} and ${to} order by i.invoice_date, i.number`),
@@ -75,7 +75,8 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
       ) r where r.date between ${from} and ${to} order by r.date`),
     q(sql`select x.number, x.paid_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.number as bill
       from purchase_bill_payment x join purchase_bill b on b.id = x.bill_id where b.workspace_id = ${workspaceId} and x.credit_id is null and x.paid_on between ${from} and ${to} order by x.paid_on`),
-    q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.mode, e.reference, e.vendor_gstin as gstin from expense e where e.workspace_id = ${workspaceId} and e.date between ${from} and ${to} order by e.date`),
+    q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.mode, e.reference, e.vendor_gstin as gstin, (select name from "user" where id = e.holder_id) as holder from expense e where e.workspace_id = ${workspaceId} and e.approval = 'approved' and e.date between ${from} and ${to} order by e.date`),
+    q(sql`select c.kind, c.date, c.amount, c.mode, c.reference, c.note, u.name as person from cash_advance c join "user" u on u.id = c.user_id where c.workspace_id = ${workspaceId} and c.date between ${from} and ${to} order by c.date`),
     // Vendor credit notes (returned material, a rate cut) are Debit Notes in Tally: they reduce the purchase and its input GST.
     q(sql`select v.number, v.date, v.vendor_name as party, c.gstin, c.state, v.amount, v.taxable, v.cgst, v.sgst, v.igst, v.reason, (select b.vendor_bill_number from purchase_bill b where b.id = v.bill_id) as against
       from vendor_credit v left join contact c on c.id = v.vendor_id where v.workspace_id = ${workspaceId} and v.kind = 'credit_note' and v.voided_at is null and v.date between ${from} and ${to} order by v.date, v.number`),
@@ -195,7 +196,32 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
       }),
     );
   }
+  // Cash with a person (their advance, or their own pocket) is a ledger of its own: advances fill it, expenses empty it.
+  const cashWith = (name: string) => {
+    const ledgerName = `Cash with ${name}`;
+    parties.set(ledgerName, { parent: 'Loans & Advances (Asset)', gstin: null, state: null });
+    return ledgerName;
+  };
+  for (const c of advances) {
+    const given = c.kind === 'given';
+    const name = cashWith(s(c.person));
+    vouchers.push(
+      voucher({
+        type: given ? 'Payment' : 'Receipt',
+        date: s(c.date),
+        number: '',
+        party: name,
+        reference: c.reference ? s(c.reference) : null,
+        narration: [given ? `Cash given to ${s(c.person)}` : `Cash returned by ${s(c.person)}`, s(c.note)].filter(Boolean).join(', '),
+        entries: [
+          { ledger: name, debit: given ? n(c.amount) : -n(c.amount) },
+          { ledger: moneyLedger(s(c.mode)), debit: given ? -n(c.amount) : n(c.amount) },
+        ],
+      }),
+    );
+  }
   for (const e of expenses) {
+    const paidFrom = e.holder ? cashWith(s(e.holder)) : moneyLedger(s(e.mode));
     // GST on a site expense is claimed only when the bill allows it; otherwise it is part of the expense.
     const itc = Boolean(e.itc_eligible);
     vouchers.push(
@@ -203,7 +229,7 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
         type: 'Payment',
         date: s(e.date),
         number: `EXP-${String(e.number).padStart(4, '0')}`,
-        party: moneyLedger(s(e.mode)),
+        party: paidFrom,
         reference: e.reference ? s(e.reference) : null,
         narration: [s(e.description), s(e.party)].filter(Boolean).join(', '),
         entries: [
@@ -212,7 +238,7 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
           ...(itc && (!e.gstin || s(e.gstin).slice(0, 2) === firmCode)
             ? [{ ledger: L.inCgst.name, debit: n(e.gst) / 2 }, { ledger: L.inSgst.name, debit: n(e.gst) / 2 }]
             : [{ ledger: L.inIgst.name, debit: itc ? n(e.gst) : 0 }]),
-          { ledger: moneyLedger(s(e.mode)), debit: -n(e.amount) },
+          { ledger: paidFrom, debit: -n(e.amount) },
         ],
       }),
     );

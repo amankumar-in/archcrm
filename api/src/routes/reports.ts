@@ -414,9 +414,9 @@ async function margin(q: Q): Promise<Report> {
   // Projects active in the period (started before it ended, not finished before it began).
   // GST is not the firm's money, so margin compares values before GST: the accepted quotation's
   // taxable share of the contract (18% assumed when there is no quotation), and purchases before GST.
-  const list = await rows<{ id: string; number: number; name: string; contract: number | null; before_gst: number | null; received: number; purchases: number; labour: number; expenses: number; po_count: number; margin: number | null; margin_pct: number | null }>(sql`
+  const list = await rows<{ id: string; number: number; name: string; contract: number | null; before_gst: number | null; received: number; purchases: number; labour: number; expenses: number; stock: number; po_count: number; margin: number | null; margin_pct: number | null }>(sql`
     select pr.id, pr.number, pr.name, f.contract::float as contract, f.contract_before_gst::float as before_gst, f.received::float as received,
-      f.purchases::float as purchases, f.labour::float as labour, f.site_expenses::float as expenses, f.purchase_orders as po_count, f.margin::float as margin, f.margin_pct::float as margin_pct
+      f.purchases::float as purchases, f.labour::float as labour, f.site_expenses::float as expenses, f.warehouse_stock::float as stock, f.purchase_orders as po_count, f.margin::float as margin, f.margin_pct::float as margin_pct
     from project pr join figures_project f on f.id = pr.id
     where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled'
       and (pr.created_at at time zone 'Asia/Kolkata')::date <= ${q.to}::date
@@ -427,8 +427,8 @@ async function margin(q: Q): Promise<Report> {
     const contract = r.contract == null ? null : n(r.contract);
     const beforeGst = r.before_gst == null ? null : n(r.before_gst);
     const purchases = Math.round(n(r.purchases));
-    // Costs: orders placed, labour on site and site expenses, all before GST, as the project page counts them.
-    const costs = Math.round(n(r.purchases) + n(r.labour) + n(r.expenses));
+    // Costs: orders placed, labour on site, site expenses and warehouse stock, all before GST, as the project page counts them.
+    const costs = Math.round(n(r.purchases) + n(r.labour) + n(r.expenses) + n(r.stock));
     const balance = contract == null ? null : contract - n(r.received);
     return {
       id: r.id,
