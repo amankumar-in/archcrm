@@ -825,6 +825,21 @@
   color: var(--ds-text-danger);
 }
 
+/* The overdue count is a quick filter (Jira, Asana): pressing it shows only overdue work. */
+button.tb-pill {
+  border: 0;
+  cursor: pointer;
+}
+
+button.tb-pill.is-late:hover {
+  background-color: var(--ds-background-danger-hovered);
+}
+
+button.tb-pill[aria-pressed='true'] {
+  background-color: var(--ds-background-danger-bold);
+  color: var(--ds-text-inverse);
+}
+
 .tb-tabs {
   display: flex;
   gap: var(--ds-space-100);
@@ -1644,11 +1659,7 @@
   min-block-size: 0;
 }
 
-/* An empty cell in a swimlane stays blank (no grey block) until a card is dragged over it. */
-.tboard.is-lane .tcol:not(:has(.tcard), .is-over) {
-  background-color: transparent;
-}
-
+/* Every cell of every swimlane keeps the column shade, as on Jira, so each one reads as a place to drop a card. */
 .tboard.is-lane .tcol-add {
   display: none;
 }

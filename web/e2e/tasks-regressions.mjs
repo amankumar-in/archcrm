@@ -27,6 +27,30 @@ let dealId = null;
 let snagId = null;
 let lateId = null;
 let snagProject = null;
+// Click-through review [07][08]: the overdue count filters the list; swimlane cells keep their shade; the pin is only for
+// the place in the home.
+{
+  const pill = p.locator('button.tb-pill.is-late').first();
+  if (await pill.count()) {
+    await pill.click();
+    await p.waitForTimeout(1200);
+    check('the overdue count filters to overdue work', new URL(p.url()).searchParams.get('due') === 'overdue', p.url());
+    await pill.click();
+    await p.waitForTimeout(800);
+  }
+  await p.goto(`${APP}/app/tasks?view=board&group=project`, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(1200);
+  const cells = await p.evaluate(() => [...document.querySelectorAll('.tboard.is-lane .tcol')].map((c) => getComputedStyle(c).backgroundColor));
+  check('every swimlane cell is shaded, empty or not', cells.length > 0 && cells.every((c) => c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent'), `${cells.length} cells`);
+  const pins = await p.evaluate(() =>
+    [...document.querySelectorAll('.tcard')].map((card) => {
+      const links = [...card.querySelectorAll('.tcard-link')].map((l) => l.getAttribute('title') ?? '');
+      return links;
+    }),
+  );
+  check('cards label the place in the home and the linked record separately', pins.flat().every((t) => /^(Where in the home|Project|Deal|Lead):/.test(t)), JSON.stringify(pins.flat().slice(0, 4)));
+  await p.goto(`${APP}/app/tasks`, { waitUntil: 'networkidle' });
+}
 try {
   // A deal with a task due today, assigned to me.
   const lead = (await call('POST', '/api/leads', { name: `E2E Task Client ${stamp}`, phone: `95${stamp}77`, source: 'website' })).json.lead;

@@ -1176,7 +1176,8 @@ html[data-color-mode="dark"] .avatar-initials.av-6 {
   white-space: nowrap;
 }
 
-.hw-due.is-late {
+.hw-due.is-late,
+.hw-time.is-late {
   color: var(--ds-text-danger);
 }
 

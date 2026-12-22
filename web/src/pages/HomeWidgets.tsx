@@ -10,13 +10,16 @@ import CrossIcon from '@atlaskit/icon/core/cross';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { TaskPanel } from './tasks/TaskPanel';
+import { useSession } from '../session/SessionProvider';
 import { Loading } from '../components/common';
 import { PriorityIcon } from '../components/PriorityIcon';
 import { toast } from '../components/Toast';
 import { labels } from '../labels';
 import { api } from '../lib/api';
 import { formatDate, timeAgo } from '../lib/leads';
+import { dayKey as dayParam } from '../lib/calendar';
 import { workHref, workKey, type BoardData } from '../lib/taskboard';
 
 const h = labels.home;
@@ -47,6 +50,7 @@ export function loadLayout() {
 export const saveLayoutTo = (l: Array<{ key: WidgetKey; on: boolean }>) => localStorage.setItem(LAYOUT_KEY, JSON.stringify(l));
 
 const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
+const weekdayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const dayKey = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 /** One card shape for every homepage widget: "Title • count", actions at the right (HubSpot). */
@@ -110,10 +114,13 @@ export function MeetingsWidget() {
       count={items.length}
       actions={
         <>
+          {dayKey(new Date()).getTime() !== day.getTime() && (
+            <Button appearance="subtle" spacing="compact" onClick={() => setDay(dayKey(new Date()))}>{h.today}</Button>
+          )}
           <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={h.prevDay} onClick={() => shift(-1)} />
-          <span className="hw-day">{dayKey(new Date()).getTime() === day.getTime() ? h.today : formatDate(day)}</span>
+          <span className="hw-day">{dayKey(new Date()).getTime() === day.getTime() ? h.todayDate(formatDate(day)) : weekdayFmt.format(day)}</span>
           <IconButton appearance="subtle" spacing="compact" icon={ChevronRightIcon} label={h.nextDay} onClick={() => shift(1)} />
-          <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={h.newMeeting} onClick={() => navigate(`/app/calendar?new=1&newDay=${day.toISOString().slice(0, 10)}`)} />
+          <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={h.newMeeting} onClick={() => navigate(`/app/calendar?new=1&newDay=${dayParam(day)}`)} />
         </>
       }
     >
@@ -129,7 +136,7 @@ export function MeetingsWidget() {
                 <span className="hw-time">{x.allDay ? h.allDay : timeFmt.format(new Date(x.start))}</span>
                 <span className="hw-main">
                   <span className="cell-main">{x.title}</span>
-                  {(x.client || x.location) && <span className="cell-sub">{[x.client, x.location].filter(Boolean).join(' · ')}</span>}
+                  {(x.client || x.location) && <span className="cell-sub">{[x.client && !x.title.includes(x.client) ? x.client : null, x.location].filter(Boolean).join(' · ')}</span>}
                 </span>
                 {soon(x) && <span className="loz loz-inprogress">{h.startingSoon}</span>}
                 {x.kind === 'visit' && <span className="loz loz-success">{h.kind.visit}</span>}
@@ -144,7 +151,15 @@ export function MeetingsWidget() {
 
 /** My open (or completed) work: tasks, snags and RFIs, completed in place, + to add (the same list as My work). */
 export function TasksWidget() {
-  const navigate = useNavigate();
+  const { user } = useSession();
+  const [params, setParams] = useSearchParams();
+  const openTask = params.get('task');
+  const setTask = (id: string | null) =>
+    setParams((p) => {
+      if (id) p.set('task', id);
+      else p.delete('task');
+      return p;
+    });
   const queryClient = useQueryClient();
   const [show, setShow] = useState<'open' | 'done'>('open');
   const q = useQuery({ queryKey: ['task-board', 'home'], queryFn: () => api<BoardData>('/api/task-board?scope=mine&doneDays=7') });
@@ -171,7 +186,7 @@ export function TasksWidget() {
               </button>
             ))}
           </span>
-          <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={h.newTask} onClick={() => navigate('/app/tasks?task=new')} />
+          <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={h.newTask} onClick={() => setTask('new')} />
         </>
       }
     >
@@ -183,7 +198,7 @@ export function TasksWidget() {
         <ul className="hw-list">
           {list.map((x) => {
             const late = x.dueAt && x.status !== 'done' && new Date(x.dueAt) < new Date();
-            const href = workHref(x) ?? `/app/tasks?task=${x.id}`;
+            const href = workHref(x) ?? `?task=${x.id}`;
             return (
               <li key={x.id} className="hw-row">
                 {(x.kind ?? 'task') === 'task' && x.status !== 'done' ? (
@@ -201,6 +216,19 @@ export function TasksWidget() {
             );
           })}
         </ul>
+      )}
+      {/* HubSpot and Jira open a task over the page you are on, so closing it brings you back to Home. */}
+      {openTask && q.data && (
+        <TaskPanel
+          taskId={openTask === 'new' ? null : openTask}
+          board={q.data}
+          defaults={{ assignedTo: user?.id ?? null, projectId: null }}
+          onClose={() => {
+            setTask(null);
+            void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+          }}
+          onCreated={(id) => setTask(id)}
+        />
       )}
     </HomeWidget>
   );
@@ -326,8 +354,8 @@ export function DayPanel() {
         <ul className="hw-list">
           {due.map((x) => (
             <li key={x.id}>
-              <Link to={workHref(x) ?? `/app/tasks?task=${x.id}`} className="hw-row">
-                <span className="hw-key">{workKey(x)}</span>
+              <Link to={workHref(x) ?? `?task=${x.id}`} className="hw-row">
+                <span className={x.dueAt && new Date(x.dueAt) < today ? 'hw-time is-late' : 'hw-time'}>{x.dueAt ? formatDate(x.dueAt) : ''}</span>
                 <span className="cell-main">{x.title}</span>
               </Link>
             </li>

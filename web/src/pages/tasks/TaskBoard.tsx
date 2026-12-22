@@ -5,6 +5,7 @@ import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import FlagIcon from '@atlaskit/icon/core/flag';
 import LocationIcon from '@atlaskit/icon/core/location';
+import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
 import Toggle from '@atlaskit/toggle';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -225,7 +226,11 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         ) : (
           <div className="ph-titlebar">
             <h1 className="ph-title">{scope === 'project' ? title : b.myWork}</h1>
-            {overdue > 0 && <span className="tb-pill is-late">{b.overdueCount(overdue)}</span>}
+            {overdue > 0 && (
+              <button type="button" className="tb-pill is-late" aria-pressed={params.get('due') === 'overdue'} onClick={() => set({ due: params.get('due') === 'overdue' ? null : 'overdue' })}>
+                {b.overdueCount(overdue)}
+              </button>
+            )}
             <span className="spacer" />
             <IconButton appearance="subtle" icon={SearchIcon} label={b.searchDots} onClick={() => setSearchOpen(true)} />
             <span className="ph-icon-badge">
@@ -529,7 +534,13 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
                 </DropdownItemGroup>
               )}
             </DropdownMenu>
-            <span className={`tb-pill ${overdue ? 'is-late' : 'is-ok'}`}>{overdue ? b.overdueCount(overdue) : b.onTrack}</span>
+            {overdue ? (
+              <button type="button" className="tb-pill is-late" aria-pressed={params.get('due') === 'overdue'} title={b.showOverdue} onClick={() => set({ due: params.get('due') === 'overdue' ? null : 'overdue' })}>
+                {b.overdueCount(overdue)}
+              </button>
+            ) : (
+              <span className="tb-pill is-ok">{b.onTrack}</span>
+            )}
           </span>
         }
         actions={
@@ -1378,7 +1389,8 @@ function Card({ task, data, disabled, dropBefore, dragging, onOpen }: { task: Bo
 function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; overlay?: boolean }) {
   const late = isOverdueTask(task);
   const cardLabels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean) as BoardData['labels'];
-  const place = task.location ?? task.projectName ?? task.dealName ?? task.leadName;
+  const record = task.projectName ?? task.dealName ?? task.leadName;
+  const recordKind = task.projectName ? b.linkKinds.project : task.dealName ? b.linkKinds.deal : b.linkKinds.lead;
   return (
     <article className={`tcard${task.status === 'done' ? ' is-done' : ''}${overlay ? ' is-overlay' : ''}${task.flagged ? ' is-flagged' : ''}`}>
       {task.coverId && <img className="tcard-cover" src={`${API_URL}/api/tasks/${task.id}/attachments/${task.coverId}?ws=${activeWorkspace.get() ?? ''}`} alt="" loading="lazy" />}
@@ -1390,7 +1402,7 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
           </span>
         )}
       </div>
-      {((task.kind ?? 'task') !== 'task' || cardLabels.length > 0 || place) && (
+      {((task.kind ?? 'task') !== 'task' || cardLabels.length > 0 || task.location || record) && (
         <div className="tcard-labels">
           {/* A snag or RFI says so, the same badge everywhere it appears. */}
           {(task.kind ?? 'task') !== 'task' && <span className={`twork-kind k-${task.kind}`}>{b.workKinds[task.kind!]}</span>}
@@ -1399,10 +1411,16 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
               {l.name}
             </span>
           ))}
-          {place && (
-            <span className="tcard-link">
-              <LocationIcon label="" size="small" color="currentColor" />
-              {place}
+          {task.location && (
+            <span className="tcard-link" title={b.locationTip(task.location)}>
+              <LocationIcon label={b.whereInHome} size="small" color="currentColor" />
+              {task.location}
+            </span>
+          )}
+          {record && (
+            <span className="tcard-link" title={`${recordKind}: ${record}`}>
+              <OfficeBuildingIcon label={recordKind} size="small" color="currentColor" />
+              {record}
             </span>
           )}
         </div>
