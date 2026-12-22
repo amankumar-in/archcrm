@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
 export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
-export type CampaignChannel = 'whatsapp' | 'email' | 'sms';
+export type CampaignChannel = 'whatsapp' | 'sms';
 export type CampaignField = 'first_name' | 'name' | 'city' | 'service' | 'owner' | 'organization';
 export type FollowUpGroup = 'delivered' | 'read' | 'replied' | 'read_no_reply' | 'not_delivered';
 export type PeopleGroup = 'all' | 'waiting' | 'sent' | 'delivered' | 'read' | 'replied' | 'read_no_reply' | 'failed' | 'skipped';

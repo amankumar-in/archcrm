@@ -33,7 +33,7 @@ export async function whatsappRoutes(app: FastifyInstance) {
       .parse(request.body);
     if (b.on && !b.hours.length) throw badRequest('Choose when to remind the client.');
     if (b.on && b.channel === 'whatsapp' && !b.template) throw badRequest('Choose the approved WhatsApp template to send.');
-    if (b.on && b.channel === 'sms' && !smsEnabled()) throw badRequest('SMS is not set up yet. Use WhatsApp instead.');
+    if (b.on && b.channel === 'sms' && !smsEnabled()) throw badRequest('Texting is switched off. Use WhatsApp instead.');
     const settings = { ...b, hours: [...new Set(b.hours)].sort((x, y) => y - x), template: b.template ?? null };
     await db.update(workspace).set({ clientReminders: settings }).where(eq(workspace.id, ctx.workspace.id));
     return { settings };

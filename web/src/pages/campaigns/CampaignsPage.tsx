@@ -34,7 +34,7 @@ export function CampaignsPage() {
   const columns: Array<Column<CampaignRow>> = [
     { key: 'name', label: t.col.name, fixed: true, value: (c) => c.name, filter: 'text', render: (c) => <span className="cell-main">{c.name}</span> },
     { key: 'status', label: t.col.status, value: (c) => t.status[c.status], filter: Object.values(t.status).map((x) => ({ value: x, label: x })), render: (c) => <CampaignStatusTag status={c.status} /> },
-    { key: 'channel', label: t.col.channel, value: (c) => t.channel[c.channel], filter: Object.values(t.channel).map((x) => ({ value: x, label: x })), tabletHidden: true, render: (c) => t.channel[c.channel] },
+    { key: 'channel', label: t.col.channel, value: (c) => t.channel[c.channel], filter: [...new Set(['whatsapp' as const, ...(q.data?.campaigns ?? []).map((c) => c.channel)])].map((x) => ({ value: t.channel[x], label: t.channel[x] })), tabletHidden: true, render: (c) => t.channel[c.channel] },
     number('total', t.col.people),
     number('delivered', t.col.delivered),
     number('read', t.col.read),

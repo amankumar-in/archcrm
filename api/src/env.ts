@@ -45,6 +45,8 @@ const schema = z.object({
   INBOUND_EMAIL_DOMAIN: z.string().optional(),
   INBOUND_EMAIL_SECRET: z.string().optional(),
   /** Online payments on invoices (Razorpay Payment Links). Without them the client pays by UPI QR or bank transfer. */
+  /** SMS is off unless this is 1: every firm's texts would be billed to ArchCRM's own Twilio account. Off hides SMS on every screen and refuses it on the server. */
+  SMS_ON: z.enum(['0', '1']).default('0'),
   /** Twilio (SMS): account, an API key and its secret, and the sending number or sender ID. */
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_API_KEY_SID: z.string().optional(),

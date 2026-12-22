@@ -262,6 +262,14 @@ describe('WhatsApp campaigns', () => {
     expect(choiceIn('Stop promotions')).toBe('stop');
   });
 
+  it('offers no e-mail campaigns or e-mail opt-out: newsletters are not part of the product', async () => {
+    const l = await lead('Has Both', '9876500065', { email: 'both@example.com' });
+    const choices = (await call(app, owner, 'GET', `/api/marketing-choices/lead/${l.id}`)).json().choices;
+    expect(choices.map((c: { channel: string }) => c.channel)).toEqual(['whatsapp']);
+    expect((await call(app, owner, 'PUT', `/api/marketing-choices/lead/${l.id}`, { channel: 'email', optedOut: true })).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', '/api/campaigns', { name: 'Mail', channel: 'email', audience: { who: 'leads' } })).statusCode).toBe(400);
+  });
+
   it('checks the message before sending and asks for the sender’s confirmation', async () => {
     await lead('A B', '9876500071');
     const options = (await call(app, owner, 'GET', '/api/campaigns/options')).json();

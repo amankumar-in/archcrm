@@ -1,6 +1,6 @@
 # Messaging and marketing: how the leaders do it, and what ArchCRM builds
 
-22 December 2026. Leaders: Wati and Gallabox (WhatsApp campaigns), HubSpot (inbox, marketing e-mail, landing pages, ads), Mailchimp (newsletters), Zoho CRM and Zoho Campaigns (SMS in India), Unbounce and Zoho LandingPage (landing pages). This file covers campaigns on WhatsApp, e-mail and SMS, drips, festive offers, Instagram and Facebook messages, landing pages and ad spend. The WhatsApp inbox itself is in [whatsapp-inbox.md](whatsapp-inbox.md).
+22 December 2026. Leaders: Wati and Gallabox (WhatsApp campaigns), HubSpot (inbox, landing pages, ads), Zoho CRM and Zoho Campaigns (SMS in India), Unbounce and Zoho LandingPage (landing pages). This file covers campaigns on WhatsApp and SMS, drips, festive offers, Instagram and Facebook messages, landing pages and ad spend. The WhatsApp inbox itself is in [whatsapp-inbox.md](whatsapp-inbox.md).
 
 ## 1. Sources checked
 
@@ -11,15 +11,15 @@
 | support.wati.io 11462957, 14734248 (first campaign, drip campaigns) | Read / search summary | Campaign steps, audience choices, schedule, analytics; drip steps with a delay each and "Stop campaign on customer reply" |
 | support.wati.io 11463449 (opt-out) | Search summary | A "Stop" quick reply on the template and a built-in rule that turns the contact's campaign permission off |
 | Gallabox help: broadcasts and broadcast analytics | Read | Marketing opt-in switch, statuses, failures grouped by reason, retargeting |
-| knowledge.hubspot.com: A/B test pages, connect a domain, e-mail recipients, exclude unengaged, sequences | Read | See sections 3, 5 and 6 |
+| knowledge.hubspot.com: A/B test pages, connect a domain, sequences | Read | See sections 4 and 6 |
 | knowledge.hubspot.com: inbox channels, Instagram direct messages, ads tool, ROI settings, page editor | Search summary | Messenger connects to the inbox; ad metrics can take up to 24 hours; cost per contact = spend ÷ attributed contacts |
-| mailchimp.com/help: create a regular e-mail, send to a segment | Search summary | A checklist of To, From, Subject, Send time, Content |
 | help.zoho.com: Notification SMS for India; bulk SMS to Indian contacts | Search summary | 19-digit PEID, sender (header) ID, template ID after DLT approval, 30 characters per variable |
 | help.zoho.com: custom domain publishing; documentation.unbounce.com 203661044 | Search summary | Custom domain by CNAME; Unbounce lets the firm set the traffic split |
 | Meta developer docs: WhatsApp marketing templates, messaging limits, opt-in, status webhooks; Messenger send API, policy; Instagram messaging webhooks; Ads Insights | Read | Rules in section 7 |
 | Google Ads API: REST search, versions, access levels | Read | Rules in section 7 |
 | Twilio: India SMS guidelines, error 21901, Messages resource | Read | Rules in section 7 |
-| Zoho ZeptoMail terms and help; Resend acceptable use, batch, domains, webhooks, webhook signing | Read | Which provider may carry newsletters |
+
+> **Scope, Aman, 22 December 2026.** Built: WhatsApp campaigns, Instagram and Facebook messages. Backlog, not to be built now: SMS with India's DLT rules (texts are switched off with `SMS_ON`, because ArchCRM's Twilio account would pay for every firm; started work is on the branch `sms-dlt-backlog`), festive offers, drips, landing page templates per service, own domains and A/B versions, ad spend import. E-mail newsletters are out of the product.
 
 ## 2. WhatsApp campaigns (Wati, Gallabox)
 
@@ -31,14 +31,9 @@
 
 **Opt-out.** A Stop button or the word STOP turns off marketing for that person. Ordinary service messages still work.
 
-## 3. Newsletters (HubSpot, Mailchimp)
+## 3. Newsletters
 
-- A checklist: To, From, Subject with preview text, Content, Send time. Sending is blocked until each part is complete.
-- "Send to" and "Don't send to". HubSpot leaves out people who never engage by default.
-- Content is built from blocks (heading, text, picture, button, divider), with a preview for desktop and phone and a test e-mail.
-- Every e-mail carries an unsubscribe link and the sender's postal address.
-- Results: sent, delivered, opened, clicked, replied, bounced, unsubscribed, each opening the people behind it.
-- A firm sends from its own domain after adding DNS records.
+Out of the product (Aman, 22 December 2026). Ordinary e-mail to a lead or client stays.
 
 ## 4. Drips (Wati, HubSpot sequences)
 
@@ -66,17 +61,15 @@
 | WhatsApp | Error 131050: the person stopped marketing messages. The `user_preferences` webhook reports stop and resume | Record both as an opt-out or opt-in |
 | Messenger, Instagram | Replies only within 24 hours (7 days after a click-to-message ad). A person's reply within 7 days needs the Human Agent feature. No promotions through tags | No broadcasts on these channels |
 | Messenger, Instagram | Reaching people without a role on the app needs App Review | Build and test; Aman submits later |
-| ZeptoMail | Transactional mail only; newsletters and promotions are barred and get accounts blocked | Newsletters never use ZeptoMail |
-| Resend | Bulk mail allowed. Purchased or scraped lists and cold outreach barred. Unsubscribe must be easy and honoured within 7 days | A separate newsletter sender on Resend. "Cold leads" means people who enquired and went quiet, never bought lists |
 | SMS in India | The firm registers itself, its sender ID and each template on a DLT portal. Twilio takes `DltTemplateId` | Fields for entity ID, sender ID and template ID; only registered text can be sent |
 | Meta ads | Spend needs the `ads_read` permission, which the current App Review does not ask for | Build up to that approval |
 | Google Ads | API access is granted to the Google Cloud project | Build up to that approval |
 
 ## 8. Decisions
 
-1. **One Campaigns screen** in the Sales group for WhatsApp, e-mail and SMS. One audience picker, one results page.
+1. **One Campaigns screen** in the Sales group for WhatsApp and SMS. One audience picker, one results page.
 2. **The audience is ArchCRM's own leads and contacts**, limited to the records the sender may see. There is no separate marketing list. One person on both lists gets one message.
-3. **Opt-outs belong to the phone number or e-mail address**, not the record, so a new lead with the same number stays opted out. They cover marketing only.
+3. **Opt-outs belong to the phone number**, not the record, so a new lead with the same number stays opted out. They cover marketing only.
 4. **Every message goes on the lead's or contact's timeline**, and replies arrive in the inbox and count for the campaign.
 5. **Results reach the money:** a campaign shows the deals opened and won by its recipients after it was sent. This is influence, and the screen says so.
 6. **Festive offers are ready campaigns** in the same screen, dated from a festival calendar, never sent without a person pressing Send.
@@ -116,22 +109,13 @@
 - OPT-004 The change is on the timeline, with who or what made it.
 - OPT-005 A one-to-one reply still works after an opt-out.
 
-### Newsletters
-- NWS-001 Blocks can be added, edited, reordered and removed.
-- NWS-002 Preview at desktop and phone width.
-- NWS-003 Every newsletter carries an unsubscribe link and the firm's address, and neither can be removed.
-- NWS-004 Unsubscribing takes one click and no sign-in. Mail apps' own unsubscribe button works too.
-- NWS-005 The firm can add its own sending domain and see which DNS records are still missing.
-- NWS-006 A hard bounce or spam complaint stops further newsletters to that address.
-- NWS-007 With no newsletter provider set, the screen says what is missing and nothing goes through ZeptoMail.
-
 ### Festive offers
 - FST-001 The coming festivals show with their dates and how many days are left.
 - FST-002 Choosing one opens a campaign already filled in, for any channel.
 - FST-003 A firm can hide festivals it does not use and add its own dates.
 
 ### Drips
-- DRP-001 Steps have a delay and a message on WhatsApp, e-mail or SMS.
+- DRP-001 Steps have a delay and a message on WhatsApp or SMS.
 - DRP-002 A person leaves on reply, opt-out, a new deal, or when the lead is closed, and the reason is shown.
 - DRP-003 People can be added from the Leads list or by a filter that keeps adding new matches.
 - DRP-004 Each step shows sent, read and replied.
@@ -179,5 +163,4 @@
 - Current button names on every page marked "search summary".
 - Twilio's name for an entity ID parameter. Its docs show only `DltTemplateId`; the entity ID is stored but not sent until this is confirmed.
 - The promotional SMS hours in SMS-004. Twilio's guideline says daytime; the exact hours need a check against TRAI's rule before launch.
-- The sender's postal address on every newsletter, and the desktop and phone preview, are written from general knowledge of these products, not from a page opened for this file.
 - No leader's product was opened signed in, so there are no screenshots yet.

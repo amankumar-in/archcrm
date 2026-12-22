@@ -1,4 +1,4 @@
-// Who a campaign goes to: the firm's own leads and contacts that the sender may see, one message per phone or e-mail,
+// Who a campaign goes to: the firm's own leads and contacts that the sender may see, one message per phone number,
 // without the people who opted out. The count on screen and the real send both use this.
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';
@@ -69,9 +69,8 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
   }
   // Hand-picked records replace the filters. An empty hand-picked list means nobody, never everybody.
   const picked = a.leadIds !== undefined || a.contactIds !== undefined;
-  const address = (r: { phone: string | null; email: string | null }) => marketingAddress(channel, channel === 'email' ? r.email : r.phone);
 
-  type Row = { leadId: string | null; contactId: string | null; name: string; phone: string | null; email: string | null; city: string | null; service: string | null; owner: string | null };
+  type Row = { leadId: string | null; contactId: string | null; name: string; phone: string | null; city: string | null; service: string | null; owner: string | null };
   const found: Row[] = [];
   const wantLeads = picked ? Boolean(a.leadIds?.length) : a.who !== 'contacts';
   const wantContacts = picked ? Boolean(a.contactIds?.length) : a.who !== 'leads';
@@ -88,7 +87,7 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
         );
     // Newest first: of two leads with one number, the message goes on the newer, where a reply would land too.
     const rows = await db
-      .select({ leadId: lead.id, contactId: lead.contactId, name: lead.name, phone: lead.phone, email: lead.email, city: lead.city, service: lead.service, owner: user.name })
+      .select({ leadId: lead.id, contactId: lead.contactId, name: lead.name, phone: lead.phone, city: lead.city, service: lead.service, owner: user.name })
       .from(lead)
       .leftJoin(user, eq(user.id, lead.ownerId))
       .where(and(leadBase(ctx), eq(lead.isTest, false), where))
@@ -105,7 +104,7 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
           ...added(contact.createdAt, a),
         );
     const rows = await db
-      .select({ contactId: contact.id, name: contact.name, phone: contact.phone, email: contact.email, city: contact.city, owner: user.name })
+      .select({ contactId: contact.id, name: contact.name, phone: contact.phone, city: contact.city, owner: user.name })
       .from(contact)
       .leftJoin(user, eq(user.id, contact.ownerId))
       .where(and(contactBase(ctx), where))
@@ -116,7 +115,7 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
   const leftOut: LeftOut = { no_address: 0, duplicate: 0, opted_out: 0, recent: 0, missing_detail: 0 };
   const byAddress = new Map<string, Row>();
   for (const r of found) {
-    const to = address(r);
+    const to = marketingAddress(r.phone);
     if (!to) leftOut.no_address++;
     else if (byAddress.has(to)) leftOut.duplicate++;
     else byAddress.set(to, r);

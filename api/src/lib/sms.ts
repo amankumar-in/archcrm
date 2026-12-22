@@ -3,7 +3,8 @@
 import { env } from '../env.js';
 import { badRequest, HttpError } from './errors.js';
 
-export const smsEnabled = () => Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_API_KEY_SID && env.TWILIO_API_KEY_SECRET && env.TWILIO_FROM);
+/** The one switch for SMS. While it is off nothing is sent, whatever asks for it. */
+export const smsEnabled = () => Boolean(env.SMS_ON === '1' && env.TWILIO_ACCOUNT_SID && env.TWILIO_API_KEY_SID && env.TWILIO_API_KEY_SECRET && env.TWILIO_FROM);
 
 /** A phone as Twilio wants it (E.164): 98200 11111 and 919820011111 become +919820011111. */
 export function e164(phone: string) {
@@ -16,7 +17,7 @@ export function e164(phone: string) {
 }
 
 export async function sendSms(to: string | null | undefined, body: string) {
-  if (!smsEnabled()) throw badRequest('SMS is not set up yet.');
+  if (!smsEnabled()) throw badRequest('Texting is switched off. Use WhatsApp or e-mail.');
   if (!to) throw badRequest('There is no phone number to text.');
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Messages.json`, {
     method: 'POST',

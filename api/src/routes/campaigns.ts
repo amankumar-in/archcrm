@@ -17,6 +17,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { contactBase, dealBase, leadBase } from '../lib/counts.js';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors.js';
 import { marketingAddress, setMarketingChoice } from '../lib/marketing-choice.js';
+import { smsEnabled } from '../lib/sms.js';
 import { normalizePhone } from '../lib/phone.js';
 import { canSeeRecord } from '../lib/record-access.js';
 import { campaignTemplates, sendTemplateMessage, uploadWhatsAppImage, waAccount, waDailyLimit } from '../lib/whatsapp.js';
@@ -382,14 +383,14 @@ export async function campaignRoutes(app: FastifyInstance) {
     if ((kind !== 'lead' && kind !== 'contact') || !z.uuid().safeParse(id).success) throw notFound();
     assertCan(ctx, kind === 'lead' ? 'leads.view' : 'contacts.view');
     const t = kind === 'lead' ? lead : contact;
-    const [row] = await db.select({ phone: t.phone, email: t.email, ownerId: t.ownerId, createdBy: t.createdBy }).from(t).where(and(eq(t.id, id), eq(t.workspaceId, ctx.workspace.id)));
+    const [row] = await db.select({ phone: t.phone, ownerId: t.ownerId, createdBy: t.createdBy }).from(t).where(and(eq(t.id, id), eq(t.workspaceId, ctx.workspace.id)));
     if (!row || !canSeeRecord(ctx, row)) throw notFound();
     return row;
   };
-  const choicesOf = async (ctx: WorkspaceContext, row: { phone: string | null; email: string | null }) => {
+  const choicesOf = async (ctx: WorkspaceContext, row: { phone: string | null }) => {
     const out = [];
-    for (const channel of ['whatsapp', 'email', 'sms'] as const) {
-      const address = marketingAddress(channel, channel === 'email' ? row.email : row.phone);
+    for (const channel of smsEnabled() ? (['whatsapp', 'sms'] as const) : (['whatsapp'] as const)) {
+      const address = marketingAddress(row.phone);
       if (!address) continue;
       const [m] = await db.select({ optedOut: marketingChoice.optedOut, source: marketingChoice.source, at: marketingChoice.changedAt, by: user.name }).from(marketingChoice).leftJoin(user, eq(user.id, marketingChoice.changedBy)).where(and(eq(marketingChoice.workspaceId, ctx.workspace.id), eq(marketingChoice.channel, channel), eq(marketingChoice.address, address)));
       out.push({ channel, address, optedOut: m?.optedOut ?? false, source: m?.source ?? null, at: m?.at ?? null, by: m?.by ?? null });
@@ -406,9 +407,10 @@ export async function campaignRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     const row = await person(ctx, request.params.kind, request.params.id);
     assertCan(ctx, request.params.kind === 'lead' ? 'leads.edit' : 'contacts.edit');
-    const b = z.object({ channel: z.enum(['whatsapp', 'email', 'sms']), optedOut: z.boolean() }).parse(request.body);
-    const address = marketingAddress(b.channel, b.channel === 'email' ? row.email : row.phone);
-    if (!address) throw badRequest(b.channel === 'email' ? 'Add an e-mail first.' : 'Add a phone number first.');
+    const b = z.object({ channel: z.enum(['whatsapp', 'sms']), optedOut: z.boolean() }).parse(request.body);
+    if (b.channel === 'sms' && !smsEnabled()) throw badRequest('Texting is switched off.');
+    const address = marketingAddress(row.phone);
+    if (!address) throw badRequest('Add a phone number first.');
     await setMarketingChoice({ workspaceId: ctx.workspace.id, channel: b.channel, address, optedOut: b.optedOut, source: 'person', userId: ctx.user.id });
     return { choices: await choicesOf(ctx, row) };
   });
