@@ -1,3 +1,4 @@
+import { KitchenPlanner, type PlannedLine } from './KitchenPlanner';
 // The quotation as a document you type into, as Zoho Books' "New Quote" and PandaDoc's pricing table:
 // customer, number, dates and validity at the top; one line table with search-as-you-type from the
 // catalogue, free-text rows, section headings and area × rate rows; GST per line, a live total, and
@@ -270,6 +271,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [state, setState] = useState<{ kind: 'idle' | 'dirty' | 'saving' | 'saved' | 'failed'; at?: number }>({ kind: 'idle' });
   const [billingOpen, setBillingOpen] = useState(Boolean(q.clientGstin || q.clientAddress));
   const [templateOpen, setTemplateOpen] = useState(false);
+  const [kitchenOpen, setKitchenOpen] = useState(false);
   const [saveTplOpen, setSaveTplOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -393,6 +395,24 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     rate: item.rate ? String(item.rate) : '',
     gstRate: data.firm.gstRates.includes(Number(item.gstRate)) ? String(Number(item.gstRate)) : defaultRate,
   });
+
+  /** The kitchen planner's lines go under a Kitchen heading (the existing one if the quote has it). */
+  const addKitchen = (planned: PlannedLine[]) => {
+    const section = labels.kitchen.section;
+    const made: Item[] = planned.map((p) => blankItem({ ...(p.item ? fromCatalogue(p.item) : { material: p.material }), description: p.item?.description ?? p.description, unit: p.unit, quantity: String(p.quantity), details: p.details, showDetails: Boolean(p.details) }));
+    setLines((ls) => {
+      // An untouched starting row would make the quotation fail to save: drop it.
+      const kept = ls.filter((l) => !(l.kind === 'item' && (!isFilled(l) || (!l.description.trim() && !l.rate.trim()))));
+      const at = kept.findIndex((l) => l.kind === 'heading' && l.name.trim().toLowerCase() === section.toLowerCase());
+      if (at < 0) return [...kept, { kind: 'heading', key: key(), name: section }, ...made];
+      let end = at + 1;
+      while (end < kept.length && kept[end]!.kind === 'item') end++;
+      return [...kept.slice(0, end), ...made, ...kept.slice(end)];
+    });
+    setKitchenOpen(false);
+    touch();
+    toast(labels.kitchen.added);
+  };
 
   const payload = (strict: boolean) => ({
     title: h.title.trim() || t.printTitle,
@@ -598,6 +618,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         actions={
           <span className="quick-actions">
             {can('quotations.edit') && <Button onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>}
+            {can('quotations.edit') && catalogue && <Button onClick={() => setKitchenOpen(true)}>{labels.kitchen.open}</Button>}
             <Button onClick={() => void share('whatsapp')}>{t.share}</Button>
             <Button appearance="subtle" onClick={() => void share('copy')}>{t.copyLink}</Button>
             <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
@@ -957,6 +978,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       </div>
 
       {emailing && <EmailQuoteModal id={q.id} number={quoteNumber(q.number, q.version)} clientEmail={h.clientEmail || null} clientName={h.clientName || q.clientName} onClose={() => setEmailing(false)} onDone={onReload} />}
+      {kitchenOpen && catalogue && <KitchenPlanner quoteId={q.id} catalogue={catalogue} tierId={h.tierId} onAdd={addKitchen} onClose={() => setKitchenOpen(false)} />}
       {templateOpen && catalogue && (
         <TemplatePicker
           catalogue={catalogue}

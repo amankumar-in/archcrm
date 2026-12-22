@@ -1,0 +1,168 @@
+/* The modular kitchen planner: inputs on the left, the drawn plan and the units on the right. */
+.kitchen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-300);
+}
+
+@media (width >= 64rem) {
+  .kitchen {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  }
+}
+
+.kitchen-shapes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ds-space-100);
+}
+
+.kitchen-shape {
+  display: grid;
+  justify-items: center;
+  gap: var(--ds-space-050);
+  padding: var(--ds-space-100);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.kitchen-shape.is-on {
+  border-color: var(--ds-border-selected);
+  background: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.kitchen-shape-icon {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+}
+
+.kitchen-shape-icon path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kitchen-wall {
+  display: grid;
+  gap: var(--ds-space-100);
+}
+
+.kitchen-drawing {
+  margin: 0;
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface-sunken);
+}
+
+.kitchen-drawing svg {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 22rem;
+}
+
+.kitchen-wall-line {
+  fill: none;
+  stroke: var(--ds-border-bold);
+  stroke-width: 60;
+  stroke-linecap: square;
+}
+
+.kitchen-box rect {
+  fill: var(--ds-background-neutral);
+  stroke: var(--ds-border-bold);
+  stroke-width: 8;
+}
+
+.kitchen-box-text {
+  fill: var(--ds-text);
+}
+
+.kitchen-box.kitchen-sink rect {
+  fill: var(--ds-background-information);
+}
+
+.kitchen-box.kitchen-hob rect {
+  fill: var(--ds-background-warning);
+}
+
+.kitchen-box.kitchen-corner rect {
+  fill: var(--ds-background-neutral-hovered);
+}
+
+.kitchen-box.kitchen-tall rect {
+  fill: var(--ds-background-success);
+}
+
+.kitchen-box.kitchen-filler rect {
+  fill: var(--ds-surface);
+}
+
+.kitchen-wallunit {
+  fill: none;
+  stroke: var(--ds-border-brand);
+  stroke-width: 8;
+  stroke-dasharray: 40 30;
+}
+
+.kitchen-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--ds-space-100);
+  align-items: start;
+  padding-block: var(--ds-space-050);
+}
+
+.kitchen-mods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-075);
+}
+
+.kitchen-mod {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+  padding: var(--ds-space-025) var(--ds-space-050);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface);
+}
+
+.kitchen-mod select {
+  border: 0;
+  background: transparent;
+  color: var(--ds-text);
+  font: var(--ds-font-body-small);
+}
+
+.kitchen-mod.kitchen-sink {
+  background: var(--ds-background-information);
+}
+
+.kitchen-mod.kitchen-hob {
+  background: var(--ds-background-warning);
+}
+
+.kitchen-mod.kitchen-tall {
+  background: var(--ds-background-success);
+}
+
+.kitchen-remove {
+  border: 0;
+  background: transparent;
+  color: var(--ds-text-subtle);
+  cursor: pointer;
+  font: var(--ds-font-body);
+}
+
+.kitchen-totals p {
+  margin: var(--ds-space-050) 0;
+}

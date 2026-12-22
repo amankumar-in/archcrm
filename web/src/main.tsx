@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-sans/700.css';
 import './styles/base.css';
 import './styles/shell.css';
 import './styles/auth.css';
+import './styles/kitchen.css';
 import './styles/page.css';
 import './styles/records.css';
 import './styles/site.css';
