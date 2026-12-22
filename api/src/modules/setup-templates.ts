@@ -1,16 +1,24 @@
 import type { SetupTemplate } from '../lib/setup.js';
+import { defaultPipelines, defaultStages } from './deal-options.js';
 
 /**
  * Industry setups (HubSpot's and Zoho's industry templates): a ready set of pipeline, fields, site checklist and
- * messages for each kind of firm, added on top of what the firm has. Every firm already gets the Residential and
- * Commercial interior pipelines.
+ * messages for each kind of firm. A new firm gets its own at sign-up; Settings adds another on top of what is there.
+ * "Site visit" and "Quotation sent" keep those names: booking a visit and sending a quotation move a lead into them.
  */
 const sel = (labels: string[]) => labels.map((label) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''), label }));
+
+/** What a building job starts from, asked beside the property on a new lead. */
+const plotFields: NonNullable<SetupTemplate['fields']> = [
+  { object: 'lead', key: 'plot_area', label: 'Plot area (sq ft)', type: 'number', options: [], groupName: 'Plot', required: false, showOnCreate: true },
+  { object: 'lead', key: 'built_up_area', label: 'Built-up area (sq ft)', type: 'number', options: [], groupName: 'Plot', required: false, showOnCreate: true },
+  { object: 'lead', key: 'floors_planned', label: 'Floors', type: 'number', options: [], groupName: 'Plot', required: false, showOnCreate: true },
+];
 
 export const setupTemplates: Record<string, { name: string; about: string; file: SetupTemplate }> = {
   architecture: {
     name: 'Architecture practice',
-    about: 'A pipeline from enquiry to appointment, plot and approval fields on leads and projects, a plot survey checklist and a fee proposal message.',
+    about: 'A pipeline from first meeting to booking, plot and approval fields on leads and projects, a plot survey checklist and a quotation message.',
     file: {
       version: 1,
       pipelines: [
@@ -18,26 +26,24 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
           name: 'Architecture',
           stages: [
             { name: 'First meeting', probability: 10, kind: 'open', requiredFields: [] },
-            { name: 'Plot survey', probability: 20, kind: 'open', requiredFields: [] },
-            { name: 'Concept presented', probability: 40, kind: 'open', requiredFields: [] },
-            { name: 'Fee proposal sent', probability: 60, kind: 'open', requiredFields: [] },
+            { name: 'Site visit', probability: 25, kind: 'open', requiredFields: [] },
+            { name: 'Quotation sent', probability: 55, kind: 'open', requiredFields: [] },
             { name: 'Negotiation', probability: 75, kind: 'open', requiredFields: [] },
-            { name: 'Appointed', probability: 100, kind: 'won', requiredFields: [] },
+            { name: 'Booked', probability: 100, kind: 'won', requiredFields: [] },
             { name: 'Lost', probability: 0, kind: 'lost', requiredFields: [] },
           ],
         },
       ],
       fields: [
-        { object: 'lead', key: 'plot_area_gaj', label: 'Plot area (gaj)', type: 'number', options: [], groupName: 'Plot', required: false, showOnCreate: true },
+        ...plotFields,
         { object: 'lead', key: 'plot_facing', label: 'Plot facing', type: 'select', options: sel(['North', 'East', 'South', 'West', 'North-east', 'North-west', 'South-east', 'South-west']), groupName: 'Plot', required: false, showOnCreate: false },
-        { object: 'lead', key: 'floors_planned', label: 'Floors planned', type: 'number', options: [], groupName: 'Plot', required: false, showOnCreate: false },
         { object: 'project', key: 'approval_authority', label: 'Approval authority', type: 'text', options: [], groupName: 'Approvals', description: 'Municipal body or development authority that approves the drawings.', required: false, showOnCreate: false },
         { object: 'project', key: 'plan_sanction_date', label: 'Plan sanctioned on', type: 'date', options: [], groupName: 'Approvals', required: false, showOnCreate: false },
       ],
       checklists: [
         {
           name: 'Plot survey',
-          purposes: [],
+          purposes: ['measurement'],
           items: [
             { id: 'p1', label: 'Plot boundaries and dimensions match the documents', type: 'check', required: true },
             { id: 'p2', label: 'Road width in front of the plot', type: 'number', unit: 'ft', required: false },
@@ -47,13 +53,13 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
           ],
         },
       ],
-      messages: [{ name: 'Fee proposal sent', channel: 'email', subject: 'Fee proposal from {{firm}}', body: 'Hi {{first_name}},\n\nPlease find our fee proposal for your project. It covers the stages of work, what we hand over at each, and the fee for each stage.\n\nI am happy to go through it on a call.\n\nRegards,\n{{me}}\n{{firm}}' }],
+      messages: [{ name: 'Design fee quotation', channel: 'email', subject: 'Quotation from {{firm}}', body: 'Hi {{first_name}},\n\nPlease find our quotation for the design of your project. It covers the stages of work, what we hand over at each, and the fee for each stage.\n\nI am happy to go through it on a call.\n\nRegards,\n{{me}}\n{{firm}}' }],
       sequences: [],
     },
   },
   design_build: {
     name: 'Design and build (turnkey)',
-    about: 'A turnkey pipeline with BOQ and civil stages, site condition fields, a pre-execution site checklist and a quotation follow-up sequence.',
+    about: 'A turnkey pipeline with a BOQ stage, plot, scope and site condition fields, a pre-execution site checklist and a quotation follow-up sequence.',
     file: {
       version: 1,
       pipelines: [
@@ -62,7 +68,8 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
           stages: [
             { name: 'Site visit', probability: 10, kind: 'open', requiredFields: [] },
             { name: 'Design brief', probability: 25, kind: 'open', requiredFields: [] },
-            { name: 'BOQ and estimate sent', probability: 50, kind: 'open', requiredFields: [] },
+            { name: 'BOQ and estimate', probability: 40, kind: 'open', requiredFields: [] },
+            { name: 'Quotation sent', probability: 55, kind: 'open', requiredFields: [] },
             { name: 'Negotiation', probability: 70, kind: 'open', requiredFields: [] },
             { name: 'Booked', probability: 100, kind: 'won', requiredFields: [] },
             { name: 'Lost', probability: 0, kind: 'lost', requiredFields: [] },
@@ -70,6 +77,7 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
         },
       ],
       fields: [
+        ...plotFields,
         { object: 'lead', key: 'scope', label: 'Scope', type: 'multi_select', options: sel(['Civil', 'Electrical', 'Plumbing', 'False ceiling', 'Flooring', 'Woodwork', 'Painting']), groupName: 'Scope', required: false, showOnCreate: true },
         { object: 'project', key: 'water_source', label: 'Water on site', type: 'select', options: sel(['Available', 'Tanker', 'Not yet']), groupName: 'Site', required: false, showOnCreate: false },
         { object: 'project', key: 'power_on_site', label: 'Power on site', type: 'select', options: sel(['Permanent', 'Temporary', 'Not yet']), groupName: 'Site', required: false, showOnCreate: false },
@@ -77,7 +85,7 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
       checklists: [
         {
           name: 'Before work starts',
-          purposes: [],
+          purposes: ['measurement', 'execution'],
           items: [
             { id: 'b1', label: 'Society or builder permission letter', type: 'check', required: true },
             { id: 'b2', label: 'Existing cracks and damage photographed', type: 'photo', required: true },
@@ -108,10 +116,11 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
           name: 'Modular',
           stages: [
             { name: 'Showroom visit', probability: 15, kind: 'open', requiredFields: [] },
-            { name: 'Measurement', probability: 30, kind: 'open', requiredFields: [] },
-            { name: '3D and quote sent', probability: 55, kind: 'open', requiredFields: [] },
+            { name: 'Site visit', probability: 30, kind: 'open', requiredFields: [] },
+            { name: '3D design', probability: 45, kind: 'open', requiredFields: [] },
+            { name: 'Quotation sent', probability: 55, kind: 'open', requiredFields: [] },
             { name: 'Negotiation', probability: 75, kind: 'open', requiredFields: [] },
-            { name: 'Order booked', probability: 100, kind: 'won', requiredFields: [] },
+            { name: 'Booked', probability: 100, kind: 'won', requiredFields: [] },
             { name: 'Lost', probability: 0, kind: 'lost', requiredFields: [] },
           ],
         },
@@ -125,7 +134,7 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
       checklists: [
         {
           name: 'Kitchen measurement',
-          purposes: [],
+          purposes: ['measurement'],
           items: [
             { id: 'k1', label: 'Wall lengths', type: 'text', required: true },
             { id: 'k2', label: 'Ceiling height', type: 'number', unit: 'ft', required: true },
@@ -153,7 +162,7 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
       checklists: [
         {
           name: 'Measurement survey',
-          purposes: [],
+          purposes: ['measurement'],
           items: [
             { id: 'm1', label: 'Every room measured, including ceiling height', type: 'check', required: true },
             { id: 'm2', label: 'Electrical points and DB location', type: 'text', required: false },
@@ -176,4 +185,10 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
       ],
     },
   },
+};
+
+/** The pipelines a firm starts with: its kind of work's own, else one for homes and one for offices and shops. */
+export const startingPipelines = (firmType: string | null | undefined) => {
+  const own = setupTemplates[firmType ?? '']?.file.pipelines ?? [];
+  return own.length ? own : defaultPipelines.map((name) => ({ name, stages: defaultStages }));
 };

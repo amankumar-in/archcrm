@@ -24,6 +24,7 @@ import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { canSeeRecord, mayOpen, peopleFor, recordScope, sees } from '../lib/record-access.js';
 import { convertLead, doneWithCall, loadPipelines, pipelineFor, plainMove, setDealAside } from './deals.js';
+import { offeredTo } from '../modules/firm-kinds.js';
 import { budgetBands, labelOf, leadOptionKeys, leadOptions, leadStatuses } from '../modules/lead-options.js';
 
 const k = leadOptionKeys;
@@ -231,7 +232,11 @@ const leadLabel = (x: { number: number; name: string }) => `L-${String(x.number)
 export async function leadRoutes(app: FastifyInstance) {
   app.get('/api/leads/options', async (request) => {
     const ctx = await requireMember(request);
-    return { ...leadOptions, unqualifiedReasons: await reasonsFor(ctx.workspace.id, 'unqualified') };
+    const inUse = async (col: typeof lead.service | typeof lead.propertyType | typeof lead.propertyStatus | typeof lead.budget) =>
+      (await db.selectDistinct({ v: col }).from(lead).where(and(eq(lead.workspaceId, ctx.workspace.id), isNotNull(col)))).map((r) => r.v!);
+    const [service, propertyType, propertyStatus, budget] = await Promise.all([inUse(lead.service), inUse(lead.propertyType), inUse(lead.propertyStatus), inUse(lead.budget)]);
+    // Every choice, to read what is on a lead, and the ones this kind of firm is offered.
+    return { ...leadOptions, offered: offeredTo(ctx.workspace.firmType, { service, propertyType, propertyStatus, budget }), unqualifiedReasons: await reasonsFor(ctx.workspace.id, 'unqualified') };
   });
 
   app.get('/api/leads', async (request) => {

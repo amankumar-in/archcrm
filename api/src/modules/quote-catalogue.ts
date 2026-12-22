@@ -193,7 +193,7 @@ export const starterTemplates: Array<{ key: string; name: string; workType: Work
     workType: 'construction',
     title: 'House construction',
     description: 'Full civil construction priced item by item. Quantities follow the built-up area.',
-    paymentTerms: ['10% on signing', '15% on foundation', '10% on each slab (up to three)', '20% on brickwork and plaster', '15% on flooring and fixtures', '10% on handover'].join('\n'),
+    paymentTerms: ['10% on signing', '15% on foundation', '30% on structure', '20% on brickwork and plaster', '15% on flooring and fixtures', '10% on handover'].join('\n'),
     lines: [
       { section: 'Structure', material: 'Cement, OPC 53 grade', per: 'sqft', qty: 0.4 },
       { section: 'Structure', material: 'Steel, TMT Fe 550D', per: 'sqft', qty: 4 },

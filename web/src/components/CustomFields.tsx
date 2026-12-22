@@ -79,10 +79,12 @@ export function FieldInput({ field: f, value, onChange, id, invalid, parentValue
 
 /**
  * The firm's fields inside a create form: those marked "show on create" (required ones always are), in order.
- * The values go to the server as the record's `custom`.
+ * The values go to the server as the record's `custom`. On a lead, what describes the property or the job (a plot, a
+ * kitchen, the scope) is asked with the property, the rest with the lead.
  */
-export function CustomFieldInputs({ object, value, onChange, error }: { object: FieldObject; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; error?: string | null }) {
-  const fields = useFields(object).filter((f) => (f.showOnCreate || f.required) && f.type !== 'formula');
+const PROPERTY = ['Plot', 'Scope', 'Kitchen', 'Wardrobes'];
+export function CustomFieldInputs({ object, about, value, onChange, error }: { object: FieldObject; about?: 'property' | 'lead'; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; error?: string | null }) {
+  const fields = useFields(object).filter((f) => (f.showOnCreate || f.required) && f.type !== 'formula' && (!about || PROPERTY.includes(f.groupName) === (about === 'property')));
   const base = useId();
   if (!fields.length) return null;
   return (

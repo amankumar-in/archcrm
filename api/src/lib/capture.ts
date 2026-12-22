@@ -7,9 +7,10 @@ import { notify } from './notify.js';
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { inPipelineSql } from './counts.js';
 import { db } from '../db/client.js';
-import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user, type LeadAd, type ConsentWay } from '../db/schema/index.js';
+import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user, workspace, type LeadAd, type ConsentWay } from '../db/schema/index.js';
 import { kindOf } from '../modules/capture-kinds.js';
-import { budgetBands, configurations, labelOf, leadOptions, leadSources, propertyTypes, serviceTypes } from '../modules/lead-options.js';
+import { offeredTo } from '../modules/firm-kinds.js';
+import { configurations, labelOf, leadOptions, leadSources, propertyTypes, serviceTypes } from '../modules/lead-options.js';
 import { labelled } from './ads.js';
 import { addFormConsent, type FormConsent } from './consent.js';
 import { now } from './clock.js';
@@ -157,11 +158,20 @@ function matchList(list: readonly { key: string; label: string }[], value: strin
   return list.find((o) => squash(o.key) === v || squash(o.label) === v)?.key ?? null;
 }
 
-export function matchService(value: string | null | undefined): string | null {
+/** With the kind of firm, the answer is one of the services that firm offers ("a house" is a design job to an architect). */
+export function matchService(value: string | null | undefined, firmType?: string | null): string | null {
   if (!value) return null;
-  const exact = matchList(serviceTypes, value);
+  const exact = matchList(firmType ? offeredTo(firmType).services : serviceTypes, value);
   if (exact) return exact;
   const w = words(value);
+  if (firmType === 'architecture') {
+    if (/landscap|garden/.test(w)) return 'landscape';
+    if (/approval|sanction|permit/.test(w)) return 'approval_drawings';
+    if (/renovat|remodel|extension/.test(w)) return 'renovation';
+    if (/interior|kitchen|wardrobe/.test(w)) return 'interior_design';
+    return /architect|elevation|plan|house|home|villa|bungalow|building|construction|turnkey|office|commercial|shop|school|hospital|factory/.test(w) ? 'architecture' : null;
+  }
+  if (firmType === 'design_build' && !/interior|turnkey|renovat|kitchen|wardrobe/.test(w) && /construct|build|house|villa|bungalow/.test(w)) return 'construction';
   if (/kitchen/.test(w)) return 'modular_kitchen';
   if (/wardrobe|storage|closet/.test(w)) return 'wardrobes';
   if (/renovat|remodel|repair/.test(w)) return 'renovation';
@@ -201,9 +211,10 @@ export function matchConfiguration(value: string | null | undefined): string | n
 }
 
 /** Reads amounts like "8 lakh", "₹12L", "1.2 cr", "15,00,000" or a range (uses the upper figure). */
-export function matchBudget(value: string | null | undefined): string | null {
+export function matchBudget(value: string | null | undefined, firmType?: string | null): string | null {
   if (!value) return null;
-  const exact = matchList(budgetBands, value);
+  // Its own bands only: "1.2 cr" squeezed together looks like the key of the 1 to 2 crore band.
+  const exact = matchList(offeredTo(firmType).budgets, value);
   if (exact) return exact;
   const text = value.toLowerCase().replace(/,/g, '');
   const amounts = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(crore|cr|lakh|lac|l\b|k\b|thousand)?/g)]
@@ -224,7 +235,8 @@ export function matchBudget(value: string | null | undefined): string | null {
   if (amount <= 35e5) return '20_35l';
   if (amount <= 50e5) return '35_50l';
   if (amount <= 1e7) return '50l_1cr';
-  return 'a1cr';
+  if (!offeredTo(firmType).budgets.some((b) => b.key === '1_2cr')) return 'a1cr';
+  return amount <= 2e7 ? '1_2cr' : amount <= 5e7 ? '2_5cr' : 'a5cr';
 }
 
 /** First valid phone number in a field that may hold several ("98xxxxxxx1, 98xxxxxxx2"). */
@@ -424,7 +436,8 @@ export async function ingestLead(
     }
     const returnedFrom = closed?.status === 'converted' ? closed.id : null;
 
-    const service = matchService(input.service) ?? named.service ?? matchService(input.message) ?? matchService(input.ad?.headline);
+    const [firm] = await tx.select({ type: workspace.firmType }).from(workspace).where(eq(workspace.id, source.workspaceId));
+    const service = matchService(input.service, firm?.type) ?? named.service ?? matchService(input.message, firm?.type) ?? matchService(input.ad?.headline, firm?.type);
     const city = cap(input.city, 80);
     const owner = await pickOwner(tx, source.workspaceId, { source: leadSourceKey, city, service });
 
@@ -449,7 +462,7 @@ export async function ingestLead(
         service,
         propertyType: matchPropertyType(input.propertyType),
         configuration: matchConfiguration(input.configuration),
-        budget: matchBudget(input.budget),
+        budget: matchBudget(input.budget, firm?.type),
         requirements,
         status: 'new',
         priority: 'warm',

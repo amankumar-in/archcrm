@@ -6,7 +6,7 @@ import { db } from '../db/client.js';
 import { siteEnquiry } from '../db/schema/index.js';
 import { HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
-import { firmTypeKeys } from '../lib/workspaces.js';
+import { firmTypeKeys } from '../modules/firm-kinds.js';
 
 // Small in-memory limit per IP for the public forms (one API instance).
 const hits = new Map<string, number[]>();

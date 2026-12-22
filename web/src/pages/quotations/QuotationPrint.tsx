@@ -231,7 +231,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
 
         {rooms.length > 1 && (
           <section className="print-summary">
-            <h3>{t.roomSummary}</h3>
+            <h3>{firm.firmType === 'architecture' || firm.firmType === 'design_build' ? t.summary : t.roomSummary}</h3>
             <table className="print-table">
               <tbody>
                 {rooms.map((r) => (

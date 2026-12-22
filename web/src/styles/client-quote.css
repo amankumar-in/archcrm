@@ -409,20 +409,6 @@
   white-space: nowrap;
 }
 
-/* Quantity the client may change (PandaDoc's − / + stepper). */
-.cq-qty {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-  margin-block-start: var(--ds-space-050);
-}
-
-.cq-qty-value {
-  min-inline-size: 5rem;
-  text-align: center;
-  font-weight: var(--ds-font-weight-semibold);
-}
-
 .cq-files {
   display: flex;
   flex-direction: column;

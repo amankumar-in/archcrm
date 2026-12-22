@@ -20,6 +20,16 @@ export const starterTemplates = [
   { id: 'starter-email-quote', channel: 'email', name: 'Quotation sent', subject: 'Quotation from {{firm}}', body: 'Hi {{first_name}},\n\nPlease find our quotation shared with you. It lists every item, material and finish with its price, so you can see exactly what is included.\n\nI am happy to go through it on a call.\n\nRegards,\n{{me}}\n{{firm}}' },
 ] as const;
 
+/** The ready-made messages in the words of the firm's work: an architect's or a builder's client has a project, not only a home. */
+export const startersFor = (firmType: string) =>
+  firmType === 'architecture' || firmType === 'design_build'
+    ? starterTemplates.map((t) => ({
+        ...t,
+        subject: t.subject?.replace('Your home with', 'Your project with') ?? null,
+        body: t.body.replace('talk about your home', 'talk about your project').replace('take measurements and understand how you live, so the design fits you', 'take measurements and understand what you want to build').replace('every item, material and finish with its price', firmType === 'architecture' ? 'each part of the work with its fee' : 'every item and material with its price'),
+      }))
+    : starterTemplates;
+
 const fields = z.object({
   name: z.string().trim().min(1, 'Give the message a name.').max(80),
   channel: z.enum(['whatsapp', 'email']),
@@ -99,7 +109,7 @@ export async function messageRoutes(app: FastifyInstance) {
   app.get('/api/message-templates', async (request) => {
     const ctx = await requireMember(request);
     const own = await db.select().from(messageTemplate).where(eq(messageTemplate.workspaceId, ctx.workspace.id)).orderBy(asc(messageTemplate.name));
-    return { templates: [...own.map((t) => ({ ...t, starter: false })), ...starterTemplates.map((t) => ({ ...t, starter: true }))] };
+    return { templates: [...own.map((t) => ({ ...t, starter: false })), ...startersFor(ctx.workspace.firmType).map((t) => ({ ...t, starter: true }))] };
   });
 
   app.post('/api/message-templates', async (request, reply) => {

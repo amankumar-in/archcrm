@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import type { FirmType } from '../../lib/types';
 import { labels } from '../../labels';
+import { Picks } from '../../ui/Picks';
 
 const a = labels.auth;
 
@@ -23,19 +24,25 @@ export function useFirmTypes() {
 
 const required = (message: string) => (value?: string) => (value && value.trim() ? undefined : message);
 
-/** The one thing needed to start: the organization's name. Its type, city and phone are in Organization details. */
+/** What is needed to start: the organization's name and kind, which decides its words, choices and stages. The rest is in Organization details. */
 export function FirmFields({ defaults }: { defaults?: { name?: string } }) {
+  const types = useFirmTypes().data?.firmTypes ?? [];
   return (
+    <>
     <Field name="firmName" label={a.firmName} isRequired defaultValue={defaults?.name ?? ''} validate={required('Enter your organization name.')}
       component={({ fieldProps }) => <Textfield {...fieldProps} autoComplete="organization" />} />
+    <Field<string> name="firmType" label={a.firmType} isRequired defaultValue="" validate={required(a.needFirmType)}
+      component={({ fieldProps }) => <Picks label={a.firmType} options={types} value={fieldProps.value || null} onChange={fieldProps.onChange} />} />
+    </>
   );
 }
 
 export interface FirmValues {
   firmName: string;
+  firmType: string;
 }
 
-export const toWorkspaceBody = (v: FirmValues) => ({ name: v.firmName.trim(), firmType: 'interior_design' as const });
+export const toWorkspaceBody = (v: FirmValues) => ({ name: v.firmName.trim(), firmType: v.firmType });
 
 /** A password box with a show or hide button, as HubSpot's and Salesforce's sign-in forms have. */
 export function PasswordInput(props: React.ComponentProps<typeof Textfield>) {

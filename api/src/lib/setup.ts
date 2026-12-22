@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { customField, customFieldObjects, customFieldTypes, linkObjects, testOps, validationRule, messageTemplate, pipeline, pipelineStage, sequence, visitChecklist } from '../db/schema/index.js';
 import { ensurePipelines } from '../routes/deals.js';
-import type { WorkspaceContext } from './context.js';
 import { keyFromLabel } from './custom-fields.js';
 import { starterTemplates } from '../routes/messages.js';
 
@@ -74,7 +73,7 @@ export async function exportSetup(workspaceId: string): Promise<SetupFile> {
 }
 
 /** Add what the firm doesn't have yet. Returns how many of each were added. */
-export async function importSetup(ctx: WorkspaceContext, setup: SetupTemplate) {
+export async function importSetup(ctx: { workspace: { id: string }; user: { id: string } }, setup: SetupTemplate) {
   const file = setupFile.parse(setup);
   const ws = ctx.workspace.id;
   const added = { pipelines: 0, fields: 0, rules: 0, checklists: 0, messages: 0, sequences: 0 };

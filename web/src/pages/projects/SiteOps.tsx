@@ -13,7 +13,7 @@ import { ErrorNotice, Panel, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
-import { api } from '../../lib/api';
+import { api, openUnsaved } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
@@ -126,8 +126,7 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
                       appearance="primary"
                       onClick={() =>
                         void act(async () => {
-                          const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { fromRequest: r.id } });
-                          navigate(`/app/purchase/${res.order.id}`);
+                          navigate(`/app/purchase/${await openUnsaved('purchase-orders', '/api/purchase-orders', { fromRequest: r.id })}`);
                         })
                       }
                     >

@@ -15,6 +15,7 @@ import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { usePipelines } from '../../lib/deals';
+import { useFirmKind } from '../../lib/firm-kind';
 import { refreshLeads } from '../../lib/leadPath';
 import { fromLocalInput, leadNumber, toLocalInput, useLeadOptions, useMembers, type Lead } from '../../lib/leads';
 import { PersonField } from '../../components/People';
@@ -127,6 +128,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
   const { user, can } = useSession();
   const pipelines = usePipelines().data?.pipelines ?? [];
   const options = useLeadOptions().data!;
+  const kind = useFirmKind();
   const [draft, setDraft] = useState<Draft>(() => {
     const start = fromLead(lead, user?.id);
     return person ? { ...start, name: person.name, phone: person.phone ?? '', altPhone: person.altPhone ?? '', email: person.email ?? '', city: person.city ?? start.city } : start;
@@ -288,15 +290,16 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
         </div>
         <div className="folds">
           <details className="fold" open={has('carpetArea', 'possessionDate') || undefined}>
-            <summary><span className="fold-title">{labels.leadNew.foldProperty}</span><span className="t-detail fill">{labels.leadNew.foldPropertyIn}</span><ChevronDownIcon label="" size="small" /></summary>
+            <summary><span className="fold-title">{kind.fold.title}</span><span className="t-detail fill">{kind.fold.inside}</span><ChevronDownIcon label="" size="small" /></summary>
             <div className="g2 create-row">
-              <SelectField id="service" label={l.service} options={options.services} value={draft.service} onChange={set('service')} clearable />
-              <SelectField id="propertyType" label={l.propertyType} options={options.propertyTypes} value={draft.propertyType} onChange={set('propertyType')} clearable />
-              <SelectField id="configuration" label={l.configuration} options={options.configurations} value={draft.configuration} onChange={set('configuration')} clearable />
-              <SelectField id="propertyStatus" label={l.propertyStatus} options={options.propertyStatuses} value={draft.propertyStatus} onChange={set('propertyStatus')} clearable />
-              <TextField id="carpetArea" label={l.carpetArea} inputMode="numeric" value={draft.carpetArea} onChange={set('carpetArea')} error={errors.carpetArea} />
-              <SelectField id="budget" label={l.budget} options={options.budgets} value={draft.budget} onChange={set('budget')} clearable />
-              <TextField id="possessionDate" label={l.possessionDate} type="date" value={draft.possessionDate} onChange={set('possessionDate')} error={errors.possessionDate} />
+              <SelectField id="service" label={l.service} options={options.offered.services} value={draft.service} onChange={set('service')} clearable />
+              <SelectField id="propertyType" label={kind.lead.propertyType} options={options.offered.propertyTypes} value={draft.propertyType} onChange={set('propertyType')} clearable />
+              {kind.asks('configuration', lead?.configuration) && <SelectField id="configuration" label={kind.lead.configuration} options={options.configurations} value={draft.configuration} onChange={set('configuration')} clearable />}
+              <SelectField id="propertyStatus" label={kind.lead.propertyStatus} options={options.offered.propertyStatuses} value={draft.propertyStatus} onChange={set('propertyStatus')} clearable />
+              {kind.asks('carpetArea', lead?.carpetArea) && <TextField id="carpetArea" label={l.carpetArea} inputMode="numeric" value={draft.carpetArea} onChange={set('carpetArea')} error={errors.carpetArea} />}
+              <SelectField id="budget" label={kind.lead.budget} options={options.offered.budgets} value={draft.budget} onChange={set('budget')} clearable />
+              <TextField id="possessionDate" label={kind.lead.possessionDate} type="date" value={draft.possessionDate} onChange={set('possessionDate')} error={errors.possessionDate} />
+              <CustomFieldInputs object="lead" about="property" value={custom} onChange={setCustom} error={error?.message} />
             </div>
           </details>
           <details className="fold" open={has('altPhone', 'email', 'city', 'locality') || undefined}>
@@ -314,7 +317,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
               <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
               <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />
               <BranchField id="lead-branch" value={branchId} onChange={setBranchId} placeholder={labels.branches.ofOwner} clearable />
-              <CustomFieldInputs object="lead" value={custom} onChange={setCustom} error={error?.message} />
+              <CustomFieldInputs object="lead" about="lead" value={custom} onChange={setCustom} error={error?.message} />
             </div>
           </details>
         </div>
@@ -353,15 +356,16 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
         {dupWarning}
         </Panel>
 
-        <Panel title={l.sectionProperty}>
+        <Panel title={kind.fold.title}>
           <div className="form-grid">
-            <SelectField id="service" label={l.service} options={options.services} value={draft.service} onChange={set('service')} clearable />
-            <SelectField id="propertyType" label={l.propertyType} options={options.propertyTypes} value={draft.propertyType} onChange={set('propertyType')} clearable />
-            <SelectField id="configuration" label={l.configuration} options={options.configurations} value={draft.configuration} onChange={set('configuration')} clearable />
-            <SelectField id="propertyStatus" label={l.propertyStatus} options={options.propertyStatuses} value={draft.propertyStatus} onChange={set('propertyStatus')} clearable />
-            <TextField id="carpetArea" label={l.carpetArea} inputMode="numeric" value={draft.carpetArea} onChange={set('carpetArea')} error={errors.carpetArea} />
-            <SelectField id="budget" label={l.budget} options={options.budgets} value={draft.budget} onChange={set('budget')} clearable />
-            <TextField id="possessionDate" label={l.possessionDate} type="date" value={draft.possessionDate} onChange={set('possessionDate')} error={errors.possessionDate} />
+            <SelectField id="service" label={l.service} options={options.offered.services} value={draft.service} onChange={set('service')} clearable />
+            <SelectField id="propertyType" label={kind.lead.propertyType} options={options.offered.propertyTypes} value={draft.propertyType} onChange={set('propertyType')} clearable />
+            {kind.asks('configuration', lead?.configuration) && <SelectField id="configuration" label={kind.lead.configuration} options={options.configurations} value={draft.configuration} onChange={set('configuration')} clearable />}
+            <SelectField id="propertyStatus" label={kind.lead.propertyStatus} options={options.offered.propertyStatuses} value={draft.propertyStatus} onChange={set('propertyStatus')} clearable />
+            {kind.asks('carpetArea', lead?.carpetArea) && <TextField id="carpetArea" label={l.carpetArea} inputMode="numeric" value={draft.carpetArea} onChange={set('carpetArea')} error={errors.carpetArea} />}
+            <SelectField id="budget" label={kind.lead.budget} options={options.offered.budgets} value={draft.budget} onChange={set('budget')} clearable />
+            <TextField id="possessionDate" label={kind.lead.possessionDate} type="date" value={draft.possessionDate} onChange={set('possessionDate')} error={errors.possessionDate} />
+            {!lead && <CustomFieldInputs object="lead" about="property" value={custom} onChange={setCustom} error={error?.message} />}
           </div>
           <TextAreaField id="requirements" label={l.requirements} value={draft.requirements} onChange={set('requirements')} error={errors.requirements} />
         </Panel>
@@ -374,7 +378,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
             <PersonField id="ownerId" label={l.owner} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />
             {!lead && <BranchField id="lead-branch" value={branchId} onChange={setBranchId} placeholder={labels.branches.ofOwner} clearable />}
             {/* The firm's own fields chosen for the create form (Settings > Fields). */}
-            {!lead && <CustomFieldInputs object="lead" value={custom} onChange={setCustom} error={error?.message} />}
+            {!lead && <CustomFieldInputs object="lead" about="lead" value={custom} onChange={setCustom} error={error?.message} />}
           </div>
         </Panel>
 

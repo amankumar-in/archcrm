@@ -301,3 +301,11 @@ button.map-row[aria-pressed='true'] {
 .toolbar.map-toolbar > .toolbar-search {
   flex: 1 1 9rem;
 }
+
+/* The map's own buttons, for a thumb. */
+@media (width < 48rem) {
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > button {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+  }
+}

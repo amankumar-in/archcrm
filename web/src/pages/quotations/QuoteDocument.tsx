@@ -1,3 +1,5 @@
+import { useFirmKind } from '../../lib/firm-kind';
+import { isUnsaved } from '../../lib/unsaved';
 import { RecordBranch } from '../../components/Branch';
 import { KitchenPlanner, type KitchenPlan, type PlannedLine } from './KitchenPlanner';
 import { WardrobePlanner } from './WardrobePlanner';
@@ -23,7 +25,7 @@ import { Link, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
-import { activeWorkspace, api, ApiError } from '../../lib/api';
+import { activeWorkspace, api, ApiError, openUnsaved } from '../../lib/api';
 import { formatTime } from '../../lib/calendar';
 import { feetInchesInput, formatFeetInches as feetInches, parseLength } from '../../lib/measure';
 import { formatPhone } from '../../lib/leads';
@@ -49,8 +51,6 @@ const t = labels.quotes;
 const e = labels.quoteEdit;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const nowMs = () => Date.now();
-/** Untouched new quotations on their way out, by id. */
-const leaving = new Map<string, ReturnType<typeof setTimeout>>();
 const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
 
 interface Item {
@@ -337,6 +337,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [state, setState] = useState<{ kind: 'idle' | 'dirty' | 'saving' | 'saved' | 'failed'; at?: number }>({ kind: 'idle' });
   const [billingOpen, setBillingOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const kind = useFirmKind();
   const [kitchenOpen, setKitchenOpen] = useState(false);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [plans, setPlans] = useState(q.plans ?? null);
@@ -610,28 +611,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   useEffect(() => {
     saveRef.current = save;
   });
-  // "New quotation" opened only to look: with nothing typed, the draft goes when the page is left and its number is free
-  // again. The wait lets the page restart (after a template, or in development) without losing it.
-  const typed = useRef(false);
-  useEffect(() => {
-    if (state.kind !== 'idle') typed.current = true;
-  }, [state]);
-  useEffect(() => {
-    const id = q.id;
-    clearTimeout(leaving.get(id));
-    if (data.items.length || q.version > 1) return;
-    return () => {
-      if (typed.current) return;
-      leaving.set(
-        id,
-        setTimeout(() => {
-          void api<{ removed: boolean }>(`/api/quotations/${id}?untouched=1`, { method: 'DELETE', quiet: true })
-            .then((r) => (r.removed ? queryClient.invalidateQueries({ queryKey: ['quotations'] }) : undefined))
-            .catch(() => undefined);
-        }, 400),
-      );
-    };
-  }, [q.id, q.version, data.items.length, queryClient]);
   // Autosave a second and a half after the last change, as Zoho and PandaDoc do for drafts.
   useEffect(() => {
     if (state.kind !== 'dirty') return;
@@ -725,8 +704,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const clone = async () => {
     await save(false);
     try {
-      const res = await api<{ quotation: { id: string } }>(`/api/quotations/${q.id}/clone`, { method: 'POST' });
-      navigate(`/app/quotations/${res.quotation.id}`);
+      navigate(`/app/quotations/${await openUnsaved('quotations', `/api/quotations/${q.id}/clone`)}`);
     } catch (e) {
       setError(e as Error);
     }
@@ -784,7 +762,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   if (!data.firm.gstin) missing.push(t.missingGstin);
   if (!(data.firm.bank.number || data.firm.bank.upi)) missing.push(t.missingBank);
   // Never empty, so the line keeps its height and nothing below it moves.
-  const statusText = state.kind === 'saving' ? t.saving : state.kind === 'saved' && state.at ? t.savedAt(formatTime(new Date(state.at))) : state.kind === 'failed' ? t.notSaved : q.updatedAt ? t.savedAt(formatTime(new Date(q.updatedAt))) : '\u00a0';
+  const statusText = isUnsaved(q.id) && (state.kind === 'idle' || state.kind === 'dirty') ? '' : state.kind === 'saving' ? t.saving : state.kind === 'saved' && state.at ? t.savedAt(formatTime(new Date(state.at))) : state.kind === 'failed' ? t.notSaved : q.updatedAt ? t.savedAt(formatTime(new Date(q.updatedAt))) : '\u00a0';
 
   const more = (
     <DropdownMenu<HTMLButtonElement>
@@ -932,8 +910,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             {can('quotations.edit') && (
               <span className="qedit-faster">
                 <Button spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
-                {catalogue && <Button spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
-                {catalogue && <Button spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
+                {catalogue && kind.planners && <Button spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
+                {catalogue && kind.planners && <Button spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
               </span>
             )}
           </header>
@@ -963,7 +941,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   onDrop={() => dropOn(l.key)}
                 >
                   <DragHandle onStart={() => setDragKey(l.key)} onEnd={() => setDragKey(null)} />
-                  <Textfield aria-label={t.headingPlaceholder} placeholder={t.headingPlaceholder} value={l.name} autoFocus={focusKey === l.key} onChange={(e) => setLine(l.key, { name: e.currentTarget.value })} />
+                  <Textfield aria-label={kind.heading} placeholder={kind.heading} value={l.name} autoFocus={focusKey === l.key} onChange={(e) => setLine(l.key, { name: e.currentTarget.value })} />
                   <span className="qt-heading-total">{`${t.sectionSubtotal}: ${inr2(sectionTotal(l.key))}`}</span>
                   <RowMenu first={index === 0} last={index === lines.length - 1} onMove={(d) => move(l.key, d)} onDelete={() => remove(l.key)} />
                 </div>

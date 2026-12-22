@@ -327,7 +327,8 @@ export async function newMessageLead(tx: Tx, input: { workspaceId: string; sourc
   const { workspaceId, firstMessage, from } = input;
   const headline = from?.headline?.slice(0, 200) || (from?.adId ? `Ad ${from.adId}` : null);
   const named = await labelled(tx, workspaceId, { adName: headline });
-  const service = named.service ?? matchService(firstMessage) ?? matchService(from?.headline);
+  const [firm] = await tx.select({ type: workspace.firmType }).from(workspace).where(eq(workspace.id, workspaceId));
+  const service = named.service ?? matchService(firstMessage, firm?.type) ?? matchService(from?.headline, firm?.type);
   const owner = await pickOwner(tx, workspaceId, { source: input.source, city: null, service });
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${workspaceId}))`);
   const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, workspaceId));

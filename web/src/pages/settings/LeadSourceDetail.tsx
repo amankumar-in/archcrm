@@ -1,3 +1,4 @@
+import { useFirmKind } from '../../lib/firm-kind';
 import { WordingFields } from '../../components/ConsentFields';
 import { mediaSrc } from '../../components/media/Gallery';
 import { FormQr, QuestionsEditor } from './FormBuilder';
@@ -289,6 +290,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
   const cfg = source.config;
   const [title, setTitle] = useState(cfg.title ?? 'Tell us about your project');
   const [intro, setIntro] = useState(cfg.intro ?? '');
+  const firm = useFirmKind();
   const [fields, setFields] = useState<string[]>(cfg.fields ?? ['email', 'city', 'service', 'message']);
   const [submitLabel, setSubmitLabel] = useState(cfg.submitLabel ?? 'Send');
   const [thankYou, setThankYou] = useState(cfg.thankYou ?? 'Thank you. We will call you shortly.');
@@ -358,7 +360,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
         <fieldset className="fieldset">
           <legend className="field-legend">{c.formFields}</legend>
           <div className="checkbox-list">
-            {formFieldKeys.map((key) => (
+            {formFieldKeys.filter((key) => firm.asks(key, fields.includes(key))).map((key) => (
               <Checkbox
                 key={key}
                 label={c.fieldLabels[key]}

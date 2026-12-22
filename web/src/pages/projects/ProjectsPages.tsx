@@ -1,3 +1,4 @@
+import { Counter } from '../../ui/Counter';
 import { ListSearch } from '../../components/ListSearch';
 import { Card } from '../../ui/Card';
 import { FilePick } from '../../components/FilePick';
@@ -49,6 +50,7 @@ import {
 import { PersonField } from '../../components/People';
 import { useFirmTypes } from '../auth/fields';
 import { labels } from '../../labels';
+import { useFirmKind } from '../../lib/firm-kind';
 import { useNewQuote } from '../../lib/quotations';
 import { Activity, type Closeout, Overview, ProjectTiles, Quotes, StageList, Visits, ProjectCosts } from './ProjectHub';
 import { StageModal } from './StageModal';
@@ -65,7 +67,7 @@ import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
 import type { InvoiceRow } from '../../lib/invoices';
 import { invoiceState } from '../../lib/invoices';
-import { RecordDocuments } from '../documents/DocumentsPages';
+import { RecordDocuments, UploadModal } from '../documents/DocumentsPages';
 import { DataTable } from '../../components/DataTable';
 import { MoreActions } from '../../components/Record';
 
@@ -240,6 +242,7 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
   const queryClient = useQueryClient();
   const states = useFirmTypes().data?.states ?? [];
   const p = data?.project;
+  const { jobTypes } = useFirmKind();
   const [v, setV] = useState({
     name: p?.name ?? '',
     clientName: p?.clientName ?? '',
@@ -252,7 +255,7 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
     managerId: p?.managerId ?? null,
     supervisorId: p?.supervisorId ?? null,
     notes: p?.notes ?? '',
-    jobType: p?.jobType ?? 'full_home',
+    jobType: p?.jobType ?? jobTypes[0]!.key,
   });
   // The client is a person in Contacts: found by name or phone, or added here.
   const [client, setClient] = useState<ClientChoice | 'new' | undefined>(p ? { contactId: p.contactId ?? undefined, name: p.clientName, phone: p.clientPhone } : undefined);
@@ -332,7 +335,7 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
         {p ? (
           <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} hint={v.status === 'cancelled' && p.status !== 'cancelled' && (data.figures?.received ?? 0) - (data.figures?.billed ?? 0) + (data.figures?.credited ?? 0) > 0 ? t.cancelCredit(inr((data.figures?.received ?? 0) - (data.figures?.billed ?? 0) + (data.figures?.credited ?? 0))) : undefined} />
         ) : (
-          <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />
+          <SelectField id="pr-type" label={t.jobType} options={jobTypes} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? jobTypes[0]!.key })} />
         )}
         <TextField id="pr-start" label={t.startDate} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} error={errors.startDate} />
         <TextField id="pr-target" label={t.targetDate} type="date" value={v.targetDate} onChange={(targetDate) => setV({ ...v, targetDate })} error={errors.targetDate} />
@@ -363,7 +366,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const p = data.project;
-  const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(null);
+  // Home's "Add today's report" lands here with the report open.
+  const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(() => (new URLSearchParams(window.location.search).get('add') === '1' ? (data.reports.find((r) => r.reportDate === data.today) ?? 'new') : null));
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [ask, askDialog] = useConfirm();
   const [addingTask, setAddingTask] = useState(false);
@@ -412,6 +416,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     }
   };
   const stageName = (id: string | null) => data.stages.find((s) => s.id === id)?.name ?? null;
+  // An architect's job is drawings and approvals; site reports and snags come only with work on site.
+  const drawingJob = p.jobType === 'architecture';
+  const [uploading, setUploading] = useState(false);
   const todaysReport = data.reports.find((r) => r.reportDate === data.today);
   // The end of a job has its own next step: close the snags, collect what is left, then complete the project.
   const workDone = p.status !== 'completed' && p.status !== 'cancelled' && data.stages.length > 0 && data.stages.every((s) => s.status === 'done');
@@ -499,6 +506,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               ? closing.tab !== tab && <Button appearance="primary" onClick={closing.go}>{closing.label}</Button>
               : canRefund
                 ? <Button appearance="primary" onClick={() => setRefunding(true)}>{labels.invoices.refund}</Button>
+                : drawingJob && can('documents.create') && p.status !== 'completed' && p.status !== 'cancelled'
+                  ? <Button appearance="primary" onClick={() => setUploading(true)}>{labels.documents.upload}</Button>
                 : can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
           </>
         }
@@ -519,7 +528,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
-                  (Boolean(closing) || p.status === 'completed' || (canRefund && p.status !== 'cancelled')) && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
+                  (Boolean(closing) || drawingJob || p.status === 'completed' || (canRefund && p.status !== 'cancelled')) && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
                   can('projects.edit') && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
                   can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
                   can('projects.edit') && {
@@ -584,14 +593,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             { key: 'rfis', label: h.rfis, count: count(tools?.rfis.filter((x) => x.status === 'open').length) },
           ];
           // The owner watches time and money; a designer needs sizes and drawings; the site team reports, fixes and orders.
-          const daily: Tab[] = data.canSeeMoney
+          const daily: Tab[] = drawingJob
+            ? ['overview', 'schedule', 'documents', data.canSeeMoney ? 'money' : 'visits', 'visits']
+            : data.canSeeMoney
             ? ['overview', 'schedule', 'reports', 'punch', 'money']
             : can('quotations.view')
               ? ['overview', 'visits', 'documents', 'photos', 'schedule']
               : ['overview', 'reports', 'punch', 'materials', 'schedule'];
           const shown = <T,>(list: Array<T | false>) => list.filter((x): x is T => Boolean(x));
           const items = shown(all);
-          const main = daily.flatMap((k) => items.filter((x) => x.key === k));
+          const main = [...new Set(daily)].flatMap((k) => items.filter((x) => x.key === k));
           return [...main, { key: 'more', label: labels.hub.moreTabs, items: items.filter((x) => !daily.includes(x.key)) }];
         })()}
         active={tab}
@@ -998,6 +1009,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           )
         }
       />
+      {uploading && <UploadModal projectId={p.id} dealId={p.dealId ?? undefined} clientName={p.clientName} onClose={() => setUploading(false)} />}
       {bookingVisit && <BookVisit target={{ projectId: p.id, name: p.clientName, ref: projectNumber(p.number), phone: p.clientPhone }} onClose={() => setBookingVisit(false)} />}
       {reportFor && <ReportModal data={data} report={reportFor === 'new' || reportFor === 'other' ? null : reportFor} otherDay={reportFor === 'other'} onClose={() => setReportFor(null)} />}
       {reminding &&
@@ -1076,7 +1088,7 @@ function ProjectInvoices({ projectId }: { projectId: string }) {
 function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail; report: Report | null; otherDay?: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const trades = useProjectOptions().data?.trades ?? [];
-  const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status === 'not_started');
+  const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status === 'not_started' && s.plannedStart !== null && s.plannedStart <= data.today);
   const yesterday = new Date(new Date(`${data.today}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
   const [v, setV] = useState({
     reportDate: report?.reportDate ?? (otherDay ? yesterday : data.today),
@@ -1101,6 +1113,7 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
   const save = async () => {
     setErrors({});
     setError(null);
+    if (v.workDone.trim() && !Object.values(crew).some(Boolean)) return setErrors({ manpower: t.manpowerNeeded });
     try {
       const res = await api<{ report: { id: string } }>(`/api/projects/${data.project.id}/reports`, {
         method: 'POST',
@@ -1168,21 +1181,18 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
             <FilePick id="dpr-photos" accept="image/*" multiple files={files} onFiles={setFiles} />
           </div>
           <fieldset className="fieldset crew">
-            <legend className="field-legend">{t.manpower}</legend>
+            <legend className="field-legend">{t.manpower}<span className="required" aria-hidden="true"> *</span></legend>
             {previous && previous.manpower.length > 0 && Object.values(crew).every((n) => !n) && (
               <span>
                 <Button spacing="compact" onClick={() => setCrew(Object.fromEntries(previous.manpower.map((m) => [m.trade, m.count])))}>{t.sameCrew(formatFullDate(previous.reportDate))}</Button>
               </span>
             )}
+            {errors.manpower && <span className="field-error" role="alert">{errors.manpower}</span>}
             <div className="crew-grid">
               {trades.map((trade) => (
                 <div key={trade} className="crew-item">
                   <span className="crew-trade">{trade}</span>
-                  <div className="crew-stepper">
-                    <Button spacing="compact" aria-label={`${trade} −`} onClick={() => setCrew((c) => ({ ...c, [trade]: Math.max(0, (c[trade] ?? 0) - 1) }))}>−</Button>
-                    <span className="crew-count" aria-live="polite">{crew[trade] ?? 0}</span>
-                    <Button spacing="compact" aria-label={`${trade} +`} onClick={() => setCrew((c) => ({ ...c, [trade]: (c[trade] ?? 0) + 1 }))}>+</Button>
-                  </div>
+                  <Counter label={trade} value={crew[trade] ?? 0} onChange={(n) => { setCrew((c) => ({ ...c, [trade]: n })); setErrors({}); }} />
                 </div>
               ))}
             </div>

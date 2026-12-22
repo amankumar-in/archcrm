@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/client.js';
 import { deal, lead, leadActivity, messageTemplate, sequence, sequenceEnrollment, user, workspace, type SequenceStep } from '../db/schema/index.js';
-import { starterTemplates } from '../routes/messages.js';
+import { startersFor } from '../routes/messages.js';
 import { now } from './clock.js';
 import { askedNow } from './client-money.js';
 import { formatPhone } from './phone.js';
@@ -42,7 +42,8 @@ async function stopReason(e: typeof sequenceEnrollment.$inferSelect, l: typeof l
 
 async function templateText(workspaceId: string, step: SequenceStep) {
   if (step.templateId) {
-    const starter = starterTemplates.find((t) => t.id === step.templateId);
+    const [firm] = await db.select({ type: workspace.firmType }).from(workspace).where(eq(workspace.id, workspaceId));
+    const starter = startersFor(firm?.type ?? '').find((t) => t.id === step.templateId);
     if (starter) return { subject: starter.subject, body: starter.body, name: starter.name };
     const [own] = await db.select().from(messageTemplate).where(and(eq(messageTemplate.workspaceId, workspaceId), eq(messageTemplate.id, step.templateId)));
     if (own) return { subject: own.subject, body: own.body, name: own.name };

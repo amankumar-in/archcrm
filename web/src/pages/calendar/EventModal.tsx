@@ -507,7 +507,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
             </SectionMessage>
           )}
           <fieldset className="fieldset create-form" disabled={!editable}>
-            <TextField id="ev-title" label={t.eventTitle} value={d.title} error={errors.title} onChange={(title) => setD({ ...d, title })} />
+            <TextField id="ev-title" required label={t.eventTitle} value={d.title} error={errors.title} onChange={(title) => setD({ ...d, title })} />
                 <SelectField id="ev-type" label={t.type} options={typeOptions} value={d.type} onChange={(type) => setD({ ...d, type: type ?? 'client_meeting', allDay: type === 'leave' ? true : d.allDay })} />
                 <ClientSearch optional chosen={client} to={linked?.[2] ?? (person && `/app/contacts/${person.id}`)} onPick={pickClient} />
             {d.type === 'client_meeting' && (d.leadId || d.dealId) && (

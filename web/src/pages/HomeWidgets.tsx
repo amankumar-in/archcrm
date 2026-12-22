@@ -17,7 +17,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Loading } from '../components/common';
 import { toast } from '../components/Toast';
 import { labels } from '../labels';
-import { api } from '../lib/api';
+import { api, openUnsaved } from '../lib/api';
 import { dayKey as dayParam } from '../lib/calendar';
 import { formatDateTime, labelOf, timeAgo, useLeadOptions } from '../lib/leads';
 import { inr } from '../lib/money';
@@ -149,7 +149,8 @@ const lateBy = (at: string | null, now: number) => {
  * One list for "what must I do": what is overdue (red), then the day in time order: meetings, site visits,
  * follow-ups and tasks. Each row carries the action that finishes it; its title opens the record.
  */
-export function TodayCard({ show }: { show: { attention: boolean; meetings: boolean; tasks: boolean } }) {
+/** `waits`: on a first day an empty schedule stays away until something is in it. */
+export function TodayCard({ show, waits }: { show: { attention: boolean; meetings: boolean; tasks: boolean }; waits?: boolean }) {
   const { user, can } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -202,8 +203,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   const [calling, setCalling] = useState<Parameters<typeof CallModal>[0]['task'] | null>(null);
   const leadOptions = useLeadOptions().data;
   const quoteFor = async (leadId: string) => {
-    const made = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: { leadId } });
-    navigate(`/app/quotations/${made.quotation.id}`);
+    navigate(`/app/quotations/${await openUnsaved('quotations', '/api/quotations', { leadId })}`);
   };
   const logCall = (id: string, name: string) => setCalling({ id, kind: 'followup', title: t.followToday(name), leadId: id, dealId: null });
 
@@ -354,6 +354,8 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   const hidden = groups.some((g) => g.list.length > g.max);
   const pending = (show.attention && lists.isPending) || (show.meetings && cal.isPending) || (show.tasks && can('tasks.view') && board.isPending) || (show.meetings && can('site_visits.view') && visits.isPending);
   const heading = isToday ? t.title : weekdayFmt.format(day);
+
+  if (waits && isToday && !rows.length && !openTask) return null;
 
   const line = (r: Row) => (
     <li key={r.key} className={r.one ? 'item item-one' : 'item'}>

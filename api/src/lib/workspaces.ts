@@ -5,16 +5,10 @@ import { lostReasons } from '../modules/deal-options.js';
 import { defaultRoles, OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
 import { membership, role, workspace } from '../db/schema/index.js';
+import type { FirmType } from '../modules/firm-kinds.js';
+import { setupTemplates } from '../modules/setup-templates.js';
+import { importSetup } from './setup.js';
 
-export const firmTypes = [
-  { key: 'interior_design', label: 'Interior design studio' },
-  { key: 'architecture', label: 'Architecture practice' },
-  { key: 'design_build', label: 'Design and build (turnkey)' },
-  { key: 'modular', label: 'Modular kitchens and wardrobes' },
-  { key: 'other', label: 'Other' },
-] as const;
-export type FirmType = (typeof firmTypes)[number]['key'];
-export const firmTypeKeys = firmTypes.map((f) => f.key) as [FirmType, ...FirmType[]];
 
 /** Creates a workspace with the default roles and makes the user its owner. */
 export async function createWorkspace(input: {
@@ -23,7 +17,7 @@ export async function createWorkspace(input: {
   firmType: FirmType;
   city?: string | null;
 }) {
-  return db.transaction(async (tx) => {
+  const made = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(workspace)
       // Every new firm starts a 14-day trial of everything (plan section 1: no card needed).
@@ -63,6 +57,11 @@ export async function createWorkspace(input: {
     await tx.insert(contactTag).values(defaultContactTags.map(([name, color], position) => ({ name, color, position, workspaceId: created.id })));
     return created;
   });
+  // Its pipeline, fields, site checklist and messages: the ready setup for this kind of firm. An interior studio's extra
+  // fields (style, family, Vastu) are left out: the design brief on a lead already asks them.
+  const own = setupTemplates[made.firmType];
+  if (own) await importSetup({ workspace: made, user: { id: input.userId } }, made.firmType === 'interior_design' ? { ...own.file, fields: [] } : own.file);
+  return made;
 }
 
 export const defaultTaskStatuses: Array<{ name: string; category: 'todo' | 'doing' | 'done'; wipLimit?: number }> = [

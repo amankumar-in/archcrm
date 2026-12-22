@@ -1,3 +1,4 @@
+import { useFirmKind } from '../lib/firm-kind';
 import { formatPhone } from '../lib/leads';
 import { FilePick } from './FilePick';
 import Button, { IconButton } from '../ui/Button';
@@ -77,6 +78,7 @@ const EXAMPLE: Record<ImportObject, string> = {
 export function ImportWizard({ object: initial, options, onClose }: { object: ImportObject; options: { sources: Array<{ key: string; label: string }>; types?: Array<{ key: string; label: string }> }; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { user } = useSession();
+  const firm = useFirmKind();
   // Opened from a list, what is being imported is already known: start at the file. Back still reaches the type.
   const [step, setStep] = useState(1);
   const [object, setObject] = useState<ImportObject>(initial);
@@ -217,7 +219,7 @@ export function ImportWizard({ object: initial, options, onClose }: { object: Im
             <h2>{t.uploadHeading}</h2>
             <p className="imp-help">
               {t.uploadHelp}{' '}
-              <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(EXAMPLE[object])}`} download={`archcrm-${object}-example.csv`}>
+              <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(firm.type === 'architecture' ? EXAMPLE[object].replace('Full home interiors,15-25 lakh,3 BHK handover in March', 'Architecture design,1-2 crore,"House on a 2,400 sq ft plot"') : EXAMPLE[object])}`} download={`archcrm-${object}-example.csv`}>
                 {t.example}
               </a>
             </p>

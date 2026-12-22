@@ -1,6 +1,6 @@
 // Default picklists for leads, tailored to Indian interior and architecture firms.
-// Keys are stored on records; labels are what users see. Later, firms can edit these
-// through the customization settings.
+// Keys are stored on records; labels are what users see. Every choice there is; which of
+// them a firm is offered depends on its kind (modules/firm-kinds.ts).
 
 export const leadStatuses = [
   { key: 'new', label: 'New' },
@@ -66,6 +66,10 @@ export const serviceTypes = [
   { key: 'architecture', label: 'Architecture design' },
   { key: 'turnkey', label: 'Design and build (turnkey)' },
   { key: 'commercial', label: 'Office or commercial interiors' },
+  { key: 'construction', label: 'House construction' },
+  { key: 'interior_design', label: 'Interior design' },
+  { key: 'approval_drawings', label: 'Approval drawings' },
+  { key: 'landscape', label: 'Landscape design' },
   { key: 'other', label: 'Other' },
 ] as const;
 
@@ -77,6 +81,11 @@ export const propertyTypes = [
   { key: 'plot', label: 'Plot (new construction)' },
   { key: 'office', label: 'Office' },
   { key: 'retail', label: 'Shop or showroom' },
+  { key: 'farmhouse', label: 'Farmhouse' },
+  { key: 'apartment_building', label: 'Apartment building' },
+  { key: 'hospitality', label: 'Hotel or restaurant' },
+  { key: 'institution', label: 'School, hospital or institution' },
+  { key: 'industrial', label: 'Factory or warehouse' },
   { key: 'other', label: 'Other' },
 ] as const;
 
@@ -84,6 +93,7 @@ export const propertyStatuses = [
   { key: 'ready', label: 'Ready to move' },
   { key: 'under_construction', label: 'Under construction' },
   { key: 'renovation', label: 'Existing, to renovate' },
+  { key: 'vacant_plot', label: 'Vacant plot' },
 ] as const;
 
 export const configurations = [
@@ -113,6 +123,9 @@ export const budgetBands = [
   { key: '35_50l', label: '₹35–50 lakh' },
   { key: '50l_1cr', label: '₹50 lakh–1 crore' },
   { key: 'a1cr', label: 'Above ₹1 crore' },
+  { key: '1_2cr', label: '₹1–2 crore' },
+  { key: '2_5cr', label: '₹2–5 crore' },
+  { key: 'a5cr', label: 'Above ₹5 crore' },
 ] as const;
 
 type Keys<T extends readonly { key: string }[]> = T[number]['key'];

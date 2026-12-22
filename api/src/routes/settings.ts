@@ -15,7 +15,8 @@ import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { visiblePeople } from '../lib/record-access.js';
 import { handOver, joinTeams } from '../lib/org.js';
-import { firmTypeKeys } from '../lib/workspaces.js';
+import { changeFirmType } from '../lib/firm-type.js';
+import { firmTypeKeys } from '../modules/firm-kinds.js';
 import { normalizePhone } from '../lib/phone.js';
 import { allGstRates } from '../modules/quote-math.js';
 import { GSTIN_PATTERN, IFSC_PATTERN, indianStates, isValidGstin, PAN_PATTERN, PINCODE_PATTERN, stateKeys, UPI_PATTERN } from '../modules/india.js';
@@ -135,6 +136,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     // A new first-response limit holds leads that come in from now on, not the ones already waiting.
     if ('leadResponseMinutes' in body && body.leadResponseMinutes !== ctx.workspace.leadResponseMinutes) body.leadResponseSince = body.leadResponseMinutes == null ? null : now();
     const [updated] = await db.update(workspace).set(body).where(eq(workspace.id, ctx.workspace.id)).returning();
+    if (updated && updated.firmType !== ctx.workspace.firmType) await changeFirmType(ctx, ctx.workspace.firmType, updated.firmType);
     return { workspace: { ...updated, payuSalt: undefined } };
   });
 

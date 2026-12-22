@@ -1,6 +1,7 @@
 // Booking a job (HubSpot "Closed won" + Buildertrend "Convert to job"), the one dialog for every place it can start: a
 // lead's Booked stage, a card dropped on Booked, an accepted quotation, and Start project on a booked lead. It records the
 // advance, moves the lead to Booked and starts the project with the accepted quotation. It bills nothing.
+import { useFirmKind } from '../../lib/firm-kind';
 import Button from '../../ui/Button';
 import { Picks } from '../../ui/Picks';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -61,6 +62,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
     queryFn: () => api<{ projects: Array<{ id: string; number: number; name: string }> }>(`/api/projects?${dealId ? `dealId=${dealId}` : `leadId=${fromLead}`}`),
   });
   const q = quote ?? accepted.data ?? null;
+  const { jobTypes } = useFirmKind();
   const has = existing.data?.projects[0] ?? null;
   const [v, setV] = useState({ value: deal?.value ? String(deal.value) : '', advance: '', got: null as 'yes' | 'other' | 'no' | null, receivedOn: today(), mode: 'upi', reference: '', ask: !running, book: onLead, project: can('projects.create'), startDate: today(), jobType: '' });
   const [busy, setBusy] = useState(false);
@@ -178,7 +180,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
                 {starts && (
                   <div className="form-grid form-grid-pair">
                     <TextField id="bk-start" label={t.projectStart} type="date" required value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} />
-                    <SelectField id="bk-type" label={labels.projects.jobType} options={[{ key: '', label: labels.projects.jobTypeAuto }, ...Object.entries(labels.projects.jobTypes).map(([k, label]) => ({ key: k, label }))]} value={v.jobType} onChange={(x) => setV({ ...v, jobType: x ?? '' })} />
+                    <SelectField id="bk-type" label={labels.projects.jobType} options={[{ key: '', label: labels.projects.jobTypeAuto }, ...jobTypes]} value={v.jobType} onChange={(x) => setV({ ...v, jobType: x ?? '' })} />
                   </div>
                 )}
               </>

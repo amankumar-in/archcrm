@@ -1359,7 +1359,13 @@ export function CalendarPage() {
                   </button>
                 </li>
               )}
-              {all.length === 0 && <li className="gc-schedule-none">{t.nothingToday}</li>}
+              {all.length === 0 && (
+                <li className="gc-schedule-none">
+                  {t.nothingToday}
+                  {/* With nothing planned on any day, the press that starts it. */}
+                  {canCreate && scheduleList.length === 1 && <div><Button appearance="primary" onClick={() => update({ new: '1', newDay: dayKey(d) })}>{labels.home.t.addMeeting}</Button></div>}
+                </li>
+              )}
               {list.map((item, i) => [
                 i === nowAt ? nowLine : null,
                 <li key={itemKey(item)}>

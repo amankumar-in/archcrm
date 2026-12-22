@@ -162,7 +162,7 @@ function ClientSections({ d }: { d: ClientData }) {
       {d.payments.length + (d.refunds ?? []).length > 0 && (
         <PortalCard id="pc-payments" title={i18n.portalPayments}>
           <ul className="tool-list">
-            {d.payments.map((p, n) => (
+            {[...d.payments].sort((a, b) => b.date.localeCompare(a.date) || (b.number ?? '').localeCompare(a.number ?? '')).map((p, n) => (
               <li key={`${p.number ?? n}-${p.date}-${p.amount}`} className="tool-row">
                 <span className="tool-main">
                   <span className="strong">{p.number ?? i18n.paymentTypes.advance}</span>

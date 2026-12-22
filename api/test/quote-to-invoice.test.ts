@@ -75,8 +75,7 @@ describe('a new quotation left untouched', () => {
   it('uses up no number, and is kept once something is typed', async () => {
     const make = async () => (await call(app, owner, 'POST', '/api/quotations', {})).json().quotation;
     const a = await make();
-    // Pressed twice: the same empty draft opens.
-    expect((await make()).id).toBe(a.id);
+    // Opening one stores nothing now (unsaved.test.ts); a page loaded before that change still asks for this.
     expect((await call(app, owner, 'DELETE', `/api/quotations/${a.id}?untouched=1`)).json()).toEqual({ removed: true });
     const b = await make();
     expect(b.number).toBe(a.number);

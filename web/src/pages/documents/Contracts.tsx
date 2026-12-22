@@ -136,7 +136,7 @@ export function ContractModal({ projectId, dealId, leadId, contactId, onClose }:
             <>
               {!given && (
                 <div className="field">
-                  <label htmlFor="ct-record" className="field-legend">{t.record}</label>
+                  <label htmlFor="ct-record" className="field-legend">{t.record}<span className="required" aria-hidden="true"> *</span></label>
                   <AsyncSelect className="is-search"
                     inputId="ct-record"
                     cacheOptions

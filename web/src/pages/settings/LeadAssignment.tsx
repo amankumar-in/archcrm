@@ -149,7 +149,7 @@ export function LeadAssignment() {
                 <TextField id={`rule-name-${d.key}`} label={r.name} value={d.name} onChange={(v) => change(d.key, { name: v })} required />
                 <MultiSelectField id={`rule-sources-${d.key}`} label={r.sources} value={d.sources} options={options?.sources ?? []} onChange={(v) => change(d.key, { sources: v })} />
                 <TextField id={`rule-cities-${d.key}`} label={r.cities} value={d.citiesText} onChange={(v) => change(d.key, { citiesText: v })} hint={r.citiesHint} />
-                <MultiSelectField id={`rule-services-${d.key}`} label={r.services} value={d.services} options={options?.services ?? []} onChange={(v) => change(d.key, { services: v })} />
+                <MultiSelectField id={`rule-services-${d.key}`} label={r.services} value={d.services} options={options?.offered.services ?? []} onChange={(v) => change(d.key, { services: v })} />
                 <div className="field" role="group" aria-label={r.method}>
                   <span className="field-label">{r.method}</span>
                   <Picks

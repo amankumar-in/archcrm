@@ -1,3 +1,4 @@
+import { useFirmKind } from '../../lib/firm-kind';
 import { useMembers } from '../../lib/leads';
 import { AddressField } from '../../components/AddressField';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -83,6 +84,8 @@ function Form({ initial, fixed, preset, onClose }: { initial?: VisitFor; fixed: 
   const members = useMembers();
   const markDirty = useMarkDirty();
   const purposes = useVisitOptions().data?.purposes ?? [];
+  const firm = useFirmKind();
+  const bhk = firm.type === 'design_build' ? firm.lead.configuration : v.bhk;
   const configurations = useLeadOptions().data?.configurations ?? [];
   const reminders = useQuery({ queryKey: ['client-reminders'], queryFn: () => api<{ settings: { on: boolean; channel: string; hours: number[] } }>('/api/client-reminders'), staleTime: 60_000 });
   const slot = firstSlot();
@@ -221,10 +224,10 @@ function Form({ initial, fixed, preset, onClose }: { initial?: VisitFor; fixed: 
             <dd><TextSelect label={b.work} value={work} onChange={pickWork} options={[...works.map((w, i) => ({ key: String(i), label: w.name })), { key: '', label: b.noWork }]} /></dd>
           </>
         )}
-        {fresh && configurations.length > 0 && (
+        {fresh && firm.asks('configuration') && configurations.length > 0 && (
           <>
-            <dt>{v.bhk}</dt>
-            <dd><TextSelect label={v.bhk} value={f.bhk} onChange={set('bhk')} options={[{ key: '', label: b.noWork }, ...configurations]} /></dd>
+            <dt>{bhk}</dt>
+            <dd><TextSelect label={bhk} value={f.bhk} onChange={set('bhk')} options={[{ key: '', label: b.noWork }, ...configurations]} /></dd>
           </>
         )}
       </dl>

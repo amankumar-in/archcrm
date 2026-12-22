@@ -212,7 +212,7 @@ function FolderBar({ folderId, onOpen }: { folderId: string; onOpen: (id: string
           <ModalBody>
             <ErrorNotice error={error} />
             <form id="folder-form" onSubmit={(e) => { e.preventDefault(); void run(() => (naming === 'new' ? api('/api/document-folders', { method: 'POST', json: { name, parentId: folderId || null } }) : api(`/api/document-folders/${folderId}`, { method: 'PATCH', json: { name } })), () => { if (naming === 'new') toast(f.created); setNaming(null); }); }}>
-              <TextField id="folder-name" label={f.name} value={name} onChange={setName} />
+              <TextField id="folder-name" required label={f.name} value={name} onChange={setName} />
             </form>
           </ModalBody>
           <ModalFooter>

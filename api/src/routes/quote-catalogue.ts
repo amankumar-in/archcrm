@@ -10,6 +10,7 @@ import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { starterMaterials, starterTemplates, starterTiers, starterWorkTypes, type TierKey, type WorkKey } from '../modules/quote-catalogue.js';
+import { kindOf } from '../modules/firm-kinds.js';
 import { allGstRates, units } from '../modules/quote-math.js';
 
 type Workspace = typeof workspace.$inferSelect;
@@ -32,9 +33,11 @@ export async function ensureCatalogue(w: Workspace, userId: string | null) {
       .values(starterTiers.map((t, position) => ({ workspaceId: w.id, name: t.name, description: t.description, position })))
       .returning();
     const tierId = Object.fromEntries(starterTiers.map((t, i) => [t.key, tiers[i]!.id])) as Record<TierKey, string>;
+    // The firm's own kind of work first: it is the one a new quotation offers.
+    const work = kindOf(w.firmType).work;
     const types = await tx
       .insert(quoteWorkType)
-      .values(starterWorkTypes.map((t, position) => ({ workspaceId: w.id, name: t.name, areaBasis: t.areaBasis, sac: t.sac, gstRate: firmRate(w, t.gstRate), position })))
+      .values(starterWorkTypes.map((t) => ({ workspaceId: w.id, name: t.name, areaBasis: t.areaBasis, sac: t.sac, gstRate: firmRate(w, t.gstRate), position: work.indexOf(t.key) })))
       .returning();
     const typeId = Object.fromEntries(starterWorkTypes.map((t, i) => [t.key, types[i]!.id])) as Record<WorkKey, string>;
     await tx.insert(quoteTierRate).values(

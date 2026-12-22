@@ -1,3 +1,4 @@
+import { idFromScreen } from '../trial.js';
 import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Quotations (BOQ): room-wise items with units, rates, discounts and GST. Each revision is a new version.
@@ -13,7 +14,7 @@ const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: '
 export const quotation = pgTable(
   'quotation',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey().defaultRandom().$defaultFn(idFromScreen),
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),

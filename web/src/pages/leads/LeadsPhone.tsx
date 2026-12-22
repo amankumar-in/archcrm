@@ -105,7 +105,7 @@ export function LeadsPhone() {
   const lanes = [...path.data.early.map((e) => ({ key: e.key as string, name: e.name })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name }))].map((x) => ({ ...x, rows: onBoard.filter((r) => r.stage === x.key).sort((a, b) => order(a) - order(b)) }));
   const at = lanes.find((x) => x.key === lane) ?? lanes.find((x) => x.rows.length) ?? lanes[0]!;
   const cards = board ? at.rows : shown.slice(0, n);
-  const lists = { source: options?.sources, priority: options?.priorities, service: options?.services, followUp: (['none', 'overdue', 'today', 'later'] as const).map((key) => ({ key: key as string, label: t.follow[key]! })) };
+  const lists = { source: options?.sources, priority: options?.priorities, service: options?.offered.services, followUp: (['none', 'overdue', 'today', 'later'] as const).map((key) => ({ key: key as string, label: t.follow[key]! })) };
   const titles: Record<(typeof FILTERS)[number], string> = { owner: t.owner, source: t.source, priority: t.priority, followUp: t.follow.label!, service: t.requirement };
   const chips: Array<{ key: string; label: string; onRemove: () => void }> = FILTERS.filter((k) => params.get(k)).map((k) => ({ key: k, label: `${titles[k]}: ${k === 'owner' ? (owners === 'me' ? l.me : owners === 'unassigned' ? l.unassigned : ownerText(owners!)) : params.get(k)!.split('|').map((v) => labelOf(lists[k], v)).join(', ')}`, onRemove: () => set({ [k]: null }) }));
   const linked = FROM_LINK.filter((k) => params.get(k));

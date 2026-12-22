@@ -3,6 +3,8 @@ import { toast } from '../components/Toast';
 import { queueable } from './offline';
 import { otherChange, putOnPhone, signedInAs } from './outbox';
 import { API_URL } from '../config';
+import { saved } from './saved';
+import { forgetUnsaved, keepUnsaved, stored, unsavedIn } from './unsaved';
 
 const WORKSPACE_KEY = 'archcrm.workspaceId';
 
@@ -54,7 +56,57 @@ const SAVED = (): Array<[string, RegExp, string]> => [
   ['PUT', /^\/api\/purchase-orders\/[^/]+$/, labels.saved.orderSaved],
 ];
 
+const storing = new Map<string, Promise<unknown>>();
+/** What was shown for papers that are only open, by address. */
+const shown = new Map<string, Promise<unknown>>();
+
+/**
+ * Opens a new paper without storing it and gives the id its page has. When there already is one being drafted (a credit
+ * note for the same invoice), that one's id comes back instead. What is wrong is thrown, as from any other request.
+ */
+export async function openUnsaved(of: 'quotations' | 'invoices' | 'purchase-orders', url: string, json?: unknown): Promise<string> {
+  const id = crypto.randomUUID();
+  const seen = await api<{ existing?: string }>('/api/unsaved', { method: 'POST', json: { id, url, json, get: `/api/${of}/${id}` } });
+  if (seen.existing) return seen.existing;
+  keepUnsaved(id, { url, json });
+  return id;
+}
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown; quiet?: boolean } = {}): Promise<T> {
+  // A paper that is only open: reading it asks the server to show it; the first change stores it.
+  const open = path === '/api/unsaved' ? null : unsavedIn(path);
+  if (open) {
+    const { id, made } = open;
+    const how = (init.method ?? 'GET').toUpperCase();
+    if (how === 'GET') {
+      // The same answer each time it is asked: the server would make its lines anew, and the page would start over under
+      // whoever is typing.
+      const same = shown.get(path) ?? api<T>('/api/unsaved', { method: 'POST', json: { id, ...made, get: path } });
+      shown.set(path, same);
+      return same.catch((e: unknown) => {
+        shown.delete(path);
+        throw e;
+      }) as Promise<T>;
+    }
+    if (how === 'DELETE' && path.split('?')[0]!.endsWith(id)) {
+      forgetUnsaved(id);
+      return { removed: true } as T;
+    }
+    const wait = storing.get(id) ?? fetchApi(`${made.url}?newId=${id}`, { method: 'POST', json: made.json ?? {}, quiet: true });
+    storing.set(id, wait);
+    try {
+      await wait;
+      forgetUnsaved(id);
+      for (const p of [...shown.keys()]) if (p.includes(id)) shown.delete(p);
+      stored(id);
+    } finally {
+      storing.delete(id);
+    }
+  }
+  return fetchApi<T>(path, init);
+}
+
+async function fetchApi<T>(path: string, init: RequestInit & { json?: unknown; quiet?: boolean } = {}): Promise<T> {
   const { json, headers, quiet, ...rest } = init;
   const workspaceId = activeWorkspace.get();
   const method0 = (rest.method ?? 'GET').toUpperCase();
@@ -109,8 +161,9 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
     return body as T;
   }
   const method = (rest.method ?? 'GET').toUpperCase();
-  const saved = SAVED().find(([m, re]) => m === method && re.test(path.split('?')[0]!));
+  if (method !== 'GET' && path !== '/api/unsaved') saved();
+  const word = SAVED().find(([m, re]) => m === method && re.test(path.split('?')[0]!));
   // Autosave passes quiet: a toast on every keystroke pause would be noise.
-  if (saved && !quiet) toast(saved[2]);
+  if (word && !quiet) toast(word[2]);
   return body as T;
 }

@@ -1,3 +1,4 @@
+import { idFromScreen } from '../trial.js';
 import { now } from '../../lib/clock.js';
 // Purchase orders to vendors against a project, with GST, and goods received against each line.
 import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
@@ -31,7 +32,7 @@ export const stockLocation = pgTable(
 export const purchaseOrder = pgTable(
   'purchase_order',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey().defaultRandom().$defaultFn(idFromScreen),
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),

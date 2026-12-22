@@ -23,6 +23,7 @@ import { isJobQuote } from '../lib/already-billed.js';
 import { jobPlace, stateOfQuote, stateOfSite } from '../lib/place-of-supply.js';
 import { ownerIds, logPurchase } from '../lib/purchase-log.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
+import { kindOf } from '../modules/firm-kinds.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { allGstRates, lineAmount, quoteTotals, units, type QuoteOptions } from '../modules/quote-math.js';
 
@@ -34,13 +35,9 @@ export const quoteNumber = (n: number, v: number, prefix = 'Q') => `${prefix}-${
 const today = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
-export const defaultTerms = [
-  'Prices are valid until the date shown above.',
-  'Any work not listed here will be quoted separately.',
-  'Site must be ready with power and water for work to start.',
-  'Final measurements will be taken on site and quantities may change.',
-].join('\n');
-export const defaultPaymentTerms = ['50% advance', '40% when materials reach site', '10% on handover'].join('\n');
+/** What a quotation says until the firm writes its own: the terms and the payment steps of its kind of work. */
+const defaultTerms = (w: { firmType: string }) => kindOf(w.firmType).terms.join('\n');
+const defaultPaymentTerms = (w: { firmType: string }) => kindOf(w.firmType).paymentTerms.join('\n');
 
 /** Own-records roles see quotations they made or that belong to their deals. */
 export async function loadQuote(ctx: WorkspaceContext, id: string) {
@@ -226,6 +223,9 @@ const serviceWork: Record<string, string[]> = {
   turnkey: ['Construction'],
   renovation: ['Renovation'],
   architecture: ['Architecture design'],
+  approval_drawings: ['Architecture design'],
+  construction: ['Construction'],
+  interior_design: ['Interior design'],
 };
 
 /** What a new quotation can start from: the lead's area and kind of work, and the measured rooms of the latest (or given) visit. */
@@ -242,11 +242,14 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
   }
   const [l] = leadId ? await db.select().from(lead).where(eq(lead.id, leadId)) : [];
   let workTypeId: string | null = null;
+  let builtUp = false;
   const names = l?.service ? serviceWork[l.service] : undefined;
   if (names) {
     await ensureCatalogue(ctx.workspace, ctx.user.id);
     const types = await db.select().from(quoteWorkType).where(eq(quoteWorkType.workspaceId, ctx.workspace.id));
-    workTypeId = types.find((w) => names.includes(w.name))?.id ?? null;
+    const type = types.find((w) => names.includes(w.name));
+    workTypeId = type?.id ?? null;
+    builtUp = type?.areaBasis === 'built_up';
   }
   let visitId = from.visitId;
   if (!visitId && (from.dealId || leadId || from.contactId)) {
@@ -271,7 +274,8 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
   const service = l?.service ?? null;
   return {
     // Only the area somebody gave: the rooms measured so far may be two of nine, and this is printed for the client.
-    area: l?.carpetArea ?? null,
+    // Design and construction are priced on the built-up area, interiors on the carpet area.
+    area: (builtUp ? Number(l?.custom?.built_up_area) || null : null) ?? l?.carpetArea ?? null,
     workTypeId,
     rooms: rooms.flatMap((r) => roomLines(r, library, service, rate18)),
   };
@@ -373,7 +377,7 @@ const untouched = sql`${quotation.status} = 'draft' and ${quotation.version} = 1
 export async function quotationRoutes(app: FastifyInstance) {
   app.get('/api/quotations/options', async (request) => {
     const ctx = await requireMember(request);
-    return { units, gstRates: firmGstRates(ctx.workspace), allGstRates, defaultTerms, defaultPaymentTerms };
+    return { units, gstRates: firmGstRates(ctx.workspace), allGstRates, defaultTerms: defaultTerms(ctx.workspace), defaultPaymentTerms: defaultPaymentTerms(ctx.workspace) };
   });
 
   app.get('/api/quotations', async (request) => {
@@ -460,15 +464,6 @@ export async function quotationRoutes(app: FastifyInstance) {
         pricing: z.enum(['itemised', 'package']).default('itemised'),
       })
       .parse(request.body ?? {});
-    // "New quotation" pressed again without having typed anything in the last one: open that one, so no number is used up.
-    if (!Object.values(request.body ?? {}).some(Boolean)) {
-      const [blank] = await db
-        .select()
-        .from(quotation)
-        .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.createdBy, ctx.user.id), untouched, isNull(quotation.dealId), isNull(quotation.leadId), isNull(quotation.projectId), isNull(quotation.contactId), eq(quotation.quoteDate, today())))
-        .limit(1);
-      if (blank) return reply.code(201).send({ quotation: blank });
-    }
     await ensureCatalogue(ctx.workspace, ctx.user.id);
     await checkRefs(ctx, body);
     const area = body.area ?? null;
@@ -602,8 +597,8 @@ export async function quotationRoutes(app: FastifyInstance) {
           placeChosen: Boolean(fromProject?.placeOfSupply),
           quoteDate: date,
           validUntil: addDays(date, fromTemplate?.tpl.validDays ?? ctx.workspace.quoteValidityDays),
-          terms: fromTemplate?.tpl.terms ?? ctx.workspace.defaultQuoteTerms ?? defaultTerms,
-          paymentTerms: fromTemplate?.tpl.paymentTerms ?? defaultPaymentTerms,
+          terms: fromTemplate?.tpl.terms ?? ctx.workspace.defaultQuoteTerms ?? defaultTerms(ctx.workspace),
+          paymentTerms: fromTemplate?.tpl.paymentTerms ?? defaultPaymentTerms(ctx.workspace),
           notes: fromTemplate?.tpl.notes ?? (packageInclusions ? `Package includes: ${packageInclusions}` : ctx.workspace.defaultQuoteNotes),
           createdBy: ctx.user.id,
         })
@@ -1042,6 +1037,7 @@ export function firmDetails(firm: FirmAt) {
       quoteAccent: firm.quoteAccent,
       quoteHideZero: firm.quoteHideZero,
       quotePrefix: firm.quotePrefix,
+      firmType: firm.firmType,
       bank: { name: firm.bankAccountName, number: firm.bankAccountNumber, ifsc: firm.bankIfsc, bank: firm.bankName, branch: firm.bankBranch, upi: firm.upiId },
   };
 }

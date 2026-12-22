@@ -29,6 +29,7 @@ import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { bookDealForProject, projectFigures, projectReceipts, schedule, type ProjectReceipt } from '../lib/figures.js';
 import { invoice, contact, contactTag, contactTagLink, deal, pipelineStage, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
+import { jobFor } from '../modules/firm-kinds.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -98,6 +99,27 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
       { label: 'On handover', percent: 20, stage: 6 },
     ],
   },
+  construction: {
+    label: 'House construction',
+    stages: [
+      { name: 'Design and approvals', days: 45 },
+      { name: 'Excavation and foundation', days: 30 },
+      { name: 'Structure (RCC)', days: 75 },
+      { name: 'Brickwork and plaster', days: 45 },
+      { name: 'Electrical and plumbing', days: 20 },
+      { name: 'Flooring and tiling', days: 25 },
+      { name: 'Doors, windows and painting', days: 30 },
+      { name: 'Cleaning and handover', days: 5 },
+    ],
+    milestones: [
+      { label: 'Advance', percent: 10, stage: null },
+      { label: 'On foundation', percent: 15, stage: 1 },
+      { label: 'On structure', percent: 30, stage: 2 },
+      { label: 'On brickwork and plaster', percent: 20, stage: 3 },
+      { label: 'On flooring', percent: 15, stage: 5 },
+      { label: 'On handover', percent: 10, stage: 7 },
+    ],
+  },
   architecture: {
     label: 'Architecture design',
     stages: [
@@ -118,15 +140,9 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
     ],
   },
 };
+/** The kinds of job a project can be: one with ready stages, or 'custom' with none. */
+export const jobTypeKey = z.enum(['full_home', 'modular', 'renovation', 'architecture', 'construction', 'custom']);
 export const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card', 'online'] as const;
-
-/** A template from the lead's service: kitchen or wardrobe jobs don't need civil work. */
-function templateFor(service: string | null | undefined) {
-  if (service === 'modular_kitchen' || service === 'wardrobes') return 'modular';
-  if (service === 'renovation') return 'renovation';
-  if (service === 'architecture') return 'architecture';
-  return 'full_home';
-}
 
 const PHOTO_MAX = 20 * 1024 * 1024;
 const photoTypes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
@@ -162,14 +178,21 @@ export function stageTriggers(rows: Array<{ label: string; percent: number; stag
   const last = stageNames.length ? stageNames.length - 1 : null;
   return rows.map((r, i) => {
     const l = r.label.toLowerCase();
-    if (i === 0 || /advance|booking|signing|order confirm/.test(l)) return { ...r, stage: null };
+    if (i === 0 || /advance|booking|signing|appointment|order confirm/.test(l)) return { ...r, stage: null };
     if (/handover|completion|finish/.test(l)) return { ...r, stage: last };
+    // An architect's fee steps each have their own stage: approval drawings, then working drawings.
+    if (/working drawing/.test(l) && find(/working drawing/i) !== null) return { ...r, stage: find(/working drawing/i) };
+    if (/approval|sanction|permit/.test(l) && find(/approvals and permits/i) !== null && !/concept|design|3d/.test(l)) return { ...r, stage: find(/approvals and permits/i) };
     if (/design|drawing|3d/.test(l)) return { ...r, stage: find(/design/i) ?? 0 };
     // Materials reach site when the factory work is done (the end of the carpentry or production stage), not at civil work.
     if (/material|delivery|reach/.test(l)) return { ...r, stage: find(/carpentry|modular|factory|production/i) ?? find(/installation/i) ?? (last !== null ? Math.max(0, Math.floor(last / 2)) : null) };
     if (/installation|fitting/.test(l)) return { ...r, stage: find(/installation/i) ?? last };
     if (/false ceiling/.test(l) && find(/ceiling/i) !== null) return { ...r, stage: find(/ceiling/i) };
-    if (/foundation|slab|plinth/.test(l)) return { ...r, stage: find(/civil|structure|foundation/i) ?? 0 };
+    if (/foundation|plinth/.test(l)) return { ...r, stage: find(/foundation/i) ?? find(/civil|structure/i) ?? 0 };
+    if (/slab|structure|rcc/.test(l)) return { ...r, stage: find(/structure/i) ?? find(/civil|foundation/i) ?? 0 };
+    if (/brick|plaster/.test(l) && find(/brick|plaster/i) !== null) return { ...r, stage: find(/brick|plaster/i) };
+    if (/floor|tiling/.test(l) && find(/floor|tiling/i) !== null) return { ...r, stage: find(/floor|tiling/i) };
+    if (/supervision/.test(l) && find(/supervision/i) !== null) return { ...r, stage: find(/supervision/i) };
     // Otherwise spread the rest over the stages in order.
     return { ...r, stage: last !== null ? Math.min(last, Math.round((i / (rows.length - 1)) * last)) : null };
   });
@@ -225,7 +248,7 @@ const projectBody = z
       }),
     siteAddress: text(500),
     status: z.enum(projectStatuses).default('planning'),
-    jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).default('full_home'),
+    jobType: jobTypeKey.default('full_home'),
     startDate: z.iso.date().nullish(),
     targetDate: z.iso.date().nullish(),
     contractValue: z.number().int().min(0).max(100_000_000_000).nullish(),
@@ -317,7 +340,7 @@ export async function clientContact(ctx: WorkspaceContext, chosen: unknown, name
 export async function createProject(ctx: WorkspaceContext, input: unknown): Promise<{ project: typeof project.$inferSelect; existing: boolean }> {
   const raw = (input ?? {}) as Record<string, unknown>;
   const fromDeal = z
-    .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() })
+    .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: jobTypeKey.optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() })
     .parse({ dealId: raw.dealId, startDate: raw.startDate ?? undefined, withStages: raw.withStages, jobType: raw.jobType, mode: raw.mode, reference: raw.reference });
   let defaults: Record<string, unknown> = {};
   let leadId: string | null = null;
@@ -351,14 +374,14 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
     const service = serviceTypes.find((x) => x.key === l?.service && x.key !== 'other')?.label;
     const clientName = c?.name || l?.name || d.name;
     defaults = {
-      // "Modular kitchen – Baner", so two jobs for one client can be told apart.
-      name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName && !/^(quotation|interior work)$/i.test(d.name) ? d.name : [clientName, l?.locality].filter(Boolean).join(' – ') || `${clientName} – interiors`),
+      // "Modular kitchen – Baner", or with the client's name where there is no area, so two jobs for one client can be told apart.
+      name: (service ? `${service} – ${l?.locality || clientName}` : l?.locality) || (d.name !== clientName && !/^(quotation|interior work)$/i.test(d.name) ? d.name : [clientName, l?.locality].filter(Boolean).join(' – ') || (jobFor(ctx.workspace.firmType, l?.service) === 'full_home' ? `${clientName} – interiors` : clientName)),
       clientName,
       clientPhone: c?.phone || l?.phone || null,
       siteAddress: accepted?.siteAddress || visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
       contractValue: accepted ? Math.round(accepted.total) : d.value === null ? null : contractFromLead(ctx.workspace, d.value),
       managerId: d.ownerId,
-      jobType: fromDeal.jobType ?? templateFor(l?.service),
+      jobType: fromDeal.jobType ?? jobFor(ctx.workspace.firmType, l?.service),
       advance: d.advanceAmount,
       bookedOn: d.bookedOn,
       quoteTerms: accepted?.paymentTerms ?? null,
@@ -370,7 +393,7 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
     const [q] = await db.select({ paymentTerms: quotation.paymentTerms, siteAddress: quotation.siteAddress }).from(quotation).where(and(eq(quotation.id, fromQuote), eq(quotation.workspaceId, ctx.workspace.id)));
     defaults = { ...(q?.siteAddress ? { siteAddress: q.siteAddress } : {}), ...defaults, quoteTerms: q?.paymentTerms ?? null };
   }
-  const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? 'full_home', startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
+  const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? jobFor(ctx.workspace.firmType, null), startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
   const template = jobTemplates[body.jobType];
   await assertMember(ctx, body.managerId, 'project manager');
   await assertMember(ctx, body.supervisorId, 'site supervisor');

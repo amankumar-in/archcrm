@@ -1,3 +1,4 @@
+import { Counter } from '../../ui/Counter';
 // The client's quotation page (PandaDoc's recipient view, Zoho's customer portal): branded header, a clear
 // summary with the total, readable room sections, optional items the client can include, the price summary,
 // payment plan and terms, and a sticky Accept / Decline bar. The PDF view (QuoteSheet) stays for printing.
@@ -158,11 +159,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                               .join(' · ')}
                           </span>
                           {i.clientQty && canDecide && i.id && (
-                            <span className="cq-qty" role="group" aria-label={c.changeQty}>
-                              <Button spacing="compact" aria-label={c.less} onClick={() => setQty({ ...qty, [i.id!]: Math.max(1, Number(i.quantity) - 1) })}>−</Button>
-                              <span className="cq-qty-value">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</span>
-                              <Button spacing="compact" aria-label={c.more} onClick={() => setQty({ ...qty, [i.id!]: Number(i.quantity) + 1 })}>+</Button>
-                            </span>
+                            <Counter label={c.changeQty} min={1} max={100000} unit={unitLabel(i.unit)} value={Number(i.quantity)} onChange={(n) => setQty({ ...qty, [i.id!]: n })} />
                           )}
                           {i.optional && canDecide && (
                             <Checkbox

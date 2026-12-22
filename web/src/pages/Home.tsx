@@ -1,4 +1,3 @@
-import { CheckMarkIcon } from '../ui/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -12,6 +11,8 @@ import { TextSelect } from '../components/TextSelect';
 import { useSession } from '../session/SessionProvider';
 import { useIsMobile } from '../shell/use-is-mobile';
 import Button from '../ui/Button';
+import { useFirstSteps, useSetup } from '../lib/setup';
+import { FirstSteps } from './FirstSteps';
 import { ClientUpdates } from './HomeUpdates';
 import { CustomiseHome, loadLayout, saveLayoutTo, TodayCard, type WidgetKey } from './HomeWidgets';
 
@@ -41,8 +42,6 @@ const greetingWord = () => {
   const hr = new Date().getHours();
   return hr < 12 ? h.morning : hr < 17 ? h.afternoon : h.evening;
 };
-const setupOrder = ['company', 'lead', 'team', 'quotation', 'bank'] as const;
-const setupLinks: Record<(typeof setupOrder)[number], string> = { company: '/app/settings/firm', lead: '/app/leads/new', team: '/app/settings/users', quotation: '/app/quotations', bank: '/app/settings/firm#bank' };
 
 /** The first and the last day (IST) of this week, month or quarter, as the lists' date filters take them. */
 const periodOf = (range: Range): [string, string] => {
@@ -61,12 +60,12 @@ export function Home() {
   const [layout, setLayout] = useState(loadLayout);
   const [customising, setCustomising] = useState(false);
   const [range, setRange] = useState<Range>('month');
-  const [hideSetup, setHideSetup] = useState(() => localStorage.getItem('archcrm.setup.hidden') === '1');
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 60_000 });
   const overview = useQuery({ queryKey: ['dashboard', 'overview', range], queryFn: () => api<Overview>(`/api/dashboard/overview?range=${range}`), placeholderData: (prev) => prev });
-  const setup = useQuery({ queryKey: ['setup'], queryFn: () => api<{ steps: Record<string, boolean> }>('/api/setup'), enabled: can('settings.workspace') });
+  const setup = useSetup();
+  const steps = useFirstSteps();
 
-  if (query.isPending) return <Loading label={h.loading} />;
+  if (query.isPending || setup.isPending) return <Loading label={h.loading} />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   const { pipelineStages, otherPipelines, leadsByWeek, leadsBySource } = query.data;
   const o = overview.data;
@@ -74,12 +73,12 @@ export function Home() {
   const order = (k: WidgetKey) => layout.findIndex((w) => w.key === k);
   const isOwner = role?.key === 'owner' || role?.key === 'admin';
 
-  const steps = setup.data?.steps;
-  const stepsDone = steps ? setupOrder.filter((k) => steps[k]).length : 0;
+  /** The organization has never put anything in any of these, so a card about them has nothing to say yet. */
+  const never = (...of: string[]) => of.every((x) => setup.data?.empty.includes(x));
 
   /* ---- Money owed to you: invoices, and what is due by payment schedule but not invoiced yet ---- */
   const owed = o?.owed;
-  const owedCard = owed && on('metrics') && (
+  const owedCard = owed && !(owed.total === 0 && never('invoices')) && on('metrics') && (
     <section className="card" aria-labelledby="home-owed">
       <h2 className="card-title" id="home-owed">{h.owed.title}</h2>
       {owed.total > 0 ? (
@@ -102,7 +101,7 @@ export function Home() {
   );
 
   /* ---- Phone: the two money figures a contractor asks for, first thing on the screen ---- */
-  const moneyCard = isMobile && (owed || o?.payable) && on('metrics') && (
+  const moneyCard = isMobile && (owed || o?.payable) && !(!owed?.total && never('invoices', 'purchase')) && on('metrics') && (
     <section className="card" aria-labelledby="home-money">
       <div className="hstack">
         <h2 className="card-title fill" id="home-money">{h.owed.money}</h2>
@@ -147,8 +146,10 @@ export function Home() {
     { col: 'when', op: 'before' as const, value: until },
     { col: 'status', op: 'in' as const, value: [...Object.entries(labels.visits.status).filter(([k]) => k !== 'cancelled').map(([, v]) => v), labels.visits.overdue].join('|') },
   ];
-  // Someone with nothing in a card's figures is not shown a card of noughts; the owner always sees the firm's.
-  const nothing = (empty: boolean) => !isOwner && empty;
+  // Nobody is shown a card of noughts. The owner of a working firm still sees a quiet month as one.
+  const nothing = (empty: boolean) => (empty && (!isOwner || never('quotations', 'projects', 'visits'))) || (steps.open && never('quotations', 'projects'));
+  // On a first day a nought beside the first lead says nothing.
+  const some = (cur: number, prev: number) => !steps.open || cur > 0 || prev > 0;
   // Visits alone are no one's figures: they are in Today's schedule and on Site visits.
   const numbersCard = o && moved.length > 0 && !nothing((!o.leads && !o.quotes && !o.booked) || moved.every((m) => !m.cur && !m.prev)) && on('metrics') && (
     <section className="card" aria-labelledby="home-numbers">
@@ -157,25 +158,25 @@ export function Home() {
         <TextSelect label={h.rangeLabel} options={(['week', 'month', 'quarter'] as const).map((key) => ({ key, label: h.n.ranges[key]! }))} value={range} onChange={setRange} />
       </div>
       <div className="home-nums">
-        {o.leads && (
+        {o.leads && some(o.leads.added, o.leads.addedPrev) && (
           <Link to={listLink('/app/leads', { filters: [{ col: 'created', op: 'after', value: since }] })} className="home-num">
             <span className="t-num">{o.leads.added}</span>
             <span className="t-detail">{h.n.leads(o.leads.added)}</span>
           </Link>
         )}
-        {o.visits && (
+        {o.visits && some(o.visits.count, o.visits.prev) && (
           <Link to={listLink('/app/site-visits?range=all', { filters: visitFilters })} className="home-num">
             <span className="t-num">{o.visits.count}</span>
             <span className="t-detail">{h.n.visits(o.visits.count)}</span>
           </Link>
         )}
-        {o.quotes && (
+        {o.quotes && some(o.quotes.value, o.quotes.prevValue) && (
           <p className="home-num">
             <span className="t-num">{inrShort(o.quotes.value)}</span>
             <span className="t-detail">{h.n.quotes(o.quotes.count)}</span>
           </p>
         )}
-        {o.booked && (
+        {o.booked && some(o.booked.value, o.booked.prevValue) && (
           <p className="home-num">
             <span className="t-num">{inrShort(o.booked.value)}</span>
             <span className="t-detail">{h.n.booked(o.booked.count)}</span>
@@ -205,7 +206,7 @@ export function Home() {
       </Link>
     </li>
   );
-  const pipelineCard = pipelineStages && !nothing([...pipelineStages, ...(otherPipelines ?? [])].every((st) => !st.count)) && on('pipeline') && (
+  const pipelineCard = pipelineStages && !([...pipelineStages, ...(otherPipelines ?? [])].every((st) => !st.count)) && on('pipeline') && (
     <section className="card" aria-labelledby="home-pipeline">
       <div className="hstack">
         <h2 className="card-title fill" id="home-pipeline">{h.p.title}</h2>
@@ -228,7 +229,7 @@ export function Home() {
   );
 
   /* ---- How the business is doing (owners) ---- */
-  const weeksCard = leadsByWeek && !nothing(leadsByWeek.every((w) => !w.count)) && on('charts') && (
+  const weeksCard = leadsByWeek && !leadsByWeek.every((w) => !w.count) && on('charts') && (
     <section className="card">
       <div className="hstack">
         <h2 className="card-title fill">{h.chartWeeks}</h2>
@@ -245,13 +246,13 @@ export function Home() {
       />
     </section>
   );
-  const sourcesCard = leadsBySource && !nothing(!leadsBySource.length) && on('charts') && (
+  const sourcesCard = leadsBySource && leadsBySource.length > 0 && on('charts') && (
     <section className="card">
       <div className="hstack">
         <h2 className="card-title fill">{h.chartSources}</h2>
         <span className="t-detail">{h.days90}</span>
       </div>
-      {leadsBySource.length ? <BarChart label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count, to: listLink('/app/leads', { filters: [{ col: 'source', op: 'in', value: x.source, quick: true }] }) }))} /> : <p className="t-detail home-gap">{h.chartEmpty}</p>}
+      <BarChart label={h.chartSources} data={leadsBySource.map((x) => ({ label: x.source, value: x.count, to: listLink('/app/leads', { filters: [{ col: 'source', op: 'in', value: x.source, quick: true }] }) }))} />
     </section>
   );
   const team = o?.team && o.team.length > 0 && isOwner && on('team') ? o.team : null;
@@ -283,7 +284,8 @@ export function Home() {
       {teamTable}
     </section>
   );
-  const hasBiz = Boolean(weeksCard || sourcesCard || teamCard);
+  // The charts come once there is business to chart, not beside the first steps.
+  const hasBiz = !steps.open && Boolean(weeksCard || sourcesCard || teamCard);
 
   const showToday = on('attention') || on('meetings') || on('tasks');
   const side = [
@@ -301,29 +303,14 @@ export function Home() {
           <p className="page-sub">{dateFmt.format(new Date())}</p>
           <h1 className="page-title">{h.greetingTime(greetingWord(), (user?.name ?? '').split(' ')[0] ?? '')}</h1>
         </div>
-        <Button spacing="compact" onClick={() => setCustomising(true)}>{isMobile ? h.customiseShort : h.customise}</Button>
+        {!steps.guided && <Button spacing="compact" onClick={() => setCustomising(true)}>{isMobile ? h.customiseShort : h.customise}</Button>}
       </header>
-
-      {steps && stepsDone < setupOrder.length && !hideSetup && (
-        <section className="card home-setup" aria-label={h.setupProgress(stepsDone, setupOrder.length)}>
-          <p className="t-title home-setup-title">{h.setupProgress(stepsDone, setupOrder.length)}</p>
-          <ul className="home-setup-steps">
-            {setupOrder.map((k) => (
-              <li key={k} className={steps[k] ? 'ck is-done' : 'ck'} title={h.setup[k]!.about}>
-                <span className="ck-dot" aria-hidden="true">{steps[k] && <CheckMarkIcon label="" size="small" color="currentColor" />}</span>
-                <span>{h.setup[k]!.name}</span>
-                {!steps[k] && <Link className="lk" to={setupLinks[k]}>{h.setup[k]!.action}</Link>}
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="lk home-setup-hide" onClick={() => { localStorage.setItem('archcrm.setup.hidden', '1'); setHideSetup(true); }}>{h.hideSetup}</button>
-        </section>
-      )}
 
       <div className="home-top">
         <div className="home-main">
           <ClientUpdates />
-          {showToday && <TodayCard show={{ attention: on('attention'), meetings: on('meetings'), tasks: on('tasks') }} />}
+          <FirstSteps />
+          {showToday && <TodayCard show={{ attention: on('attention'), meetings: on('meetings'), tasks: on('tasks') }} waits={steps.guided} />}
         </div>
         {/* On a phone the person's own day comes first; the money follows it. */}
         {moneyCard}

@@ -200,7 +200,7 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
           <span className="t-num">{inr0(costsSoFar(f))}</span>
         </Link>
       )}
-      {!money && (
+      {!money && !(data.project.jobType === 'architecture' && !snags.length && !rfis) && (
         <Link to={`${base}/punch`} className="card tile">
           <span className="t-detail">{pv.openSnags}</span>
           <span className="t-num">{snags.length}</span>

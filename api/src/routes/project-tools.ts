@@ -46,6 +46,7 @@ import {
   workspace,
   invoice,
 } from '../db/schema/index.js';
+import { jobFor } from '../modules/firm-kinds.js';
 import { now } from '../lib/clock.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
@@ -355,8 +356,9 @@ export async function setupFromQuote(p: typeof project.$inferSelect, userId: str
   let jobType = p.jobType;
   if (withStages && !jobTemplates[jobType]) {
     const [wt] = q?.workTypeId ? await db.select({ name: quoteWorkType.name }).from(quoteWorkType).where(eq(quoteWorkType.id, q.workTypeId)) : [];
+    const [firm] = await db.select({ type: workspace.firmType }).from(workspace).where(eq(workspace.id, p.workspaceId));
     const name = `${wt?.name ?? ''} ${q?.title ?? ''}`;
-    jobType = /kitchen|wardrobe|modular/i.test(name) ? 'modular' : /renovat/i.test(name) ? 'renovation' : /architect/i.test(name) ? 'architecture' : 'full_home';
+    jobType = /kitchen|wardrobe|modular/i.test(name) ? 'modular' : /renovat/i.test(name) ? 'renovation' : /architect/i.test(name) ? 'architecture' : /construct/i.test(name) ? 'construction' : /interior/i.test(name) ? 'full_home' : jobFor(firm?.type, null);
     await db.update(project).set({ jobType }).where(eq(project.id, p.id));
   }
   if (withStages && !stages.length) {

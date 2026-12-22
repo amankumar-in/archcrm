@@ -1,3 +1,4 @@
+import { previewing } from '../db/trial.js';
 import { and, eq, isNull, lt } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -19,7 +20,7 @@ const STUCK_AFTER = 2 * 60_000;
 type Tracked = FastifyRequest & { changeId?: string; replayed?: boolean };
 
 /** True when the answer is an earlier one sent again, so nothing happened now (no automations, no audit entry). */
-export const isReplay = (request: FastifyRequest) => Boolean((request as Tracked).replayed);
+export const isReplay = (request: FastifyRequest) => Boolean((request as Tracked).replayed) || previewing();
 export const hasChangeId = (request: FastifyRequest) => Boolean((request as Tracked).changeId);
 
 /**

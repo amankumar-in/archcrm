@@ -90,7 +90,7 @@ function LeadsTable() {
   const leadFields = useFields('lead');
   const dealFields = useFields('deal');
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const [open, setOpen] = useState<'import' | 'restore' | 'pipeline' | 'newPipeline' | 'cards' | null>(null);
+  const [open, setOpen] = useState<'import' | 'restore' | 'pipeline' | 'newPipeline' | 'cards' | null>(() => (params.get('import') === '1' ? 'import' : null));
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -259,7 +259,7 @@ function LeadsTable() {
         )}
       </div>
       {open === 'restore' && <RestoreRecordsPanel object="leads" onClose={() => { setOpen(null); void refreshLeads(client); }} />}
-      {open === 'import' && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => { setOpen(null); void refreshLeads(client); }} />}
+      {open === 'import' && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => { setOpen(null); set('import', null); void refreshLeads(client); }} />}
       {open === 'cards' && <CardFieldsPanel pipelineId={pipeline.id} pipelineName={pipeline.name} onClose={() => setOpen(null)} />}
       {open === 'pipeline' && <PipelineEditor pipeline={pipeline} onClose={() => { setOpen(null); void refreshLeads(client); }} onDeleted={() => { setOpen(null); set('pipeline', null); void refreshLeads(client); }} />}
       {open === 'newPipeline' && <NewPipeline onClose={() => setOpen(null)} onCreated={(id) => set('pipeline', id)} />}

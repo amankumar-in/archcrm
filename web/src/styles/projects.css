@@ -181,21 +181,6 @@
   white-space: nowrap;
 }
 
-/* The − count + control never shrinks, so its buttons stay inside the box. */
-.crew-stepper {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ds-space-050);
-}
-
-.crew-count {
-  min-inline-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--ds-font-weight-semibold);
-  text-align: center;
-}
-
 /* Recording a delivery: one row per order line. */
 .receive-lines {
   display: flex;
@@ -244,7 +229,7 @@
 /* Today's report on a phone: two trades to a line. */
 @media (width < 48rem) {
   .crew-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--ds-space-200);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 }

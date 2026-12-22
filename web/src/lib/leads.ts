@@ -18,6 +18,8 @@ export interface LeadOptions {
   propertyStatuses: Option[];
   configurations: Option[];
   budgets: Option[];
+  /** The choices for this kind of organization; the lists above hold every one, to read what is on a lead. */
+  offered: { services: Option[]; propertyTypes: Option[]; propertyStatuses: Option[]; budgets: Option[] };
   callOutcomes: Option[];
 }
 
@@ -104,7 +106,7 @@ export interface Duplicate {
 }
 
 export function useLeadOptions() {
-  return useQuery({ queryKey: ['lead-options'], queryFn: () => api<LeadOptions>('/api/leads/options'), staleTime: Infinity });
+  return useQuery({ queryKey: ['lead-options', 'offered'], queryFn: () => api<LeadOptions>('/api/leads/options'), staleTime: Infinity });
 }
 
 export function useMembers() {

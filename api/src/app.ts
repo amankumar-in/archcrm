@@ -1,3 +1,4 @@
+import { unsavedRoutes } from './lib/unsaved.js';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -126,6 +127,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
     delegator: (request, callback) => callback(null, request.url?.startsWith('/api/capture/') ? captureCors : appCors),
   });
 
+  unsavedRoutes(app);
   supportHooks(app);
 
   // Every upload by a member counts against the plan's storage, wherever in the app it is made.

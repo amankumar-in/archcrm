@@ -14,7 +14,7 @@ import { cleanCustom, customBody, fieldsFor } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { dealFigures } from '../lib/figures.js';
 import { dealBase } from '../lib/counts.js';
-import { contact, deal, dealActivity, dealApproval, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, project, task, user } from '../db/schema/index.js';
+import { contact, deal, dealActivity, dealApproval, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, project, task, user, workspace } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -23,11 +23,12 @@ import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { ownerIds } from '../lib/purchase-log.js';
 import { canSeeRecord, peopleFor, recordScope, mayOpen } from '../lib/record-access.js';
-import { defaultPipelines, defaultStages, lostReasonKeys, lostReasons } from '../modules/deal-options.js';
+import { defaultStages, lostReasonKeys, lostReasons } from '../modules/deal-options.js';
+import { startingPipelines } from '../modules/setup-templates.js';
 
 const inr = (n: number | null) => (n == null ? 'no value' : `₹${n.toLocaleString('en-IN')}`);
 
-/** Firms created before the pipeline existed get the default pipelines on first use. */
+/** A firm's pipelines on first use: the ones for its kind of work, else Residential and Commercial. */
 export async function ensurePipelines(workspaceId: string) {
   const existing = await db.select({ id: pipeline.id }).from(pipeline).where(eq(pipeline.workspaceId, workspaceId)).limit(1);
   if (existing.length) return;
@@ -35,9 +36,10 @@ export async function ensurePipelines(workspaceId: string) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pipelines:${workspaceId}`}))`);
     const again = await tx.select({ id: pipeline.id }).from(pipeline).where(eq(pipeline.workspaceId, workspaceId)).limit(1);
     if (again.length) return;
-    for (const [i, name] of defaultPipelines.entries()) {
+    const [firm] = await tx.select({ type: workspace.firmType }).from(workspace).where(eq(workspace.id, workspaceId));
+    for (const [i, { name, stages }] of startingPipelines(firm?.type).entries()) {
       const [p] = await tx.insert(pipeline).values({ workspaceId, name, position: i }).returning();
-      await tx.insert(pipelineStage).values(defaultStages.map((s, position) => ({ ...s, pipelineId: p!.id, position })));
+      await tx.insert(pipelineStage).values(stages.map((s, position) => ({ name: s.name, probability: s.probability, kind: s.kind, pipelineId: p!.id, position })));
     }
   });
 }
@@ -70,7 +72,7 @@ export async function loadDeal(ctx: WorkspaceContext, id: string) {
 }
 
 /** How a booking's project starts: its date, the type of job and how the advance was paid. */
-const startBody = z.object({ startDate: z.iso.date().optional(), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional(), withStages: z.boolean().optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() });
+const startBody = z.object({ startDate: z.iso.date().optional(), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'construction', 'custom']).optional(), withStages: z.boolean().optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() });
 
 /** In a stage's approvers: the manager of the person asking, whoever that is. */
 const MANAGER = 'manager';
@@ -520,7 +522,8 @@ export async function dealRoutes(app: FastifyInstance) {
     await ensurePipelines(ctx.workspace.id);
     const [max] = await db.select({ v: sql<number>`coalesce(max(${pipeline.position}), -1)::int` }).from(pipeline).where(eq(pipeline.workspaceId, ctx.workspace.id));
     const [p] = await db.insert(pipeline).values({ workspaceId: ctx.workspace.id, name, position: (max?.v ?? -1) + 1 }).returning();
-    await db.insert(pipelineStage).values(defaultStages.map((st, position) => ({ ...st, pipelineId: p!.id, position })));
+    // A new pipeline starts with the usual stages of the firm's kind of work.
+    await db.insert(pipelineStage).values((startingPipelines(ctx.workspace.firmType)[0]?.stages ?? defaultStages).map((st, position) => ({ name: st.name, probability: st.probability, kind: st.kind, pipelineId: p!.id, position })));
     return reply.code(201).send({ pipeline: p });
   });
 

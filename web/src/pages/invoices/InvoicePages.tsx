@@ -17,7 +17,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
-import { activeWorkspace, api, ApiError } from '../../lib/api';
+import { activeWorkspace, api, ApiError, openUnsaved } from '../../lib/api';
 import { invoiceState, type InvoiceDetail, type InvoiceRow } from '../../lib/invoices';
 import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
 import { projectNumber } from '../../lib/projects';
@@ -56,12 +56,11 @@ function StateTag({ row }: { row: Parameters<typeof invoiceState>[0] }) {
   return <Lozenge appearance={s.look}>{s.label}</Lozenge>;
 }
 
-/** Start a new invoice draft and open it. */
+/** Opens a new invoice; it is stored when something is typed or it is sent. */
 export function useCreateInvoice() {
   const navigate = useNavigate();
   return async (body: Record<string, string>) => {
-    const res = await api<{ invoice: { id: string } }>('/api/invoices', { method: 'POST', json: body });
-    navigate(`/app/invoices/${res.invoice.id}`);
+    navigate(`/app/invoices/${await openUnsaved('invoices', '/api/invoices', body)}`);
   };
 }
 
@@ -704,8 +703,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   label: t.newCreditNote,
                   run: () =>
                     void act(async () => {
-                      const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/credit-note`, { method: 'POST' });
-                      navigate(`/app/invoices/${res.invoice.id}`);
+                      navigate(`/app/invoices/${await openUnsaved('invoices', `/api/invoices/${inv.id}/credit-note`)}`);
                     }),
                 });
               if (inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && can('invoices.create'))
@@ -714,8 +712,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   label: t.newDebitNote,
                   run: () =>
                     void act(async () => {
-                      const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/debit-note`, { method: 'POST' });
-                      navigate(`/app/invoices/${res.invoice.id}`);
+                      navigate(`/app/invoices/${await openUnsaved('invoices', `/api/invoices/${inv.id}/debit-note`)}`);
                     }),
                 });
               if (open && can('invoices.edit')) more.push({ key: 'expected', label: t.expectedPayment, run: () => setModal('expected') });
@@ -727,8 +724,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   label: t.clone,
                   run: () =>
                     void act(async () => {
-                      const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/clone`, { method: 'POST' });
-                      navigate(`/app/invoices/${res.invoice.id}`);
+                      navigate(`/app/invoices/${await openUnsaved('invoices', `/api/invoices/${inv.id}/clone`)}`);
                     }),
                 });
               if (inv.status !== 'draft' && inv.status !== 'void' && data.paid === 0 && can('invoices.edit')) more.push({ key: 'void', label: t.void, run: () => setModal('void') });
@@ -770,8 +766,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 appearance="primary"
                 onClick={() =>
                   void act(async () => {
-                    const res = await api<{ invoice: { id: string } }>(`/api/invoices/${inv.id}/convert`, { method: 'POST' });
-                    navigate(`/app/invoices/${res.invoice.id}`);
+                    navigate(`/app/invoices/${await openUnsaved('invoices', `/api/invoices/${inv.id}/convert`)}`);
                   })
                 }
               >

@@ -11,7 +11,8 @@ import { membership, platformAnnouncement, role, workspace } from '../db/schema/
 import { nowMs, sqlNow } from '../lib/clock.js';
 import { exitSupport, supportOf } from '../lib/support.js';
 import { requireMember, requireUser } from '../lib/context.js';
-import { createWorkspace, firmTypeKeys, firmTypes } from '../lib/workspaces.js';
+import { createWorkspace } from '../lib/workspaces.js';
+import { firmTypeKeys, firmTypes } from '../modules/firm-kinds.js';
 import { indianStates } from '../modules/india.js';
 import { emailEnabled } from '../lib/mail.js';
 import { normalizePhone } from '../lib/phone.js';

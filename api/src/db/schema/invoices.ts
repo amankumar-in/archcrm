@@ -1,3 +1,4 @@
+import { idFromScreen } from '../trial.js';
 import { now } from '../../lib/clock.js';
 // Invoices: GST tax invoices and proforma invoices, numbered per financial year when issued,
 // with payments recorded against them.
@@ -14,7 +15,7 @@ const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: '
 export const invoice = pgTable(
   'invoice',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey().defaultRandom().$defaultFn(idFromScreen),
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),

@@ -24,28 +24,6 @@ const openStatus = openLead;
 const bookedDay = sql`coalesce(${deal.bookedOn}, (${deal.closedAt} at time zone 'Asia/Kolkata')::date)`;
 
 export async function dashboardRoutes(app: FastifyInstance) {
-  /** The setup checklist a new firm sees on Home (spec step 5): each step ticks itself when done. */
-  app.get('/api/setup', async (request) => {
-    const ctx = await requireMember(request);
-    const w = ctx.workspace;
-    const r = (await db.execute(sql`select
-        (select count(*)::int from membership where workspace_id = ${w.id} and status = 'active') as members,
-        (select count(*)::int from invitation where workspace_id = ${w.id}) as invites,
-        (select count(*)::int from lead where workspace_id = ${w.id} and archived_at is null) as leads,
-        (select count(*)::int from quotation where workspace_id = ${w.id}) as quotes`)) as unknown as { rows: Array<Record<string, number>> };
-    const c = r.rows[0] ?? {};
-    // The path to getting paid: who you are, a first lead, a teammate, a first quotation, and where clients pay you.
-    return {
-      steps: {
-        company: Boolean(w.name?.trim()),
-        lead: (c.leads ?? 0) > 0,
-        team: (c.members ?? 0) > 1 || (c.invites ?? 0) > 0,
-        quotation: (c.quotes ?? 0) > 0,
-        bank: Boolean((w.bankAccountNumber && w.bankIfsc) || w.upiId),
-      },
-    };
-  });
-
   /**
    * The report cards on the dashboard (HubSpot sales dashboard): KPIs against the previous period with weekly
    * sparklines, collections due, leads by source and by week (this year and last), the pipeline funnel, team

@@ -88,7 +88,7 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
     site_address: p?.siteAddress ?? q?.siteAddress ?? [l?.locality, l?.city].filter(Boolean).join(', '),
     start_date: day(p?.startDate),
     finish_date: day(p?.targetDate),
-    area: q?.area ? `${Number(q.area).toLocaleString('en-IN')} sq ft` : l?.carpetArea ? `${Number(l.carpetArea).toLocaleString('en-IN')} sq ft` : '',
+    area: q?.area ? `${Number(q.area).toLocaleString('en-IN')} sq ft` : (l?.carpetArea ?? l?.custom?.built_up_area) ? `${Number(l?.carpetArea ?? l?.custom?.built_up_area).toLocaleString('en-IN')} sq ft` : '',
     contract_value: total ? inr(total) : '',
     contract_value_words: total ? `Rupees ${indianWords(Math.round(total))} Only` : '',
     value_before_gst: !money ? '' : q ? inr(Number(q.taxable)) : total ? inr(Math.round(total / 1.18)) : '',

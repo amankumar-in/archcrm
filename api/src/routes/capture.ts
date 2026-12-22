@@ -22,7 +22,8 @@ import { mapIndiaMart, type IndiaMartRecord } from '../lib/indiamart.js';
 import { fetchAd, fetchFormName, fetchLead, metaEnabled, validSignature, type MetaLead } from '../lib/meta.js';
 import { decrypt, safeEqual, sha256 } from '../lib/secrets.js';
 import { kindOf } from '../modules/capture-kinds.js';
-import { budgetBands, configurations, propertyTypes, serviceTypes } from '../modules/lead-options.js';
+import { offeredTo } from '../modules/firm-kinds.js';
+import { configurations } from '../modules/lead-options.js';
 import { rateLimit } from './public.js';
 
 declare module 'fastify' {
@@ -276,7 +277,8 @@ export async function captureRoutes(app: FastifyInstance) {
   app.get<{ Params: { token: string } }>('/api/capture/forms/:token', async (request, reply) => {
     const source = await sourceByToken(request.params.token, ['website_form']);
     if (!source || source.paused) return reply.code(404).send({ message: 'This form is not available.' });
-    const [firm] = await db.select({ name: workspace.name, phone: workspace.phone, logoKey: workspace.logoKey, wording: workspace.consentWording }).from(workspace).where(eq(workspace.id, source.workspaceId));
+    const [firm] = await db.select({ name: workspace.name, phone: workspace.phone, logoKey: workspace.logoKey, wording: workspace.consentWording, type: workspace.firmType }).from(workspace).where(eq(workspace.id, source.workspaceId));
+    const offered = offeredTo(firm?.type);
     const c = source.config as Record<string, unknown>;
     const page = (c.page ?? null) as { enabled?: boolean; headline?: string | null; subheadline?: string | null; points?: string[]; photoIds?: string[]; showWhatsApp?: boolean } | null;
     const base = `/api/capture/forms/${encodeURIComponent(request.params.token)}`;
@@ -306,10 +308,10 @@ export async function captureRoutes(app: FastifyInstance) {
       },
       // Choices for the optional picklist questions; the form sends back the label.
       options: {
-        service: serviceTypes.filter((o) => o.key !== 'other').map((o) => o.label),
-        propertyType: propertyTypes.filter((o) => o.key !== 'other').map((o) => o.label),
+        service: offered.services.filter((o) => o.key !== 'other').map((o) => o.label),
+        propertyType: offered.propertyTypes.filter((o) => o.key !== 'other').map((o) => o.label),
         configuration: configurations.filter((o) => o.key !== 'na').map((o) => o.label),
-        budget: budgetBands.map((o) => o.label),
+        budget: offered.budgets.map((o) => o.label),
       },
     };
   });

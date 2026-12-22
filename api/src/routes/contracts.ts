@@ -42,7 +42,8 @@ export async function contractRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.view');
     const own = await db.select({ id: contractTemplate.id, name: contractTemplate.name, body: contractTemplate.body, updatedAt: contractTemplate.updatedAt }).from(contractTemplate).where(eq(contractTemplate.workspaceId, ctx.workspace.id)).orderBy(asc(contractTemplate.name));
-    return { templates: [...own.map((t) => ({ ...t, starter: false })), ...contractStarters.map((t) => ({ id: t.id, name: t.name, body: t.body, updatedAt: null, starter: true }))], fields: contractFields };
+    const first = ctx.workspace.firmType === 'architecture' ? 'starter-architect' : 'starter-interior';
+    return { templates: [...own.map((t) => ({ ...t, starter: false })), ...[...contractStarters].sort((a, b) => Number(b.id === first) - Number(a.id === first)).map((t) => ({ id: t.id, name: t.name, body: t.body, updatedAt: null, starter: true }))], fields: contractFields };
   });
   app.post('/api/contract-templates', async (request, reply) => {
     const ctx = await requireMember(request);

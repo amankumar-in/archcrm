@@ -14,7 +14,7 @@ import Lozenge from '../../components/Lozenge';
 import { MoreActions } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { ViewPicker } from '../../components/ViewPicker';
-import { api } from '../../lib/api';
+import { api, openUnsaved } from '../../lib/api';
 import { formatDate} from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
 import { units } from '../../lib/quote-math';
@@ -65,8 +65,7 @@ export function StockPage() {
   const low = (q.data?.stock ?? []).filter((s) => s.low);
   const orderLow = () =>
     act(async () => {
-      const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { locationId: place!.id, items: low.map((s) => ({ description: s.material, unit: s.unit, quantity: Math.ceil((s.minimum! - s.inStock) * 1000) / 1000 })) } });
-      navigate(`/app/purchase/${res.order.id}`);
+      navigate(`/app/purchase/${await openUnsaved('purchase-orders', '/api/purchase-orders', { locationId: place!.id, items: low.map((s) => ({ description: s.material, unit: s.unit, quantity: Math.ceil((s.minimum! - s.inStock) * 1000) / 1000 })) })}`);
     });
   const canMove = can('purchase.edit') && place && !place.closedAt;
   const isMobile = useIsMobile();

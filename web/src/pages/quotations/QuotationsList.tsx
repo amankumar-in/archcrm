@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
-import { api } from '../../lib/api';
+import { api, openUnsaved } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { displayStatus, inrFull, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
@@ -219,7 +219,7 @@ export function QuotationsList() {
   );
 }
 
-/** /app/quotations/new (the Create menu): makes a blank draft and opens it. */
+/** /app/quotations/new (the Create menu): opens a blank one; nothing is stored until something is typed. */
 export function NewQuotation() {
   const navigate = useNavigate();
   const started = useRef(false);
@@ -227,8 +227,8 @@ export function NewQuotation() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: {} })
-      .then((res) => navigate(`/app/quotations/${res.quotation.id}`, { replace: true }))
+    openUnsaved('quotations', '/api/quotations', {})
+      .then((id) => navigate(`/app/quotations/${id}`, { replace: true }))
       .catch((e: Error) => setError(e));
   }, [navigate]);
   return error ? <ErrorNotice error={error} /> : <Loading />;

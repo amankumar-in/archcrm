@@ -1409,3 +1409,91 @@ button.jstep {
     display: none;
   }
 }
+
+/* − number +, for a thumb. */
+.counter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.counter > .btn-icon {
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  color: var(--ds-link);
+}
+
+.counter > .btn-icon:disabled {
+  color: var(--ds-text-disabled);
+}
+
+.counter-n {
+  inline-size: 2.5rem;
+  min-block-size: 2.25rem;
+  padding: 0;
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--app-font-control);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.counter-unit {
+  padding-inline-start: var(--ds-space-075);
+}
+
+/* On a phone everything pressable is at least a thumb wide, however small its words are. */
+@media (width < 48rem) {
+  .text-select > select,
+  .choice,
+  .pick,
+  .org-trigger,
+  .settings-line,
+  .home-stage,
+  .tlane-head,
+  .client-result,
+  .topbar-brand,
+  .gc-schedule-item,
+  .seg button,
+  .ph-month-toggle {
+    min-block-size: 2.5rem;
+  }
+
+  .tab,
+  .pick,
+  .seg button,
+  .btn-default:not(.btn-icon) {
+    min-inline-size: 2.5rem;
+  }
+
+  .btn-icon {
+    min-inline-size: 2.5rem;
+  }
+
+  :is(.lk, .link-button, .value-edit, .task-link, .ctag-add, .lk-quiet, .item-title, .lead-card2-name, .qt-drag, .lk-plain, .tp-done, .tp-link, .followup-when, .gc-pending, .gc-stage-fold, .purchase-figure, .hs-props a, td a.strong, label:has(> input[type="checkbox"])) {
+    position: relative;
+  }
+
+  /* Words stay where they are; the room around them presses too. */
+  :is(.lk, .link-button, .value-edit, .task-link, .ctag-add, .lk-quiet, a.item-title, .lead-card2-name, .qt-drag, .lk-plain, .tp-done, .tp-link, .followup-when, .gc-pending, .gc-stage-fold, .purchase-figure, .hs-props a, td a.strong, label:has(> input[type="checkbox"]))::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: max(100%, 2.5rem);
+    block-size: 2.5rem;
+    transform: translate(-50%, -50%);
+    content: "";
+  }
+}
+
+/* Among other questions on a phone, the place for a photo is one band, not half the screen. */
+@media (width < 48rem) {
+  .field > .fpick > .fpick-drop {
+    flex-direction: row;
+    gap: var(--ds-space-100);
+    min-block-size: 4.5rem;
+    padding: var(--ds-space-150);
+  }
+}

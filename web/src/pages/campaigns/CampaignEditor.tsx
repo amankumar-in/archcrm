@@ -140,7 +140,7 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
     ...(audience.who === 'contacts' ? [] : [
       { key: 'statuses', name: t.leadStatus, used: Boolean(audience.statuses?.length), clear: { statuses: [] }, control: <MultiSelectField id="cmp-status" label={t.leadStatus} placeholder={t.any} options={statusChoices(lead)} value={audience.statuses ?? []} onChange={(statuses) => set({ statuses })} /> },
       { key: 'sources', name: t.leadSource, used: Boolean(audience.sources?.length), clear: { sources: [] }, control: <MultiSelectField id="cmp-source" label={t.leadSource} placeholder={t.any} options={lead?.sources ?? []} value={audience.sources ?? []} onChange={(sources) => set({ sources })} /> },
-      { key: 'services', name: t.leadService, used: Boolean(audience.services?.length), clear: { services: [] }, control: <MultiSelectField id="cmp-service" label={t.leadService} placeholder={t.any} options={lead?.services ?? []} value={audience.services ?? []} onChange={(services) => set({ services })} /> },
+      { key: 'services', name: t.leadService, used: Boolean(audience.services?.length), clear: { services: [] }, control: <MultiSelectField id="cmp-service" label={t.leadService} placeholder={t.any} options={lead?.offered.services ?? []} value={audience.services ?? []} onChange={(services) => set({ services })} /> },
     ]),
     ...(audience.who === 'leads' ? [] : [
       { key: 'tags', name: t.contactTag, used: Boolean(audience.tagIds?.length), clear: { tagIds: [] }, control: <MultiSelectField id="cmp-tag" label={t.contactTag} placeholder={t.any} options={(options.data?.tags ?? []).map((x) => ({ key: x.id, label: x.name }))} value={audience.tagIds ?? []} onChange={(tagIds) => set({ tagIds })} /> },

@@ -106,7 +106,7 @@ function RoomLine({ visit, room, rooms, onDone }: { visit: VisitRef; room?: Room
         </span>
       )}
       <div className="room-boxes">
-        <TextField id={`room-name-${id}`} label={v.roomName} value={r.name} onChange={name} error={errors.name} autoComplete="off" suggestions={v.roomSuggestions} />
+        <TextField id={`room-name-${id}`} required label={v.roomName} value={r.name} onChange={name} error={errors.name} autoComplete="off" suggestions={v.roomSuggestions} />
         {dims.map(([k, label]) => {
           const n = parseLength(r[k]);
           return <TextField key={k} id={`room-${k}-${id}`} label={label} value={r[k]} onChange={(x) => setR((s) => ({ ...s, [k]: x }))} error={errors[k]} autoComplete="off" selectOnFocus placeholder={`10'6"`} hint={n && !Number.isNaN(n) && r[k].trim() !== feetInchesInput(n) ? formatFeetInches(n) : undefined} />;

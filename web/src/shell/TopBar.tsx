@@ -8,6 +8,7 @@ import Button, { IconButton } from '../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { AddIcon } from '../ui/icons';
+import { useFirstSteps } from '../lib/setup';
 import { openCreate, type CreateKind } from './GlobalCreate';
 import { openSearch } from './Search';
 import { FileIcon } from '../ui/icons';
@@ -48,6 +49,8 @@ export function GlobalSearch() {
 
 /** The blue Create button: one place to add anything. */
 export function CreateMenu({ compact = false }: { compact?: boolean }) {
+  // While someone is taking their first steps, the step to take now has the only blue button.
+  const look = useFirstSteps().guided ? 'default' : 'primary';
   const { can } = useSession();
   const navigate = useNavigate();
   // Grouped like Atlassian's Create menu: an icon, a name and one line on what it is for.
@@ -88,9 +91,9 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
       shouldRenderToParent
       trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
         compact ? (
-          <IconButton {...props} ref={triggerRef} appearance="primary" icon={AddIcon} label={t.create} />
+          <IconButton {...props} ref={triggerRef} appearance={look} icon={AddIcon} label={t.create} />
         ) : (
-          <Button {...props} ref={triggerRef} appearance="primary" iconBefore={AddIcon}>
+          <Button {...props} ref={triggerRef} appearance={look} iconBefore={AddIcon}>
             {t.create}
           </Button>
         )

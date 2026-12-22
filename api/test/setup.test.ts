@@ -21,7 +21,7 @@ describe('setup templates, export and import', () => {
     const list = (await call(app, owner, 'GET', '/api/setup/templates')).json().templates.map((t: { key: string }) => t.key);
     expect(list).toEqual(expect.arrayContaining(['architecture', 'design_build', 'modular', 'interior_design']));
     const first = (await call(app, owner, 'POST', '/api/setup/templates/architecture/apply', {})).json().added;
-    expect(first).toMatchObject({ pipelines: 1, fields: 5, checklists: 1, messages: 1 });
+    expect(first).toMatchObject({ pipelines: 1, fields: 6, checklists: 1, messages: 1 });
     expect((await call(app, owner, 'POST', '/api/setup/templates/architecture/apply', {})).json().added).toMatchObject({ pipelines: 0, fields: 0, checklists: 0, messages: 0 });
     const pipes = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines.map((p: { name: string }) => p.name);
     expect(pipes).toEqual(['Residential', 'Commercial', 'Architecture']);
@@ -39,8 +39,8 @@ describe('setup templates, export and import', () => {
     ({ owner: other } = await firmWithMember(app, 'sales'));
     expect((await call(app, other, 'POST', '/api/setup/import', { setup: { version: 2 } })).statusCode).toBe(400);
     const added = (await call(app, other, 'POST', '/api/setup/import', { setup: file })).json().added;
-    expect(added).toMatchObject({ pipelines: 1, checklists: 2 });
+    expect(added).toMatchObject({ pipelines: 1, checklists: 1 });
     const fields = (await call(app, other, 'GET', '/api/custom-fields?object=lead')).json().fields.map((f: { key: string }) => f.key);
-    expect(fields).toEqual(expect.arrayContaining(['plot_area_gaj', 'style_preference']));
+    expect(fields).toEqual(expect.arrayContaining(['plot_area', 'style_preference']));
   });
 });

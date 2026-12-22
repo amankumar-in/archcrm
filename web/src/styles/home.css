@@ -32,63 +32,76 @@
   margin-block-start: 0;
 }
 
-/* ---------- Setup: the steps by name, the missing one with its own link ---------- */
-.home-setup {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-200);
-  padding: var(--ds-space-150) var(--ds-space-200);
+/* ---------- First steps: lead, quotation, project, in order; the step to take now has the button ---------- */
+.first {
+  padding: var(--ds-space-200) var(--ds-space-250) var(--ds-space-200);
 }
 
-.home-setup-title {
-  flex: none;
-  margin: 0;
-}
-
-.home-setup-steps {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: var(--ds-space-075) var(--ds-space-175, 0.875rem);
-  margin: 0;
+.first-steps {
+  margin: var(--ds-space-050) 0 0;
   padding: 0;
   list-style: none;
 }
 
-.home-setup-hide {
-  flex: none;
-  color: var(--ds-text-subtle);
-  font-weight: var(--ds-font-weight-regular);
-}
-
-/* A step with its tick circle. */
-.ck {
-  display: inline-flex;
+.first-step {
+  display: flex;
   align-items: center;
-  gap: var(--ds-space-075);
-  color: var(--ds-text-subtle);
-  font: var(--app-font-detail);
+  gap: var(--ds-space-150);
+  min-block-size: 3.5rem;
+  padding-block: var(--ds-space-100);
 }
 
-.ck.is-done {
-  color: var(--ds-text);
+.first-step + .first-step {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
 }
 
-.ck-dot {
+.first-mark {
   display: grid;
   flex: none;
   place-items: center;
   box-sizing: border-box;
-  inline-size: 1rem;
-  block-size: 1rem;
-  border: var(--ds-border-width-selected) solid var(--ds-border-input);
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: var(--ds-border-width) solid var(--ds-border-bold);
   border-radius: var(--ds-radius-full);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.first-step.is-now .first-mark {
+  border-color: var(--ds-text);
+  color: var(--ds-text);
+}
+
+.first-step.is-done .first-mark {
+  border-color: var(--ds-background-success-bold);
+  background-color: var(--ds-background-success-bold);
   color: var(--ds-text-inverse);
 }
 
-.ck.is-done .ck-dot {
-  border-color: var(--ds-background-success-bold);
-  background-color: var(--ds-background-success-bold);
+.first-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
+}
+
+.first-act {
+  flex: none;
+}
+
+.first-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050) var(--ds-space-200);
+  padding-block-start: var(--ds-space-150);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.first-alone {
+  margin-block-start: var(--ds-space-150);
 }
 
 /* ---------- Today beside the side column ---------- */
@@ -249,10 +262,6 @@ a.home-num:hover {
     grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
     inline-size: auto;
   }
-
-  .home-setup {
-    flex-wrap: wrap;
-  }
 }
 
 /* ---------- Phone ---------- */
@@ -270,13 +279,21 @@ a.home-num:hover {
     padding-inline: var(--ds-space-175, 0.875rem);
   }
 
-  .home-setup-title,
-  .home-setup-steps {
+  /* The press goes under its step, where there is room for its words. */
+  .first {
+    padding-inline: var(--ds-space-200);
+  }
+
+  .first-step {
+    flex-wrap: wrap;
+  }
+
+  .first-act {
     flex-basis: 100%;
   }
 
-  .home-setup-steps {
-    flex-direction: column;
+  .first-mark ~ .first-act {
+    padding-inline-start: 2.5rem;
   }
 }
 

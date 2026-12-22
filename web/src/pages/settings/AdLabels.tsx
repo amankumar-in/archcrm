@@ -78,7 +78,7 @@ function EditDialog({ item, onClose }: { item: AdLabel; onClose: () => void }) {
         <div className="form">
           <ErrorNotice error={error} />
           <TextField id="ad-name" label={a.name} required value={name} onChange={setName} hint={a.nameHint} />
-          <SelectField id="ad-service" label={a.service} options={options?.services ?? []} value={service} onChange={setService} clearable hint={a.serviceHint} />
+          <SelectField id="ad-service" label={a.service} options={options?.offered.services ?? []} value={service} onChange={setService} clearable hint={a.serviceHint} />
         </div>
       </ModalBody>
       <ModalFooter>

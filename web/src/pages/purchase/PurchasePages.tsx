@@ -20,7 +20,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
-import { activeWorkspace, api, ApiError } from '../../lib/api';
+import { activeWorkspace, api, ApiError, openUnsaved } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
 import { quoteTotals, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned } from '../../lib/quotations';
@@ -398,8 +398,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const needsApproval = (total: number) => data.approval.limit !== null && total > data.approval.limit && !o.approvedAt && !isOwner;
   const clone = async () => {
     try {
-      const res = await api<{ order: { id: string } }>(`/api/purchase-orders/${o.id}/clone`, { method: 'POST' });
-      navigate(`/app/purchase/${res.order.id}`);
+      navigate(`/app/purchase/${await openUnsaved('purchase-orders', `/api/purchase-orders/${o.id}/clone`)}`);
     } catch (e) {
       setError(e as Error);
     }

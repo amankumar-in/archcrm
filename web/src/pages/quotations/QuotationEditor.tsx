@@ -21,7 +21,7 @@ import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
 import { VersionsPanel } from './QuoteVersions';
 import { BookingDialog } from '../deals/BookingDialog';
-import { activeWorkspace, api } from '../../lib/api';
+import { activeWorkspace, api, openUnsaved } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/leads';
 import { displayStatus, inrFull, quoteNumber, statusAppearance, type QuoteDetail } from '../../lib/quotations';
 import { toast } from '../../components/Toast';
@@ -101,7 +101,8 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
   /** New version and clone: both make a draft and open it. */
   const copyAs = (how: 'revise' | 'clone') =>
     run(async () => {
-      const res = await api<{ quotation: { id: string } }>(`/api/quotations/${q.id}/${how}`, { method: 'POST' });
+      if (how === 'clone') return navigate(`/app/quotations/${await openUnsaved('quotations', `/api/quotations/${q.id}/clone`)}`);
+      const res = await api<{ quotation: { id: string } }>(`/api/quotations/${q.id}/revise`, { method: 'POST' });
       await refresh();
       navigate(`/app/quotations/${res.quotation.id}`);
     });
@@ -112,9 +113,7 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
   };
   const toInvoice = () =>
     run(async () => {
-      const res = await api<{ invoice: { id: string } }>(`/api/quotations/${q.id}/invoice`, { method: 'POST' });
-      await refresh();
-      navigate(`/app/invoices/${res.invoice.id}`);
+      navigate(`/app/invoices/${await openUnsaved('invoices', `/api/quotations/${q.id}/invoice`)}`);
     });
 
   const shareLink = async () => {
