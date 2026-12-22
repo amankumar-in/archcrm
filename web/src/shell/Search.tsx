@@ -32,6 +32,7 @@ const TYPES = [
   { key: 'quotations', path: '/app/quotations' },
   { key: 'invoices', path: '/app/invoices' },
   { key: 'orders', path: '/app/purchase' },
+  { key: 'expenses', path: '/app/purchase/expenses' },
   { key: 'tasks', path: '/app/tasks' },
   { key: 'work', path: '/app/tasks' },
   { key: 'visits', path: '/app/site-visits' },

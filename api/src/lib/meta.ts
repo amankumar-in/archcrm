@@ -122,6 +122,34 @@ export async function fetchLead(leadgenId: string, pageToken: string): Promise<M
   }
 }
 
+export interface MetaAd {
+  headline?: string | null;
+  body?: string | null;
+  url?: string | null;
+  imageUrl?: string | null;
+}
+
+/** The ad's words and picture. Returns null where Meta does not let this connection read ads. */
+export async function fetchAd(adId: string, token: string): Promise<MetaAd | null> {
+  try {
+    type Texts = Array<{ text?: string }>;
+    type Story = { message?: string; name?: string; title?: string; description?: string; picture?: string; image_url?: string; link?: string };
+    const { creative: c } = await call<{ creative?: { title?: string; body?: string; image_url?: string; thumbnail_url?: string; object_story_spec?: { link_data?: Story; video_data?: Story; photo_data?: Story }; asset_feed_spec?: { titles?: Texts; bodies?: Texts } } }>(
+      graph(`${adId}?fields=${encodeURIComponent('creative{title,body,image_url,thumbnail_url,object_story_spec,asset_feed_spec}')}&access_token=${encodeURIComponent(token)}`),
+    );
+    if (!c) return null;
+    const s = c.object_story_spec?.link_data ?? c.object_story_spec?.video_data ?? c.object_story_spec?.photo_data;
+    return {
+      headline: c.title ?? s?.name ?? s?.title ?? c.asset_feed_spec?.titles?.[0]?.text ?? null,
+      body: c.body ?? s?.message ?? c.asset_feed_spec?.bodies?.[0]?.text ?? null,
+      url: null,
+      imageUrl: c.image_url ?? s?.picture ?? s?.image_url ?? c.thumbnail_url ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Lead form name, for the lead's Source detail. Returns null if Meta does not allow it. */
 export async function fetchFormName(formId: string, pageToken: string): Promise<string | null> {
   try {

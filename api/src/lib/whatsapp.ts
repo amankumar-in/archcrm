@@ -6,10 +6,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { contact, contactActivity, document, documentRevision, lead, leadActivity, whatsappAccount } from '../db/schema/index.js';
+import { contact, contactActivity, document, documentRevision, lead, leadActivity, whatsappAccount, type LeadAd } from '../db/schema/index.js';
 import { filePath } from '../routes/media.js';
 import { now } from './clock.js';
-import { pickOwner } from './capture.js';
+import { keepAd, labelled } from './ads.js';
+import { matchService, pickOwner } from './capture.js';
 import { notify } from './notify.js';
 import { linkLeadContact } from './spine.js';
 import { env } from '../env.js';
@@ -141,9 +142,13 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
     if (!phone) continue;
     const media = m.image ?? m.document ?? m.audio ?? m.video ?? m.sticker ?? null;
     const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? media?.caption ?? (media ? '' : `(${m.type ?? 'message'})`);
+    // The first message from someone who tapped a click-to-WhatsApp ad says which ad it was.
+    const r = m.referral;
+    const ad = r ? await keepAd(acc.workspaceId, r.source_id ?? null, async () => ({ headline: r.headline, body: r.body, url: r.source_url, imageUrl: r.image_url ?? r.thumbnail_url })).catch(() => null) : null;
     let target = await findRecord(acc.workspaceId, phone);
     const isNew = !target;
-    if (!target) target = { kind: 'lead', id: await newWhatsAppLead(acc.workspaceId, phone, names.get(m.from ?? '') || null, text) };
+    if (!target) target = { kind: 'lead', id: await newWhatsAppLead(acc.workspaceId, phone, names.get(m.from ?? '') || null, text, ad, r) };
+    else if (ad && target.kind === 'lead') await db.update(lead).set({ ad }).where(and(eq(lead.id, target.id), sql`${lead.ad} is null`));
     let saved: string | null = null;
     if (media?.id) {
       try {
@@ -152,7 +157,7 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
         log?.warn({ err, type: m.type }, 'WhatsApp media not saved');
       }
     }
-    const body = [text, saved ? `${mediaWord(m.type)} saved in Files: ${saved}` : media ? `(${mediaWord(m.type).toLowerCase()} could not be saved)` : null].filter(Boolean).join('\n');
+    const body = [r ? `Wrote in from your ${r.source_type === 'post' ? 'post' : 'ad'}${r.headline ? ` “${r.headline.slice(0, 200)}”` : ''}` : null, text, saved ? `${mediaWord(m.type)} saved in Files: ${saved}` : media ? `(${mediaWord(m.type).toLowerCase()} could not be saved)` : null].filter(Boolean).join('\n');
     if (target.kind === 'lead') await db.insert(leadActivity).values({ workspaceId: acc.workspaceId, leadId: target.id, type: 'whatsapp', outcome: 'received', body });
     else await db.insert(contactActivity).values({ workspaceId: acc.workspaceId, contactId: target.id, type: 'whatsapp', outcome: 'received', body });
     // The record's owner hears about the reply (a new lead already told them it arrived).
@@ -176,6 +181,8 @@ interface WaInbound {
   audio?: WaMedia;
   video?: WaMedia;
   sticker?: WaMedia;
+  /** Sent with the first message after a tap on a click-to-WhatsApp ad. */
+  referral?: { source_url?: string; source_id?: string; source_type?: string; headline?: string; body?: string; image_url?: string; thumbnail_url?: string; ctwa_clid?: string };
 }
 
 const mediaWord = (type?: string) => ({ image: 'Photo', document: 'Document', audio: 'Voice note', video: 'Video', sticker: 'Sticker' })[type ?? ''] ?? 'File';
@@ -188,14 +195,17 @@ async function findRecord(workspaceId: string, phone: string): Promise<{ kind: '
 }
 
 /** A number the organization doesn't know: a new lead from WhatsApp, assigned by the organization's rules. */
-async function newWhatsAppLead(workspaceId: string, phone: string, profileName: string | null, firstMessage: string) {
+async function newWhatsAppLead(workspaceId: string, phone: string, profileName: string | null, firstMessage: string, ad: LeadAd | null = null, referral?: WaInbound['referral']) {
   const id = await db.transaction(async (tx) => {
-    const owner = await pickOwner(tx, workspaceId, { source: 'whatsapp', city: null, service: null });
+    const headline = referral?.headline?.slice(0, 200) || (referral?.source_id ? `Ad ${referral.source_id}` : null);
+    const named = await labelled(tx, workspaceId, { adName: headline });
+    const service = named.service ?? matchService(firstMessage) ?? matchService(referral?.headline);
+    const owner = await pickOwner(tx, workspaceId, { source: 'whatsapp', city: null, service });
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${workspaceId}))`);
     const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, workspaceId));
     const [row] = await tx
       .insert(lead)
-      .values({ workspaceId, number: (max?.value ?? 0) + 1, name: profileName?.trim().slice(0, 120) || phone, phone, source: 'whatsapp', status: 'new', priority: 'warm', ownerId: owner?.userId ?? null, nextFollowUpAt: now(), requirements: firstMessage.slice(0, 2000) || null })
+      .values({ workspaceId, number: (max?.value ?? 0) + 1, name: profileName?.trim().slice(0, 120) || phone, phone, source: 'whatsapp', status: 'new', priority: 'warm', ownerId: owner?.userId ?? null, nextFollowUpAt: now(), requirements: firstMessage.slice(0, 2000) || null, service, ad, ...(referral ? { adName: named.adName, clickId: referral.ctwa_clid?.slice(0, 300) ?? null, utmMedium: referral.source_type === 'post' ? 'organic' : 'paid_social', landingPage: referral.source_url?.slice(0, 1000) ?? null } : {}) })
       .returning({ id: lead.id, number: lead.number, name: lead.name });
     await tx.insert(leadActivity).values({ workspaceId, leadId: row!.id, type: 'created', body: 'Wrote in on WhatsApp' });
     await notify([owner?.userId], { workspaceId, actorId: null, kind: 'new_lead', action: 'New enquiry on WhatsApp', recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: firstMessage.slice(0, 200) });

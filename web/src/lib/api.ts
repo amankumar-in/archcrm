@@ -96,6 +96,11 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
       body,
     );
   }
+  // The change waits for someone's approval: say who has it, wherever the change was made.
+  if (response.status === 202 && body?.held) {
+    toast(body.held, { kind: 'info' });
+    return body as T;
+  }
   const method = (rest.method ?? 'GET').toUpperCase();
   const saved = SAVED().find(([m, re]) => m === method && re.test(path.split('?')[0]!));
   // Autosave passes quiet: a toast on every keystroke pause would be noise.

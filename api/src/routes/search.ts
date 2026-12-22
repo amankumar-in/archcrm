@@ -3,7 +3,7 @@ import { visiblePeople } from '../lib/record-access.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, contactActivity, deal, document, invoice, lead, leadActivity, project, purchaseOrder, quotation, siteVisit, task, user } from '../db/schema/index.js';
+import { contact, contactActivity, deal, document, invoice, lead, leadActivity, project, expense, purchaseOrder, quotation, siteVisit, task, user } from '../db/schema/index.js';
 import { requireMember, type WorkspaceContext } from '../lib/context.js';
 import type { Permission } from '../access/permissions.js';
 
@@ -12,7 +12,7 @@ import type { Permission } from '../access/permissions.js';
  * its total and its first rows, narrowed by type, last updated and "mine". Numbers (L-0012, Q-0003, PO-0007, T-41)
  * and phone numbers match as well as names. A user who sees only their own records finds only those.
  */
-export const searchTypes = ['leads', 'contacts', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'tasks', 'work', 'visits', 'documents', 'notes'] as const;
+export const searchTypes = ['leads', 'contacts', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'expenses', 'tasks', 'work', 'visits', 'documents', 'notes'] as const;
 type SearchType = (typeof searchTypes)[number];
 
 const permissionOf: Record<SearchType, Permission> = {
@@ -23,6 +23,7 @@ const permissionOf: Record<SearchType, Permission> = {
   quotations: 'quotations.view',
   invoices: 'invoices.view',
   orders: 'purchase.view',
+  expenses: 'purchase.view',
   tasks: 'tasks.view',
   work: 'projects.view',
   visits: 'site_visits.view',
@@ -155,6 +156,17 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
         db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrder).where(where),
       ]);
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: `PO-${pad(r.number)}`, sub: [r.vendor, r.total ? `₹${Number(r.total).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · '), to: `/app/purchase/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
+    }
+    case 'expenses': {
+      const n = num('EXP');
+      // People without "See prices" find only what they spent themselves, as in the Expenses list.
+      const own1 = ctx.permissions.has('costs.view') ? undefined : or(eq(expense.createdBy, ctx.user.id), eq(expense.paidBy, ctx.user.id), eq(expense.holderId, ctx.user.id));
+      const where = and(eq(expense.workspaceId, ws), own1, mine(expense.createdBy), recent(expense.createdAt), or(ilike(expense.description, like), ilike(expense.vendorName, like), ilike(expense.reference, like), n !== null ? eq(expense.number, n) : undefined));
+      const [rows, [c]] = await Promise.all([
+        db.select({ id: expense.id, number: expense.number, description: expense.description, vendor: expense.vendorName, head: expense.costCode, amount: expense.amount, updatedAt: expense.createdAt, owner: ownerName(expense.createdBy) }).from(expense).where(where).orderBy(desc(expense.createdAt)).limit(o.limit),
+        db.select({ n: sql<number>`count(*)::int` }).from(expense).where(where),
+      ]);
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: `EXP-${pad(r.number)} · ${r.description || r.vendor || r.head || ''}`, sub: [r.vendor, r.head, `₹${Number(r.amount).toLocaleString('en-IN')}`].filter(Boolean).join(' · '), to: `/app/purchase/expenses?open=${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
     }
     case 'tasks': {
       const n = num('T');

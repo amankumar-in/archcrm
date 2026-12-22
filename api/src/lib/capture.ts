@@ -5,9 +5,10 @@ import { notify } from './notify.js';
 // firm's rules, save the lead with its source, campaign, ad and UTM details, and log the delivery.
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user } from '../db/schema/index.js';
+import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user, type LeadAd } from '../db/schema/index.js';
 import { kindOf } from '../modules/capture-kinds.js';
 import { budgetBands, configurations, labelOf, leadOptions, leadSources, propertyTypes, serviceTypes } from '../modules/lead-options.js';
+import { labelled } from './ads.js';
 import { now } from './clock.js';
 import { normalizePhone } from './phone.js';
 
@@ -44,6 +45,7 @@ export interface CapturedLead {
   landingPage?: string | null;
   referrer?: string | null;
   clickId?: string | null;
+  ad?: LeadAd | null;
 }
 
 export interface IngestResult {
@@ -312,7 +314,7 @@ export async function ingestLead(
   const phone = firstPhone(input.phone) ?? firstPhone(input.altPhone);
   const altPhone = input.altPhone && firstPhone(input.altPhone) !== phone ? firstPhone(input.altPhone) : null;
   const email = validEmail(input.email);
-  const name = cap(input.name ?? [input.firstName, input.lastName].filter(Boolean).join(' '), 120) ?? (phone ? 'Enquiry' : null);
+  const name = cap(input.name ?? [input.firstName, input.lastName].filter(Boolean).join(' '), 120) ?? (phone || email ? 'Enquiry' : null);
   const summary = summaryOf(input, phone);
   const externalId = cap(opts.externalId ?? null, 200);
   const payload = trimPayload(opts.payload);
@@ -355,22 +357,20 @@ export async function ingestLead(
     };
 
     if (source.paused && !opts.isTest) return finish({ outcome: 'paused', message: 'Not saved: this lead source is paused.' });
-    if (!phone) {
-      return finish({
-        outcome: 'rejected',
-        message: email
-          ? `Not saved: no valid phone number (email ${email}). Make phone number a required question on the form.`
-          : 'Not saved: no valid phone number. Make phone number a required question on the form.',
-      });
+    if (!phone && !email) {
+      return finish({ outcome: 'rejected', message: 'Not saved: no valid phone number or e-mail. Make one of them a required question on the form.' });
     }
 
     const sourceLabel = kind?.label ?? labelOf(leadOptions.sources, leadSourceKey);
     const via = [sourceLabel, input.formName ?? input.campaign].filter(Boolean).join(', ');
+    const named = await labelled(tx, source.workspaceId, input);
     const requirements =
-      [input.message, ...(input.extra ?? []).map((e) => `${e.label}: ${e.value}`)].filter(Boolean).join('\n').slice(0, 4000) || null;
+      [input.message, !phone && input.phone ? `Phone given: ${input.phone}` : null, ...(input.extra ?? []).map((e) => `${e.label}: ${e.value}`)].filter(Boolean).join('\n').slice(0, 4000) || null;
 
     // An open lead with the same phone or email gets the new enquiry on its timeline instead of a second lead.
-    const matchers = [eq(lead.phone, phone), eq(lead.altPhone, phone), ...(email ? [eq(lead.email, email)] : [])];
+    const matchers = [...(phone ? [eq(lead.phone, phone), eq(lead.altPhone, phone)] : []), ...(email ? [eq(lead.email, email)] : [])];
+    // A phone number or e-mail the earlier lead was missing is filled in.
+    const fill = { ...(phone ? { phone: sql`coalesce(${lead.phone}, ${phone})` } : {}), ...(email ? { email: sql`coalesce(${lead.email}, ${email})` } : {}) };
     const [open] = await tx
       .select({ id: lead.id, nextFollowUpAt: lead.nextFollowUpAt })
       .from(lead)
@@ -385,7 +385,7 @@ export async function ingestLead(
         body: [`Enquired again through ${via}`, requirements].filter(Boolean).join('\n'),
       });
       const followUp = open.nextFollowUpAt && open.nextFollowUpAt < now() ? open.nextFollowUpAt : now();
-      await tx.update(lead).set({ updatedAt: now(), nextFollowUpAt: followUp }).where(eq(lead.id, open.id));
+      await tx.update(lead).set({ updatedAt: now(), nextFollowUpAt: followUp, ...fill }).where(eq(lead.id, open.id));
       return finish({ outcome: 'merged', leadId: open.id, message: 'Added to an open lead with the same phone number or email.' });
     }
 
@@ -404,12 +404,12 @@ export async function ingestLead(
         type: 'enquiry',
         body: [`Came back through ${via}; lead reopened`, requirements].filter(Boolean).join('\n'),
       });
-      await tx.update(lead).set({ status: 'new', unqualifiedReason: null, reengageOn: null, nextFollowUpAt: now(), updatedAt: now() }).where(eq(lead.id, closed.id));
+      await tx.update(lead).set({ status: 'new', unqualifiedReason: null, reengageOn: null, nextFollowUpAt: now(), updatedAt: now(), ...fill }).where(eq(lead.id, closed.id));
       return finish({ outcome: 'merged', leadId: closed.id, message: 'A closed lead with the same phone number came back and was reopened.' });
     }
     const returnedFrom = closed?.status === 'converted' ? closed.id : null;
 
-    const service = matchService(input.service) ?? matchService(input.message);
+    const service = matchService(input.service) ?? named.service ?? matchService(input.message) ?? matchService(input.ad?.headline);
     const city = cap(input.city, 80);
     const owner = await pickOwner(tx, source.workspaceId, { source: leadSourceKey, city, service });
 
@@ -430,7 +430,7 @@ export async function ingestLead(
         city,
         locality: cap(input.locality, 120),
         source: leadSourceKey,
-        sourceDetail: cap([input.formName, input.campaign].filter(Boolean).join(' · ') || null, 200),
+        sourceDetail: cap([named.formName, named.campaign].filter(Boolean).join(' · ') || null, 200),
         service,
         propertyType: matchPropertyType(input.propertyType),
         configuration: matchConfiguration(input.configuration),
@@ -444,10 +444,10 @@ export async function ingestLead(
         leadSourceId: source.id,
         externalId,
         isTest: Boolean(opts.isTest),
-        campaign: cap(input.campaign, 200),
+        campaign: cap(named.campaign, 200),
         adSet: cap(input.adSet, 200),
-        adName: cap(input.adName, 200),
-        formName: cap(input.formName, 200),
+        adName: cap(named.adName, 200),
+        formName: cap(named.formName, 200),
         utmSource: cap(input.utmSource, 200),
         utmMedium: cap(input.utmMedium, 200),
         utmCampaign: cap(input.utmCampaign, 200),
@@ -456,6 +456,7 @@ export async function ingestLead(
         landingPage: cap(input.landingPage, 1000),
         referrer: cap(input.referrer, 1000),
         clickId: cap(input.clickId, 300),
+        ad: input.ad ?? null,
         returnedFromLeadId: returnedFrom,
       })
       .returning({ id: lead.id, number: lead.number, name: lead.name });

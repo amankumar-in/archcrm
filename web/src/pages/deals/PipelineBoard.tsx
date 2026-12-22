@@ -1010,6 +1010,7 @@ function DealCardView({ deal, overlay, rot = 0 }: { deal: DealCard; overlay?: bo
           {v}
         </span>
       ))}
+      {deal.waitingFor && <span className="dcard-extra text-warning">{labels.approvals.waiting(deal.waitingFor)}</span>}
       <span className="dcard-row">
         {on('owner') && deal.ownerName && <Initials name={deal.ownerName} small />}
         {rot > 0 && <span className="pd-rot">{t.daysShortD(rot)}</span>}

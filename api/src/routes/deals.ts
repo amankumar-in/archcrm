@@ -2,6 +2,7 @@ import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { carryLeadToDeal } from '../lib/spine.js';
 import { recordNumber } from '../lib/search.js';
+import { startProject } from '../lib/booking.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
@@ -11,12 +12,14 @@ import { cleanCustom, customBody, fieldsFor } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { dealFigures } from '../lib/figures.js';
 import { dealBase } from '../lib/counts.js';
-import { contact, deal, dealActivity, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
+import { contact, deal, dealActivity, dealApproval, deletedDeal, lead, leadActivity, membership, pipeline, pipelineStage, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { findOrCreateClient } from './contacts.js';
 import { leadOptionKeys } from '../modules/lead-options.js';
+import { OWNER_ROLE_KEY } from '../access/default-roles.js';
+import { ownerIds } from '../lib/purchase-log.js';
 import { canSeeRecord, recordScope } from '../lib/record-access.js';
 import { defaultPipelines, defaultStages, lostReasonKeys, lostReasons } from '../modules/deal-options.js';
 
@@ -48,12 +51,12 @@ async function loadPipelines(workspaceId: string) {
   return pipelines.map((p) => ({ ...p, stages: stages.filter((s) => s.pipelineId === p.id) }));
 }
 
-async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
+async function assertActiveMember(ctx: WorkspaceContext, userId: string, message = 'The owner must be an active user in your organization.') {
   const [m] = await db
     .select({ id: membership.id })
     .from(membership)
     .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
-  if (!m) throw badRequest('The owner must be an active user in your organization.');
+  if (!m) throw badRequest(message);
 }
 
 async function loadDeal(ctx: WorkspaceContext, id: string) {
@@ -62,6 +65,22 @@ async function loadDeal(ctx: WorkspaceContext, id: string) {
   const [row] = await db.select().from(deal).where(and(eq(deal.id, parsed.data), eq(deal.workspaceId, ctx.workspace.id)));
   if (!row || !canSeeRecord(ctx, row)) throw notFound('Deal');
   return row;
+}
+
+/** How a booking's project starts: its date, the type of job and how the advance was paid. */
+const startBody = z.object({ startDate: z.iso.date().optional(), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional(), withStages: z.boolean().optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() });
+
+/** Whether this person can put a deal in the stage without asking (its approvers and owners can). */
+export const mayEnter = (ctx: WorkspaceContext, stage: { approverIds: string[] }) => !stage.approverIds.length || stage.approverIds.includes(ctx.user.id) || ctx.role.key === OWNER_ROLE_KEY;
+
+/** Who is asked: the stage's approvers who still work here, else the owners. */
+async function approversOf(workspaceId: string, stage: { approverIds: string[] }) {
+  const rows = stage.approverIds.length
+    ? await db.select({ id: user.id, name: user.name }).from(membership).innerJoin(user, eq(user.id, membership.userId)).where(and(eq(membership.workspaceId, workspaceId), eq(membership.status, 'active'), inArray(membership.userId, stage.approverIds)))
+    : [];
+  if (rows.length) return rows;
+  const owners = await ownerIds(workspaceId);
+  return owners.length ? db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, owners)) : [];
 }
 
 async function stageIn(ctx: WorkspaceContext, stageId: string) {
@@ -121,6 +140,7 @@ async function createDeal(
 ) {
   const stage = await stageIn(ctx, input.stageId);
   if (stage.kind !== 'open') throw badRequest('New deals start in an open stage.');
+  if (!mayEnter(ctx, stage)) throw badRequest(`Moving into ${stage.name} needs approval. Start the deal in an earlier stage.`);
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deals:${ctx.workspace.id}`}))`);
     const [max] = await tx
@@ -169,7 +189,7 @@ async function markConverted(ctx: WorkspaceContext, leadId: string, dealNo: numb
 }
 
 /** New client entered on the deal form becomes a lead too, so calls and visits have a home. */
-async function createLeadForDeal(ctx: WorkspaceContext, input: { name: string; phone: string; source: string; ownerId: string | null; email?: string | null }) {
+async function createLeadForDeal(ctx: WorkspaceContext, input: { name: string; phone: string | null; source: string; ownerId: string | null; email?: string | null }) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
     const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
@@ -254,6 +274,8 @@ export async function dealRoutes(app: FastifyInstance) {
         createdAt: deal.createdAt,
         ownerId: deal.ownerId,
         ownerName: user.name,
+        /** The stage it is waiting for approval to enter. */
+        waitingFor: sql<string | null>`(select st.name from deal_approval a join pipeline_stage st on st.id = a.stage_id where a.deal_id = ${deal.id} and a.status = 'pending' limit 1)`,
         phone: lead.phone,
         leadId: deal.leadId,
         clientName: lead.name,
@@ -355,6 +377,7 @@ export async function dealRoutes(app: FastifyInstance) {
               kind: z.enum(['open', 'won', 'lost']),
               rottingDays: z.number().int().min(1).max(365).nullish(),
               requiredFields: z.array(z.string().max(80)).max(40).optional(),
+              approverIds: z.array(z.string().max(80)).max(20).optional(),
             }),
           )
           .min(3)
@@ -370,6 +393,7 @@ export async function dealRoutes(app: FastifyInstance) {
     if (!kinds.includes('open')) throw badRequest('Add at least one open stage.');
     const keep = new Set(body.stages.map((s) => s.id).filter(Boolean));
     for (const st of body.stages) if (st.id && !current.stages.some((c) => c.id === st.id)) throw badRequest('That stage does not belong to this pipeline.');
+    for (const uid of new Set(body.stages.flatMap((s) => s.approverIds ?? []))) await assertActiveMember(ctx, uid, 'Choose approvers who are active users in your organization.');
     const removed = current.stages.filter((s) => !keep.has(s.id));
     for (const st of removed) {
       const [used] = await db.select({ c: count() }).from(deal).where(eq(deal.stageId, st.id));
@@ -379,7 +403,7 @@ export async function dealRoutes(app: FastifyInstance) {
       await tx.update(pipeline).set({ name: body.name, ...(body.probabilityEnabled === undefined ? {} : { probabilityEnabled: body.probabilityEnabled }) }).where(eq(pipeline.id, current.id));
       for (const st of removed) await tx.delete(pipelineStage).where(eq(pipelineStage.id, st.id));
       for (const [position, st] of body.stages.entries()) {
-        const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position, rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null, requiredFields: st.requiredFields ?? [] };
+        const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position, rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null, requiredFields: st.requiredFields ?? [], approverIds: st.approverIds ?? current.stages.find((c) => c.id === st.id)?.approverIds ?? [] };
         if (st.id) await tx.update(pipelineStage).set(values).where(eq(pipelineStage.id, st.id));
         else await tx.insert(pipelineStage).values({ ...values, pipelineId: current.id });
       }
@@ -396,7 +420,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const [max] = await db.select({ v: sql<number>`coalesce(max(${pipeline.position}), -1)::int` }).from(pipeline).where(eq(pipeline.workspaceId, ctx.workspace.id));
     const created = await db.transaction(async (tx) => {
       const [p] = await tx.insert(pipeline).values({ workspaceId: ctx.workspace.id, name: `${current.name} (copy)`.slice(0, 80), position: (max?.v ?? -1) + 1, probabilityEnabled: current.probabilityEnabled }).returning();
-      await tx.insert(pipelineStage).values(current.stages.map((st, position) => ({ pipelineId: p!.id, name: st.name, probability: st.probability, kind: st.kind, rottingDays: st.rottingDays, requiredFields: st.requiredFields, position })));
+      await tx.insert(pipelineStage).values(current.stages.map((st, position) => ({ pipelineId: p!.id, name: st.name, probability: st.probability, kind: st.kind, rottingDays: st.rottingDays, requiredFields: st.requiredFields, approverIds: st.approverIds, position })));
       return p!;
     });
     return reply.code(201).send({ pipeline: created });
@@ -432,10 +456,11 @@ export async function dealRoutes(app: FastifyInstance) {
         contact: z
           .object({
             name: z.string().trim().min(1, 'Enter the client’s name.').max(120),
-            phone: z.string().trim().min(1, 'Enter the client’s phone number.'),
+            phone: z.string().trim().nullish(),
             email: z.string().trim().toLowerCase().nullish().transform((v) => v || null).pipe(z.email('Enter a valid email address.').nullable()),
             source: z.enum(leadOptionKeys.source),
           })
+          .refine((v) => v.phone || v.email, { path: ['phone'], message: 'Enter the client’s phone number or e-mail.' })
           .optional(),
       })
       .refine((v) => v.leadId || v.contact, { message: 'Choose a lead or add the client’s name and phone.', path: ['contact'] })
@@ -447,8 +472,8 @@ export async function dealRoutes(app: FastifyInstance) {
       const [l] = await db.select().from(lead).where(and(eq(lead.id, leadId), eq(lead.workspaceId, ctx.workspace.id)));
       if (!l || !canSeeRecord(ctx, l)) throw badRequest('That lead does not exist.');
     } else if (contact) {
-      const phone = normalizePhone(contact.phone);
-      if (!phone) throw new HttpError(400, 'invalid_input', 'Enter a valid phone number.');
+      const phone = contact.phone ? normalizePhone(contact.phone) : null;
+      if (contact.phone && !phone) throw new HttpError(400, 'invalid_input', 'Enter a valid phone number.');
       leadId = await createLeadForDeal(ctx, { name: contact.name, phone, email: contact.email ?? null, source: contact.source, ownerId: rest.ownerId === undefined ? ctx.user.id : rest.ownerId ?? null });
     }
     const created = await createDeal(ctx, { ...rest, leadId, custom }, 'Deal created');
@@ -529,19 +554,27 @@ export async function dealRoutes(app: FastifyInstance) {
     const merged = [...activities.map((a) => ({ ...a, asLead: false })), ...leadHistory].sort((a, z) => +new Date(z.createdAt) - +new Date(a.createdAt));
     // Quoted, billed, received and due for the deal, from the one source of figures.
     const figures = (await dealFigures([row.id])).get(row.id) ?? null;
-    return { deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId), figures };
+    const [waiting] = await db
+      .select({ id: dealApproval.id, stageId: dealApproval.stageId, createdAt: dealApproval.createdAt, requestedBy: dealApproval.requestedBy, byName: user.name })
+      .from(dealApproval)
+      .leftJoin(user, eq(user.id, dealApproval.requestedBy))
+      .where(and(eq(dealApproval.dealId, row.id), eq(dealApproval.status, 'pending')));
+    const toStage = waiting ? await stageIn(ctx, waiting.stageId) : null;
+    const approval = waiting && toStage ? { stageName: toStage.name, byName: waiting.byName, at: waiting.createdAt, canDecide: mayEnter(ctx, toStage), mine: waiting.requestedBy === ctx.user.id, approvers: (await approversOf(ctx.workspace.id, toStage)).map((p) => p.name) } : null;
+    return { approval, deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId), figures };
   });
 
-  app.patch<{ Params: { id: string } }>('/api/deals/:id', async (request) => {
-    const ctx = await requireMember(request);
-    assertCan(ctx, 'deals.edit');
-    const current = await loadDeal(ctx, request.params.id);
-    const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
+  /** Edits a deal. A move into a stage that needs approval is kept back until an approver says yes. */
+  const patchDeal = async (ctx: WorkspaceContext, id: string, raw: unknown, approved = false) => {
+    const current = await loadDeal(ctx, id);
+    const customIn = customBody.parse((raw as { custom?: unknown } | null)?.custom);
     const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'deal', customIn, current.custom);
     if (customNext) await db.update(deal).set({ custom: customNext }).where(eq(deal.id, current.id));
     // lostComment: Pipedrive's "Comments (optional)" in Mark as lost, saved as a note on the deal.
-    const { reopen, lostComment, ...body } = z.object({ ...dealFields, reopen: z.boolean().optional(), lostComment: z.string().trim().max(4000).optional() }).partial().parse(request.body);
+    const { reopen, lostComment, startProject: start, ...body } = z.object({ ...dealFields, startProject: startBody.nullish(), reopen: z.boolean().optional(), lostComment: z.string().trim().max(4000).optional() }).partial().parse(raw);
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
+    // Someone else approving the booking does not need this permission; the person who asked had it.
+    if (start && !approved) assertCan(ctx, 'projects.create');
 
     // The advance can be corrected after booking, but never be more than the deal value.
     const nextValue = body.value !== undefined ? body.value : current.value;
@@ -602,6 +635,16 @@ export async function dealRoutes(app: FastifyInstance) {
       }
       const reasonKey = body.lostReason ?? current.lostReason;
       if (to.kind === 'lost' && !(await reasonsFor(ctx.workspace.id, 'lost')).some((r) => r.key === reasonKey)) throw badRequest('Choose one of your organization’s reasons.');
+      if (!mayEnter(ctx, to)) {
+        const people = await approversOf(ctx.workspace.id, to);
+        await db.transaction(async (tx) => {
+          await tx.update(dealApproval).set({ status: 'cancelled', decidedAt: now() }).where(and(eq(dealApproval.dealId, current.id), eq(dealApproval.status, 'pending')));
+          await tx.insert(dealApproval).values({ workspaceId: ctx.workspace.id, dealId: current.id, stageId: to.id, change: raw as Record<string, unknown>, requestedBy: ctx.user.id });
+          await tx.insert(dealActivity).values({ ...base, type: 'note', body: `Asked for approval to move to ${to.name}` });
+        });
+        await notify(people.map((p) => p.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `needs your approval to move to ${to.name}`, recordType: 'deal', recordLabel: `D-${String(current.number).padStart(4, '0')} ${current.name}`, link: `/app/pipeline/${current.id}` });
+        return { deal: current, held: `Sent to ${people.map((p) => p.name).join(', ') || 'an owner'} for approval. The deal moves to ${to.name} once approved.` };
+      }
       const lostTo = body.lostTo ?? current.lostTo;
       const reason = to.kind === 'lost' ? `${await reasonLabel(ctx.workspace.id, 'lost', reasonKey)}${lostTo ? `, went with ${lostTo}` : ''}` : null;
       const booking = to.kind === 'won' ? `, advance ${inr(body.advanceAmount ?? current.advanceAmount ?? null)}` : '';
@@ -617,6 +660,8 @@ export async function dealRoutes(app: FastifyInstance) {
     }
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx.update(deal).set(patch).where(eq(deal.id, current.id)).returning();
+      // Moved another way: an earlier request no longer stands.
+      if (patch.pipelineId) await tx.update(dealApproval).set({ status: 'cancelled', decidedAt: now() }).where(and(eq(dealApproval.dealId, current.id), eq(dealApproval.status, 'pending')));
       if (changes.length) await tx.insert(dealActivity).values(changes);
       return row;
     });
@@ -628,7 +673,57 @@ export async function dealRoutes(app: FastifyInstance) {
     if (moved) {
       await notify([current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'stage', action: 'moved your deal', recordType: 'deal', recordLabel: dl, link: `/app/pipeline/${current.id}`, snippet: moved.body });
     }
-    return { deal: updated };
+    // Booked: the job's project starts with it. The booking stands even if that fails; the deal then offers Start project.
+    let started: { id: string } | null = null;
+    let projectError: string | null = null;
+    if (start && patch.bookedOn && updated) {
+      try {
+        const made = await startProject(ctx, { ...start, dealId: current.id });
+        started = { id: made.project.id };
+      } catch (e) {
+        if (!(e instanceof HttpError)) console.error('Project not started', current.id, e);
+        projectError = e instanceof HttpError ? e.message : 'The deal is booked, but its project could not be started. Use Start project on the deal.';
+      }
+    }
+    return { deal: updated, held: null, project: started, projectError };
+  };
+
+  app.patch<{ Params: { id: string } }>('/api/deals/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'deals.edit');
+    const result = await patchDeal(ctx, request.params.id, request.body);
+    return reply.code(result.held ? 202 : 200).send(result);
+  });
+
+  /** An approver lets the move happen or sends it back; the person who asked can withdraw it. */
+  app.post<{ Params: { id: string } }>('/api/deals/:id/approval', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'deals.view');
+    const { decision, note } = z.object({ decision: z.enum(['approve', 'reject', 'withdraw']), note: z.string().trim().max(1000).nullish() }).parse(request.body);
+    const current = await loadDeal(ctx, request.params.id);
+    const [a] = await db.select().from(dealApproval).where(and(eq(dealApproval.dealId, current.id), eq(dealApproval.status, 'pending')));
+    if (!a) throw badRequest('This deal is not waiting for approval.');
+    const stage = await stageIn(ctx, a.stageId);
+    if (decision === 'withdraw' ? a.requestedBy !== ctx.user.id && !mayEnter(ctx, stage) : !mayEnter(ctx, stage)) throw forbidden(decision === 'withdraw' ? 'Only the person who asked can withdraw this.' : 'You are not an approver for this stage.');
+    // Claimed first, so two approvers pressing together act once.
+    const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'cancelled';
+    const [claimed] = await db.update(dealApproval).set({ status, note: note || null, decidedBy: ctx.user.id, decidedAt: now() }).where(and(eq(dealApproval.id, a.id), eq(dealApproval.status, 'pending'))).returning({ id: dealApproval.id });
+    if (!claimed) throw badRequest('This was just answered by someone else.');
+    if (decision === 'approve') {
+      try {
+        await patchDeal(ctx, current.id, a.change, true);
+      } catch (e) {
+        // The deal changed since (a missing field, say): the request stays open and the approver sees why.
+        await db.update(dealApproval).set({ status: 'pending', note: null, decidedBy: null, decidedAt: null }).where(eq(dealApproval.id, a.id));
+        throw e;
+      }
+    }
+    const word = decision === 'approve' ? 'Approved the move to' : decision === 'reject' ? 'Did not approve the move to' : 'Withdrew the request to move to';
+    await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: current.id, type: 'note', body: `${word} ${stage.name}${note ? `: ${note}` : ''}`, createdBy: ctx.user.id });
+    if (decision !== 'withdraw') {
+      await notify([a.requestedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: decision === 'approve' ? `approved the move to ${stage.name}` : `did not approve the move to ${stage.name}`, recordType: 'deal', recordLabel: `D-${String(current.number).padStart(4, '0')} ${current.name}`, link: `/app/pipeline/${current.id}`, snippet: note || undefined });
+    }
+    return { deal: await loadDeal(ctx, current.id) };
   });
 
   app.delete<{ Params: { id: string } }>('/api/deals/:id', async (request, reply) => {

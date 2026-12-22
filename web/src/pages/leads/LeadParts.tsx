@@ -443,11 +443,13 @@ export function ContactCard({ lead, onEdit }: { lead: Lead; onEdit?: () => void 
   return (
     <RecordCard title={r.contact} action={onEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={onEdit} />}>
       <ul className="lcontact">
-        <li>
-          <PhoneIcon label={l.phone} size="small" color="currentColor" />
-          <a href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a>
-          <Copy text={lead.phone} />
-        </li>
+        {lead.phone && (
+          <li>
+            <PhoneIcon label={l.phone} size="small" color="currentColor" />
+            <a href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a>
+            <Copy text={lead.phone} />
+          </li>
+        )}
         {lead.email && (
           <li>
             <EmailIcon label={l.email} size="small" color="currentColor" />
@@ -455,14 +457,16 @@ export function ContactCard({ lead, onEdit }: { lead: Lead; onEdit?: () => void 
             <Copy text={lead.email} />
           </li>
         )}
-        <li>
-          <CommentIcon label={l.whatsapp} size="small" color="currentColor" />
-          <a href={whatsappUrl(lead.phone)} target="_blank" rel="noreferrer">
-            {formatPhone(lead.altPhone ?? lead.phone)}
-            <span className="cc-tag">{l.whatsapp}</span>
-          </a>
-          <Copy text={lead.altPhone ?? lead.phone} />
-        </li>
+        {(lead.altPhone ?? lead.phone) && (
+          <li>
+            <CommentIcon label={l.whatsapp} size="small" color="currentColor" />
+            <a href={whatsappUrl(lead.altPhone ?? lead.phone)} target="_blank" rel="noreferrer">
+              {formatPhone(lead.altPhone ?? lead.phone)}
+              <span className="cc-tag">{l.whatsapp}</span>
+            </a>
+            <Copy text={(lead.altPhone ?? lead.phone)!} />
+          </li>
+        )}
       </ul>
     </RecordCard>
   );

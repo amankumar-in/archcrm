@@ -46,6 +46,7 @@ import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { MapsLink } from '../../components/MapsLink';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
@@ -390,7 +391,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           ...(can('projects.edit') ? [{ key: 'report', label: todaysReport ? t.editReport : t.addReport, icon: EditIcon, onClick: () => setReportFor(todaysReport ?? 'new') }] : []),
           { key: 'photos', label: labels.hub.tabs.photos, icon: ImageIcon, onClick: () => setTab('photos') },
           ...(can('tasks.view') ? [{ key: 'task', label: labels.hub.tabs.board, icon: TaskIcon, onClick: () => setTab('board') }] : []),
-          ...(can('site_visits.create') ? [{ key: 'visit', label: labels.hub.tabs.visits, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?projectId=${p.id}`) }] : []),
+          ...(can('site_visits.create') ? [{ key: 'visit', label: labels.recordActions.visit!, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?projectId=${p.id}`) }] : []),
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: p.clientPhone ? `tel:${p.clientPhone}` : undefined, disabled: !p.clientPhone },
           { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: p.clientPhone ? whatsappUrl(p.clientPhone) : undefined, external: true, disabled: !p.clientPhone },
         ]}
@@ -456,7 +457,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 {p.siteAddress && shown('siteAddress') && (
                   <>
                     <dt>{t.siteAddress}</dt>
-                    <dd className="prewrap-inline">{p.siteAddress}</dd>
+                    <dd className="prewrap-inline">
+                      {p.siteAddress} <MapsLink address={p.siteAddress} />
+                    </dd>
                   </>
                 )}
                 {shown('manager') && (
@@ -1152,68 +1155,22 @@ function StageModal({ projectId, stage, onClose }: { projectId: string; stage: S
 }
 
 /** Project panel on a deal page: open the project, or start one. */
-export function DealProject({ dealId }: { dealId: string }) {
+export function DealProject({ dealId, onStart }: { dealId: string; onStart: () => void }) {
   const { can } = useSession();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [error, setError] = useState<Error | null>(null);
   const query = useQuery({ queryKey: ['projects', 'deal', dealId], queryFn: () => api<{ projects: ProjectRow[] }>(`/api/projects?dealId=${dealId}`) });
   const existing = query.data?.projects[0];
-  const [starting, setStarting] = useState(false);
-  const [start, setStart] = useState(() => ({ jobType: '' as string, startDate: new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10) }));
-  const begin = async () => {
-    try {
-      const res = await api<{ project: { id: string } }>('/api/projects', {
-        method: 'POST',
-        json: { dealId, startDate: start.startDate, ...(start.jobType && start.jobType !== 'custom' ? { jobType: start.jobType } : {}), withStages: start.jobType !== 'custom' },
-      });
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
-      navigate(`/app/projects/${res.project.id}`);
-    } catch (e) {
-      setError(e as Error);
-      setStarting(false);
-    }
-  };
   if (query.isPending) return null;
-  return (
-    <div className="stack-sm">
-      <ErrorNotice error={error} />
-      {existing ? (
-        <Link to={`/app/projects/${existing.id}`} className="followup-main">
-          <span className="followup-name">{`${projectNumber(existing.number)} · ${existing.name}`}</span>
-          <span className="followup-when">{[t.status[existing.status], t.progress(existing.progress), existing.currentStage ? t.current(existing.currentStage) : null].filter(Boolean).join(' · ')}</span>
-        </Link>
-      ) : (
-        can('projects.create') && (
-          <div>
-            <Button onClick={() => setStarting(true)}>{t.start}</Button>
-          </div>
-        )
-      )}
-      {starting && (
-        <ModalDialog onClose={() => setStarting(false)} width="small">
-          <ModalHeader>
-            <ModalTitle>{t.startTitle}</ModalTitle>
-          </ModalHeader>
-          <ModalBody>
-            <div className="form">
-              <SelectField
-                id="ps-type"
-                label={t.jobType}
-                options={[{ key: '', label: t.jobTypeAuto }, ...Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))]}
-                value={start.jobType}
-                onChange={(jobType) => setStart({ ...start, jobType: jobType ?? '' })}
-              />
-              <TextField id="ps-start" label={t.startDate} type="date" value={start.startDate} onChange={(startDate) => setStart({ ...start, startDate })} />
-            </div>
-          </ModalBody>
-          <ModalFooter>
-            <Button appearance="subtle" onClick={() => setStarting(false)}>{labels.common.cancel}</Button>
-            <Button appearance="primary" onClick={() => void begin()}>{t.start}</Button>
-          </ModalFooter>
-        </ModalDialog>
-      )}
+  return existing ? (
+    <Link to={`/app/projects/${existing.id}`} className="followup-main">
+      <span className="followup-name">{`${projectNumber(existing.number)} · ${existing.name}`}</span>
+      <span className="followup-when">{[t.status[existing.status], t.progress(existing.progress), existing.currentStage ? t.current(existing.currentStage) : null].filter(Boolean).join(' · ')}</span>
+    </Link>
+  ) : can('projects.create') ? (
+    <div>
+      <Button onClick={onStart}>{t.start}</Button>
     </div>
+  ) : (
+    <p className="muted">{labels.jobBooking.noProjectTitle}</p>
   );
 }
 

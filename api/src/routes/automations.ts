@@ -106,6 +106,8 @@ export function automationHooks(app: FastifyInstance) {
   const watched: Array<[RegExp, (typeof objects)[number], string]> = [
     [/^\/api\/leads(?:\/([0-9a-f-]{36}))?$/, 'lead', 'lead'],
     [/^\/api\/deals(?:\/([0-9a-f-]{36}))?$/, 'deal', 'deal'],
+    // An approved move changes the deal just as an edit does.
+    [/^\/api\/deals\/([0-9a-f-]{36})\/approval$/, 'deal', 'deal'],
     [/^\/api\/contacts(?:\/([0-9a-f-]{36}))?$/, 'contact', 'contact'],
     [/^\/api\/projects(?:\/([0-9a-f-]{36}))?$/, 'project', 'project'],
     [/^\/api\/tasks(?:\/([0-9a-f-]{36}))?$/, 'task', 'task'],
@@ -115,7 +117,7 @@ export function automationHooks(app: FastifyInstance) {
     const path = req.url.split('?')[0]!;
     for (const [re, object, table] of watched) {
       const m = re.exec(path);
-      if (m && ((req.method === 'POST' && !m[1]) || (req.method === 'PATCH' && m[1]))) return { object, table, id: m[1] ?? null };
+      if (m && ((req.method === 'POST' && !m[1]) || ((req.method === 'PATCH' || path.endsWith('/approval')) && m[1]))) return { object, table, id: m[1] ?? null };
     }
     return null;
   };
@@ -132,7 +134,8 @@ export function automationHooks(app: FastifyInstance) {
   });
   app.addHook('onSend', async (request, reply, payload) => {
     const m = match(request);
-    if (!m || reply.statusCode >= 300) return payload;
+    // 202: the change waits for approval, so nothing has happened yet.
+    if (!m || reply.statusCode >= 300 || reply.statusCode === 202) return payload;
     let id = m.id;
     if (!id && typeof payload === 'string') {
       try {
@@ -146,6 +149,7 @@ export function automationHooks(app: FastifyInstance) {
     const after = await rowOf(m.table, id);
     if (after) {
       const before = (request as FastifyRequest & { autoBefore?: Record<string, unknown> & { id: string } }).autoBefore ?? null;
+      if (request.url.includes('/approval') && before?.stageId === after.stageId) return payload;
       const actorId = (request as FastifyRequest & { user?: { id: string } }).user?.id ?? null;
       await runAutomations({ workspaceId: after.workspaceId, actorId, object: m.object, event: m.id ? 'updated' : 'created', before, after });
       // Webhook subscribers (Zapier, Make, the firm's own systems) hear about the same change.

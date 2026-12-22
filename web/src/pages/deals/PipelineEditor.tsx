@@ -17,6 +17,7 @@ import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import type { Pipeline } from '../../lib/deals';
+import { useMembers } from '../../lib/leads';
 
 const t = labels.pipelineEditor;
 type Kind = 'open' | 'won' | 'lost';
@@ -28,6 +29,7 @@ interface Draft {
   kind: Kind;
   rottingDays: number | null;
   requiredFields: string[];
+  approverIds: string[];
 }
 
 /**
@@ -49,11 +51,12 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
     { value: 'notes', label: t.reqNotes },
     ...dealFields.map((f) => ({ value: f.key, label: f.label })),
   ];
-  const [stages, setStages] = useState<Draft[]>(() => pipeline.stages.map((s) => ({ id: s.id, key: s.id, name: s.name, probability: s.probability, kind: s.kind as Kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [] })));
+  const [stages, setStages] = useState<Draft[]>(() => pipeline.stages.map((s) => ({ id: s.id, key: s.id, name: s.name, probability: s.probability, kind: s.kind as Kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [], approverIds: s.approverIds ?? [] })));
   const [dragging, setDragging] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const changed = name !== pipeline.name || withProbability !== (pipeline.probabilityEnabled ?? true) || JSON.stringify(stages.map(({ key: _k, ...s }) => s)) !== JSON.stringify(pipeline.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [] })));
+  const changed = name !== pipeline.name || withProbability !== (pipeline.probabilityEnabled ?? true) || JSON.stringify(stages.map(({ key: _k, ...s }) => s)) !== JSON.stringify(pipeline.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [], approverIds: s.approverIds ?? [] })));
+  const people = (useMembers().data?.members ?? []).filter((m) => m.status === 'active').map((m) => ({ value: m.userId, label: m.name }));
 
   const close = async () => {
     if (changed && !(await askConfirm({ title: t.discardTitle, body: t.discardBody, action: t.discard, danger: true }))) return;
@@ -70,7 +73,7 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
     setStages((list) => {
       const next = [...list];
       // A new stage always defaults to 100% (Pipedrive), placed among the open stages.
-      next.splice(i, 0, { key: `new-${Date.now()}`, name: t.newStage, probability: 100, kind: 'open', rottingDays: null, requiredFields: [] });
+      next.splice(i, 0, { key: `new-${Date.now()}`, name: t.newStage, probability: 100, kind: 'open', rottingDays: null, requiredFields: [], approverIds: [] });
       return next;
     });
   const moveTo = (from: string, to: string) =>
@@ -90,7 +93,7 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
     try {
       await api(`/api/pipelines/${pipeline.id}`, {
         method: 'PUT',
-        json: { name: name.trim(), probabilityEnabled: withProbability, stages: stages.map(({ id, name: n, probability, kind, rottingDays, requiredFields }) => ({ id, name: n.trim(), probability, kind, rottingDays, requiredFields })) },
+        json: { name: name.trim(), probabilityEnabled: withProbability, stages: stages.map(({ id, name: n, probability, kind, rottingDays, requiredFields, approverIds }) => ({ id, name: n.trim(), probability, kind, rottingDays, requiredFields, approverIds })) },
       });
       await Promise.all([queryClient.invalidateQueries({ queryKey: ['deals'] }), queryClient.invalidateQueries({ queryKey: ['pipelines'] })]);
       toast(t.saved, { kind: 'success' });
@@ -121,6 +124,23 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
       setError(e as Error);
     }
   };
+
+  /** Zoho CRM's approval process, per stage: a deal waits until one of these people approves it. */
+  const approvers = (s: Draft) => (
+    <label className="pe-field">
+      <span>{t.approvers}</span>
+      <Select
+        isMulti
+        spacing="compact"
+        aria-label={t.approversOf(s.name)}
+        placeholder={t.approversNone}
+        options={people}
+        value={people.filter((o) => s.approverIds.includes(o.value))}
+        onChange={(list) => patch(s.key, { approverIds: list.map((o) => o.value) })}
+      />
+      {s.approverIds.length > 0 && <span className="muted">{t.approversHint}</span>}
+    </label>
+  );
 
   return createPortal(
     <div className="pe-page" role="dialog" aria-modal="true" aria-label={t.title}>
@@ -212,12 +232,16 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
                         onChange={(list) => patch(s.key, { requiredFields: list.map((o) => o.value) })}
                       />
                     </label>
+                    {approvers(s)}
                     <Button appearance="subtle" spacing="compact" iconBefore={DeleteIcon} isDisabled={stages.filter((x) => x.kind === 'open').length <= 1} onClick={() => setStages((list) => list.filter((x) => x.key !== s.key))}>
                       {t.deleteStage}
                     </Button>
                   </>
                 ) : (
-                  <p className="pe-fixed-note">{s.kind === 'won' ? t.wonNote : t.lostNote}</p>
+                  <>
+                    <p className="pe-fixed-note">{s.kind === 'won' ? t.wonNote : t.lostNote}</p>
+                    {approvers(s)}
+                  </>
                 )}
               </div>
             </li>

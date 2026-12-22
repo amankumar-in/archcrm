@@ -8,13 +8,15 @@ import { linkLeadContact } from '../lib/spine.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { notify } from '../lib/notify.js';
 import { now, sqlNow, sqlStartOfTodayIst } from '../lib/clock.js';
+import { createReadStream } from 'node:fs';
+import { filePath } from './media.js';
 import { and, inArray, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { leadBase, openLead } from '../lib/counts.js';
-import { contact, deal, lead, leadActivity, membership, sequence, sequenceEnrollment, user } from '../db/schema/index.js';
+import { contact, deal, lead, project, leadActivity, membership, sequence, sequenceEnrollment, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -29,7 +31,9 @@ const optionalText = (max: number) =>
     .max(max)
     .nullish()
     .transform((v) => (v ? v : null));
-const phoneField = z.string().trim().transform((value, ctx) => {
+/** Empty is allowed: a lead needs a phone number or an e-mail, checked on the whole record. */
+const phoneField = z.string().trim().nullish().transform((value, ctx) => {
+  if (!value) return null;
   const normalized = normalizePhone(value);
   if (!normalized) {
     ctx.addIssue({ code: 'custom', message: 'Enter a valid phone number, for example 98765 43210.' });
@@ -37,6 +41,8 @@ const phoneField = z.string().trim().transform((value, ctx) => {
   }
   return normalized;
 });
+
+const NO_WAY_TO_REACH = 'Enter a phone number or an e-mail.';
 
 const leadFields = {
   name: z.string().trim().min(1, 'Enter a name.').max(120),
@@ -95,7 +101,8 @@ const createBody = z
   .refine((v) => v.status !== 'unqualified' || v.unqualifiedReason, {
     path: ['unqualifiedReason'],
     message: 'Choose why the lead is unqualified.',
-  });
+  })
+  .refine((v) => v.phone || v.email, { path: ['phone'], message: NO_WAY_TO_REACH });
 const updateBody = z.object(leadFields).partial();
 
 const listQuery = z.object({
@@ -169,9 +176,11 @@ async function assertContact(ctx: WorkspaceContext, contactId: string) {
   if (!c) throw badRequest('That contact does not exist.');
 }
 
-async function findDuplicates(ctx: WorkspaceContext, phones: string[], excludeId?: string) {
-  if (!phones.length) return [];
-  const phoneMatch = or(...phones.flatMap((p) => [eq(lead.phone, p), eq(lead.altPhone, p)]));
+/** Leads with one of these phone numbers. The e-mail counts too when there is no phone number to go by. */
+async function findDuplicates(ctx: WorkspaceContext, who: { phones?: (string | null | undefined)[]; email?: string | null }, excludeId?: string) {
+  const phones = (who.phones ?? []).filter((p): p is string => Boolean(p));
+  if (!phones.length && !who.email) return [];
+  const phoneMatch = phones.length ? or(...phones.flatMap((p) => [eq(lead.phone, p), eq(lead.altPhone, p)])) : sql`lower(${lead.email}) = ${who.email!.toLowerCase()}`;
   const rows = await db
     .select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, ownerId: lead.ownerId, createdBy: lead.createdBy, ownerName: user.name })
     .from(lead)
@@ -254,6 +263,7 @@ export async function leadRoutes(app: FastifyInstance) {
           name: lead.name,
           custom: lead.custom,
           phone: lead.phone,
+          email: lead.email,
           city: lead.city,
           locality: lead.locality,
           source: lead.source,
@@ -389,20 +399,22 @@ export async function leadRoutes(app: FastifyInstance) {
     for (const [i, r] of body.rows.entries()) {
       const name = (r.name ?? '').trim();
       const phone = normalizePhone(r.phone ?? '');
+      const mail = r.email?.trim().toLowerCase() ?? '';
+      const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) ? mail.slice(0, 200) : null;
       if (!name) {
         results.errors.push({ row: i + 2, message: 'Name is missing.' });
         continue;
       }
-      if (!phone) {
-        results.errors.push({ row: i + 2, message: 'Phone number is missing or not valid.' });
+      if (!phone && !email) {
+        results.errors.push({ row: i + 2, message: 'Phone number or e-mail is missing or not valid.' });
         continue;
       }
-      if (seen.has(phone) || (await findDuplicates(ctx, [phone])).length) {
+      const key = phone ?? email!;
+      if (seen.has(key) || (await findDuplicates(ctx, { phones: [phone], email })).length) {
         results.duplicates++;
         continue;
       }
-      seen.add(phone);
-      const email = r.email?.trim() || null;
+      seen.add(key);
       await db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
         const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
@@ -413,7 +425,7 @@ export async function leadRoutes(app: FastifyInstance) {
             number: (max?.value ?? 0) + 1,
             name: name.slice(0, 160),
             phone,
-            email: email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email.slice(0, 200) : null,
+            email,
             city: r.city?.trim().slice(0, 80) || null,
             locality: r.locality?.trim().slice(0, 120) || null,
             source: pick(leadOptions.sources, r.source) ?? body.source,
@@ -439,7 +451,7 @@ export async function leadRoutes(app: FastifyInstance) {
     assertCan(ctx, 'leads.view');
     const { phone, exclude } = z.object({ phone: z.string(), exclude: z.uuid().optional() }).parse(request.query);
     const normalized = normalizePhone(phone);
-    return { duplicates: normalized ? await findDuplicates(ctx, [normalized], exclude) : [] };
+    return { duplicates: normalized ? await findDuplicates(ctx, { phones: [normalized] }, exclude) : [] };
   });
 
   app.post('/api/leads', async (request, reply) => {
@@ -455,11 +467,11 @@ export async function leadRoutes(app: FastifyInstance) {
     if (body.status !== 'not_now') body.reengageOn = null;
 
     if (!allowDuplicate) {
-      const duplicates = await findDuplicates(ctx, [body.phone, body.altPhone].filter((p): p is string => Boolean(p)));
+      const duplicates = await findDuplicates(ctx, { phones: [body.phone, body.altPhone], email: body.email });
       if (duplicates.length) {
         return reply.code(409).send({
           code: 'duplicate',
-          message: 'A lead with this phone number already exists.',
+          message: body.phone ? 'A lead with this phone number already exists.' : 'A lead with this e-mail already exists.',
           duplicates,
         });
       }
@@ -518,13 +530,14 @@ export async function leadRoutes(app: FastifyInstance) {
         .where(eq(leadActivity.leadId, row.id))
         .orderBy(desc(leadActivity.createdAt))
         .limit(200),
-      findDuplicates(ctx, [row.phone, row.altPhone].filter((p): p is string => Boolean(p)), row.id),
+      findDuplicates(ctx, { phones: [row.phone, row.altPhone], email: row.email }, row.id),
       db.select({ id: deal.id, number: deal.number }).from(deal).where(eq(deal.leadId, row.id)),
     ]);
     const [referredBy] = row.referredById ? await db.select({ id: contact.id, name: contact.name }).from(contact).where(eq(contact.id, row.referredById)) : [];
     const [client] = row.contactId ? await db.select({ id: contact.id, name: contact.name, number: contact.number }).from(contact).where(eq(contact.id, row.contactId)) : [];
     // What the record page shows around the lead: its site visits and photos, the deal's quotations and counts for the tabs.
     const dealId = linkedDeal[0]?.id ?? null;
+    const [madeProject] = ctx.permissions.has('projects.view') ? await db.select({ id: project.id, number: project.number, name: project.name, status: project.status }).from(project).where(and(eq(project.workspaceId, ctx.workspace.id), dealId ? or(eq(project.leadId, row.id), eq(project.dealId, dealId)) : eq(project.leadId, row.id))).limit(1) : [];
     const [visits, photos, photoCount, quotes, counts, dealInfo, ownerImage] = await Promise.all([
       db.execute(sql`select id, number, purpose, status, scheduled_at as "scheduledAt", check_out_at as "completedAt", outcome, next_step as "nextStep",
         (select count(*)::int from site_media m where m.visit_id = site_visit.id and m.kind in ('photo', 'pano')) as "photoCount"
@@ -549,6 +562,7 @@ export async function leadRoutes(app: FastifyInstance) {
       activities,
       duplicates,
       deal: linkedDeal[0] ? { ...linkedDeal[0], ...(rowsOf(dealInfo)[0] ?? {}) } : null,
+      project: madeProject ?? null,
       referredBy: referredBy ?? null,
       client: client ?? null,
       visits: rowsOf(visits),
@@ -557,6 +571,18 @@ export async function leadRoutes(app: FastifyInstance) {
       quotations: rowsOf(quotes),
       counts: rowsOf(counts)[0] ?? { tasks: 0, documents: 0 },
     };
+  });
+
+  /** The picture of the ad this lead came from. */
+  app.get<{ Params: { id: string } }>('/api/leads/:id/ad-image', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'leads.view');
+    const row = await loadLead(ctx, request.params.id);
+    if (!row.ad?.image) throw notFound('Picture');
+    const ext = row.ad.image.split('.').pop();
+    reply.header('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    reply.header('Cache-Control', 'private, max-age=86400');
+    return reply.send(createReadStream(filePath(row.ad.image)));
   });
 
   app.patch<{ Params: { id: string } }>('/api/leads/:id', async (request) => {
@@ -588,6 +614,7 @@ export async function leadRoutes(app: FastifyInstance) {
     }
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
     if (body.referredById) await assertContact(ctx, body.referredById);
+    if (!(body.phone !== undefined ? body.phone : current.phone) && !(body.email !== undefined ? body.email : current.email)) throw badRequest(NO_WAY_TO_REACH);
 
     const changes: Array<typeof leadActivity.$inferInsert> = [];
     const base = { workspaceId: ctx.workspace.id, leadId: current.id, createdBy: ctx.user.id };
@@ -620,6 +647,10 @@ export async function leadRoutes(app: FastifyInstance) {
         .where(eq(lead.id, current.id))
         .returning();
       if (changes.length) await tx.insert(leadActivity).values(changes);
+      // The person in Contacts gets a phone number or e-mail they were missing.
+      if (row!.contactId && (body.phone || body.email)) {
+        await tx.update(contact).set({ phone: sql`coalesce(${contact.phone}, ${row!.phone})`, email: sql`coalesce(${contact.email}, ${row!.email})` }).where(eq(contact.id, row!.contactId));
+      }
       // The Call back task exists from the moment the lead is set to Not now, due on the re-engage day (My work, Calendar).
       if (body.status === 'not_now' && current.status !== 'not_now' && reengage) {
         await tx.execute(sql`insert into task (workspace_id, number, title, notes, lead_id, assigned_to, due_at, priority, status, created_by)
@@ -724,7 +755,10 @@ export async function leadRoutes(app: FastifyInstance) {
       body.body = emailLog(subject || ctx.workspace.name, body.body);
     }
     if (body.type === 'sms' && send) await sendSms(current.phone, body.body);
-    if (body.type === 'whatsapp' && send) await sendFromOrgNumber(ctx.workspace.id, current.phone, body.body, template);
+    if (body.type === 'whatsapp' && send) {
+      if (!current.phone) throw badRequest('Add a phone number first.');
+      await sendFromOrgNumber(ctx.workspace.id, current.phone, body.body, template);
+    }
     const outcomeLabel = body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : '';
 
     // A logged call moves a new lead along: connected means Contacted, anything else Attempting contact.

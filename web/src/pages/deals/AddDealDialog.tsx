@@ -16,7 +16,7 @@ import { formatPhone, leadNumber, useLeadOptions, useMembers } from '../../lib/l
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.addDeal;
-type Person = { value: string; label: string; name: string; phone?: string; isNew?: boolean };
+type Person = { value: string; label: string; name: string; phone?: string | null; isNew?: boolean };
 
 /**
  * Pipedrive's "Add deal" (pipeline-deals.md 6.10): a dialog, not a page. Left column: contact person (search an
@@ -61,7 +61,7 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
     if (!person) local.person = t.personRequired;
     if (!title.trim()) local.title = t.titleRequired;
     if (person?.isNew) {
-      if (!phone.trim()) local.phone = t.phoneRequired;
+      if (!phone.trim() && !email.trim()) local.phone = t.phoneRequired;
       if (!source) local.source = labels.leads.sourceRequired;
     }
     setErrors(local);
@@ -110,8 +110,8 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
                 defaultOptions
                 isClearable
                 loadOptions={async (input: string) => {
-                  const res = await api<{ leads: Array<{ id: string; name: string; phone: string; number: number }> }>(`/api/leads?status=all&pageSize=20&q=${encodeURIComponent(input)}`);
-                  return res.leads.map((x) => ({ value: x.id, name: x.name, phone: x.phone, label: `${x.name} · ${formatPhone(x.phone)} · ${leadNumber(x.number)}` }));
+                  const res = await api<{ leads: Array<{ id: string; name: string; phone: string | null; number: number }> }>(`/api/leads?status=all&pageSize=20&q=${encodeURIComponent(input)}`);
+                  return res.leads.map((x) => ({ value: x.id, name: x.name, phone: x.phone, label: [x.name, formatPhone(x.phone), leadNumber(x.number)].filter(Boolean).join(' · ') }));
                 }}
                 formatCreateLabel={(input: string) => t.addPerson(input)}
                 onCreateOption={(input: string) => pick({ value: `new:${input}`, label: t.newPersonLabel(input), name: input.trim(), isNew: true })}
@@ -155,7 +155,7 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
               <p className="muted">{t.pickPersonFirst}</p>
             ) : person.isNew ? (
               <>
-                <TextField id="ad-phone" label={t.phone} required type="tel" inputMode="tel" value={phone} onChange={setPhone} error={errors.phone} />
+                <TextField id="ad-phone" label={t.phone} type="tel" inputMode="tel" value={phone} onChange={setPhone} error={errors.phone} />
                 <TextField id="ad-email" label={t.email} type="email" value={email} onChange={setEmail} error={errors.email} />
                 <SelectField id="ad-source" label={labels.leads.source} required options={sources} value={source} onChange={setSource} error={errors.source} />
               </>

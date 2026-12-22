@@ -1406,3 +1406,11 @@ dl.qdoc-totals dd {
 .lightbox-audio audio {
   width: min(480px, 100%);
 }
+
+/* Maps, beside an address. */
+.maps-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  white-space: nowrap;
+}

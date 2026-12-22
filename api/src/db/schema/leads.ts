@@ -5,6 +5,14 @@ import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
 
+export interface LeadAd {
+  id: string | null;
+  headline: string | null;
+  body: string | null;
+  url: string | null;
+  image: string | null;
+}
+
 export const lead = pgTable(
   'lead',
   {
@@ -15,7 +23,8 @@ export const lead = pgTable(
     /** Short sequential number per firm, shown as L-0001. */
     number: integer('number').notNull(),
     name: text('name').notNull(),
-    phone: text('phone').notNull(),
+    /** Phone or e-mail: a website enquiry or a mail can come with only one of them. */
+    phone: text('phone'),
     altPhone: text('alt_phone'),
     email: text('email'),
     city: text('city'),
@@ -71,6 +80,8 @@ export const lead = pgTable(
     referrer: text('referrer'),
     /** Google click id (gclid) or Meta click id (fbclid). */
     clickId: text('click_id'),
+    /** The ad itself, as the client saw it (Meta). `image` is our saved copy, because Meta's picture links expire. */
+    ad: jsonb('ad').$type<LeadAd>(),
     /** When the lead passed the firm's first-response time limit without a response (and people were told). */
     responseLateAt: timestamp('response_late_at', { withTimezone: true }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),

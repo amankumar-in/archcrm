@@ -50,7 +50,7 @@ export async function documentMarkupRoutes(app: FastifyInstance) {
       document: { id: doc.id, title: doc.title, category: doc.category },
       revision: { revision: rev.revision, label: rev.label, fileName: rev.fileName, sizeBytes: rev.sizeBytes, uploadedAt: rev.createdAt, uploadedBy: uploader?.name ?? null, sha256: hash },
       response: { id: resp.id, decision: resp.decision, name: resp.name, note: resp.note, verifiedBy: resp.verifiedBy, ip: resp.ip, userAgent: resp.userAgent, at: resp.createdAt },
-      client: client ? { name: client.name, phoneEnd: client.phone.slice(-4) } : null,
+      client: client ? { name: client.name, phoneEnd: client.phone?.slice(-4) ?? '' } : null,
       issuedAt: now(),
     };
   });

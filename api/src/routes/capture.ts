@@ -1,3 +1,4 @@
+import { keepAd } from '../lib/ads.js';
 // Public endpoints that receive leads: Meta and Google Ads webhooks, IndiaMART push, portal webhooks,
 // hosted website forms, the lead API and forwarded emails. None of these use a session; each is
 // authenticated by the unguessable token in its URL, an API key, a signature or a shared secret.
@@ -12,10 +13,10 @@ import { leadSource, metaPage, projectPhoto, workspace } from '../db/schema/inde
 import { filePath } from './media.js';
 import { env } from '../env.js';
 import { receiveWhatsApp } from '../lib/whatsapp.js';
-import { ingestLead, mapAnswers, mapRecord, recordFailure, type CapturedLead, type LeadSourceRow } from '../lib/capture.js';
+import { firstPhone, ingestLead, mapAnswers, mapRecord, recordFailure, type CapturedLead, type LeadSourceRow } from '../lib/capture.js';
 import { parseLeadEmail } from '../lib/email-leads.js';
 import { mapIndiaMart, type IndiaMartRecord } from '../lib/indiamart.js';
-import { fetchFormName, fetchLead, metaEnabled, validSignature, type MetaLead } from '../lib/meta.js';
+import { fetchAd, fetchFormName, fetchLead, metaEnabled, validSignature, type MetaLead } from '../lib/meta.js';
 import { decrypt, safeEqual, sha256 } from '../lib/secrets.js';
 import { kindOf } from '../modules/capture-kinds.js';
 import { budgetBands, configurations, propertyTypes, serviceTypes } from '../modules/lead-options.js';
@@ -115,7 +116,10 @@ async function processMetaLead(change: { leadgen_id?: string | number; page_id?:
         const token = decrypt(page.pageToken);
         const lead = await fetchLead(leadgenId, token);
         const formName = lead.form_id ? await fetchFormName(lead.form_id, token) : null;
-        await ingestLead(source, mapMeta(lead, formName), { externalId: leadgenId, payload: { webhook: change, lead } });
+        const mapped = mapMeta(lead, formName);
+        const adId = str(lead.ad_id);
+        if (adId) mapped.ad = await keepAd(source.workspaceId, adId, () => fetchAd(adId, token));
+        await ingestLead(source, mapped, { externalId: leadgenId, payload: { webhook: change, lead } });
         lastError = null;
         break;
       } catch (err) {
@@ -330,8 +334,12 @@ export async function captureRoutes(app: FastifyInstance) {
     delete body.company_website;
     // Builder answers (q_…) are handled below, not as loose extra answers.
     const mapped = mapRecord(Object.fromEntries(Object.entries(body).filter(([k]) => !k.startsWith('q_'))));
-    if (!mapped.name || !mapped.phone) {
+    if (!mapped.name || (!mapped.phone && !mapped.email)) {
       return reply.code(400).send({ code: 'invalid_input', message: 'Enter your name and mobile number.' });
+    }
+    // A mistyped number is asked for again rather than quietly dropped.
+    if (mapped.phone && !firstPhone(mapped.phone)) {
+      return reply.code(400).send({ code: 'invalid_input', message: 'Enter a valid mobile number, for example 98765 43210.' });
     }
     // The builder's questions: required answers are checked; custom field answers go on the lead, free questions
     // into its requirements, so the salesperson sees every answer on the lead page.
@@ -344,7 +352,7 @@ export async function captureRoutes(app: FastifyInstance) {
     const free = questions.filter((q) => q.source === 'question' && shown(q) && answers(q.id)).map((q) => ({ label: q.label, value: answers(q.id)! }));
     if (free.length) mapped.extra = [...(mapped.extra ?? []), ...free];
     const result = await ingestLead(source, mapped, { payload: body });
-    if (result.outcome === 'rejected') return reply.code(400).send({ code: 'invalid_input', message: 'Enter a valid mobile number, for example 98765 43210.' });
+    if (result.outcome === 'rejected') return reply.code(400).send({ code: 'invalid_input', message: 'Enter a valid mobile number or e-mail.' });
     if (result.outcome === 'paused') return reply.code(404).send({ message: 'This form is not available.' });
     const custom = Object.fromEntries(questions.filter((q) => q.source === 'custom' && q.key && shown(q) && answers(q.id)).map((q) => [q.key!, q.type === 'select' ? (q.optionKeys[q.options.indexOf(answers(q.id)!)] ?? answers(q.id)) : q.type === 'checkbox' ? answers(q.id) === 'yes' : q.type === 'number' ? Number(answers(q.id)) : answers(q.id)]));
     if (result.leadId && Object.keys(custom).length) await db.execute(sql`update lead set custom = custom || ${JSON.stringify(custom)}::jsonb where id = ${result.leadId}`);
@@ -365,7 +373,7 @@ export async function captureRoutes(app: FastifyInstance) {
     const mapped = mapRecord({ ...rest, ...asRecord(answers) });
     mapped.leadSource = typeof sourceKey === 'string' ? sourceKey : null;
     if (!mapped.name) return reply.code(400).send({ code: 'invalid_input', message: 'name is required.' });
-    if (!mapped.phone) return reply.code(400).send({ code: 'invalid_input', message: 'phone is required.' });
+    if (!mapped.phone && !mapped.email) return reply.code(400).send({ code: 'invalid_input', message: 'phone or email is required.' });
     const result = await ingestLead(source, mapped, { externalId: str(external_id), payload: body, isTest: test === true });
     if (result.outcome === 'rejected') return reply.code(400).send({ code: 'invalid_input', message: result.message });
     if (result.outcome === 'paused') return reply.code(403).send({ code: 'paused', message: 'This lead source is paused in ArchCRM.' });

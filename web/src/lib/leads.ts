@@ -26,7 +26,8 @@ export interface LeadSummary {
   id: string;
   number: number;
   name: string;
-  phone: string;
+  phone: string | null;
+  email: string | null;
   city: string | null;
   locality: string | null;
   source: string;
@@ -78,6 +79,8 @@ export interface Lead extends LeadSummary {
   landingPage: string | null;
   referrer: string | null;
   clickId: string | null;
+  /** The ad itself, as the client saw it. */
+  ad: { headline: string | null; body: string | null; url: string | null; image: string | null } | null;
 }
 
 export interface LeadActivity {
@@ -112,7 +115,8 @@ export const labelOf = (list: Option[] | undefined, key: string | null | undefin
 export const leadNumber = (n: number) => `L-${String(n).padStart(4, '0')}`;
 
 /** +919876543210 → +91 98765 43210 */
-export function formatPhone(phone: string) {
+export function formatPhone(phone: string | null | undefined) {
+  if (!phone) return '';
   // Mobiles (6-9) as +91 98765 43210; landlines keep the 0 + area code form people know: 020 2567 1234.
   const mobile = /^\+91([6-9]\d{4})(\d{5})$/.exec(phone);
   if (mobile) return `+91 ${mobile[1]} ${mobile[2]}`;
@@ -126,7 +130,7 @@ export function formatPhone(phone: string) {
 }
 
 /** WhatsApp click-to-chat link (digits only, with country code). */
-export const whatsappUrl = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '')}`;
+export const whatsappUrl = (phone: string | null | undefined) => `https://wa.me/${(phone ?? '').replace(/\D/g, '')}`;
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
 const dateYearFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });

@@ -112,7 +112,7 @@ function EmailSetup({ source, portal }: { source: LeadSource; portal: string }) 
           `Gmail sends a confirmation code to that address. It appears under Recent deliveries on this page within a minute. Enter it in Gmail to confirm.`,
           `In Gmail, search for emails from ${sender} (for example by its sender address), choose Create filter, tick Forward it to, and pick the address above. Choose Create filter.`,
           `In Outlook, use Settings, then Mail, then Rules, and add a rule that forwards emails from ${sender} to the address above.`,
-          `Each forwarded email becomes a lead. If the email has no phone number, it is listed under Recent deliveries as not saved.`,
+          `Each forwarded email becomes a lead. If the email has neither a phone number nor an e-mail address to reply to, it is listed under Recent deliveries as not saved.`,
         ]}
       />
     </div>
@@ -160,7 +160,7 @@ function GoogleSetup({ source, googleKey }: { source: LeadSource; googleKey: str
           'Save the form. Do this for each lead form you run. One webhook URL can serve all your forms.',
         ]}
       />
-      <p className="muted">Make Phone number a required question on the form. Leads without a phone number are not saved.</p>
+      <p className="muted">Make Phone number a required question on the form. Leads with only an e-mail are saved too, but you cannot call them.</p>
     </div>
   );
 }
@@ -261,7 +261,7 @@ function ApiSetup({ source, apiKey }: { source: LeadSource; apiKey: string | nul
       <CopyField label="Example" value={example} multiline />
       <dl className="details details-wrap">
         <dt>name, phone</dt>
-        <dd>Required. Indian mobile numbers can be sent with or without +91.</dd>
+        <dd>Required. An email can be sent instead of a phone number. Indian mobile numbers can be sent with or without +91.</dd>
         <dt>email, city, locality, message</dt>
         <dd>Optional contact details and the enquiry.</dd>
         <dt>service, property_type, configuration, budget</dt>
@@ -277,7 +277,7 @@ function ApiSetup({ source, apiKey }: { source: LeadSource; apiKey: string | nul
         <dt>test</dt>
         <dd>Optional. true marks the lead as a test.</dd>
       </dl>
-      <p className="muted">Replies: 201 when a lead is saved, 200 when it was added to an open lead with the same phone or email, 400 when name or phone is missing, 401 for a wrong key.</p>
+      <p className="muted">Replies: 201 when a lead is saved, 200 when it was added to an open lead with the same phone or email, 400 when the name is missing, or both phone and email are, 401 for a wrong key.</p>
     </div>
   );
 }

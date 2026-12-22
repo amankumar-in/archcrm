@@ -40,6 +40,8 @@ import { dealNumber, inrShort } from '../../lib/deals';
 import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions } from '../../lib/leads';
 import { useRecent } from '../../lib/recent';
 import { labels } from '../../labels';
+import { MapsLink } from '../../components/MapsLink';
+import { CommissionCard } from '../purchase/Commissions';
 import { useSession } from '../../session/SessionProvider';
 import { LogActivity, RecordCard, type LogKind } from '../leads/LeadParts';
 
@@ -270,7 +272,7 @@ export function ContactRecord() {
                   .map(([, k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>
-                    <dd>{v || <span className="muted">—</span>}</dd>
+                    <dd>{v ? <>{v} {k === c.address && <MapsLink address={[v, x.city].filter(Boolean).join(', ')} />}</> : <span className="muted">—</span>}</dd>
                   </div>
                 ))}
               </dl>
@@ -368,6 +370,7 @@ export function ContactRecord() {
             {assoc(r.leadsTitle, d.leads.length, d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, text: `${leadNumber(l.number)} ${l.name}`, sub: labelOf(leadOptions?.statuses, l.status) })), can('leads.create') ? { label: r.newLead, to: `/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}` } : undefined)}
             {assoc(r.dealsTitle, d.deals.length, d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, text: `${dealNumber(dl.number)} ${dl.name}`, sub: [inrShort(dl.value), dl.closedAt ? r.closed : r.open].join(' · ') })))}
             <ContactRelationsCard contactId={x.id} canEdit={can('contacts.edit')} />
+            <CommissionCard contactId={x.id} />
             <PortalLinkCard contactId={x.id} vendor={x.type === 'vendor' || x.type === 'contractor'} />
             {can('tasks.view') && (
               <HsCard title={labels.tasks.title}>

@@ -1,3 +1,4 @@
+import { mediaSrc } from '../../components/media/Gallery';
 import { useFirmTypes } from '../auth/fields';
 import MobileIcon from '@atlaskit/icon/core/device-mobile';
 import { useLayout } from '../../lib/layouts';
@@ -32,6 +33,7 @@ import {
   type LeadActivity,
   timeAgo,
 } from '../../lib/leads';
+import { MapsLink } from '../../components/MapsLink';
 import { dealNumber, usePipelines } from '../../lib/deals';
 import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
@@ -84,9 +86,24 @@ function SourceDetails({ lead }: { lead: Lead }) {
     [l.clickId, lead.clickId],
   ];
   const filled = rows.filter(([, v]) => v);
-  if (!filled.length) return null;
+  const ad = lead.ad;
+  if (!filled.length && !ad) return null;
   return (
     <Panel title={l.sectionSource}>
+      {ad && (
+        <figure className="lead-ad" aria-label={l.adSeen}>
+          {ad.image && <img src={mediaSrc(`/api/leads/${lead.id}/ad-image`)} alt={l.adPicture} loading="lazy" />}
+          <figcaption>
+            {ad.headline && <strong>{ad.headline}</strong>}
+            {ad.body && <span className="lead-ad-text">{ad.body}</span>}
+            {ad.url && (
+              <a href={ad.url} target="_blank" rel="noreferrer noopener">
+                {l.adOpen}
+              </a>
+            )}
+          </figcaption>
+        </figure>
+      )}
       <dl className="details details-wrap">
         {filled.map(([label, value]) => (
           <Detail key={label} label={label}>
@@ -148,6 +165,7 @@ export function LeadDetail() {
         activities: LeadActivity[];
         duplicates: Duplicate[];
         deal: { id: string; number: number; value?: number | null; stageName?: string | null } | null;
+        project: { id: string; number: number; name: string; status: string } | null;
         referredBy: { id: string; name: string } | null;
         client: { id: string; name: string; number: number } | null;
         visits: LeadVisit[];
@@ -170,7 +188,7 @@ export function LeadDetail() {
   }, [loaded, logParam, setParams]);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { lead, activities, duplicates, deal, referredBy, client, following, visits, photos, photoCount, quotations, counts } = query.data;
+  const { lead, activities, duplicates, deal, project, referredBy, client, following, visits, photos, photoCount, quotations, counts } = query.data;
   const score = leadScore(lead, activities, visits);
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['lead', id] });
@@ -253,10 +271,12 @@ export function LeadDetail() {
               {lead.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
             </span>
             <span className="hs-sub">{[leadNumber(lead.number), [labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' '), place].filter(Boolean).join(' · ')}</span>
-            <span className="hs-line">
-              <a href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a>
-              <CopyText text={lead.phone} label={labels.hsLead.copyPhone} />
-            </span>
+            {lead.phone && (
+              <span className="hs-line">
+                <a href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a>
+                <CopyText text={lead.phone} label={labels.hsLead.copyPhone} />
+              </span>
+            )}
             {lead.email && (
               <span className="hs-line">
                 <a href={`mailto:${lead.email}`}>{lead.email}</a>
@@ -267,8 +287,8 @@ export function LeadDetail() {
         }
         buttons={[
           { key: 'note', label: labels.hsLead.note, icon: EditIcon, onClick: () => compose('note') },
-          { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}` },
-          { key: 'wa', label: l.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp') },
+          { key: 'call', label: l.call, icon: PhoneIcon, href: lead.phone ? `tel:${lead.phone}` : undefined, disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
+          { key: 'wa', label: l.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
           { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead.email, disabledReason: labels.hsRecord.noEmail },
           ...(smsOn ? [{ key: 'sms', label: labels.messages.sms, icon: MobileIcon, onClick: () => setMessage('sms'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone }] : []),
           { key: 'task', label: labels.hsLead.task, icon: TaskIcon, onClick: () => compose('task') },
@@ -450,7 +470,7 @@ export function LeadDetail() {
                     <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
                     <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
                     <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
-                    <Detail label={l.locality}>{place}</Detail>
+                    <Detail label={l.locality}>{place && <>{place} <MapsLink address={place} /></>}</Detail>
                   </dl>
                 </RecordCard>
                 <SitePhotos photos={photos} total={photoCount} />
@@ -489,6 +509,14 @@ export function LeadDetail() {
             <HsCard title={labels.hsLead.deals} count={deal ? 1 : 0} empty={labels.hsLead.noDeal} action={!deal && can('deals.create') && canEdit ? <HsAdd label={labels.hsLead.add} onClick={() => setConverting(true)} /> : undefined}>
               {deal && <Associated deal={deal} client={null} />}
             </HsCard>
+            {project && (
+              <HsCard title={labels.projects.title} count={1}>
+                <Link to={`/app/projects/${project.id}`} className="followup-main">
+                  <span className="followup-name">{`P-${String(project.number).padStart(4, '0')} · ${project.name}`}</span>
+                  <span className="followup-when">{labels.projects.status[project.status]}</span>
+                </Link>
+              </HsCard>
+            )}
             <LeadSequenceCard leadId={lead.id} canEdit={canEdit} />
             <HsCard title={labels.hsLead.visits} count={visits.length} empty={labels.leadRecord.noVisits} action={can('site_visits.create') ? <HsAdd label={labels.hsLead.add} onClick={() => navigate(`/app/site-visits/new?leadId=${lead.id}`)} /> : undefined}>
               <ul className="hs-assoc-list">

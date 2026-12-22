@@ -137,6 +137,11 @@ export async function parseLeadEmail(raw: string | Uint8Array | ArrayBuffer, env
     const found = [...text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)].map((m) => m[0].toLowerCase());
     lead.email = found.find((e) => !ignore.has(e) && !portalAddress.test(e) && e !== from?.toLowerCase()) ?? null;
   }
+  // A mail written by the client, not by a portal: the sender is the person to answer.
+  if (!lead.email && !lead.phone && !portal && from && !/^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?|alerts?)\b/i.test(from)) {
+    lead.email = from.toLowerCase();
+    if (!lead.name && email.from && 'name' in email.from && email.from.name) lead.name = email.from.name;
+  }
   if (!lead.message) {
     const body = text.replace(/\n{2,}/g, '\n').trim();
     lead.message = [subject, body.slice(0, 600)].filter(Boolean).join('\n');

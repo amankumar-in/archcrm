@@ -108,7 +108,7 @@ function Card({ lead, options, hidden, disabled }: { lead: LeadSummary; options?
         {lead.source && <span className="muted">{` · ${labelOf(options?.sources, lead.source)}`}</span>}
       </span>
       {requirement && <span className="lb-line">{requirement}</span>}
-      <span className="lb-line muted">{[formatPhone(lead.phone), [lead.locality, lead.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
+      <span className="lb-line muted">{[formatPhone(lead.phone) || lead.email, [lead.locality, lead.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
       <span className="lb-foot">
         {lead.ownerName && <Initials name={lead.ownerName} small />}
         <span className="muted">{t.created(formatDate(lead.createdAt))}</span>

@@ -67,13 +67,13 @@ interface BillRow {
   msmeDaysLeft: number | null;
 }
 
-type TabKey = 'vendors' | 'orders' | 'rates' | 'stock' | 'bills' | 'payments' | 'expenses' | 'credits' | 'ageing';
-const tabPath: Record<TabKey, string> = { vendors: '/app/purchase/vendors', orders: '/app/purchase', rates: '/app/purchase/rates', stock: '/app/purchase/stock', bills: '/app/purchase/bills', payments: '/app/purchase/payments', expenses: '/app/purchase/expenses', credits: '/app/purchase/credits', ageing: '/app/purchase/ageing' };
+type TabKey = 'vendors' | 'orders' | 'rates' | 'stock' | 'bills' | 'payments' | 'expenses' | 'credits' | 'commissions' | 'ageing';
+const tabPath: Record<TabKey, string> = { vendors: '/app/purchase/vendors', orders: '/app/purchase', rates: '/app/purchase/rates', stock: '/app/purchase/stock', bills: '/app/purchase/bills', payments: '/app/purchase/payments', expenses: '/app/purchase/expenses', credits: '/app/purchase/credits', commissions: '/app/purchase/commissions', ageing: '/app/purchase/ageing' };
 
 /** Tabs above the purchase lists (Zoho's Purchases group). Site staff see orders and their own expenses. */
 export function PurchaseTabs({ active }: { active: TabKey }) {
   const { can } = useSession();
-  const keys: TabKey[] = can('costs.view') ? ['vendors', 'orders', 'rates', 'stock', 'bills', 'payments', 'expenses', 'credits', 'ageing'] : ['orders', 'stock', 'expenses'];
+  const keys: TabKey[] = can('costs.view') ? ['vendors', 'orders', 'rates', 'stock', 'bills', 'payments', 'expenses', 'credits', 'commissions', 'ageing'] : ['orders', 'stock', 'expenses'];
   return (
     <nav className="stage-tabs" aria-label={labels.purchase.title}>
       {keys.map((k) => (

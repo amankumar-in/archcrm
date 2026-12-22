@@ -183,6 +183,39 @@ export async function billFromOrder(ctx: WorkspaceContext, orderId: string, opts
     return created;
 }
 
+/** Records a bill from a vendor. Used by the bill form and by commission owed to a referrer. */
+export async function createBill(ctx: WorkspaceContext, raw: unknown, extra: { vendorId?: string | null; projectId?: string | null }) {
+  const body = billBody.parse(raw);
+  if (extra.vendorId) {
+    const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, extra.vendorId), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!c) throw badRequest('That vendor does not exist.');
+  }
+  if (extra.projectId) {
+    const [pr] = await db.select({ id: project.id }).from(project).where(and(eq(project.id, extra.projectId), eq(project.workspaceId, ctx.workspace.id)));
+    if (!pr) throw badRequest('That project does not exist.');
+  }
+  // A bill typed with a vendor name still hangs off a vendor record (Zoho adds the vendor), so lists and statements add up.
+  if (!extra.vendorId && body.vendorName.trim()) extra.vendorId = await vendorContact(ctx, { name: body.vendorName.trim(), phone: null, gstin: body.vendorGstin ?? null, state: body.vendorState ?? null });
+  const terms = await vendorTerms(extra.vendorId ?? null);
+  const header = { ...body, paymentTermsDays: body.paymentTermsDays ?? (body.dueDate ? null : (terms?.paymentTermsDays ?? null)), tdsSection: body.tdsSection ?? terms?.tdsSection ?? null, tdsRate: body.tdsRate ?? terms?.tdsRate ?? null };
+  const dueDate = dueFor(header);
+  if (dueDate && dueDate < header.billDate) throw badRequest('The due date must be on or after the bill date.');
+  const { items, tdsAmount: _t, ...fields } = header;
+  const { totals, stored } = billTotals(items, ctx.workspace.state, header.vendorState, header);
+  const created = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bill:${ctx.workspace.id}`}))`);
+    const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseBill.number}), 0)::int` }).from(purchaseBill).where(eq(purchaseBill.workspaceId, ctx.workspace.id));
+    const [b] = await tx
+      .insert(purchaseBill)
+      .values({ ...fields, dueDate, workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, vendorId: extra.vendorId ?? null, projectId: extra.projectId ?? null, costCode: fields.costCode ?? items.find((i) => i.costCode)?.costCode ?? null, ...stored, createdBy: ctx.user.id })
+      .returning();
+    await tx.insert(purchaseBillItem).values(items.map((i, position) => ({ ...i, orderItemId: null, billId: b!.id, position, amount: lineAmount(i) })));
+    return b!;
+  });
+  await logPurchase(ctx.workspace.id, 'bill', created.id, `Bill created for ${rupees(totals.total)}`, ctx.user.id);
+  return created;
+}
+
 export async function purchaseBillRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: ATTACH_MAX, files: 1, fields: 2 } });
 
@@ -298,35 +331,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     assertCan(ctx, 'purchase.create');
     money(ctx);
     const extra = z.object({ vendorId: z.uuid().nullish(), projectId: z.uuid().nullish() }).parse(request.body);
-    const body = billBody.parse(request.body);
-    if (extra.vendorId) {
-      const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, extra.vendorId), eq(contact.workspaceId, ctx.workspace.id)));
-      if (!c) throw badRequest('That vendor does not exist.');
-    }
-    if (extra.projectId) {
-      const [pr] = await db.select({ id: project.id }).from(project).where(and(eq(project.id, extra.projectId), eq(project.workspaceId, ctx.workspace.id)));
-      if (!pr) throw badRequest('That project does not exist.');
-    }
-    // A bill typed with a vendor name still hangs off a vendor record (Zoho adds the vendor), so lists and statements add up.
-    if (!extra.vendorId && body.vendorName.trim()) extra.vendorId = await vendorContact(ctx, { name: body.vendorName.trim(), phone: null, gstin: body.vendorGstin ?? null, state: body.vendorState ?? null });
-    const terms = await vendorTerms(extra.vendorId ?? null);
-    const header = { ...body, paymentTermsDays: body.paymentTermsDays ?? (body.dueDate ? null : (terms?.paymentTermsDays ?? null)), tdsSection: body.tdsSection ?? terms?.tdsSection ?? null, tdsRate: body.tdsRate ?? terms?.tdsRate ?? null };
-    const dueDate = dueFor(header);
-    if (dueDate && dueDate < header.billDate) throw badRequest('The due date must be on or after the bill date.');
-    const { items, tdsAmount: _t, ...fields } = header;
-    const { totals, stored } = billTotals(items, ctx.workspace.state, header.vendorState, header);
-    const created = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bill:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseBill.number}), 0)::int` }).from(purchaseBill).where(eq(purchaseBill.workspaceId, ctx.workspace.id));
-      const [b] = await tx
-        .insert(purchaseBill)
-        .values({ ...fields, dueDate, workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, vendorId: extra.vendorId ?? null, projectId: extra.projectId ?? null, costCode: fields.costCode ?? items.find((i) => i.costCode)?.costCode ?? null, ...stored, createdBy: ctx.user.id })
-        .returning();
-      await tx.insert(purchaseBillItem).values(items.map((i, position) => ({ ...i, orderItemId: null, billId: b!.id, position, amount: lineAmount(i) })));
-      return b!;
-    });
-    await logPurchase(ctx.workspace.id, 'bill', created.id, `Bill created for ${rupees(totals.total)}`, ctx.user.id);
-    return reply.code(201).send({ bill: created });
+    return reply.code(201).send({ bill: await createBill(ctx, request.body, extra) });
   });
 
   app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/bill', async (request, reply) => {

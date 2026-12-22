@@ -88,8 +88,8 @@ function mergeChanges(existing: Record<string, unknown>, incoming: Record<string
   const set: Record<string, string> = {};
   for (const f of fields) {
     const v = incoming[f];
-    if (!v || f === 'phone') continue;
     const cur = existing[f];
+    if (!v || (f === 'phone' && cur)) continue;
     const empty = cur === null || cur === undefined || cur === '';
     if (empty || (fileWins && !keep.has(f) && cur !== v)) set[f] = v;
   }
@@ -184,8 +184,8 @@ export async function importRoutes(app: FastifyInstance) {
         continue;
       }
       if (body.preview) {
-        if (r.name && (obj === 'contacts' || r.phone)) toCreate++;
-        else result.errors.push({ row, message: r.name ? 'A lead needs a phone number.' : 'Name is missing.' });
+        if (r.name) toCreate++;
+        else result.errors.push({ row, message: 'Name is missing.' });
         continue;
       }
       if (!r.name) {
@@ -193,10 +193,6 @@ export async function importRoutes(app: FastifyInstance) {
         continue;
       }
       if (obj === 'leads') {
-        if (!r.phone) {
-          result.errors.push({ row, message: 'A lead needs a phone number.' });
-          continue;
-        }
         await db.transaction(async (tx) => {
           await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
           const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
@@ -206,7 +202,7 @@ export async function importRoutes(app: FastifyInstance) {
               workspaceId: ctx.workspace.id,
               number: (max?.value ?? 0) + 1,
               name: r.name!,
-              phone: r.phone!,
+              phone: r.phone,
               email: r.email,
               city: r.city,
               locality: r.locality,

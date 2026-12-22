@@ -2,6 +2,8 @@ import { carryToProject } from '../lib/spine.js';
 import { notify } from '../lib/notify.js';
 import { nextReceiptNumber } from '../lib/purchase-log.js';
 import { applyProjectCredits } from './invoices.js';
+import { mayEnter } from './deals.js';
+import { startProject } from '../lib/booking.js';
 // Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -287,6 +289,122 @@ function assertMoney(ctx: WorkspaceContext) {
   if (!ctx.permissions.has('costs.view')) throw forbidden('Your role cannot see or change client payments.');
 }
 
+/** New project, usually from a booked deal: client, site address and value are filled in, with the usual stages. A deal never gets a second one. */
+export async function createProject(ctx: WorkspaceContext, input: unknown): Promise<{ project: typeof project.$inferSelect; existing: boolean }> {
+  const raw = (input ?? {}) as Record<string, unknown>;
+  const fromDeal = z
+    .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() })
+    .parse({ dealId: raw.dealId, startDate: raw.startDate, withStages: raw.withStages, jobType: raw.jobType, mode: raw.mode, reference: raw.reference });
+  let defaults: Record<string, unknown> = {};
+  let leadId: string | null = null;
+  let contactId: string | null = null;
+  if (fromDeal.dealId) {
+    const [d] = await db.select().from(deal).where(and(eq(deal.id, fromDeal.dealId), eq(deal.workspaceId, ctx.workspace.id)));
+    if (!d) throw badRequest('That deal does not exist.');
+    const [existing] = await db.select().from(project).where(eq(project.dealId, d.id));
+    if (existing) return { project: existing, existing: true };
+    // Starting the project books the deal, so a stage that needs approval is not skipped this way.
+    const [won] = await db.select().from(pipelineStage).where(and(eq(pipelineStage.pipelineId, d.pipelineId), eq(pipelineStage.kind, 'won')));
+    if (won && d.stageId !== won.id && !mayEnter(ctx, won)) throw badRequest(`Moving into ${won.name} needs approval. Mark the deal as ${won.name.toLowerCase()} first; the project starts once it is approved.`);
+    const [l] = d.leadId ? await db.select().from(lead).where(eq(lead.id, d.leadId)) : [];
+    const [c] = d.contactId ? await db.select().from(contact).where(eq(contact.id, d.contactId)) : [];
+    const [visit] = await db
+      .select({ address: siteVisit.address })
+      .from(siteVisit)
+      .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), sql`${siteVisit.address} is not null and ${siteVisit.address} <> ''`, or(eq(siteVisit.dealId, d.id), d.leadId ? eq(siteVisit.leadId, d.leadId) : undefined)))
+      .orderBy(desc(siteVisit.scheduledAt))
+      .limit(1);
+    leadId = d.leadId;
+    contactId = d.contactId;
+    // What the client pays: the accepted quotation's total (with GST), else the deal value.
+    const [accepted] = await db
+      .select({ total: quotation.total, paymentTerms: quotation.paymentTerms })
+      .from(quotation)
+      .where(and(eq(quotation.dealId, d.id), eq(quotation.status, 'accepted')))
+      .orderBy(desc(quotation.version))
+      .limit(1);
+    const service = serviceTypes.find((x) => x.key === l?.service && x.key !== 'other')?.label;
+    const clientName = c?.name || l?.name || d.name;
+    defaults = {
+      // "Modular kitchen – Baner", so two jobs for one client can be told apart.
+      name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName && !/^(quotation|interior work)$/i.test(d.name) ? d.name : [clientName, l?.locality].filter(Boolean).join(' – ') || `${clientName} – interiors`),
+      clientName,
+      clientPhone: c?.phone || l?.phone || null,
+      siteAddress: visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
+      contractValue: accepted ? Math.round(accepted.total) : d.value,
+      managerId: d.ownerId,
+      jobType: fromDeal.jobType ?? templateFor(l?.service),
+      advance: d.advanceAmount,
+      bookedOn: d.bookedOn,
+      quoteTerms: accepted?.paymentTerms ?? null,
+    };
+  }
+  const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? 'full_home', startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
+  const template = jobTemplates[body.jobType];
+  await assertMember(ctx, body.managerId, 'project manager');
+  await assertMember(ctx, body.supervisorId, 'site supervisor');
+  const created = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`projects:${ctx.workspace.id}`}))`);
+    const [max] = await tx.select({ value: sql<number>`coalesce(max(${project.number}), 0)::int` }).from(project).where(eq(project.workspaceId, ctx.workspace.id));
+    let start = body.startDate ?? istToday();
+    const stages =
+      fromDeal.withStages && template
+        ? template.stages.map((s, position) => {
+            const plannedStart = start;
+            const plannedEnd = addDays(start, s.days - 1);
+            start = addDays(plannedEnd, 1);
+            return { name: s.name, position, plannedStart, plannedEnd };
+          })
+        : [];
+    const [row] = await tx
+      .insert(project)
+      .values({
+        ...body,
+        targetDate: body.targetDate ?? (stages.length ? stages[stages.length - 1]!.plannedEnd : null),
+        number: (max?.value ?? 0) + 1,
+        dealId: fromDeal.dealId ?? null,
+        leadId,
+        contactId,
+        workspaceId: ctx.workspace.id,
+        createdBy: ctx.user.id,
+      })
+      .returning();
+    if (stages.length) {
+      const saved = await tx.insert(projectStage).values(stages.map((s) => ({ ...s, projectId: row!.id }))).returning();
+      const milestones = await tx
+        .insert(projectMilestone)
+        .values(
+          // The payment plan the client agreed on the quotation ("50% booking advance, 40% when…, 10% on handover")
+          // becomes the schedule when it adds up to 100%; otherwise the job type's usual plan.
+          (stageTriggers(scheduleFromTerms(defaults.quoteTerms as string | null), template!.stages.map((x) => x.name)) ?? template!.milestones).map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })),
+        )
+        .returning();
+      // The booking advance already taken on the deal counts as received.
+      const advance = Number(defaults.advance ?? 0);
+      if (advance > 0) {
+        await tx.insert(projectPayment).values({
+          number: await nextReceiptNumber(ctx.workspace.id),
+          projectId: row!.id,
+          milestoneId: milestones[0]!.id,
+          amount: advance,
+          receivedOn: (defaults.bookedOn as string | null) ?? istToday(),
+          mode: fromDeal.mode ?? 'neft',
+          reference: fromDeal.reference || null,
+          note: 'Booking advance recorded on the deal',
+          createdBy: ctx.user.id,
+        });
+      }
+    }
+    await carryToProject(tx, ctx.workspace.id, row!.id, { dealId: fromDeal.dealId ?? null, leadId: leadId ?? null });
+    if (fromDeal.dealId) await bookDealForProject(tx, fromDeal.dealId, row!.number, row!.contractValue, ctx.user.id);
+    return row!;
+  });
+  if (fromDeal.dealId) {
+    await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: fromDeal.dealId, type: 'note', body: `Project ${projectNumber(created.number)} started`, createdBy: ctx.user.id });
+  }
+  return { project: created, existing: false };
+}
+
 export async function projectRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: MODEL_MAX, files: 1, fields: 8 } });
 
@@ -341,118 +459,12 @@ export async function projectRoutes(app: FastifyInstance) {
     };
   });
 
-  /** New project, usually from a booked deal: client, site address and value are filled in, with the usual stages. */
   app.post('/api/projects', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.create');
-    const raw = (request.body ?? {}) as Record<string, unknown>;
-    const fromDeal = z
-      .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional() })
-      .parse({ dealId: raw.dealId, startDate: raw.startDate, withStages: raw.withStages, jobType: raw.jobType });
-    let defaults: Record<string, unknown> = {};
-    let leadId: string | null = null;
-    let contactId: string | null = null;
-    if (fromDeal.dealId) {
-      const [d] = await db.select().from(deal).where(and(eq(deal.id, fromDeal.dealId), eq(deal.workspaceId, ctx.workspace.id)));
-      if (!d) throw badRequest('That deal does not exist.');
-      const [existing] = await db.select({ id: project.id }).from(project).where(eq(project.dealId, d.id));
-      if (existing) return reply.code(200).send({ project: existing, existing: true });
-      const [l] = d.leadId ? await db.select().from(lead).where(eq(lead.id, d.leadId)) : [];
-      const [c] = d.contactId ? await db.select().from(contact).where(eq(contact.id, d.contactId)) : [];
-      const [visit] = await db
-        .select({ address: siteVisit.address })
-        .from(siteVisit)
-        .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), sql`${siteVisit.address} is not null and ${siteVisit.address} <> ''`, or(eq(siteVisit.dealId, d.id), d.leadId ? eq(siteVisit.leadId, d.leadId) : undefined)))
-        .orderBy(desc(siteVisit.scheduledAt))
-        .limit(1);
-      leadId = d.leadId;
-      contactId = d.contactId;
-      // What the client pays: the accepted quotation's total (with GST), else the deal value.
-      const [accepted] = await db
-        .select({ total: quotation.total, paymentTerms: quotation.paymentTerms })
-        .from(quotation)
-        .where(and(eq(quotation.dealId, d.id), eq(quotation.status, 'accepted')))
-        .orderBy(desc(quotation.version))
-        .limit(1);
-      const service = serviceTypes.find((x) => x.key === l?.service && x.key !== 'other')?.label;
-      const clientName = c?.name || l?.name || d.name;
-      defaults = {
-        // "Modular kitchen – Baner", so two jobs for one client can be told apart.
-        name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName && !/^(quotation|interior work)$/i.test(d.name) ? d.name : [clientName, l?.locality].filter(Boolean).join(' – ') || `${clientName} – interiors`),
-        clientName,
-        clientPhone: c?.phone || l?.phone || null,
-        siteAddress: visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
-        contractValue: accepted ? Math.round(accepted.total) : d.value,
-        managerId: d.ownerId,
-        jobType: fromDeal.jobType ?? templateFor(l?.service),
-        advance: d.advanceAmount,
-        bookedOn: d.bookedOn,
-        quoteTerms: accepted?.paymentTerms ?? null,
-      };
-    }
-    const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? 'full_home', startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
-    const template = jobTemplates[body.jobType];
-    await assertMember(ctx, body.managerId, 'project manager');
-    await assertMember(ctx, body.supervisorId, 'site supervisor');
-    const created = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`projects:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ value: sql<number>`coalesce(max(${project.number}), 0)::int` }).from(project).where(eq(project.workspaceId, ctx.workspace.id));
-      let start = body.startDate ?? istToday();
-      const stages =
-        fromDeal.withStages && template
-          ? template.stages.map((s, position) => {
-              const plannedStart = start;
-              const plannedEnd = addDays(start, s.days - 1);
-              start = addDays(plannedEnd, 1);
-              return { name: s.name, position, plannedStart, plannedEnd };
-            })
-          : [];
-      const [row] = await tx
-        .insert(project)
-        .values({
-          ...body,
-          targetDate: body.targetDate ?? (stages.length ? stages[stages.length - 1]!.plannedEnd : null),
-          number: (max?.value ?? 0) + 1,
-          dealId: fromDeal.dealId ?? null,
-          leadId,
-          contactId,
-          workspaceId: ctx.workspace.id,
-          createdBy: ctx.user.id,
-        })
-        .returning();
-      if (stages.length) {
-        const saved = await tx.insert(projectStage).values(stages.map((s) => ({ ...s, projectId: row!.id }))).returning();
-        const milestones = await tx
-          .insert(projectMilestone)
-          .values(
-            // The payment plan the client agreed on the quotation ("50% booking advance, 40% when…, 10% on handover")
-            // becomes the schedule when it adds up to 100%; otherwise the job type's usual plan.
-            (stageTriggers(scheduleFromTerms(defaults.quoteTerms as string | null), template!.stages.map((x) => x.name)) ?? template!.milestones).map((m, position) => ({ projectId: row!.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (saved.find((x) => x.position === m.stage)?.id ?? null), position })),
-          )
-          .returning();
-        // The booking advance already taken on the deal counts as received.
-        const advance = Number(defaults.advance ?? 0);
-        if (advance > 0) {
-          await tx.insert(projectPayment).values({
-            number: await nextReceiptNumber(ctx.workspace.id),
-            projectId: row!.id,
-            milestoneId: milestones[0]!.id,
-            amount: advance,
-            receivedOn: (defaults.bookedOn as string | null) ?? istToday(),
-            mode: 'neft',
-            note: 'Booking advance recorded on the deal',
-            createdBy: ctx.user.id,
-          });
-        }
-      }
-      await carryToProject(tx, ctx.workspace.id, row!.id, { dealId: fromDeal.dealId ?? null, leadId: leadId ?? null });
-      if (fromDeal.dealId) await bookDealForProject(tx, fromDeal.dealId, row!.number, row!.contractValue, ctx.user.id);
-      return row!;
-    });
-    if (fromDeal.dealId) {
-      await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: fromDeal.dealId, type: 'note', body: `Project ${projectNumber(created.number)} started`, createdBy: ctx.user.id });
-    }
-    return reply.code(201).send({ project: created });
+    const { setUp } = z.object({ setUp: z.boolean().default(false) }).parse(request.body ?? {});
+    const made = setUp ? await startProject(ctx, request.body) : await createProject(ctx, request.body);
+    return reply.code(made.existing ? 200 : 201).send(made.existing ? made : { project: made.project });
   });
 
   app.get<{ Params: { id: string } }>('/api/projects/:id', async (request) => {

@@ -20,6 +20,7 @@ import { SwipeRow } from '../../components/SwipeRow';
 import { RestoreRecordsPanel } from '../../components/RecordHistory';
 import { DataTable } from '../../components/DataTable';
 import PhoneIcon from '@atlaskit/icon/core/phone';
+import EmailIcon from '@atlaskit/icon/core/email';
 import Lozenge from '../../components/Lozenge';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -180,8 +181,9 @@ function LeadsTable() {
             ]}
             rowActions={(x) => (
               <span className="quick-actions">
-                <LinkIconButton spacing="compact" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${l.call} ${x.name}`} appearance="subtle" />
-                <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${x.name}`} appearance="subtle" />
+                {!x.phone && x.email && <LinkIconButton spacing="compact" href={`mailto:${x.email}`} icon={EmailIcon} label={`${labels.leadRecord.email} ${x.name}`} appearance="subtle" />}
+                {x.phone && <LinkIconButton spacing="compact" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${l.call} ${x.name}`} appearance="subtle" />}
+                {x.phone && <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${x.name}`} appearance="subtle" />}
               </span>
             )}
             bulk={[
@@ -404,11 +406,11 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
           <Link to={`/app/leads/${lead.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>
             {lead.name}
           </Link>
-          <span className="cell-sub">{[leadNumber(lead.number), formatPhone(lead.phone)].join(' · ')}</span>
+          <span className="cell-sub">{[leadNumber(lead.number), formatPhone(lead.phone) || lead.email].filter(Boolean).join(' · ')}</span>
         </span>
       );
     case 'phone':
-      return <>{formatPhone(lead.phone)}</>;
+      return <>{formatPhone(lead.phone) || '—'}</>;
     case 'source':
       return <>{labelOf(options?.sources, lead.source)}</>;
     case 'requirement':
@@ -449,8 +451,12 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
     <SwipeRow
       className="lead-card-item"
       actions={[
-        { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}`, tone: 'success' },
-        { key: 'wa', label: l.whatsapp, icon: CommentIcon, href: whatsappUrl(lead.phone), external: true, tone: 'success' },
+        ...(lead.phone
+          ? [
+              { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}`, tone: 'success' as const },
+              { key: 'wa', label: l.whatsapp, icon: CommentIcon, href: whatsappUrl(lead.phone), external: true, tone: 'success' as const },
+            ]
+          : [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: `mailto:${lead.email}`, tone: 'success' as const }]),
         { key: 'log', label: labels.swipe.logCall, icon: EditIcon, onClick: () => navigate(`/app/leads/${lead.id}?log=call`), tone: 'brand' },
         { key: 'task', label: labels.swipe.task, icon: TaskIcon, onClick: () => navigate(`/app/leads/${lead.id}?log=task`), tone: 'neutral' },
       ]}
@@ -460,7 +466,7 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
           <span className="lead-card-name">{lead.name}</span>
           <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
         </span>
-        <span className="lead-card-sub">{[formatPhone(lead.phone), place].filter(Boolean).join(' · ')}</span>
+        <span className="lead-card-sub">{[formatPhone(lead.phone) || lead.email, place].filter(Boolean).join(' · ')}</span>
         <span className="lead-card-meta">
           <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
           <span>{labelOf(options?.sources, lead.source)}</span>
@@ -468,8 +474,14 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
         </span>
       </Link>
       <span className="lead-card-actions">
-        <LinkIconButton href={`tel:${lead.phone}`} icon={PhoneIcon} label={`${l.call} ${lead.name}`} appearance="subtle" />
-        <LinkIconButton href={whatsappUrl(lead.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${lead.name}`} appearance="subtle" />
+        {lead.phone ? (
+          <>
+            <LinkIconButton href={`tel:${lead.phone}`} icon={PhoneIcon} label={`${l.call} ${lead.name}`} appearance="subtle" />
+            <LinkIconButton href={whatsappUrl(lead.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${lead.name}`} appearance="subtle" />
+          </>
+        ) : (
+          <LinkIconButton href={`mailto:${lead.email}`} icon={EmailIcon} label={`${labels.leadRecord.email} ${lead.name}`} appearance="subtle" />
+        )}
       </span>
     </SwipeRow>
   );

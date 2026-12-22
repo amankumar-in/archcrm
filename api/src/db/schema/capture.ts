@@ -146,3 +146,21 @@ export const metaPage = pgTable(
   },
   (t) => [uniqueIndex('meta_page_ws_page_idx').on(t.workspaceId, t.pageId), index('meta_page_page_idx').on(t.pageId)],
 );
+
+/**
+ * What the firm calls a campaign, ad or form, and the service it advertises. Google sends only id numbers, so a name given
+ * once shows on every lead from it; the service fills "What do they want" when the client did not say.
+ */
+export const adLabel = pgTable(
+  'ad_label',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspace.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'campaign' | 'ad' | 'form'>().notNull(),
+    /** As the ad platform sent it. */
+    raw: text('raw').notNull(),
+    name: text('name').notNull(),
+    service: text('service'),
+  },
+  (t) => [uniqueIndex('ad_label_raw_idx').on(t.workspaceId, t.kind, t.raw)],
+);

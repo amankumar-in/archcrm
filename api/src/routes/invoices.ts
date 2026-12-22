@@ -359,6 +359,105 @@ export async function applyProjectCredits(projectId: string, onlyInvoiceId?: str
   return applied;
 }
 
+/** A draft invoice for a project's payment stage, a quotation or a contact. */
+export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
+  const body = z
+    .object({ kind: z.enum(['tax', 'proforma', 'retainer']).default('tax'), projectId: z.uuid().optional(), quotationId: z.uuid().optional(), milestoneId: z.uuid().optional(), contactId: z.uuid().optional(), clientName: z.string().trim().max(160).optional() })
+    .parse(input ?? {});
+  const date = istToday();
+  let values: Partial<typeof invoice.$inferInsert> = {};
+  let items: Array<Omit<z.infer<typeof itemBody>, 'discountAmount'> & { discountAmount?: number | null }> = [];
+  if (body.projectId || body.milestoneId) {
+    const [m] = body.milestoneId ? await db.select().from(projectMilestone).where(eq(projectMilestone.id, body.milestoneId)) : [];
+    const projectId = body.projectId ?? m?.projectId;
+    const [p] = projectId ? await db.select().from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, ctx.workspace.id))) : [];
+    if (!p || (m && m.projectId !== p.id)) throw badRequest('That project does not exist.');
+    values = { ...(await projectClient(ctx, p)), milestoneId: m?.id ?? null };
+    if (m) items = await milestoneItems(p, m);
+  } else if (body.quotationId) {
+    const [q] = await db.select().from(quotation).where(and(eq(quotation.id, body.quotationId), eq(quotation.workspaceId, ctx.workspace.id)));
+    if (!q) throw badRequest('That quotation does not exist.');
+    const [p] = q.dealId ? await db.select({ id: project.id }).from(project).where(eq(project.dealId, q.dealId)) : [];
+    values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: q.placeOfSupply };
+    const qi = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position));
+    // Optional lines the client did not pick stay off the invoice; the quote-level discount is folded into each line.
+    const counted = qi.filter((i) => !i.optional || i.selected);
+    const afterLines = counted.reduce((sum, i) => sum + Number(i.amount), 0);
+    const factor = afterLines > 0 ? (Number(q.taxable) - Number(q.shipping)) / afterLines : 1;
+    items = counted.map((i) => ({
+      description: i.section ? `${i.section}: ${i.description}` : i.description,
+      hsnSac: i.hsnSac,
+      unit: i.unit,
+      quantity: Number(i.quantity),
+      rate: Number(i.rate),
+      // The line's own discount and its share of the quote discount, in rupees, so the invoice matches the quote.
+      discountPercent: 0,
+      discountAmount: Math.round((Number(i.quantity) * Number(i.rate) - Number(i.amount) * Math.min(1, factor)) * 100) / 100,
+      gstRate: Number(i.gstRate),
+    }));
+    if (q.shipping > 0) items.push({ description: 'Transport and handling', hsnSac: '996511', unit: 'lumpsum', quantity: 1, rate: q.shipping, discountPercent: 0, discountAmount: null, gstRate: Number(q.shippingGstRate) });
+  } else if (body.contactId) {
+    const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
+    if (!c) throw badRequest('That contact does not exist.');
+    values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? ctx.workspace.state };
+  }
+  const [row] = await db
+    .insert(invoice)
+    .values({
+      clientName: body.clientName ?? '',
+      placeOfSupply: ctx.workspace.state,
+      ...values,
+      workspaceId: ctx.workspace.id,
+      kind: body.kind,
+      invoiceDate: date,
+      dueDate: addDays(date, body.kind === 'tax' ? 15 : 7),
+      terms: defaultInvoiceTerms,
+      createdBy: ctx.user.id,
+    })
+    .returning();
+  if (items.length) await saveItems(row!, items, ctx.workspace.state);
+  await logPurchase(ctx.workspace.id, 'invoice', row!.id, 'Draft created', ctx.user.id);
+  return row!;
+}
+
+/** Gives a draft its number, or sends it to an owner when it is above the firm's limit. */
+export async function issueInvoice(ctx: WorkspaceContext, id: string) {
+  const inv = await loadInvoice(ctx, id);
+  if (inv.status !== 'draft') throw badRequest('This invoice has already been issued.');
+  const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
+  if (!count?.n || Number(inv.total) <= 0) throw badRequest('Add items with amounts before issuing the invoice.');
+  if (inv.kind === 'credit_note' && !inv.creditReason) throw badRequest('Choose the reason for the credit note.');
+  if (inv.kind === 'debit_note') {
+    if (!inv.creditReason) throw badRequest('Choose the reason for the debit note.');
+    const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
+    if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this debit note adds to is no longer active.');
+  }
+  if (inv.kind === 'credit_note') {
+    const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
+    if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this credit note reduces is no longer active.');
+    const settled = (await paidByInvoice([orig.id])).get(orig.id) ?? 0;
+    const room = Math.round((Number(orig.total) - settled) * 100) / 100;
+    if (Number(inv.total) > room + 0.005) throw badRequest(`This credit note is more than the ₹${room.toLocaleString('en-IN')} still open on ${orig.number}. Remove a payment first, or refund the extra outside ArchCRM.`);
+  }
+  if (inv.kind !== 'proforma' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your organization’s GSTIN in Settings before issuing a tax invoice with GST.');
+  if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
+  // Approvals: an invoice above the firm's limit goes to an owner before it gets a number (Zoho's Submit for Approval).
+  const limit = ctx.workspace.invoiceApprovalLimit;
+  if (limit !== null && inv.kind === 'tax' && Number(inv.total) > limit && ctx.role.key !== OWNER_ROLE_KEY && !inv.approvedAt) {
+    const [held] = await db.update(invoice).set({ status: 'pending_approval', submittedBy: ctx.user.id }).where(eq(invoice.id, inv.id)).returning();
+    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Submitted for approval (₹${Number(inv.total).toLocaleString('en-IN')} is above the ₹${limit.toLocaleString('en-IN')} limit)`, ctx.user.id);
+    await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'invoice', recordLabel: `${inv.clientName} ₹${Number(inv.total).toLocaleString('en-IN')}`, link: `/app/invoices/${inv.id}` });
+    return { invoice: held, pendingApproval: true };
+  }
+  const row = await numberAndIssue(ctx.workspace.id, inv);
+  if (inv.kind === 'credit_note' && inv.creditForId) {
+    const [orig] = await db.select().from(invoice).where(eq(invoice.id, inv.creditForId));
+    if (orig) await settle(orig);
+  }
+  await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Issued as ${row.number}`, ctx.user.id);
+  return { invoice: row };
+}
+
 export async function invoiceRoutes(app: FastifyInstance) {
   app.get('/api/invoices', async (request) => {
     const ctx = await requireMember(request);
@@ -466,63 +565,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   app.post('/api/invoices', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.create');
-    const body = z
-      .object({ kind: z.enum(['tax', 'proforma', 'retainer']).default('tax'), projectId: z.uuid().optional(), quotationId: z.uuid().optional(), milestoneId: z.uuid().optional(), contactId: z.uuid().optional(), clientName: z.string().trim().max(160).optional() })
-      .parse(request.body ?? {});
-    const date = istToday();
-    let values: Partial<typeof invoice.$inferInsert> = {};
-    let items: Array<Omit<z.infer<typeof itemBody>, 'discountAmount'> & { discountAmount?: number | null }> = [];
-    if (body.projectId || body.milestoneId) {
-      const [m] = body.milestoneId ? await db.select().from(projectMilestone).where(eq(projectMilestone.id, body.milestoneId)) : [];
-      const projectId = body.projectId ?? m?.projectId;
-      const [p] = projectId ? await db.select().from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, ctx.workspace.id))) : [];
-      if (!p || (m && m.projectId !== p.id)) throw badRequest('That project does not exist.');
-      values = { ...(await projectClient(ctx, p)), milestoneId: m?.id ?? null };
-      if (m) items = await milestoneItems(p, m);
-    } else if (body.quotationId) {
-      const [q] = await db.select().from(quotation).where(and(eq(quotation.id, body.quotationId), eq(quotation.workspaceId, ctx.workspace.id)));
-      if (!q) throw badRequest('That quotation does not exist.');
-      const [p] = q.dealId ? await db.select({ id: project.id }).from(project).where(eq(project.dealId, q.dealId)) : [];
-      values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: q.placeOfSupply };
-      const qi = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position));
-      // Optional lines the client did not pick stay off the invoice; the quote-level discount is folded into each line.
-      const counted = qi.filter((i) => !i.optional || i.selected);
-      const afterLines = counted.reduce((sum, i) => sum + Number(i.amount), 0);
-      const factor = afterLines > 0 ? (Number(q.taxable) - Number(q.shipping)) / afterLines : 1;
-      items = counted.map((i) => ({
-        description: i.section ? `${i.section}: ${i.description}` : i.description,
-        hsnSac: i.hsnSac,
-        unit: i.unit,
-        quantity: Number(i.quantity),
-        rate: Number(i.rate),
-        // The line's own discount and its share of the quote discount, in rupees, so the invoice matches the quote.
-        discountPercent: 0,
-        discountAmount: Math.round((Number(i.quantity) * Number(i.rate) - Number(i.amount) * Math.min(1, factor)) * 100) / 100,
-        gstRate: Number(i.gstRate),
-      }));
-      if (q.shipping > 0) items.push({ description: 'Transport and handling', hsnSac: '996511', unit: 'lumpsum', quantity: 1, rate: q.shipping, discountPercent: 0, discountAmount: null, gstRate: Number(q.shippingGstRate) });
-    } else if (body.contactId) {
-      const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
-      if (!c) throw badRequest('That contact does not exist.');
-      values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? ctx.workspace.state };
-    }
-    const [row] = await db
-      .insert(invoice)
-      .values({
-        clientName: body.clientName ?? '',
-        placeOfSupply: ctx.workspace.state,
-        ...values,
-        workspaceId: ctx.workspace.id,
-        kind: body.kind,
-        invoiceDate: date,
-        dueDate: addDays(date, body.kind === 'tax' ? 15 : 7),
-        terms: defaultInvoiceTerms,
-        createdBy: ctx.user.id,
-      })
-      .returning();
-    if (items.length) await saveItems(row!, items, ctx.workspace.state);
-    await logPurchase(ctx.workspace.id, 'invoice', row!.id, 'Draft created', ctx.user.id);
-    return reply.code(201).send({ invoice: row });
+    return reply.code(201).send({ invoice: await createInvoice(ctx, request.body) });
   });
 
   /** Client details to fill in when a project or contact is picked on a draft. */
@@ -614,40 +657,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/invoices/:id/issue', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.edit');
-    const inv = await loadInvoice(ctx, request.params.id);
-    if (inv.status !== 'draft') throw badRequest('This invoice has already been issued.');
-    const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
-    if (!count?.n || Number(inv.total) <= 0) throw badRequest('Add items with amounts before issuing the invoice.');
-    if (inv.kind === 'credit_note' && !inv.creditReason) throw badRequest('Choose the reason for the credit note.');
-    if (inv.kind === 'debit_note') {
-      if (!inv.creditReason) throw badRequest('Choose the reason for the debit note.');
-      const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
-      if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this debit note adds to is no longer active.');
-    }
-    if (inv.kind === 'credit_note') {
-      const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
-      if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this credit note reduces is no longer active.');
-      const settled = (await paidByInvoice([orig.id])).get(orig.id) ?? 0;
-      const room = Math.round((Number(orig.total) - settled) * 100) / 100;
-      if (Number(inv.total) > room + 0.005) throw badRequest(`This credit note is more than the ₹${room.toLocaleString('en-IN')} still open on ${orig.number}. Remove a payment first, or refund the extra outside ArchCRM.`);
-    }
-    if (inv.kind !== 'proforma' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your organization’s GSTIN in Settings before issuing a tax invoice with GST.');
-    if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
-    // Approvals: an invoice above the firm's limit goes to an owner before it gets a number (Zoho's Submit for Approval).
-    const limit = ctx.workspace.invoiceApprovalLimit;
-    if (limit !== null && inv.kind === 'tax' && Number(inv.total) > limit && ctx.role.key !== OWNER_ROLE_KEY && !inv.approvedAt) {
-      const [held] = await db.update(invoice).set({ status: 'pending_approval', submittedBy: ctx.user.id }).where(eq(invoice.id, inv.id)).returning();
-      await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Submitted for approval (₹${Number(inv.total).toLocaleString('en-IN')} is above the ₹${limit.toLocaleString('en-IN')} limit)`, ctx.user.id);
-      await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'invoice', recordLabel: `${inv.clientName} ₹${Number(inv.total).toLocaleString('en-IN')}`, link: `/app/invoices/${inv.id}` });
-      return { invoice: held, pendingApproval: true };
-    }
-    const row = await numberAndIssue(ctx.workspace.id, inv);
-    if (inv.kind === 'credit_note' && inv.creditForId) {
-      const [orig] = await db.select().from(invoice).where(eq(invoice.id, inv.creditForId));
-      if (orig) await settle(orig);
-    }
-    await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Issued as ${row.number}`, ctx.user.id);
-    return { invoice: row };
+    return issueInvoice(ctx, request.params.id);
   });
 
   /** Void an issued invoice (its number stays used, as GST requires). Not once money is recorded against it. */

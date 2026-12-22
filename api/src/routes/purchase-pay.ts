@@ -707,7 +707,7 @@ async function loadExpense(ctx: WorkspaceContext, id: string) {
 }
 
 /** Who approves expenses: an owner, or anyone who sees money and can change purchases (accounts). */
-const canDecide = (ctx: WorkspaceContext) => ctx.role.key === OWNER_ROLE_KEY || (ctx.permissions.has('costs.view') && ctx.permissions.has('purchase.edit'));
+export const canDecide = (ctx: WorkspaceContext) => ctx.role.key === OWNER_ROLE_KEY || (ctx.permissions.has('costs.view') && ctx.permissions.has('purchase.edit'));
 
 /** An owner's own expense never waits; anyone else's does above the organization's limit. */
 const needsApproval = (ctx: WorkspaceContext, amount: number) => ctx.role.key !== OWNER_ROLE_KEY && ctx.workspace.expenseApprovalLimit !== null && amount > ctx.workspace.expenseApprovalLimit;

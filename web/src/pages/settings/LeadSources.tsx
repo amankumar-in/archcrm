@@ -12,6 +12,7 @@ import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/leads';
 import { statusAppearance, useLeadSources, type CaptureKind, type LeadSource } from '../../lib/lead-sources';
 import { labels } from '../../labels';
+import { AdLabels } from './AdLabels';
 import { BackToSettings } from './SettingsHome';
 
 const c = labels.capture;
@@ -111,6 +112,7 @@ export function LeadSources() {
             </ul>
           </Panel>
         ))}
+        <AdLabels />
       </div>
       {naming && (
         <ModalDialog onClose={() => setNaming(null)} width="small">

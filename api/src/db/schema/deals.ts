@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Sales pipeline: pipelines with ordered stages, and deals that move through them.
-import { bigint, boolean, date, jsonb, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, jsonb, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 import { contact } from './contacts.js';
@@ -39,6 +39,8 @@ export const pipelineStage = pgTable(
     rottingDays: integer('rotting_days'),
     /** Fields a deal must have filled to enter this stage (Pipedrive's required fields per stage, Salesforce's stage rules). Built-in keys or custom field keys. */
     requiredFields: text('required_fields').array().notNull().default([]),
+    /** People who approve a deal entering this stage (Zoho CRM's approval process). Empty: no approval. Owners can always approve. */
+    approverIds: text('approver_ids').array().notNull().default([]),
   },
   (t) => [index('pipeline_stage_pipeline_idx').on(t.pipelineId, t.position)],
 );
@@ -147,4 +149,42 @@ export const deletedDeal = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('deleted_deal_ws_idx').on(t.workspaceId, t.deletedAt)],
+);
+
+/** A deal waiting to enter a stage that needs approval. The change is kept whole and applied when someone approves it. */
+export const dealApproval = pgTable(
+  'deal_approval',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspace.id, { onDelete: 'cascade' }),
+    dealId: uuid('deal_id').notNull().references(() => deal.id, { onDelete: 'cascade' }),
+    stageId: uuid('stage_id').notNull().references(() => pipelineStage.id, { onDelete: 'cascade' }),
+    /** The edit as it was sent: the stage, with the advance, the lost reason and so on. */
+    change: jsonb('change').$type<Record<string, unknown>>().notNull(),
+    status: text('status').$type<'pending' | 'approved' | 'rejected' | 'cancelled'>().notNull().default('pending'),
+    note: text('note'),
+    requestedBy: text('requested_by').references(() => user.id, { onDelete: 'set null' }),
+    decidedBy: text('decided_by').references(() => user.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('deal_approval_ws_idx').on(t.workspaceId, t.status), index('deal_approval_deal_idx').on(t.dealId)],
+);
+
+/** What a referrer is owed for a booked deal, once someone changed it, waived it or recorded the bill. Otherwise it is worked out. */
+export const referralCommission = pgTable(
+  'referral_commission',
+  {
+    dealId: uuid('deal_id').primaryKey().references(() => deal.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspace.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id').notNull().references(() => contact.id, { onDelete: 'cascade' }),
+    percent: numeric('percent', { precision: 5, scale: 2, mode: 'number' }),
+    /** Value the percentage is taken on, when it is not the agreed value before GST. */
+    base: numeric('base', { precision: 14, scale: 2, mode: 'number' }),
+    waived: boolean('waived').notNull().default(false),
+    note: text('note'),
+    billId: uuid('bill_id'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()).$onUpdate(() => now()),
+  },
+  (t) => [index('referral_commission_contact_idx').on(t.contactId)],
 );

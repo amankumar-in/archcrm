@@ -11,6 +11,8 @@ export interface Stage {
   rottingDays?: number | null;
   /** Fields a deal needs before it can enter this stage. */
   requiredFields?: string[];
+  /** People who approve a deal entering this stage. */
+  approverIds?: string[];
 }
 
 export interface Pipeline {
@@ -54,6 +56,8 @@ export interface DealCard {
   tasksTotal?: number;
   tasksDone?: number;
   coverId?: string | null;
+  /** The stage it is waiting for approval to enter. */
+  waitingFor?: string | null;
 }
 
 export interface Deal extends DealCard {

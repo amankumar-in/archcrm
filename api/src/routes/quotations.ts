@@ -897,7 +897,7 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
         const changes: Partial<typeof deal.$inferInsert> = {};
         // Sending moves an open deal forward to "Quotation sent"; it never moves a deal back.
         const sentStage = stages.find((st) => st.name.toLowerCase() === 'quotation sent');
-        if (status === 'sent' && sentStage && current?.kind === 'open' && current.position < sentStage.position) changes.stageId = sentStage.id;
+        if (status === 'sent' && sentStage && !sentStage.approverIds.length && current?.kind === 'open' && current.position < sentStage.position) changes.stageId = sentStage.id;
         // The client's yes sets the deal value to the accepted total (the booking advance can't exceed it).
         // Firms choose once whether deal values include GST (Firm settings); the default is before GST.
         if (status === 'accepted' && updateDealValue) {

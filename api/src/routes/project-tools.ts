@@ -321,7 +321,7 @@ export async function tasksFromQuote(p: typeof project.$inferSelect, userId: str
         leadId: p.leadId,
         stageId: stage?.id ?? null,
         // Due on the stage's last day, with no made-up time of day (midnight IST, shown as a date).
-        dueAt: stage?.plannedEnd ? new Date(`${stage.plannedEnd}T00:00:00+05:30`) : null,
+        dueAt: stage?.plannedEnd ? new Date(`${stage.plannedEnd}T18:29:00Z`) : null,
         assignedTo: p.supervisorId ?? p.managerId ?? null,
         createdBy: userId,
       }).returning({ id: task.id });
@@ -336,7 +336,7 @@ export async function tasksFromQuote(p: typeof project.$inferSelect, userId: str
 /** Set a project up from its accepted quotation, whichever way it was started: link the quotation, add the job's
  *  stages if it has none, take the payment plan from the quotation's terms, fill the budget and make trade tasks.
  *  Each part is skipped when it is already there, so it is safe to run again (and it repairs older projects). */
-export async function setupFromQuote(p: typeof project.$inferSelect, userId: string | null, quotationId?: string) {
+export async function setupFromQuote(p: typeof project.$inferSelect, userId: string | null, quotationId?: string, withStages = true) {
   const done: string[] = [];
   if (quotationId) {
     const r = await db.update(quotation).set({ projectId: p.id }).where(and(eq(quotation.id, quotationId), eq(quotation.workspaceId, p.workspaceId), isNull(quotation.projectId))).returning({ id: quotation.id, total: quotation.total });
@@ -351,13 +351,13 @@ export async function setupFromQuote(p: typeof project.$inferSelect, userId: str
   let stages = await db.select().from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position));
   // A job started without a known type ('custom') takes the template its quotation's work type points to.
   let jobType = p.jobType;
-  if (!jobTemplates[jobType]) {
+  if (withStages && !jobTemplates[jobType]) {
     const [wt] = q?.workTypeId ? await db.select({ name: quoteWorkType.name }).from(quoteWorkType).where(eq(quoteWorkType.id, q.workTypeId)) : [];
     const name = `${wt?.name ?? ''} ${q?.title ?? ''}`;
     jobType = /kitchen|wardrobe|modular/i.test(name) ? 'modular' : /renovat/i.test(name) ? 'renovation' : /architect/i.test(name) ? 'architecture' : 'full_home';
     await db.update(project).set({ jobType }).where(eq(project.id, p.id));
   }
-  if (!stages.length) {
+  if (withStages && !stages.length) {
     const tpl = jobTemplates[jobType]!;
     let start = p.startDate ?? new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
     const day = 86_400_000;
@@ -372,7 +372,7 @@ export async function setupFromQuote(p: typeof project.$inferSelect, userId: str
     done.push('stages');
   }
   const [hasMilestone] = await db.select({ id: projectMilestone.id }).from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).limit(1);
-  if (!hasMilestone) {
+  if (withStages && !hasMilestone) {
     const tpl = jobTemplates[jobType]!;
     const plan = stageTriggers(scheduleFromTerms(q?.paymentTerms ?? null), stages.map((st) => st.name)) ?? tpl.milestones;
     await db.insert(projectMilestone).values(plan.map((m, position) => ({ projectId: p.id, label: m.label, percent: m.percent, stageId: m.stage === null ? null : (stages[m.stage]?.id ?? null), position })));

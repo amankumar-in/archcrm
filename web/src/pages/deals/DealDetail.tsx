@@ -7,6 +7,7 @@ import { useRecent } from '../../lib/recent';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
+import SectionMessage from '@atlaskit/section-message';
 import TextArea from '@atlaskit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -41,6 +42,10 @@ import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { DealProject } from '../projects/ProjectsPages';
+import { BookingDialog } from './BookingDialog';
+import { DealApproval } from './DealApproval';
+import { CommissionCard } from '../purchase/Commissions';
+import { MapsLink } from '../../components/MapsLink';
 
 const d = labels.deals;
 
@@ -50,7 +55,7 @@ interface DealResponse {
     id: string;
     number: number;
     name: string;
-    phone: string;
+    phone: string | null;
     email: string | null;
     city: string | null;
     locality: string | null;
@@ -67,6 +72,8 @@ interface DealResponse {
   /** Quoted, billed, received and due from the server's one source of figures. */
   figures: { value: number | null; acceptedQuote: number | null; latestQuote: number | null; contract: number; billed: number; received: number; due: number } | null;
   pipeline: Pipeline;
+  /** Set while the deal waits for approval to enter a stage. */
+  approval: { stageName: string; byName: string | null; at: string; canDecide: boolean; mine: boolean; approvers: string[] } | null;
 }
 
 /** New deal, or editing the basic fields of an existing one. */
@@ -89,6 +96,22 @@ function DealQuotes({ dealId }: { dealId: string }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A booked job whose project has not been started: said at the top of the deal, with the button to start it. */
+function NoProjectYet({ dealId, onStart }: { dealId: string; onStart: () => void }) {
+  const query = useQuery({ queryKey: ['projects', 'deal', dealId], queryFn: () => api<{ projects: Array<{ id: string }> }>(`/api/projects?dealId=${dealId}`) });
+  if (!query.data || query.data.projects.length) return null;
+  return (
+    <SectionMessage appearance="information" title={labels.jobBooking.noProjectTitle}>
+      <div className="stack-sm">
+        <p>{labels.jobBooking.noProjectBody}</p>
+        <span className="quick-actions">
+          <Button appearance="primary" onClick={onStart}>{labels.projects.start}</Button>
+        </span>
+      </div>
+    </SectionMessage>
   );
 }
 
@@ -115,7 +138,7 @@ export function DealDetail() {
   const [revisitOn, setRevisitOn] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
-  const [booking, setBooking] = useState<{ value: string; advance: string; bookedOn: string } | null>(null);
+  const [booking, setBooking] = useState<'book' | 'start' | null>(null);
   const leadOptions = useLeadOptions().data;
 
   const query = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealResponse>(`/api/deals/${id}`) });
@@ -143,7 +166,7 @@ export function DealDetail() {
   const wonStage = pipeline.stages.find((s) => s.kind === 'won');
   const startBooking = () => {
     setError(null);
-    setBooking({ value: deal.value ? String(deal.value) : '', advance: deal.advanceAmount ? String(deal.advanceAmount) : '', bookedOn: new Date().toISOString().slice(0, 10) });
+    setBooking('book');
   };
   if (params.get('book') === '1' && !booking && wonStage && deal.stageId !== wonStage.id) {
     // Opened from the board by dropping the card on Booked.
@@ -232,8 +255,8 @@ export function DealDetail() {
               trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}
             >
               <DropdownItemGroup>
-                {lead && <DropdownItem href={`tel:${lead.phone}`}>{`${labels.leads.call} ${formatPhone(lead.phone)}`}</DropdownItem>}
-                {lead && <DropdownItem href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</DropdownItem>}
+                {lead?.phone && <DropdownItem href={`tel:${lead.phone}`}>{`${labels.leads.call} ${formatPhone(lead.phone)}`}</DropdownItem>}
+                {lead?.phone && <DropdownItem href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</DropdownItem>}
                 {can('site_visits.create') && <DropdownItem onClick={() => navigate(`/app/site-visits/new?dealId=${deal.id}`)}>{labels.visits.schedule}</DropdownItem>}
                 {can('deals.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</DropdownItem>}
               </DropdownItemGroup>
@@ -392,7 +415,9 @@ export function DealDetail() {
                         .map(([label, value]) => (
                           <div key={label} className="details-row">
                             <dt>{label}</dt>
-                            <dd>{value}</dd>
+                            <dd>
+                              {value} {label === labels.leads.locality && <MapsLink address={value} />}
+                            </dd>
                           </div>
                         ))}
                     </dl>
@@ -473,6 +498,8 @@ export function DealDetail() {
       />
       )}
             {!edit && !booking && <ErrorNotice error={error} />}
+            {query.data.approval && <DealApproval dealId={deal.id} approval={query.data.approval} />}
+            {stage?.kind === 'won' && can('projects.create') && <NoProjectYet dealId={deal.id} onStart={() => setBooking('start')} />}
             {tab === 'overview' && (
               <>
                 {/* Pipedrive's main column: a composer, Focus (what is planned) and History. */}
@@ -607,7 +634,7 @@ export function DealDetail() {
             {lead && (
               <HsCard title={labels.leads.title} count={1}>
                 <Link to={`/app/leads/${lead.id}`}>{`${leadNumber(lead.number)} ${lead.name}`}</Link>
-                <span className="cell-sub">{formatPhone(lead.phone)}</span>
+                <span className="cell-sub">{formatPhone(lead.phone) || lead.email}</span>
               </HsCard>
             )}
             {lead?.contactId && (
@@ -617,9 +644,10 @@ export function DealDetail() {
             )}
             {can('projects.view') && (
               <HsCard title={labels.projects.title}>
-                <DealProject dealId={deal.id} />
+                <DealProject dealId={deal.id} onStart={() => setBooking(stage?.kind === 'won' ? 'start' : 'book')} />
               </HsCard>
             )}
+            <CommissionCard dealId={deal.id} />
             {can('tasks.view') && (
               <HsCard title={labels.tasks.title}>
                 <RecordTasks dealId={deal.id} />
@@ -692,35 +720,7 @@ export function DealDetail() {
             </ModalFooter>
           </ModalDialog>
         )}
-        {booking && wonStage && (
-          <ModalDialog onClose={() => setBooking(null)} width="small">
-            <ModalHeader>
-              <ModalTitle>{d.bookTitle}</ModalTitle>
-            </ModalHeader>
-            <ModalBody>
-              <div className="form">
-                <ErrorNotice error={error} />
-                <TextField id="b-value" label={d.value} required inputMode="numeric" value={booking.value} onChange={(value) => setBooking({ ...booking, value })} />
-                <TextField id="b-advance" label={d.advance} required inputMode="numeric" value={booking.advance} onChange={(advance) => setBooking({ ...booking, advance })} />
-                <TextField id="b-date" label={d.bookedOn} type="date" value={booking.bookedOn} onChange={(bookedOn) => setBooking({ ...booking, bookedOn })} />
-              </div>
-            </ModalBody>
-            <ModalFooter>
-              <Button appearance="subtle" onClick={() => setBooking(null)}>{labels.common.cancel}</Button>
-              <Button
-                appearance="primary"
-                isDisabled={!booking.value || !booking.advance}
-                onClick={async () => {
-                  const n = (x: string) => Number(x.replace(/[^\d]/g, '')) || 0;
-                  const ok = await update({ stageId: wonStage.id, value: n(booking.value), advanceAmount: n(booking.advance), bookedOn: booking.bookedOn || null });
-                  if (ok) setBooking(null);
-                }}
-              >
-                {d.markBooked}
-              </Button>
-            </ModalFooter>
-          </ModalDialog>
-        )}
+        {booking && <BookingDialog deal={deal} startOnly={booking === 'start'} onClose={() => setBooking(null)} />}
         {confirmDelete && (
           <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
             <ModalHeader>

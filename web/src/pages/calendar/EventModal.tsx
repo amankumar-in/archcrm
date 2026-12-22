@@ -637,7 +637,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                     isClearable
                     placeholder={t.clientPlaceholder}
                     loadOptions={async (input: string) => {
-                      const res = await api<{ leads: Array<{ id: string; name: string; phone: string; locality: string | null }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(input)}`);
+                      const res = await api<{ leads: Array<{ id: string; name: string; phone: string | null; locality: string | null }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(input)}`);
                       return res.leads.map((x) => ({ value: x.id, label: [x.name, formatPhone(x.phone), x.locality].filter(Boolean).join(' · ') }));
                     }}
                     value={d.leadId ? { value: d.leadId, label: d.leadLabel ?? '…' } : null}

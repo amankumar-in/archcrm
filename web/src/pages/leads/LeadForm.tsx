@@ -71,7 +71,7 @@ const fromLead = (lead?: Lead, userId?: string, city?: string | null): Draft => 
 
 const toBody = (d: Draft) => ({
   name: d.name,
-  phone: d.phone,
+  phone: d.phone.trim() || null,
   altPhone: d.altPhone || null,
   email: d.email || null,
   city: d.city || null,
@@ -140,7 +140,7 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
   const save = async (allowDuplicate = false, another = false) => {
     const local: Record<string, string> = {};
     if (!draft.name.trim()) local.name = 'Enter a name.';
-    if (!draft.phone.trim()) local.phone = 'Enter a phone number.';
+    if (!draft.phone.trim() && !draft.email.trim()) local.phone = l.phoneOrEmail;
     if (!draft.source) local.source = l.sourceRequired;
     if (draft.status === 'unqualified' && !draft.unqualifiedReason) local.unqualifiedReason = 'Choose why the lead is unqualified.';
     setErrors(local);
@@ -200,7 +200,6 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
             <TextField
               id="phone"
               label={l.phone}
-              required
               type="tel"
               inputMode="tel"
               value={draft.phone}
@@ -211,7 +210,7 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
                 setDuplicates(res?.duplicates ?? []);
               }}
               error={errors.phone}
-              hint="10-digit mobile, or with country code."
+              hint={l.phoneHint}
             />
             <SelectField id="source" label={l.source} required options={options.sources} value={draft.source || null} onChange={(v) => set('source')(v ?? '')} error={errors.source} />
             <TextField id="altPhone" label={l.altPhone} type="tel" inputMode="tel" value={draft.altPhone} onChange={set('altPhone')} error={errors.altPhone} />

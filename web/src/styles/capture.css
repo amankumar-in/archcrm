@@ -389,3 +389,30 @@
   grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
   gap: var(--ds-space-100);
 }
+
+/* The ad a lead came from, as the client saw it. */
+.lead-ad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0 0 var(--ds-space-200);
+}
+
+.lead-ad img {
+  inline-size: 100%;
+  max-block-size: 16rem;
+  object-fit: contain;
+  background: var(--ds-surface-sunken);
+  border-radius: var(--ds-radius-medium);
+}
+
+.lead-ad figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.lead-ad-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

@@ -18,7 +18,7 @@ import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
 import { VersionsPanel } from './QuoteVersions';
-import { BookingDialog } from './BookingDialog';
+import { BookingDialog } from '../deals/BookingDialog';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
@@ -808,7 +808,7 @@ function Editor({ data }: { data: QuoteDetail }) {
           }}
         />
       )}
-      {booking && <BookingDialog q={q} accept={booking === 'accept'} includesGst={data.firm.dealValueIncludesGst} onClose={() => setBooking(null)} />}
+      {booking && <BookingDialog quote={q} accept={booking === 'accept'} onClose={() => setBooking(null)} />}
       {emailing && <EmailQuoteModal id={q.id} number={quoteNumber(q.number, q.version)} clientEmail={q.clientEmail ?? null} clientName={q.clientName} onClose={() => setEmailing(false)} onDone={refresh} />}
       {confirmDialog}
     </>

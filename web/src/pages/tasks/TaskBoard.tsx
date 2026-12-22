@@ -64,6 +64,7 @@ import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
 import { ColumnsModal, TaskPanel } from './TaskPanel';
+import { ApprovalsList, useApprovals } from './Approvals';
 
 const t = labels.tasks;
 const b = t.board;
@@ -136,7 +137,9 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     setParams(next, { replace: true });
   };
   const filters = ['assignee', 'label', 'priority', 'due'] as const;
-  const qs = new URLSearchParams({ scope: scope === 'project' && !projectId ? 'all' : scope });
+  const approving = scope === 'approvals';
+  const waiting = useApprovals().data?.approvals.length ?? 0;
+  const qs = new URLSearchParams({ scope: approving ? 'mine' : scope === 'project' && !projectId ? 'all' : scope });
   if (scope === 'project' && projectId) qs.set('projectId', projectId);
   for (const f of filters) if (params.get(f)) qs.set(f, params.get(f) as string);
   if (params.get('q')) qs.set('q', params.get('q') as string);
@@ -275,16 +278,18 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         )}
         {scope !== 'project' && (
           <div className="ph-chips ph-scopes" role="tablist" aria-label={b.whose}>
-            {(['mine', 'created', 'watching', 'all'] as const).map((k) => (
+            {(['mine', 'created', 'watching', 'all', 'approvals'] as const).map((k) => (
               <button key={k} type="button" role="tab" aria-selected={scope === k} className={scope === k ? 'ph-choice is-on' : 'ph-choice'} onClick={() => set({ scope: k === 'mine' ? null : k })}>
-                {b.scopes[k]}
+                {k === 'approvals' && waiting ? `${b.scopes[k]} (${waiting})` : b.scopes[k]}
               </button>
             ))}
           </div>
         )}
         <ChipRow chips={chips} onClearAll={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })} />
         <ErrorNotice error={query.error} />
-        {!data ? (
+        {approving ? (
+          <ApprovalsList />
+        ) : !data ? (
           <Loading />
         ) : view === 'board' ? (
           <PhoneBoard data={data} sort={sort} onOpen={openItem} onColumn={setPhoneColumn} />
@@ -611,19 +616,21 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
       </div>
       {scope !== 'project' && (
         <div className="tb-scopes" role="tablist" aria-label={b.whose}>
-          {(['mine', 'created', 'watching', 'all'] as const).map((k) => (
+          {(['mine', 'created', 'watching', 'all', 'approvals'] as const).map((k) => (
             <button key={k} type="button" role="tab" aria-selected={scope === k} className={scope === k ? 'lpill is-on' : 'lpill'} onClick={() => set({ scope: k === 'mine' ? null : k })}>
-              {b.scopes[k]}
+              {k === 'approvals' && waiting ? `${b.scopes[k]} (${waiting})` : b.scopes[k]}
             </button>
           ))}
         </div>
       )}
       {/* In the list view these filters join the table's own toolbar, so there is one filter row (one app, one list). */}
-      {view !== 'list' && <div className="toolbar tb-filters">{taskFilters}</div>}
+      {view !== 'list' && !approving && <div className="toolbar tb-filters">{taskFilters}</div>}
       <ErrorNotice error={query.error} />
       <div className={insights ? 'tb-body has-insights' : 'tb-body'}>
         <div className="tb-main">
-          {!data ? (
+          {approving ? (
+            <ApprovalsList />
+          ) : !data ? (
             <Loading />
           ) : view === 'list' ? (
             // One task list everywhere (My work and a project board): the shared table, grouped by linked record in My work.

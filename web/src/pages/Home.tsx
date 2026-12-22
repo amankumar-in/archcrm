@@ -35,7 +35,7 @@ interface Dashboard {
   kpis: { wonValue?: number; wonCount?: number; quotesOutValue?: number; quotesOutCount?: number; visitsWeek?: number; visitsToday?: number } | null;
   pipelineStages: Array<{ id: string; name: string; kind: string; count: number; value: number }> | null;
   todayItems: Array<{ kind: string; id: string; time: string | null; title: string; sub: string | null; to: string }>;
-  newLeads: Array<{ id: string; name: string; phone: string; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; ownerName: string | null; createdAt: string }> | null;
+  newLeads: Array<{ id: string; name: string; phone: string | null; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; ownerName: string | null; createdAt: string }> | null;
   leads: { open: number; new: number; last7Days: number } | null;
   leadsByWeek: Array<{ week: string; count: number }> | null;
   leadsBySource: Array<{ source: string; count: number }> | null;

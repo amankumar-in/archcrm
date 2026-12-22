@@ -96,6 +96,7 @@ type Contact = typeof contact.$inferSelect;
 
 /** Every column that names a contact and simply moves with a merge. contact_tag_link, contact_relation and vendor_profile are handled on their own. */
 export const CONTACT_LINKS = [
+  ['referral_commission', 'contact_id'],
   ['client_portal', 'contact_id'],
   ['contact_activity', 'contact_id'],
   ['custom_record', 'contact_id'],
