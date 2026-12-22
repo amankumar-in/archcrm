@@ -8,12 +8,12 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
-import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z, ZodError } from 'zod';
 import { db } from '../db/client.js';
 import { env } from '../env.js';
-import { contact, deal, dealActivity, document, documentResponse, documentRevision, lead, leadActivity, task, user, workspace } from '../db/schema/index.js';
+import { contact, deal, dealActivity, document, documentFolder, documentResponse, documentRevision, lead, leadActivity, task, user, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -102,8 +102,15 @@ const metaBody = z.object({
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
   projectId: z.uuid().nullish(),
+  folderId: z.uuid().nullish(),
   notes: z.string().trim().max(2000).nullish().transform((v) => v || null),
 });
+
+async function checkFolder(ctx: WorkspaceContext, id: string | null | undefined) {
+  if (!id) return;
+  const [f] = await db.select({ id: documentFolder.id }).from(documentFolder).where(and(eq(documentFolder.id, id), eq(documentFolder.workspaceId, ctx.workspace.id)));
+  if (!f) throw badRequest('That folder no longer exists.');
+}
 
 async function checkLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; projectId?: string | null }) {
   if (body.projectId) {
@@ -141,13 +148,13 @@ async function purgeBin(workspaceId: string) {
 }
 
 export async function documentRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: FILE_MAX, files: 1, fields: 8 } });
+  await app.register(multipart, { limits: { fileSize: FILE_MAX, files: 1, fields: 12 } });
 
   app.get('/api/documents', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.view');
     const q = z
-      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), status: z.string().optional(), view: z.enum(['all', 'starred', 'bin']).default('all') })
+      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), status: z.string().optional(), view: z.enum(['all', 'starred', 'bin']).default('all'), folder: z.union([z.uuid(), z.literal('root')]).optional() })
       .parse(request.query);
     // Files in the bin for more than 30 days go for good (Drive's Trash rule).
     if (q.view === 'bin') await purgeBin(ctx.workspace.id);
@@ -158,6 +165,8 @@ export async function documentRoutes(app: FastifyInstance) {
     if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
     if (q.leadId) filters.push(eq(document.leadId, q.leadId));
     if (q.projectId) filters.push(eq(document.projectId, q.projectId));
+    // Inside a folder: its own files only (Drive). Searching looks everywhere.
+    if (q.folder && !q.q) filters.push(q.folder === 'root' ? isNull(document.folderId) : eq(document.folderId, q.folder));
     // A deal's documents include those added on its lead before it became a deal.
     if (q.dealId) filters.push(or(eq(document.dealId, q.dealId), sql`${document.leadId} = (select ${deal.leadId} from ${deal} where ${deal.id} = ${q.dealId})`));
     if (q.q) filters.push(or(ilike(document.title, `%${q.q}%`), ilike(lead.name, `%${q.q}%`)));
@@ -175,6 +184,7 @@ export async function documentRoutes(app: FastifyInstance) {
         dealName: deal.name,
         projectId: document.projectId,
         projectName: sql<string | null>`(select name from project where id = ${document.projectId})`,
+        folderId: document.folderId,
         updatedAt: document.updatedAt,
         starred: document.starred,
         deletedAt: document.deletedAt,
@@ -204,6 +214,8 @@ export async function documentRoutes(app: FastifyInstance) {
       category: fieldValue(file.fields, 'category') ?? 'other',
       leadId: fieldValue(file.fields, 'leadId'),
       dealId: fieldValue(file.fields, 'dealId'),
+      projectId: fieldValue(file.fields, 'projectId'),
+      folderId: fieldValue(file.fields, 'folderId'),
       notes: fieldValue(file.fields, 'notes'),
     });
     if (!parsed.success) {
@@ -213,6 +225,7 @@ export async function documentRoutes(app: FastifyInstance) {
     let links: { leadId: string | null; dealId: string | null };
     try {
       links = await checkLinks(ctx, parsed.data);
+      await checkFolder(ctx, parsed.data.folderId);
     } catch (e) {
       file.file.resume();
       throw e;
@@ -278,10 +291,88 @@ export async function documentRoutes(app: FastifyInstance) {
       const [row] = await db.update(document).set({ starred: star.data.starred }).where(eq(document.id, doc.id)).returning();
       return { document: row };
     }
+    const move = z.object({ folderId: z.uuid().nullable() }).strict().safeParse(request.body);
+    if (move.success) {
+      await checkFolder(ctx, move.data.folderId);
+      const [row] = await db.update(document).set({ folderId: move.data.folderId }).where(eq(document.id, doc.id)).returning();
+      return { document: row };
+    }
     const body = metaBody.parse(request.body);
     const links = await checkLinks(ctx, body);
+    await checkFolder(ctx, body.folderId);
     const [row] = await db.update(document).set({ ...body, ...links }).where(eq(document.id, doc.id)).returning();
     return { document: row };
+  });
+
+  // ---------- Folders (Drive, Procore) ----------
+  app.get('/api/document-folders', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.view');
+    const rows = await db
+      .select({
+        id: documentFolder.id,
+        name: documentFolder.name,
+        parentId: documentFolder.parentId,
+        files: sql<number>`(select count(*)::int from document d where d.folder_id = "document_folder"."id" and d.deleted_at is null)`,
+      })
+      .from(documentFolder)
+      .where(eq(documentFolder.workspaceId, ctx.workspace.id))
+      .orderBy(asc(documentFolder.name));
+    return { folders: rows };
+  });
+
+  const folderBody = z.object({ name: z.string().trim().min(1, 'Name the folder.').max(80), parentId: z.uuid().nullish() });
+  app.post('/api/document-folders', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.create');
+    const b = folderBody.parse(request.body);
+    await checkFolder(ctx, b.parentId);
+    const [dupe] = await db.select({ id: documentFolder.id }).from(documentFolder).where(and(eq(documentFolder.workspaceId, ctx.workspace.id), b.parentId ? eq(documentFolder.parentId, b.parentId) : isNull(documentFolder.parentId), sql`lower(${documentFolder.name}) = lower(${b.name})`));
+    if (dupe) throw badRequest('There is already a folder with that name here.');
+    const [row] = await db.insert(documentFolder).values({ workspaceId: ctx.workspace.id, name: b.name, parentId: b.parentId ?? null, createdBy: ctx.user.id }).returning();
+    return reply.code(201).send({ folder: row });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/document-folders/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const id = z.uuid().parse(request.params.id);
+    await checkFolder(ctx, id);
+    const b = folderBody.partial().parse(request.body);
+    if (b.parentId) {
+      await checkFolder(ctx, b.parentId);
+      // Not into itself or one of its own folders.
+      const loop = (await db.execute(sql`with recursive up(id, parent) as (select id, parent_id from document_folder where id = ${b.parentId}
+        union select f.id, f.parent_id from document_folder f join up on f.id = up.parent) select 1 from up where id = ${id} limit 1`)) as unknown as { rows: unknown[] };
+      if (loop.rows.length) throw badRequest('A folder cannot go inside itself.');
+    }
+    const [row] = await db.update(documentFolder).set({ ...(b.name ? { name: b.name } : {}), ...(b.parentId !== undefined ? { parentId: b.parentId ?? null } : {}) }).where(eq(documentFolder.id, id)).returning();
+    return { folder: row };
+  });
+
+  /** Delete a folder: its files and folders move up to where it was, so nothing is lost (Procore asks; this keeps them). */
+  app.delete<{ Params: { id: string } }>('/api/document-folders/:id', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.delete');
+    const id = z.uuid().parse(request.params.id);
+    const [f] = await db.select().from(documentFolder).where(and(eq(documentFolder.id, id), eq(documentFolder.workspaceId, ctx.workspace.id)));
+    if (!f) throw notFound('Folder');
+    await db.transaction(async (tx) => {
+      await tx.update(document).set({ folderId: f.parentId }).where(eq(document.folderId, f.id));
+      await tx.update(documentFolder).set({ parentId: f.parentId }).where(eq(documentFolder.parentId, f.id));
+      await tx.delete(documentFolder).where(eq(documentFolder.id, f.id));
+    });
+    return { ok: true };
+  });
+
+  /** Move several documents into a folder at once (Drive's Move to). */
+  app.post('/api/documents/move', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const b = z.object({ ids: z.array(z.uuid()).min(1).max(300), folderId: z.uuid().nullable() }).parse(request.body);
+    await checkFolder(ctx, b.folderId);
+    const rows = await db.update(document).set({ folderId: b.folderId }).where(and(eq(document.workspaceId, ctx.workspace.id), inArray(document.id, b.ids))).returning({ id: document.id });
+    return { moved: rows.length };
   });
 
   /** Upload a new revision (R1, R2…). It replaces the current file and needs the client's approval again. */

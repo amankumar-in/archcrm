@@ -126,4 +126,30 @@ describe('documents', () => {
     expect((await call(app, owner, 'DELETE', `/api/documents/${docId}`)).statusCode).toBe(204);
     expect((await call(app, owner, 'GET', `/api/documents/${docId}`)).statusCode).toBe(404);
   });
+
+describe('document folders', () => {
+  it('files documents in nested folders, moves them, refuses loops and keeps files when a folder is deleted', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    const drawings = (await call(app, owner, 'POST', '/api/document-folders', { name: 'Drawings' })).json().folder;
+    expect((await call(app, owner, 'POST', '/api/document-folders', { name: 'drawings' })).statusCode).toBe(400);
+    const kitchen = (await call(app, owner, 'POST', '/api/document-folders', { name: 'Kitchen', parentId: drawings.id })).json().folder;
+    const up = await upload(owner, '/api/documents', form({ title: 'Kitchen elevation', category: 'drawing', folderId: kitchen.id }, { name: 'k.pdf', type: 'application/pdf', body: Buffer.from('%PDF-1.4 a') }));
+    expect(up.statusCode).toBe(201);
+    const loose = (await upload(owner, '/api/documents', form({ title: 'Site photo', category: 'site_photo' }, { name: 's.pdf', type: 'application/pdf', body: Buffer.from('%PDF-1.4 b') }))).json().document;
+    const inKitchen = (await call(app, owner, 'GET', `/api/documents?folder=${kitchen.id}`)).json().documents.map((d: { title: string }) => d.title);
+    expect(inKitchen).toEqual(['Kitchen elevation']);
+    expect((await call(app, owner, 'GET', '/api/documents?folder=root')).json().documents.map((d: { title: string }) => d.title)).toEqual(['Site photo']);
+    // Search looks in every folder.
+    expect((await call(app, owner, 'GET', '/api/documents?folder=root&q=elevation')).json().documents).toHaveLength(1);
+    expect((await call(app, owner, 'POST', '/api/documents/move', { ids: [loose.id], folderId: drawings.id })).json().moved).toBe(1);
+    const folders = (await call(app, owner, 'GET', '/api/document-folders')).json().folders as Array<{ name: string; files: number }>;
+    expect(folders.find((f) => f.name === 'Drawings')?.files).toBe(1);
+    expect((await call(app, owner, 'PATCH', `/api/document-folders/${drawings.id}`, { parentId: kitchen.id })).statusCode).toBe(400);
+    // Deleting Drawings keeps its file and its Kitchen folder, one level up.
+    await call(app, owner, 'DELETE', `/api/document-folders/${drawings.id}`);
+    expect((await call(app, owner, 'GET', '/api/documents?folder=root')).json().documents.map((d: { title: string }) => d.title)).toEqual(['Site photo']);
+    const after = (await call(app, owner, 'GET', '/api/document-folders')).json().folders as Array<{ name: string; parentId: string | null }>;
+    expect(after).toEqual([expect.objectContaining({ name: 'Kitchen', parentId: null })]);
+  });
+});
 });

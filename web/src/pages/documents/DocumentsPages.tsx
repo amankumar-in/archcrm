@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import Button, { IconButton } from '@atlaskit/button/new';
 import StarFilledIcon from '@atlaskit/icon/core/star-starred';
 import StarUnstarredIcon from '@atlaskit/icon/core/star-unstarred';
+import FolderClosedIcon from '@atlaskit/icon/core/folder-closed';
+import FolderAddIcon from '@atlaskit/icon/core/add';
 import { ViewPicker } from '../../components/ViewPicker';
 import { mediaSrc } from '../../components/media/Gallery';
 import { toast } from '../../components/Toast';
@@ -53,11 +55,15 @@ export function DocumentsPage() {
   // Drive's left-hand places as views: documents, starred, every file in the firm, storage, and the bin.
   const view = params.get('view') ?? 'all';
   const docView = view === 'starred' || view === 'bin' ? view : 'all';
+  // Folders apply to the documents view (Drive's My Drive); starred and the bin list across folders.
+  const folderId = docView === 'all' ? (params.get('folder') ?? '') : '';
+  const folderParam = docView === 'all' ? folderId || 'root' : '';
   const query = useQuery({
-    queryKey: ['documents', 'list', category, status, params.get('q') ?? '', docView],
-    queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${new URLSearchParams(Object.fromEntries(Object.entries({ category, status, q: params.get('q') ?? '', view: docView }).filter(([, v]) => v))).toString()}`),
+    queryKey: ['documents', 'list', category, status, params.get('q') ?? '', docView, folderParam],
+    queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${new URLSearchParams(Object.fromEntries(Object.entries({ category, status, q: params.get('q') ?? '', view: docView, folder: folderParam }).filter(([, v]) => v))).toString()}`),
     placeholderData: keepPreviousData,
   });
+  const [moving, setMoving] = useState<DocumentRow[] | null>(null);
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -73,6 +79,7 @@ export function DocumentsPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button>} />
+      {docView === 'all' && view !== 'files' && view !== 'storage' && !params.get('q') && <FolderBar folderId={folderId} onOpen={(id) => set('folder', id)} />}
       <div className="list-panel">
         {isMobile && (
         <form
@@ -104,7 +111,7 @@ export function DocumentsPage() {
         ) : view === 'files' || view === 'storage' ? (
           <AllFiles view={view} q={params.get('q') ?? ''} picker={picker} />
         ) : (
-          <DocumentTable docs={docs} bin={view === 'bin'} empty={<EmptyState header={view === 'bin' ? t.binEmpty : t.empty} description={view === 'bin' ? t.binEmptyBody : t.emptyBody} />} toolbar={<>
+          <DocumentTable docs={docs} bin={view === 'bin'} onMove={setMoving} empty={<EmptyState header={view === 'bin' ? t.binEmpty : t.empty} description={view === 'bin' ? t.binEmptyBody : t.emptyBody} />} toolbar={<>
           {picker}
           <div className="toolbar-search">
             <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
@@ -118,12 +125,153 @@ export function DocumentsPage() {
           </>} />
         )}
       </div>
-      {uploading && <UploadModal onClose={() => setUploading(false)} />}
+      {uploading && <UploadModal folderId={folderId || undefined} onClose={() => setUploading(false)} />}
+      {moving && <MoveModal docs={moving} onClose={() => setMoving(null)} />}
     </>
   );
 }
 
-function DocumentTable({ docs, empty, toolbar, bin }: { docs: DocumentRow[]; empty: ReactNode; toolbar: ReactNode; bin?: boolean }) {
+interface Folder { id: string; name: string; parentId: string | null; files: number }
+const useFolders = () => useQuery({ queryKey: ['document-folders'], queryFn: () => api<{ folders: Folder[] }>('/api/document-folders') });
+/** "Drawings / Kitchen" for each folder, for pickers. */
+const folderPaths = (folders: Folder[]) => {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const path = (f: Folder): string => (f.parentId && byId.get(f.parentId) ? `${path(byId.get(f.parentId)!)} / ${f.name}` : f.name);
+  return folders.map((f) => ({ key: f.id, label: path(f) })).sort((a, b) => a.label.localeCompare(b.label));
+};
+
+/** Where you are (All documents / Drawings / Kitchen), the folders here, and New folder (Google Drive). */
+function FolderBar({ folderId, onOpen }: { folderId: string; onOpen: (id: string) => void }) {
+  const f = t.folders;
+  const { can } = useSession();
+  const queryClient = useQueryClient();
+  const folders = useFolders().data?.folders ?? [];
+  const here = folders.find((x) => x.id === folderId) ?? null;
+  const trail: Folder[] = [];
+  for (let x = here; x; x = folders.find((y) => y.id === x!.parentId) ?? null) trail.unshift(x);
+  const children = folders.filter((x) => (x.parentId ?? '') === folderId);
+  const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
+  const [name, setName] = useState('');
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['document-folders'] }), queryClient.invalidateQueries({ queryKey: ['documents'] })]);
+  const run = async (fn: () => Promise<unknown>, done: () => void) => {
+    setError(null);
+    try {
+      await fn();
+      await refresh();
+      done();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  return (
+    <div className="folder-bar">
+      <div className="folder-trail">
+        <nav aria-label={f.folder} className="folder-crumbs">
+          {trail.length > 0 && <button type="button" className="folder-crumb" onClick={() => onOpen('')}>{f.all}</button>}
+          {trail.map((x, i) => (
+            <span key={x.id} className="folder-crumb-wrap">
+              <span className="folder-sep" aria-hidden="true">›</span>
+              <button type="button" className={i === trail.length - 1 ? 'folder-crumb is-here' : 'folder-crumb'} aria-current={i === trail.length - 1 ? 'page' : undefined} onClick={() => onOpen(x.id)}>{x.name}</button>
+            </span>
+          ))}
+        </nav>
+        <span className="quick-actions">
+          {can('documents.create') && <Button spacing="compact" iconBefore={FolderAddIcon} onClick={() => { setName(''); setNaming('new'); }}>{f.newFolder}</Button>}
+          {here && can('documents.edit') && <Button spacing="compact" appearance="subtle" onClick={() => { setName(here.name); setNaming('rename'); }}>{f.rename}</Button>}
+          {here && can('documents.delete') && <Button spacing="compact" appearance="subtle" onClick={() => setRemoving(true)}>{f.remove}</Button>}
+        </span>
+      </div>
+      {children.length > 0 && (
+        <ul className="folder-tiles">
+          {children.map((x) => (
+            <li key={x.id}>
+              <button type="button" className="folder-tile" onClick={() => onOpen(x.id)}>
+                <FolderClosedIcon label="" color="currentColor" />
+                <span className="folder-tile-name">{x.name}</span>
+                <span className="folder-tile-count">{f.files(x.files)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {naming && (
+        <ModalDialog onClose={() => setNaming(null)} width="small">
+          <ModalHeader>
+            <ModalTitle>{naming === 'new' ? f.newFolder : f.renameTitle}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <ErrorNotice error={error} />
+            <form id="folder-form" onSubmit={(e) => { e.preventDefault(); void run(() => (naming === 'new' ? api('/api/document-folders', { method: 'POST', json: { name, parentId: folderId || null } }) : api(`/api/document-folders/${folderId}`, { method: 'PATCH', json: { name } })), () => { if (naming === 'new') toast(f.created); setNaming(null); }); }}>
+              <TextField id="folder-name" label={f.name} value={name} onChange={setName} />
+            </form>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setNaming(null)}>{labels.common.cancel}</Button>
+            <Button type="submit" form="folder-form" appearance="primary" isDisabled={!name.trim()}>{naming === 'new' ? f.create : f.save}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+      {removing && here && (
+        <ModalDialog onClose={() => setRemoving(false)} width="small">
+          <ModalHeader>
+            <ModalTitle>{f.removeTitle(here.name)}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <ErrorNotice error={error} />
+            <p>{f.removeBody}</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setRemoving(false)}>{labels.common.cancel}</Button>
+            <Button appearance="danger" onClick={() => void run(() => api(`/api/document-folders/${here.id}`, { method: 'DELETE' }), () => { setRemoving(false); onOpen(here.parentId ?? ''); })}>{f.remove}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+    </div>
+  );
+}
+
+/** Move documents to a folder (Drive's Move to). */
+function MoveModal({ docs, onClose }: { docs: DocumentRow[]; onClose: () => void }) {
+  const f = t.folders;
+  const queryClient = useQueryClient();
+  const options = [{ key: '', label: f.top }, ...folderPaths(useFolders().data?.folders ?? [])];
+  const [target, setTarget] = useState('');
+  const [error, setError] = useState<Error | null>(null);
+  return (
+    <ModalDialog onClose={onClose} width="small">
+      <ModalHeader>
+        <ModalTitle>{f.moveTitle(docs.length)}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <ErrorNotice error={error} />
+        <SelectField id="move-folder" label={f.folder} options={options} value={target} onChange={(v) => setTarget(v ?? '')} />
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button
+          appearance="primary"
+          onClick={async () => {
+            setError(null);
+            try {
+              const r = await api<{ moved: number }>('/api/documents/move', { method: 'POST', json: { ids: docs.map((d) => d.id), folderId: target || null } });
+              toast(f.moved(r.moved));
+              await Promise.all([queryClient.invalidateQueries({ queryKey: ['documents'] }), queryClient.invalidateQueries({ queryKey: ['document-folders'] })]);
+              onClose();
+            } catch (e) {
+              setError(e as Error);
+            }
+          }}
+        >
+          {f.move}
+        </Button>
+      </ModalFooter>
+    </ModalDialog>
+  );
+}
+
+function DocumentTable({ docs, empty, toolbar, bin, onMove }: { docs: DocumentRow[]; empty: ReactNode; toolbar: ReactNode; bin?: boolean; onMove?: (list: DocumentRow[]) => void }) {
   const queryClient = useQueryClient();
   const { can } = useSession();
   const cats = Object.values(t.categories).map((v) => ({ value: v, label: v }));
@@ -201,8 +349,9 @@ function DocumentTable({ docs, empty, toolbar, bin }: { docs: DocumentRow[]; emp
             )
           : undefined
       }
-      bulk={
-        can('documents.delete')
+      bulk={[
+        ...(!bin && onMove && can('documents.edit') ? [{ label: t.folders.move, run: async (list: DocumentRow[]) => onMove(list) }] : []),
+        ...(can('documents.delete')
           ? [
               {
                 label: labels.common.delete,
@@ -213,8 +362,8 @@ function DocumentTable({ docs, empty, toolbar, bin }: { docs: DocumentRow[]; emp
                 },
               },
             ]
-          : []
-      }
+          : []),
+      ]}
     />
   );
 }
@@ -316,13 +465,20 @@ export function RecordDocuments({ leadId, dealId, projectId, clientName }: { lea
   );
 }
 
-export function UploadModal({ leadId, dealId, projectId, clientName, category, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; category?: string; onClose: () => void }) {
+export function UploadModal({ leadId, dealId, projectId, clientName, category, folderId, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; category?: string; folderId?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
+  // Several files at once (Drive's upload): each keeps its own name and a type guessed from it, unless one is chosen.
+  const [files, setFiles] = useState<File[]>([]);
+  const file = files[0] ?? null;
+  const many = files.length > 1;
+  const folders = useFolders();
+  const folderOptions = [{ key: '', label: t.folders.top }, ...folderPaths(folders.data?.folders ?? [])];
+  const [folder, setFolder] = useState(folderId ?? '');
   const [v, setV] = useState({ title: '', category: category ?? 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
   const [progress, setProgress] = useState<number | null>(null);
+  const [step, setStep] = useState(0);
   const [error, setError] = useState<Error | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -331,22 +487,29 @@ export function UploadModal({ leadId, dealId, projectId, clientName, category, o
       setErrors({ file: t.fileHint });
       return;
     }
-    if (file.size > MAX_UPLOAD) {
-      setErrors({ file: t.tooLarge(formatSize(file.size)) });
+    const big = files.find((f) => f.size > MAX_UPLOAD);
+    if (big) {
+      setErrors({ file: t.tooLarge(formatSize(big.size)) });
       return;
     }
     setError(null);
     setProgress(0);
     try {
-      const res = await uploadForm<{ document: { id: string } }>(
-        '/api/documents',
-        { title: v.title.trim() || file.name.replace(/\.[^.]+$/, ''), category: v.category, notes: v.notes, leadId: v.leadId, dealId, projectId },
-        file,
-        setProgress,
-      );
-      await queryClient.invalidateQueries({ queryKey: ['documents'] });
+      let last = '';
+      for (const [i, f] of files.entries()) {
+        setStep(i + 1);
+        const res = await uploadForm<{ document: { id: string } }>(
+          '/api/documents',
+          { title: many ? f.name.replace(/\.[^.]+$/, '') : v.title.trim() || f.name.replace(/\.[^.]+$/, ''), category: many && !v.titleTouched ? guessCategory(f.name) : v.category, notes: v.notes, leadId: v.leadId, dealId, projectId, folderId: folder || undefined },
+          f,
+          setProgress,
+        );
+        last = res.document.id;
+      }
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['documents'] }), queryClient.invalidateQueries({ queryKey: ['document-folders'] })]);
       onClose();
-      if (!leadId && !dealId && !projectId) navigate(`/app/documents/${res.document.id}`);
+      if (many) toast(t.uploadedMany(files.length));
+      else if (!leadId && !dealId && !projectId) navigate(`/app/documents/${last}`);
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);
@@ -377,21 +540,25 @@ export function UploadModal({ leadId, dealId, projectId, clientName, category, o
               type="file"
               className="visually-hidden"
               accept={acceptTypes}
+              multiple
               onChange={(e) => {
-                const f = e.currentTarget.files?.[0] ?? null;
-                setFile(f);
+                const list = [...(e.currentTarget.files ?? [])];
+                const f = list[0] ?? null;
+                setFiles(list);
                 setError(null);
-                setErrors(f && f.size > MAX_UPLOAD ? { file: t.tooLarge(formatSize(f.size)) } : {});
-                if (f) setV((x) => ({ ...x, title: x.title || f.name.replace(/\.[^.]+$/, ''), category: x.titleTouched ? x.category : guessCategory(f.name) }));
+                const big = list.find((x) => x.size > MAX_UPLOAD);
+                setErrors(big ? { file: t.tooLarge(formatSize(big.size)) } : {});
+                if (f && list.length === 1) setV((x) => ({ ...x, title: x.title || f.name.replace(/\.[^.]+$/, ''), category: x.titleTouched ? x.category : guessCategory(f.name) }));
               }}
             />
             <div className="doc-pick">
               <Button onClick={() => input.current?.click()}>{t.chooseFile}</Button>
-              <span className="muted">{file ? `${file.name} · ${formatSize(file.size)}` : t.fileHint}</span>
+              <span className="muted">{many ? `${t.filesChosen(files.length)} · ${formatSize(files.reduce((n, f) => n + f.size, 0))}` : file ? `${file.name} · ${formatSize(file.size)}` : t.fileHint}</span>
             </div>
             {errors.file && <p className="field-error">{errors.file}</p>}
           </div>
-          <TextField id="doc-title" label={t.docTitle} value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
+          {many ? <p className="muted">{t.manyTitles}</p> : <TextField id="doc-title" label={t.docTitle} value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />}
+          {(folders.data?.folders ?? []).length > 0 && <SelectField id="doc-folder" label={t.folders.folder} options={folderOptions} value={folder} onChange={(x) => setFolder(x ?? '')} />}
           <SelectField id="doc-cat" label={t.category} options={categoryOptions} value={v.category} onChange={(category) => setV({ ...v, category: category ?? 'other', titleTouched: true })} />
           {!dealId && (
             <div className="field">
@@ -419,7 +586,7 @@ export function UploadModal({ leadId, dealId, projectId, clientName, category, o
             </div>
           )}
           <TextAreaField id="doc-notes" label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
-          {progress !== null && <p className="muted" role="status">{t.uploading(progress)}</p>}
+          {progress !== null && <p className="muted" role="status">{many ? t.uploadingMany(step, files.length, progress) : t.uploading(progress)}</p>}
         </form>
       </ModalBody>
       <ModalFooter>

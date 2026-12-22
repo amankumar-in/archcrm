@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Documents: drawings, 3D views, agreements and other files for a client, with revisions (R0, R1, …)
 // and an optional client approval through a view-only link.
-import { bigint, boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -22,6 +22,8 @@ export const document = pgTable(
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    /** The folder it is filed in (Drive and Procore folders); none means the top level. */
+    folderId: uuid('folder_id').references((): AnyPgColumn => documentFolder.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     /** draft → for_approval → approved or changes_requested. A new revision goes back to draft. */
     status: text('status').$type<'draft' | 'for_approval' | 'approved' | 'changes_requested'>().notNull().default('draft'),
@@ -121,4 +123,20 @@ export const signRequest = pgTable(
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
   (t) => [index('sign_request_doc_idx').on(t.documentId), index('sign_request_status_idx').on(t.status)],
+);
+
+/** Folders for documents (Google Drive, Procore's Documents tool): nested, for the whole firm. */
+export const documentFolder = pgTable(
+  'document_folder',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    parentId: uuid('parent_id').references((): AnyPgColumn => documentFolder.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('document_folder_ws_idx').on(t.workspaceId, t.parentId)],
 );
