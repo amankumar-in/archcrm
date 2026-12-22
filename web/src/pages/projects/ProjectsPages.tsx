@@ -20,7 +20,7 @@ import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import { RecordTasks } from '../tasks/TaskParts';
 import { Initials } from '../../components/Initials';
-import { CameraIcon, EditIcon, PhoneIcon, RupeeIcon } from '../../ui/icons';
+import { CameraIcon, EditIcon, PhoneIcon, RupeeIcon, WhatsappIcon } from '../../ui/icons';
 import { SendQuote } from '../quotations/SendQuote';
 import { Journey } from '../../components/Journey';
 import { BookVisit } from '../visits/BookVisit';
@@ -414,12 +414,13 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         }
         hub
         strip={<Journey from="project" id={p.id} here="project" />}
-        buttons={[]}
+        buttons={p.clientPhone ? [
+          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${p.clientPhone}` },
+          { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, href: whatsappUrl(p.clientPhone), external: true },
+        ] : []}
         primary={
           <>
             {can('projects.edit') && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
-            <LinkButton iconBefore={PhoneIcon} href={p.clientPhone ? `tel:${p.clientPhone}` : '#'} isDisabled={!p.clientPhone}>{labels.leads.call}</LinkButton>
-            <LinkButton href={p.clientPhone ? whatsappUrl(p.clientPhone) : '#'} target="_blank" isDisabled={!p.clientPhone}>{labels.leads.whatsapp}</LinkButton>
           </>
         }
         more={

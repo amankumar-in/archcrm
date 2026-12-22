@@ -206,23 +206,9 @@
   border: 0;
 }
 
-.rec-side .hs-card-toggle {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--ds-space-075);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ds-text);
+.rec-side .hs-card-title,
+.rec-main .hs-card-title {
   font: var(--ds-font-heading-small);
-  text-align: start;
-  cursor: pointer;
-}
-
-.rec-side .hs-chev {
-  order: 3;
-  color: var(--ds-text-subtle);
 }
 
 .rec-side .hs-card-body {
@@ -337,9 +323,9 @@ details.linked-line > summary {
   align-items: center;
   min-block-size: 1.625rem;
   padding: 0 var(--ds-space-125, 0.625rem);
-  border: var(--ds-border-width) solid var(--ds-border-input);
+  border: 0;
   border-radius: var(--ds-radius-full);
-  background-color: var(--ds-surface);
+  background-color: var(--ds-background-neutral);
   color: var(--ds-text);
   font: var(--app-font-control-small);
   font-weight: var(--ds-font-weight-semibold);
@@ -348,9 +334,8 @@ details.linked-line > summary {
 
 .lchip.is-on,
 .lchip[aria-pressed="true"] {
-  border-color: var(--ds-background-brand-bold);
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
 }
 
 .lchip.is-static {
@@ -418,7 +403,7 @@ details.linked-line > summary {
 
   .rec-acts > .btn-primary {
     order: 9;
-    flex: 1 1 100%;
+    flex: 1 1 auto;
   }
 
   .rec-acts > .btn {
@@ -427,6 +412,13 @@ details.linked-line > summary {
 
   .rec-acts > .btn-icon {
     flex: none;
+  }
+
+  /* Call, WhatsApp and Email come first as icons, then the page's own actions beside them. */
+  .rec-acts > .btn-icon.btn-default {
+    order: -1;
+    inline-size: var(--app-touch-min);
+    block-size: var(--app-touch-min);
   }
 
   .rec-id > .hs-name {
@@ -1048,4 +1040,180 @@ details.linked-line > summary {
 /* A name with a quieter second line under it, in a table. */
 .cell-two {
   display: grid;
+}
+
+/* The top of a record on a phone: no picture, no separate back line, one row of actions, one row of sections. */
+.rec-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-050);
+}
+
+.rec-top > .btn-icon {
+  flex: none;
+  margin-inline-start: calc(-1 * var(--ds-space-050));
+}
+
+.rec-top > :last-child:not(.rec-id) {
+  margin-inline: auto calc(-1 * var(--ds-space-050));
+}
+
+@media (width < 48rem) {
+  .rec-phone {
+    gap: var(--ds-space-125, 0.625rem);
+  }
+
+  .rec-top > .rec-id {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-025) var(--ds-space-075);
+    min-inline-size: 0;
+    padding-block-start: var(--ds-space-050);
+  }
+
+  .rec-top .hs-avatar {
+    display: none;
+  }
+
+  .rec-top .hs-sub {
+    flex-basis: 100%;
+    font: var(--app-font-detail);
+  }
+
+
+  .status-path .status-path-label,
+  .status-path > .t-detail {
+    display: none;
+  }
+
+  .status-path .chips {
+    flex-wrap: nowrap;
+  }
+
+  .status-path {
+    flex-wrap: nowrap;
+    padding: var(--ds-space-075) var(--ds-space-100);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .status-path .chip {
+    flex: none;
+  }
+
+  .up-head {
+    flex-wrap: nowrap;
+    gap: var(--ds-space-050);
+  }
+
+  .up-head > .btn {
+    padding-inline: var(--ds-space-075);
+  }
+}
+
+/* What has happened: an icon, the words, and a quiet line with when and by whom. */
+.hist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hist > li {
+  display: flex;
+  gap: var(--ds-space-125, 0.625rem);
+  padding-block: var(--ds-space-075);
+}
+
+.hist > li + li {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.hist-icon {
+  display: inline-flex;
+  flex: none;
+  padding-block-start: var(--ds-space-050);
+  color: var(--ds-icon-subtle);
+}
+
+.hist-main {
+  display: grid;
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.hist-title {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.lk-quiet {
+  color: inherit;
+}
+
+.log-form {
+  display: grid;
+  gap: var(--ds-space-100);
+}
+
+.log-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-075);
+}
+
+.details-add {
+  grid-column: 1 / -1;
+}
+
+@media (width < 48rem) {
+  .stage-row {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* The person or choice in a details list reads as its value; pointing at it shows it can be changed. */
+.details dd [class*="control"]:not(:hover, :focus-within) {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/* Tasks and meetings share one list, so their icons, words and lines sit on the same edges. */
+.next-card .task {
+  gap: var(--ds-space-125, 0.625rem);
+}
+
+.next-card .task-check {
+  inline-size: 1rem;
+  justify-content: center;
+}
+
+.rec-side .hs-card.is-empty {
+  padding-block: var(--ds-space-125, 0.625rem);
+}
+
+.rec-side .hs-card.is-empty > .hs-card-head {
+  margin: 0;
+}
+
+@media (width < 48rem) {
+  .next-card .task {
+    flex-wrap: wrap;
+    padding-block: var(--ds-space-075);
+  }
+
+  .next-card .task-main {
+    flex-basis: calc(100% - 2.5rem);
+    padding: 0;
+  }
+
+  .next-card .task-side {
+    align-items: flex-start;
+    max-inline-size: none;
+    margin-inline-start: 1.625rem;
+  }
+
+  .next-card .task-side:empty {
+    display: none;
+  }
 }

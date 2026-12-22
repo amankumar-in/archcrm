@@ -204,16 +204,15 @@
 .ph-choice {
   min-block-size: 2.5rem;
   padding: 0 var(--ds-space-200);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border: 0;
   border-radius: var(--ds-radius-full);
-  background: none;
+  background-color: var(--ds-background-neutral);
   color: var(--ds-text);
   font: var(--ds-font-body);
   cursor: pointer;
 }
 
 .ph-choice.is-on {
-  border-color: var(--ds-border-selected);
   background-color: var(--ds-background-selected);
   color: var(--ds-text-selected);
   font-weight: var(--ds-font-weight-semibold);

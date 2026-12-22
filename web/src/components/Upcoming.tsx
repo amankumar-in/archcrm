@@ -10,17 +10,19 @@ import type { Task } from '../lib/tasks';
 import { QuickAddTask, TaskList } from '../pages/tasks/TaskParts';
 import { useSession } from '../session/SessionProvider';
 import Button from '../ui/Button';
-import { CalendarIcon, LocationIcon } from '../ui/icons';
+import { AddIcon, CalendarIcon, LocationIcon } from '../ui/icons';
 
 const t = labels.upcoming;
+const FEW = 5;
 
 /**
  * What is planned with this client: site visits, meetings and open tasks, in one card, on a lead, deal or contact.
- * Meetings and tasks are added from here, over the page; the site visit button is in the page's header.
+ * Meetings and tasks are added from here, over the page, and site visits from the booking window.
  */
-export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding }: { leadId?: string; dealId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
+export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding, onVisit }: { /** Opens the booking window; without it, visits are not booked from here. */ onVisit?: () => void; leadId?: string; dealId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
   const { can } = useSession();
   const [meeting, setMeeting] = useState<'new' | string | null>(null);
+  const [all, setAll] = useState(false);
   const purposes = useVisitOptions().data?.purposes ?? [];
   const from = addDays(new Date(), 0);
   const key = leadId ? `leadId=${leadId}` : dealId ? `dealId=${dealId}` : `contactId=${contactId}`;
@@ -40,17 +42,18 @@ export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding }: 
   const items = plan.data ?? [];
   return (
     <section className="card next-card">
-      <div className="hstack">
+      <div className="hstack up-head">
         <h2 className="card-title fill">{t.title}</h2>
-        {can('calendar.create') && <Button spacing="compact" onClick={() => setMeeting('new')}>{t.meeting}</Button>}
-        {can('tasks.create') && !adding && <Button spacing="compact" onClick={() => onAdding(true)}>{labels.tasks.add}</Button>}
+        {onVisit && can('site_visits.create') && <Button spacing="compact" iconBefore={AddIcon} aria-label={labels.visits.schedule} onClick={onVisit}>{t.siteVisit}</Button>}
+        {can('calendar.create') && <Button spacing="compact" iconBefore={AddIcon} aria-label={t.scheduleMeeting} onClick={() => setMeeting('new')}>{t.meeting}</Button>}
+        {can('tasks.create') && !adding && <Button spacing="compact" iconBefore={AddIcon} aria-label={labels.tasks.add} onClick={() => onAdding(true)}>{t.task}</Button>}
       </div>
       {adding && <QuickAddTask leadId={leadId} dealId={dealId} contactId={contactId} onDone={() => onAdding(false)} onCancel={() => onAdding(false)} />}
       {items.length > 0 && (
         <ul className="go-list">
-          {items.map((i) => {
+          {(all ? items : items.slice(0, FEW)).map((i) => {
             const when = `${formatShortDay(new Date(i.start))}, ${i.allDay ? labels.calendar.allDay : formatTime(i.start)}`;
-            const title = i.kind === 'visit' ? t.visit(purposes.find((p) => p.key === i.type)?.label ?? '') : i.title;
+            const title = i.kind === 'visit' ? t.visit(purposes.find((p) => p.key === i.type)?.label ?? '') : i.title === t.meetingWith(name) ? t.meeting : i.title;
             const body = (
               <>
                 <span className="go-icon" aria-hidden="true">{i.kind === 'visit' ? <LocationIcon label="" size="small" /> : <CalendarIcon label="" size="small" />}</span>
@@ -68,7 +71,8 @@ export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding }: 
           })}
         </ul>
       )}
-      {open.length > 0 && <TaskList tasks={open} showLinks={Boolean(contactId)} />}
+      {open.length > 0 && <TaskList tasks={all ? open : open.slice(0, Math.max(2, FEW - items.length))} showLinks={Boolean(contactId)} />}
+      {!all && items.length + open.length > FEW + 1 && <div><Button spacing="compact" onClick={() => setAll(true)}>{labels.contactRecord.showAll(items.length + open.length)}</Button></div>}
       {!plan.isPending && !tasks.isPending && !items.length && !open.length && !adding && <p className="muted">{t.none}</p>}
       {meeting && (
         <EventModal

@@ -1,24 +1,22 @@
 import Button, { IconButton } from '../../ui/Button';
-import { CalendarIcon } from '../../ui/icons';
+import { AddIcon, CalendarIcon } from '../../ui/icons';
 import { CalendarPlusIcon } from '../../ui/icons';
 import { CashIcon } from '../../ui/icons';
-import { ChevronDownIcon } from '../../ui/icons';
 import { ChevronRightIcon } from '../../ui/icons';
-import { CommentIcon } from '../../ui/icons';
+import { WhatsappIcon } from '../../ui/icons';
 import { CopyIcon } from '../../ui/icons';
 import { DownloadIcon } from '../../ui/icons';
 import { EditIcon } from '../../ui/icons';
 import { EmailIcon } from '../../ui/icons';
 import { FileIcon } from '../../ui/icons';
 import { FocusAreaIcon } from '../../ui/icons';
-import { LocationIcon } from '../../ui/icons';
 import { OfficeBuildingIcon } from '../../ui/icons';
 import { PersonIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
 import { ScorecardIcon } from '../../ui/icons';
-import { PageIcon as EditNoteIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import TextArea from '@atlaskit/textarea';
+import { History } from '../../components/History';
 import { WhenChips } from '../../components/WhenChips';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
@@ -122,12 +120,14 @@ export function LeadKpis({ lead, options, score }: { lead: Lead; options?: LeadO
 
 /** What can be written down after the fact. Messages and e-mails sent from the page log themselves; tasks and meetings to come are planned under Upcoming. */
 export type LogKind = 'note' | 'call' | 'meeting';
-export const logKinds: LogKind[] = ['note', 'call', 'meeting'];
-export const isLogKind = (k: string | null): k is LogKind => logKinds.includes(k as LogKind);
+export const isLogKind = (k: string | null): k is LogKind => k === 'note' || k === 'call' || k === 'meeting';
 
-/** One box to write a note, or log a call or meeting that has happened, on a lead, a deal or a contact. */
-export function LogActivity({ lead, url, options, onSaved, initialKind = 'note' }: { lead?: Lead; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind }) {
-  const [kind, setKind] = useState<LogKind>(initialKind);
+/**
+ * The Activity card of a lead, deal or contact: what has happened, newest first, with buttons to add a note or log a
+ * call or meeting. Each opens its own form; nothing is there to type in until one is chosen.
+ */
+export function LogActivity({ lead, url, options, onSaved, initialKind = null, readOnly, action, children }: { lead?: Lead; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind | null; readOnly?: boolean; action?: ReactNode; children?: ReactNode }) {
+  const [kind, setKind] = useState<LogKind | null>(initialKind);
   const [body, setBody] = useState('');
   const [outcome, setOutcome] = useState<string | null>(null);
   const initial = toLocalInput(lead?.nextFollowUpAt ?? null);
@@ -136,6 +136,7 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = 'note' 
   const [busy, setBusy] = useState(false);
   const ready = kind === 'call' ? Boolean(outcome) : Boolean(body.trim());
   const save = async () => {
+    if (!kind) return;
     setBusy(true);
     setError(null);
     try {
@@ -148,6 +149,7 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = 'note' 
       toast(r.logged[kind]);
       setBody('');
       setOutcome(null);
+      setKind(null);
       await onSaved();
     } catch (e) {
       setError(e as Error);
@@ -156,37 +158,40 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = 'note' 
     }
   };
   return (
-    <section className="rcard">
-      <h2 className="rcard-title">{r.logActivity}</h2>
-      <div className="chips" role="tablist" aria-label={r.logActivity}>
-        {logKinds.map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'chip is-on' : 'chip'} onClick={() => setKind(k)}>
-            {r.logTabs[k]}
-          </button>
-        ))}
+    <section className="card next-card">
+      <div className="hstack up-head">
+        <h2 className="card-title fill">{r.timeline}</h2>
+        {!readOnly && kind === null && (
+          <>
+            <Button spacing="compact" iconBefore={AddIcon} onClick={() => setKind('note')}>{r.logTabs.note}</Button>
+            <Button spacing="compact" iconBefore={PhoneIcon} onClick={() => setKind('call')}>{r.logTabs.call}</Button>
+            <Button spacing="compact" iconBefore={CalendarIcon} onClick={() => setKind('meeting')}>{r.logTabs.meeting}</Button>
+          </>
+        )}
       </div>
       <ErrorNotice error={error} />
-      <TextArea aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
-      {kind === 'call' && (
-        <div className="lchips" role="group" aria-label={l.callOutcome}>
-          <span className="muted">{l.callOutcome}</span>
-          {(options?.callOutcomes ?? []).map((o) => (
-            <button key={o.key} type="button" aria-pressed={outcome === o.key} className={outcome === o.key ? 'lchip is-on' : 'lchip'} onClick={() => setOutcome(outcome === o.key ? null : o.key)}>
-              {o.label}
-            </button>
-          ))}
+      {!readOnly && kind !== null && (
+        <div className="log-form">
+          <TextArea autoFocus={kind !== 'call'} aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
+          {kind === 'call' && (
+            <div className="lchips" role="group" aria-label={l.callOutcome}>
+              <span className="muted">{l.callOutcome}</span>
+              {(options?.callOutcomes ?? []).map((o) => (
+                <button key={o.key} type="button" aria-pressed={outcome === o.key} className={outcome === o.key ? 'lchip is-on' : 'lchip'} onClick={() => setOutcome(outcome === o.key ? null : o.key)}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {kind !== 'note' && lead && <WhenChips small id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} />}
+          <div className="log-foot">
+            <Button appearance="subtle" onClick={() => setKind(null)}>{labels.common.cancel}</Button>
+            <Button appearance="primary" isDisabled={!ready} isLoading={busy} onClick={() => void save()}>{r.logSave[kind]}</Button>
+          </div>
         </div>
       )}
-      <div className="lform-foot">
-        <span className="lform-date">
-          {kind !== 'note' && lead ? <WhenChips small id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} /> : null}
-        </span>
-        <span className="quick-actions">
-          <Button appearance="primary" isDisabled={!ready} isLoading={busy} onClick={() => void save()}>
-            {labels.common.save}
-          </Button>
-        </span>
-      </div>
+      {children}
+      {action}
     </section>
   );
 }
@@ -194,10 +199,9 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = 'note' 
 type Item = { key: string; at: string; kind: 'call' | 'note' | 'email' | 'whatsapp' | 'instagram' | 'messenger' | 'meeting' | 'visit' | 'quote' | 'system'; title: string; body?: string; chip?: string; photos?: LeadPhoto[]; extra?: number; link?: string; who?: string | null };
 const FILTERS = ['all', 'call', 'note', 'visit', 'email'] as const;
 
-/** Activity timeline on the reference: filter pills, Upcoming first, then month groups, a coloured icon per kind, photos and files inline. */
-export function ActivityTimeline({ lead, activities, visits, photos, quotes, options }: { lead: Lead; activities: LeadActivity[]; visits: LeadVisit[]; photos: LeadPhoto[]; quotes: LeadQuote[]; options?: LeadOptions }) {
+/** What happened on a lead: calls, notes, messages, visits with their photos, and quotations sent. What is still to come is under Upcoming. */
+export function ActivityTimeline({ activities, visits, photos, quotes, options }: { activities: LeadActivity[]; visits: LeadVisit[]; photos: LeadPhoto[]; quotes: LeadQuote[]; options?: LeadOptions }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
-  const [closed, setClosed] = useState<Set<string>>(new Set());
   // Read the clock on every render: a clock frozen at first render hid anything logged after the page opened.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -228,89 +232,33 @@ export function ActivityTimeline({ lead, activities, visits, photos, quotes, opt
     ...quotes.filter((q) => q.sentAt).map((q): Item => ({ key: q.id, at: q.sentAt!, kind: 'quote', title: r.quoteSent(quoteNumber(q.number, q.version)), body: `${q.title} · ${inrShort(q.total)}`, link: `/app/quotations/${q.id}` })),
   ];
   const matches = (x: Item) => filter === 'all' || x.kind === filter || (filter === 'email' && ['whatsapp', 'instagram', 'messenger'].includes(x.kind));
-  const upcoming: Item[] = [
-    ...(lead.nextFollowUpAt && Date.parse(lead.nextFollowUpAt) > now - 86_400_000 ? [{ key: 'fu', at: lead.nextFollowUpAt, kind: 'call' as const, title: r.followUp, body: r.followUpBody }] : []),
-    ...items.filter((x) => x.kind === 'visit' && Date.parse(x.at) > now),
-  ].filter(matches);
-  const past = items.filter((x) => !upcoming.includes(x) && Date.parse(x.at) <= now).filter(matches).sort((a, z) => z.at.localeCompare(a.at));
-  const month = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' });
-  const groups: Array<[string, Item[]]> = [];
-  if (upcoming.length) groups.push([r.upcoming(upcoming.length), upcoming]);
-  for (const x of past) {
-    const g = month.format(new Date(x.at));
-    const last = groups[groups.length - 1];
-    if (last && last[0] === g) last[1].push(x);
-    else groups.push([g, [x]]);
-  }
-  const date = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-  const time = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const past = items
+    .filter((x) => matches(x) && !(x.kind === 'visit' && !visits.find((v) => v.id === x.key && v.status !== 'scheduled') && Date.parse(x.at) > now))
+    .sort((a, z) => z.at.localeCompare(a.at));
   return (
-    <section className="rcard">
-      <div className="rcard-head">
-        <h2 className="rcard-title">{r.timeline}</h2>
-        <span className="lpills" role="group" aria-label={r.timeline}>
+    <>
+      {items.length > 8 && (
+        <span className="chips" role="group" aria-label={r.timeline}>
           {FILTERS.map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} className={filter === f ? 'lpill is-on' : 'lpill'} onClick={() => setFilter(f)}>
-              {r.filters[f]}
-            </button>
+            <button key={f} type="button" aria-pressed={filter === f} className="chip chip-sm" onClick={() => setFilter(f)}>{r.filters[f]}</button>
           ))}
         </span>
-      </div>
-      {groups.length === 0 && <p className="muted">{r.noActivity}</p>}
-      {groups.map(([g, list]) => (
-        <div key={g} className="ltl-group">
-          <button
-            type="button"
-            className="ltl-group-head"
-            aria-expanded={!closed.has(g)}
-            onClick={() => {
-              const n = new Set(closed);
-              if (n.has(g)) n.delete(g);
-              else n.add(g);
-              setClosed(n);
-            }}
-          >
-            {closed.has(g) ? <ChevronRightIcon label="" size="small" color="currentColor" /> : <ChevronDownIcon label="" size="small" color="currentColor" />}
-            {g}
-          </button>
-          {!closed.has(g) && (
-            <ol className="ltl">
-              {list.map((x) => (
-                <li key={x.key} className={`ltl-item k-${x.kind}`}>
-                  <span className="ltl-when">
-                    {date.format(new Date(x.at))}
-                    <br />
-                    {time.format(new Date(x.at))}
-                  </span>
-                  <span className="ltl-dot" aria-hidden="true">
-                    {x.kind === 'call' ? <PhoneIcon label="" size="small" color="currentColor" /> : x.kind === 'visit' ? <LocationIcon label="" size="small" color="currentColor" /> : x.kind === 'quote' || x.kind === 'email' ? <EmailIcon label="" size="small" color="currentColor" /> : ['whatsapp', 'instagram', 'messenger'].includes(x.kind) ? <CommentIcon label="" size="small" color="currentColor" /> : x.kind === 'meeting' ? <CalendarIcon label="" size="small" color="currentColor" /> : <EditNoteIcon label="" size="small" color="currentColor" />}
-                  </span>
-                  <span className="ltl-main">
-                    <span className="ltl-title">{x.link ? <Link to={x.link}>{x.title}</Link> : x.title}</span>
-                    {x.body && <span className="ltl-body">{x.body}</span>}
-                    {x.chip && (
-                      <span className="ltl-chips">
-                        <span className="muted">{`${r.outcome}:`}</span>
-                        <span className="lchip is-static">{x.chip}</span>
-                      </span>
-                    )}
-                    {x.photos && x.photos.length > 0 && (
-                      <span className="ltl-photos">
-                        {x.photos.map((p) => (
-                          <img key={p.id} src={mediaUrl(p.id)} alt={p.caption ?? ''} loading="lazy" />
-                        ))}
-                        {x.extra ? <span className="ltl-more">{`+${x.extra}`}</span> : null}
-                      </span>
-                    )}
-                    {x.who && <span className="ltl-who">{x.who}</span>}
-                  </span>
-                </li>
+      )}
+      <History
+        items={past.map((x) => ({
+          ...x,
+          kind: x.kind === 'instagram' || x.kind === 'messenger' ? 'note' : x.kind,
+          extra: x.photos && x.photos.length > 0 && (
+            <span className="ltl-photos">
+              {x.photos.map((p) => (
+                <img key={p.id} src={mediaUrl(p.id)} alt={p.caption ?? ''} loading="lazy" />
               ))}
-            </ol>
-          )}
-        </div>
-      ))}
-    </section>
+              {x.extra ? <span className="ltl-more">{`+${x.extra}`}</span> : null}
+            </span>
+          ),
+        }))}
+      />
+    </>
   );
 }
 
@@ -435,7 +383,7 @@ export function ContactCard({ lead, onEdit }: { lead: Lead; onEdit?: () => void 
         )}
         {(lead.altPhone ?? lead.phone) && (
           <li>
-            <CommentIcon label={l.whatsapp} size="small" color="currentColor" />
+            <WhatsappIcon label={l.whatsapp} size="small" color="currentColor" />
             <a href={whatsappUrl(lead.altPhone ?? lead.phone)} target="_blank" rel="noreferrer">
               {formatPhone(lead.altPhone ?? lead.phone)}
               <span className="cc-tag">{l.whatsapp}</span>

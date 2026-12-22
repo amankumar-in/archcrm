@@ -1,5 +1,5 @@
 import { RecordBranch } from '../../components/Branch';
-import { SummaryCard } from '../../components/SummaryCard';
+import { SummariseButton, SummaryCard } from '../../components/SummaryCard';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { MessageComposer } from '../../components/MessageComposer';
 import { LayoutCards } from '../../components/LayoutCards';
@@ -16,19 +16,19 @@ import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
-import { daysInStage, dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
+import { dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
 import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions } from '../../lib/leads';
 import { useNewQuote } from '../../lib/quotations';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
+import { History } from '../../components/History';
 import { HsCard, HsRecord, useSideColumn } from '../../components/HsRecord';
 import { Journey } from '../../components/Journey';
 import { BookVisit } from '../visits/BookVisit';
 import { inr } from '../../lib/money';
 import { ArrowRightIcon } from '../../ui/icons';
 import { EditIcon } from '../../ui/icons';
-import { CommentIcon } from '../../ui/icons';
-import { LocationIcon } from '../../ui/icons';
+import { WhatsappIcon } from '../../ui/icons';
 import { DealProgress } from '../../components/DealProgress';
 import { Initials } from '../../components/Initials';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -118,6 +118,13 @@ function NoProjectYet({ dealId, onStart }: { dealId: string; onStart: () => void
   );
 }
 
+/** On a won deal the work is in its project, so that is the button. */
+function OpenProject({ dealId }: { dealId: string }) {
+  const query = useQuery({ queryKey: ['projects', 'deal', dealId], queryFn: () => api<{ projects: Array<{ id: string }> }>(`/api/projects?dealId=${dealId}`) });
+  const project = query.data?.projects[0];
+  return project ? <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/projects/${project.id}`}>{d.openProject}</LinkButton> : null;
+}
+
 export function DealDetail() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -127,7 +134,7 @@ export function DealDetail() {
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const lostReasons = usePipelines().data?.lostReasons ?? [];
   const [error, setError] = useState<Error | null>(null);
-  const [composer, setComposer] = useState<LogKind>('note');
+  const [composer, setComposer] = useState<LogKind | null>(null);
   const [addingTask, setAddingTask] = useState(false);
   const [historyTab, setHistoryTab] = useState<'all' | 'notes' | 'changes'>('all');
   const [askConfirm, confirmDialog] = useConfirm();
@@ -178,6 +185,7 @@ export function DealDetail() {
     });
   }
   const canEdit = can('deals.edit');
+  const noteVersion = `${activities.length}-${activities[0]?.id ?? ''}`;
   const losing = params.get('lose') === '1';
 
   const refresh = async () => {
@@ -248,8 +256,7 @@ export function DealDetail() {
         }
         buttons={[
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, onClick: () => setComposer('call'), disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
-          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
-          ...(can('site_visits.create') ? [{ key: 'visit', label: d.visitBtn, icon: LocationIcon, onClick: () => setVisiting(true) }] : []),
+          { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp'), disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
         ]}
         more={
           <DropdownMenu<HTMLButtonElement>
@@ -273,11 +280,15 @@ export function DealDetail() {
           // One blue button, the next step: a quotation while the deal is open, the project once it is booked.
           stage?.kind === 'open' && can('quotations.create') ? (
             <Button appearance="primary" iconAfter={ArrowRightIcon} onClick={() => void createQuote()}>{labels.quotes.create}</Button>
+          ) : stage?.kind === 'won' && can('projects.view') ? (
+            <OpenProject dealId={deal.id} />
           ) : null
         }
         strip={
           <>
             <Journey from="deal" id={deal.id} here="deal" />
+            {/* A won or lost deal has no stage left to choose; Reopen is in the menu. */}
+            {stage?.kind === 'open' && (
             <DealProgress
               pipeline={pipeline}
               currentId={deal.stageId}
@@ -302,19 +313,12 @@ export function DealDetail() {
                   : undefined
               }
             />
+            )}
           </>
         }
-        lead={
-          <>
-            {!edit && !booking && <ErrorNotice error={error} />}
-            {query.data.approval && <DealApproval dealId={deal.id} approval={query.data.approval} />}
-            {stage?.kind === 'won' && can('projects.create') && <NoProjectYet dealId={deal.id} onStart={() => setBooking('start')} />}
-            <Upcoming dealId={deal.id} name={deal.name} adding={addingTask} onAdding={setAddingTask} />
-            <LogActivity key={composer} url={`/api/deals/${deal.id}/activities`} options={leadOptions} onSaved={refresh} initialKind={composer} />
-            <SummaryCard record={{ dealId: deal.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
-          </>
-        }
-        about={
+        hub
+        bare
+        about={(tab === 'overview' || tab === 'activity') && (
           <>
             <LayoutCards
               object="deal"
@@ -393,6 +397,17 @@ export function DealDetail() {
               }}
               extra={
                 <>
+                <dt>{d.owner}</dt>
+                <dd>
+                  {canEdit ? (
+                    <span className="inline-select">
+                      <PersonField id="deal-owner" label={d.owner} value={deal.ownerId} onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })} clearable />
+                    </span>
+                  ) : (
+                    (deal.ownerName ?? labels.leads.unassigned)
+                  )}
+                </dd>
+                <RecordBranch kind="deal" id={deal.id} value={deal.branchId} canEdit={canEdit} />
                       <dt>{d.pipeline}</dt>
                       <dd>{pipeline.name}</dd>
                       {deal.lostReason && (
@@ -411,14 +426,6 @@ export function DealDetail() {
                               <dd>{formatDate(deal.revisitOn)}</dd>
                             </>
                           )}
-                        </>
-                      )}
-                      {lead && (
-                        <>
-                          <dt>{d.fromLead}</dt>
-                          <dd>
-                            <Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link>
-                          </dd>
                         </>
                       )}
                 </>
@@ -450,25 +457,6 @@ export function DealDetail() {
                     {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
                   </HsCard>
                 )}
-            <HsCard title={labels.deals.deal}>
-              <dl className="details hs-props">
-                <dt>{d.owner}</dt>
-                <dd>
-                  {canEdit ? (
-                    <span className="inline-select">
-                      <PersonField id="deal-owner" label={d.owner} value={deal.ownerId} onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })} clearable />
-                    </span>
-                  ) : (
-                    (deal.ownerName ?? labels.leads.unassigned)
-                  )}
-                </dd>
-                <RecordBranch kind="deal" id={deal.id} value={deal.branchId} canEdit={canEdit} />
-                <dt>{d.stage}</dt>
-                <dd>{stage?.name ?? '—'}</dd>
-                <dt>{d.inStage}</dt>
-                <dd>{d.daysInStage(daysInStage(deal.stageChangedAt))}</dd>
-              </dl>
-            </HsCard>
                 </>
               }
               custom={deal.custom}
@@ -477,9 +465,9 @@ export function DealDetail() {
               queryKey={['deal', id]}
             />
           </>
-        }
+        )}
         tabs={[
-          { key: 'overview', label: d.activity, count: activities.length },
+          { key: 'overview', label: labels.contactRecord.overview },
           ...(can('site_visits.view') ? [{ key: 'site' as const, label: labels.nav.siteVisits }] : []),
           ...(can('documents.view') ? [{ key: 'design' as const, label: d.tabDesign }] : []),
           ...(can('quotations.view') ? [{ key: 'quotations' as const, label: labels.quotes.title }] : []),
@@ -492,37 +480,27 @@ export function DealDetail() {
           <>
             {(tab === 'overview' || tab === 'activity') && (
               <>
-                <div className="vstack">
-                  <div className="chips" role="tablist" aria-label={d.history}>
-                    {(['all', 'notes', 'changes'] as const).map((k) => (
-                      <button key={k} type="button" role="tab" aria-selected={historyTab === k} className={historyTab === k ? 'chip chip-sm is-on' : 'chip chip-sm'} onClick={() => setHistoryTab(k)}>
-                        {d.historyTabs[k](k === 'all' ? activities.length : activities.filter((x) => (k === 'notes') === saidTypes.includes(x.type)).length)}
-                      </button>
-                    ))}
-                  </div>
-                  <ol className="timeline">
-                    {activities
-                      // One conversion wrote two lines (on the lead and on the deal); the deal's own line is enough.
-                      .filter((x) => !(x.asLead && /^Converted to deal /.test(x.body)))
-                      .filter((x) => historyTab === 'all' || (historyTab === 'notes') === saidTypes.includes(x.type))
-                      .map((x) => {
-                        const moved = /^Moved from (.+?) to (.+?)(?: \(|,|$)/.exec(x.body);
-                        return (
-                          <li key={x.id} className={`timeline-item timeline-${x.type}`}>
-                            <span className="timeline-meta">{[x.asLead ? d.asLead : null, x.authorName, formatDateTime(x.createdAt)].filter(Boolean).join(' · ')}</span>
-                            {moved ? (
-                              <span className="timeline-body">
-                                {`${d.stage}: ${moved[1]} → `}
-                                <strong className="text-success">{moved[2]}</strong>
-                              </span>
-                            ) : (
-                              <span className="timeline-body">{labels.messages.channels[x.type] ? `${labels.messages.channels[x.type]}: ${x.body}` : x.body}</span>
-                            )}
-                          </li>
-                        );
-                      })}
-                  </ol>
+            {!edit && !booking && <ErrorNotice error={error} />}
+            {query.data.approval && <DealApproval dealId={deal.id} approval={query.data.approval} />}
+            {stage?.kind === 'won' && can('projects.create') && <NoProjectYet dealId={deal.id} onStart={() => setBooking('start')} />}
+            <Upcoming dealId={deal.id} name={deal.name} onVisit={() => setVisiting(true)} adding={addingTask} onAdding={setAddingTask} />
+            <SummaryCard record={{ dealId: deal.id }} version={noteVersion} start={false} />
+            <LogActivity key={composer ?? 'closed'} url={`/api/deals/${deal.id}/activities`} options={leadOptions} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} action={<SummariseButton record={{ dealId: deal.id }} version={noteVersion} />}>
+              {activities.length > 8 && (
+                <div className="chips" role="tablist" aria-label={d.history}>
+                  {(['all', 'notes', 'changes'] as const).map((k) => (
+                    <button key={k} type="button" role="tab" aria-selected={historyTab === k} className={historyTab === k ? 'chip chip-sm is-on' : 'chip chip-sm'} onClick={() => setHistoryTab(k)}>{d.historyTabs[k]}</button>
+                  ))}
                 </div>
+              )}
+              <History
+                items={activities
+                  // One conversion wrote two lines (on the lead and on the deal); the deal's own line is enough.
+                  .filter((x) => !(x.asLead && /^Converted to deal /.test(x.body)))
+                  .filter((x) => historyTab === 'all' || (historyTab === 'notes') === saidTypes.includes(x.type))
+                  .map((x) => ({ key: x.id, at: x.createdAt, kind: x.type, title: x.body, who: x.authorName, on: x.asLead && lead ? { label: labels.leadTop.leadWord, to: `/app/leads/${lead.id}` } : undefined }))}
+              />
+            </LogActivity>
               </>
             )}
             {tab === 'quotations' && (
@@ -544,38 +522,20 @@ export function DealDetail() {
             {tab === 'design' && <DealDesign dealId={deal.id} />}
           </>
         }
-        right={
+        right={(tab === 'overview' || tab === 'activity') && (
           <>
             <section className="card linked" aria-label={labels.leadTop.linked}>
               {lead && (
                 <div className="item item-sm linked-line">
                   <span className="t-title fill">{labels.journey.steps.enquiry}</span>
-                  <span className="t-detail">{`${leadNumber(lead.number)} ${lead.name}`}</span>
-                  <Link className="lk" to={`/app/leads/${lead.id}`}>{labels.home.t.open}</Link>
+                  <Link className="lk" to={`/app/leads/${lead.id}`}>{leadNumber(lead.number)}</Link>
                 </div>
               )}
               {lead?.contactId && (
                 <div className="item item-sm linked-line">
                   <span className="t-title fill">{labels.leadRecord.contact}</span>
-                  <span className="t-detail">{lead.name}</span>
-                  <Link className="lk" to={`/app/contacts/${lead.contactId}`}>{labels.home.t.open}</Link>
+                  <Link className="lk lk-long" to={`/app/contacts/${lead.contactId}`}>{lead.name}</Link>
                 </div>
-              )}
-              {can('quotations.view') && (
-                <div className="item item-sm linked-line">
-                  <span className="t-title fill">{labels.quotes.title}</span>
-                  <button type="button" className="lk" onClick={() => setTab('quotations')}>{labels.home.t.open}</button>
-                  {can('quotations.create') && stage?.kind === 'open' && <button type="button" className="lk" onClick={() => void createQuote()}>{labels.leadTop.create}</button>}
-                </div>
-              )}
-              {can('tasks.view') && (
-                <details className="linked-line">
-                  <summary className="item item-sm">
-                    <span className="t-title fill">{labels.tasks.title}</span>
-                    <span className="lk">{labels.home.t.open}</span>
-                  </summary>
-                  <div className="linked-body"><RecordTasks dealId={deal.id} /></div>
-                </details>
               )}
             </section>
             {can('projects.view') && (
@@ -586,7 +546,7 @@ export function DealDetail() {
             <CommissionCard dealId={deal.id} />
             <RelatedCustomRecords kind="deal" id={deal.id} label={deal.name} />
           </>
-        }
+        )}
       />
       {visiting && <BookVisit target={{ dealId: deal.id, name: deal.name, ref: dealNumber(deal.number), phone: formatPhone(lead?.phone ?? null), area: lead ? [lead.locality, lead.city].filter(Boolean).join(', ') : undefined, configuration: lead?.configuration }} onClose={() => setVisiting(false)} />}
       <ModalTransition>

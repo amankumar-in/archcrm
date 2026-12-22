@@ -19,14 +19,16 @@ export function PageHeader({
   /** Breadcrumb trail above the title, as in the approved design ("Sales / Leads"). */
   crumbs?: Array<{ label: string; to?: string }>;
 }) {
+  // Only a page you can go back to: the menu already says which part of the app this is.
+  const trail = crumbs?.filter((c) => c.to) ?? [];
   return (
     <header className="page-header">
       <div className="page-header-text">
-        {crumbs && crumbs.length > 0 && (
+        {trail.length > 0 && (
           <nav className="breadcrumbs" aria-label="Breadcrumb">
-            {crumbs.map((c, i) => (
+            {trail.map((c, i) => (
               <span key={`${c.label}-${i}`} className="crumb">
-                {c.to ? <Link to={c.to}>{c.label}</Link> : c.label}
+                <Link to={c.to!}>{c.label}</Link>
               </span>
             ))}
           </nav>

@@ -32,7 +32,6 @@ import { SettingsIcon } from '../ui/icons';
 import { ShowMoreHorizontalIcon } from '../ui/icons';
 import { SortAscendingIcon as SortAscIcon } from '../ui/icons';
 import { SortDescendingIcon as SortDescIcon } from '../ui/icons';
-import { UndoIcon } from '../ui/icons';
 import EmptyState from '@atlaskit/empty-state';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
@@ -437,7 +436,15 @@ export function DataTable<R>({
   const activeView = saved.find((v) => v.id === viewId);
   const activeBuiltIn = builtIn.find((v) => `builtin:${v.key}` === viewId);
   const baseline = activeView ? activeView.query : encode(activeBuiltIn ? { ...EMPTY, ...activeBuiltIn.state } : EMPTY);
+  // A built-in list can depend on choices that load after the page (the open statuses). Until someone changes it, the
+  // rows follow the list's own definition, so the tab and what it shows always agree.
+  const [lastBaseline, setLastBaseline] = useState(baseline);
+  if (baseline !== lastBaseline) {
+    setLastBaseline(baseline);
+    if (activeBuiltIn && encode(state) === lastBaseline) setState({ ...EMPTY, ...activeBuiltIn.state });
+  }
   const changed = baseline !== encode(state);
+  const shownFilters = state.filters.filter((f) => !(activeBuiltIn?.state.filters ?? []).some((b) => b.col === f.col && b.op === f.op && b.value === f.value)).filter((f) => !needsValue(f.op) || f.value !== '');
   const reset = () => {
     if (activeView) openView(activeView);
     else if (activeBuiltIn) openBuiltIn(activeBuiltIn.key, activeBuiltIn.state);
@@ -526,53 +533,6 @@ export function DataTable<R>({
 
   return (
     <div className="dt">
-      <div className="tabs dt-views" role="tablist" aria-label={t.views}>
-        <button type="button" role="tab" aria-selected={!viewId} className="tab" onClick={() => openView(null)}>
-          {t.allNoun(noun(2).replace(/^\d+\s*/, ''))}
-        </button>
-        {builtIn.map((v) => {
-          const n = matchRows(v.state.filters ?? [], v.state.match ?? 'all').length;
-          return (
-            <button key={v.key} type="button" role="tab" aria-selected={viewId === `builtin:${v.key}`} className="tab" onClick={() => openBuiltIn(v.key, v.state)}>
-              {v.label}
-              <span className={n ? 'tab-n' : 'tab-n is-zero'}>{n}</span>
-            </button>
-          );
-        })}
-        {saved.map((v) => {
-          const st = decode(v.query);
-          const n = matchRows(st.filters, st.match).length;
-          return (
-            <button key={v.id} type="button" role="tab" aria-selected={viewId === v.id} className="tab" onClick={() => openView(v)}>
-              {(v.shared || v.sharedWith.length > 0) && <PeopleGroupIcon label={t.sharedIcon} size="small" color="currentColor" />}
-              {v.name}
-              <span className={n ? 'tab-n' : 'tab-n is-zero'}>{n}</span>
-            </button>
-          );
-        })}
-        <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={t.addView} onClick={() => setViewDialog('new')} />
-        {activeView?.canEdit && (
-          <Button appearance="subtle" spacing="compact" onClick={() => setViewDialog('edit')}>
-            {t.shareView}
-          </Button>
-        )}
-        {activeView && !activeView.mine && <span className="cell-sub">{t.sharedBy(activeView.by ?? t.someoneLeft)}</span>}
-        {activeView?.canEdit && (
-          <Button
-            appearance="subtle"
-            spacing="compact"
-            onClick={async () => {
-              if ((activeView.shared || activeView.sharedWith.length > 0) && !(await askConfirm({ title: t.deleteSharedTitle(activeView.name), body: t.deleteSharedBody, action: t.deleteView, danger: true }))) return;
-              await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
-              await queryClient.invalidateQueries({ queryKey: ['views', id] });
-              openView(null);
-            }}
-          >
-            {t.deleteView}
-          </Button>
-        )}
-      </div>
-
       <div className="dt-toolbar-wrap">
       {/* Selecting rows lays the bulk actions over the toolbar, as HubSpot does, so the table does not move. */}
       {pickedRows.length > 0 && (
@@ -627,6 +587,54 @@ export function DataTable<R>({
         </div>
       )}
 
+      {/* One line: the saved lists on the left; search, filter and columns on the right. */}
+      <div className="dt-bar">
+      <div className="tabs dt-views" role="tablist" aria-label={t.views}>
+        <button type="button" role="tab" aria-selected={!viewId} className="tab" onClick={() => openView(null)}>
+          {t.allNoun(noun(2).replace(/^\d+\s*/, ''))}
+          <span className="tab-n">{rows.length}</span>
+        </button>
+        {builtIn.map((v) => {
+          const n = matchRows(v.state.filters ?? [], v.state.match ?? 'all').length;
+          return (
+            <button key={v.key} type="button" role="tab" aria-selected={viewId === `builtin:${v.key}`} className="tab" onClick={() => openBuiltIn(v.key, v.state)}>
+              {v.label}
+              <span className={n ? 'tab-n' : 'tab-n is-zero'}>{n}</span>
+            </button>
+          );
+        })}
+        {saved.map((v) => {
+          const st = decode(v.query);
+          const n = matchRows(st.filters, st.match).length;
+          return (
+            <button key={v.id} type="button" role="tab" aria-selected={viewId === v.id} className="tab" onClick={() => openView(v)}>
+              {(v.shared || v.sharedWith.length > 0) && <PeopleGroupIcon label={t.sharedIcon} size="small" color="currentColor" />}
+              {v.name}
+              <span className={n ? 'tab-n' : 'tab-n is-zero'}>{n}</span>
+            </button>
+          );
+        })}
+        {activeView?.canEdit && (
+          <Button appearance="subtle" spacing="compact" onClick={() => setViewDialog('edit')}>
+            {t.shareView}
+          </Button>
+        )}
+        {activeView && !activeView.mine && <span className="cell-sub">{t.sharedBy(activeView.by ?? t.someoneLeft)}</span>}
+        {activeView?.canEdit && (
+          <Button
+            appearance="subtle"
+            spacing="compact"
+            onClick={async () => {
+              if (!(await askConfirm({ title: t.deleteSharedTitle(activeView.name), body: activeView.shared || activeView.sharedWith.length > 0 ? t.deleteSharedBody : t.deleteOwnBody, action: t.deleteView, danger: true }))) return;
+              await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
+              await queryClient.invalidateQueries({ queryKey: ['views', id] });
+              openView(null);
+            }}
+          >
+            {t.deleteView}
+          </Button>
+        )}
+      </div>
       <div className="toolbar dt-toolbar">
         {search && (
           <span className="dt-search">
@@ -643,10 +651,17 @@ export function DataTable<R>({
         {toolbar}
         <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={showQuick} onClick={() => setShowQuick((x) => !x)}>
           {t.filter}
-          {activeFilters > 0 && <span className="cnt">{activeFilters}</span>}
         </Button>
-        {/* Each filter that is on, in words, with a way to take it off. */}
-        {state.filters.filter((f) => !needsValue(f.op) || f.value !== '').map((f, i) => {
+        {/* On a computer the column headings sort. */}
+        <span className="dt-sort">{SORT_MENU}</span>
+        {GROUP_MENU}
+        {columnsMenu('icon')}
+      </div>
+      </div>
+      {(changed || shownFilters.length > 0) && (
+      <div className="dt-active">
+        {/* Each filter that is on, in words, with a way to take it off. The open tab's own filters are what the tab says. */}
+        {shownFilters.map((f, i) => {
           const col = byKey.get(f.col);
           if (!col) return null;
           const kind = col.filter ?? 'text';
@@ -661,11 +676,32 @@ export function DataTable<R>({
             </span>
           );
         })}
-        <span className="spacer" />
-        {SORT_MENU}
-        {GROUP_MENU}
-        {columnsMenu('icon')}
+        {/* Shown once the list differs from the tab it came from: keep it as a tab of its own, or go back. */}
+        {changed && (
+          <>
+            <Button spacing="compact" appearance="subtle" onClick={reset}>
+              {t.reset}
+            </Button>
+            {activeView?.canEdit && <Button spacing="compact" onClick={() => setViewDialog('new')}>{t.saveAsNew}</Button>}
+            <Button
+              spacing="compact"
+              onClick={async () => {
+                if (!activeView?.canEdit) return setViewDialog('new');
+                try {
+                  await api(`/api/views/${activeView.id}`, { method: 'PATCH', json: { query: encode(state) } });
+                  await queryClient.invalidateQueries({ queryKey: ['views', id] });
+                  toast(t.viewSaved(activeView.name), { kind: 'success' });
+                } catch (err) {
+                  toast((err as Error).message, { kind: 'error' });
+                }
+              }}
+            >
+              {activeView?.canEdit ? t.updateView : t.saveView}
+            </Button>
+          </>
+        )}
       </div>
+      )}
       {showQuick && (
       <div className="dt-quick" role="group" aria-label={t.filter}>
           {quick.map((key) => {
@@ -1067,29 +1103,6 @@ export function DataTable<R>({
             {t.copyLink}
           </button>
         </span>
-        {changed && (
-          <>
-            <Button iconBefore={UndoIcon} onClick={reset}>
-              {t.reset}
-            </Button>
-            {activeView?.canEdit && <Button onClick={() => setViewDialog('new')}>{t.saveAsNew}</Button>}
-            <Button
-              appearance="primary"
-              onClick={async () => {
-                if (!activeView?.canEdit) return setViewDialog('new');
-                try {
-                  await api(`/api/views/${activeView.id}`, { method: 'PATCH', json: { query: encode(state) } });
-                  await queryClient.invalidateQueries({ queryKey: ['views', id] });
-                  toast(t.viewSaved(activeView.name), { kind: 'success' });
-                } catch (err) {
-                  toast((err as Error).message, { kind: 'error' });
-                }
-              }}
-            >
-              {activeView?.canEdit ? t.updateView : t.saveView}
-            </Button>
-          </>
-        )}
       </div>
       {confirmDialog}
       {viewDialog && (

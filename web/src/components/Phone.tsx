@@ -3,7 +3,7 @@ import { AddIcon } from '../ui/icons';
 import { CrossIcon } from '../ui/icons';
 import { FilterIcon } from '../ui/icons';
 import { SearchIcon } from '../ui/icons';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { labels } from '../labels';
 
@@ -13,7 +13,7 @@ const p = labels.phone;
  * Phone patterns from Jira, Trello and HubSpot mobile: one search with a single Filter button, active filters as a
  * scrolling chip row, a bottom sheet for the filters themselves, and a floating add button.
  */
-export function PhoneSearchBar({ value, onChange, placeholder, filterCount, onFilter }: { value: string; onChange: (v: string) => void; placeholder: string; filterCount: number; onFilter: () => void }) {
+export function PhoneSearchBar({ value, onChange, placeholder, filterCount = 0, onFilter }: { value: string; onChange: (v: string) => void; placeholder: string; filterCount?: number; /** Without it, the search box stands alone. */ onFilter?: () => void }) {
   return (
     <div className="ph-search">
       <label className="ph-search-field">
@@ -21,12 +21,34 @@ export function PhoneSearchBar({ value, onChange, placeholder, filterCount, onFi
         <input type="search" inputMode="search" value={value} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onChange(e.currentTarget.value)} />
       </label>
       {/* The word, not just the icon: testers did not recognise the icon alone. */}
-      <button type="button" className={filterCount ? 'btn ph-filter-word is-selected' : 'btn ph-filter-word'} onClick={onFilter}>
+      {onFilter && <button type="button" className={filterCount ? 'btn ph-filter-word is-selected' : 'btn ph-filter-word'} onClick={onFilter}>
         <FilterIcon label="" color="currentColor" />
         {p.filter}
         {filterCount > 0 && <span className="cnt">{filterCount}</span>}
-      </button>
+      </button>}
     </div>
+  );
+}
+
+/** Search as an icon beside the title; the box takes a line only while it is in use. */
+export function PhoneSearch({ value, onChange, placeholder, filterCount = 0, onFilter, children }: { value: string; onChange: (v: string) => void; placeholder: string; filterCount?: number; onFilter?: () => void; /** The line the icons sit on. */ children: (icons: ReactNode) => ReactNode }) {
+  const [open, setOpen] = useState(Boolean(value));
+  const icons = (
+    <>
+      <IconButton appearance="subtle" icon={open ? CrossIcon : SearchIcon} label={open ? labels.common.close : placeholder} isTooltipDisabled onClick={() => { if (open) onChange(''); setOpen(!open); }} />
+      {onFilter && <IconButton appearance="subtle" icon={FilterIcon} isSelected={filterCount > 0} label={p.filter} isTooltipDisabled onClick={onFilter} />}
+    </>
+  );
+  return (
+    <>
+      {children(icons)}
+      {open && (
+        <label className="ph-search-field">
+          <SearchIcon label="" color="currentColor" />
+          <input autoFocus type="search" inputMode="search" value={value} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onChange(e.currentTarget.value)} />
+        </label>
+      )}
+    </>
   );
 }
 

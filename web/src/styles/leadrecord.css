@@ -566,7 +566,7 @@
   align-items: center;
   gap: var(--ds-space-025);
   padding: 0 var(--ds-space-075);
-  border: var(--ds-border-width, 1px) dashed var(--ds-border-bold);
+  border: 0;
   border-radius: var(--ds-radius-xsmall);
   background: none;
   color: var(--ds-text-subtle);

@@ -1,7 +1,7 @@
 import { fieldColumns, useFields } from '../../lib/fields';
 import { PeopleChoices, mineOrNone, usePeopleText } from '../../components/People';
-import { BottomSheet, ChipRow, PhoneSearchBar, SheetChoices } from '../../components/Phone';
-import Button, { IconButton, LinkButton } from '../../ui/Button';
+import { BottomSheet, ChipRow, PhoneSearch, SheetChoices } from '../../components/Phone';
+import Button, { IconButton, LinkIconButton } from '../../ui/Button';
 import { LeadsBoard } from './LeadsBoard';
 import { LeadCreatePanel } from './LeadForm';
 import { BoardIcon } from '../../ui/icons';
@@ -12,7 +12,7 @@ import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
 import { AddIcon, ChevronDownIcon, ShowMoreHorizontalIcon } from '../../ui/icons';
-import { CommentIcon } from '../../ui/icons';
+import { WhatsappIcon } from '../../ui/icons';
 import { EditIcon } from '../../ui/icons';
 import { TaskIcon } from '../../ui/icons';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
@@ -193,9 +193,9 @@ function LeadsTable() {
             ]}
             rowActions={(x) => (
               <span className="quick-actions">
-                {!x.phone && x.email && <LinkButton spacing="compact" href={`mailto:${x.email}`} iconBefore={EmailIcon}>{labels.leadRecord.email}</LinkButton>}
-                {x.phone && <LinkButton spacing="compact" href={`tel:${x.phone}`} iconBefore={PhoneIcon}>{l.call}</LinkButton>}
-                {x.phone && <LinkButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank">{l.whatsapp}</LinkButton>}
+                {!x.phone && x.email && <LinkIconButton spacing="compact" href={`mailto:${x.email}`} icon={EmailIcon} label={`${labels.leadRecord.email} ${x.name}`} />}
+                {x.phone && <LinkIconButton spacing="compact" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${l.call} ${x.name}`} />}
+                {x.phone && <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={WhatsappIcon} label={`${l.whatsapp} ${x.name}`} />}
               </span>
             )}
             bulk={[
@@ -382,7 +382,6 @@ function LeadsMobile() {
     <div className="ph-page">
       <div className="hstack">
         <h1 className="page-title">{l.title}</h1>
-        <span className="pill fill-none">{total ? t.countShort(total) : ''}</span>
         <span className="fill" />
         <span className="seg ph-seg" role="group" aria-label={labels.leadBoard.board}>
           <button type="button" className={board ? undefined : 'is-on'} aria-pressed={!board} onClick={() => set({ view: null }, true)}>{t.listView}</button>
@@ -390,12 +389,22 @@ function LeadsMobile() {
         </span>
       </div>
       {/* One picker for the saved views: the six tabs ran off the right edge with no hint. */}
-      <button type="button" className="ph-picker" aria-haspopup="dialog" onClick={() => setViewSheet(true)}>
-        <span className="t-detail">{t.view}</span>
-        <span className="fill t-title">{`${activeView?.name ?? t.customView} · ${total}`}</span>
-        <ChevronDownIcon label="" size="small" color="currentColor" />
-      </button>
-      <PhoneSearchBar value={search} onChange={setSearch} placeholder={t.search} filterCount={activeChips.length} onFilter={() => setSheet(true)} />
+      <PhoneSearch value={search} onChange={setSearch} placeholder={t.search} filterCount={activeChips.length} onFilter={() => setSheet(true)}>
+      {(icons) => (
+      <div className="hstack ph-pickers">
+        <button type="button" className="ph-picker" aria-haspopup="dialog" aria-label={`${t.view}: ${activeView?.name ?? t.customView}`} onClick={() => setViewSheet(true)}>
+          <span className="t-title">{`${activeView?.name ?? t.customView} · ${total}`}</span>
+          <ChevronDownIcon label="" size="small" color="currentColor" />
+        </button>
+        <button type="button" className="ph-picker" aria-haspopup="dialog" aria-label={`${labels.table.sort}: ${sortLabels[sort] ?? l.sortNewest}`} onClick={() => setSortSheet(true)}>
+          {sortLabels[sort] ?? l.sortNewest}
+          <ChevronDownIcon label="" size="small" color="currentColor" />
+        </button>
+        <span className="fill" />
+        {icons}
+      </div>
+      )}
+      </PhoneSearch>
       <ChipRow chips={activeChips} onClearAll={() => setParams(new URLSearchParams(), { replace: true })} />
       <ErrorNotice error={leads.error} />
       {leads.isPending && !leads.data ? (
@@ -408,12 +417,6 @@ function LeadsMobile() {
         )
       ) : (
         <>
-          <div className="hstack">
-            <span className="t-detail fill">{labels.table.sort}</span>
-            <Button spacing="compact" iconAfter={ChevronDownIcon} onClick={() => setSortSheet(true)}>
-              {sortLabels[sort] ?? l.sortNewest}
-            </Button>
-          </div>
           {board && (
             <button type="button" className="ph-picker" aria-haspopup="dialog" onClick={() => setLaneSheet(true)}>
               <span className="t-detail">{t.col.status}</span>
@@ -574,13 +577,13 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
   return (
     <li className="card lead-card2">
       <div className="hstack">
-        <Link to={`/app/leads/${lead.id}`} className="lk fill lead-card2-name">{lead.name}</Link>
+        <Link to={`/app/leads/${lead.id}`} className="lk lead-card2-name">{lead.name}</Link>
         <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
         {lead.priority === 'hot' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
       </div>
-      <p className="item-detail">{[formatPhone(lead.phone) || lead.email, place, labelOf(options?.sources, lead.source), lead.priority !== 'hot' ? labelOf(options?.priorities, lead.priority) : null].filter(Boolean).join(' · ')}</p>
+      <p className="item-detail">{[formatPhone(lead.phone) || lead.email, place, labelOf(options?.sources, lead.source)].filter(Boolean).join(' · ')}</p>
       {st !== 'closed' && (
-        <p className="item-detail">
+        <p className="item-detail lead-card2-follow">
           {`${t.col.followUp}: `}
           <span className={st === 'none' || st === 'overdue' ? 't-late' : st === 'today' ? 't-due' : 't-title lead-card2-when'}>{st === 'none' ? t.follow.none : formatDateTime(lead.nextFollowUpAt!)}</span>
         </p>
@@ -588,13 +591,13 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
       <div className="lead-card2-acts">
         {lead.phone ? (
           <>
-            <LinkButton href={`tel:${lead.phone}`} iconBefore={PhoneIcon} shouldFitContainer>{l.call}</LinkButton>
-            <LinkButton href={whatsappUrl(lead.phone)} target="_blank" iconBefore={CommentIcon} shouldFitContainer>{l.whatsapp}</LinkButton>
+            <LinkIconButton appearance="subtle" href={`tel:${lead.phone}`} icon={PhoneIcon} label={`${l.call} ${lead.name}`} isTooltipDisabled />
+            <LinkIconButton appearance="subtle" href={whatsappUrl(lead.phone)} target="_blank" icon={WhatsappIcon} label={`${l.whatsapp} ${lead.name}`} isTooltipDisabled />
           </>
         ) : (
-          <LinkButton href={`mailto:${lead.email}`} iconBefore={EmailIcon} shouldFitContainer>{labels.leadRecord.email}</LinkButton>
+          <LinkIconButton appearance="subtle" href={`mailto:${lead.email}`} icon={EmailIcon} label={`${labels.leadRecord.email} ${lead.name}`} isTooltipDisabled />
         )}
-        <IconButton appearance="default" icon={ShowMoreHorizontalIcon} label={labels.invoices.more} isTooltipDisabled onClick={() => setMenu(true)} />
+        <IconButton appearance="subtle" icon={ShowMoreHorizontalIcon} label={labels.invoices.more} isTooltipDisabled onClick={() => setMenu(true)} />
       </div>
       {/* What used to hide behind a swipe nobody found. */}
       <BottomSheet open={menu} title={lead.name} footer="none" onClose={() => setMenu(false)}>

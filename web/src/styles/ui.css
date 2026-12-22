@@ -15,10 +15,10 @@
   max-inline-size: 100%;
   margin: 0;
   padding: 0 var(--ds-space-150);
-  border: var(--ds-border-width) solid var(--ds-border);
+  border: var(--ds-border-width) solid transparent;
   border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
-  color: var(--ds-text);
+  background-color: transparent;
+  color: var(--ds-link);
   font: var(--app-font-control);
   text-decoration: none;
   white-space: nowrap;
@@ -28,13 +28,21 @@
 }
 
 .btn:hover {
-  background-color: var(--ds-surface-hovered);
-  color: var(--ds-text);
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-link);
   text-decoration: none;
 }
 
 .btn:active {
-  background-color: var(--ds-surface-pressed);
+  background-color: var(--ds-background-neutral-subtle-pressed);
+}
+
+/* A menu is words and an arrow; a picture on its own is a picture. Neither needs a box: boxes are for typing in. */
+.btn-default[aria-haspopup],
+.btn-default.btn-icon,
+.btn-default[aria-haspopup]:hover,
+.btn-default.btn-icon:hover {
+  color: var(--ds-text);
 }
 
 .btn:focus-visible {
@@ -52,8 +60,12 @@
   flex: none;
 }
 
+.btn-default:not(.btn-icon) {
+  padding-inline: var(--ds-space-050);
+}
+
 .btn-sm {
-  gap: var(--ds-space-075);
+  gap: var(--ds-space-050);
   min-block-size: var(--app-control-height-small);
   padding: 0 var(--ds-space-125, 0.625rem);
   border-radius: var(--ds-radius-small);
@@ -144,6 +156,8 @@
   pointer-events: none;
 }
 
+.btn-default:disabled,
+.btn-default.is-disabled,
 .btn-subtle:disabled,
 .btn-subtle.is-disabled {
   background-color: transparent;
@@ -220,6 +234,10 @@
     min-block-size: var(--app-touch-min);
     padding-inline: var(--ds-space-150);
     font: var(--app-font-control);
+  }
+
+  .btn-default:not(.btn-icon) {
+    padding-inline: var(--ds-space-050);
   }
 
   .btn-icon {
@@ -345,6 +363,11 @@
   cursor: pointer;
 }
 
+/* A link long enough to need a second line. */
+.lk-long {
+  white-space: normal;
+}
+
 .lk:hover {
   color: var(--ds-link-pressed);
   text-decoration: underline;
@@ -409,9 +432,9 @@
   box-sizing: border-box;
   min-block-size: 2rem;
   padding: 0 var(--ds-space-150);
-  border: var(--ds-border-width) solid var(--ds-border-input);
+  border: 0;
   border-radius: var(--ds-radius-full);
-  background-color: var(--ds-surface);
+  background-color: var(--ds-background-neutral);
   color: var(--ds-text);
   font: var(--app-font-control);
   font-weight: var(--ds-font-weight-semibold);
@@ -420,15 +443,34 @@
 }
 
 .chip:hover {
-  background-color: var(--ds-surface-hovered);
+  background-color: var(--ds-background-neutral-hovered);
 }
 
 .chip.is-on,
 .chip[aria-pressed="true"],
 .chip[aria-checked="true"] {
-  border-color: var(--ds-background-brand-bold);
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+/* Sections of a page are tabs: words with a line under the open one, on a phone as on a desktop. */
+.chips[role="tablist"] {
+  gap: var(--ds-space-200);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.chips[role="tablist"] > .chip {
+  padding-inline: 0;
+  border-block-end: var(--ds-border-width-selected) solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ds-text-subtle);
+}
+
+.chips[role="tablist"] > .chip.is-on,
+.chips[role="tablist"] > .chip[aria-selected="true"] {
+  border-block-end-color: var(--ds-border-selected);
+  color: var(--ds-text-selected);
 }
 
 .chip-sm {
@@ -456,15 +498,14 @@
   }
 }
 
-/* ---------- Tabs: pills in a row; the open one is a white card ---------- */
+/* ---------- Tabs: words in a row, a line under the open one ---------- */
 .tabs {
   display: flex;
-  gap: var(--ds-space-075);
+  gap: var(--ds-space-250);
   min-inline-size: 0;
 }
 
 .tabs-line {
-  padding-block-end: var(--ds-space-125, 0.625rem);
   border-block-end: var(--ds-border-width) solid var(--ds-border);
 }
 
@@ -475,9 +516,9 @@
   gap: var(--ds-space-075);
   box-sizing: border-box;
   min-block-size: 2.0625rem;
-  padding: 0 var(--ds-space-150);
-  border: var(--ds-border-width) solid transparent;
-  border-radius: var(--ds-radius-medium);
+  padding: 0;
+  border: 0;
+  border-block-end: var(--ds-border-width-selected) solid transparent;
   background: none;
   color: var(--ds-text-subtle);
   font: var(--app-font-control);
@@ -488,7 +529,6 @@
 }
 
 .tab:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
   color: var(--ds-text);
   text-decoration: none;
 }
@@ -496,9 +536,8 @@
 .tab.is-active,
 .tab[aria-selected="true"],
 .tab[aria-current="page"] {
-  border-color: var(--ds-border);
-  background-color: var(--ds-surface);
-  color: var(--ds-text);
+  border-block-end-color: var(--ds-border-selected);
+  color: var(--ds-text-selected);
 }
 
 /* The number on a tab: amber when something waits, grey when it is zero. */
@@ -522,9 +561,7 @@
   display: inline-flex;
   flex: none;
   overflow: hidden;
-  border: var(--ds-border-width) solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
 }
 
 .seg-item,
@@ -1045,5 +1082,20 @@ button.jstep {
 @media (prefers-reduced-motion: reduce) {
   .toast {
     animation: none;
+  }
+}
+
+.icon-whatsapp {
+  color: var(--app-whatsapp);
+}
+
+/* Lines a printed copy needs and the screen already shows some other way. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  .print-only {
+    display: block;
   }
 }

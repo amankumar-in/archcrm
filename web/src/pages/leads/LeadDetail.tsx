@@ -5,7 +5,7 @@ import { useFirmTypes } from '../auth/fields';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LeadSequenceCard } from './LeadSequence';
 import { MessageComposer } from '../../components/MessageComposer';
-import { SummaryCard } from '../../components/SummaryCard';
+import { SummariseButton, SummaryCard } from '../../components/SummaryCard';
 import { LayoutCards } from '../../components/LayoutCards';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import Button, { IconButton, LinkButton } from '../../ui/Button';
@@ -43,7 +43,7 @@ import { Initials } from '../../components/Initials';
 import { toast } from '../../components/Toast';
 import { useRecent } from '../../lib/recent';
 import { ArrowRightIcon } from '../../ui/icons';
-import { CommentIcon } from '../../ui/icons';
+import { WhatsappIcon } from '../../ui/icons';
 import { EmailIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
 import { ActivityTimeline, LogActivity, isLogKind, RecordCard, SitePhotos, leadScore, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
@@ -51,9 +51,8 @@ import { HsRecord, useSideColumn } from '../../components/HsRecord';
 import { Journey } from '../../components/Journey';
 import { BookVisit } from '../visits/BookVisit';
 import { ConvertDeal } from '../deals/ConvertDeal';
-import { ClockIcon, LocationIcon } from '../../ui/icons';
+import { ClockIcon } from '../../ui/icons';
 import { ConsentCard, StoppedNotice } from '../../components/Consent';
-import { CopyIcon } from '../../ui/icons';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { ShowMoreHorizontalIcon } from '../../ui/icons';
@@ -116,22 +115,6 @@ function SourceDetails({ lead }: { lead: Lead }) {
   );
 }
 
-/** A copy icon beside a phone number or e-mail (HubSpot's highlight block). */
-function CopyText({ text, label }: { text: string; label: string }) {
-  return (
-    <IconButton
-      appearance="subtle"
-      spacing="compact"
-      icon={CopyIcon}
-      label={label}
-      onClick={() => {
-        void navigator.clipboard?.writeText(text);
-        toast(labels.hsLead.copied);
-      }}
-    />
-  );
-}
-
 /** One line of the linked list: what it is, how many, and its action. It opens when it has something to show. */
 function Linked({ title, count, action, children }: { title: string; count?: number | string; action?: ReactNode; children?: ReactNode }) {
   const head = (
@@ -180,7 +163,7 @@ export function LeadDetail() {
   // ?log=call|task|note (phone swipe actions, notifications) opens the composer on that kind.
   const [params, setParams] = useSearchParams();
   const logParam = params.get('log');
-  const [composer, setComposer] = useState<LogKind>(isLogKind(logParam) ? logParam : 'note');
+  const [composer, setComposer] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
   const [addingTask, setAddingTask] = useState(logParam === 'task');
   // The follow-up date being picked, when neither of the one-press answers fits.
   const [pickAt, setPickAt] = useState<string | null>(null);
@@ -236,6 +219,8 @@ export function LeadDetail() {
     }
   };
 
+  const onOverview = tab === 'overview' || tab === 'activity' || tab === 'tasks';
+  const noteVersion = `${activities.length}-${activities[0]?.id ?? ''}`;
   const place = [lead.locality, lead.city].filter(Boolean).join(', ');
 
   const lastActivity = activities[0]?.createdAt ?? null;
@@ -281,6 +266,18 @@ export function LeadDetail() {
     </DropdownMenu>
   );
   const requirement = [labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ');
+  const details: Array<[string, string, ReactNode]> = [
+    ['requirement', labels.leadRecord.requirement, requirement],
+    ['propertyType', l.propertyType, labelOf(options?.propertyTypes, lead.propertyType)],
+    ['location', labels.leadRecord.location, place],
+    ['source', l.source, [labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')],
+    ['budget', l.budget, labelOf(options?.budgets, lead.budget)],
+    ['carpetArea', l.carpetArea, lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : ''],
+    ['possessionDate', l.possessionDate, lead.possessionDate && formatDate(lead.possessionDate)],
+    ['altPhone', l.altPhone, lead.altPhone && lead.altPhone !== lead.phone ? formatPhone(lead.altPhone) : ''],
+    ['score', labels.leadRecord.score, labels.leadTop.scoreOf(score)],
+  ];
+  const lacking = details.filter(([key, , value]) => !value && ['requirement', 'propertyType', 'budget', 'carpetArea', 'possessionDate'].includes(key)).map(([, label]) => label.replace(/ \(.*/, '').toLowerCase());
   // Set the next follow-up in one press.
   const followAt = (days: number, hour: number) => {
     const d = new Date();
@@ -333,9 +330,8 @@ export function LeadDetail() {
         }
         buttons={[
           { key: 'call', label: l.call, icon: PhoneIcon, href: lead.phone ? `tel:${lead.phone}` : undefined, onClick: () => { setTab('overview'); setComposer('call'); }, disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
-          { key: 'wa', label: l.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead.email, disabledReason: labels.hsRecord.noEmail },
-          ...(can('site_visits.create') ? [{ key: 'visit', label: labels.visits.schedule, icon: LocationIcon, onClick: () => setBooking(true) }] : []),
+          { key: 'wa', label: l.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
+          ...(lead.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
         ]}
         more={actionsMenu}
         primary={
@@ -357,19 +353,18 @@ export function LeadDetail() {
           <>
             <Journey from="lead" id={lead.id} here="enquiry" />
             {/* The lead's own status, as steps you press. Unqualified and Not now sit alongside. */}
-            {options && (
+            {options && lead.status !== 'converted' && (
               <div className="card status-path" role="group" aria-label={l.status}>
                 <span className="t-detail status-path-label">{l.status}</span>
                 <span className="chips status-path-steps">
                   {stageSteps.filter((st) => st.key !== 'converted').map((st) => (
-                    <button key={st.key} type="button" className="chip chip-sm" aria-pressed={lead.status === st.key} disabled={!canEdit || lead.status === 'converted'} onClick={() => lead.status !== st.key && void update({ status: st.key })}>
+                    <button key={st.key} type="button" className="chip chip-sm" aria-pressed={lead.status === st.key} disabled={!canEdit} onClick={() => lead.status !== st.key && void update({ status: st.key })}>
                       {st.label}
                     </button>
                   ))}
-                  {lead.status === 'converted' && <span className="chip chip-sm is-on">{labelOf(options.statuses, 'converted')}</span>}
                 </span>
                 <span className="t-detail fill">{labels.hsLead.forTime(timeAgo(statusSince))}</span>
-                {canEdit && lead.status !== 'converted' && (
+                {canEdit && (
                   <span className="chips">
                     <button type="button" className="chip chip-sm" aria-pressed={lead.status === 'not_now'} onClick={() => (lead.status === 'not_now' ? undefined : setNotNow(true))}>{labelOf(options.statuses, 'not_now')}</button>
                     <button type="button" className="chip chip-sm" aria-pressed={lead.status === 'unqualified'} onClick={() => (lead.status === 'unqualified' ? undefined : setReasonFor(true))}>{labelOf(options.statuses, 'unqualified')}</button>
@@ -379,8 +374,67 @@ export function LeadDetail() {
             )}
           </>
         }
-        lead={
+        hub
+        bare
+        about={onOverview && (
+          <LayoutCards
+            object="lead"
+            action={canEdit && <Link className="lk" to={`/app/leads/${lead.id}/edit`}>{labels.common.edit}</Link>}
+            standard={Object.fromEntries(details.map(([key, label, value]) => [key, value && <Detail label={label}>{value}</Detail>]))}
+            extra={
+              <>
+                {canEdit && lacking.length > 0 && <dd className="details-add"><Link className="lk lk-long" to={`/app/leads/${lead.id}/edit`}>{labels.leadTop.addMissing(lacking)}</Link></dd>}
+                <dt>{l.owner}</dt>
+                <dd>
+                  {canEdit ? (
+                    <PersonSelect inline label={l.owner} value={lead.ownerId} placeholder={l.unassigned} onChange={(v) => v && v !== lead.ownerId && void update({ ownerId: v })} />
+                  ) : (
+                    (lead.ownerName ?? l.unassigned)
+                  )}
+                </dd>
+                <RecordBranch kind="lead" id={lead.id} value={lead.branchId} canEdit={canEdit} />
+                <dt>{l.priority}</dt>
+                <dd>
+                  {canEdit && options ? (
+                    <select className="hs-inline-select" aria-label={l.priority} value={lead.priority} onChange={(e) => void update({ priority: e.currentTarget.value })}>
+                      {options.priorities.map((pr) => (
+                        <option key={pr.key} value={pr.key}>{pr.label}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    labelOf(options?.priorities, lead.priority)
+                  )}
+                </dd>
+                <dt>{l.createdOn}</dt>
+                <dd>{formatDate(lead.createdAt)}</dd>
+                {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
+                {referredBy && (
+                  <Detail label={labels.contacts.referredBy}>
+                    <Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link>
+                  </Detail>
+                )}
+              </>
+            }
+            footer={lead.requirements && <p className="prewrap about-words">{lead.requirements}</p>}
+            after={<SourceDetails lead={lead} />}
+            custom={lead.custom}
+            endpoint={`/api/leads/${lead.id}`}
+            canEdit={canEdit}
+            queryKey={['lead', id]}
+          />
+        )}
+        tabs={[
+          { key: 'overview', label: labels.contactRecord.overview },
+          { key: 'site', label: labels.leadRecord.siteDetails },
+          ...(can('quotations.view') ? [{ key: 'quotes', label: labels.leadRecord.quotations, count: quotations.length }] : []),
+          ...(can('documents.view') ? [{ key: 'documents', label: labels.leadRecord.files, count: counts.documents }] : []),
+        ]}
+        active={onOverview ? 'overview' : tab}
+        onTab={(k) => setTab(k as typeof tab)}
+        main={
           <>
+            {onOverview && (
+              <>
             <ErrorNotice error={statusError} />
             <StoppedNotice kind="lead" id={lead.id} />
             {lead.status === 'not_now' && lead.reengageOn && (
@@ -444,79 +498,15 @@ export function LeadDetail() {
                 <p>{labels.leads.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
               </SectionMessage>
             )}
-            <Upcoming leadId={lead.id} name={lead.name} adding={addingTask} onAdding={setAddingTask} />
+            <Upcoming leadId={lead.id} name={lead.name} onVisit={() => setBooking(true)} adding={addingTask} onAdding={setAddingTask} />
+            <SummaryCard record={{ leadId: lead.id }} version={noteVersion} start={false} />
             <div id="lead-composer">
-              <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-${composer}`} lead={lead} url={`/api/leads/${lead.id}/activities`} options={options} onSaved={refresh} initialKind={composer} />
+              <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-${composer}`} lead={lead} url={`/api/leads/${lead.id}/activities`} options={options} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} readOnly={!canEdit} action={<SummariseButton record={{ leadId: lead.id }} version={noteVersion} />}>
+                <ActivityTimeline activities={activities} visits={visits} photos={photos} quotes={quotations} options={options} />
+              </LogActivity>
             </div>
-            <SummaryCard record={{ leadId: lead.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
-          </>
-        }
-        about={
-          <LayoutCards
-            object="lead"
-            action={canEdit && <Link className="lk" to={`/app/leads/${lead.id}/edit`}>{labels.common.edit}</Link>}
-            standard={{
-              requirement: <Detail label={labels.leadRecord.requirement}>{requirement}</Detail>,
-              propertyType: <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>,
-              location: <Detail label={labels.leadRecord.location}>{place}</Detail>,
-              source: <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>,
-              budget: <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>,
-              carpetArea: <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>,
-              possessionDate: <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>,
-              score: <Detail label={labels.leadRecord.score}>{labels.leadTop.scoreOf(score)}</Detail>,
-            }}
-            extra={
-              <>
-                <dt>{l.owner}</dt>
-                <dd>
-                  {canEdit ? (
-                    <PersonSelect inline label={l.owner} value={lead.ownerId} placeholder={l.unassigned} onChange={(v) => v && v !== lead.ownerId && void update({ ownerId: v })} />
-                  ) : (
-                    (lead.ownerName ?? l.unassigned)
-                  )}
-                </dd>
-                <RecordBranch kind="lead" id={lead.id} value={lead.branchId} canEdit={canEdit} />
-                <dt>{l.priority}</dt>
-                <dd>
-                  {canEdit && options ? (
-                    <select className="hs-inline-select" aria-label={l.priority} value={lead.priority} onChange={(e) => void update({ priority: e.currentTarget.value })}>
-                      {options.priorities.map((pr) => (
-                        <option key={pr.key} value={pr.key}>{pr.label}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    labelOf(options?.priorities, lead.priority)
-                  )}
-                </dd>
-                <dt>{l.createdOn}</dt>
-                <dd>{formatDate(lead.createdAt)}</dd>
-                {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
-                {referredBy && (
-                  <Detail label={labels.contacts.referredBy}>
-                    <Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link>
-                  </Detail>
-                )}
               </>
-            }
-            footer={lead.requirements && <p className="prewrap about-words">{lead.requirements}</p>}
-            after={<SourceDetails lead={lead} />}
-            custom={lead.custom}
-            endpoint={`/api/leads/${lead.id}`}
-            canEdit={canEdit}
-            queryKey={['lead', id]}
-          />
-        }
-        tabs={[
-          { key: 'overview', label: labels.hsLead.activities },
-          { key: 'site', label: labels.leadRecord.siteDetails },
-          ...(can('quotations.view') ? [{ key: 'quotes', label: labels.leadRecord.quotations, count: quotations.length }] : []),
-          ...(can('documents.view') ? [{ key: 'documents', label: labels.leadRecord.files, count: counts.documents }] : []),
-        ]}
-        active={tab === 'activity' || tab === 'tasks' ? 'overview' : tab}
-        onTab={(k) => setTab(k as typeof tab)}
-        main={
-          <>
-            {(tab === 'overview' || tab === 'activity' || tab === 'tasks') && <ActivityTimeline lead={lead} activities={activities} visits={visits} photos={photos} quotes={quotations} options={options} />}
+            )}
             {tab === 'site' && (
               <>
                 <RecordCard title={l.sectionProperty}>
@@ -558,38 +548,13 @@ export function LeadDetail() {
             )}
           </>
         }
-        right={
+        right={onOverview && (
           <>
-            <section className="card">
-              <div className="hstack">
-                <h2 className="card-title fill">{labels.leadRecord.contact}</h2>
-                {client && <Link className="lk" to={`/app/contacts/${client.id}`}>{labels.leadTop.openContact}</Link>}
-              </div>
-              <dl className="side-kv">
-                {lead.phone && (
-                  <>
-                    <dt>{l.phone}</dt>
-                    <dd><a href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a> <CopyText text={lead.phone} label={labels.hsLead.copyPhone} /></dd>
-                  </>
-                )}
-                {(lead.altPhone ?? lead.phone) && (
-                  <>
-                    <dt>{l.whatsapp}</dt>
-                    <dd>{lead.altPhone && lead.altPhone !== lead.phone ? formatPhone(lead.altPhone) : labels.leadTop.sameNumber}</dd>
-                  </>
-                )}
-                {lead.email && (
-                  <>
-                    <dt>{l.email}</dt>
-                    <dd><a href={`mailto:${lead.email}`}>{lead.email}</a> <CopyText text={lead.email} label={labels.hsLead.copyEmail} /></dd>
-                  </>
-                )}
-              </dl>
-            </section>
             {/* Everything linked to this lead as one list: a line each, with its count and its action. A line opens to show what it holds. */}
             <section className="card linked" aria-label={labels.leadTop.linked}>
-              <Linked title={labels.hsLead.deals} count={deal ? dealNumber(deal.number) : labels.leadTop.noneYet} action={deal ? <Link className="lk" to={`/app/pipeline/${deal.id}`}>{labels.home.t.open}</Link> : can('deals.create') && canEdit && lead.status !== 'unqualified' ? <button type="button" className="lk" onClick={() => setConverting(true)}>{labels.leadTop.convertShort}</button> : null} />
-              {project && <Linked title={labels.projects.colProject} count={`P-${String(project.number).padStart(4, '0')}`} action={<Link className="lk" to={`/app/projects/${project.id}`}>{labels.home.t.open}</Link>} />}
+              {client && <Linked title={labels.leadRecord.contact} action={<Link className="lk lk-long" to={`/app/contacts/${client.id}`}>{client.name}</Link>} />}
+              <Linked title={labels.hsLead.deals} count={deal ? undefined : labels.leadTop.noneYet} action={deal ? <Link className="lk" to={`/app/pipeline/${deal.id}`}>{dealNumber(deal.number)}</Link> : can('deals.create') && canEdit && lead.status !== 'unqualified' ? <button type="button" className="lk" onClick={() => setConverting(true)}>{labels.leadTop.convertShort}</button> : null} />
+              {project && <Linked title={labels.projects.colProject} action={<Link className="lk" to={`/app/projects/${project.id}`}>{`P-${String(project.number).padStart(4, '0')}`}</Link>} />}
               <Linked title={labels.hsLead.visits} count={visits.length} action={can('site_visits.create') ? <button type="button" className="lk" onClick={() => setBooking(true)}>{labels.leadTop.book}</button> : null}>
                 {visits.length > 0 && (
                   <ul className="hs-assoc-list">
@@ -610,7 +575,7 @@ export function LeadDetail() {
             <ConsentCard kind="lead" id={lead.id} canEdit={canEdit} />
             <RelatedCustomRecords kind="lead" id={lead.id} label={lead.name} />
           </>
-        }
+        )}
       />
 
       {booking && <BookVisit target={{ leadId: lead.id, name: lead.name, ref: leadNumber(lead.number), phone: formatPhone(lead.phone), area: place, configuration: lead.configuration }} onClose={() => setBooking(false)} />}

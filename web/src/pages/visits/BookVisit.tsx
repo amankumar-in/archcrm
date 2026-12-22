@@ -75,7 +75,7 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
   const configurations = useLeadOptions().data?.configurations ?? [];
   const reminders = useQuery({ queryKey: ['client-reminders'], queryFn: () => api<{ settings: { on: boolean; channel: string; hours: number[] } }>('/api/client-reminders'), staleTime: 60_000 });
   const slot = firstSlot();
-  const [f, setF] = useState({ day: slot.day, time: slot.time, minutes: '60', purpose: 'measurement', address: '', mapsUrl: '', assignedTo: user?.id ?? '', landmark: '', gateNote: '', instructions: '', bhk: target.configuration ?? '', remind: true });
+  const [f, setF] = useState({ day: slot.day, time: slot.time, minutes: '60', purpose: 'measurement', address: target.works?.[0]?.address ?? target.area ?? '', mapsUrl: '', assignedTo: user?.id ?? '', landmark: '', gateNote: '', instructions: '', bhk: target.configuration ?? '', remind: true });
   const [pickDay, setPickDay] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -84,6 +84,12 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
   const works = target.works ?? [];
   const [work, setWork] = useState(works.length ? '0' : '');
   const job = works[Number(work || -1)];
+  const onFile = (w: string) => works[Number(w || -1)]?.address ?? target.area ?? '';
+  // Changing the job changes the address with it, unless one was typed.
+  const pickWork = (w: string) => {
+    setF((s) => (s.address === onFile(work) ? { ...s, address: onFile(w) } : s));
+    setWork(w);
+  };
   const set = <K extends keyof typeof f>(k: K) => (value: (typeof f)[K] | null) => {
     markDirty(true);
     setF((s) => ({ ...s, [k]: value ?? '' }));
@@ -188,9 +194,9 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
           <span className="field-label" id="bv-work">{b.work}</span>
           <span className="chips">
             {works.map((w, i) => (
-              <button key={w.projectId ?? w.dealId ?? w.leadId} type="button" className="chip" aria-pressed={work === String(i)} onClick={() => setWork(String(i))}>{w.name}</button>
+              <button key={w.projectId ?? w.dealId ?? w.leadId} type="button" className="chip" aria-pressed={work === String(i)} onClick={() => pickWork(String(i))}>{w.name}</button>
             ))}
-            <button type="button" className="chip" aria-pressed={work === ''} onClick={() => setWork('')}>{b.noWork}</button>
+            <button type="button" className="chip" aria-pressed={work === ''} onClick={() => pickWork('')}>{b.noWork}</button>
           </span>
         </div>
       )}
@@ -215,16 +221,14 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         </span>
       </div>
       <div className="g2 create-row">
-        <TextAreaField id="bv-address" label={v.address} rows={3} value={f.address} onChange={set('address')} hint={!f.address.trim() && (job?.address || target.area) ? v.addressFrom(job?.address || target.area!) : undefined} error={errors.address} />
-        <div className="vstack">
-          <PersonField id="bv-assigned" label={v.assignedTo} value={f.assignedTo || null} onChange={set('assignedTo')} clearable />
-          <TextField id="bv-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
-        </div>
+        <TextAreaField id="bv-address" label={v.address} rows={1} value={f.address} onChange={set('address')} error={errors.address} />
+        <PersonField id="bv-assigned" label={v.assignedTo} value={f.assignedTo || null} onChange={set('assignedTo')} clearable />
       </div>
       <div className="folds">
-        <details className="fold">
-          <summary><span className="fold-title">{b.gettingIn}</span><span className="t-detail fill">{[v.landmark, v.gateNote, v.instructions].join(' · ')}</span><ChevronDownIcon label="" size="small" /></summary>
+        <details className="fold" open={errors.mapsUrl ? true : undefined}>
+          <summary><span className="fold-title">{b.gettingIn}</span><span className="t-detail fill">{[v.mapsUrl, v.landmark, v.gateNote, v.instructions].join(' · ')}</span><ChevronDownIcon label="" size="small" /></summary>
           <div className="vstack">
+            <TextField id="bv-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
             <div className="g2 create-row">
               <TextField id="bv-landmark" label={v.landmark} value={f.landmark} onChange={set('landmark')} hint={v.landmarkHint} />
               <TextField id="bv-gate" label={v.gateNote} value={f.gateNote} onChange={set('gateNote')} hint={v.gateNoteHint} />

@@ -12,6 +12,7 @@
 
 /* ---------- Type and shape (same in light and dark) ---------- */
 html[data-theme]:root:root {
+  --app-whatsapp: #25d366;
   --app-font-text: "Figtree Variable", figtree, system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
   --app-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Figtree Variable", system-ui, sans-serif;
 

@@ -1,4 +1,4 @@
-import Button, { LinkButton } from '../ui/Button';
+import Button, { IconButton, LinkButton, LinkIconButton } from '../ui/Button';
 import { ChevronDownIcon } from '../ui/icons';
 import { ChevronLeftIcon } from '../ui/icons';
 import { ChevronRightIcon } from '../ui/icons';
@@ -26,6 +26,8 @@ export interface RoundAction {
   /** Why it is greyed out, shown on hover (Pipedrive says what is missing). */
   disabledReason?: string;
 }
+
+const iconOnly = new Set(['call', 'wa', 'email', 'sms']);
 
 /**
  * HubSpot's classic record page (docs/research/leads-contacts.md, 3.8 and 7A): a left sidebar with the highlight
@@ -84,7 +86,14 @@ export function HsRecord({
   const acts = (
     <div className="rec-acts" role="group" aria-label={h.actions}>
       {buttons.map((b) =>
-        b.href ? (
+        isMobile && iconOnly.has(b.key) ? (
+          // On a phone, calling and messaging are plain icons, as in the phone's own contacts.
+          b.href && !b.disabled ? (
+            <LinkIconButton key={b.key} href={b.href} onClick={b.onClick} target={b.external ? '_blank' : undefined} icon={b.icon} label={b.label} appearance="default" isTooltipDisabled />
+          ) : (
+            <IconButton key={b.key} isDisabled={b.disabled} icon={b.icon} label={b.label} appearance="default" isTooltipDisabled onClick={b.onClick} />
+          )
+        ) : b.href ? (
           <LinkButton key={b.key} href={b.disabled ? '#' : b.href} onClick={b.onClick} target={b.external ? '_blank' : undefined} isDisabled={b.disabled} iconBefore={b.icon} title={b.disabled ? b.disabledReason : undefined}>
             {b.label}
           </LinkButton>
@@ -95,7 +104,7 @@ export function HsRecord({
         ),
       )}
       {primary}
-      {more}
+      {!isMobile && more}
     </div>
   );
   const tabRow = (
@@ -157,15 +166,13 @@ export function HsRecord({
     const shown = phoneTab === 'about' ? '~about' : phoneTab === 'associations' ? '~related' : active;
     return (
       <div className="rec rec-phone">
-        <div className="rec-back">
-          <Link className="lk rec-back-link" to={back.to}>
-            <ChevronLeftIcon label="" size="small" color="currentColor" />
-            {back.label}
-          </Link>
-          <ListStepper />
+        {/* Back, who it is, and the menu share one block; then one row of actions. */}
+        <div className="rec-top">
+          <LinkIconButton href={back.to} icon={ChevronLeftIcon} label={back.label} appearance="subtle" isTooltipDisabled />
+          <div className="rec-id">{highlight}</div>
+          {more}
         </div>
-        <div className="rec-id">{highlight}</div>
-        {acts}
+        {(buttons.length > 0 || primary) && acts}
         {strip}
         {allTabs.length === 0 ? (
           // A record with no sections (a site visit): what to do next, the work, then its details.
@@ -181,7 +188,7 @@ export function HsRecord({
           </>
         ) : (
           <>
-        <div className={hub ? 'chips chips-scroll' : 'chips'} role="tablist" aria-label={h.sections}>
+        <div className="chips chips-scroll" role="tablist" aria-label={h.sections}>
           {chips.map((c) => (
             <button
               key={c.key}
@@ -265,22 +272,28 @@ export function HsRecord({
   );
 }
 
-/** A collapsible property or association card with a count and an action ("+ Add"), as on HubSpot's sidebars. */
-export function HsCard({ title, count, action, children, defaultOpen = true, empty }: { title: string; count?: number; action?: ReactNode; children?: ReactNode; defaultOpen?: boolean; empty?: string }) {
-  const [open, setOpen] = useState(defaultOpen);
+/** A card at the side of a record: its name, a count, one action ("+ Add") and what it holds. */
+export function HsCard({ title, count, action, children, empty }: { title: string; count?: number; action?: ReactNode; children?: ReactNode; empty?: string }) {
+  // With nothing in it, a card is one line: its name and the button that adds something.
+  if (count === 0 && empty)
+    return (
+      <section className="hs-card is-empty">
+        <header className="hs-card-head">
+          <span className="hs-card-title fill" title={empty}>{title}</span>
+          {action}
+        </header>
+      </section>
+    );
   return (
     <section className="hs-card">
       <header className="hs-card-head">
-        <button type="button" className="hs-card-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className={open ? 'hs-chev is-open' : 'hs-chev'}>
-            <ChevronDownIcon label="" size="small" color="currentColor" />
-          </span>
-          <span className="hs-card-title">{title}</span>
-          {count !== undefined && <span className="hs-card-count">{`(${count})`}</span>}
-        </button>
+        <span className="hs-card-title fill">
+          {title}
+          {count !== undefined && <span className="hs-card-count">{` ${count}`}</span>}
+        </span>
         {action}
       </header>
-      {open && <div className="hs-card-body">{count === 0 && empty ? <p className="muted">{empty}</p> : children}</div>}
+      <div className="hs-card-body">{children}</div>
     </section>
   );
 }

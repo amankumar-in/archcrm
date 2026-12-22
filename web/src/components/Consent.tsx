@@ -43,7 +43,10 @@ export function ConsentCard({ kind, id, canEdit }: { kind: Kind; id: string; can
     }
   };
   return (
-    <HsCard title={t.title}>
+    <HsCard
+      title={t.title}
+      action={canEdit && <button type="button" className="lk" onClick={() => setOpen('record')}>{labels.common.edit}</button>}
+    >
       <ErrorNotice error={error} />
       <ul className="row-list">
         {purposes.map((p) => {
@@ -61,23 +64,16 @@ export function ConsentCard({ kind, id, canEdit }: { kind: Kind; id: string; can
         <li className="cmp-choice">
           <label className="cmp-choice-text" htmlFor={`offers-${id}`}>
             {t.sendOffers}
-            <span className="muted">{offersOn === null ? t.noPhone : t.sendOffersHint}</span>
+            {offersOn === null && <span className="muted">{t.noPhone}</span>}
           </label>
           <Toggle id={`offers-${id}`} isChecked={offersOn === true} isDisabled={!canEdit || offersOn === null} onChange={() => void setOffers(!offersOn)} />
         </li>
       </ul>
-      <div className="quick-actions">
-        {canEdit && (
-          <Button spacing="compact" onClick={() => setOpen('record')}>
-            {t.record}
-          </Button>
-        )}
-        {lines.length > 0 && (
-          <Button spacing="compact" appearance="subtle" onClick={() => setOpen('history')}>
-            {t.history(lines.length)}
-          </Button>
-        )}
-      </div>
+      {lines.length > 0 && (
+        <button type="button" className="lk" onClick={() => setOpen('history')}>
+          {t.history(lines.length)}
+        </button>
+      )}
       {open === 'record' && <RecordConsent kind={kind} id={id} onClose={() => setOpen(null)} />}
       {open === 'history' && <ConsentHistory lines={lines} onClose={() => setOpen(null)} />}
     </HsCard>
@@ -143,7 +139,7 @@ function RecordConsent({ kind, id, onClose }: { kind: Kind; id: string; onClose:
   return (
     <ModalDialog onClose={onClose}>
       <ModalHeader hasCloseButton>
-        <ModalTitle>{t.record}</ModalTitle>
+        <ModalTitle>{t.title}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="stack">

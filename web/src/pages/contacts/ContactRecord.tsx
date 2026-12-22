@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { ConsentCard, StoppedNotice } from '../../components/Consent';
+import { History } from '../../components/History';
 import { HsCard, HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
 import { LayoutCards } from '../../components/LayoutCards';
@@ -25,8 +26,9 @@ import { useNewQuote } from '../../lib/quotations';
 import { useRecent } from '../../lib/recent';
 import { useVisitOptions } from '../../lib/visits';
 import { useSession } from '../../session/SessionProvider';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import Button, { IconButton } from '../../ui/Button';
-import { AddIcon, CommentIcon, CopyIcon, DeviceMobileIcon, EmailIcon, FileIcon, LocationIcon, PhoneIcon } from '../../ui/icons';
+import { AddIcon, WhatsappIcon, CopyIcon, DeviceMobileIcon, EmailIcon, PhoneIcon } from '../../ui/icons';
 import { useFirmTypes } from '../auth/fields';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { RecordDocuments } from '../documents/DocumentsPages';
@@ -132,9 +134,10 @@ export function ContactRecord() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can, role } = useSession();
+  const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
   const logParam = params.get('log');
-  const [log, setLog] = useState<LogKind>(isLogKind(logParam) ? logParam : 'note');
+  const [log, setLog] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
   const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
   const [window_, setWindow] = useState<'visit' | 'lead' | 'archive' | 'merge' | 'history' | 'erase' | null>(null);
   const [editing, setEditing] = useState<ContactFieldId | null>(null);
@@ -173,6 +176,26 @@ export function ContactRecord() {
   // A tag that only repeats the status beside it is not shown twice.
   const tags = d.tags.filter((t) => t.name.toLowerCase() !== status?.toLowerCase());
   const run = (work: Promise<unknown>) => void work.catch((e: Error) => setError(e));
+
+  const tagMenu = canEdit && (allTags.data?.tags.length ?? 0) > 0 && (
+                <DropdownMenu<HTMLButtonElement>
+                  shouldRenderToParent
+                  trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+                    <button {...props} ref={triggerRef} type="button" className="ctag-add">
+                      <AddIcon label="" size="small" color="currentColor" />
+                      {r.addTag}
+                    </button>
+                  )}
+                >
+                  <DropdownItemCheckboxGroup id="contact-tags" title={r.tags}>
+                    {(allTags.data?.tags ?? []).map((t) => (
+                      <DropdownItemCheckbox key={t.id} id={t.id} isSelected={tagIds.includes(t.id)} onClick={() => run(setTags(tagIds.includes(t.id) ? tagIds.filter((k) => k !== t.id) : [...tagIds, t.id]))}>
+                        {t.name}
+                      </DropdownItemCheckbox>
+                    ))}
+                  </DropdownItemCheckboxGroup>
+                </DropdownMenu>
+              );
 
   const leadRow = (l: LeadRow): RowData => ({ key: l.id, to: `/app/leads/${l.id}`, title: `${labels.leadTop.leadWord} ${leadNumber(l.number)}`, detail: [l.name !== x.name && l.name, labels.leadTop.added(formatDate(l.createdAt))], status: labelOf(leadOptions?.statuses, l.status), tone: l.status === 'converted' ? 'success' : ['unqualified', 'not_now'].includes(l.status) ? 'default' : 'inprogress' });
   const dealRow = (dl: Detail['deals'][number]): RowData => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, title: dl.name === x.name ? `${labels.deals.deal} ${dealNumber(dl.number)}` : dl.name, detail: [dl.name !== x.name && `${labels.deals.deal} ${dealNumber(dl.number)}`], amount: rupees(dl.value), status: dl.stage, tone: dl.kind === 'won' ? 'success' : dl.kind === 'lost' ? 'removed' : 'inprogress' });
@@ -229,25 +252,7 @@ export function ContactRecord() {
             <span className="hs-tags">
               {status && <Lozenge appearance={lifecycleAppearance[d.lifecycle] ?? 'default'}>{status}</Lozenge>}
               {tags.map((t) => <span key={t.id} className={`tlabel tlabel-${t.color}`}>{t.name}</span>)}
-              {canEdit && (allTags.data?.tags.length ?? 0) > 0 && (
-                <DropdownMenu<HTMLButtonElement>
-                  shouldRenderToParent
-                  trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                    <button {...props} ref={triggerRef} type="button" className="ctag-add">
-                      <AddIcon label="" size="small" color="currentColor" />
-                      {r.addTag}
-                    </button>
-                  )}
-                >
-                  <DropdownItemCheckboxGroup id="contact-tags" title={r.tags}>
-                    {(allTags.data?.tags ?? []).map((t) => (
-                      <DropdownItemCheckbox key={t.id} id={t.id} isSelected={tagIds.includes(t.id)} onClick={() => run(setTags(tagIds.includes(t.id) ? tagIds.filter((k) => k !== t.id) : [...tagIds, t.id]))}>
-                        {t.name}
-                      </DropdownItemCheckbox>
-                    ))}
-                  </DropdownItemCheckboxGroup>
-                </DropdownMenu>
-              )}
+              {!isMobile && tagMenu}
             </span>
             <span className="hs-sub">
               {[contactNumber(x.number), d.company?.name ?? x.company, x.city].filter(Boolean).join(' · ')}
@@ -259,11 +264,10 @@ export function ContactRecord() {
           // Calling also readies the box below to write down how the call went.
           ...(x.phone ? [
             { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, onClick: () => setLog('call') },
-            { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp') },
+            { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp') },
           ] : []),
           ...(x.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
           ...(smsOn && x.phone ? [{ key: 'sms', label: labels.messages.sms, icon: DeviceMobileIcon, onClick: () => setMessage('sms') }] : []),
-          ...(!supplier && can('site_visits.create') ? [{ key: 'visit', label: labels.visits.schedule, icon: LocationIcon, onClick: () => setWindow('visit') }] : []),
         ]}
         primary={!supplier && can('leads.create') ? <Button appearance="primary" iconBefore={AddIcon} onClick={() => setWindow('lead')}>{r.newLead}</Button> : null}
         more={
@@ -299,7 +303,12 @@ export function ContactRecord() {
                 owner: detail(c.owner, 'name', x.ownerName),
                 since: detail(r.since, 'name', formatDate(x.createdAt)),
               }}
-              extra={x.mergedNumbers?.length ? <><dt>{labels.duplicates.mergedIds}</dt><dd>{x.mergedNumbers.map(contactNumber).join(', ')}</dd></> : null}
+              extra={
+                <>
+                  {isMobile && tagMenu && <><dt>{r.tags}</dt><dd>{tagMenu}</dd></>}
+                  {x.mergedNumbers?.length ? <><dt>{labels.duplicates.mergedIds}</dt><dd>{x.mergedNumbers.map(contactNumber).join(', ')}</dd></> : null}
+                </>
+              }
               footer={x.notes && <p className="prewrap about-words">{x.notes}</p>}
               after={
                 hasMoney && can('invoices.view') && (
@@ -346,13 +355,12 @@ export function ContactRecord() {
             {tab === 'overview' && (
               <>
                 {current.length > 0 && <Section title={r.current} rows={current} empty="" />}
-                <Upcoming contactId={x.id} name={x.name} adding={addingTask} onAdding={setAddingTask} />
-                {canEdit && (
-                  <div id="contact-log">
-                    <LogActivity key={log} url={`/api/contacts/${x.id}/activities`} options={leadOptions} onSaved={refresh} initialKind={log} />
-                  </div>
-                )}
-                <Timeline items={d.activity} />
+                <Upcoming contactId={x.id} name={x.name} onVisit={supplier ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />
+                <div id="contact-log">
+                  <LogActivity key={log ?? 'closed'} url={`/api/contacts/${x.id}/activities`} options={leadOptions} onSaved={async () => { setLog(null); await refresh(); }} initialKind={log} readOnly={!canEdit}>
+                    <History items={d.activity.map((a) => ({ key: a.id, at: a.createdAt, kind: a.type, title: a.body, who: a.authorName, on: a.on === 'contact' ? undefined : { label: a.on === 'lead' ? labels.leadTop.leadWord : labels.deals.deal, to: a.on === 'lead' ? `/app/leads/${a.recordId}` : `/app/pipeline/${a.recordId}` } }))} />
+                  </LogActivity>
+                </div>
               </>
             )}
             {tab === 'sales' && (
@@ -451,38 +459,5 @@ export function ContactRecord() {
         {window_ === 'merge' && <MergeReview firstId={x.id} onClose={() => setWindow(null)} onMerged={(kept) => { setWindow(null); if (kept !== x.id) navigate(`/app/contacts/${kept}`); else void refresh(); }} />}
       </ModalTransition>
     </>
-  );
-}
-
-function Timeline({ items }: { items: Detail['activity'] }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, 15);
-  return (
-    <section className="card next-card">
-      <h2 className="card-title">{r.activity}</h2>
-      {items.length === 0 ? (
-        <p className="muted">{r.noActivity}</p>
-      ) : (
-        <ol className="ltl">
-          {shown.map((a) => (
-            <li key={a.id} className={`ltl-item k-${a.type === 'call' ? 'call' : a.type === 'note' ? 'note' : 'system'}`}>
-              <span className="ltl-when">{formatDateTime(a.createdAt)}</span>
-              <span className="ltl-dot" aria-hidden="true">
-                {a.type === 'call' ? <PhoneIcon label="" size="small" color="currentColor" /> : <FileIcon label="" size="small" color="currentColor" />}
-              </span>
-              <span className="ltl-main">
-                <span className="ltl-body">{a.body}</span>
-                <span className="ltl-who">
-                  {a.authorName}
-                  {a.on !== 'contact' && a.authorName ? ' · ' : ''}
-                  {a.on !== 'contact' && <Link to={a.on === 'lead' ? `/app/leads/${a.recordId}` : `/app/pipeline/${a.recordId}`}>{a.on === 'lead' ? labels.leadTop.leadWord : labels.deals.deal}</Link>}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {!all && items.length > 15 && <div><Button spacing="compact" onClick={() => setAll(true)}>{r.showAll(items.length)}</Button></div>}
-    </section>
   );
 }

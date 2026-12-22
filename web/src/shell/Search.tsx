@@ -1,7 +1,7 @@
 import Button, { IconButton } from '../ui/Button';
 import Checkbox from '@atlaskit/checkbox';
 import { ChevronRightIcon } from '../ui/icons';
-import { CommentIcon } from '../ui/icons';
+import { WhatsappIcon } from '../ui/icons';
 import { CrossIcon } from '../ui/icons';
 import { EmailIcon } from '../ui/icons';
 import { PhoneIcon } from '../ui/icons';
@@ -364,7 +364,7 @@ function SearchPanel({ initial, onClose }: { initial: string; onClose: () => voi
                 </dl>
                 <div className="quick-actions">
                   {current.hit.phone && <IconButton icon={PhoneIcon} label={labels.leads.call} onClick={() => window.open(`tel:${current.hit!.phone}`, '_self')} />}
-                  {current.hit.phone && <IconButton icon={CommentIcon} label={labels.leads.whatsapp} onClick={() => window.open(whatsappUrl(current.hit!.phone!), '_blank', 'noopener')} />}
+                  {current.hit.phone && <IconButton icon={WhatsappIcon} label={labels.leads.whatsapp} onClick={() => window.open(whatsappUrl(current.hit!.phone!), '_blank', 'noopener')} />}
                   {current.hit.email && <IconButton icon={EmailIcon} label={labels.leadRecord.email} onClick={() => window.open(`mailto:${current.hit!.email}`, '_self')} />}
                   <Button onClick={() => go(current)}>{f.open}</Button>
                 </div>

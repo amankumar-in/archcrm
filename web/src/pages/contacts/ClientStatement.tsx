@@ -39,7 +39,7 @@ export function ClientStatement({ contactId }: { contactId: string }) {
   const refText = (x: Statement['rows'][number]) => (x.kind === 'invoice' ? t.invoiceRef(x.ref) : x.kind === 'credit' ? t.creditNote(x.ref) : x.kind === 'payment' ? t.paymentRef(x.ref) : x.ref);
   return (
     <Panel
-      title={q.data ? t.title(q.data.client.name) : t.title('')}
+      title={t.heading}
       actions={
         <span className="quick-actions no-print">
           <SelectField id="cs-period" label={t.period} options={Object.entries(t.periods).map(([key, label]) => ({ key, label }))} value={period} onChange={(v) => setPeriod(v ?? 'fy')} />
@@ -50,7 +50,8 @@ export function ClientStatement({ contactId }: { contactId: string }) {
       <ErrorNotice error={q.error} />
       {q.data && (
         <div className="stack-sm print-area">
-          <p className="muted">{`${q.data.firm.legalName || q.data.firm.name} · ${t.from(formatDate(q.data.from), formatDate(q.data.to))}${q.data.client.gstin ? ` · GSTIN ${q.data.client.gstin}` : ''}`}</p>
+          <p className="print-only"><strong>{t.title(q.data.client.name)}</strong></p>
+          <p className="print-only">{`${q.data.firm.legalName || q.data.firm.name} · ${t.from(formatDate(q.data.from), formatDate(q.data.to))}${q.data.client.gstin ? ` · GSTIN ${q.data.client.gstin}` : ''}`}</p>
           <div className="rate-matrix-wrap">
             <table className="budget-table">
               <thead>

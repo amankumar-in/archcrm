@@ -35,9 +35,40 @@
   background: none;
 }
 
+/* The saved lists, search and filter share one line, and only fold when the window is narrow. */
+.dt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-250);
+}
+
+.dt-bar > .dt-views {
+  flex: none;
+  max-inline-size: 100%;
+}
+
+.dt-bar > .dt-toolbar {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.dt-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+}
+
+@media (width >= 48rem) {
+  .dt-sort {
+    display: none;
+  }
+}
+
 .dt-search {
   flex: none;
-  inline-size: 12rem;
+  inline-size: 11rem;
   max-inline-size: 100%;
 }
 
@@ -324,7 +355,7 @@
 }
 
 .dt .dt-views {
-  gap: var(--ds-space-075);
+  gap: var(--ds-space-200);
   padding: 0;
   border: 0;
 }
@@ -384,16 +415,30 @@
   display: flex;
   align-items: center;
   gap: var(--ds-space-100);
-  inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: 0 var(--ds-space-175, 0.875rem);
-  border: var(--ds-border-width) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
+  min-block-size: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ds-text);
-  font: var(--ds-font-body);
+  font: var(--app-font-control);
   text-align: start;
   cursor: pointer;
+}
+
+/* The list, its order, search and filter on one phone line. */
+.ph-pickers {
+  flex-wrap: nowrap;
+  gap: var(--ds-space-100);
+}
+
+.ph-pickers > .ph-picker {
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.ph-pickers > .btn {
+  inline-size: 2.25rem;
 }
 
 /* A choice in a sheet. */
@@ -482,11 +527,6 @@ li:first-child > .ph-row {
   margin-block-start: var(--ds-space-100);
 }
 
-.lead-card2-acts > .btn-fill {
-  flex: 1;
-  inline-size: auto;
-}
-
 /* Tighter cells and a name column that keeps its line, so eight columns and two buttons fit a 1280 screen. */
 .dt-card .dtable th,
 .dt-card .dtable td {  padding-inline: var(--ds-space-050);
@@ -536,20 +576,70 @@ li:first-child > .ph-row {
 
 /* Phone cards: compact, so more of them fit on a screen. */
 @media (width < 48rem) {
+  /* Who and when on the left, call and message at the right edge. */
   .lead-card2 {
-    gap: var(--ds-space-025);
-    padding: var(--ds-space-125, 0.625rem) var(--ds-space-150);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-025) var(--ds-space-050);
+    padding: var(--ds-space-100) var(--ds-space-050) var(--ds-space-100) var(--ds-space-150);
   }
 
-  .lead-card2-acts {
-    margin-block-start: var(--ds-space-075);
+  .lead-card2 > * {
+    grid-column: 1;
+  }
+
+  .lead-card2 > .lead-card2-acts {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    gap: 0;
+    align-self: center;
+    margin: 0;
   }
 
   .lead-card2-acts > .btn {
+    inline-size: var(--app-touch-min);
     min-block-size: var(--app-touch-min);
   }
 
-  .card-list {
-    gap: var(--ds-space-100);
+  /* One list with a line between rows, not a stack of boxes. */
+  ul.card-list {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--ds-radius-large);
+  }
+
+  ul.card-list > li {
+    margin: 0;
+  }
+
+  .card-list > .swipe-row {
+    border-radius: 0;
+  }
+
+  .card-list .lead-card {
+    min-block-size: 3.5rem;
+    padding-block: var(--ds-space-100);
+    border-width: 0 0 var(--ds-border-width);
+    border-radius: 0;
+  }
+
+  .card-list > .card {
+    border-width: 0 0 var(--ds-border-width);
+    border-radius: 0;
+  }
+
+  .card-list > .card:first-child {
+    border-start-start-radius: var(--ds-radius-large);
+    border-start-end-radius: var(--ds-radius-large);
+  }
+
+  .card-list > .card:last-child {
+    border-block-end: 0;
+    border-end-start-radius: var(--ds-radius-large);
+    border-end-end-radius: var(--ds-radius-large);
+  }
+
+  .lead-card2 > .lead-card2-follow {
+    grid-column: 1 / -1;
   }
 }

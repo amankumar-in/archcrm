@@ -179,7 +179,7 @@ export function TaskList({ tasks, showLinks = true, emptyText = t.empty }: { tas
               <button type="button" className="task-main" onClick={() => can('tasks.edit') && setEditing(task)}>
                 <span className="task-title">{task.title}</span>
                 <span className="task-meta">
-                  <span className={!done && isOverdue(task.dueAt) ? 'text-danger' : undefined}>{task.dueAt ? formatDateTime(task.dueAt) : t.noDue}</span>
+                  {task.dueAt && <span className={!done && isOverdue(task.dueAt) ? 'text-danger' : undefined}>{formatDateTime(task.dueAt)}</span>}
                   {task.assignedName && <span>{task.assignedName}</span>}
                 </span>
               </button>

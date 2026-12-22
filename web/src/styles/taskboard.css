@@ -22,9 +22,7 @@
 .seg {
   display: inline-flex;
   overflow: hidden;
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
 }
 
 .seg button {
@@ -34,15 +32,11 @@
   block-size: 2rem;
   padding: 0 var(--ds-space-150);
   border: 0;
-  border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
   background: none;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body);
   cursor: pointer;
-}
-
-.seg button:last-child {
-  border-inline-end: 0;
 }
 
 .seg button.is-on {

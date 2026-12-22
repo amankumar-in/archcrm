@@ -1,10 +1,10 @@
 import { fieldColumns, useFields } from '../../lib/fields';
 import { CustomFieldInputs } from '../../components/CustomFields';
-import { BottomSheet, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
+import { PhoneSearch } from '../../components/Phone';
 import { AddIcon, ChevronDownIcon } from '../../ui/icons';
 import Button, { LinkIconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import { CommentIcon } from '../../ui/icons';
+import { WhatsappIcon } from '../../ui/icons';
 import { EditIcon } from '../../ui/icons';
 import { PageIcon as NoteIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
@@ -18,8 +18,7 @@ import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { contactStatus, lifecycleAppearance, useContactTypes, type Contact, type ContactSummary } from '../../lib/contacts';
-import { dealNumber, inrShort } from '../../lib/deals';
-import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, useMembers, whatsappUrl } from '../../lib/leads';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -57,7 +56,6 @@ export function ContactsList() {
   const typeOptions = [{ label: c.allTypes, value: '' }, ...types.map((t) => ({ label: t.label, value: t.key }))];
   const rows = list.data?.contacts ?? [];
   const isMobile = useIsMobile();
-  const [sheet, setSheet] = useState(false);
   const [importing, setImporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
@@ -77,10 +75,16 @@ export function ContactsList() {
   return (
     <>
       {isMobile ? (
+        <PhoneSearch value={search} onChange={setSearch} placeholder={c.search}>
+        {(icons) => (
         <div className="ph-titlebar">
           <h1 className="ph-title">{c.title}</h1>
-          <span className="muted">{list.data ? c.count(rows.length) : ''}</span>
+          <span className="muted fill">{list.data ? rows.length : ''}</span>
+          {icons}
+          {can('contacts.create') && <Button iconBefore={AddIcon} onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
         </div>
+        )}
+        </PhoneSearch>
       ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
           <span className="quick-actions">
             {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
@@ -115,21 +119,6 @@ export function ContactsList() {
               </button>
             ))}
           </div>
-          <PhoneSearchBar value={search} onChange={setSearch} placeholder={c.search} filterCount={type ? 1 : 0} onFilter={() => setSheet(true)} />
-          <BottomSheet open={sheet} title={labels.phone.filters} onClose={() => setSheet(false)} onClear={() => setParams(new URLSearchParams(), { replace: true })}>
-            <SheetChoices
-              title={c.type}
-              options={types.map((t) => ({ value: t.key, label: t.label }))}
-              value={type ? [type] : []}
-              onChange={(v) => {
-                const next = new URLSearchParams(params);
-                if (v[0]) next.set('type', v[0]);
-                else next.delete('type');
-                setParams(next, { replace: true });
-              }}
-            />
-          </BottomSheet>
-          {can('contacts.create') && <Fab label={c.add} onClick={() => setParams((p) => { p.set('create', '1'); return p; })} />}
         </>
       )}
       <ErrorNotice error={list.error} />
@@ -145,7 +134,7 @@ export function ContactsList() {
                 key={x.id}
                 className="lead-card-item"
                 actions={[
-                  ...(x.phone ? [{ key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, tone: 'success' as const }, { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: whatsappUrl(x.phone), external: true, tone: 'success' as const }] : []),
+                  ...(x.phone ? [{ key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, tone: 'success' as const }, { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, href: whatsappUrl(x.phone), external: true, tone: 'success' as const }] : []),
                   ...(can('contacts.edit') ? [{ key: 'log', label: labels.swipe.logCall, icon: EditIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=call`), tone: 'brand' as const }, { key: 'note', label: labels.swipe.note, icon: NoteIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=note`), tone: 'neutral' as const }] : []),
                 ]}
               >
@@ -154,7 +143,8 @@ export function ContactsList() {
                   <span className="lead-card-body">
                     <span className="lead-card-top">
                       <span className="lead-card-name">{x.name}</span>
-                      <Lozenge appearance={lifecycleAppearance[x.lifecycle ?? 'other'] ?? 'default'}>{contactStatus(x, types)}</Lozenge>
+                      {/* "Contact" on every row says nothing; clients, enquiries and vendors are named. */}
+                      {contactStatus(x, types) !== labels.contactRecord.lifecycles.other && <Lozenge appearance={lifecycleAppearance[x.lifecycle ?? 'other'] ?? 'default'}>{contactStatus(x, types)}</Lozenge>}
                     </span>
                     <span className="lead-card-sub">{[x.company, x.phone ? formatPhone(x.phone) : null, x.city].filter(Boolean).join(' · ')}</span>
                   </span>
@@ -162,7 +152,7 @@ export function ContactsList() {
                 {x.phone && (
                   <span className="lead-card-actions">
                     <LinkIconButton href={`tel:${x.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.name}`} appearance="subtle" />
-                    <LinkIconButton href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
+                    <LinkIconButton href={whatsappUrl(x.phone)} target="_blank" icon={WhatsappIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
                   </span>
                 )}
               </SwipeRow>
@@ -198,7 +188,7 @@ export function ContactsList() {
                 label: labels.contactRecord.lifecycle,
                 value: (x) => labels.contactRecord.lifecycles[x.lifecycle ?? 'other'],
                 filter: Object.values(labels.contactRecord.lifecycles).map((v) => ({ value: v, label: v })),
-                render: (x) => <Lozenge appearance={lifecycleAppearance[x.lifecycle ?? 'other'] ?? 'default'}>{contactStatus(x, types)}</Lozenge>,
+                render: (x) => (contactStatus(x, types) === labels.contactRecord.lifecycles.other ? null : <Lozenge appearance={lifecycleAppearance[x.lifecycle ?? 'other'] ?? 'default'}>{contactStatus(x, types)}</Lozenge>),
               },
               {
                 key: 'tags',
@@ -235,7 +225,7 @@ export function ContactsList() {
               x.phone ? (
                 <span className="quick-actions">
                   <LinkIconButton spacing="compact" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.name}`} appearance="subtle" />
-                  <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
+                  <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={WhatsappIcon} label={`${labels.leads.whatsapp} ${x.name}`} appearance="subtle" />
                 </span>
               ) : null
             }
@@ -259,7 +249,6 @@ export function ContactsList() {
               { key: 'lost', label: labels.contactRecord.lifecycles.lost!, state: { filters: [{ col: 'lifecycle', op: 'in', value: labels.contactRecord.lifecycles.lost! }] } },
             ]}
             quick={['owner', 'lifecycle', 'tags', 'city', 'activity']}
-            expand={(x) => <ContactLinks contact={x} />}
           />
         )
       )}
@@ -423,46 +412,5 @@ function ContactForm({ existing, focus = 'name', onClose, onAnother }: { existin
         <Button type="submit" appearance="primary" isLoading={saving}>{existing ? labels.common.save : c.createBtn}</Button>
       </div>
     </form>
-  );
-}
-
-/** The expand arrow on a contact row: the leads, deals and projects it is linked to (HubSpot's associations). */
-function ContactLinks({ contact }: { contact: ContactSummary }) {
-  const q = useQuery({
-    queryKey: ['contact', contact.id],
-    queryFn: () => api<{ leads: Array<{ id: string; number: number; name: string; status: string }>; deals: Array<{ id: string; number: number; name: string; value: number | null }> }>(`/api/contacts/${contact.id}`),
-  });
-  if (q.isPending) return <span className="muted">{labels.common.loading}</span>;
-  const leads = q.data?.leads ?? [];
-  const deals = q.data?.deals ?? [];
-  if (!leads.length && !deals.length) return <span className="muted">{c.noLinks}</span>;
-  return (
-    <div className="assoc">
-      {leads.length > 0 && (
-        <section>
-          <h4>{c.linkedLeads(leads.length)}</h4>
-          <ul>
-            {leads.map((l) => (
-              <li key={l.id}>
-                <Link to={`/app/leads/${l.id}`}>{`${leadNumber(l.number)} ${l.name}`}</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {deals.length > 0 && (
-        <section>
-          <h4>{c.linkedDeals(deals.length)}</h4>
-          <ul>
-            {deals.map((d) => (
-              <li key={d.id}>
-                <Link to={`/app/pipeline/${d.id}`}>{`${dealNumber(d.number)} ${d.name}`}</Link>
-                {d.value ? <span className="muted">{` · ${inrShort(d.value)}`}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
   );
 }

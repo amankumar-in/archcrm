@@ -3,7 +3,6 @@
 /* ---------- Segmented control ---------- */
 .seg {
   display: inline-flex;
-  border: var(--ds-border-width) solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
   overflow: hidden;
 }
@@ -12,15 +11,11 @@
   min-block-size: var(--ds-space-400);
   padding: 0 var(--ds-space-150);
   border: 0;
-  background: var(--ds-surface);
+  background: none;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-semibold);
   cursor: pointer;
-}
-
-.seg-option + .seg-option {
-  border-inline-start: var(--ds-border-width) solid var(--ds-border);
 }
 
 .seg-option.is-selected {

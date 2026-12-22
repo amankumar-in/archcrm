@@ -31,7 +31,7 @@ interface Answer {
 }
 
 /** `version` changes when the record's notes do, so the card can say the summary is behind them. */
-export function SummaryCard({ record, version }: { record: { leadId: string } | { dealId: string } | { projectId: string }; version?: string | number }) {
+export function SummaryCard({ record, version, start = true }: { /** False where the button that writes it is elsewhere on the page (SummariseButton). */ start?: boolean; record: { leadId: string } | { dealId: string } | { projectId: string }; version?: string | number }) {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const [kind, id] = Object.entries(record)[0]!;
@@ -42,6 +42,7 @@ export function SummaryCard({ record, version }: { record: { leadId: string } | 
   const data = query.data;
   if (!data || (!data.enabled && !data.summary)) return null;
   const s = data.summary;
+  if (!s && !start) return null;
 
   const run = async (what: string, send: () => Promise<Answer>) => {
     setBusy(what);
@@ -127,5 +128,33 @@ export function SummaryCard({ record, version }: { record: { leadId: string } | 
         </>
       )}
     </Panel>
+  );
+}
+
+/** Writes the first summary; from then on the summary card itself has the button. */
+export function SummariseButton({ record, version }: { record: { leadId: string } | { dealId: string }; version?: string | number }) {
+  const queryClient = useQueryClient();
+  const [kind, id] = Object.entries(record)[0]!;
+  const key = ['ai-summary', kind, id, version ?? 0];
+  const query = useQuery({ queryKey: key, queryFn: () => api<Answer>(`/api/ai/summary?${kind}=${id}`), placeholderData: keepPreviousData });
+  const [busy, setBusy] = useState(false);
+  if (!query.data?.enabled || !query.data.enough || query.data.summary) return null;
+  return (
+    <Button
+      spacing="compact"
+      isLoading={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          queryClient.setQueryData(key, await api<Answer>('/api/ai/summary', { method: 'POST', json: record }));
+        } catch (e) {
+          toast((e as Error).message, { kind: 'error' });
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {t.write}
+    </Button>
   );
 }

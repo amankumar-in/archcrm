@@ -65,16 +65,16 @@ export function PortalLinkCard({ contactId, vendor }: { contactId: string; vendo
                 },
               ]}
             />
+          ) : may && q.data ? (
+            <button type="button" className="lk" onClick={() => void run(() => set(true))}>{portal ? t.turnOn : t.create}</button>
           ) : undefined
         }
       >
         <ErrorNotice error={error ?? q.error} />
         <div className="stack-sm">
           <p className="muted">{portal && !portal.enabled ? t.isOff : portal ? (portal.lastSeenAt ? t.seen(formatDateTime(portal.lastSeenAt)) : t.notSeen) : vendor ? t.cardVendor : t.cardClient}</p>
-          {may && (
+          {may && portal?.enabled && (
             <span className="quick-actions">
-              {!portal && <Button onClick={() => run(() => set(true))}>{t.create}</Button>}
-              {portal && !portal.enabled && <Button onClick={() => run(() => set(true))}>{t.turnOn}</Button>}
               {portal?.enabled && (
                 <>
                   <Button onClick={() => run(whatsapp)}>{t.whatsapp}</Button>
