@@ -256,7 +256,7 @@ const en = {
     narrow: 'Choose by status, source, city and more',
     col: { name: 'Name', status: 'Status', channel: 'Channel', people: 'People', delivered: 'Delivered', read: 'Read', replied: 'Replied', when: 'Sent', by: 'Made by' },
     status: { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Stopped' },
-    channel: { whatsapp: 'WhatsApp', email: 'E-mail', sms: 'SMS' },
+    channel: { whatsapp: 'WhatsApp', sms: 'SMS' },
     step: { who: 'Who gets it', message: 'Message', when: 'When' },
     name: 'Campaign name',
     nameHint: 'Only your team sees this.',

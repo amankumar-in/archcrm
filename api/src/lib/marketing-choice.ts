@@ -1,4 +1,4 @@
-// Who asked not to get marketing. A choice belongs to a phone number or e-mail and covers every record that has it.
+// Who asked not to get marketing. A choice belongs to a phone number and covers every record that has it.
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { contact, contactActivity, lead, leadActivity, marketingChoice, type CampaignChannel } from '../db/schema/index.js';
@@ -6,13 +6,8 @@ import { now } from './clock.js';
 import { normalizePhone } from './phone.js';
 
 /** The one form an address is stored and compared in. Null when nothing can be sent to it. */
-export function marketingAddress(channel: CampaignChannel, raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  if (channel === 'email') {
-    const e = raw.trim().toLowerCase();
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
-  }
-  return normalizePhone(raw);
+export function marketingAddress(raw: string | null | undefined): string | null {
+  return raw ? normalizePhone(raw) : null;
 }
 
 const squash = (text: string) => text.trim().toLowerCase().replace(/[.!"'“”।]+/g, '').replace(/\s+/g, ' ');
@@ -38,7 +33,7 @@ export async function optedOut(workspaceId: string, channel: CampaignChannel, ad
   return out;
 }
 
-const channelName: Record<CampaignChannel, string> = { whatsapp: 'WhatsApp', email: 'e-mail', sms: 'SMS' };
+const channelName: Record<CampaignChannel, string> = { whatsapp: 'WhatsApp', sms: 'SMS' };
 
 /**
  * Record a choice and write it on the timeline of every lead and contact with that address. Returns false when
@@ -59,8 +54,8 @@ export async function setMarketingChoice(input: { workspaceId: string; channel: 
     }
     const how = input.source === 'reply' ? ' They asked for this in a reply.' : input.source === 'provider' ? ` ${channelName[channel]} reported this.` : '';
     const body = `${input.optedOut ? `Opted out of offers on ${channelName[channel]}.` : `Opted back in to offers on ${channelName[channel]}.`}${how}`;
-    const leads = await tx.select({ id: lead.id, contactId: lead.contactId }).from(lead).where(and(eq(lead.workspaceId, workspaceId), channel === 'email' ? eq(lead.email, address) : or(eq(lead.phone, address), eq(lead.altPhone, address))));
-    const contacts = await tx.select({ id: contact.id }).from(contact).where(and(eq(contact.workspaceId, workspaceId), channel === 'email' ? eq(contact.email, address) : or(eq(contact.phone, address), eq(contact.altPhone, address))));
+    const leads = await tx.select({ id: lead.id, contactId: lead.contactId }).from(lead).where(and(eq(lead.workspaceId, workspaceId), or(eq(lead.phone, address), eq(lead.altPhone, address))));
+    const contacts = await tx.select({ id: contact.id }).from(contact).where(and(eq(contact.workspaceId, workspaceId), or(eq(contact.phone, address), eq(contact.altPhone, address))));
     const createdBy = input.userId ?? null;
     if (leads.length) await tx.insert(leadActivity).values(leads.map((l) => ({ workspaceId, leadId: l.id, type: 'note' as const, body, createdBy })));
     // A contact's page already shows its leads' lines, so only a contact without such a lead gets its own.

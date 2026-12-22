@@ -6,7 +6,7 @@ import { contact } from './contacts.js';
 import { workspace } from './core.js';
 import { lead } from './leads.js';
 
-export type CampaignChannel = 'whatsapp' | 'email' | 'sms';
+export type CampaignChannel = 'whatsapp' | 'sms';
 export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled';
 
 /** Which people a follow-up campaign goes to, from an earlier campaign's results. */
@@ -88,7 +88,7 @@ export const campaignRecipient = pgTable(
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
-    /** The phone number or e-mail it goes to. */
+    /** The phone number it goes to. */
     address: text('address').notNull(),
     /** This person's values for the template's blanks, fixed when the campaign starts. */
     params: text('params').array().notNull().default([]),
@@ -118,7 +118,7 @@ export const campaignRecipient = pgTable(
 );
 
 /**
- * Whether a phone number or e-mail may get marketing. Kept by address, not by record, so a new lead with the same
+ * Whether a phone number may get marketing. Kept by address, not by record, so a new lead with the same
  * number stays opted out. Ordinary one-to-one messages are not affected.
  */
 export const marketingChoice = pgTable(
