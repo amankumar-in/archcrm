@@ -358,7 +358,7 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
     <div className="stack">
       <ErrorNotice error={error} />
       <Panel title={t.tabs.changes} actions={can('projects.edit') && money && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newChange}</Button>}>
-        {money && s && tools.changeOrders.length > 0 && s.revisedContract !== null && data.project.contractValue !== null && (
+        {money && s && (s.approved !== 0 || s.pending !== 0) && s.revisedContract !== null && data.project.contractValue !== null && (
           <p className="co-sum">
             {t.sum(inr0(data.project.contractValue), inrSigned(s.approved), inr0(s.revisedContract))}
             <span className="muted">{[s.pending ? t.pendingSum(inrSigned(s.pending)) : null, s.scheduleDays ? t.daysAdded(s.scheduleDays) : null].filter(Boolean).join(' · ')}</span>

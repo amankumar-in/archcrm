@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice } from '../../components/common';
 import { SelectField } from '../../components/fields';
-import { HsAdd, HsCard } from '../../components/HsRecord';
+import { HsCard } from '../../components/HsRecord';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/leads';
@@ -14,12 +14,11 @@ import { labels } from '../../labels';
 
 const t = labels.sequences;
 
-/** The lead's follow-up sequence: where it is, what runs next, and Stop (HubSpot's sequence card on a contact). */
-export function LeadSequenceCard({ leadId, canEdit }: { leadId: string; canEdit: boolean }) {
+/** The lead's follow-up plan: where it is, what runs next, and Stop. It has a card once one has been started, from the page's menu. */
+export function LeadSequenceCard({ leadId, canEdit, starting, onStarted }: { leadId: string; canEdit: boolean; /** The window that starts one is open. */ starting: boolean; onStarted: () => void }) {
   const queryClient = useQueryClient();
   const key = ['lead-sequences', leadId];
   const q = useQuery({ queryKey: key, queryFn: () => api<{ enrollments: Enrollment[] }>(`/api/leads/${leadId}/sequences`) });
-  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const list = q.data?.enrollments ?? [];
   const current = list.find((e) => e.status === 'active') ?? list[list.length - 1];
@@ -29,10 +28,9 @@ export function LeadSequenceCard({ leadId, canEdit }: { leadId: string; canEdit:
   };
   return (
     <>
-    <HsCard title={t.card} count={list.filter((e) => e.status === 'active').length} empty={current ? undefined : t.none} action={canEdit && current?.status !== 'active' ? <HsAdd label={t.add} onClick={() => setAdding(true)} /> : undefined}>
+    {current && <HsCard title={t.card}>
       <ErrorNotice error={q.error ?? error} />
-      {current && (
-        <div className="stack">
+      <div className="stack">
           <span>
             <strong>{current.name}</strong> <Lozenge appearance={current.status === 'active' ? 'inprogress' : current.status === 'finished' ? 'success' : 'default'}>{t.status[current.status]}</Lozenge>
           </span>
@@ -64,10 +62,8 @@ export function LeadSequenceCard({ leadId, canEdit }: { leadId: string; canEdit:
             </span>
           )}
         </div>
-      )}
-    </HsCard>
-    {/* Outside the card: an empty card shows only its empty line, not its children. */}
-    {adding && <EnrolModal leadId={leadId} onClose={() => setAdding(false)} onDone={refresh} />}
+    </HsCard>}
+    {starting && <EnrolModal leadId={leadId} onClose={onStarted} onDone={refresh} />}
     </>
   );
 }

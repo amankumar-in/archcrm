@@ -132,8 +132,24 @@ describe('one path from the first call to the booking', () => {
     const l = await add('Visit Books', '9812345006');
     await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, purpose: 'measurement', scheduledAt: '2099-01-02T05:30:00.000Z' });
     expect(await row(l.id)).toMatchObject({ stageName: 'Site visit', kind: 'open' });
+    // One act, one line in its history; and it stays on the map and among the open leads.
+    const lines = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().activities.map((a: { body: string }) => a.body);
+    expect(lines.filter((b: string) => /Site visit/.test(b))).toHaveLength(1);
+    expect((await call(app, owner, 'GET', '/api/map?kinds=lead')).json().items.find((x: { id: string }) => x.id === l.id)).toMatchObject({ statusLabel: 'Site visit' });
+    expect((await call(app, owner, 'GET', '/api/leads?status=open&pageSize=200')).json().leads.some((x: { id: string }) => x.id === l.id)).toBe(true);
     await call(app, owner, 'POST', `/api/deals/${(await row(l.id))!.dealId}/activities`, { type: 'call', outcome: 'connected', body: '', nextFollowUpAt: '2099-01-01T05:30:00.000Z' });
     expect((await row(l.id))!.nextAt).toBe('2099-01-01T05:30:00.000Z');
+  });
+
+  it('goes back to Contacted when its only visit is cancelled, and stays in Site visit once one is done', async () => {
+    const l = await add('Visit Falls', '9812345007');
+    const v = (await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, purpose: 'measurement', scheduledAt: '2099-01-02T05:30:00.000Z' })).json().visit;
+    await call(app, owner, 'PATCH', `/api/site-visits/${v.id}`, { status: 'cancelled' });
+    expect(await row(l.id)).toMatchObject({ stage: 'contacted', dealId: null });
+    const past = (await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, purpose: 'other', scheduledAt: new Date(Date.now() - 3_600_000).toISOString() })).json().visit;
+    expect((await row(l.id))!.stage).toBe('contacted');
+    expect((await call(app, owner, 'POST', `/api/site-visits/${past.id}/complete`, { result: 'measured' })).statusCode).toBe(200);
+    expect(await row(l.id)).toMatchObject({ stageName: 'Site visit', kind: 'open' });
   });
 
   it('says who a phone number belongs to, with a project typed in by hand too', async () => {

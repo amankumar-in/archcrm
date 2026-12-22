@@ -26,6 +26,9 @@ import { CameraIcon, EditIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
 import { SendQuote } from '../quotations/SendQuote';
 import { Journey } from '../../components/Journey';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
+import { MenuButton } from '../../components/MenuButton';
+import { Photo } from '../../components/Photo';
+import { ChevronDownIcon } from '../../ui/icons';
 import { BookVisit } from '../visits/BookVisit';
 import { ClientSearch, type ClientChoice } from '../visits/ClientSearch';
 import { Measurements } from '../visits/Measurements';
@@ -48,7 +51,6 @@ import { Activity, Overview, ProjectTiles, Quotes, StageList, Visits, ProjectCos
 import { StageModal } from './StageModal';
 import { Upcoming } from '../../components/Upcoming';
 import { SummaryCard } from '../../components/SummaryCard';
-import { Picks } from '../../ui/Picks';
 import { mediaSrc, ProjectGallery } from '../../components/media/Gallery';
 import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
@@ -161,7 +163,7 @@ export function ProjectsList() {
                 value: (p) => p.name,
                 render: (p) => (
                   <span className="cell-with-thumb">
-                    {p.coverUrl ? <img className="cell-thumb" src={mediaSrc(p.coverUrl)} alt="" loading="lazy" /> : <span className="cell-thumb cell-thumb-empty" aria-hidden="true" />}
+                    {p.coverUrl && <Photo className="cell-thumb" src={mediaSrc(p.coverUrl)} loading="lazy" />}
                     <span>
                       <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
                       <span className="cell-sub">{[projectNumber(p.number), p.clientName].join(' · ')}</span>
@@ -415,15 +417,15 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         back={{ to: '/app/projects', label: t.title }}
         highlight={
           <>
-            {data.coverUrl ? (
-              <Link to={`/app/projects/${p.id}/photos`} className="hs-avatar" aria-label={labels.hub.tabs.photos}>
-                <img className="header-cover" src={mediaSrc(data.coverUrl)} alt="" />
-              </Link>
-            ) : (
-              <span className="hs-avatar">
+            <span className="hs-avatar">
+              {data.coverUrl ? (
+                <Link to={`/app/projects/${p.id}/photos`} aria-label={labels.hub.tabs.photos}>
+                  <Photo className="header-cover" src={mediaSrc(data.coverUrl)} fallback={<Initials name={p.name} title={false} />} />
+                </Link>
+              ) : (
                 <Initials name={p.name} title={false} />
-              </span>
-            )}
+              )}
+            </span>
             <h1 className="hs-name">{p.name}</h1>
             <span className="hs-tags">
               {/* One tag: a running job says whether it is late, any other job says its status. */}
@@ -440,7 +442,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </>
         }
         hub
-        strip={<Journey from="project" id={p.id} here="project" />}
+        strip={data.lead ? <Journey from="project" id={p.id} here="project" /> : undefined}
         buttons={p.clientPhone ? [
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${p.clientPhone}` },
           { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, href: whatsappUrl(p.clientPhone), external: true },
@@ -512,27 +514,34 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         tabs={(() => {
           const h = labels.hub.tabs;
           const count = (n: number | undefined) => n || undefined;
-          const main: Array<{ key: Tab; label: string; count?: number } | false> = [
+          type Item = { key: Tab; label: string; count?: number };
+          const all: Array<Item | false> = [
             { key: 'overview', label: h.overview },
             { key: 'schedule', label: h.schedule },
-            can('tasks.view') && { key: 'board', label: h.board },
             { key: 'reports', label: h.reports },
-            { key: 'photos', label: h.photos },
             { key: 'punch', label: h.punch, count: count(snags.filter((x) => x.status !== 'closed').length) },
             data.canSeeMoney && { key: 'money', label: h.money },
+            can('tasks.view') && { key: 'board', label: h.board },
+            { key: 'photos', label: h.photos },
             { key: 'materials', label: h.materials },
             can('documents.view') && { key: 'documents', label: h.documents },
             can('site_visits.view') && { key: 'visits', label: h.measurements },
-          ];
-          const extra: Array<{ key: Tab; label: string; count?: number } | false> = [
             data.canSeeMoney && { key: 'changes', label: h.changes, count: count(tools?.changeOrders.filter((c) => c.status !== 'approved' && c.status !== 'declined').length) },
             { key: 'selections', label: h.selections, count: count(tools?.selections.filter((x) => x.status !== 'approved').length) },
             { key: 'warranty', label: h.warranty },
-            { key: 'rfis', label: h.rfis, count: count(tools?.rfis.filter((x) => x.status === 'open').length) },
             { key: 'activity', label: h.activity },
+            { key: 'rfis', label: h.rfis, count: count(tools?.rfis.filter((x) => x.status === 'open').length) },
           ];
+          // The owner watches time and money; a designer needs sizes and drawings; the site team reports, fixes and orders.
+          const daily: Tab[] = data.canSeeMoney
+            ? ['overview', 'schedule', 'reports', 'punch', 'money']
+            : can('quotations.view')
+              ? ['overview', 'visits', 'documents', 'photos', 'schedule']
+              : ['overview', 'reports', 'punch', 'materials', 'schedule'];
           const shown = <T,>(list: Array<T | false>) => list.filter((x): x is T => Boolean(x));
-          return [...shown(main), { key: 'more', label: labels.hub.moreTabs, items: shown(extra) }];
+          const items = shown(all);
+          const main = daily.flatMap((k) => items.filter((x) => x.key === k));
+          return [...main, { key: 'more', label: labels.hub.moreTabs, items: items.filter((x) => !daily.includes(x.key)) }];
         })()}
         active={tab}
         onTab={(k: string) => setTab(k as Tab)}
@@ -570,7 +579,18 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'board' ? <section className="card rec-card"><div className="rec-body"><TaskBoardPage projectId={p.id} embedded /></div></section> : (
               <>
           <>
-            {tab === 'overview' && <Overview data={data} tools={tools} base={base} onSet={(st, status) => void setStageStatus(st, status)} onStage={setStageFor} />}
+            {tab === 'overview' && (
+              <>
+                <Overview data={data} tools={tools} base={base} onSet={(st, status) => void setStageStatus(st, status)} onStage={setStageFor} />
+            {data.reports[0] && (
+              <Card title={labels.hub.lastReport} actions={<Link className="lk" to={`${base}/reports`}>{pv.allReports(data.reports.length)}</Link>}>
+                <span className="t-detail">{formatDate(data.reports[0].reportDate)}</span>
+                <p className="prewrap-inline side-text">{data.reports[0].workDone}</p>
+              </Card>
+            )}
+            <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
+              </>
+            )}
             {tab === 'photos' && <ProjectGallery projectId={p.id} canEdit={can('projects.edit')} />}
             {tab === 'materials' && (
               <>
@@ -661,7 +681,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               <div className="dpr-photos">
                                 {r.photos.map((ph) => (
                                   <a key={ph} href={photoUrl(p.id, ph)} target="_blank" rel="noopener noreferrer">
-                                    <img src={photoUrl(p.id, ph)} alt="" loading="lazy" />
+                                    <Photo src={photoUrl(p.id, ph)} loading="lazy" />
                                   </a>
                                 ))}
                               </div>
@@ -704,7 +724,15 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   title={labels.hub.schedule}
                   actions={
                     <>
-                      {!isMobile && data.stages.some((x) => x.plannedStart && x.plannedEnd) && <Picks label={labels.hub.schedule} value={view} onChange={setView} options={(['list', 'timeline'] as const).map((key) => ({ key, label: pv.views[key]! }))} />}
+                      {!isMobile && data.stages.some((x) => x.plannedStart && x.plannedEnd) && (
+                        <div className="seg" role="group" aria-label={labels.hub.schedule}>
+                          {(['list', 'timeline'] as const).map((key) => (
+                            <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'is-on' : undefined} onClick={() => setView(key)}>
+                              {pv.views[key]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       {can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}
                     </>
                   }
@@ -737,7 +765,14 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                           const st = data.stages.find((x) => x.id === m.stageId);
                           return (
                             <tr key={m.id}>
-                              <th scope="row">{m.label}</th>
+                              <th scope="row">
+                                {m.canBill && (!m.isDue || paid) && can('invoices.create') ? (
+                                  <MenuButton label={m.label} appearance="subtle" spacing="compact" items={[
+                                    { label: labels.hub.raiseInvoice, onClick: () => createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e)) },
+                                    !paid && can('projects.edit') && { label: t.recordPayment, onClick: () => setPaying(m.id) },
+                                  ]} />
+                                ) : m.label}
+                              </th>
                               <td className="r wide-only">{`${Number(m.percent)}%`}</td>
                               <td className="r">{m.due !== null ? inr(m.due) : '—'}</td>
                               <td className="wide-only">
@@ -748,7 +783,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                 <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? pm.paid : m.isDue ? pm.dueNow : pm.notDue}</span>
                                 {!paid && m.received > 0 && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
                                 {m.invoice && can('invoices.view') && <span className="cell-sub"><Link className="lk" to={`/app/invoices/${m.invoice.id}`}>{m.invoice.number ?? labels.invoices.draftNumber}</Link></span>}
-                                {m.canBill && (!m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
+                                {m.canBill && m.isDue && !paid && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
                               </td>
                             </tr>
                           );
@@ -823,12 +858,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           tab !== 'overview' ? null : (
           <>
             <Upcoming projectId={p.id} contactId={p.contactId ?? undefined} name={p.clientName} onVisit={() => setBookingVisit(true)} adding={addingTask} onAdding={setAddingTask} />
-            {data.reports[0] && (
-              <Card title={labels.hub.lastReport} actions={<Link className="lk" to={`${base}/reports`}>{pv.allReports(data.reports.length)}</Link>}>
-                <span className="t-detail">{formatDate(data.reports[0].reportDate)}</span>
-                <p className="prewrap-inline side-text">{data.reports[0].workDone}</p>
-              </Card>
-            )}
             <LayoutCards
               object="project"
               action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={t.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}
@@ -885,7 +914,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               queryKey={['project', p.id]}
             />
             <RelatedCustomRecords kind="project" id={p.id} label={p.name} />
-            <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
           </>
           )
         }
@@ -1052,9 +1080,12 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
               error={errors.reportDate}
             />
             <SelectField id="dpr-stage" label={t.reportStage} options={stageOptions} value={v.stageId} onChange={(stageId) => setV({ ...v, stageId })} clearable />
-            <SelectField id="dpr-weather" label={t.weather} options={Object.entries(t.weathers).map(([key, label]) => ({ key, label }))} value={v.weather} onChange={(weather) => setV({ ...v, weather: weather as typeof v.weather })} clearable />
           </div>
-          <TextAreaField id="dpr-work" label={t.workDone} required value={v.workDone} onChange={(workDone) => setV({ ...v, workDone })} error={errors.workDone} hint={t.workDoneHint} />
+          <TextAreaField id="dpr-work" label={t.workDone} required value={v.workDone} onChange={(workDone) => setV({ ...v, workDone })} error={errors.workDone} />
+          <div className="field">
+            <span className="field-legend">{t.photos}</span>
+            <FilePick id="dpr-photos" accept="image/*" multiple files={files} onFiles={setFiles} />
+          </div>
           <fieldset className="fieldset crew">
             <legend className="field-legend">{t.manpower}</legend>
             {previous && previous.manpower.length > 0 && Object.values(crew).every((n) => !n) && (
@@ -1090,8 +1121,13 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
               <p>{t.deliveriesTodayHint}</p>
             </SectionMessage>
           )}
-          <TextAreaField id="dpr-materials" label={t.materialsOther} value={v.materials} onChange={(materials) => setV({ ...v, materials })} rows={2} />
           <TextAreaField id="dpr-issues" label={t.issues} value={v.issues} onChange={(issues) => setV({ ...v, issues })} rows={2} />
+          <TextAreaField id="dpr-next" label={t.nextPlan} value={v.nextPlan} onChange={(nextPlan) => setV({ ...v, nextPlan })} rows={2} />
+          <details className="fold">
+            <summary><span className="fold-title">{t.moreDetail}</span><span className="t-detail fill">{t.moreDetailIn}</span><ChevronDownIcon label="" size="small" /></summary>
+            <div className="stack-sm">
+            <SelectField id="dpr-weather" label={t.weather} options={Object.entries(t.weathers).map(([key, label]) => ({ key, label }))} value={v.weather} onChange={(weather) => setV({ ...v, weather: weather as typeof v.weather })} clearable />
+          <TextAreaField id="dpr-materials" label={t.materialsOther} value={v.materials} onChange={(materials) => setV({ ...v, materials })} rows={2} />
           <fieldset className="fieldset">
             <legend className="field-legend">{t.delays}</legend>
             {delays.map((d, i) => (
@@ -1106,11 +1142,8 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
             </span>
           </fieldset>
           <TextField id="dpr-visitors" label={t.visitors} value={v.visitors} onChange={(visitors) => setV({ ...v, visitors })} hint={t.visitorsHint} />
-          <TextAreaField id="dpr-next" label={t.nextPlan} value={v.nextPlan} onChange={(nextPlan) => setV({ ...v, nextPlan })} rows={2} />
-          <div className="field">
-            <span className="field-legend">{t.photos}</span>
-            <FilePick id="dpr-photos" accept="image/*" multiple files={files} onFiles={setFiles} />
-          </div>
+            </div>
+          </details>
           <Checkbox label={t.shareWithClient} isChecked={v.sharedWithClient} onChange={(e) => setV({ ...v, sharedWithClient: e.currentTarget.checked })} />
           {progress && <p className="muted" role="status">{progress}</p>}
         </form>

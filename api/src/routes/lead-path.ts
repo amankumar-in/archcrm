@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { deal, lead, pipelineStage, user } from '../db/schema/index.js';
 import { requireMember, type WorkspaceContext } from '../lib/context.js';
-import { dealBase, leadBase, openLead } from '../lib/counts.js';
+import { dealBase, earlyLead, leadBase } from '../lib/counts.js';
 import { sqlNow } from '../lib/clock.js';
 import { forbidden } from '../lib/errors.js';
 import { reasonsFor } from '../lib/reasons.js';
@@ -38,6 +38,8 @@ export interface PathRow {
 
 /** What is planned next: the follow-up, an open task or a site visit, whichever is first. */
 const nextTask = sql<string | null>`(select min(t.due_at) from task t where t.status = 'open' and (t.deal_id = ${deal.id} or t.lead_id = ${lead.id}))`;
+/** The follow-up of a lead in the pipeline is a task, "Call Rohan Mehta". */
+const nextCall = sql<string | null>`(select min(t.due_at) from task t where t.status = 'open' and t.deal_id = ${deal.id} and (t.title ilike 'Follow up with %' or t.title = 'Call ' || coalesce(${lead.name}, ${deal.name})))`;
 const nextVisit = sql<string | null>`(select min(v.scheduled_at) from site_visit v where v.status = 'scheduled' and (v.deal_id = ${deal.id} or v.lead_id = ${lead.id}))`;
 const waitingFor = sql<string | null>`(select st.name from deal_approval a join pipeline_stage st on st.id = a.stage_id where a.deal_id = ${deal.id} and a.status = 'pending' limit 1)`;
 
@@ -87,6 +89,7 @@ const fields = {
   stageName: pipelineStage.name,
   stageKind: pipelineStage.kind,
   nextTask,
+  nextCall,
   nextVisit,
   waitingFor,
   ownerName: user.name,
@@ -136,6 +139,7 @@ export async function leadPathRoutes(app: FastifyInstance) {
       const kind = inPipeline ? (r.stageKind as PathRow['kind']) : r.status === 'unqualified' ? 'lost' : r.status === 'not_now' ? 'not_now' : 'open';
       const next = [
         r.followUpAt ? { at: new Date(r.followUpAt), kind: 'followUp' as const } : null,
+        r.nextCall ? { at: new Date(r.nextCall), kind: 'followUp' as const } : null,
         r.nextTask ? { at: new Date(r.nextTask), kind: 'task' as const } : null,
         r.nextVisit ? { at: new Date(r.nextVisit), kind: 'visit' as const } : null,
       ].filter((x) => x !== null).sort((a, b) => a.at.getTime() - b.at.getTime())[0];
@@ -182,23 +186,26 @@ export async function leadPathRoutes(app: FastifyInstance) {
   });
 }
 
-/** Leads that need someone: new ones, and open ones whose next step is overdue. The badge beside Leads, and the same rows as its New and Overdue lists. */
-export async function leadsWaiting(ctx: WorkspaceContext) {
+/** How many of the rows of the Leads screen are open, or among them need someone: the same rows, so the numbers agree. */
+async function countPath(ctx: WorkspaceContext, narrow?: SQL) {
   const seeLeads = ctx.permissions.has('leads.view');
-  const seeDeals = ctx.permissions.has('deals.view');
-  const late = sql`least(${lead.nextFollowUpAt}, ${nextTask}::timestamptz, ${nextVisit}::timestamptz) < ${sqlNow()}`;
   const [a, b] = await Promise.all([
     seeLeads
       ? db.select({ n: count() }).from(lead).leftJoin(deal, and(eq(deal.leadId, lead.id), eq(lead.status, 'converted'))).leftJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
-          .where(and(leadBase(ctx), isNull(deal.archivedAt), or(eq(lead.status, 'new'), and(sql`(${openLead} or ${pipelineStage.kind} = 'open')`, late))))
+          .where(and(leadBase(ctx), isNull(deal.archivedAt), sql`(${earlyLead} or ${pipelineStage.kind} = 'open')`, narrow))
       : [],
-    seeDeals
+    ctx.permissions.has('deals.view')
       ? db.select({ n: count() }).from(deal).leftJoin(lead, eq(lead.id, deal.leadId)).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
-          .where(and(dealBase(ctx), eq(pipelineStage.kind, 'open'), late, seeLeads ? notInLeads(ctx) : undefined))
+          .where(and(dealBase(ctx), eq(pipelineStage.kind, 'open'), narrow, seeLeads ? notInLeads(ctx) : undefined))
       : [],
   ]);
   return (a[0]?.n ?? 0) + (b[0]?.n ?? 0);
 }
+
+/** Its Open list. */
+export const openLeadCount = (ctx: WorkspaceContext) => countPath(ctx);
+/** Its New and Overdue lists together: the badge beside Leads. */
+export const leadsWaiting = (ctx: WorkspaceContext) => countPath(ctx, sql`(${lead.status} is not distinct from 'new' or least(${lead.nextFollowUpAt}, ${nextTask}::timestamptz, ${nextVisit}::timestamptz) < ${sqlNow()})`);
 
 /** In the pipeline without a lead, or with one this person may not see among their leads. */
 const notInLeads = (ctx: WorkspaceContext) => sql`(${lead.id} is null or ${lead.archivedAt} is not null or not (${recordScope(ctx, lead) ?? sql`true`}))`;

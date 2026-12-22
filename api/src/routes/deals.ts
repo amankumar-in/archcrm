@@ -148,7 +148,7 @@ export async function moveAlong(ctx: WorkspaceContext, leadId: string, stageName
   if (!l || !['new', 'attempting', 'contacted', 'qualified'].includes(l.status)) return null;
   const stage = pipelineFor(l, await loadPipelines(ctx.workspace.id)).stages.find((x) => x.kind === 'open' && x.name.trim().toLowerCase() === stageName);
   if (!stage || stage.requiredFields.length || stage.approverIds.length) return null;
-  const { deal: d } = await convertLead(ctx, l, { stageId: stage.id, value });
+  const { deal: d } = await convertLead(ctx, l, { stageId: stage.id, value, quiet: true });
   // One that was set aside comes back where it was; move it on if this is further.
   const [at] = await db.select({ position: pipelineStage.position }).from(pipelineStage).where(eq(pipelineStage.id, d.stageId));
   if (d.pipelineId === stage.pipelineId && (at?.position ?? 0) < stage.position) await db.update(deal).set({ stageId: stage.id, stageChangedAt: now() }).where(eq(deal.id, d.id));
@@ -159,13 +159,13 @@ export async function moveAlong(ctx: WorkspaceContext, leadId: string, stageName
 export async function convertLead(
   ctx: WorkspaceContext,
   source: typeof lead.$inferSelect,
-  body: { stageId?: string; value?: number | null; expectedCloseDate?: string | null; name?: string; ownerId?: string | null; notes?: string | null; custom?: Record<string, unknown> } = {},
+  body: { stageId?: string; value?: number | null; expectedCloseDate?: string | null; name?: string; ownerId?: string | null; notes?: string | null; custom?: Record<string, unknown>; /** What moved it (a visit booked) is already told in its own line. */ quiet?: boolean } = {},
 ) {
   const [existing] = await db.select().from(deal).where(eq(deal.leadId, source.id));
   if (existing && !isSetAside(existing, source)) return { deal: existing, existing: true as const };
   if (existing) {
     const [back] = await db.update(deal).set({ archivedAt: null, revisitOn: null, ...(body.value != null ? { value: body.value } : {}) }).where(eq(deal.id, existing.id)).returning();
-    await markConverted(ctx, source.id, back!);
+    await markConverted(ctx, source.id, back!, body.quiet);
     return { deal: back!, existing: false as const };
   }
   const pipelines = await loadPipelines(ctx.workspace.id);
@@ -179,7 +179,7 @@ export async function convertLead(
     { name: body.name ?? jobName(source), stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: body.ownerId ?? source.ownerId ?? ctx.user.id, notes: body.notes, custom: body.custom, leadId: source.id },
     `Converted from lead L-${String(source.number).padStart(4, '0')}`,
   );
-  await markConverted(ctx, source.id, created);
+  await markConverted(ctx, source.id, created, body.quiet);
   return { deal: created, existing: false as const };
 }
 
@@ -243,6 +243,7 @@ export const doneWithCall = (dueAt: Date | null | undefined) => Boolean(dueAt &&
 
 /** Lines logged before leads and deals were one path, in the words of today: "Converted to deal D-0007" was the move into the first stage. */
 export function plainMove(body: string, stage?: string | null) {
+  if (body === 'Deal created' || body === 'Added from a new deal') return 'Lead added';
   if (/^Converted to deal D-\d+/.test(body)) return `Moved to ${stage ?? 'the pipeline'}`;
   if (!/^(Moved|Status changed) from /.test(body)) return body;
   const words: Array<[RegExp, string]> = [[/^Status changed/, 'Moved'], [/\bAttempting contact\b/g, 'No reply yet'], [/\bUnqualified\b/g, 'Lost'], [/\bQualified\b/g, 'Contacted'], [/\bConverted to deal\b/g, 'the pipeline']];
@@ -287,7 +288,7 @@ async function createDeal(
 }
 
 /** The lead is in the pipeline: its deal says where it stands from here, and the follow-up planned on it carries on there. */
-async function markConverted(ctx: WorkspaceContext, leadId: string, to: typeof deal.$inferSelect) {
+async function markConverted(ctx: WorkspaceContext, leadId: string, to: typeof deal.$inferSelect, quiet = false) {
   // The client becomes a contact (or is matched to one by phone), linked to the lead and the deal.
   const [source] = await db.select().from(lead).where(eq(lead.id, leadId));
   const contactId = source
@@ -299,6 +300,7 @@ async function markConverted(ctx: WorkspaceContext, leadId: string, to: typeof d
   await db.update(lead).set({ status: 'converted', unqualifiedReason: null, reengageOn: null, nextFollowUpAt: null, contactId }).where(eq(lead.id, leadId));
   if (contactId) await db.update(deal).set({ contactId }).where(eq(deal.id, to.id));
   await carryLeadToDeal(db, ctx.workspace.id, leadId, to.id);
+  if (quiet) return;
   const stage = await stageIn(ctx, to.stageId);
   await db.insert(leadActivity).values({
     workspaceId: ctx.workspace.id,
@@ -747,7 +749,7 @@ export async function dealRoutes(app: FastifyInstance) {
     // The first stage it was put in: where its oldest move started, else where it is.
     const stageName = pipelines.flatMap((p) => p.stages).find((x) => x.id === row.stageId)?.name;
     const started = activities.map((a) => /^Moved from (.+?) to /.exec(a.body)?.[1]).filter(Boolean).pop() ?? stageName;
-    for (const a of leadHistory) a.body = plainMove(a.body, started);
+    for (const a of [...leadHistory, ...activities]) a.body = plainMove(a.body, started);
     const [followUp] = await followUpTask(row.id);
     const merged = [...activities.map((a) => ({ ...a, asLead: false })), ...leadHistory].sort((a, z) => +new Date(z.createdAt) - +new Date(a.createdAt));
     // Quoted, billed, received and due for the deal, from the one source of figures.
@@ -832,7 +834,7 @@ export async function dealRoutes(app: FastifyInstance) {
       if (to.kind === 'lost' && lostComment) changes.push({ ...base, type: 'note', body: lostComment });
     }
     if (body.value !== undefined && body.value !== current.value) {
-      changes.push({ ...base, type: 'value', body: `Value changed from ${inr(current.value)} to ${inr(body.value ?? null)}` });
+      changes.push({ ...base, type: 'value', body: current.value == null ? `Value set to ${inr(body.value ?? null)}` : `Value changed from ${inr(current.value)} to ${inr(body.value ?? null)}` });
     }
     if (body.ownerId !== undefined && body.ownerId !== current.ownerId) {
       const [o] = body.ownerId ? await db.select({ name: user.name }).from(user).where(eq(user.id, body.ownerId)) : [];

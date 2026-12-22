@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { labels } from '../labels';
 import { api } from '../lib/api';
@@ -10,7 +10,8 @@ import type { Task } from '../lib/tasks';
 import { QuickAddTask, TaskList } from '../pages/tasks/TaskParts';
 import { useSession } from '../session/SessionProvider';
 import Button from '../ui/Button';
-import { AddIcon, CalendarIcon, LocationIcon } from '../ui/icons';
+import { AddIcon, CalendarIcon, LocationIcon, TaskIcon } from '../ui/icons';
+import { MenuButton } from './MenuButton';
 
 const t = labels.upcoming;
 const FEW = 5;
@@ -21,7 +22,7 @@ const isLate = (i: CalendarItem, now: number) => i.kind === 'visit' && i.status 
  * What is planned with this client: site visits, meetings and open tasks, in one card, on a lead, deal, contact or project.
  * Meetings and tasks are added from here, over the page, and site visits from the booking window.
  */
-export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, onAdding, onVisit, planned, without }: { /** A task shown elsewhere on the page (the next follow-up). */ without?: string; /** Something else on this page is planned (a follow-up), so "nothing scheduled" would be untrue. */ planned?: boolean; /** Opens the booking window; without it, visits are not booked from here. */ onVisit?: () => void; leadId?: string; dealId?: string; /** A project's card; `contactId` is then only the client to invite. */ projectId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
+export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, onAdding, onVisit, planned, without, first }: { /** A row above what is planned: the next follow-up. */ first?: ReactNode; /** A task shown elsewhere on the page (the next follow-up). */ without?: string; /** Something else on this page is planned (a follow-up), so "nothing scheduled" would be untrue. */ planned?: boolean; /** Opens the booking window; without it, visits are not booked from here. */ onVisit?: () => void; leadId?: string; dealId?: string; /** A project's card; `contactId` is then only the client to invite. */ projectId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
   const { can } = useSession();
   const [meeting, setMeeting] = useState<'new' | string | null>(null);
   const [all, setAll] = useState(false);
@@ -44,12 +45,20 @@ export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, o
   const items = plan.data ?? [];
   return (
     <section className="card next-card">
-      <div className="hstack wrap up-head">
+      <div className="hstack up-head">
         <h2 className="card-title fill">{t.title}</h2>
-        {onVisit && can('site_visits.create') && <Button spacing="compact" iconBefore={AddIcon} aria-label={labels.visits.schedule} onClick={onVisit}>{t.siteVisit}</Button>}
-        {can('calendar.create') && <Button spacing="compact" iconBefore={AddIcon} aria-label={t.scheduleMeeting} onClick={() => setMeeting('new')}>{t.meeting}</Button>}
-        {can('tasks.create') && !adding && <Button spacing="compact" iconBefore={AddIcon} aria-label={labels.tasks.add} onClick={() => onAdding(true)}>{t.task}</Button>}
+        <MenuButton
+          label={t.add}
+          spacing="compact"
+          iconBefore={AddIcon}
+          items={[
+            onVisit && can('site_visits.create') && { label: t.siteVisit, icon: LocationIcon, onClick: onVisit },
+            can('calendar.create') && { label: t.meeting, icon: CalendarIcon, onClick: () => setMeeting('new') },
+            can('tasks.create') && !adding && { label: t.task, icon: TaskIcon, onClick: () => onAdding(true) },
+          ]}
+        />
       </div>
+      {first}
       {adding && <QuickAddTask leadId={leadId} dealId={dealId} projectId={projectId} contactId={projectId ? undefined : contactId} onDone={() => onAdding(false)} onCancel={() => onAdding(false)} />}
       {items.length > 0 && (
         <ul className="go-list">

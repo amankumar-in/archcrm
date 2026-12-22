@@ -14,7 +14,7 @@ import { API_URL } from '../../config';
 import { labels } from '../../labels';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { useAudienceCount, useCampaignOptions, type Audience, type Campaign, type Param } from '../../lib/campaigns';
-import { formatPhone, fromLocalInput, toLocalInput, useLeadOptions, useMembers } from '../../lib/leads';
+import { formatPhone, fromLocalInput, statusChoices, toLocalInput, useLeadOptions, useMembers } from '../../lib/leads';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { LeftOutList, MessagePreview } from './CampaignParts';
@@ -175,7 +175,7 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
                 <SelectField id="cmp-who" label={t.who} options={Object.entries(t.whoOptions).map(([key, label]) => ({ key, label }))} value={audience.who} onChange={(who) => set({ who: (who as Audience['who']) ?? 'leads' })} />
                 {showFilters && (
                   <>
-                {audience.who !== 'contacts' && <MultiSelectField id="cmp-status" label={t.leadStatus} placeholder={t.any} options={pickOptions(lead?.statuses)} value={audience.statuses ?? []} onChange={(statuses) => set({ statuses })} />}
+                {audience.who !== 'contacts' && <MultiSelectField id="cmp-status" label={t.leadStatus} placeholder={t.any} options={statusChoices(lead)} value={audience.statuses ?? []} onChange={(statuses) => set({ statuses })} />}
                 {audience.who !== 'contacts' && <MultiSelectField id="cmp-source" label={t.leadSource} placeholder={t.any} options={pickOptions(lead?.sources)} value={audience.sources ?? []} onChange={(sources) => set({ sources })} />}
                 {audience.who !== 'contacts' && <MultiSelectField id="cmp-service" label={t.leadService} placeholder={t.any} options={pickOptions(lead?.services)} value={audience.services ?? []} onChange={(services) => set({ services })} />}
                 {audience.who !== 'leads' && <MultiSelectField id="cmp-tag" label={t.contactTag} placeholder={t.any} options={(options.data?.tags ?? []).map((x) => ({ key: x.id, label: x.name }))} value={audience.tagIds ?? []} onChange={(tagIds) => set({ tagIds })} />}

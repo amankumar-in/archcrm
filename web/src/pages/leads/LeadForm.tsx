@@ -159,9 +159,9 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
     return Boolean(res?.person);
   };
 
-  const save = async (allowDuplicate = false, another = false) => {
+  const save = async (allowDuplicate = false, another = false, knownName?: string) => {
     const local: Record<string, string> = {};
-    if (!draft.name.trim()) local.name = 'Enter a name.';
+    if (!knownName && !draft.name.trim()) local.name = 'Enter a name.';
     if (!draft.phone.trim() && !draft.email.trim()) local.phone = l.phoneOrEmail;
     if (!draft.source) local.source = l.sourceRequired;
     setErrors(local);
@@ -171,7 +171,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
     setError(null);
     try {
       // The follow-up and the stage of a lead that exists are changed on its page.
-      const body = { ...toBody(draft), ...(lead ? {} : { nextFollowUpAt: fromLocalInput(draft.nextFollowUpAt) }) };
+      const body = { ...toBody(draft), ...(knownName ? { name: knownName } : {}), ...(lead ? {} : { nextFollowUpAt: fromLocalInput(draft.nextFollowUpAt) }) };
       // Someone already known is shown first; the button in that notice, or pressing Create again, saves.
       if (!lead && !allowDuplicate && (await lookUp())) return setSaving(false);
       if (!lead && !can('leads.create')) {
@@ -230,7 +230,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
       hint={panel ? undefined : l.phoneHint}
     />
   );
-  const dupWarning = known?.person && <KnownClient known={known} saving={saving} note={draft.requirements} onNew={() => void save(true)} />;
+  const dupWarning = known?.person && <KnownClient known={known} saving={saving} note={draft.requirements} onNew={() => void save(true, false, known.person?.name ?? undefined)} />;
   const referredBy = (
     <>
             {(

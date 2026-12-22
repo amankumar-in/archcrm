@@ -1883,12 +1883,17 @@
   opacity: 0.45;
 }
 
+/* The ways a lead ends stay in reach while the stages scroll past. */
 .lead-ends {
+  position: sticky;
+  z-index: 1;
+  inset-inline-end: 0;
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--ds-space-100);
   inline-size: 6.5rem;
+  box-shadow: calc(-1 * var(--ds-space-100)) 0 0 var(--ds-elevation-surface);
 }
 
 .lead-end {
@@ -1901,7 +1906,7 @@
   padding: var(--ds-space-100) var(--ds-space-150);
   border: 0;
   border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  background-color: var(--ds-surface-sunken);
   color: var(--ds-text);
   text-align: start;
   cursor: pointer;
@@ -1921,4 +1926,10 @@
 
 .lead-end .dcol-name {
   font: var(--ds-font-heading-xsmall);
+}
+
+.dcard-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-100);
 }

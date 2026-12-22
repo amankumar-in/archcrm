@@ -63,10 +63,11 @@ export function ClientSearch({ chosen, onPick, onNew, error, optional, to }: { c
     );
   const list = optional && !q ? [] : (found.data?.clients ?? []);
   return (
-    <div className="client-search">
+    // Enter picks the first match; without this it would save the form around the box.
+    <div className="client-search" onKeyDown={(e) => { if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return; e.preventDefault(); if (q && list[0]) onPick(list[0]); }}>
       <TextField id="client-search" label={b.client} required={!optional} autoFocus={!optional} autoComplete="off" placeholder={b.clientSearch} value={term} onChange={setTerm} error={error} />
       <ul className="client-results">
-        {list.slice(0, q ? 8 : 4).map((c) => (
+        {list.slice(0, q ? 8 : optional ? 0 : 4).map((c) => (
           <li key={keyOf(c)}>
             <button type="button" className="client-result" onClick={() => onPick(c)}>
               <span className="item-title">{c.name}</span>

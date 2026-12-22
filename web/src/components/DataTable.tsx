@@ -672,7 +672,7 @@ export function DataTable<R>({
         {/* On a computer the column headings sort. */}
         <span className="dt-sort">{SORT_MENU}</span>
         {GROUP_MENU}
-        {!short && columnsMenu('icon')}
+        {!short && !other && columnsMenu('icon')}
       </div>
       </div>
       {(changed || shownFilters.length > 0) && (

@@ -17,12 +17,12 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import type { InvoiceDetail } from '../../lib/invoices';
 import { formatDate, formatFullDate } from '../../lib/leads';
-import { inr2 } from '../../lib/quotations';
+import { inr0, inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { rupeesInWords } from '../quotations/QuotationPrint';
 import { PayAnyBill, PayModal } from './BillPages';
-import { PhoneRows, PurchaseHead } from './parts';
+import { PaymentsViews, PhoneRows, PurchaseHead } from './parts';
 
 const t = labels.pay;
 const modes = labels.quotes.modes as Record<string, string>;
@@ -60,14 +60,18 @@ export function PaymentsMade() {
         {q.isPending ? (
           <Loading />
         ) : isMobile ? (
-          rows.length === 0 ? (
+          <>
+            <div className="toolbar"><PaymentsViews active="payments" /></div>
+            {rows.length === 0 ? (
             empty
           ) : (
-            <PhoneRows rows={rows.map((p) => ({ key: p.id, to: `/app/purchase/payments/${p.id}`, title: p.vendorName, meta: [formatDate(p.paidOn), p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode), p.vendorBillNumber ?? p.billNumber], amount: inr2(p.amount) }))} />
-          )
+            <PhoneRows rows={rows.map((p) => ({ key: p.id, to: `/app/purchase/payments/${p.id}`, title: p.vendorName, meta: [formatDate(p.paidOn), p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode), p.vendorBillNumber ?? p.billNumber], amount: inr0(p.amount) }))} />
+          )}
+          </>
         ) : (
           <DataTable
             id="payments-made"
+            toolbar={<PaymentsViews active="payments" />}
             ownViews
             noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
             rows={rows}
@@ -82,8 +86,8 @@ export function PaymentsMade() {
               { key: 'mode', label: t.mode, value: (p) => (p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode)), render: how },
               { hidden: true, key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => p.number ?? '' },
               { hidden: true, key: 'reference', label: t.reference, value: (p) => p.reference, render: (p) => p.reference ?? '' },
-              { secondary: true, key: 'tds', label: t.tdsWithheld, align: 'end', value: (p) => p.tds, filter: 'number', render: (p) => (p.tds ? inr2(p.tds) : '') },
-              { key: 'amount', label: t.colAmount, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },
+              { secondary: true, key: 'tds', label: t.tdsWithheld, align: 'end', value: (p) => p.tds, filter: 'number', render: (p) => (p.tds ? inr0(p.tds) : '') },
+              { key: 'amount', label: t.colAmount, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr0(p.amount)}</span> },
             ]}
           />
         )}

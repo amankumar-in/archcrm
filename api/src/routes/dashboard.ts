@@ -10,6 +10,7 @@ import { summarise } from './projects.js';
 import { z } from 'zod';
 import { budgetBands, leadSources, serviceTypes } from '../modules/lead-options.js';
 import { ensurePipelines } from './deals.js';
+import { openLeadCount } from './lead-path.js';
 import { occurrences } from './calendar.js';
 import { arrayOverlaps, desc, or } from 'drizzle-orm';
 import { requireMember } from '../lib/context.js';
@@ -83,9 +84,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (can('leads.view')) {
       const [cur] = await db.select({ n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, startCur)));
       const [prev] = await db.select({ n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, startPrev), lt(lead.createdAt, prevSameAt)));
-      const [openNow] = await db.select({ n: count() }).from(lead).where(and(leadScope, openStatus));
       const spark = await db.select({ w: wk(lead.createdAt), n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, since8))).groupBy(wk(lead.createdAt));
-      out.leads = { open: openNow?.n ?? 0, added: cur?.n ?? 0, addedPrev: prev?.n ?? 0, spark: weeks(spark) };
+      out.leads = { open: await openLeadCount(ctx), added: cur?.n ?? 0, addedPrev: prev?.n ?? 0, spark: weeks(spark) };
       // Leads by week, this year and the same weeks last year.
       const lastYear = await db
         .select({ w: sql<string>`(date_trunc('week', ((${lead.createdAt} + interval '1 year') at time zone 'Asia/Kolkata'))::date)::text`, n: count() })
@@ -222,7 +222,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     };
 
     const [[open], [fresh], [thisWeek], [overdueCount], [todayCount], byStatus, today, overdue] = !canLeads ? [[], [], [], [], [], [], [], []] as never : await Promise.all([
-      db.select({ value: count() }).from(lead).where(and(base, openStatus)),
+      openLeadCount(ctx).then((value) => [{ value }]),
       db.select({ value: count() }).from(lead).where(and(base, eq(lead.status, 'new'))),
       db.select({ value: count() }).from(lead).where(and(base, gte(lead.createdAt, sql`${sqlStartOfTodayIst()} - interval '6 days'`))),
       db.select({ value: count() }).from(lead).where(and(base, openStatus, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()))),

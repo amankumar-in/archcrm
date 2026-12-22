@@ -171,7 +171,9 @@ async function toolsView(p: typeof project.$inferSelect, money: boolean) {
   // Spent = value received on site, from delivery quantities × PO rates (before GST).
   const spentRows = (
     await db.execute(sql`
-      select o.cost_code as "costCode", coalesce(sum((l->>'quantity')::numeric * i.rate * (1 - i.discount_percent / 100)), 0)::float as spent
+      select o.cost_code as "costCode", coalesce(sum((l->>'quantity')::numeric * i.rate * (1 - i.discount_percent / 100)
+        -- GST that cannot be claimed (the vendor has no GSTIN) is part of what it cost.
+        * case when coalesce(o.vendor_gstin, '') <> '' or exists (select 1 from vendor_profile vp where vp.contact_id = o.vendor_id and vp.gst_treatment = 'registered') then 1 else 1 + i.gst_rate / 100 end), 0)::float as spent
       from purchase_receipt r join purchase_order o on o.id = r.order_id
       cross join lateral jsonb_array_elements(r.lines) l
       join purchase_order_item i on i.id = (l->>'itemId')::uuid

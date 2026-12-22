@@ -188,7 +188,12 @@ export async function documentRoutes(app: FastifyInstance) {
     if (q.folder && !q.q) filters.push(q.folder === 'root' ? isNull(document.folderId) : eq(document.folderId, q.folder));
     // A deal's documents include those added on its lead before it became a deal.
     if (q.dealId) filters.push(or(eq(document.dealId, q.dealId), sql`${document.leadId} = (select ${deal.leadId} from ${deal} where ${deal.id} = ${q.dealId})`));
-    if (q.q) filters.push(or(ilike(document.title, `%${q.q}%`), ilike(lead.name, `%${q.q}%`)));
+    // By the file's title or by whose it is: the lead, the client or the project.
+    if (q.q) filters.push(or(
+      ilike(document.title, `%${q.q}%`), ilike(lead.name, `%${q.q}%`),
+      sql`exists (select 1 from contact c where c.id = coalesce(${document.contactId}, ${lead.contactId}, ${deal.contactId}, (select contact_id from project where id = ${document.projectId})) and c.name ilike ${`%${q.q}%`})`,
+      sql`exists (select 1 from project p where p.id = ${document.projectId} and p.name ilike ${`%${q.q}%`})`,
+    ));
     const rows = await db
       .select({
         id: document.id,

@@ -122,7 +122,7 @@ function NewTaskForm({
   const path = useLeadPath().data;
   // One line for what the task is about: a project, or a lead (in the pipeline the task goes on its deal).
   const links = [
-    ...(projects.data?.projects ?? []).map((p) => ({ key: `project:${p.id}`, label: `${p.name} · ${p.clientName}` })),
+    ...(projects.data?.projects ?? []).map((p) => ({ key: `project:${p.id}`, label: p.name })),
     ...(path?.leads ?? []).map((l) => ({ key: l.dealId ? `deal:${l.dealId}` : `lead:${l.leadId}`, label: `${l.name} · ${l.stageName}`, leadId: l.leadId })),
   ];
   // Filled in from the page you are on; a converted lead's page points at its row in the pipeline.
@@ -410,6 +410,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
   return (
     <>
       <ModalHeader>
+        <div className="tp-head">
         {/* Jira's breadcrumb: the record this task belongs to, then its own key. */}
         <ModalTitle>
           <span className="tp-crumbs">
@@ -451,8 +452,8 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
               </DropdownItemGroup>
             )}
           </DropdownMenu>
-          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
         </span>
+        </div>
       </ModalHeader>
       <ModalBody>
         <ErrorNotice error={error} />

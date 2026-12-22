@@ -291,6 +291,8 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   const [lateMax, todayMax] = isPhone ? [3, 4] : [5, 7];
   const late = mixed(rows.filter((r) => r.group === 'late'));
   const today = rows.filter((r) => r.group === 'today');
+  // Of a long day, some of each kind stay in view, still in time order.
+  const todayShown = new Set(mixed(today).slice(0, todayMax).map((r) => r.key));
   const coming = rows.filter((r) => r.group === 'week');
   const undated = rows.filter((r) => r.group === 'noDue');
   const groups = [
@@ -346,7 +348,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
         <>
           {!all && !late.length && !today.length && <p className="t-detail today-empty">{isToday ? t.nothing : t.nothingDay}</p>}
           {groups.map((g) => {
-            const list = all ? g.list : g.list.slice(0, g.max);
+            const list = all ? g.list : g.key === 'today' ? g.list.filter((r) => todayShown.has(r.key)) : g.list.slice(0, g.max);
             return list.length > 0 && (
               <Fragment key={g.key}>
                 <h3 className={g.key === 'late' ? 'today-group t-late' : 'today-group'}>

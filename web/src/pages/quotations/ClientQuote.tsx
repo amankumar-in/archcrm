@@ -132,10 +132,13 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             const lines = items.filter((i) => i.section === room.section);
             return (
               <div key={room.section || '_'} className="cq-room">
-                <div className="cq-room-head">
-                  <h3 className="cq-h3">{room.section || t.unsectioned}</h3>
-                  <span className="cq-room-total">{inr2(room.amount)}</span>
-                </div>
+                {/* One unnamed list needs no heading: its total is the subtotal below. */}
+                {(room.section || rooms.length > 1) && (
+                  <div className="cq-room-head">
+                    <h3 className="cq-h3">{room.section || t.unsectioned}</h3>
+                    <span className="cq-room-total">{inr2(room.amount)}</span>
+                  </div>
+                )}
                 <ul className="cq-lines">
                   {lines.map((i, n) => {
                     const off = i.optional && i.selected === false;
@@ -149,9 +152,8 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                           {i.details && <span className="cq-line-details">{i.details}</span>}
                           <span className="cq-line-meta">
                             {[
-                              `${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}${i.lengthFt && i.widthFt ? ` (${i.lengthFt} × ${i.widthFt} ft)` : ''}`,
-                              `× ${inr2(i.rate)}`,
-                              i.discountPercent ? `${i.discountPercent}% off` : null,
+                              `${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}${i.lengthFt && i.widthFt ? ` (${i.lengthFt} × ${i.widthFt} ft)` : ''} × ${inr2(i.rate)}`,
+                              i.discountAmount ? c.off(inr2(Number(i.discountAmount))) : Number(i.discountPercent) ? c.off(`${Number(i.discountPercent)}%`) : null,
                               `GST ${Number(i.gstRate)}%`,
                             ]
                               .filter(Boolean)
@@ -228,7 +230,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                   <ol className="cq-plan">
                     {plan.map((x) => (
                       <li key={x.label} className="cq-plan-row">
-                        <span>{`${x.percent}% · ${x.label}`}</span>
+                        <span>{`${x.percent}% ${x.label}`}</span>
                         <span className="cq-plan-amount">{inr0(x.amount)}</span>
                       </li>
                     ))}
@@ -284,6 +286,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
         )}
         <footer className="cq-foot">
           <span>{firmName}</span>
+          {canDecide && <button type="button" className="lk cq-foot-ask" onClick={() => setAsking(true)}>{c.ask}</button>}
           {firm.phone && <a href={`tel:${firm.phone}`}>{`${c.questions} ${contactPhone}`}</a>}
           {firm.email && <a href={`mailto:${firm.email}`}>{firm.email}</a>}
         </footer>
@@ -297,7 +300,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
               <span className="cq-bar-amount">{inr0(totals.total)}</span>
             </div>
             <div className="cq-bar-actions">
-              <Button appearance="subtle" onClick={() => setAsking(true)}>{c.ask}</Button>
+              <span className="cq-bar-ask"><Button appearance="subtle" onClick={() => setAsking(true)}>{c.ask}</Button></span>
               <Button appearance="subtle" onClick={() => setOpen('rejected')}>{t.clientDecline}</Button>
               <Button appearance="primary" onClick={() => setOpen('accepted')}>{t.clientAccept}</Button>
             </div>

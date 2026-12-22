@@ -48,14 +48,14 @@ const at = (p: [number, number] | null, from: From) => (p ? { lat: p[0], lng: p[
 export async function mapRoutes(app: FastifyInstance) {
   const leads = (ctx: WorkspaceContext, where: SQL | undefined) =>
     db
-      .select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, locality: lead.locality, city: lead.city, phone: lead.phone, person: user.name, lat: lead.lat, lng: lead.lng, visit: fromVisit(sql`v.lead_id = ${lead.id}`) })
+      .select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, locality: lead.locality, city: lead.city, phone: lead.phone, person: user.name, lat: lead.lat, lng: lead.lng, visit: fromVisit(sql`v.lead_id = ${lead.id}`), stage: sql<string | null>`(select s.name from deal d join pipeline_stage s on s.id = d.stage_id where d.lead_id = ${lead.id} and d.archived_at is null and ${lead.status} = 'converted')` })
       .from(lead)
       .leftJoin(user, eq(user.id, lead.ownerId))
       .where(and(leadBase(ctx), eq(lead.isTest, false), where))
       .orderBy(desc(lead.createdAt))
       .limit(LIMIT + 1)
       .then((rows) =>
-        rows.map((x): MapItem => ({ kind: 'lead', id: x.id, number: x.number, name: x.name, status: x.status, statusLabel: labelOf(leadOptions.statuses, x.status), address: [x.locality, x.city].filter(Boolean).join(', ') || null, phone: x.phone, person: x.person, when: null, position: x.lat != null && x.lng != null ? { lat: x.lat, lng: x.lng, from: 'pin' } : at(x.visit, 'visit') })),
+        rows.map((x): MapItem => ({ kind: 'lead', id: x.id, number: x.number, name: x.name, status: x.status, statusLabel: x.stage ?? labelOf(leadOptions.statuses, x.status), address: [x.locality, x.city].filter(Boolean).join(', ') || null, phone: x.phone, person: x.person, when: null, position: x.lat != null && x.lng != null ? { lat: x.lat, lng: x.lng, from: 'pin' } : at(x.visit, 'visit') })),
       );
 
   const visits = async (ctx: WorkspaceContext, where: SQL | undefined) => {

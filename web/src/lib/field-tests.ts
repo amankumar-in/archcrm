@@ -1,6 +1,6 @@
 import { usePipelines } from './deals';
 import { useAllFields, type FieldType } from './fields';
-import { useLeadOptions } from './leads';
+import { statusChoices, useLeadOptions } from './leads';
 import { labels } from '../labels';
 
 const t = labels.automations;
@@ -51,7 +51,7 @@ export function useTestFields(object: string): TestField[] {
   const opts = (list?: Array<{ key: string; label: string }>) => (list ?? []).map((o) => ({ value: o.key, label: o.label }));
   const choices: Record<string, Array<{ value: string; label: string }>> = {
     'lead.source': opts(lead?.sources),
-    'lead.status': opts(lead?.statuses),
+    'lead.status': opts(statusChoices(lead)),
     'lead.priority': opts(lead?.priorities),
     'lead.service': opts(lead?.services),
     'lead.propertyType': opts(lead?.propertyTypes),

@@ -26,7 +26,6 @@ import { PageIcon } from '../../ui/icons';
 import Popup from '@atlaskit/popup';
 import Textfield from '@atlaskit/textfield';
 import { AsyncSelect } from '@atlaskit/select';
-import Toggle from '@atlaskit/toggle';
 import Lozenge from '@atlaskit/lozenge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -1419,6 +1418,11 @@ export function CalendarPage() {
       {seeAll && seen.length > 1 && (
         <section className="gc-rail-section">
           <h2 className="gc-rail-title">{t.teamMembers}</h2>
+          {view !== 'team' && (
+            <div className="gc-person">
+              <Checkbox isChecked={team && people.size === 0} onChange={() => update({ team: team && people.size === 0 ? null : '1', people: null })} label={t.everyone} />
+            </div>
+          )}
           {seen.map((m) => (
             <div key={m.userId} className="gc-person">
               <Checkbox
@@ -1861,12 +1865,6 @@ export function CalendarPage() {
           </span>
         ) : (
           <IconButton appearance="subtle" icon={SearchIcon} label={t.search} onClick={() => setSearchOpen(true)} />
-        )}
-        {seeAll && view !== 'team' && (
-          <label className="gc-toggle">
-            <Toggle isChecked={team} onChange={() => update({ team: team ? null : '1', people: null })} label={t.teamAvailability} />
-            <span>{t.teamAvailability}</span>
-          </label>
         )}
         {/* Google's view pill: views with their letters, then display toggles (CAL-006, 043 to 047). */}
         <DropdownMenu<HTMLButtonElement>

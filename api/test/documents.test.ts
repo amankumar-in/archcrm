@@ -45,6 +45,13 @@ describe('documents', () => {
     expect(bad.statusCode).toBe(400);
   });
 
+  it('finds a drawing by its title or by the name of whose it is', async () => {
+    const found = async (q: string) => (await call(app, owner, 'GET', `/api/documents?q=${encodeURIComponent(q)}`)).json().documents.length;
+    expect(await found('kitchen')).toBe(1);
+    expect(await found('neha')).toBe(1);
+    expect(await found('nobody')).toBe(0);
+  });
+
   it('serves the file, adds revisions and resets approval', async () => {
     const file = await app.inject({ method: 'GET', url: `/api/documents/${docId}/revisions/0/file`, headers: { cookie: owner.cookie, 'x-workspace-id': owner.workspaceId! } });
     expect(file.statusCode).toBe(200);

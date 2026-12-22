@@ -124,7 +124,7 @@ function SequencePanel({ seq, onClose, onSaved }: { seq: Sequence | null; onClos
               {t.addStep}
             </Button>
           </span>
-          <div className="form-actions">
+          <div className="form-actions create-panel-foot">
             <Button appearance="subtle" onClick={onClose}>
               {labels.common.cancel}
             </Button>

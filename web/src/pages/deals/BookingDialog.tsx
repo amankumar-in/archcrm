@@ -123,11 +123,13 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
     }
   };
 
+  // The window is called what the button that opened it said.
+  const heading = startOnly || (quote && !accept) ? labels.projects.start : quote ? t.bookOnly : b.title;
   const [key, basis] = workspace?.dealValueIncludesGst ? [b.valueWithGst, b.withGst] : [b.valueBeforeGst, b.beforeGst];
   return (
     <ModalDialog onClose={onClose}>
       <ModalHeader>
-        <ModalTitle>{startOnly ? labels.projects.startTitle : name ? b.titleFor(name) : b.title}</ModalTitle>
+        <ModalTitle>{name && heading === b.title ? b.titleFor(name) : heading}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="form">
@@ -193,7 +195,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button appearance="primary" isLoading={busy} isDisabled={existing.isLoading || accepted.isLoading || (!startOnly && (v.got === null || tooMuch || (v.got === 'other' && !advance) || (onLead && v.book && !leadValue)))} onClick={() => void run()}>
-          {startOnly ? labels.projects.start : onLead && v.book ? b.title : starts ? labels.projects.start : t.bookOnly}
+          {heading}
         </Button>
       </ModalFooter>
     </ModalDialog>

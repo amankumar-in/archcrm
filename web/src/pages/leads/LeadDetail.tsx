@@ -31,6 +31,8 @@ import { refreshLeads, type PathLead } from '../../lib/leadPath';
 import { formatDate, formatDateTime, formatPhone, fromLocalInput, labelOf, leadNumber, toLocalInput, useLeadOptions, type Lead, type LeadActivity } from '../../lib/leads';
 import { inr } from '../../lib/money';
 import { quoteNumber, useNewQuote } from '../../lib/quotations';
+import { leadValueBasis } from '../../lib/lead-value';
+import { useFields } from '../../lib/fields';
 import { useRecent } from '../../lib/recent';
 import { useVisitOptions, visitNumber } from '../../lib/visits';
 import { useSession } from '../../session/SessionProvider';
@@ -65,7 +67,7 @@ interface LeadAnswer {
   deal: { id: string; number: number; stageName: string; kind: 'open' | 'won' | 'lost'; pipelineId: string } | null;
   project: { id: string; number: number; name: string; status: string } | null;
   referredBy: { id: string; name: string } | null;
-  client: { id: string; name: string } | null;
+  client: { id: string; name: string; number: number } | null;
   visits: LeadVisit[];
   photos: LeadPhoto[];
   photoCount: number;
@@ -126,7 +128,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const [addingTask, setAddingTask] = useState(logParam === 'task');
   const [tab, setTab] = useState<Tab>('overview');
   const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
-  const [window_, setWindow] = useState<'visit' | 'history' | 'archive' | 'project' | null>(null);
+  const [window_, setWindow] = useState<'visit' | 'history' | 'archive' | 'project' | 'plan' | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [sideOpen, setSideOpen] = useSideColumn();
   const [openedAt] = useState(() => Date.now());
@@ -188,6 +190,8 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const quotes = answer?.quotations ?? quotesQ.data?.quotations ?? [];
   const photos = answer?.photos ?? [];
   const project = answer?.project ?? projectQ.data?.projects[0] ?? null;
+  // Once a visit has said exactly where the site is, that is the address; the city typed at the start is not repeated.
+  const site = visits.find((v) => v.address)?.address ?? null;
   const place = [person?.locality, person?.city].filter(Boolean).join(', ');
   const want = person ? wantOf({ configuration: person.configuration ?? null, service: person.service ?? null, requirements: person.requirements ?? null }, options) : '';
   const log = dealId && can('deals.view') ? `/api/deals/${dealId}/activities` : `/api/leads/${leadId}/activities`;
@@ -222,7 +226,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
 
   /** The one filled button: the next thing this lead needs. */
   const quote = quotes.find((x) => x.status === 'accepted') ?? quotes.find((x) => ['draft', 'approved', 'sent', 'viewed'].includes(x.status));
-  const planned = visits.some((v) => ['scheduled', 'checked_in'].includes(v.status));
+  const planned = [...visits].reverse().find((v) => ['scheduled', 'checked_in'].includes(v.status));
   const next: { key: string; node: ReactNode } | null =
     kind === 'won'
       ? project
@@ -236,7 +240,9 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             ? { key: 'quote', node: <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/quotations/${quote.id}`}>{p.openQuote(quoteNumber(quote.number, quote.version))}</LinkButton> }
             : !visits.length && can('site_visits.create')
               ? { key: 'visit', node: <Button appearance="primary" iconBefore={AddIcon} onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button> }
-              : can('quotations.create') && !planned
+              : planned && can('site_visits.view')
+                ? { key: 'planned', node: <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/site-visits/${planned.id}`}>{p.openVisit}</LinkButton> }
+              : can('quotations.create')
                 ? { key: 'quote', node: <Button appearance="primary" iconBefore={AddIcon} onClick={() => void createQuote()}>{labels.quotes.newQuote}</Button> }
                 : null;
 
@@ -250,23 +256,20 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
     });
   }
 
-  const value = deal?.value != null ? `${inr(deal.value)} ${workspace?.dealValueIncludesGst ? d.withGst : d.beforeGst}` : null;
   const same = (answer?.duplicates ?? []).filter((x) => x.canOpen);
-  const missing = lead ? ([[!want, labels.leadRecord.requirement], [!lead.budget, l.budget], [!place, labels.leadRecord.location]] as Array<[boolean, string]>).filter(([no]) => no).map(([, label]) => label.toLowerCase()) : [];
   const editLink = editLead && <Link className="lk" to={`/app/leads/${leadId}/edit`}>{labels.common.edit}</Link>;
 
   const about = tab === 'overview' && (
     <>
-      {deal && <ValueCard answer={inPipeline!} pipelineId={pipeline.id} canEdit={editDeal} onSave={patchDeal} reason={pipelineData.lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason} />}
       <LayoutCards
         object="lead"
         action={editLink}
+        before={deal && <MoneyRows answer={inPipeline!} canEdit={editDeal} onSave={patchDeal} reason={pipelineData.lostReasons.find((r) => r.key === deal.lostReason)?.label ?? deal.lostReason} />}
         standard={
           person
             ? {
-                requirement: <Row label={labels.leadRecord.requirement}>{[labelOf(options?.configurations, person.configuration), labelOf(options?.services, person.service)].filter(Boolean).join(' ')}</Row>,
                 propertyType: <Row label={l.propertyType}>{labelOf(options?.propertyTypes, person.propertyType)}</Row>,
-                location: <Row label={labels.leadRecord.location}>{place && <>{place} {leadId && <MapPlace kind="lead" id={leadId} address={place} />}</>}</Row>,
+                location: <Row label={labels.leadRecord.location}>{site || place ? <>{site ?? place} {leadId && (site || person.locality) && <MapPlace kind="lead" id={leadId} address={site ?? place} />}</> : null}</Row>,
                 source: <Row label={l.source}>{[labelOf(options?.sources, person.source), lead?.sourceDetail].filter(Boolean).join(': ')}</Row>,
                 budget: <Row label={l.budget}>{labelOf(options?.budgets, person.budget)}</Row>,
                 carpetArea: <Row label={l.carpetArea}>{person.carpetArea ? person.carpetArea.toLocaleString('en-IN') : ''}</Row>,
@@ -277,7 +280,6 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
         }
         extra={
           <>
-            {editLead && missing.length > 0 && kind === 'open' && <dd className="details-add"><Link className="lk lk-long" to={`/app/leads/${leadId}/edit`}>{labels.leadTop.addMissing(missing)}</Link></dd>}
             <dt>{l.owner}</dt>
             <dd>{editAny ? <PersonSelect inline label={l.owner} value={subject.ownerId} placeholder={l.unassigned} onChange={(v) => v && v !== subject.ownerId && void (editDeal ? patchDeal({ ownerId: v }) : patchLead({ ownerId: v }))} /> : (deal?.ownerName ?? lead?.ownerName ?? l.unassigned)}</dd>
             {leadId ? <RecordBranch kind="lead" id={leadId} value={lead?.branchId} canEdit={editLead} /> : <RecordBranch kind="deal" id={dealId!} value={deal?.branchId} canEdit={editDeal} />}
@@ -297,14 +299,14 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                 </dd>
               </>
             )}
-            {answer?.client && can('contacts.view') && <Row label={labels.leadRecord.contact}><Link className="lk" to={`/app/contacts/${answer.client.id}`}>{answer.client.name}</Link></Row>}
+            {answer?.client && can('contacts.view') && <Row label={labels.leadRecord.contact}><Link className="lk" to={`/app/contacts/${answer.client.id}`}>{answer.client.name === name ? `C-${String(answer.client.number).padStart(4, '0')}` : answer.client.name}</Link></Row>}
             {answer?.referredBy && <Row label={labels.contacts.referredBy}><Link className="lk" to={`/app/contacts/${answer.referredBy.id}`}>{answer.referredBy.name}</Link></Row>}
             {same.length > 0 && <Row label={p.otherLeads}>{same.map((x, i) => <span key={x.id}>{i > 0 && ', '}<Link className="lk" to={`/app/leads/${x.id}`}>{leadNumber(x.number)}</Link></span>)}</Row>}
             {!deal && kind === 'lost' && <Row label={p.reason}>{labelOf(options?.unqualifiedReasons, lead?.unqualifiedReason)}</Row>}
             <Row label={l.createdOn}>{formatDate(lead?.createdAt ?? deal!.createdAt)}</Row>
           </>
         }
-        footer={person?.requirements && <p className="prewrap about-words">{person.requirements}</p>}
+        footer={person?.requirements && person.requirements.trim() !== want && <p className="prewrap about-words">{person.requirements}</p>}
         after={lead && <SourceDetails lead={lead} />}
         custom={lead?.custom ?? null}
         endpoint={`/api/leads/${leadId}`}
@@ -329,9 +331,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
               {lead?.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
             </span>
             <span className="hs-sub">
-              {[ref, value, want, place].filter(Boolean).join(' · ')}
-              {person?.phone && <>{' · '}<a className="lk" href={`tel:${person.phone}`}>{formatPhone(person.phone)}</a></>}
-              {!person?.phone && person?.email && <>{' · '}<a className="lk" href={`mailto:${person.email}`}>{person.email}</a></>}
+              {[ref, formatPhone(person?.phone) || person?.email, want].filter(Boolean).join(' · ')}
             </span>
           </>
         }
@@ -363,6 +363,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                   {answer!.following ? labels.leadRecord.following : labels.leadRecord.follow}
                 </DropdownItem>
               )}
+              {editLead && kind === 'open' && !deal && <DropdownItem onClick={() => { setTab('overview'); setWindow('plan'); }}>{labels.sequences.add}</DropdownItem>}
               {leadId && <DropdownItem onClick={() => setWindow('history')}>{labels.recordHistory.viewHistory}</DropdownItem>}
               <DropdownItem href={`https://www.google.com/search?q=${encodeURIComponent([name, person?.city].filter(Boolean).join(' '))}`} target="_blank">{labels.hsLead.searchGoogle}</DropdownItem>
               <DropdownItem onClick={() => setSideOpen(!sideOpen)}>{sideOpen ? labels.hsRecord.hideRight : labels.hsRecord.showRight}</DropdownItem>
@@ -374,7 +375,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             )}
           </DropdownMenu>
         }
-        strip={kind === 'open' && <StageBar lead={subject} pipeline={pipeline} history={activities} createdAt={lead?.createdAt ?? deal!.createdAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
+        strip={kind === 'open' && <StageBar lead={subject} pipeline={pipeline} history={activities} createdAt={lead?.createdAt ?? deal!.createdAt} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
         hub
         bare
         about={about}
@@ -409,14 +410,18 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                     <p>{l.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
                   </SectionMessage>
                 )}
-                {kind === 'open' && (followAt || editAny) && (
-                  <section className={followLate ? 'card card-warn follow-bar is-late' : 'card follow-bar'}>
-                    <span className={followLate ? 'ic ic-late' : followAt ? 'ic' : 'ic ic-due'} aria-hidden="true"><ClockIcon label="" /></span>
-                    <span className="item-title fill">{followLate ? p.followLate : l.nextFollowUp}</span>
-                    {editAny ? <WhenField id="follow-at" label={l.nextFollowUp} hideLabel value={toLocalInput(followAt)} onChange={(x) => void setFollowUp(x ? fromLocalInput(x) : null)} /> : <span>{formatDateTime(followAt!)}</span>}
-                  </section>
-                )}
-                <Upcoming planned={Boolean(followAt)} without={inPipeline?.followUp?.id} {...(dealId ? { dealId } : { leadId: leadId! })} name={name} onVisit={next?.key === 'visit' ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />
+                <Upcoming
+                  planned={kind === 'open'}
+                  first={
+                    kind === 'open' && (followAt || editAny) && (
+                      <div className="follow-row">
+                        <span className={followLate ? 'ic ic-late' : followAt ? 'ic' : 'ic ic-due'} aria-hidden="true"><ClockIcon label="" /></span>
+                        <span className={followLate ? 'item-title fill text-danger' : 'item-title fill'}>{followLate ? p.followLate : l.nextFollowUp}</span>
+                        {editAny ? <WhenField id="follow-at" label={l.nextFollowUp} hideLabel value={toLocalInput(followAt)} onChange={(x) => void setFollowUp(x ? fromLocalInput(x) : null)} /> : <span>{formatDateTime(followAt!)}</span>}
+                      </div>
+                    )
+                  }
+                  without={inPipeline?.followUp?.id} {...(dealId ? { dealId } : { leadId: leadId! })} name={name} onVisit={next?.key === 'visit' ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />
                 <SummaryCard record={record} version={version} start={false} />
                 <div id="lead-composer">
                   <LogActivity addAbove key={`${composer ?? 'closed'}-${followAt}`} followUpAt={kind === 'open' ? followAt : undefined} url={log} options={options} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} readOnly={!canLog} action={<SummariseButton record={record} version={version} />}>
@@ -452,7 +457,8 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
         }
         right={tab === 'overview' && (
           <>
-            {leadId && kind === 'open' && !dealId && <LeadSequenceCard leadId={leadId} canEdit={editLead} />}
+            {leadId && <LeadSequenceCard leadId={leadId} canEdit={editLead} starting={window_ === 'plan'} onStarted={() => setWindow(null)} />}
+            {deal && <DealFields deal={deal} canEdit={editDeal} />}
             {leadId && <ConsentCard kind="lead" id={leadId} canEdit={editLead} />}
             {dealId && <CommissionCard dealId={dealId} />}
             {leadId && <RelatedCustomRecords kind="lead" id={leadId} label={name} />}
@@ -491,69 +497,65 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
 /** The open stage it was in before it was booked or lost, from its history. */
 const lastOpen = (activities: LeadActivity[]) => activities.map((a) => /^Moved from (.+?) to /.exec(a.body)?.[1]).find(Boolean) ?? null;
 
-/** What it is worth: the value, when it should book, and the money once there is some. Edited in place. */
-function ValueCard({ answer, pipelineId, canEdit, onSave, reason }: { answer: DealAnswer; pipelineId: string; canEdit: boolean; onSave: (json: Record<string, unknown>) => Promise<boolean>; reason: string | null }) {
+/** What it is worth, at the top of the details: the value, when it should book, and the money once there is some. Edited in one small window. */
+function MoneyRows({ answer, canEdit, onSave, reason }: { answer: DealAnswer; canEdit: boolean; onSave: (json: Record<string, unknown>) => Promise<boolean>; reason: string | null }) {
   const { workspace } = useSession();
   const { deal, figures: fig } = answer;
   const [edit, setEdit] = useState<{ value: string; close: string; advance: string; name: string } | null>(null);
   const booked = deal.advanceAmount != null;
   const num = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
   const quoted = fig ? (fig.acceptedQuote ?? fig.latestQuote) : null;
+  const text = deal.value != null ? `${inr(deal.value)} ${leadValueBasis(workspace)}` : null;
+  const open = () => setEdit({ value: deal.value ? String(deal.value) : '', close: deal.expectedCloseDate ?? '', advance: booked ? String(deal.advanceAmount) : '', name: deal.name });
   return (
-    <LayoutCards
-      object="deal"
-      pipelineId={pipelineId}
-      action={canEdit && !edit && <button type="button" className="lk" onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', close: deal.expectedCloseDate ?? '', advance: booked ? String(deal.advanceAmount) : '', name: deal.name })}>{labels.common.edit}</button>}
-      body={
-        edit && (
-          <form
-            className="form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (await onSave({ value: num(edit.value), expectedCloseDate: edit.close || null, name: edit.name.trim() || deal.name, ...(booked ? { advanceAmount: num(edit.advance) ?? 0 } : {}) })) setEdit(null);
-            }}
-          >
-            <MoneyField id="edit-value" label={workspace?.dealValueIncludesGst ? p.valueWithGst : p.valueBeforeGst} value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
-            {booked ? <MoneyField id="edit-advance" label={d.advance} value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} /> : <TextField id="edit-close" label={p.bookingDate} type="date" value={edit.close} onChange={(close) => setEdit({ ...edit, close })} />}
-            <TextField id="edit-name" label={p.projectName} value={edit.name} onChange={(name) => setEdit({ ...edit, name })} />
-            <div className="form-actions">
-              <Button type="submit" appearance="primary">{labels.common.save}</Button>
-              <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
-            </div>
-          </form>
-        )
-      }
-      standard={{
-        value: deal.value != null ? <Row label={p.value}>{d.valueGst(inr(deal.value), Boolean(workspace?.dealValueIncludesGst))}</Row> : canEdit ? <Row label={p.value}><button type="button" className="lk" onClick={() => setEdit({ value: '', close: deal.expectedCloseDate ?? '', advance: '', name: deal.name })}>{p.addValue}</button></Row> : null,
-        money: fig && (
-          <>
-            {quoted != null && <Row label={fig.acceptedQuote != null ? d.figAccepted : d.figQuoted}>{inr(Math.round(quoted))}</Row>}
-            {(fig.billed > 0 || fig.received > 0) && (
-              <>
-                <Row label={d.figBilled}>{inr(Math.round(fig.billed))}</Row>
-                <Row label={d.figReceived}>{inr(Math.round(fig.received))}</Row>
-                <Row label={d.figDue}>{inr(Math.round(fig.due))}</Row>
-              </>
-            )}
-          </>
-        ),
-        expectedClose: !deal.bookedOn && deal.expectedCloseDate ? <Row label={p.bookingDate}>{formatDate(deal.expectedCloseDate)}</Row> : null,
-        advance: booked ? <Row label={d.advance}>{[inr(deal.advanceAmount!), deal.bookedOn ? formatDate(deal.bookedOn) : null].filter(Boolean).join(', ')}</Row> : null,
-      }}
-      extra={
+    <>
+      {(text || canEdit) && <Row label={p.value}>{canEdit ? <button type="button" className={text ? 'value-edit' : 'lk'} onClick={open}>{text ?? p.addValue}{text && <EditIcon label={labels.common.edit} size="small" color="currentColor" />}</button> : text}</Row>}
+      {!deal.bookedOn && deal.expectedCloseDate && <Row label={p.bookingDate}>{formatDate(deal.expectedCloseDate)}</Row>}
+      {quoted != null && <Row label={fig!.acceptedQuote != null ? d.figAccepted : d.figQuoted}>{inr(Math.round(quoted))}</Row>}
+      {fig && (fig.billed > 0 || fig.received > 0) && (
         <>
-          {deal.name !== answer.lead?.name && <Row label={p.projectName}>{deal.name}</Row>}
-          {deal.lostReason && <Row label={p.reason}>{reason}</Row>}
-          <Row label={p.wentWith}>{deal.lostTo}</Row>
-          <Row label={p.contactAgain}>{deal.lostReason && deal.revisitOn ? formatDate(deal.revisitOn) : null}</Row>
+          <Row label={d.figBilled}>{inr(Math.round(fig.billed))}</Row>
+          <Row label={d.figReceived}>{inr(Math.round(fig.received))}</Row>
+          <Row label={d.figDue}>{inr(Math.round(fig.due))}</Row>
         </>
-      }
-      custom={deal.custom}
-      endpoint={`/api/deals/${deal.id}`}
-      canEdit={canEdit}
-      queryKey={['deal', deal.id]}
-    />
+      )}
+      {booked && <Row label={d.advance}>{[inr(deal.advanceAmount!), deal.bookedOn ? formatDate(deal.bookedOn) : null].filter(Boolean).join(', ')}</Row>}
+      {answer.lead && deal.name !== answer.lead.name && <Row label={p.projectName}>{deal.name}</Row>}
+      {deal.lostReason && <Row label={p.reason}>{reason}</Row>}
+      <Row label={p.wentWith}>{deal.lostTo}</Row>
+      <Row label={p.contactAgain}>{deal.lostReason && deal.revisitOn ? formatDate(deal.revisitOn) : null}</Row>
+      {edit && (
+        <Window onClose={() => setEdit(null)} width="small">
+          <ModalHeader><ModalTitle>{p.valueTitle}</ModalTitle></ModalHeader>
+          <ModalBody>
+            <div className="form">
+              <MoneyField id="edit-value" label={workspace?.dealValueIncludesGst ? p.valueWithGst : p.valueBeforeGst} value={edit.value} onChange={(value) => setEdit({ ...edit, value })} />
+              {booked ? <MoneyField id="edit-advance" label={d.advance} value={edit.advance} onChange={(advance) => setEdit({ ...edit, advance })} /> : <TextField id="edit-close" label={p.bookingDate} type="date" value={edit.close} onChange={(close) => setEdit({ ...edit, close })} />}
+              <TextField id="edit-name" label={p.projectName} value={edit.name} onChange={(name) => setEdit({ ...edit, name })} />
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
+            <Button
+              appearance="primary"
+              onClick={async () => {
+                await onSave({ value: num(edit.value), expectedCloseDate: edit.close || null, name: edit.name.trim() || deal.name, ...(booked ? { advanceAmount: num(edit.advance) ?? 0 } : {}) });
+                setEdit(null);
+              }}
+            >
+              {labels.common.save}
+            </Button>
+          </ModalFooter>
+        </Window>
+      )}
+    </>
   );
+}
+
+/** The firm's own fields for a lead in the pipeline, when it has any. */
+function DealFields({ deal, canEdit }: { deal: DealAnswer['deal']; canEdit: boolean }) {
+  if (!useFields('deal').length) return null;
+  return <LayoutCards object="deal" pipelineId={deal.pipelineId} standard={{}} custom={deal.custom} endpoint={`/api/deals/${deal.id}`} canEdit={canEdit} queryKey={['deal', deal.id]} />;
 }
 
 /** Where a captured lead came from: campaign, ad, form and website tracking (UTM) details. */

@@ -20,11 +20,11 @@ import { ChevronDownIcon } from '../../ui/icons';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
-import { inr2 } from '../../lib/quotations';
+import { inr2, inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { toast } from '../../components/Toast';
 import { useSession } from '../../session/SessionProvider';
-import { type Carried, costHeads, modeOptions, OrdersToBill } from './BillPages';
+import { type Carried, costHeads, modeOptions, LabourCounted, OrdersToBill } from './BillPages';
 import { DayChoice, Figures, PhoneRows, PurchaseHead } from './parts';
 import { CashPanel, useCash } from './CashPanel';
 import { nowIst, num, PaidThroughField, ProjectSelect, VendorSelect } from './pickers';
@@ -95,8 +95,16 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
   const rows = q.data?.expenses ?? [];
   // What this person holds of the firm's cash, or is owed: the first thing someone at site wants to know.
   const mine = !can('costs.view') ? cash?.people.find((p) => p.id === cash.me) : undefined;
-  const picker = !projectId && <ViewPicker label={t.expenses} views={Object.keys(t.expenseViews).map((key) => ({ key, label: t.expenseViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />;
-  const total = q.data && q.data.total > 0 && <span className="muted">{t.totalShown(inr2(q.data.total))}</span>;
+  const sections = [...(cash && (cash.people.length || cash.canEdit) ? ['cash' as const] : []), ...(repeating.length ? ['repeating' as const] : [])];
+  const picker = !projectId && (
+    <ViewPicker
+      label={t.expenses}
+      views={[...Object.keys(t.expenseViews).map((key) => ({ key, label: t.expenseViews[key] ?? key })), ...sections.map((key) => ({ key, label: t.sub[key] }))]}
+      active={shows === 'expenses' ? view : shows}
+      onChange={(k) => setParams(k === 'all' ? {} : k === 'cash' || k === 'repeating' ? { show: k } : { view: k })}
+    />
+  );
+  const total = q.data && q.data.total > 0 && <span className="muted">{t.totalShown(inr0(q.data.total))}</span>;
   const receipt = (e: ExpenseRow) => `${API_URL}/api/expenses/${e.id}/receipt?ws=${activeWorkspace.get() ?? ''}`;
   const newButton = can('purchase.create') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newExpense}</Button>;
   const empty = <EmptyState header={t.noExpenses} />;
@@ -118,7 +126,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
                   onClick: () => setEditing(e),
                   title: e.description,
                   meta: [formatDate(e.date), projectId ? null : e.projectName, e.holderName ?? e.paidThrough, e.hasReceipt ? t.receipt : null],
-                  amount: inr2(e.amount),
+                  amount: inr0(e.amount),
                   tag: <ExpenseTag e={e} />,
                 }))}
               />
@@ -155,7 +163,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
               { key: 'by', label: t.colPaidBy, hidden: true, value: (e) => e.paidByName, render: (e) => e.paidByName ?? '' },
               { key: 'status', label: t.colStatus, value: (e) => (e.approval === 'approved' ? t.expenseStatus[e.status] : t.expenseViews[e.approval]), render: (e) => <ExpenseTag e={e} /> },
               { key: 'receipt', label: t.receipt, value: (e) => (e.hasReceipt ? t.yes : ''), render: (e) => (e.hasReceipt ? <a href={receipt(e)} target="_blank" rel="noopener noreferrer" onClick={(ev) => ev.stopPropagation()}>{t.viewReceipt}</a> : '') },
-              { key: 'amount', label: t.colAmount, align: 'end', value: (e) => e.amount, filter: 'number', render: (e) => <span className="strong">{inr2(e.amount)}</span> },
+              { key: 'amount', label: t.colAmount, align: 'end', value: (e) => e.amount, filter: 'number', render: (e) => <span className="strong">{inr0(e.amount)}</span> },
             ]}
           />
         )}
@@ -174,26 +182,21 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
         {table}
       </div>
     );
-  const views = [
-    'expenses' as const,
-    ...(cash && (cash.people.length || cash.canEdit) ? ['cash' as const] : []),
-    ...(repeating.length ? ['repeating' as const] : []),
-  ];
   return (
     <>
       <PurchaseHead
         area="expenses"
         actions={newButton}
-        sub={views.length > 1 && <Picks label={t.expenses} options={views.map((key) => ({ key, label: t.sub[key] }))} value={shows} onChange={(k) => setParams(k === 'expenses' ? {} : { show: k })} />}
       />
-      {mine && Math.abs(mine.balance) >= 0.005 && <Figures items={[{ label: mine.balance > 0 ? labels.cash.holding : labels.cash.owedToYou, value: inr2(Math.abs(mine.balance)) }]} />}
+      {mine && Math.abs(mine.balance) >= 0.005 && <Figures items={[{ label: mine.balance > 0 ? labels.cash.holding : labels.cash.owedToYou, value: inr0(Math.abs(mine.balance)) }]} />}
+      {shows !== 'expenses' && <div className="toolbar">{picker}</div>}
       {shows === 'cash' ? (
         <CashPanel paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} />
       ) : shows === 'repeating' ? (
         <RecurringExpenses rows={repeating} />
       ) : (
         <>
-          {limit != null && <p className="muted">{limit > 0 ? labels.cash.holdNote(inr2(limit)) : labels.cash.holdAll}</p>}
+          {limit != null && <p className="muted">{limit > 0 ? labels.cash.holdNote(inr0(limit)) : labels.cash.holdAll}</p>}
           {table}
         </>
       )}
@@ -382,6 +385,7 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
             </div>
           )}
           {later && v.vendor?.id && <OrdersToBill vendorId={v.vendor.id} onError={setError} />}
+          {!e && v.vendor?.id && (projectId ?? v.project?.id) && <LabourCounted vendorId={v.vendor.id} projectId={(projectId ?? v.project?.id)!} who={v.vendor.label} />}
           <div className="form-grid form-grid-pair">
             <MoneyField id="ex-amt" label={later ? t.amountOwed : t.amountIncl} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
             <TextField id="ex-what" label={t.spentOn} required value={v.description} onChange={(description) => setV({ ...v, description })} />

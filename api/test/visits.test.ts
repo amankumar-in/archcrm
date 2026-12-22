@@ -37,7 +37,7 @@ describe('site visits', () => {
     expect((await book('warranty', 3)).newLead).toBeNull();
     const first = await book('measurement', 4);
     expect(first.visit.leadId).toBe(first.newLead.id);
-    expect((await call(app, owner, 'GET', `/api/leads/${first.newLead.id}`)).json().lead).toMatchObject({ name: 'Kavita Joshi', contactId: person.id, status: 'contacted' });
+    expect((await call(app, owner, 'GET', `/api/leads/${first.newLead.id}`)).json().lead).toMatchObject({ name: 'Kavita Joshi', contactId: person.id, status: 'converted' });
     expect((await book('design_presentation', 5)).newLead).toBeNull();
     const vendor = (await call(app, owner, 'POST', '/api/contacts', { name: 'Sai Plywood', type: 'vendor', phone: '9812345002' })).json().contact;
     expect((await book('measurement', 6, vendor.id)).newLead).toBeNull();

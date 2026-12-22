@@ -30,7 +30,7 @@ import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
 import { allGstRates, quoteTotals, units } from '../../lib/quote-math';
-import { inr2 } from '../../lib/quotations';
+import { inr2, inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -123,7 +123,7 @@ export function PayAnyBill({ onClose }: { onClose: () => void }) {
           <SelectField
             id="pay-bill"
             label={t.choosePayBill}
-            options={bills.map((b) => ({ key: b.id, label: `${b.vendorName} · ${inr2(b.balance)} · ${b.vendorBillNumber ?? billNumber(b.number)}` }))}
+            options={bills.map((b) => ({ key: b.id, label: `${b.vendorName} · ${inr0(b.balance)} · ${b.vendorBillNumber ?? billNumber(b.number)}` }))}
             value={id}
             onChange={setId}
           />
@@ -163,14 +163,14 @@ export function PayablesAgeing() {
           <p className="muted">{t.payablesNone}</p>
         ) : isMobile ? (
           <>
-            <Figures items={[{ label: t.payablesCols.total, value: inr2(total) }]} />
+            <Figures items={[{ label: t.payablesCols.total, value: inr0(total) }]} />
             <PhoneRows
               rows={rows.map((r) => ({
                 key: r.vendorId,
                 to: `/app/purchase/vendors/${r.vendorId}`,
                 title: r.vendorName,
-                meta: [...ages.filter((c) => r[c] > 0 && c !== 'current').map((c) => `${t.payablesCols[c]} ${inr2(r[c])}`), r.msme ? (r.oldestDays > 45 ? t.payablesMsmeLate(r.oldestDays) : t.payablesMsme) : null],
-                amount: inr2(r.total),
+                meta: [...ages.filter((c) => r[c] > 0 && c !== 'current').map((c) => `${t.payablesCols[c]} ${inr0(r[c])}`), r.msme ? (r.oldestDays > 45 ? t.payablesMsmeLate(r.oldestDays) : t.payablesMsme) : null],
+                amount: inr0(r.total),
               }))}
             />
           </>
@@ -202,10 +202,10 @@ export function PayablesAgeing() {
                     </th>
                     {ages.map((c) => (
                       <td key={c} className={c !== 'current' && r[c] > 0 ? 'num text-danger' : 'num'}>
-                        {r[c] ? inr2(r[c]) : ''}
+                        {r[c] ? inr0(r[c]) : ''}
                       </td>
                     ))}
-                    <td className="num strong">{inr2(r.total)}</td>
+                    <td className="num strong">{inr0(r.total)}</td>
                     <td className="num">{can('purchase.edit') && <Button appearance="subtle" spacing="compact" onClick={() => setPaying(r.vendorId)} aria-label={`${t.recordPayment}: ${r.vendorName}`}>{t.recordPayment}</Button>}</td>
                   </tr>
                 ))}
@@ -213,10 +213,10 @@ export function PayablesAgeing() {
                   <th scope="row" className="strong">{t.payablesCols.total}</th>
                   {ages.map((c) => (
                     <td key={c} className="num strong">
-                      {inr2(rows.reduce((x, r) => x + r[c], 0))}
+                      {inr0(rows.reduce((x, r) => x + r[c], 0))}
                     </td>
                   ))}
-                  <td className="num strong">{inr2(total)}</td>
+                  <td className="num strong">{inr0(total)}</td>
                   <td />
                 </tr>
               </tbody>
@@ -254,9 +254,9 @@ export function BillsList() {
       {q.data && q.data.owed > 0 && (
         <Figures
           items={[
-            { label: t.owedTile, value: inr2(q.data.owed), onClick: () => show('open') },
-            { label: t.overdueTile, value: inr2(q.data.overdue), late: true, hide: !q.data.overdue, onClick: () => show('overdue') },
-            { label: t.dueWeekTile, value: inr2(q.data.dueWeek), hide: !q.data.dueWeek },
+            { label: t.owedTile, value: inr0(q.data.owed), onClick: () => show('open') },
+            { label: t.overdueTile, value: inr0(q.data.overdue), late: true, hide: !q.data.overdue, onClick: () => show('overdue') },
+            { label: t.dueWeekTile, value: inr0(q.data.dueWeek), hide: !q.data.dueWeek },
           ]}
         />
       )}
@@ -276,7 +276,7 @@ export function BillsList() {
                   to: `/app/purchase/bills/${b.id}`,
                   title: b.vendorName,
                   meta: [b.vendorBillNumber ?? billNumber(b.number), formatDate(b.billDate), b.balance > 0 && b.dueDate ? t.dueOn(formatDate(b.dueDate)) : null, b.projectName],
-                  amount: inr2(b.balance > 0 ? b.balance : b.total),
+                  amount: inr0(b.balance > 0 ? b.balance : b.total),
                   tag: tag(b),
                 }))}
               />
@@ -315,8 +315,8 @@ export function BillsList() {
               { hidden: true, key: 'project', label: t.project, value: (b) => b.projectName, render: (b) => b.projectName ?? '' },
               { key: 'due', label: t.dueDate, value: (b) => b.dueDate, filter: 'date', render: (b) => (b.dueDate && b.balance > 0 ? <span className={b.overdueDays > 0 ? 'text-danger' : undefined}>{formatDate(b.dueDate)}</span> : '') },
               { key: 'status', label: t.colStatus, value: (b) => statusText(b), render: tag },
-              { key: 'amount', label: t.total, align: 'end', value: (b) => b.total, filter: 'number', render: (b) => inr2(b.total) },
-              { key: 'balance', label: t.balanceDue, align: 'end', value: (b) => b.balance, filter: 'number', render: (b) => (b.balance > 0 ? <span className="strong">{inr2(b.balance)}</span> : '') },
+              { key: 'amount', label: t.total, align: 'end', value: (b) => b.total, filter: 'number', render: (b) => inr0(b.total) },
+              { key: 'balance', label: t.balanceDue, align: 'end', value: (b) => b.balance, filter: 'number', render: (b) => (b.balance > 0 ? <span className="strong">{inr0(b.balance)}</span> : '') },
             ]}
           />
         )}
@@ -401,6 +401,14 @@ function vendorTerms(p: Profile) {
 }
 
 /** On a new bill, the vendor's orders still to bill (Zoho offers open POs on a new bill): one click bills an order. */
+/** Said while the bill is being typed: this contractor's labour on this job is already counted from attendance. */
+export function LabourCounted({ vendorId, projectId, who }: { vendorId: string; projectId: string; who: string }) {
+  const q = useQuery({ queryKey: ['vendor-labour', vendorId, projectId], queryFn: () => api<{ amount: number; days: number; from: string | null; to: string | null }>(`/api/vendors/${vendorId}/labour?projectId=${projectId}`, { quiet: true }), retry: false });
+  const d = q.data;
+  if (!d?.amount) return null;
+  return <SectionMessage appearance="warning">{t.labourCounted(who, inr0(d.amount), d.days, formatDate(d.from!), formatDate(d.to!))}</SectionMessage>;
+}
+
 export function OrdersToBill({ vendorId, onError }: { vendorId: string; onError: (e: Error) => void }) {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ['orders-to-bill', vendorId], queryFn: () => api<{ orders: Array<{ id: string; number: number; total: number }> }>(`/api/purchase-orders?status=to_bill&vendorId=${vendorId}`) });
@@ -415,13 +423,13 @@ export function OrdersToBill({ vendorId, onError }: { vendorId: string; onError:
           onClick={async () => {
             try {
               const res = await api<{ bill: { id: string } }>(`/api/purchase-orders/${o.id}/bill`, { method: 'POST' });
-              navigate(`/app/purchase/bills/${res.bill.id}/edit`);
+              navigate(`/app/purchase/bills/${res.bill.id}`);
             } catch (e) {
               onError(e as Error);
             }
           }}
         >
-          {t.openOrderAction(poNumber(o.number), inr2(o.total))}
+          {t.openOrderAction(poNumber(o.number), inr0(o.total))}
         </SectionMessageAction>
       ))}
     >
@@ -540,6 +548,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
       <PageHeader crumbs={[{ label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : t.newBill} />
       <ErrorNotice error={error} />
       {!b && h.vendor && <OrdersToBill vendorId={h.vendor.id} onError={setError} />}
+      {h.vendor && h.project && <LabourCounted vendorId={h.vendor.id} projectId={h.project.id} who={h.vendor.label} />}
       <form
         className="stack form-capped"
         onSubmit={(e) => {
@@ -575,7 +584,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
             onChange={setLines}
             catalogue="purchase"
             gstOptions={gstOptions}
-            newRow={(patch) => ({ ...blankLine(lines[lines.length - 1]?.costCode ?? ''), ...patch })}
+            newRow={(patch) => ({ ...blankLine(lines[lines.length - 1]?.costCode ?? ''), ...patch, gstRate: h.vendorGstin ? (patch?.gstRate ?? '18') : '0' })}
             extra={[
               { key: 'head', label: t.colHead, cell: (l, i, set) => <SelectField id={`bf-head-${l.key}`} label={`${t.colHead} ${i + 1}`} placeholder={t.colHead} options={costHeads.map((c) => ({ key: c, label: c }))} value={l.costCode || null} clearable onChange={(v) => set({ costCode: v ?? '' })} /> },
               { key: 'itc', label: t.colItc, cell: (l, i, set) => (num(l.gstRate) > 0 ? <ItcCell index={i} checked={l.itcEligible} onChange={(itcEligible) => set({ itcEligible })} /> : null) },

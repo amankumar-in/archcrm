@@ -512,6 +512,10 @@ li:first-child > .ph-row {
   margin: 0;
 }
 
+.lead-card2 > p:empty {
+  display: none;
+}
+
 .lead-card2-name {
   font: var(--ds-font-heading-xsmall);
   white-space: normal;
@@ -589,7 +593,7 @@ li:first-child > .ph-row {
   }
 
   .lead-card2 > .lead-card2-acts {
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
     grid-column: 2;
     gap: 0;
     align-self: center;

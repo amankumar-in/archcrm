@@ -190,6 +190,7 @@ export async function purchasePayRoutes(app: FastifyInstance) {
         overdue: fig('overdue'),
         credits: fig('credits'),
         openOrders: sql<number>`coalesce((select f.open_orders from figures_vendor f where f.id = "contact"."id"), 0)::int`,
+        lastBill: sql<string | null>`(select max(b.bill_date)::text from purchase_bill b where b.vendor_id = "contact"."id" and b.status <> 'void')`,
       })
       .from(contact)
       .leftJoin(vendorProfile, eq(vendorProfile.contactId, contact.id))
@@ -198,6 +199,18 @@ export async function purchasePayRoutes(app: FastifyInstance) {
       .limit(500);
     const vendors = rows.map((r) => ({ ...r, msme: Boolean(r.msme), payables: r2(r.payables), overdue: r2(r.overdue), credits: r2(r.credits) })).filter((r) => q.view !== 'owed' || r.payables > 0);
     return { vendors, owed: (await payables(ctx.workspace.id)).owed };
+  });
+
+  /** A contractor's labour already in a job's costs from attendance, so their bill for the same work is not counted twice. */
+  app.get<{ Params: { id: string } }>('/api/vendors/:id/labour', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.view');
+    money(ctx);
+    const c = await loadVendor(ctx, request.params.id);
+    const { projectId } = z.object({ projectId: z.uuid() }).parse(request.query);
+    const [r] = (await db.execute(sql`select coalesce(sum(amount), 0)::float as amount, count(distinct date)::int as days, min(date)::text as "from", max(date)::text as "to"
+      from labour_attendance where workspace_id = ${ctx.workspace.id} and contractor_id = ${c.id} and project_id = ${projectId}`)).rows as Array<{ amount: number; days: number; from: string | null; to: string | null }>;
+    return r!;
   });
 
   /** One vendor: profile, payables, orders, bills, advances and credits, and payments made. */

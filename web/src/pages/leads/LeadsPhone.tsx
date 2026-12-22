@@ -8,7 +8,7 @@ import { TextSelect } from '../../components/TextSelect';
 import { labels } from '../../labels';
 import { inrShort } from '../../lib/deals';
 import { useLeadPath, type PathRow } from '../../lib/leadPath';
-import { formatPhone, labelOf, useLeadOptions, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatPhone, labelOf, useLeadOptions, whatsappUrl } from '../../lib/leads';
 import { usePeople } from '../../lib/people';
 import { useSession } from '../../session/SessionProvider';
 import Button, { LinkIconButton } from '../../ui/Button';
@@ -24,6 +24,8 @@ const t = labels.leadsList;
 const p = labels.leadPath;
 type ListKey = 'open' | 'mine' | 'new' | 'overdue' | 'won' | 'not_now' | 'lost' | 'all';
 const FILTERS = ['owner', 'source', 'priority', 'followUp', 'service'] as const;
+/** Set only by a link from elsewhere (a chart's week, a stage), and taken off like the others. */
+const FROM_LINK = ['stage', 'from', 'to', 'days'] as const;
 const STEP = 25;
 
 /** Leads on a phone: the same lists as the computer, one card a lead, and the board as one stage at a time. */
@@ -37,6 +39,7 @@ export function LeadsPhone() {
   const [q, setQ] = useState(search);
   const [sheet, setSheet] = useState(false);
   const [n, setN] = useState(STEP);
+  const [openedAt] = useState(() => Date.now());
   const [lane, setLane] = useState<string | null>(null);
   useEffect(() => {
     const id = setTimeout(() => setQ(search.trim()), 300);
@@ -76,7 +79,11 @@ export function LeadsPhone() {
         (!params.get('source') || x.source === params.get('source')) &&
         (!params.get('priority') || x.priority === params.get('priority')) &&
         (!params.get('service') || x.service === params.get('service')) &&
-        (!params.get('followUp') || nextState(x) === params.get('followUp')),
+        (!params.get('followUp') || nextState(x) === params.get('followUp')) &&
+        (!params.get('stage') || params.get('stage')!.split('|').includes(x.stageName)) &&
+        (!params.get('from') || x.createdAt >= new Date(`${params.get('from')!.slice(0, 10)}T00:00:00`).toISOString()) &&
+        (!params.get('to') || x.createdAt <= new Date(`${params.get('to')!.slice(0, 10)}T23:59:59`).toISOString()) &&
+        (!params.get('days') || Date.parse(x.createdAt) >= openedAt - Number(params.get('days')) * 86_400_000),
     );
   // What needs someone first: nothing planned, then the most overdue, then the soonest.
   const order = (x: PathRow) => (nextState(x) === 'closed' ? -new Date(x.createdAt).getTime() : x.nextAt ? new Date(x.nextAt).getTime() : 0);
@@ -88,8 +95,10 @@ export function LeadsPhone() {
   const cards = board ? at.rows : shown.slice(0, n);
   const lists = { source: options?.sources, priority: options?.priorities, service: options?.services, followUp: (['none', 'overdue', 'today', 'later'] as const).map((key) => ({ key: key as string, label: t.follow[key]! })) };
   const titles: Record<(typeof FILTERS)[number], string> = { owner: t.owner, source: t.source, priority: t.priority, followUp: t.follow.label!, service: t.requirement };
-  const chips = FILTERS.filter((k) => params.get(k)).map((k) => ({ key: k, label: `${titles[k]}: ${k === 'owner' ? (owners === 'me' ? l.me : owners === 'unassigned' ? l.unassigned : ownerText(owners!)) : labelOf(lists[k], params.get(k))}`, onRemove: () => set({ [k]: null }) }));
-  const clear = () => set(Object.fromEntries(FILTERS.map((k) => [k, null])));
+  const chips: Array<{ key: string; label: string; onRemove: () => void }> = FILTERS.filter((k) => params.get(k)).map((k) => ({ key: k, label: `${titles[k]}: ${k === 'owner' ? (owners === 'me' ? l.me : owners === 'unassigned' ? l.unassigned : ownerText(owners!)) : labelOf(lists[k], params.get(k))}`, onRemove: () => set({ [k]: null }) }));
+  const linked = FROM_LINK.filter((k) => params.get(k));
+  if (linked.length) chips.push({ key: 'link', label: params.get('stage')?.replaceAll('|', ', ') ?? (params.get('days') ? labels.table.lastNDays(Number(params.get('days'))) : [params.get('from'), params.get('to')].filter((x) => x !== null).map((x) => formatDate(x)).join(' to ')), onRemove: () => set(Object.fromEntries(FROM_LINK.map((k) => [k, null]))) });
+  const clear = () => set(Object.fromEntries([...FILTERS, ...FROM_LINK].map((k) => [k, null])));
   return (
     <div className="ph-page">
       <div className="hstack">
@@ -140,13 +149,13 @@ function LeadCard({ lead: x, stage }: { lead: PathRow; stage: boolean }) {
   return (
     <li className="card lead-card2" onClick={() => navigate(x.to)}>
       <div className="hstack">
-        <Link to={x.to} className="lk lead-card2-name fill">{x.name}</Link>
+        <Link to={x.to} className="lk lead-card2-name">{x.name}</Link>
         {x.priority === 'hot' && x.kind === 'open' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
         {stage && <StageTag lead={x} />}
       </div>
-      {(line || x.value != null) && <p className="item-detail">{[line, x.value != null ? inrShort(x.value) : null].filter(Boolean).join(' · ')}</p>}
-      <div className="hstack lead-card2-foot" onClick={(e) => e.stopPropagation()}>
-        <span className="fill"><NextStep lead={x} /></span>
+      <p className="item-detail">{[line, x.value != null ? inrShort(x.value) : null].filter(Boolean).join(' · ')}</p>
+      <p><NextStep lead={x} /></p>
+      <div className="lead-card2-acts" onClick={(e) => e.stopPropagation()}>
         {x.phone ? (
           <>
             <LinkIconButton appearance="subtle" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${l.call} ${x.name}, ${formatPhone(x.phone)}`} isTooltipDisabled />

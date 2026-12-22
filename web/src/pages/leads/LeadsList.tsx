@@ -3,7 +3,7 @@ import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { DataTable, listLink, type Condition } from '../../components/DataTable';
@@ -46,11 +46,16 @@ export function LeadsList() {
   const isMobile = useIsMobile();
   const [params] = useSearchParams();
   const { members } = usePeople();
-  if (isMobile) return <LeadsPhone />;
+  // A link that brings its own filters (?dt=) starts the table afresh; the table then takes them out of the address.
+  const { key: visit } = useLocation();
+  const dt = params.get('dt');
+  const [link, setLink] = useState<string | null>(null);
+  if (dt && visit !== link) setLink(visit);
+  if (isMobile) return dt ? <OnPhone dt={dt} /> : <LeadsPhone />;
   // Links from reports and notifications say what to show in the address (?source=referral&followUp=overdue).
   const named = ['status', 'source', 'owner', 'followUp'].filter((k) => params.get(k));
   if (named.length) return members.length || !params.get('owner') ? <FromAddress params={params} nameOf={(id) => members.find((m) => m.userId === id)?.name} /> : <Loading />;
-  return <LeadsTable key={params.get('dt') ? 'link' : 'own'} />;
+  return <LeadsTable key={link ?? 'own'} />;
 }
 
 function FromAddress({ params, nameOf }: { params: URLSearchParams; nameOf: (id: string) => string | undefined }) {
@@ -64,6 +69,27 @@ function FromAddress({ params, nameOf }: { params: URLSearchParams; nameOf: (id:
   if (owner) f.push({ col: 'owner', op: 'in', value: owner === 'me' ? 'me' : (nameOf(owner) ?? owner), quick: true });
   if (params.get('followUp')) f.push({ col: 'followState', op: 'in', value: t.follow[params.get('followUp')!] ?? '', quick: true });
   return <Navigate to={listLink('/app/leads', { filters: f })} replace />;
+}
+
+/** The same link on a phone, whose list filters through the address. */
+function OnPhone({ dt }: { dt: string }) {
+  const options = useLeadOptions().data;
+  if (!options) return <Loading />;
+  const q = new URLSearchParams();
+  const { filters = [] } = JSON.parse(dt) as { filters?: Condition[] };
+  const keyOf = (list: Array<{ key: string; label: string }>, label: string) => list.find((o) => o.label === label)?.key ?? '';
+  // Without a filter on it, a link is about every lead.
+  if (!filters.some((f) => f.col === 'state')) q.set('status', 'all');
+  for (const f of filters) {
+    if (f.col === 'state') q.set('status', Object.entries(p.states).find(([, label]) => label === f.value)?.[0] ?? 'all');
+    if (f.col === 'status') q.set('stage', f.value);
+    if (f.col === 'source') q.set('source', keyOf(options.sources, f.value));
+    if (f.col === 'priority') q.set('priority', keyOf(options.priorities, f.value));
+    if (f.col === 'followState') q.set('followUp', Object.entries(t.follow).find(([, label]) => label === f.value)?.[0] ?? '');
+    if (f.col === 'owner' && f.value === 'me') q.set('owner', 'me');
+    if (f.col === 'created') q.set(f.op === 'before' ? 'to' : f.op === 'after' ? 'from' : 'days', f.value);
+  }
+  return <Navigate to={`/app/leads?${q}`} replace />;
 }
 
 function LeadsTable() {
@@ -159,10 +185,7 @@ function LeadsTable() {
       <ErrorNotice error={mover.error} />
       <div className="list-panel">
         {view === 'forecast' ? (
-          <>
-            <PipelinePick pipelines={pipelines} value={pipeline.id} onChange={(id) => set('pipeline', id)} />
-            <Forecast pipeline={pipeline} />
-          </>
+          <Forecast pipeline={pipeline} pick={<PipelinePick pipelines={pipelines} value={pipeline.id} onChange={(id) => set('pipeline', id)} />} />
         ) : (
           <DataTable
             id="leads"

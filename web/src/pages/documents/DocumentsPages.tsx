@@ -23,7 +23,7 @@ import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message'
 import { AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -79,6 +79,12 @@ export function DocumentsPage() {
     else next.delete(key);
     setParams(next, { replace: true });
   };
+  // The list narrows as you type: someone looking for a drawing does not think to press Enter.
+  useEffect(() => {
+    if (search.trim() === (params.get('q') ?? '')) return undefined;
+    const timer = setTimeout(() => set('q', search.trim()), 250);
+    return () => clearTimeout(timer);
+  });
   const docs = query.data?.documents ?? [];
   const typeOptions = [{ label: t.allTypes, key: '' }, ...categoryOptions.map((c) => ({ label: c.label, key: c.key as string }))];
   const isMobile = useIsMobile();
@@ -100,7 +106,7 @@ export function DocumentsPage() {
           }}
         >
           <div className="toolbar-search">
-            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
+            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           </div>
           <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
           <TextSelect label={t.allStatuses} options={statusOptions} value={status} onChange={(v) => set('status', v)} />
@@ -119,7 +125,7 @@ export function DocumentsPage() {
           <DocumentTable docs={docs} bin={view === 'bin'} onMove={setMoving} empty={<EmptyState header={view === 'bin' ? t.binEmpty : t.empty} description={view === 'bin' ? t.binEmptyBody : t.emptyBody} />} toolbar={<>
           {picker}
           <div className="toolbar-search">
-            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} />
+            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           </div>
           <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
           <TextSelect label={t.allStatuses} options={statusOptions} value={status} onChange={(v) => set('status', v)} />

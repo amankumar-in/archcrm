@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Initials } from '../../components/Initials';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
@@ -12,6 +12,8 @@ import { NextStep, rotDays, wantOf } from './LeadCells';
 import type { MoveTo } from './useMoveLead';
 
 const t = labels.leadPath;
+/** Whose lead it is, is said only where there is more than one person's on the board. */
+const SeveralOwners = createContext(false);
 /** On touch and mouse alike, a press that does not travel opens the lead. */
 const DRAG = { activationConstraint: { distance: 4 } };
 
@@ -48,6 +50,7 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
 
   return (
     <CardFieldsContext.Provider value={fields}>
+    <SeveralOwners.Provider value={new Set(shown.map((x) => x.ownerId)).size > 1}>
       <DndContext
         accessibility={{ announcements: dragAnnouncements((id) => shown.find((x) => x.id === id)?.name ?? '', (id) => [...columns, ...ends].find((c) => c.key === id)?.name ?? ''), screenReaderInstructions: { draggable: labels.drag.instructions } }}
         sensors={sensors}
@@ -81,6 +84,7 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
         </div>
         <DragOverlay dropAnimation={null}>{active ? <div className="dcard is-overlay"><CardBody lead={active} /></div> : null}</DragOverlay>
       </DndContext>
+    </SeveralOwners.Provider>
     </CardFieldsContext.Provider>
   );
 }
@@ -117,6 +121,7 @@ function Card({ lead, stage, hidden, disabled }: { lead: PathRow; stage?: Stage;
 
 /** The name, then the fields this person chose for the pipeline's cards, then what is next, in words. */
 function CardBody({ lead: x, stage }: { lead: PathRow; stage?: Stage }) {
+  const several = useContext(SeveralOwners);
   const options = useLeadOptions().data;
   const fields = useCardFieldsInBoard();
   const on = (f: CardField) => fields.includes(f);
@@ -140,15 +145,19 @@ function CardBody({ lead: x, stage }: { lead: PathRow; stage?: Stage }) {
         <span className="dcard-name fill">{x.name}</span>
         {x.priority === 'hot' && <span className="pill pill-late pill-sm">{labelOf(options?.priorities, 'hot')}</span>}
       </span>
-      {line && <span className="dcard-sub">{line}</span>}
+      {(line || (on('value') && x.value != null)) && (
+        <span className="dcard-line">
+          <span className="dcard-sub fill">{line}</span>
+          {on('value') && x.value != null && <span className="dcard-value">{inrShort(x.value)}</span>}
+        </span>
+      )}
       {extra.map(([f, v]) => <span key={f} className="dcard-extra">{v}</span>)}
       {x.waitingFor && <span className="dcard-extra text-warning">{labels.approvals.waiting(x.waitingFor)}</span>}
       <span className="dcard-row">
         <NextStep lead={x} short />
         <span className="spacer" />
         {rot > 0 && <span className="pill pill-late pill-sm">{t.idleFor(rot)}</span>}
-        {on('value') && x.value != null && <span className="dcard-value">{inrShort(x.value)}</span>}
-        {on('owner') && x.ownerName && <Initials name={x.ownerName} small />}
+        {on('owner') && several && x.ownerName && <Initials name={x.ownerName} small />}
       </span>
     </>
   );

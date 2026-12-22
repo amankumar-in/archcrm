@@ -10,12 +10,12 @@ import { z } from 'zod';
 import { configurations } from '../modules/lead-options.js';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { contactBase, dealBase, leadBase, openLead } from '../lib/counts.js';
+import { contactBase, dealBase, earlyLead, leadBase } from '../lib/counts.js';
 import { contact, pipelineStage, project, deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, siteVisitNote, user, warrantyClaim } from '../db/schema/index.js';
 import { isGoogleMapsUrl, metres, placeVisit, splitMapsLink } from '../lib/geo.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { loadDeal, moveAlong } from './deals.js';
+import { loadDeal, moveAlong, setDealAside } from './deals.js';
 import { loadLead } from './leads.js';
 import { loadProject } from './projects.js';
 import { addTaskFor } from './tasks.js';
@@ -171,6 +171,22 @@ async function leadForVisit(ctx: WorkspaceContext, contactId: string) {
   return row;
 }
 
+/**
+ * Booking the first visit moved the lead into Site visit. When that visit is cancelled and nothing else has happened there,
+ * the lead was never visited, so it goes back to Contacted.
+ */
+async function visitFellThrough(ctx: WorkspaceContext, v: typeof siteVisit.$inferSelect) {
+  if (!v.leadId) return;
+  const r = await db.execute(sql`select 1 from deal d join pipeline_stage s on s.id = d.stage_id join lead l on l.id = d.lead_id
+    where d.lead_id = ${v.leadId} and l.status = 'converted' and d.archived_at is null and s.kind = 'open' and lower(s.name) = 'site visit' and d.value is null
+      and not exists (select 1 from site_visit o where o.id <> ${v.id} and o.status <> 'cancelled' and (o.lead_id = d.lead_id or o.deal_id = d.id))
+      and not exists (select 1 from quotation q where q.deal_id = d.id or q.lead_id = d.lead_id)
+      and not exists (select 1 from deal_activity a where a.deal_id = d.id and a.type = 'stage')`);
+  if (!r.rows.length || !ctx.permissions.has('deals.edit')) return;
+  const { followUpAt } = await setDealAside(ctx, v.leadId, null);
+  await db.update(lead).set({ status: 'contacted', nextFollowUpAt: followUpAt }).where(eq(lead.id, v.leadId));
+}
+
 /** Booked for a time that has passed and never closed. A visit under way is late only from the next day. */
 const overdueVisit = () =>
   sql`(${siteVisit.status} = 'scheduled' and ${siteVisit.scheduledAt} + ${siteVisit.durationMinutes} * interval '1 minute' < ${now().toISOString()}::timestamptz or ${siteVisit.status} = 'checked_in' and ${siteVisit.scheduledAt} < ${sqlStartOfTodayIst()})`;
@@ -222,7 +238,7 @@ async function clientChoices(ctx: WorkspaceContext, q: string) {
       ? db.select({ id: deal.id, name: deal.name, contactId: deal.contactId, leadId: deal.leadId, locality: lead.locality, city: lead.city, phone: lead.phone }).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).leftJoin(lead, eq(lead.id, deal.leadId)).where(and(openDeal, mine(deal.contactId, deal.name))).orderBy(desc(deal.number))
       : Promise.resolve([]),
     see('leads.view')
-      ? db.select({ id: lead.id, number: lead.number, name: lead.name, contactId: lead.contactId, phone: lead.phone, locality: lead.locality, city: lead.city, configuration: lead.configuration }).from(lead).where(and(leadBase(ctx), openLead, mine(lead.contactId, lead.name))).orderBy(desc(lead.number))
+      ? db.select({ id: lead.id, number: lead.number, name: lead.name, contactId: lead.contactId, phone: lead.phone, locality: lead.locality, city: lead.city, configuration: lead.configuration }).from(lead).where(and(leadBase(ctx), earlyLead, mine(lead.contactId, lead.name))).orderBy(desc(lead.number))
       : Promise.resolve([]),
   ]);
   const jobs = [
@@ -539,6 +555,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (rest.status && rest.status !== current.status && rest.status !== 'scheduled') {
       await reopenClaim(current.id);
       await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} ${rest.status === 'cancelled' ? 'cancelled' : 'marked as client not available'}`);
+      if (rest.status === 'cancelled') await visitFellThrough(ctx, current);
     }
     return { visit: updated };
   });
@@ -631,6 +648,7 @@ export async function visitRoutes(app: FastifyInstance) {
     // A warranty claim follows its service visit: the new date when rescheduled, open again when it did not happen.
     if (next) await db.update(warrantyClaim).set({ visitId: next.id }).where(eq(warrantyClaim.visitId, current.id));
     else if (body.result === 'cancelled' || body.result === 'client_absent') await reopenClaim(current.id);
+    if (body.result === 'cancelled') await visitFellThrough(ctx, current);
     return { visit: updated, next };
   });
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { TextSelect } from '../../components/TextSelect';
 import type { Pipeline, Stage } from '../../lib/deals';
 import { EARLY, type PathLead } from '../../lib/leadPath';
-import { labelOf, useLeadOptions } from '../../lib/leads';
+import { formatDate, labelOf, useLeadOptions } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import type { MoveTo } from './useMoveLead';
@@ -33,7 +33,7 @@ function daysByStage(history: Array<{ body: string; createdAt: string }>, create
  * Where the lead stands, from New to Booked, on one line: press a stage to put it there. Not now and Lost sit at the end,
  * with Booked. On a phone it is the current stage and a list to change it.
  */
-export function StageBar({ lead, pipeline, history, createdAt, may, onMove }: { lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
+export function StageBar({ lead, pipeline, history, createdAt, visitOn, may, onMove }: { /** The day of a site visit that is booked and not done, said under Site visit instead of how long it has been there. */ visitOn?: string | null; lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
   const statuses = useLeadOptions().data?.statuses;
   const isMobile = useIsMobile();
   const [now] = useState(() => Date.now());
@@ -49,6 +49,7 @@ export function StageBar({ lead, pipeline, history, createdAt, may, onMove }: { 
     { key: 'lost', name: t.lost, to: 'lost', kind: 'lost' },
   ];
   const at = open.findIndex((s) => s.key === lead.stage);
+  const under = (s: { name: string }, current: boolean) => (current && visitOn && /site visit/i.test(s.name) ? t.visitOn(formatDate(visitOn)) : days(s.name, current));
   if (isMobile) {
     const all = [...open, ...ends];
     const choices = all.filter((s) => s.key === lead.stage || may(s.to));
@@ -65,7 +66,7 @@ export function StageBar({ lead, pipeline, history, createdAt, may, onMove }: { 
             <strong>{all[at]?.name}</strong>
           )}
           <span className="fill" />
-          <span className="t-detail">{days(all[at]?.name ?? '', true)}</span>
+          <span className="t-detail">{at >= 0 && under(open[at]!, true)}</span>
         </span>
       </section>
     );
@@ -78,7 +79,7 @@ export function StageBar({ lead, pipeline, history, createdAt, may, onMove }: { 
             <li key={s.key} className="stage-cell">
               <button type="button" className={`stage-btn ${i === at ? 'is-now' : i < at ? 'is-done' : ''}`} disabled={i === at || !may(s.to)} aria-current={i === at ? 'step' : undefined} onClick={() => onMove(s.to)}>
                 <span className="stage-name">{s.name}</span>
-                <span className="stage-days">{days(s.name, i === at) || '\u00a0'}</span>
+                {under(s, i === at) && <span className="stage-days">{under(s, i === at)}</span>}
               </button>
             </li>
           ))}

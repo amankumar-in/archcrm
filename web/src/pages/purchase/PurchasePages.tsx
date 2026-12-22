@@ -14,7 +14,7 @@ import SectionMessage from '@atlaskit/section-message';
 import { AsyncCreatableSelect, AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -150,7 +150,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
         { key: 'expected', label: t.expectedDate, value: (o) => delivery(o).day, filter: 'date', render: (o) => { const d = delivery(o); return d.day ? <span className={d.late ? 'text-danger' : undefined}>{formatDate(d.day)}</span> : ''; } },
         { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <OrderStatus o={o} /> },
         { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' && o.billedStatus !== 'unbilled' ? labels.pay.billedStatus[o.billedStatus] : '') },
-        { key: 'amount', label: t.colAmount, align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr2(o.total) : '') },
+        { key: 'amount', label: t.colAmount, hidden: orders.every((o) => o.total === null), align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr0(o.total) : '') },
       ]}
       rowActions={can('purchase.edit') ? (o) => awaited(o.status) && <LinkButton spacing="compact" appearance="subtle" href={`/app/purchase/${o.id}?receive=1`}>{t.receive}</LinkButton> : undefined}
     />
@@ -167,7 +167,7 @@ function OrderList({ orders }: { orders: PoRow[] }) {
           to: `/app/purchase/${o.id}`,
           title: o.vendorName,
           meta: [o.itemSummary, o.projectName, d.day && awaited(o.status) ? labels.pay.dueOn(formatDate(d.day)) : null],
-          amount: o.total !== null ? inr2(o.total) : null,
+          amount: o.total !== null ? inr0(o.total) : null,
           tag: d.late ? <Lozenge appearance="removed">{labels.poView.late}</Lozenge> : <OrderStatus o={o} />,
         };
       })}
@@ -310,8 +310,11 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     notes: o.notes ?? '',
     terms: o.terms ?? '',
   });
+  // A new order starts on an empty line, ready to type into.
   const [rows, setRows] = useState<Row[]>(() =>
-    data.items.map((i) => ({ key: `p${++seq}`, id: i.id, description: i.description, hsnSac: i.hsnSac ?? '', unit: i.unit, quantity: String(Number(i.quantity)), rate: i.rate === null ? '' : String(i.rate), gstRate: String(Number(i.gstRate)), receivedQty: Number(i.receivedQty), rateEstimated: i.rateEstimated, quotationItemId: i.quotationItemId ?? null })),
+    data.items.length || o.status !== 'draft'
+      ? data.items.map((i) => ({ key: `p${++seq}`, id: i.id, description: i.description, hsnSac: i.hsnSac ?? '', unit: i.unit, quantity: String(Number(i.quantity)), rate: i.rate === null ? '' : String(i.rate), gstRate: String(Number(i.gstRate)), receivedQty: Number(i.receivedQty), rateEstimated: i.rateEstimated, quotationItemId: i.quotationItemId ?? null }))
+      : [{ key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', gstRate: o.vendorGstin ? '18' : '0', receivedQty: 0 }],
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -368,7 +371,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           notes: h.notes || null,
           terms: h.terms || null,
           items: rows
-            .filter((r) => r.description.trim() || r.quantity || r.rate)
+            .filter((r) => r.id || r.description.trim() || r.rate)
             .map((r) => ({ id: r.id, description: r.description, hsnSac: r.hsnSac || null, unit: r.unit, quantity: num(r.quantity), rate: num(r.rate), discountPercent: 0, gstRate: num(r.gstRate), rateEstimated: Boolean(r.rateEstimated), quotationItemId: r.quotationItemId ?? null })),
         },
       });
@@ -422,7 +425,9 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const convertToBill = async () => {
     try {
       const res = await api<{ bill: { id: string } }>(`/api/purchase-orders/${o.id}/bill`, { method: 'POST' });
-      navigate(`/app/purchase/bills/${res.bill.id}/edit`); // review the bill and type the vendor invoice number first
+      // The bill is already saved by this press, so show it as saved; Edit is there if the vendor's figures differ.
+      toast(labels.pay.billSaved(o.vendorName));
+      navigate(`/app/purchase/bills/${res.bill.id}`);
     } catch (e) {
       setError(e as Error);
     }
@@ -569,7 +574,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
             {data.seeCosts && !isMobile && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
             {canEditSent && !editSent && !isMobile && <Button onClick={() => setEditSent(true)}>{labels.common.edit}</Button>}
             {isDraft && editable && !isMobile && <Button isLoading={saving} onClick={() => void save().then((ok) => ok && toast(labels.common.saved))}>{t.saveDraft}</Button>}
-            {!isDraft && data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && !isMobile && <Button onClick={() => setSending(true)}>{pv.sendVendor}</Button>}
+            {awaited(o.status) && data.seeCosts && can('purchase.edit') && !isMobile && <Button onClick={() => setSending(true)}>{pv.sendVendor}</Button>}
             {isDraft && editable && (needsApproval(totals.total) ? <Button appearance="primary" onClick={() => setConfirm('sent')}>{labels.pay.submitForApproval}</Button> : <Button appearance="primary" isDisabled={!canSend} onClick={() => void openSend()}>{pv.sendVendor}</Button>)}
             {o.status === 'pending_approval' && isOwner && (
               <>
@@ -585,7 +590,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
               items={[
                 // On a phone the secondary buttons move in here so the actions fit one row.
                 isMobile && isDraft && editable && { label: t.saveDraft, onClick: () => void save().then((ok) => ok && toast(labels.common.saved)) },
-                isMobile && !isDraft && data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && { label: pv.sendVendor, onClick: () => setSending(true) },
+                (o.status === 'received' || (isMobile && awaited(o.status))) && data.seeCosts && can('purchase.edit') && { label: pv.sendVendor, onClick: () => setSending(true) },
                 isMobile && canEditSent && !editSent && { label: labels.common.edit, onClick: () => setEditSent(true) },
                 isMobile && data.seeCosts && { label: t.print, onClick: () => navigate(`/app/purchase/${o.id}/print`) },
                 data.seeCosts && o.status !== 'cancelled' && o.status !== 'draft' && o.status !== 'pending_approval' && can('purchase.edit') && { label: labels.email.send, onClick: () => setEmailing(true) },
@@ -614,11 +619,6 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         onTab={() => undefined}
         main={
           <div className="stack">
-      {!data.seeCosts && (
-        <SectionMessage appearance="information">
-          <p>{t.noRates}</p>
-        </SectionMessage>
-      )}
       <ErrorNotice error={error} />
       {o.status === 'sent' && o.declinedAt && (
         <SectionMessage appearance="warning" title={pt.declinedBanner}>
@@ -637,7 +637,9 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         </SectionMessage>
       )}
       {data.approval.approvedByName && o.status !== 'draft' && <p className="muted">{labels.pay.approvedBy(data.approval.approvedByName)}</p>}
-      {editable || !data.seeCosts ? (
+      {!data.seeCosts ? (
+        <SiteOrder data={data} />
+      ) : editable ? (
         <>
           <form
             className="stack"
@@ -754,7 +756,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                       showRate={data.seeCosts}
                       catalogue="purchase"
                       gstOptions={gstOptions}
-                      newRow={(patch) => ({ key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', gstRate: o.vendorGstin ? '18' : '0', receivedQty: 0, ...patch })}
+                      newRow={(patch) => ({ key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', receivedQty: 0, ...patch, gstRate: h.vendorGstin ? (patch?.gstRate ?? '18') : '0' })}
                       note={(r) => (
                         <>
                           {editable && rateHint(r)}
@@ -1115,6 +1117,31 @@ export function PurchasePrint() {
 }
 
 /** The printable purchase order; embedded on the order page once it has been sent (Zoho Books). */
+/** The order as the person on site needs it: who is bringing what, where and when. No prices, nothing to type into. */
+function SiteOrder({ data }: { data: PoDetail }) {
+  const { order: o, items } = data;
+  const day = o.vendorDeliveryDate ?? o.expectedDate;
+  const facts: Array<[string, string | null | undefined]> = [
+    [t.vendor, [o.vendorName, o.vendorPhone ? formatPhone(o.vendorPhone) : null].filter(Boolean).join(' · ')],
+    [t.expectedDate, day ? formatDate(day) : null],
+    [t.deliveryAddress, o.deliveryAddress],
+    [t.notes, o.notes],
+  ];
+  return (
+    <Panel>
+      <dl className="details">
+        {facts.filter(([, x]) => x).map(([k, x]) => (
+          <Fragment key={k}>
+            <dt>{k}</dt>
+            <dd>{x}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <PhoneRows rows={items.map((i) => ({ key: i.id, title: i.description, meta: [i.hsnSac], amount: `${Number(i.quantity).toLocaleString('en-IN')} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}` }))} />
+    </Panel>
+  );
+}
+
 function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
   usePaperTheme();
   const states = useFirmTypes().data?.states ?? [];

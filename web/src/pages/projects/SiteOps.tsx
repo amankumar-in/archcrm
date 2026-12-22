@@ -428,7 +428,7 @@ export function LabourTab({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ErrorNotice error={q.error} />
-      <Panel title={t.labour} actions={canEdit && <Button appearance="primary" iconBefore={AddIcon} onClick={() => setMarking('new')}>{t.mark}</Button>}>
+      <Panel title={t.labour} actions={canEdit && <Button iconBefore={AddIcon} onClick={() => setMarking('new')}>{t.mark}</Button>}>
         {d && d.attendance.length > 0 && (
           <div className="kpi-strip">
             <div className="kpi">

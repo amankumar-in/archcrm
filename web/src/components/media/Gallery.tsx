@@ -1,7 +1,7 @@
+import { TextSelect } from '../TextSelect';
 // Project photos (Houzz Pro, Buildertrend and Procore photos): every picture of the job in one gallery, with albums
 // by room, stage, kind and source; a full-screen viewer with swipe and arrow keys; before-and-after; 3D models and
 // 360° panoramas; upload, sort into albums and set the cover.
-import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
 import Button, { IconButton } from '../../ui/Button';
 import { CloseIcon as CrossIcon } from '../../ui/icons';
@@ -19,6 +19,7 @@ import { toast } from '../Toast';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
+import { Photo } from '../Photo';
 import { labels } from '../../labels';
 import { ModelViewer, PanoViewer } from './Viewers';
 
@@ -55,6 +56,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
   const [open, setOpen] = useState<number | null>(null);
   const [view, setView] = useState<'grid' | 'compare'>('grid');
   const uploadKind = useRef<'photo' | 'render' | 'pano'>('photo');
+  const [sending, setSending] = useState<'photo' | 'render' | 'pano'>('photo');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -127,7 +129,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
             <input ref={input} type="file" multiple accept="image/*,.glb,model/gltf-binary" className="visually-hidden" aria-label={t.upload} onChange={(e) => e.currentTarget.files?.length && void upload(e.currentTarget.files)} />
             {items.some((i) => i.photoId) && <Button isSelected={picked !== null} onClick={() => { setPicked(picked ? null : []); setView('grid'); }}>{labels.portal.pick}</Button>}
             {([['render', t.addRender], ['pano', t.addPano], ['photo', t.upload]] as const).map(([kind, label]) => (
-              <Button key={kind} spacing={kind === 'photo' ? undefined : 'compact'} appearance={kind === 'photo' ? 'primary' : 'subtle'} isLoading={busy && uploadKind.current === kind} isDisabled={busy} onClick={() => { uploadKind.current = kind; input.current?.click(); }}>{label}</Button>
+              <Button key={kind} spacing={kind === 'photo' ? undefined : 'compact'} appearance={kind === 'photo' ? 'primary' : 'subtle'} isLoading={busy && sending === kind} isDisabled={busy} onClick={() => { uploadKind.current = kind; setSending(kind); input.current?.click(); }}>{label}</Button>
             ))}
           </span>
         )
@@ -136,7 +138,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
       <ErrorNotice error={error} />
       <div className="gallery-bar">
         <Tabs label={t.title} value={current.key} onChange={setAlbum} tabs={filled} />
-        {pairs.length > 0 && <Picks label={t.title} value={view} onChange={setView} options={[{ key: 'grid', label: t.grid }, { key: 'compare', label: t.beforeAfter }]} />}
+        {pairs.length > 0 && <TextSelect label={t.title} value={view} onChange={setView} options={[{ key: 'grid', label: t.grid }, { key: 'compare', label: t.beforeAfter }]} />}
       </div>
       {picked && (
         <div className="gallery-pick" role="toolbar" aria-label={labels.portal.pick}>
@@ -199,7 +201,7 @@ export function Thumb({ item }: { item: MediaItem }) {
   // A voice note from a site visit: a tile naming it and its room, played in the viewer.
   if (item.kind === 'audio') return <span className="gallery-model">{[t.voiceNote, item.room].filter(Boolean).join(' · ')}</span>;
   if (item.kind === 'video') return <video className="gallery-img" src={mediaSrc(item.url)} muted preload="metadata" />;
-  return <img className="gallery-img" src={mediaSrc(item.url)} alt="" loading="lazy" />;
+  return <Photo className="gallery-img" src={mediaSrc(item.url)} loading="lazy" />;
 }
 
 /** Full-screen viewer: swipe or arrow keys between pictures, 3D and 360° open in their viewers. */

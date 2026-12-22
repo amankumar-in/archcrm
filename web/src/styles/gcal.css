@@ -118,14 +118,6 @@
   gap: var(--ds-space-100);
 }
 
-.gc-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-  color: var(--ds-text-subtle);
-  white-space: nowrap;
-}
-
 .gc-view-select {
   inline-size: 8rem;
 }
@@ -333,9 +325,18 @@
 }
 
 /* Google: bold title, then the time, then the place, each on its own line and cut cleanly.
-   Lines never shrink, so a line that does not fit is hidden by the block instead of drawn over another. */
+   Only whole lines show: a line that does not fit wraps into a second column, out of sight. */
+.gc-event {
+  flex-wrap: wrap;
+  align-content: flex-start;
+
+  /* Wider than the side padding, so the wrapped column cannot peek in at the edge. */
+  column-gap: var(--ds-space-200);
+}
+
 .gc-event > span {
   flex-shrink: 0;
+  inline-size: 100%;
 }
 
 .gc-event-time {
@@ -360,7 +361,7 @@
 }
 
 .gc-event.is-short {
-  flex-direction: row;
+  flex-flow: row nowrap;
   gap: var(--ds-space-050);
   align-items: center;
 }
@@ -371,6 +372,10 @@
 }
 
 /* Short items read "Title, 10 AM" on one line (CAL-028). */
+.gc-event.is-short > span {
+  inline-size: auto;
+}
+
 .gc-event.is-short .gc-event-title {
   flex-shrink: 1;
   min-inline-size: 0;
@@ -1576,82 +1581,18 @@
   .gc-top {
     flex-wrap: nowrap;
   }
-
-  .gc-top .gc-toggle > span:last-child {
-    display: none;
-  }
 }
 
-/* ---------- Full event page (Google Calendar's "More options") ---------- */
-.ev-page {
-  position: fixed;
-  z-index: 500;
-  inset: 0;
-  overflow-y: auto;
-  background-color: var(--ds-surface);
-}
-
+/* ---------- The meeting window ---------- */
 .ev-form {
   display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-150);
-  max-inline-size: 72rem;
-  margin: 0 auto;
-  padding: var(--ds-space-150) var(--ds-space-300) var(--ds-space-600);
-}
-
-.ev-top {
-  position: sticky;
-  z-index: 2;
-  inset-block-start: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-150);
-  padding-block: var(--ds-space-100);
-  background-color: var(--ds-surface);
-}
-
-.ev-title {
   flex: 1 1 auto;
-  min-inline-size: 0;
-  padding: var(--ds-space-075) var(--ds-space-100);
-  border: none;
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-  background: none;
-  color: var(--ds-text);
-  font: var(--ds-font-heading-large);
-}
-
-.ev-title:focus {
-  border-block-end-color: var(--ds-border-focused);
-  outline: none;
+  flex-direction: column;
+  min-block-size: 0;
 }
 
 .ev-err {
   margin: 0;
-}
-
-.ev-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-space-400);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-@media (width >= 64rem) {
-  .ev-body {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-  }
-}
-
-.ev-main,
-.ev-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-200);
-  min-inline-size: 0;
 }
 
 .ev-row {
@@ -1760,11 +1701,6 @@
 
 .ev-swatch.is-on {
   box-shadow: 0 0 0 var(--ds-border-width-selected, 2px) var(--ds-border-focused);
-}
-
-.ev-side-title {
-  margin: 0;
-  font: var(--ds-font-heading-small);
 }
 
 .ev-guests {

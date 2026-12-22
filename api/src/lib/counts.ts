@@ -10,11 +10,14 @@ import { recordScope } from './record-access.js';
  * Deleted (archived) records never count.
  */
 
-/** Lead statuses that mean the lead is finished: converted, not qualified or parked. Every other status is open. */
-export const CLOSED_LEAD_STATUSES = ['unqualified', 'converted', 'not_now'] as const;
-export const openLead = sql`${lead.status} not in ('unqualified','converted','not_now')`;
-/** The same rule for hand-written SQL on a lead alias. */
-export const openLeadSql = (alias: string) => sql.raw(`${alias}.status not in ('unqualified','converted','not_now')`);
+/**
+ * Open is the whole path: a lead not lost, not on hold and not booked, whether it is still in the first calls or in a
+ * pipeline stage. "Early" is only the part before the pipeline, for places that read the pipeline's half from deals.
+ */
+export const earlyLead = sql`${lead.status} not in ('unqualified','converted','not_now')`;
+/** In an open stage of a pipeline, for hand-written SQL on a lead alias. */
+export const inPipelineSql = (alias: string) => sql.raw(`(${alias}.status = 'converted' and exists (select 1 from deal od join pipeline_stage os on os.id = od.stage_id where od.lead_id = ${alias}.id and od.archived_at is null and os.kind = 'open'))`);
+export const openLead = sql`(${earlyLead} or ${inPipelineSql('"lead"')})`;
 
 export const leadBase = (ctx: WorkspaceContext): SQL => and(eq(lead.workspaceId, ctx.workspace.id), recordScope(ctx, lead), isNull(lead.archivedAt))!;
 export const dealBase = (ctx: WorkspaceContext): SQL => and(eq(deal.workspaceId, ctx.workspace.id), recordScope(ctx, deal), isNull(deal.archivedAt))!;

@@ -25,7 +25,7 @@ interface BoardData {
  * its open value, "+ won" in green and the total; cards carry a green bar for how far along the pipeline they are.
  * Dragging a card to another column changes its expected close date.
  */
-export function Forecast({ pipeline }: { pipeline: Pipeline }) {
+export function Forecast({ pipeline, pick }: { pipeline: Pipeline; /** Which pipeline, when there are several. */ pick?: ReactNode }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { can } = useSession();
@@ -131,6 +131,7 @@ export function Forecast({ pipeline }: { pipeline: Pipeline }) {
         <IconButton appearance="subtle" icon={ChevronRightIcon} label={t.fcNext} onClick={() => setShift(shift + 1)} />
         <IconButton appearance="subtle" icon={ChevronDoubleRightIcon} label={t.fcForward(count)} onClick={() => setShift(shift + count)} />
         <span className="spacer" />
+        {pick}
         <DropdownMenu<HTMLButtonElement>
           shouldRenderToParent
           placement="bottom-end"
@@ -172,9 +173,9 @@ export function Forecast({ pipeline }: { pipeline: Pipeline }) {
                 <header className="pd-fc-head" title={t.fcHeadHint}>
                   <strong>{pr.label}</strong>
                   <span>
-                    {inrShort(sum(open))}
-                    {won.length > 0 && <span className="text-success">{` + ${inrShort(sum(won))}`}</span>}
-                    {` = ${inrShort(sum(open) + sum(won))}`}
+                    {(open.length > 0 || !won.length) && inrShort(sum(open))}
+                    {won.length > 0 && <span className="text-success">{`${open.length ? ' + ' : ''}${inrShort(sum(won))}`}</span>}
+                    {open.length > 0 && won.length > 0 && ` = ${inrShort(sum(open) + sum(won))}`}
                   </span>
                   {open.length > 0 && pipeline.probabilityEnabled !== false && <span className="muted">{t.fcWeighted(inrShort(weighted))}</span>}
                 </header>

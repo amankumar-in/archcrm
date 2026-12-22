@@ -138,6 +138,16 @@ describe('purchase orders', () => {
     const f = (await call(app, owner, 'GET', `/api/figures?projects=${job.id}`)).json().projects[job.id];
     expect(f.purchases + f.siteExpenses + f.labour + f.warehouseStock).toBe(38_640);
     expect((await call(app, supervisor, 'GET', `/api/projects/${job.id}/costs`)).statusCode).not.toBe(200);
+    // GST nobody can claim back is part of the cost; with the vendor's GSTIN on the bill it is not.
+    const gstBill = (vendorName: string, vendorGstin: string | null) => call(app, owner, 'POST', '/api/purchase-bills', { projectId: job.id, vendorName, vendorGstin, billDate: day, items: [{ description: 'Glass', unit: 'lot', quantity: 1, rate: 1000, gstRate: 18 }] });
+    await gstBill('No GSTIN Glass', null);
+    expect((await list()).total).toBe(38_640 + 1180);
+    expect((await gstBill('Registered Glass', '27AAPFU0939F1ZV')).json().bill).toMatchObject({ total: 1180 });
+    expect((await list()).total).toBe(38_640 + 1180 + 1000);
+    // A contractor's labour already counted from attendance is said when their bill is typed.
+    const mason = (await call(app, owner, 'POST', '/api/contacts', { name: 'Ramesh Mason', type: 'vendor' })).json().contact;
+    expect((await call(app, owner, 'POST', `/api/projects/${job.id}/labour`, { date: '2026-01-05', trade: 'mason', workers: 2, dailyRate: 800, contractorId: mason.id })).statusCode).toBe(201);
+    expect((await call(app, owner, 'GET', `/api/vendors/${mason.id}/labour?projectId=${job.id}`)).json()).toEqual({ amount: 1600, days: 1, from: '2026-01-05', to: '2026-01-05' });
   });
 });
 

@@ -24,11 +24,11 @@ import { Tabs } from '../../ui/Tabs';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { poNumber, statusAppearance } from '../../lib/purchase';
-import { inr2 } from '../../lib/quotations';
+import { inr2, inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { billNumber, creditNumber, modeOptions, PayVendor } from './BillPages';
-import { Figures, PhoneRows, PurchaseHead } from './parts';
+import { Figures, PaymentsViews, PhoneRows, PurchaseHead } from './parts';
 import { RateCard } from './RateCard';
 import { VendorItems } from './VendorItems';
 import { PortalLinkCard } from '../portal/PortalLinkCard';
@@ -50,6 +50,7 @@ interface VendorRow {
   overdue: number;
   credits: number;
   openOrders: number;
+  lastBill: string | null;
 }
 
 export function VendorsList() {
@@ -83,8 +84,8 @@ export function VendorsList() {
                   key: v.id,
                   to: `/app/purchase/vendors/${v.id}`,
                   title: v.company ?? v.name,
-                  meta: [v.company ? v.name : null, v.phone, v.msme ? t.msmeShort : null],
-                  amount: v.payables > 0 ? <span className={v.overdue > 0 ? 'text-danger' : undefined}>{inr2(v.payables)}</span> : null,
+                  meta: [v.openOrders ? t.openOrderCount(v.openOrders) : null, v.lastBill ? t.lastBill(formatDate(v.lastBill)) : v.openOrders ? null : t.nothingBought, v.msme ? t.msmeShort : null],
+                  amount: v.payables > 0 ? <span className={v.overdue > 0 ? 'text-danger' : undefined}>{inr0(v.payables)}</span> : null,
                 }))}
               />
             )}
@@ -117,9 +118,9 @@ export function VendorsList() {
               { secondary: true, hidden: true, key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '' },
               { hidden: true, key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => (v.paymentTermsDays === null ? '' : t.termsDays(v.paymentTermsDays)) },
               { key: 'orders', label: t.colOpenOrders, align: 'end', value: (v) => v.openOrders, render: (v) => v.openOrders || '' },
-              { secondary: true, key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr2(v.credits) : '') },
-              { key: 'overdue', label: t.colOverdue, align: 'end', value: (v) => v.overdue, filter: 'number', render: (v) => (v.overdue ? <span className="text-danger">{inr2(v.overdue)}</span> : '') },
-              { key: 'payables', label: t.colPayables, align: 'end', value: (v) => v.payables, filter: 'number', render: (v) => (v.payables ? <span className="strong">{inr2(v.payables)}</span> : '') },
+              { secondary: true, key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr0(v.credits) : '') },
+              { key: 'overdue', label: t.colOverdue, align: 'end', value: (v) => v.overdue, filter: 'number', render: (v) => (v.overdue ? <span className="text-danger">{inr0(v.overdue)}</span> : '') },
+              { key: 'payables', label: t.colPayables, align: 'end', value: (v) => v.payables, filter: 'number', render: (v) => (v.payables ? <span className="strong">{inr0(v.payables)}</span> : '') },
             ]}
           />
         )}
@@ -232,8 +233,7 @@ export function VendorPage() {
             <h1 className="hs-name">{name}</h1>
             <span className="hs-tags">{p?.msme && <Lozenge>{t.msmeShort}</Lozenge>}</span>
             <span className="hs-sub">
-              {[v.company ? v.name : null, v.phone, v.city].filter(Boolean).join(' · ')}
-              {' · '}
+              {[v.company ? v.name : null, v.phone, v.city].filter(Boolean).map((x) => `${x} · `)}
               <Link className="lk" to={`/app/contacts/${v.id}`}>{t.openContact}</Link>
             </span>
           </>
@@ -280,10 +280,10 @@ export function VendorPage() {
             <ErrorNotice error={error} />
             <Figures
               items={[
-                { label: t.vendorFigures.payable, value: inr2(d.summary.payables) },
-                { label: t.vendorFigures.overdue, value: inr2(d.summary.overdue), late: true, hide: !d.summary.overdue },
-                { label: t.vendorFigures.advances, value: inr2(d.summary.credits), hide: !d.summary.credits, onClick: () => setTab('credits') },
-                { label: t.vendorFigures.paid, value: inr2(d.summary.paidThisYear), hide: !d.summary.paidThisYear, onClick: () => setTab('payments') },
+                { label: t.vendorFigures.payable, value: inr0(d.summary.payables) },
+                { label: t.vendorFigures.overdue, value: inr0(d.summary.overdue), late: true, hide: !d.summary.overdue },
+                { label: t.vendorFigures.advances, value: inr0(d.summary.credits), hide: !d.summary.credits, onClick: () => setTab('credits') },
+                { label: t.vendorFigures.paid, value: inr0(d.summary.paidThisYear), hide: !d.summary.paidThisYear, onClick: () => setTab('payments') },
               ]}
             />
             <Tabs
@@ -311,7 +311,7 @@ export function VendorPage() {
                       to: `/app/purchase/bills/${b.id}`,
                       title: b.vendorBillNumber ?? billNumber(b.number),
                       meta: [formatDate(b.billDate), b.balance > 0 && b.dueDate ? t.dueOn(formatDate(b.dueDate)) : null],
-                      amount: inr2(b.balance > 0 ? b.balance : b.total),
+                      amount: inr0(b.balance > 0 ? b.balance : b.total),
                       tag: <Lozenge appearance={b.status === 'paid' ? 'success' : 'default'}>{labels.purchase.billStatus[b.status]}</Lozenge>,
                     }))}
                   />
@@ -329,7 +329,7 @@ export function VendorPage() {
                       to: `/app/purchase/${o.id}`,
                       title: poNumber(o.number),
                       meta: [formatDate(o.orderDate), o.projectName],
-                      amount: inr2(o.total),
+                      amount: inr0(o.total),
                       tag: <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{labels.purchase.status[o.status]}</Lozenge>,
                     }))}
                   />
@@ -354,7 +354,7 @@ export function VendorPage() {
                       to: x.creditId ? `/app/purchase/bills/${x.billId}` : `/app/purchase/payments/${x.id}`,
                       title: `${formatDate(x.paidOn)} · ${x.creditId ? t.viaCredit(x.reference ?? '') : (labels.quotes.modes[x.mode] ?? x.mode)}`,
                       meta: [billNumber(x.billNumber), x.creditId ? null : x.reference],
-                      amount: inr2(x.amount + x.tds),
+                      amount: inr0(x.amount + x.tds),
                     }))}
                   />
                 )}
@@ -630,9 +630,9 @@ function CreditsTable({ credits, onChange, showVendor }: { credits: CreditRow[];
                       ) : null}
                     </span>
                   </th>
-                  <td className="num hide-phone">{inr2(c.amount)}</td>
-                  <td className="num hide-phone">{c.used + c.refunded ? inr2(c.used + c.refunded) : ''}</td>
-                  <td className="num strong">{c.balance && !voided ? inr2(c.balance) : ''}</td>
+                  <td className="num hide-phone">{inr0(c.amount)}</td>
+                  <td className="num hide-phone">{c.used + c.refunded ? inr0(c.used + c.refunded) : ''}</td>
+                  <td className="num strong">{c.balance && !voided ? inr0(c.balance) : ''}</td>
                   <td>
                     {can('purchase.edit') && !voided && (
                       <MoreActions
@@ -731,6 +731,7 @@ export function CreditsList() {
         }
       />
       <ErrorNotice error={q.error} />
+      <div className="toolbar"><PaymentsViews active="credits" /></div>
       <Panel>{q.isPending ? <Loading /> : <CreditsTable credits={q.data?.credits ?? []} onChange={refresh} showVendor />}</Panel>
       {modal && <CreditModal kind={modal} onClose={() => setModal(null)} onDone={refresh} />}
     </>

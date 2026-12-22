@@ -11,6 +11,7 @@ import { mediaSrc } from '../../components/media/Gallery';
 import { PersonField } from '../../components/People';
 import { toast } from '../../components/Toast';
 import { WhenField } from '../../components/WhenField';
+import { Photo } from '../../components/Photo';
 import { labels } from '../../labels';
 import { api, ApiError } from '../../lib/api';
 import { formatDate, formatDateTime, formatFullDate, whatsappUrl } from '../../lib/leads';
@@ -272,7 +273,7 @@ function SnagModal({ data, covers, item, onClose }: { data: ProjectDetail; cover
           <TextField id="pn-title" label={t.snagTitle} required autoFocus={!item} value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
           <div className="field">
             <span className="field-legend">{t.snagPhoto}</span>
-            {oldPhoto && !photo && <img className="snag-thumb" src={oldPhoto} alt={t.snagPhoto} />}
+            {oldPhoto && !photo && <Photo className="snag-thumb" src={oldPhoto} alt={t.snagPhoto} />}
             <FilePick id="pn-photo" accept="image/*" files={photo ? [photo] : []} onFiles={(f) => setPhoto(f[0] ?? null)} />
           </div>
           <div className="form-grid form-grid-pair">
@@ -291,7 +292,7 @@ function SnagModal({ data, covers, item, onClose }: { data: ProjectDetail; cover
           {fixed?.fixPhotoId && (
             <div className="field">
               <span className="field-legend">{t.snagFixedPhoto}</span>
-              <img className="snag-thumb" src={photoUrl(data.project.id, fixed.fixPhotoId)} alt={t.snagFixedPhoto} />
+              <Photo className="snag-thumb" src={photoUrl(data.project.id, fixed.fixPhotoId)} alt={t.snagFixedPhoto} />
               {fixed.fixedAt && <span className="muted">{[t.snagFixedBy(item?.vendorName ?? '', formatDateTime(fixed.fixedAt)), fixed.fixedNote].filter(Boolean).join(' · ')}</span>}
             </div>
           )}

@@ -125,7 +125,7 @@ export async function handOver(tx: Tx, workspaceId: string, from: string, to: st
   const move = (table: string, column: string, open = sql`true`) => tx.execute(sql`update ${sql.identifier(table)} set ${sql.identifier(column)} = ${to} where workspace_id = ${workspaceId} and ${sql.identifier(column)} = ${from} and ${open}`);
   const onProject = (table: string) => tx.execute(sql`update ${sql.identifier(table)} set assignee_id = ${to} where assignee_id = ${from} and status <> 'closed' and project_id in (select id from project where workspace_id = ${workspaceId})`);
   const live = sql`status not in ('completed', 'cancelled')`;
-  await move('lead', 'owner_id', sql`status not in ('converted', 'unqualified')`);
+  await move('lead', 'owner_id', sql`(status not in ('converted', 'unqualified') or (status = 'converted' and exists (select 1 from deal d where d.lead_id = lead.id and d.closed_at is null)))`);
   await move('deal', 'owner_id', sql`closed_at is null`);
   await move('contact', 'owner_id');
   await move('custom_record', 'owner_id');

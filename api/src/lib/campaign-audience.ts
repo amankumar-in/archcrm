@@ -7,7 +7,7 @@ import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { now } from './clock.js';
 import { agreedToOffers } from './consent.js';
 import type { WorkspaceContext } from './context.js';
-import { contactBase, leadBase } from './counts.js';
+import { contactBase, inPipelineSql, leadBase } from './counts.js';
 import { marketingAddress, optedOut } from './marketing-choice.js';
 
 /** What a blank in a message can be filled from. */
@@ -79,7 +79,13 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
     const where = picked
       ? inArray(lead.id, a.leadIds!)
       : and(
-          a.statuses?.length ? inArray(lead.status, a.statuses) : undefined,
+          a.statuses?.length
+            ? or(
+                inArray(lead.status, a.statuses.includes('contacted') ? [...a.statuses.filter((x) => x !== 'converted'), 'qualified'] : a.statuses.filter((x) => x !== 'converted')),
+                // "In pipeline" is people still deciding; a booked client is reached through Contacts.
+                a.statuses.includes('converted') ? inPipelineSql('"lead"') : undefined,
+              )
+            : undefined,
           a.sources?.length ? inArray(lead.source, a.sources) : undefined,
           a.services?.length ? inArray(lead.service, a.services) : undefined,
           inCity(lead.city, a.cities),

@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { DayPick } from '../../components/DayPick';
 import { PageHeader } from '../../components/common';
 import { MoreActions } from '../../components/Record';
+import { ViewPicker } from '../../components/ViewPicker';
 import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
 import { labels } from '../../labels';
@@ -16,10 +17,15 @@ const t = labels.pay;
 export type PurchaseArea = keyof typeof t.tabs;
 const areaPath: Record<PurchaseArea, string> = { orders: '/app/purchase', bills: '/app/purchase/bills', payments: '/app/purchase/payments', expenses: '/app/purchase/expenses', vendors: '/app/purchase/vendors', rates: '/app/purchase/rates', stock: '/app/purchase/stock' };
 const subPath = { bills: '/app/purchase/bills', ageing: '/app/purchase/ageing', commissions: '/app/purchase/commissions', payments: '/app/purchase/payments', credits: '/app/purchase/credits' };
-const subs = { payments: ['payments', 'credits'] } as const;
 
-/** The header of every purchase list: the title, this screen's buttons, the tabs, and the views of the open tab. */
-export function PurchaseHead({ area, view, actions, sub }: { area: PurchaseArea; /** Which of the tab's views is open (bills, payments). */ view?: keyof typeof subPath; actions?: ReactNode; sub?: ReactNode }) {
+/** The Payments tab holds two lists; one dropdown in the list's toolbar says which. */
+export function PaymentsViews({ active }: { active: 'payments' | 'credits' }) {
+  const navigate = useNavigate();
+  return <ViewPicker label={t.tabs.payments} views={(['payments', 'credits'] as const).map((key) => ({ key, label: t.sub[key] }))} active={active} onChange={(k) => navigate(subPath[k as 'payments' | 'credits'])} />;
+}
+
+/** The header of every purchase list: the title, this screen's buttons and the tabs. */
+export function PurchaseHead({ area, view, actions }: { area: PurchaseArea; /** A view reached from another tab's list (by vendor, advances) or from More (commission). */ view?: keyof typeof subPath; actions?: ReactNode }) {
   const { can } = useSession();
   const navigate = useNavigate();
   // What is used every day has a tab. Rates, warehouse and commission are under More, and show as a tab while open.
@@ -28,7 +34,6 @@ export function PurchaseHead({ area, view, actions, sub }: { area: PurchaseArea;
   const keys: PurchaseArea[] = office ? ['orders', 'bills', 'payments', 'expenses', 'vendors'] : ['orders', 'expenses', 'stock'];
   if (!keys.includes(area)) keys.push(area);
   const current = view === 'commissions' ? 'bills' : area;
-  const views = view === 'commissions' ? null : area === 'payments' ? subs[area] : null;
   const more = office
     ? (['rates', 'stock', 'commissions'] as const).map((key) => ({ label: key === 'commissions' ? t.sub.commissions : t.tabs[key], onClick: () => navigate(key === 'commissions' ? subPath.commissions : areaPath[key]) }))
     : [];
@@ -36,12 +41,6 @@ export function PurchaseHead({ area, view, actions, sub }: { area: PurchaseArea;
     <>
       <PageHeader title={view === 'commissions' ? t.sub.commissions : labels.purchase.module} actions={<>{actions}{more.length > 0 && <MoreActions label={t.moreAreas} items={more} />}</>} />
       <Tabs label={labels.purchase.module} value={current} onChange={(k) => navigate(areaPath[k])} tabs={keys.map((key) => ({ key, label: t.tabs[key] }))} />
-      {(views || sub) && (
-        <div className="purchase-sub">
-          {views && <Picks label={t.tabs[area]} options={views.map((key) => ({ key, label: t.sub[key] }))} value={view ?? views[0]} onChange={(k) => navigate(subPath[k])} />}
-          {sub}
-        </div>
-      )}
     </>
   );
 }
@@ -77,7 +76,7 @@ export function PhoneRows({ rows }: { rows: PhoneRow[] }) {
         );
         return (
           <li key={r.key}>
-            {r.to ? <Link to={r.to} className="doc-row">{inner}</Link> : <button type="button" className="doc-row phone-row-press" onClick={r.onClick}>{inner}</button>}
+            {r.to ? <Link to={r.to} className="doc-row">{inner}</Link> : r.onClick ? <button type="button" className="doc-row phone-row-press" onClick={r.onClick}>{inner}</button> : <div className="doc-row">{inner}</div>}
           </li>
         );
       })}

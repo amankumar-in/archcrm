@@ -5,6 +5,7 @@ import { notify } from './notify.js';
 // deliveries, check for an open lead with the same phone or email, assign an owner by the
 // firm's rules, save the lead with its source, campaign, ad and UTM details, and log the delivery.
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { inPipelineSql } from './counts.js';
 import { db } from '../db/client.js';
 import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user, type LeadAd, type ConsentWay } from '../db/schema/index.js';
 import { kindOf } from '../modules/capture-kinds.js';
@@ -379,9 +380,9 @@ export async function ingestLead(
     // A phone number or e-mail the earlier lead was missing is filled in.
     const fill = { ...(phone ? { phone: sql`coalesce(${lead.phone}, ${phone})` } : {}), ...(email ? { email: sql`coalesce(${lead.email}, ${email})` } : {}) };
     const [open] = await tx
-      .select({ id: lead.id, nextFollowUpAt: lead.nextFollowUpAt })
+      .select({ id: lead.id, status: lead.status, nextFollowUpAt: lead.nextFollowUpAt })
       .from(lead)
-      .where(and(eq(lead.workspaceId, source.workspaceId), or(...matchers), sql`${lead.status} not in ('unqualified','converted')`))
+      .where(and(eq(lead.workspaceId, source.workspaceId), or(...matchers), isNull(lead.archivedAt), sql`(${lead.status} not in ('unqualified','converted') or ${inPipelineSql('"lead"')})`))
       .orderBy(sql`${lead.createdAt} desc`)
       .limit(1);
     if (open && !opts.isTest) {
@@ -392,7 +393,14 @@ export async function ingestLead(
         body: [`Enquired again through ${via}`, requirements].filter(Boolean).join('\n'),
       });
       const followUp = open.nextFollowUpAt && open.nextFollowUpAt < now() ? open.nextFollowUpAt : now();
-      await tx.update(lead).set({ updatedAt: now(), nextFollowUpAt: followUp, ...fill }).where(eq(lead.id, open.id));
+      // In the pipeline the follow-up is a task on the deal, so this one becomes a call to make now.
+      await tx.update(lead).set({ updatedAt: now(), ...(open.status === 'converted' ? {} : { nextFollowUpAt: followUp }), ...fill }).where(eq(lead.id, open.id));
+      if (open.status === 'converted') {
+        await tx.execute(sql`insert into task (workspace_id, number, title, deal_id, lead_id, assigned_to, due_at, priority, status)
+          select d.workspace_id, (select coalesce(max(number), 0) + 1 from task where workspace_id = d.workspace_id), 'Call ' || l.name, d.id, l.id, d.owner_id, ${now().toISOString()}::timestamptz, 'high', 'open'
+          from deal d join lead l on l.id = d.lead_id where l.id = ${open.id}
+            and not exists (select 1 from task t where t.deal_id = d.id and t.status = 'open' and t.title = 'Call ' || l.name)`);
+      }
       return finish({ outcome: 'merged', leadId: open.id, message: 'Added to an open lead with the same phone number or email.' });
     }
 

@@ -100,7 +100,7 @@ function TemplatePanel({ tpl, onClose, onSaved }: { tpl: MessageTemplate | null;
           <SelectField id="mt-channel" label={t.channel} options={Object.entries(t.channels).map(([key, label]) => ({ key, label }))} value={v.channel} onChange={(channel) => setV({ ...v, channel: (channel as 'whatsapp' | 'email') ?? 'whatsapp' })} />
           {v.channel === 'email' && <TextField id="mt-subject" label={t.subject} value={v.subject} onChange={(subject) => setV({ ...v, subject })} />}
           <TextAreaField id="mt-body" label={t.body} rows={8} value={v.body} onChange={(body) => setV({ ...v, body })} hint={t.intro} />
-          <div className="form-actions">
+          <div className="form-actions create-panel-foot">
             <Button appearance="subtle" onClick={onClose}>
               {labels.common.cancel}
             </Button>

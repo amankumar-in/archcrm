@@ -89,6 +89,8 @@ describe('project tools', () => {
     const po = (await call(app, owner, 'POST', '/api/purchase-orders', { projectId, vendorId: vendor?.id })).json().order;
     const save = await call(app, owner, 'PUT', `/api/purchase-orders/${po.id}`, {
       vendorName: 'Shree Plywood',
+      // Registered, so the GST is claimed back and the cost is the value before it.
+      vendorGstin: '27AAPFU0939F1ZV',
       orderDate: '2027-02-02',
       costCode: 'Carpentry',
       items: [{ description: 'BWP ply 18 mm', unit: 'sheet', quantity: 20, rate: 3000, gstRate: 18 }],

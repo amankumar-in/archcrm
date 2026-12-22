@@ -9,7 +9,7 @@ import { ChevronDownIcon } from '../ui/icons';
 type IconType = ComponentType<NewCoreIconProps>;
 type Item = { label: string; icon?: IconType; onClick: () => unknown } | false | null | undefined | '';
 
-export function MenuButton({ label, items, iconBefore, isDisabled }: { label: string; items: Item[]; iconBefore?: IconType; isDisabled?: boolean }) {
+export function MenuButton({ label, items, iconBefore, isDisabled, appearance, spacing }: { label: string; items: Item[]; iconBefore?: IconType; isDisabled?: boolean; appearance?: 'subtle'; spacing?: 'compact' }) {
   const list = items.filter((x): x is Exclude<Item, false | null | undefined | ''> => Boolean(x));
   if (!list.length) return null;
   return (
@@ -17,7 +17,7 @@ export function MenuButton({ label, items, iconBefore, isDisabled }: { label: st
       placement="bottom-end"
       shouldRenderToParent
       trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-        <Button {...props} ref={triggerRef} iconBefore={iconBefore} isDisabled={isDisabled} iconAfter={ChevronDownIcon}>
+        <Button {...props} ref={triggerRef} appearance={appearance} spacing={spacing} iconBefore={iconBefore} isDisabled={isDisabled} iconAfter={ChevronDownIcon}>
           {label}
         </Button>
       )}

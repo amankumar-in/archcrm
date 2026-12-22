@@ -495,7 +495,6 @@ export const hi: Translation = {
     reportDate: 'तारीख़',
     reportStage: 'किस चरण पर काम हुआ',
     workDone: 'आज क्या काम हुआ',
-    workDoneHint: 'जैसे: किचन के बेस यूनिट लगे, बेडरूम 2 में वार्डरोब के शटर लगे।',
     manpower: 'साइट पर कितने लोग',
     materials: 'आया माल',
     issues: 'दिक्कतें या रुकावट',

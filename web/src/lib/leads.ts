@@ -111,6 +111,9 @@ export function useMembers() {
   return useQuery({ queryKey: ['members'], queryFn: () => api<{ members: Member[]; teams: OrgTeam[]; sees: string[] | null }>('/api/members') });
 }
 
+/** The statuses to choose from: "Qualified" is no longer one, and what is still in it reads as Contacted. */
+export const statusChoices = (options: LeadOptions | undefined) => (options?.statuses ?? []).filter((x) => x.key !== 'qualified');
+
 export const labelOf = (list: Option[] | undefined, key: string | null | undefined) =>
   (key && list?.find((o) => o.key === key)?.label) || key || '';
 

@@ -4,7 +4,7 @@ import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '..
 import SectionMessage from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice, Loading, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -38,7 +38,6 @@ import { CrossIcon } from '../../ui/icons';
 import { ChevronLeftIcon } from '../../ui/icons';
 import { ChevronRightIcon } from '../../ui/icons';
 import { IconButton } from '../../ui/Button';
-import { createPortal } from 'react-dom';
 
 const t = labels.calendar;
 
@@ -296,11 +295,13 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const [clashSeen, setClashSeen] = useState('');
   const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
   const [askInvite, setAskInvite] = useState<Scope | 'none' | null>(null);
-  const [pane, setPane] = useState<'details' | 'find'>('details');
+  const [findOpen, setFindOpen] = useState(false);
   const [moreOptions, setMoreOptions] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [customBackup, setCustomBackup] = useState<Draft | null>(null);
   const [findDayOffset, setFindDayOffset] = useState(0);
+  // The grid opens below the fold of the window: bring it up.
+  const intoView = useCallback((el: HTMLDivElement | null) => el?.scrollIntoView({ block: 'nearest' }), []);
 
   // The client is the person behind the linked lead, deal or project, else the first person from Contacts on it.
   const linked = d.projectId ? (['projectId', d.projectId, `/app/projects/${d.projectId}`] as const) : d.dealId ? (['dealId', d.dealId, `/app/pipeline/${d.dealId}`] as const) : d.leadId ? (['leadId', d.leadId, `/app/leads/${d.leadId}`] as const) : null;
@@ -460,6 +461,8 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const repeatLabel = (key: string) => repeatWords(key || null, dayDate);
   const zoneName = (z: string) => `${new Intl.DateTimeFormat('en-IN', { timeZone: z, timeZoneName: 'long' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value ?? z} (${z.split('/').pop()?.replace('_', ' ')})`;
   const guestIds = [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x));
+  // Guests besides yourself and the client; with none there is nothing to count or list.
+  const others = d.attendees.length + d.guestContacts.filter((g) => g.id !== person?.id).length;
   const responses = data?.event.responses ?? {};
   const findDay = (() => {
     const x = new Date(`${d.day}T12:00:00`);
@@ -469,7 +472,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const findQ = useQuery({
     queryKey: ['calendar-busy-find', findDay, d.timeZone, guestIds.join(',')],
     queryFn: () => api<{ busy: BusySlot[] }>(`/api/calendar/busy?start=${encodeURIComponent(zonedInstant(findDay, '00:00', d.timeZone).toISOString())}&end=${encodeURIComponent(zonedInstant(findDay, '23:59', d.timeZone).toISOString())}&people=${guestIds.join(',')}${data ? `&exclude=${data.event.id}` : ''}`),
-    enabled: pane === 'find' && Boolean(d.day) && guestIds.length > 0,
+    enabled: findOpen && Boolean(d.day) && guestIds.length > 0,
   });
   /** Row in the 7 AM to 9 PM grid (2 is 7:00), clamped to the grid. */
   const slotRow = (iso: string) => {
@@ -480,10 +483,12 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
     return Math.max(2, Math.min(58, (hh - 7) * 4 + Math.floor(mm / 15) + 2));
   };
 
-  // Google Calendar's full event page: × and the title across the top, Save at the right; event details on the
-  // left with the date row, time zone, repeat and notifications; guests on the right.
-  return createPortal(
-    <div className="ev-page" role="dialog" aria-modal="true" aria-label={isNew ? t.newEvent : t.editEvent}>
+  // The one window every form uses: what, who, when and where, then Cancel and the main button at the bottom right.
+  return (
+    <ModalDialog onClose={() => void tryClose()}>
+      <ModalHeader>
+        <ModalTitle>{isNew ? t.newEvent : data.event.title}</ModalTitle>
+      </ModalHeader>
       <form
         className="ev-form"
         id="event-form"
@@ -493,30 +498,75 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
           void save();
         }}
       >
-        <header className="ev-top">
-          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={() => void tryClose()} />
-          {confirmDialog}
-          <input className="ev-title" aria-label={t.eventTitle} placeholder={t.addTitle} value={d.title} disabled={!editable} onChange={(e) => setD({ ...d, title: e.currentTarget.value })} />
-          {!isNew && editable && can('calendar.delete') && (
-            <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete || occurrence ? void remove() : setConfirmDelete(true))}>
-              {confirmDelete ? t.deleteConfirm : labels.common.delete}
-            </Button>
+        <ModalBody>
+          <ErrorNotice error={error} />
+          {!editable && !isNew && (
+            <SectionMessage appearance="information">
+              <p>{t.readOnly}</p>
+            </SectionMessage>
           )}
-          {editable && (
-            <Button type="submit" appearance={clashes.length > 0 && clashSeen === clashKey ? 'warning' : 'primary'} isLoading={saving} isDisabled={Boolean(timeError)}>
-              {clashes.length > 0 && clashSeen === clashKey ? t.saveAnyway : labels.common.save}
-            </Button>
-          )}
-        </header>
-        {errors.title && <p className="text-danger ev-err">{errors.title}</p>}
-        <ErrorNotice error={error} />
-        {!editable && !isNew && (
-          <SectionMessage appearance="information">
-            <p>{t.readOnly}</p>
-          </SectionMessage>
-        )}
-        <fieldset className="fieldset ev-body" disabled={!editable}>
-          <div className="ev-main">
+          <fieldset className="fieldset create-form" disabled={!editable}>
+            <TextField id="ev-title" label={t.eventTitle} value={d.title} error={errors.title} onChange={(title) => setD({ ...d, title })} />
+                <SelectField id="ev-type" label={t.type} options={typeOptions} value={d.type} onChange={(type) => setD({ ...d, type: type ?? 'client_meeting', allDay: type === 'leave' ? true : d.allDay })} />
+                <ClientSearch optional chosen={client} to={linked?.[2] ?? (person && `/app/contacts/${person.id}`)} onPick={pickClient} />
+            {d.type === 'client_meeting' && (d.leadId || d.dealId) && (
+              <Checkbox label={labels.clientReminders.optOut} isChecked={d.noClientReminder} onChange={(e) => setD({ ...d, noClientReminder: e.currentTarget.checked })} />
+            )}
+            {!isNew && (d.leadId || d.dealId) && (
+              <div>
+                <Button onClick={invite}>{t.inviteClient}</Button>
+              </div>
+            )}
+            <div className="field">
+              <label htmlFor="ev-guest-add" className="field-legend">{t.addGuests}</label>
+              <AsyncSelect className="is-search"
+                inputId="ev-guest-add"
+                cacheOptions
+                defaultOptions
+                placeholder={t.guestSearch}
+                value={null}
+                loadOptions={(input: string) => findGuests(input, { users: [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x)), contacts: d.guestContacts.map((g) => g.id) })}
+                onChange={(o) => {
+                  const v = o as GuestOption | null;
+                  if (v?.team) setD({ ...d, attendees: [...d.attendees, v.value] });
+                  else if (v) setD({ ...d, guestContacts: [...d.guestContacts, { id: v.value, name: v.name }] });
+                }}
+                menuPosition="fixed"
+                menuPortalTarget={document.body}
+                classNamePrefix="modal-select"
+              />
+            </div>
+            {others > 0 && <p className="muted">{t.guestCount(guestIds.length + d.guestContacts.length - (person ? 1 : 0), guestIds.filter((g) => g === d.ownerId || responses[g] === 'yes').length)}</p>}
+            {others > 0 && (
+            <ul className="ev-guests">
+              {guestIds.map((g) => {
+                const m = members.find((x) => x.userId === g);
+                const ans = g === d.ownerId ? 'yes' : responses[g];
+                return (
+                  <li key={g}>
+                    <span className={`gc-rsvp-badge${ans ? ` is-${ans}` : ''}`}>
+                      <span className="ev-avatar">{(m?.name ?? '?').split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
+                    </span>
+                    <span className="ev-guest-name">
+                      {m?.name ?? g}
+                      <span className="muted">{g === d.ownerId ? t.organiser : ans ? t.answers[ans] : t.awaiting}</span>
+                    </span>
+                    {g !== d.ownerId && editable && <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeGuest(m?.name ?? '')} onClick={() => setD({ ...d, attendees: d.attendees.filter((x) => x !== g) })} />}
+                  </li>
+                );
+              })}
+              {d.guestContacts.filter((g) => g.id !== person?.id).map((g) => (
+                <li key={g.id}>
+                  <span className="ev-avatar is-contact">{g.name.split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
+                  <span className="ev-guest-name">
+                    <Link to={`/app/contacts/${g.id}`}>{g.name}</Link>
+                    <span className="muted">{t.contactWord}</span>
+                  </span>
+                  {editable && <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeGuest(g.name)} onClick={() => setD({ ...d, guestContacts: d.guestContacts.filter((x) => x.id !== g.id) })} />}
+                </li>
+              ))}
+            </ul>
+            )}
             {/* Google's date line, each part pressed to change it: the day, from, to, and the last day when there is one. */}
             <div className="ev-when">
               <DayPick id="ev-day" label={t.startDate} value={d.day} onChange={(v) => setD({ ...d, day: v, endDay: d.endDay < v || d.endDay === d.day ? v : d.endDay })} />
@@ -545,7 +595,6 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
               )}
               <Checkbox label={t.allDay} isChecked={d.allDay} onChange={(e) => setD({ ...d, allDay: e.currentTarget.checked, endDay: d.endDay < d.day ? d.day : d.endDay })} />
             </div>
-            {(timeError || errors.end) && <p className="text-danger ev-err">{timeError ?? errors.end}</p>}
             <div className="ev-optrow">
               <TextSelect
                 label={t.repeat}
@@ -561,7 +610,9 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   } else setD({ ...d, recurrence: v === 'none' || !v ? '' : v, recurrenceInterval: 1, recurrenceDays: [], ends: 'never', recurrenceCount: '', recurrenceUntil: '' });
                 }}
               />
+              <Button appearance="subtle" isSelected={findOpen} aria-expanded={findOpen} onClick={() => setFindOpen(!findOpen)}>{t.findTime}</Button>
             </div>
+            {(timeError || errors.end) && <p className="text-danger ev-err">{timeError ?? errors.end}</p>}
             {customOpen && (
               <section className="ev-custom" aria-label={t.custom}>
                 <div className="ev-row">
@@ -603,15 +654,8 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 </div>
               </section>
             )}
-            <div className="chips" role="tablist">
-              {(['details', 'find'] as const).map((k) => (
-                <button key={k} type="button" role="tab" aria-selected={pane === k} className={pane === k ? 'chip is-on' : 'chip'} onClick={() => setPane(k)}>
-                  {t.panes[k]}
-                </button>
-              ))}
-            </div>
-            {pane === 'find' ? (
-              <div className="ev-find" aria-label={t.panes.find}>
+            {findOpen && (
+              <div ref={intoView} className="ev-find" aria-label={t.findTime}>
                 {/* Google's Find a time: the day as a grid, one column per guest, busy time in grey and this meeting in
                     blue; click a free slot to move the meeting there. */}
                 <div className="ev-find-nav">
@@ -657,8 +701,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   ))}
                 </div>
               </div>
-            ) : (
-              <>
+            )}
                 {clashes.length > 0 && (
                   <SectionMessage appearance="warning" title={t.busyTitle}>
                     <ul className="plain-list">
@@ -668,8 +711,6 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                     </ul>
                   </SectionMessage>
                 )}
-                <SelectField id="ev-type" label={t.type} options={typeOptions} value={d.type} onChange={(type) => setD({ ...d, type: type ?? 'client_meeting', allDay: type === 'leave' ? true : d.allDay })} />
-                <ClientSearch optional chosen={client} to={linked?.[2] ?? (person && `/app/contacts/${person.id}`)} onPick={pickClient} />
                 <TextField id="ev-location" label={t.location} value={d.location} onChange={(location) => setD({ ...d, location })} />
                 <TextAreaField id="ev-notes" label={t.description} value={d.notes} onChange={(notes) => setD({ ...d, notes })} />
                 {/* What, who, when and where are above. The rest is for the odd meeting. */}
@@ -719,66 +760,24 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                     </div>
                   </>
                 )}
-              </>
+          </fieldset>
+        </ModalBody>
+        {editable && (
+          <ModalFooter>
+            {!isNew && can('calendar.delete') && (
+              <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete || occurrence ? void remove() : setConfirmDelete(true))}>
+                {confirmDelete ? t.deleteConfirm : labels.common.delete}
+              </Button>
             )}
-          </div>
-          <aside className="ev-side">
-            {d.type === 'client_meeting' && (d.leadId || d.dealId) && (
-              <Checkbox label={labels.clientReminders.optOut} isChecked={d.noClientReminder} onChange={(e) => setD({ ...d, noClientReminder: e.currentTarget.checked })} />
-            )}
-            <h2 className="ev-side-title">{t.guests}</h2>
-            <div className="field">
-              <label htmlFor="ev-guest-add" className="field-legend">{t.addGuests}</label>
-              <AsyncSelect className="is-search"
-                inputId="ev-guest-add"
-                cacheOptions
-                defaultOptions
-                placeholder={t.guestSearch}
-                value={null}
-                loadOptions={(input: string) => findGuests(input, { users: [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x)), contacts: d.guestContacts.map((g) => g.id) })}
-                onChange={(o) => {
-                  const v = o as GuestOption | null;
-                  if (v?.team) setD({ ...d, attendees: [...d.attendees, v.value] });
-                  else if (v) setD({ ...d, guestContacts: [...d.guestContacts, { id: v.value, name: v.name }] });
-                }}
-                menuPosition="fixed"
-                menuPortalTarget={document.body}
-                classNamePrefix="modal-select"
-              />
-            </div>
-            <p className="muted">{t.guestCount(guestIds.length + d.guestContacts.length - (person ? 1 : 0), guestIds.filter((g) => g === d.ownerId || responses[g] === 'yes').length)}</p>
-            <ul className="ev-guests">
-              {guestIds.map((g) => {
-                const m = members.find((x) => x.userId === g);
-                const ans = g === d.ownerId ? 'yes' : responses[g];
-                return (
-                  <li key={g}>
-                    <span className={`gc-rsvp-badge${ans ? ` is-${ans}` : ''}`}>
-                      <span className="ev-avatar">{(m?.name ?? '?').split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
-                    </span>
-                    <span className="ev-guest-name">
-                      {m?.name ?? g}
-                      <span className="muted">{g === d.ownerId ? t.organiser : ans ? t.answers[ans] : t.awaiting}</span>
-                    </span>
-                    {g !== d.ownerId && editable && <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeGuest(m?.name ?? '')} onClick={() => setD({ ...d, attendees: d.attendees.filter((x) => x !== g) })} />}
-                  </li>
-                );
-              })}
-              {d.guestContacts.filter((g) => g.id !== person?.id).map((g) => (
-                <li key={g.id}>
-                  <span className="ev-avatar is-contact">{g.name.split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
-                  <span className="ev-guest-name">
-                    <Link to={`/app/contacts/${g.id}`}>{g.name}</Link>
-                    <span className="muted">{t.contactWord}</span>
-                  </span>
-                  {editable && <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeGuest(g.name)} onClick={() => setD({ ...d, guestContacts: d.guestContacts.filter((x) => x.id !== g.id) })} />}
-                </li>
-              ))}
-            </ul>
-            {!isNew && (d.leadId || d.dealId) && <Button onClick={invite}>{t.inviteClient}</Button>}
-          </aside>
-        </fieldset>
+            <span className="fill" />
+            <Button appearance="subtle" onClick={() => void tryClose()}>{labels.common.cancel}</Button>
+            <Button type="submit" appearance={clashes.length > 0 && clashSeen === clashKey ? 'warning' : 'primary'} isLoading={saving} isDisabled={Boolean(timeError)}>
+              {clashes.length > 0 && clashSeen === clashKey ? t.saveAnyway : labels.common.save}
+            </Button>
+          </ModalFooter>
+        )}
       </form>
+      {confirmDialog}
       {askInvite && (
         <ModalDialog onClose={() => setAskInvite(null)} width="small">
           <ModalHeader>
@@ -821,8 +820,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
           </ModalFooter>
         </ModalDialog>
       )}
-    </div>,
-    document.body,
+    </ModalDialog>
   );
 }
 

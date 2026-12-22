@@ -168,22 +168,44 @@
 }
 
 /* The next follow-up. */
-.follow-bar {
+
+/* The next follow-up, first among what is planned. */
+.follow-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-125, 0.625rem) var(--ds-space-150);
-  padding: var(--ds-space-150) var(--ds-space-200);
+  gap: var(--ds-space-050) var(--ds-space-125, 0.625rem);
 }
 
-.follow-bar.is-late {
-  border-color: var(--ds-background-danger-hovered);
-  background-color: var(--ds-background-danger);
+@media (width < 48rem) {
+  /* The date takes its own line under the words. */
+  .follow-row > .when {
+    flex-basis: 100%;
+  }
 }
 
-.follow-bar > .item-main {
-  min-inline-size: 13rem;
+.value-edit {
+  display: inline-flex;
+  gap: var(--ds-space-075);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
+
+.value-edit:hover {
+  text-decoration: underline;
+}
+
+.value-edit > svg {
+  color: var(--ds-icon-subtle);
+}
+
+
 
 /* ---------- Side column cards ---------- */
 .rec-side .hs-card,
@@ -431,9 +453,6 @@ details.linked-line > summary {
     padding: var(--ds-space-125, 0.625rem) var(--ds-space-175, 0.875rem);
   }
 
-  .follow-bar > .chips {
-    flex-basis: 100%;
-  }
 }
 
 @media (width < 48rem) {
@@ -596,8 +615,9 @@ details.linked-line > summary {
   list-style: none;
 }
 
-.stage-cell {
+.stage-steps > .stage-cell {
   display: flex;
+  margin: 0;
   flex: 1 1 0;
   min-inline-size: 0;
 }
@@ -1152,14 +1172,6 @@ details.linked-line > summary {
   .status-path .chip {
     flex: none;
   }
-
-  .up-head {
-    gap: var(--ds-space-050);
-  }
-
-  .up-head > .btn {
-    padding-inline: var(--ds-space-075);
-  }
 }
 
 /* What has happened: an icon, the words, and a quiet line with when and by whom. */
@@ -1401,12 +1413,39 @@ details.linked-line > summary {
   grid-column: 1 / -1;
 }
 
-/* Upcoming: its three ways to add move under the title, together, rather than run into it. */
-.up-head {
-  flex-wrap: wrap;
-  column-gap: var(--ds-space-100);
+/* A project on a phone: More stays at the edge of the tab row, and past Overview the header is just the name. */
+.rec-phone .hub-tabs > :last-child {
+  position: sticky;
+  inset-inline-end: 0;
+  background-color: var(--app-page, var(--ds-surface-sunken));
+  padding-inline-start: var(--ds-space-100);
 }
 
-.up-head > .card-title {
-  padding-inline-end: var(--ds-space-200);
+.rec-phone.is-compact .rec-id > :is(.hs-sub, .hs-line),
+.rec-phone.is-compact .rec-id > .hs-avatar {
+  display: none;
+}
+
+.rec-phone.is-compact .rec-id > :not(.hs-avatar) {
+  grid-column: auto;
+}
+
+/* A payment schedule's lines run the whole row. */
+.ptable tbody th,
+.ptable tfoot th {
+  padding-block: var(--ds-space-125);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.rec-phone .hub-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.rec-phone .hub-tabs > * {
+  flex: none;
+}
+
+.ptable th > .btn {
+  padding-inline: 0;
 }

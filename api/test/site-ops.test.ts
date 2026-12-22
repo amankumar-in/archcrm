@@ -50,7 +50,7 @@ describe('site operations', () => {
     expect((await call(app, owner, 'POST', '/api/purchase-orders', { vendorId, fromRequest: mr.id })).statusCode).toBe(400);
 
     // Price and send it, then the site receives 18 sheets: that is the stock on site.
-    await call(app, owner, 'PUT', `/api/purchase-orders/${po.id}`, { projectId, vendorId, vendorName: 'Shree Plywood', vendorState: 'MH', orderDate: today, items: [{ description: 'BWP plywood 18 mm', unit: 'sheet', quantity: 20, rate: 3000, gstRate: 18 }] });
+    await call(app, owner, 'PUT', `/api/purchase-orders/${po.id}`, { projectId, vendorId, vendorName: 'Shree Plywood', vendorGstin: '27AAPFU0939F1ZV', vendorState: 'MH', orderDate: today, items: [{ description: 'BWP plywood 18 mm', unit: 'sheet', quantity: 20, rate: 3000, gstRate: 18 }] });
     await call(app, owner, 'POST', `/api/purchase-orders/${po.id}/status`, { status: 'sent' });
     const item = (await call(app, owner, 'GET', `/api/purchase-orders/${po.id}`)).json().items[0];
     expect((await call(app, supervisor, 'POST', `/api/purchase-orders/${po.id}/receipts`, { receivedOn: today, lines: [{ itemId: item.id, quantity: 18 }] })).statusCode).toBe(201);

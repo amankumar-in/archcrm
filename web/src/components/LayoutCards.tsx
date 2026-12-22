@@ -12,6 +12,7 @@ export function LayoutCards({
   object,
   pipelineId,
   standard,
+  before,
   extra,
   footer,
   body,
@@ -23,6 +24,8 @@ export function LayoutCards({
   pipelineId?: string | null;
   /** Each standard field as its <dt> and <dd>, or nothing when this record has no use for it. */
   standard: Record<string, ReactNode>;
+  /** Rows at the top of the first card. */
+  before?: ReactNode;
   /** Rows of the first card that a layout can't move, such as the branch. */
   extra?: ReactNode;
   footer?: ReactNode;
@@ -55,6 +58,7 @@ export function LayoutCards({
             <HsCard title={sectionTitle(s, object)} action={about ? action : undefined}>
               {(about && body) || (
                 <dl className="details hs-props">
+                  {about && before}
                   {rows.map((x) => (
                     <Fragment key={x.key}>{x.node}</Fragment>
                   ))}

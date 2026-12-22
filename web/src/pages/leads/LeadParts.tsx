@@ -28,6 +28,7 @@ export interface LeadVisit {
   outcome: string | null;
   nextStep: string | null;
   photoCount: number;
+  address?: string | null;
 }
 export interface LeadPhoto {
   id: string;
@@ -127,6 +128,19 @@ export function LogActivity({ followUpAt, url, options, onSaved, initialKind = n
 type Item = { key: string; at: string; kind: 'call' | 'note' | 'email' | 'whatsapp' | 'instagram' | 'messenger' | 'meeting' | 'visit' | 'quote' | 'system'; title: string; body?: string; chip?: string; photos?: LeadPhoto[]; extra?: number; link?: string; who?: string | null };
 const FILTERS = ['all', 'call', 'note', 'visit', 'email'] as const;
 
+/** A move taken back within a few minutes (Undo) left nothing to read about: both lines go. */
+function withoutUndone(rows: LeadActivity[]) {
+  const move = (a: LeadActivity) => /^Moved from (.+) to (.+)$/.exec(a.body);
+  const gone = new Set<string>();
+  const moves = rows.filter(move).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  for (let i = 1; i < moves.length; i += 1) {
+    const [there, back] = [moves[i - 1]!, moves[i]!];
+    const [x, y] = [move(there)!, move(back)!];
+    if (!gone.has(there.id) && x[1] === y[2] && x[2] === y[1] && Date.parse(back.createdAt) - Date.parse(there.createdAt) < 5 * 60_000) gone.add(there.id).add(back.id);
+  }
+  return rows.filter((a) => !gone.has(a.id));
+}
+
 /** What happened on a lead: calls, notes, messages, visits with their photos, and quotations sent. What is still to come is under Upcoming. */
 export function ActivityTimeline({ activities, visits, photos, quotes, options }: { activities: LeadActivity[]; visits: LeadVisit[]; photos: LeadPhoto[]; quotes: LeadQuote[]; options?: LeadOptions }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
@@ -136,7 +150,7 @@ export function ActivityTimeline({ activities, visits, photos, quotes, options }
   // The app writes a line when a visit is booked and when it is finished; the visit's own entry says both, with its photos.
   const told = new Set(visits.map((v) => visitNumber(v.number)));
   const items: Item[] = [
-    ...activities.filter((a) => !(/^Site visit (SV-\d+)/.test(a.body) && told.has(/SV-\d+/.exec(a.body)![0]))).map((a): Item => {
+    ...withoutUndone(activities).filter((a) => !(/^Site visit (SV-\d+)/.test(a.body) && told.has(/SV-\d+/.exec(a.body)![0]))).map((a): Item => {
       const kind = (['call', 'note', 'email', 'whatsapp', 'instagram', 'messenger', 'meeting'] as const).find((k) => k === a.type) ?? 'system';
       if (a.type === 'whatsapp' && a.outcome === 'received') return { key: a.id, at: a.createdAt, kind, title: r.whatsappReceived, body: a.body };
       if ((a.type === 'instagram' || a.type === 'messenger') && a.outcome) return { key: a.id, at: a.createdAt, kind, title: a.outcome === 'received' ? r.socialReceived(labels.inbox.channels[a.type]!) : labels.inbox.fromApp(labels.inbox.channels[a.type]!), body: a.body };
@@ -164,7 +178,7 @@ export function ActivityTimeline({ activities, visits, photos, quotes, options }
   const matches = (x: Item) => filter === 'all' || x.kind === filter || (filter === 'email' && ['whatsapp', 'instagram', 'messenger'].includes(x.kind));
   const past = items
     .filter((x) => matches(x) && !(x.kind === 'visit' && !visits.find((v) => v.id === x.key && v.status !== 'scheduled') && Date.parse(x.at) > now))
-    .sort((a, z) => z.at.localeCompare(a.at));
+    .sort((a, z) => Date.parse(z.at) - Date.parse(a.at));
   return (
     <>
       {items.length > 8 && (

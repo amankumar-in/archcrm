@@ -11,6 +11,7 @@ import { Link, useLocation } from 'react-router';
 import { listPosition } from '../lib/list-nav';
 import { labels } from '../labels';
 import { useIsMobile } from '../shell/use-is-mobile';
+import { useBringIn } from '../lib/use-bring-in';
 
 const h = labels.hsRecord;
 
@@ -79,6 +80,7 @@ export function HsRecord({
   bare?: boolean;
 }) {
   const isMobile = useIsMobile();
+  const bar = useBringIn(active);
   const [phoneTab, setPhoneTab] = useState<'activity' | 'associations' | 'about'>('activity');
   // Kept in the record's "more" menu as "Hide the side column" (see useSideColumn).
   const sideOpen = useSideColumn()[0];
@@ -109,7 +111,7 @@ export function HsRecord({
     </div>
   );
   const tabRow = (
-    <div className={hub ? 'tabs tabs-line hub-tabs' : 'tabs tabs-line rec-tabs'} role="tablist" aria-label={h.sections}>
+    <div ref={bar} className={hub ? 'tabs tabs-line tabs-scroll hub-tabs' : 'tabs tabs-line rec-tabs'} role="tablist" aria-label={h.sections}>
       {tabs.map((t) =>
         t.items ? (
           <DropdownMenu<HTMLButtonElement>
@@ -152,12 +154,35 @@ export function HsRecord({
     </section>
   );
 
+  if (isMobile && hub) {
+    // Past its first section a hub is its name and its tabs: the work starts near the top of the screen.
+    const home = active === tabs[0]?.key;
+    return (
+      <div className={home ? 'rec rec-phone' : 'rec rec-phone is-compact'}>
+        <div className="rec-top">
+          <LinkIconButton href={back.to} icon={ChevronLeftIcon} label={back.label} appearance="subtle" isTooltipDisabled />
+          <div className="rec-id">{highlight}</div>
+          {more}
+        </div>
+        {home && acts}
+        {home && strip}
+        {tabRow}
+        {lead}
+        {work}
+        {(about || right) && (
+          <div className="rec-side">
+            {about}
+            {right}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (isMobile) {
     // One column: who it is, what you can do, where the job stands, then one wrapped row of sections.
     const first = allTabs[0];
-    const chips: Array<{ key: string; label: string; count?: number }> = hub
-      ? allTabs
-      : [
+    const chips: Array<{ key: string; label: string; count?: number }> = [
           { key: first?.key ?? 'activity', label: first?.label ?? h.phoneTabs.activity },
           { key: '~about', label: h.phoneTabs.about },
           // A record made of cards keeps its details and linked cards together under Details.
@@ -214,14 +239,8 @@ export function HsRecord({
         </div>
         {phoneTab === 'activity' && (
           <>
-            {(hub || active === first?.key) && lead}
+            {active === first?.key && lead}
             {work}
-            {hub && (about || right) && (
-              <div className="rec-side">
-                {about}
-                {right}
-              </div>
-            )}
           </>
         )}
         {phoneTab === 'associations' && <div className="rec-side">{right}</div>}

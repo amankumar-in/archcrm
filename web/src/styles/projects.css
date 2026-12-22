@@ -163,9 +163,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-075);
-  padding: var(--ds-space-050) var(--ds-space-100);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
+  padding-block: var(--ds-space-050);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
 }
 
 .crew-trade {

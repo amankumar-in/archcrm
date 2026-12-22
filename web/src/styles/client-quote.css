@@ -313,6 +313,7 @@
 
 .cq-bank {
   margin: var(--ds-space-150) 0 0;
+  padding: 0;
 }
 
 .cq-bank dt {
@@ -420,4 +421,19 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* On a phone the bar keeps the two answers; the question is a link at the end of the page. */
+.cq-foot-ask {
+  display: none;
+}
+
+@media (width < 40rem) {
+  .cq-bar-ask {
+    display: none;
+  }
+
+  .cq-foot-ask {
+    display: inline;
+  }
 }

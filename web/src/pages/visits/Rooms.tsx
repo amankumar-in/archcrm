@@ -12,7 +12,6 @@ import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import Button, { IconButton } from '../../ui/Button';
 import { AddIcon, EditIcon } from '../../ui/icons';
-import { Picks } from '../../ui/Picks';
 import { RoomFeatures } from './RoomFeatures';
 
 const v = labels.visits;
@@ -101,7 +100,11 @@ function RoomLine({ visit, room, rooms, onDone }: { visit: VisitRef; room?: Room
   return (
     <form ref={line} className="room-line" noValidate onKeyDown={walkOnEnter} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <ErrorNotice error={error} />
-      {!room && left.length > 0 && !r.name && <Picks label={v.roomName} options={left.slice(0, 6).map((x) => ({ key: x, label: x }))} value={null} onChange={(x) => { name(x); focus('lengthFt'); }} />}
+      {!room && left.length > 0 && !r.name && (
+        <span className="line-picks" role="group" aria-label={v.roomName}>
+          {left.slice(0, 6).map((x) => <button key={x} type="button" className="pick" onClick={() => { name(x); focus('lengthFt'); }}>{x}</button>)}
+        </span>
+      )}
       <div className="room-boxes">
         <TextField id={`room-name-${id}`} label={v.roomName} value={r.name} onChange={name} error={errors.name} autoComplete="off" suggestions={v.roomSuggestions} />
         {dims.map(([k, label]) => {
