@@ -2923,6 +2923,7 @@ const en = {
     portalProjects: 'Your projects',
   },
   visits: {
+    overdueTab: 'Overdue',
     landmark: 'Landmark',
     landmarkHint: 'For example, near Hanuman Mandir or opposite the petrol pump.',
     gateNote: 'Gate pass or security contact',

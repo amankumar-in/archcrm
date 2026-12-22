@@ -42,6 +42,7 @@ export function VisitsList() {
   };
   const tabs = [
     { key: 'today', label: v.today },
+    { key: 'overdue', label: v.overdueTab },
     { key: 'upcoming', label: v.upcoming },
     { key: 'past', label: v.past },
   ];

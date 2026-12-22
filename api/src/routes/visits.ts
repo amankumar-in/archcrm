@@ -139,7 +139,7 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.view');
     const q = z
       .object({
-        range: z.enum(['today', 'upcoming', 'past', 'all']).default('upcoming'),
+        range: z.enum(['today', 'overdue', 'upcoming', 'past', 'all']).default('upcoming'),
         assigned: z.enum(['me', 'all']).default('all'),
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
@@ -161,9 +161,10 @@ export async function visitRoutes(app: FastifyInstance) {
     if (q.leadId) filters.push(eq(siteVisit.leadId, q.leadId));
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
     if (q.projectId) filters.push(eq(siteVisit.projectId, q.projectId));
-    // Today also shows overdue visits that are still open, so nothing booked is forgotten.
+    // Today is today only; visits from earlier days still not done are their own Overdue view (Salesforce, HubSpot).
     if (q.day) q.range = 'all';
-    if (q.range === 'today') filters.push(or(and(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`)), and(lt(siteVisit.scheduledAt, sqlStartOfTodayIst()), sql`${siteVisit.status} in ('scheduled','checked_in')`)));
+    if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
+    if (q.range === 'overdue') filters.push(lt(siteVisit.scheduledAt, sqlStartOfTodayIst()), sql`${siteVisit.status} in ('scheduled','checked_in')`);
     // Upcoming: still to happen (scheduled or in progress) from today on.
     // Past: anything before today, plus visits already finished today (completed, cancelled, not available).
     if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), sql`${siteVisit.status} in ('scheduled','checked_in')`);
