@@ -36,6 +36,14 @@ export const task = pgTable(
     /** Values of the firm's custom fields, keyed by field key. */
     custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     watchers: text('watchers').array().notNull().default([]),
+    /**
+     * Repeat rule (Asana's Set to repeat): every n days, weeks (on weekdays 0-6, Sunday 0), months or years from the
+     * due date, or n days after it is done. Ticking it done creates the next one.
+     */
+    recurrence: jsonb('recurrence').$type<{ every: 'day' | 'week' | 'month' | 'year' | 'after_done'; interval: number; weekdays?: number[] } | null>(),
+    /** Remind the assignee this many minutes before the due time (0 = at the due time). */
+    remindBefore: integer('remind_before'),
+    reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
     /** Tasks that must be finished first (Jira's "is blocked by", Asana's dependencies). */
     blockedBy: uuid('blocked_by').array().notNull().default([]),
     dueAt: timestamp('due_at', { withTimezone: true }),

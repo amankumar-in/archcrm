@@ -3,6 +3,7 @@ import { dragAnnouncements } from '../../lib/dragAnnounce';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import RefreshIcon from '@atlaskit/icon/core/refresh';
 import FlagIcon from '@atlaskit/icon/core/flag';
 import LocationIcon from '@atlaskit/icon/core/location';
 import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
@@ -1399,6 +1400,11 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
       <div className="tcard-title">
         {task.title}
         {task.blocked && <span className="tcard-blocked" title={b.blockedTip}>{b.blocked}</span>}
+        {task.recurring && (
+          <span className="tcard-flag" title={b.repeatsTip}>
+            <RefreshIcon label={b.repeatsTip} size="small" color="currentColor" />
+          </span>
+        )}
         {task.flagged && (
           <span className="tcard-flag">
             <FlagIcon label={b.flagged} size="small" color="currentColor" />

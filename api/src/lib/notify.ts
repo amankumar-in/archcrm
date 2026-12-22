@@ -19,7 +19,7 @@ export const pushConfigured = () => Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PR
 if (pushConfigured()) webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY!, env.VAPID_PRIVATE_KEY!);
 
 export function categoryOf(kind: string): (typeof notifyCategories)[number] {
-  if (kind === 'assigned') return 'assignments';
+  if (kind === 'assigned' || kind === 'due' || kind === 'due_digest') return 'assignments';
   if (kind === 'mentioned') return 'mentions';
   if (kind === 'comment' || kind === 'commented') return 'comments';
   if (kind === 'accepted' || kind === 'rejected') return 'quotations';

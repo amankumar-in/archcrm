@@ -76,7 +76,46 @@ const fields = {
   flagged: z.boolean().optional(),
   location: z.string().trim().max(120).nullish().transform((v) => v || null),
   parentId: z.uuid().nullish(),
+  recurrence: z
+    .object({ every: z.enum(['day', 'week', 'month', 'year', 'after_done']), interval: z.number().int().min(1).max(365), weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional() })
+    .nullish(),
+  remindBefore: z.number().int().min(0).max(10080).nullish(),
 };
+
+const DAY = 86_400_000;
+const IST = 330 * 60_000;
+/** The next due time for a repeating task (Asana's rules), keeping the time of day. */
+export function nextDue(rule: NonNullable<typeof task.$inferSelect.recurrence>, due: Date | null, doneAt: Date): Date {
+  const base = due ?? doneAt;
+  const n = rule.interval;
+  if (rule.every === 'after_done') {
+    // n days after it was done, at the same time of day as before.
+    const d = new Date(doneAt.getTime() + n * DAY);
+    const t = new Date(base.getTime() + IST);
+    const out = new Date(d.getTime() + IST);
+    out.setUTCHours(t.getUTCHours(), t.getUTCMinutes(), 0, 0);
+    return new Date(out.getTime() - IST);
+  }
+  if (rule.every === 'day') return new Date(base.getTime() + n * DAY);
+  if (rule.every === 'week') {
+    const days = rule.weekdays?.length ? rule.weekdays : [new Date(base.getTime() + IST).getUTCDay()];
+    const local = new Date(base.getTime() + IST);
+    const weekStart = (x: Date) => Math.floor((x.getTime() - x.getUTCDay() * DAY) / (7 * DAY));
+    for (let i = 1; i <= 7 * n + 7; i++) {
+      const c = new Date(local.getTime() + i * DAY);
+      if (days.includes(c.getUTCDay()) && (weekStart(c) - weekStart(local)) % n === 0) return new Date(c.getTime() - IST);
+    }
+    return new Date(base.getTime() + 7 * n * DAY);
+  }
+  // Months and years keep the day of the month, or the month's last day when it is shorter (31 Jan → 28 Feb).
+  const local = new Date(base.getTime() + IST);
+  const months = rule.every === 'month' ? n : 12 * n;
+  const y = local.getUTCFullYear();
+  const m = local.getUTCMonth() + months;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const out = new Date(Date.UTC(y, m, Math.min(local.getUTCDate(), last), local.getUTCHours(), local.getUTCMinutes()));
+  return new Date(out.getTime() - IST);
+}
 
 const ATTACH_MAX = 25 * 1024 * 1024;
 
@@ -122,6 +161,60 @@ async function checkBlockers(ctx: WorkspaceContext, id: string, ids: string[]): 
     ) select 1 from up where id = ${id}::uuid limit 1`)) as unknown as { rows: unknown[] };
   if (loop.rows.length) throw badRequest('That would make the tasks wait for each other. Remove one of the links first.');
   return list;
+}
+
+/**
+ * After a task is done: tasks it was blocking are told when nothing else holds them (Asana), and a repeating task
+ * makes its next one (Asana's Set to repeat), keeping its details, links, watchers and checklist (unticked).
+ */
+async function onCompleted(ctx: WorkspaceContext, t: typeof task.$inferSelect, label: string) {
+  const freed = (await db.execute(sql`select t.id, t.number, t.title, t.assigned_to from task t
+    where t.workspace_id = ${ctx.workspace.id} and t.status = 'open' and ${t.id}::uuid = any(t.blocked_by)
+      and not exists (select 1 from task b where b.id = any(t.blocked_by) and b.status = 'open')`)) as unknown as { rows: Array<{ id: string; number: number | null; title: string; assigned_to: string | null }> };
+  for (const f of freed.rows) {
+    await logTask(f.id, `can start: ${label} is done`, ctx.user.id);
+    await notify([f.assigned_to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'status', action: 'finished the task blocking yours', recordType: 'task', recordLabel: taskLabelOf({ number: f.number, title: f.title } as typeof task.$inferSelect), link: `/app/tasks?task=${f.id}` });
+  }
+  if (!t.recurrence) return null;
+  const statuses = await boardStatuses(ctx.workspace.id);
+  const col = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
+  const due = nextDue(t.recurrence, t.dueAt, t.completedAt ?? now());
+  const [n] = (await db.execute(sql`select coalesce(max(number), 0)::int + 1 as n from task where workspace_id = ${ctx.workspace.id}`)).rows as Array<{ n: number }>;
+  const [next] = await db
+    .insert(task)
+    .values({
+      workspaceId: t.workspaceId,
+      number: n!.n,
+      title: t.title,
+      notes: t.notes,
+      statusId: col.id,
+      position: await endOfColumn(ctx.workspace.id, col.id),
+      labels: t.labels,
+      location: t.location,
+      projectId: t.projectId,
+      custom: t.custom,
+      watchers: t.watchers,
+      dueAt: due,
+      priority: t.priority,
+      status: 'open',
+      parentId: t.parentId,
+      assignedTo: t.assignedTo,
+      leadId: t.leadId,
+      dealId: t.dealId,
+      contactId: t.contactId,
+      stageId: t.stageId,
+      recurrence: t.recurrence,
+      remindBefore: t.remindBefore,
+      createdBy: t.createdBy,
+    })
+    .returning();
+  const items = await db.select().from(taskCheckItem).where(eq(taskCheckItem.taskId, t.id)).orderBy(asc(taskCheckItem.position));
+  if (items.length) await db.insert(taskCheckItem).values(items.map(({ id: _i, taskId: _t, done: _d, ...rest }) => ({ ...rest, taskId: next!.id, done: false })));
+  // The finished one stops repeating, so it is never copied twice.
+  await db.update(task).set({ recurrence: null }).where(eq(task.id, t.id));
+  await logTask(t.id, `repeats: the next one is ${taskLabelOf(next!)}`, ctx.user.id);
+  await logTask(next!.id, `made from ${label}, which repeats`, ctx.user.id);
+  return next!;
 }
 
 export async function taskRoutes(app: FastifyInstance) {
@@ -352,6 +445,7 @@ export async function taskRoutes(app: FastifyInstance) {
         ...others,
         ...statusPatch,
         ...(dueAt !== undefined ? { dueAt: dueAt ? new Date(dueAt) : null } : {}),
+        ...(dueAt !== undefined || body.remindBefore !== undefined ? { reminderSentAt: null } : {}),
         completedAt: done ? (current.completedAt ?? now()) : null,
       })
       .where(eq(task.id, current.id))
@@ -374,16 +468,7 @@ export async function taskRoutes(app: FastifyInstance) {
     if (body.assignedTo && body.assignedTo !== current.assignedTo) {
       await notify([body.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
     }
-    // Finishing a task frees the tasks it was blocking: their people hear once nothing else holds them (Asana).
-    if (statusPatch.status === 'done' && current.status !== 'done') {
-      const freed = (await db.execute(sql`select t.id, t.number, t.title, t.assigned_to from task t
-        where t.workspace_id = ${ctx.workspace.id} and t.status = 'open' and ${current.id}::uuid = any(t.blocked_by)
-          and not exists (select 1 from task b where b.id = any(t.blocked_by) and b.status = 'open')`)) as unknown as { rows: Array<{ id: string; number: number | null; title: string; assigned_to: string | null }> };
-      for (const f of freed.rows) {
-        await logTask(f.id, `can start: ${label} is done`, ctx.user.id);
-        await notify([f.assigned_to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'status', action: 'finished the task blocking yours', recordType: 'task', recordLabel: taskLabelOf({ number: f.number, title: f.title } as typeof task.$inferSelect), link: `/app/tasks?task=${f.id}` });
-      }
-    }
+    if (statusPatch.status === 'done' && current.status !== 'done') await onCompleted(ctx, updated ?? current, label);
     if (statusPatch.statusId) {
       const col = statuses.find((st) => st.id === statusPatch.statusId)?.name ?? '';
       await notify([current.assignedTo, current.createdBy, ...current.watchers], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'status', action: `moved a task to ${col}`, recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
@@ -472,6 +557,7 @@ export async function taskRoutes(app: FastifyInstance) {
         attachments: sql<number>`(select count(*)::int from ${taskAttachment} where ${taskAttachment.taskId} = ${task.id})`,
         flagged: task.flagged,
         blocked: sql<boolean>`exists (select 1 from task b where b.id = any("task"."blocked_by") and b.status = 'open')`,
+        recurring: sql<boolean>`"task"."recurrence" is not null`,
         location: task.location,
         assignedImage: user.image,
         createdAt: task.createdAt,
@@ -541,6 +627,7 @@ export async function taskRoutes(app: FastifyInstance) {
             attachments: 0,
             flagged: false,
             blocked: false,
+            recurring: false,
             location: w.location,
             assignedImage: w.assignedImage,
             createdAt: w.createdAt,
@@ -575,6 +662,7 @@ export async function taskRoutes(app: FastifyInstance) {
       .where(eq(task.id, current.id))
       .returning();
     if (current.statusId !== col.id) await logTask(current.id, `moved this to ${col.name}`, ctx.user.id);
+    if (done && current.status !== 'done' && updated) await onCompleted(ctx, updated, taskLabelOf(updated));
     return { task: updated };
   });
 

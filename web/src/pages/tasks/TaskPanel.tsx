@@ -18,7 +18,7 @@ import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../c
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate, formatDateTime, fromLocalInput, timeAgo, toLocalInput, useMembers } from '../../lib/leads';
-import { taskKey, type BoardData, type BoardStatus, type TaskDep, type TaskDetail } from '../../lib/taskboard';
+import { repeatKey, repeatPresets, taskKey, type BoardData, type BoardStatus, type TaskDep, type TaskDetail } from '../../lib/taskboard';
 import { formatSize, uploadForm } from '../../lib/documents';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -335,6 +335,34 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
     void patch({ [field]: field === 'assignedTo' ? (v[0] ?? null) : v[0] });
   };
 
+  // Repeat and Reminder, in the details on a computer and in the stack on a phone.
+  const repeatField = (
+    <Select
+                          aria-label={b.repeat}
+                          spacing="compact"
+                          isDisabled={!editable}
+                          options={Object.keys(repeatPresets).map((k) => ({ value: k, label: b.repeats[k]! }))}
+                          value={{ value: repeatKey(task.recurrence), label: b.repeats[repeatKey(task.recurrence)]! }}
+                          onChange={(o) => {
+                            const preset = o ? repeatPresets[o.value] : null;
+                            // "Every week" repeats on the due date's weekday (Asana).
+                            const rule = preset && preset.every === 'week' && !preset.weekdays && task.dueAt ? { ...preset, weekdays: [new Date(new Date(task.dueAt).getTime() + 330 * 60_000).getUTCDay()] } : preset;
+                            void patch({ recurrence: rule });
+                          }}
+                          {...sel}
+                        />
+  );
+  const remindField = (
+    <Select
+                          aria-label={b.remind}
+                          spacing="compact"
+                          isDisabled={!editable || !task.dueAt}
+                          options={Object.entries(b.reminds).map(([value, label]) => ({ value, label }))}
+                          value={{ value: task.remindBefore == null ? 'none' : String(task.remindBefore), label: b.reminds[task.remindBefore == null ? 'none' : String(task.remindBefore)] ?? b.reminds.none! }}
+                          onChange={(o) => void patch({ remindBefore: !o || o.value === 'none' ? null : Number(o.value) })}
+                          {...sel}
+                        />
+  );
   return (
     <>
       <ModalHeader>
@@ -657,6 +685,16 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                         )}
                         {editing === 'due' && <button type="button" className="tp-link" onClick={() => setEditing(null)}>{b.doneEditing}</button>}
                       </dd>
+                      <dt>{b.repeat}</dt>
+                      <dd>
+                        {repeatField}
+                        {task.recurrence && <span className="tp-hint">{b.repeatHint}</span>}
+                      </dd>
+                      <dt>{b.remind}</dt>
+                      <dd>
+                        {remindField}
+                        {!task.dueAt && <span className="tp-hint">{b.remindNeedsDue}</span>}
+                      </dd>
                       <dt>{b.priority}</dt>
                       <dd>
                         {editing === 'priority' ? (
@@ -773,6 +811,14 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
             )}
             {isMobile && (
               <>
+            <Field label={b.repeat}>
+              {repeatField}
+              {task.recurrence && <span className="tp-hint">{b.repeatHint}</span>}
+            </Field>
+            <Field label={b.remind}>
+              {remindField}
+              {!task.dueAt && <span className="tp-hint">{b.remindNeedsDue}</span>}
+            </Field>
             <Field label={b.location}>
               <Textfield
                 isCompact

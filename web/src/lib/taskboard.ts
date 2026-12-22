@@ -40,6 +40,7 @@ export interface BoardTask {
   flagged?: boolean;
   /** Waiting for another task that is still open. */
   blocked?: boolean;
+  recurring?: boolean;
   coverId?: string | null;
   location?: string | null;
   assignedImage?: string | null;
@@ -73,6 +74,8 @@ export interface TaskDetail {
     createdAt: string;
     parentId?: string | null;
     blockedBy?: string[];
+    recurrence?: TaskRepeat | null;
+    remindBefore?: number | null;
   };
   checklist: Array<{ id: string; text: string; done: boolean; position: number }>;
   comments: Array<{ id: string; body: string; mentions: string[]; createdAt: string; createdBy: string | null; authorName: string | null }>;
@@ -99,3 +102,23 @@ export const workHref = (x: { kind?: 'task' | 'snag' | 'rfi'; projectId: string 
 
 /** A task this one waits for, or one waiting for it. */
 export interface TaskDep { id: string; number: number | null; title: string; status: 'open' | 'done'; dueAt: string | null; assigneeName: string | null }
+
+export interface TaskRepeat { every: 'day' | 'week' | 'month' | 'year' | 'after_done'; interval: number; weekdays?: number[] }
+/** The repeat presets offered in the panel, and which one a rule is. */
+export const repeatPresets: Record<string, TaskRepeat | null> = {
+  none: null,
+  day1: { every: 'day', interval: 1 },
+  workdays: { every: 'week', interval: 1, weekdays: [1, 2, 3, 4, 5, 6] },
+  week1: { every: 'week', interval: 1 },
+  week2: { every: 'week', interval: 2 },
+  month1: { every: 'month', interval: 1 },
+  year1: { every: 'year', interval: 1 },
+  after7: { every: 'after_done', interval: 7 },
+  after30: { every: 'after_done', interval: 30 },
+};
+export const repeatKey = (r: TaskRepeat | null | undefined) => {
+  if (!r) return 'none';
+  // "Every week" is stored with the due date's weekday, so a single weekday is that preset; several must match exactly.
+  const hit = Object.entries(repeatPresets).find(([, v]) => v && v.every === r.every && v.interval === r.interval && (v.weekdays ? v.weekdays.join() === (r.weekdays ?? []).join() : (r.weekdays?.length ?? 0) <= 1));
+  return hit?.[0] ?? 'custom';
+};

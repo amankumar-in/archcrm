@@ -1936,3 +1936,11 @@ button.tb-pill[aria-pressed='true'] {
 .tdep-sub {
   margin-top: var(--ds-space-200);
 }
+
+/* A short note under a field in the task panel (what Repeat does, why Reminder is off). */
+.tp-hint {
+  display: block;
+  margin-top: var(--ds-space-050);
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
