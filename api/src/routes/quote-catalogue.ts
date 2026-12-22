@@ -5,7 +5,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, workspace } from '../db/schema/index.js';
+import { contact, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
@@ -89,12 +89,12 @@ export async function ensureCatalogue(w: Workspace, userId: string | null) {
   });
 }
 
-export async function loadCatalogue(workspaceId: string) {
+export async function loadCatalogue(workspaceId: string, seeCosts: boolean) {
   const [workTypes, tiers, rates, items, templates, templateLines] = await Promise.all([
     db.select().from(quoteWorkType).where(eq(quoteWorkType.workspaceId, workspaceId)).orderBy(asc(quoteWorkType.position), asc(quoteWorkType.name)),
     db.select().from(quoteTier).where(eq(quoteTier.workspaceId, workspaceId)).orderBy(asc(quoteTier.position), asc(quoteTier.name)),
     db.select().from(quoteTierRate).where(eq(quoteTierRate.workspaceId, workspaceId)),
-    db.select().from(quoteLibraryItem).where(eq(quoteLibraryItem.workspaceId, workspaceId)).orderBy(asc(quoteLibraryItem.category), asc(quoteLibraryItem.material), asc(quoteLibraryItem.description)),
+    db.select({ item: quoteLibraryItem, vendorName: sql<string | null>`coalesce(${contact.company}, ${contact.name})` }).from(quoteLibraryItem).leftJoin(contact, eq(contact.id, quoteLibraryItem.vendorId)).where(eq(quoteLibraryItem.workspaceId, workspaceId)).orderBy(asc(quoteLibraryItem.category), asc(quoteLibraryItem.material), asc(quoteLibraryItem.description)),
     db.select().from(quoteTemplate).where(eq(quoteTemplate.workspaceId, workspaceId)).orderBy(asc(quoteTemplate.name)),
     db
       .select({ templateId: quoteTemplateItem.templateId, n: sql<number>`count(*)::int`, sections: sql<string[]>`array_agg(distinct ${quoteTemplateItem.section})` })
@@ -108,7 +108,8 @@ export async function loadCatalogue(workspaceId: string) {
     workTypes,
     tiers,
     rates,
-    items,
+    // Who the firm buys from is for people who can see cost prices.
+    items: items.map(({ item, vendorName }) => (seeCosts ? { ...item, vendorName } : { ...item, vendorId: null, productUrl: null, vendorName: null })),
     templates: templates.map((t) => ({ ...t, lineCount: counts.get(t.id)?.n ?? 0, sections: (counts.get(t.id)?.sections ?? []).filter(Boolean) })),
   };
 }
@@ -166,7 +167,7 @@ export async function quoteCatalogueRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.view');
     await ensureCatalogue(ctx.workspace, ctx.user.id);
-    return loadCatalogue(ctx.workspace.id);
+    return loadCatalogue(ctx.workspace.id, ctx.permissions.has('costs.view'));
   });
 
   // ----- Work types -----

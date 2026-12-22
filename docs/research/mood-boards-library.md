@@ -24,15 +24,15 @@
 
 ## What ArchCRM builds
 
-- [ ] **MOD-01** Mood boards on the deal's Design tab and on the project, the same board in both places.
-- [ ] **MOD-02** Add photos by picking, dragging in or pasting; library items; paint colours; text; and photos already on the deal or project.
-- [ ] **MOD-03** Drag to move, corner to resize, with mouse, finger and keyboard (arrow keys; Delete; Ctrl+D; Ctrl+Z).
-- [ ] **MOD-04** Duplicate, Bring to front, Send to back, Lock, Delete, and Undo.
-- [ ] **MOD-05** Library items show name, brand and vendor. Rates never show on the board or to the client.
-- [ ] **MOD-06** Saves by itself and says so. Two people on one board: the later save is refused with a clear choice, not silently lost.
-- [ ] **MOD-07** Share with the client as a document: the board becomes a picture in Documents (category Moodboard), with the approval link the app already has. Download as a picture.
-- [ ] **MOD-08** Add the board's library items to a draft quotation at the catalogue's rates.
-- [ ] **LIB-01** A library item has a vendor from Contacts, the vendor's product link, and lead time in days.
-- [ ] **LIB-02** The catalogue shows and filters by vendor, and the vendor's page lists what they supply.
-- [ ] **OBJ-01** OBJ files, with their MTL and pictures when picked together or in one go, open in the same 3D viewer as GLB: turn, zoom, move.
-- [ ] **OBJ-02** An OBJ with no colours is shown in plain grey, and says that colours need the MTL file.
+- [ ] (backlog, 22 Dec 2026) **MOD-01** Mood boards on the deal's Design tab and on the project, the same board in both places.
+- [ ] (backlog, 22 Dec 2026) **MOD-02** Add photos by picking, dragging in or pasting; library items; paint colours; text; and photos already on the deal or project.
+- [ ] (backlog, 22 Dec 2026) **MOD-03** Drag to move, corner to resize, with mouse, finger and keyboard (arrow keys; Delete; Ctrl+D; Ctrl+Z).
+- [ ] (backlog, 22 Dec 2026) **MOD-04** Duplicate, Bring to front, Send to back, Lock, Delete, and Undo.
+- [ ] (backlog, 22 Dec 2026) **MOD-05** Library items show name, brand and vendor. Rates never show on the board or to the client.
+- [ ] (backlog, 22 Dec 2026) **MOD-06** Saves by itself and says so. Two people on one board: the later save is refused with a clear choice, not silently lost.
+- [ ] (backlog, 22 Dec 2026) **MOD-07** Share with the client as a document: the board becomes a picture in Documents (category Moodboard), with the approval link the app already has. Download as a picture.
+- [ ] (backlog, 22 Dec 2026) **MOD-08** Add the board's library items to a draft quotation at the catalogue's rates.
+- [x] **LIB-01** A library item has a vendor from Contacts, the vendor's product link, and lead time in days.
+- [x] **LIB-02** The catalogue shows and filters by vendor, and the vendor's page lists what they supply.
+- [ ] (backlog, 22 Dec 2026) **OBJ-01** OBJ files, with their MTL and pictures when picked together or in one go, open in the same 3D viewer as GLB: turn, zoom, move.
+- [ ] (backlog, 22 Dec 2026) **OBJ-02** An OBJ with no colours is shown in plain grey, and says that colours need the MTL file.

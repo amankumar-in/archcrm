@@ -28,6 +28,8 @@ interface BoqLine {
   ordered: number;
   costHead: string;
   purchaseRate: number | null;
+  vendorId: string | null;
+  vendorName: string | null;
 }
 
 export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
@@ -35,7 +37,7 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
   const q = useQuery({ queryKey: ['boq', projectId], queryFn: () => api<{ lines: BoqLine[] }>(`/api/projects/${projectId}/boq`) });
   const [pick, setPick] = useState<Record<string, string>>({});
   const vendors = useQuery({ queryKey: ['contacts', 'vendors'], queryFn: () => api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null }> }>('/api/contacts?type=vendor&pageSize=200') }).data?.contacts ?? [];
-  const [vendorId, setVendorId] = useState<string>('');
+  const [pickedVendor, setVendorId] = useState<string | null>(null);
   const [newVendor, setNewVendor] = useState<{ name: string; phone: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -43,6 +45,9 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
   const heads = [...new Set(lines.map((l) => l.costHead))];
   const remaining = (l: BoqLine) => Math.max(0, Math.round((l.quantity - l.ordered) * 1000) / 1000);
   const chosen = Object.entries(pick).filter(([, v]) => Number(v) > 0);
+  // Until a vendor is chosen, the one the catalogue has for every ticked line.
+  const usual = [...new Set(chosen.map(([id]) => lines.find((l) => l.id === id)?.vendorId ?? ''))];
+  const vendorId = pickedVendor ?? (usual.length === 1 && vendors.some((v) => v.id === usual[0]) ? usual[0]! : '');
   const create = async () => {
     setBusy(true);
     setError(null);
@@ -121,7 +126,7 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
                         />
                         <span className="tool-main">
                           <span className="strong">{l.description}</span>
-                          <span className="muted">{[l.section, t.boqQty(l.quantity.toLocaleString('en-IN'), unitLabel(l.unit), l.ordered.toLocaleString('en-IN'))].filter(Boolean).join(' · ')}</span>
+                          <span className="muted">{[l.section, t.boqQty(l.quantity.toLocaleString('en-IN'), unitLabel(l.unit), l.ordered.toLocaleString('en-IN')), l.vendorName].filter(Boolean).join(' · ')}</span>
                         </span>
                         <span className="boq-qty">
                           <Textfield aria-label={t.toOrder} inputMode="decimal" value={pick[l.id] ?? ''} placeholder={String(remaining(l))} onChange={(e) => setPick({ ...pick, [l.id]: e.currentTarget.value })} elemAfterInput={<span className="input-affix">{unitLabel(l.unit)}</span>} />

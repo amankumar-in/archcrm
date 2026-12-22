@@ -135,9 +135,10 @@ async function acceptedLines(p: typeof project.$inferSelect) {
     .limit(1);
   if (!q) return [];
   const rows = await db
-    .select({ i: quotationItem, category: quoteLibraryItem.category, purchaseRate: quoteLibraryItem.purchaseRate })
+    .select({ i: quotationItem, category: quoteLibraryItem.category, purchaseRate: quoteLibraryItem.purchaseRate, vendorId: quoteLibraryItem.vendorId, vendorName: sql<string | null>`coalesce(${contact.company}, ${contact.name})` })
     .from(quotationItem)
     .leftJoin(quoteLibraryItem, eq(quoteLibraryItem.id, quotationItem.libraryItemId))
+    .leftJoin(contact, eq(contact.id, quoteLibraryItem.vendorId))
     .where(eq(quotationItem.quotationId, q.id))
     .orderBy(asc(quotationItem.position));
   return rows.filter((r) => !r.i.optional || r.i.selected);
@@ -838,6 +839,8 @@ export async function projectToolRoutes(app: FastifyInstance) {
         ordered: ordered.find((o) => o.id === l.i.id)?.qty ?? 0,
         costHead: costHeadFor(l.category, l.i.section, l.i.description),
         purchaseRate: l.purchaseRate === null ? null : Number(l.purchaseRate),
+        vendorId: ctx.permissions.has('costs.view') ? l.vendorId : null,
+        vendorName: ctx.permissions.has('costs.view') ? l.vendorName : null,
       })),
     };
   });

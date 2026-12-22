@@ -145,6 +145,11 @@ export interface LibraryItem {
   unit: string;
   rate: number;
   purchaseRate: number | null;
+  /** Who the firm buys it from. Empty for people who cannot see cost prices. */
+  vendorId: string | null;
+  vendorName: string | null;
+  productUrl: string | null;
+  leadDays: number | null;
   gstRate: number;
   active: boolean;
 }

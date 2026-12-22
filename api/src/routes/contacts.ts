@@ -117,6 +117,7 @@ export const CONTACT_LINKS = [
   ['purchase_bill', 'vendor_id'],
   ['purchase_order', 'vendor_id'],
   ['quotation', 'contact_id'],
+  ['quote_library_item', 'vendor_id'],
   ['recurring_invoice', 'contact_id'],
   ['site_visit', 'contact_id'],
   ['social_chat', 'contact_id'],

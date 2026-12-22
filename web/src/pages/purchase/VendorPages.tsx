@@ -26,6 +26,7 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { billNumber, creditNumber, modeOptions, PurchaseTabs } from './BillPages';
 import { RateCard } from './RateCard';
+import { VendorItems } from './VendorItems';
 import { PortalLinkCard } from '../portal/PortalLinkCard';
 import { nowIst, num, PaidThroughField, tdsKey, VendorSelect } from './pickers';
 
@@ -141,7 +142,7 @@ interface CreditRow {
   note: string | null;
 }
 
-type VTab = 'rates' | 'bills' | 'orders' | 'credits' | 'payments' | 'statement';
+type VTab = 'rates' | 'items' | 'bills' | 'orders' | 'credits' | 'payments' | 'statement';
 
 export function VendorPage() {
   const { id = '' } = useParams();
@@ -244,6 +245,7 @@ export function VendorPage() {
                 { key: 'bills', label: t.vendorTabs.bills, count: d.bills.length },
                 { key: 'orders', label: t.vendorTabs.orders, count: d.orders.length },
                 { key: 'rates', label: labels.rateCard.tab },
+                ...(can('quotations.view') ? [{ key: 'items' as const, label: labels.catalogue.vendorItemsTab }] : []),
                 { key: 'credits', label: t.vendorTabs.credits, count: d.credits.length },
                 { key: 'payments', label: t.vendorTabs.payments, count: d.payments.length },
                 { key: 'statement', label: t.vendorTabs.statement },
@@ -266,6 +268,7 @@ export function VendorPage() {
               </Panel>
             )}
             {tab === 'rates' && <RateCard vendorId={v.id} />}
+            {tab === 'items' && <VendorItems vendorId={v.id} />}
             {tab === 'credits' && (
               <Panel>
                 <CreditsTable credits={d.credits} onChange={refresh} />

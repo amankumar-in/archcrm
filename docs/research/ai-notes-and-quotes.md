@@ -25,9 +25,9 @@
 
 ## What ArchCRM builds: draft quotation
 
-- [ ] **AIQ-01** "Draft quotation with AI" on a visit that has measured rooms.
-- [ ] **AIQ-02** The person can pick the quality tier and add what the client wants in words (Houzz's "AI description").
-- [ ] **AIQ-03** AI only chooses which catalogue items each room needs and how each is measured. The server works out quantities from the room sizes, less doors and windows, and takes every rate, unit, HSN and GST from the firm's catalogue. Houzz's AI prices are not copied.
-- [ ] **AIQ-04** Work the client asked for that is not in the catalogue is listed as not priced, never given a made-up rate.
-- [ ] **AIQ-05** Opens as an ordinary draft quotation. A note on it says AI drafted it, what to check, and what was left out.
-- [ ] **AIQ-06** If the AI does not answer, the person is told, and the ordinary quotation from the visit is still offered.
+- [x] **AIQ-01** "Draft quotation with AI" on a visit that has measured rooms.
+- [x] **AIQ-02** The person can pick the quality tier and add what the client wants in words (Houzz's "AI description").
+- [x] **AIQ-03** AI only chooses which catalogue items each room needs and how each is measured. The server works out quantities from the room sizes, less doors and windows, and takes every rate, unit, HSN and GST from the firm's catalogue. Houzz's AI prices are not copied.
+- [x] **AIQ-04** Work the client asked for that is not in the catalogue is listed as not priced, never given a made-up rate.
+- [x] **AIQ-05** Opens as an ordinary draft quotation. A note on it says AI drafted it, what to check, and what was left out.
+- [x] **AIQ-06** If the AI does not answer, the person is told, and the ordinary quotation from the visit is still offered.

@@ -981,6 +981,13 @@
       "when": 1797935510652,
       "tag": "0139_ai_draft_quotation",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797935860605,
+      "tag": "0140_library_item_vendor",
+      "breakpoints": true
     }
   ]
 }

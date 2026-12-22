@@ -984,6 +984,10 @@ const libraryBody = z.object({
   preferred: z.boolean().default(false),
   sku: z.string().trim().max(40).nullish().transform((v) => v || null),
   purchaseRate: z.number().min(0).max(1_000_000_000).nullish(),
+  // Left as they are when not sent.
+  vendorId: z.uuid().nullable().optional(),
+  productUrl: z.string().trim().max(500).refine((v) => v === '' || /^https?:\/\/\S+\.\S+$/i.test(v), 'Enter a full web address, starting with https://').transform((v) => v || null).nullable().optional(),
+  leadDays: z.number().int('Enter whole days.').min(0).max(730, 'Enter up to 730 days.').nullable().optional(),
   active: z.boolean().default(true),
   description: z.string().trim().min(1, 'Describe the item.').max(500),
   hsnSac: z.string().trim().max(10).nullish().transform((v) => v || null),
@@ -993,6 +997,7 @@ const libraryBody = z.object({
 });
 
 export async function quoteLibraryRoutes(app: FastifyInstance) {
+  const shown = (ctx: WorkspaceContext, item: typeof quoteLibraryItem.$inferSelect) => (ctx.permissions.has('costs.view') ? item : { ...item, vendorId: null, productUrl: null });
   app.get('/api/quote-items', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.view');
@@ -1004,16 +1009,26 @@ export async function quoteLibraryRoutes(app: FastifyInstance) {
       .where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), q.q ? or(ilike(quoteLibraryItem.description, `%${q.q}%`), ilike(quoteLibraryItem.category, `%${q.q}%`), ilike(quoteLibraryItem.brand, `%${q.q}%`), ilike(quoteLibraryItem.material, `%${q.q}%`)) : undefined))
       .orderBy(asc(quoteLibraryItem.category), asc(quoteLibraryItem.description))
       .limit(2000);
-    return { items };
+    return { items: items.map((i) => shown(ctx, i)) };
   });
+
+  /** Who the firm buys from is set, and changed, only by people who can see cost prices. */
+  const withVendor = async (ctx: WorkspaceContext, body: z.infer<typeof libraryBody>) => {
+    if (!ctx.permissions.has('costs.view')) return { ...body, vendorId: undefined, productUrl: undefined };
+    if (body.vendorId) {
+      const [v] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, body.vendorId), eq(contact.workspaceId, ctx.workspace.id)));
+      if (!v) throw badRequest('That vendor does not exist.');
+    }
+    return body;
+  };
 
   app.post('/api/quote-items', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.create');
     const body = libraryBody.parse(request.body);
     await checkRefs(ctx, body);
-    const [row] = await db.insert(quoteLibraryItem).values({ ...body, workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();
-    return reply.code(201).send({ item: row });
+    const [row] = await db.insert(quoteLibraryItem).values({ ...(await withVendor(ctx, body)), workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();
+    return reply.code(201).send({ item: shown(ctx, row!) });
   });
 
   /** Fill an empty library with common interior items (rates left for the firm to set). */
@@ -1041,8 +1056,8 @@ export async function quoteLibraryRoutes(app: FastifyInstance) {
     const item = await loadItem(ctx, request.params.id);
     const body = libraryBody.parse(request.body);
     await checkRefs(ctx, body);
-    const [row] = await db.update(quoteLibraryItem).set(body).where(eq(quoteLibraryItem.id, item.id)).returning();
-    return { item: row };
+    const [row] = await db.update(quoteLibraryItem).set(await withVendor(ctx, body)).where(eq(quoteLibraryItem.id, item.id)).returning();
+    return { item: shown(ctx, row!) };
   });
 
   app.delete<{ Params: { id: string } }>('/api/quote-items/:id', async (request, reply) => {

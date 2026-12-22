@@ -169,6 +169,10 @@ export const quoteLibraryItem = pgTable(
     rate: money('rate').notNull().default(0),
     /** What the firm pays, for margin. */
     purchaseRate: money('purchase_rate'),
+    /** Who the firm buys it from, their page for it, and how many days they take to deliver. */
+    vendorId: uuid('vendor_id').references(() => contact.id, { onDelete: 'set null' }),
+    productUrl: text('product_url'),
+    leadDays: integer('lead_days'),
     gstRate: numeric('gst_rate', { precision: 5, scale: 2, mode: 'number' }).notNull().default(18),
     active: boolean('active').notNull().default(true),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
