@@ -234,6 +234,7 @@ export function ActivityTimeline({ lead, activities, visits, photos, quotes, opt
       if (a.type === 'whatsapp' && a.outcome === 'received') return { key: a.id, at: a.createdAt, kind, title: r.whatsappReceived, body: a.body };
       if ((a.type === 'instagram' || a.type === 'messenger') && a.outcome) return { key: a.id, at: a.createdAt, kind, title: a.outcome === 'received' ? r.socialReceived(labels.inbox.channels[a.type]!) : labels.inbox.fromApp(labels.inbox.channels[a.type]!), body: a.body };
       if (a.type === 'whatsapp' && a.outcome === 'campaign') return { key: a.id, at: a.createdAt, kind, title: labels.campaigns.timeline, body: a.body };
+      if (a.outcome === 'automation') return { key: a.id, at: a.createdAt, kind, title: a.type === 'email' ? labels.automations.timelineEmail : labels.automations.timeline, body: a.body };
       const outcome = a.outcome ? labelOf(options?.callOutcomes, a.outcome) : '';
       const body = a.type === 'call' && outcome && a.body.startsWith(outcome) ? a.body.slice(outcome.length).replace(/^:\s*/, '') : a.body;
       return { key: a.id, at: a.createdAt, kind, title: kind === 'system' ? a.body : (r.titles[kind]?.(outcome) ?? a.body), body: kind === 'system' ? undefined : body, chip: outcome || undefined, who: a.authorName };

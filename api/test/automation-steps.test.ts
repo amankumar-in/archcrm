@@ -150,6 +150,8 @@ describe('approval', () => {
     const page = (await call(app, member, 'GET', url)).json();
     expect(page).toMatchObject({ automation: 'Test', record: { label: 'Needs Yes', link: `/app/leads/${l.id}` }, approval: { status: 'pending', approvers: ['Member sales'] } });
     expect(page.next.map((s: { type: string }) => s.type)).toEqual(['whatsapp', 'add_note']);
+    // The message as it will go out, not its blanks.
+    expect(page.next[0].template.body).toBe('Hi Needs, thank you. Asha Rao will call you.');
     // Two answers at once: only one counts.
     const both = await Promise.all([call(app, member, 'POST', `${url}/decide`, { approve: true, comment: 'Go' }), call(app, owner, 'POST', `${url}/decide`, { approve: true })]);
     expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);

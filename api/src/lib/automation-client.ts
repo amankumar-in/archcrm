@@ -110,15 +110,13 @@ export interface StepContext {
   fill: (s: string) => string;
 }
 
-export async function sendTemplateStep(s: StepContext, tpl: { name: string; language: string; body: string; params: CampaignParam[] }): Promise<string> {
-  const c = await clientOf(s.object, s.record);
-  if (!c?.phone || !marketingAddress(c.phone)) throw new Skipped('WhatsApp not sent: there is no mobile number.');
-  if (await saidStop(s.workspaceId, c)) throw new Skipped('WhatsApp not sent: they opted out.');
-  const account = await waAccount(s.workspaceId);
-  if (!account) throw new Error('WhatsApp is not connected. Connect it in Settings > WhatsApp.');
+interface Template { name: string; language: string; body: string; params: CampaignParam[] }
+
+/** What goes in the template's blanks for this client. Null when one would stay empty. */
+async function paramsFor(s: StepContext, c: Client, tpl: Template): Promise<string[] | null> {
   const [firm] = await db.select({ name: workspace.name }).from(workspace).where(eq(workspace.id, s.workspaceId));
   const owner = await senderFor(s.workspaceId, [c.ownerId]);
-  const params = fillParams(tpl.params.map((p) => (p.kind === 'text' ? { ...p, value: s.fill(p.value) } : p)), {
+  return fillParams(tpl.params.map((p) => (p.kind === 'text' ? { ...p, value: s.fill(p.value) } : p)), {
     first_name: c.name.split(/\s+/)[0] || null,
     name: c.name || null,
     city: c.city,
@@ -126,6 +124,35 @@ export async function sendTemplateStep(s: StepContext, tpl: { name: string; lang
     owner: owner?.name ?? null,
     organization: firm?.name ?? null,
   });
+}
+
+/** The e-mail as this client gets it, and who it comes from. */
+async function emailFor(s: StepContext, c: Client, mail: { subject: string; body: string }) {
+  const sender = await senderFor(s.workspaceId, [c.ownerId, s.createdBy]);
+  const [firm] = await db.select({ name: workspace.name, phone: workspace.phone }).from(workspace).where(eq(workspace.id, s.workspaceId));
+  const vars = { name: c.name, first_name: c.name.split(/\s+/)[0], firm: firm?.name, organization: firm?.name, me: sender?.name, owner: sender?.name, my_phone: firm?.phone, city: c.city };
+  return { sender, firm: firm?.name ?? '', subject: fillText(s.fill(mail.subject), vars).replace(/\s+/g, ' ').trim() || firm?.name || 'ArchCRM', body: fillText(s.fill(mail.body), vars).trim() };
+}
+
+/** The message a step will send, for the person who is asked to approve it. */
+export async function previewStep(s: StepContext, step: { type: 'whatsapp'; template: Template } | { type: 'email'; subject: string; body: string }): Promise<{ subject: string | null; body: string } | null> {
+  const c = await clientOf(s.object, s.record);
+  if (!c) return null;
+  if (step.type === 'email') {
+    const { subject, body } = await emailFor(s, c, step);
+    return { subject, body };
+  }
+  const params = await paramsFor(s, c, step.template);
+  return { subject: null, body: params ? fillTemplate(step.template.body, params) : step.template.body };
+}
+
+export async function sendTemplateStep(s: StepContext, tpl: Template): Promise<string> {
+  const c = await clientOf(s.object, s.record);
+  if (!c?.phone || !marketingAddress(c.phone)) throw new Skipped('WhatsApp not sent: there is no mobile number.');
+  if (await saidStop(s.workspaceId, c)) throw new Skipped('WhatsApp not sent: they opted out.');
+  const account = await waAccount(s.workspaceId);
+  if (!account) throw new Error('WhatsApp is not connected. Connect it in Settings > WhatsApp.');
+  const params = await paramsFor(s, c, tpl);
   if (!params) throw new Skipped('WhatsApp not sent: a blank in the template has nothing to fill it.');
   try {
     await sendTemplateMessage(account, c.phone, { name: tpl.name, language: tpl.language, params });
@@ -144,14 +171,10 @@ export async function sendEmailStep(s: StepContext, mail: { subject: string; bod
   const c = await clientOf(s.object, s.record);
   if (!c?.email) throw new Skipped('E-mail not sent: there is no e-mail address.');
   if (await saidStop(s.workspaceId, c)) throw new Skipped('E-mail not sent: they opted out.');
-  const sender = await senderFor(s.workspaceId, [c.ownerId, s.createdBy]);
+  const { sender, firm, subject, body } = await emailFor(s, c, mail);
   if (!sender) throw new Error('E-mail not sent: the record has no owner who still works here.');
-  const [firm] = await db.select({ name: workspace.name, phone: workspace.phone }).from(workspace).where(eq(workspace.id, s.workspaceId));
-  const vars = { name: c.name, first_name: c.name.split(/\s+/)[0], firm: firm?.name, organization: firm?.name, me: sender.name, owner: sender.name, my_phone: firm?.phone, city: c.city };
-  const subject = fillText(s.fill(mail.subject), vars).replace(/\s+/g, ' ').trim() || firm?.name || 'ArchCRM';
-  const body = fillText(s.fill(mail.body), vars).trim();
   if (!body) throw new Skipped('E-mail not sent: nothing was left to say once the blanks were filled.');
-  await sendAs(sender, firm?.name ?? '', c.email, subject, body);
+  await sendAs(sender, firm, c.email, subject, body);
   await keep(s.workspaceId, c.on, 'email', emailLog(subject, body));
   return 'E-mail sent';
 }

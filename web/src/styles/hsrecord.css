@@ -1170,6 +1170,29 @@
   align-self: flex-start;
 }
 
+/* A WhatsApp step: the choices, and the message beside them when there is room. */
+.auto-message {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: var(--ds-space-200);
+}
+
+.auto-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+/* What an approval sets off, in order. */
+.auto-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding-inline-start: var(--ds-space-250);
+}
+
 /* ---------- Form builder on a website form ---------- */
 .fb {
   display: flex;

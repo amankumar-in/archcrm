@@ -12,7 +12,7 @@ import { labels } from '../../labels';
 const t = labels.approvals;
 
 interface ApprovalItem {
-  kind: 'deal' | 'quotation' | 'order' | 'invoice' | 'expense';
+  kind: 'deal' | 'quotation' | 'order' | 'invoice' | 'expense' | 'automation';
   id: string;
   number: number | null;
   title: string;
@@ -23,7 +23,7 @@ interface ApprovalItem {
   link: string;
 }
 
-const prefix = { deal: 'D', quotation: 'Q', order: 'PO', invoice: '', expense: 'EXP' } as const;
+const prefix = { deal: 'D', quotation: 'Q', order: 'PO', invoice: '', expense: 'EXP', automation: '' } as const;
 
 export const useApprovals = () => useQuery({ queryKey: ['approvals'], queryFn: () => api<{ approvals: ApprovalItem[] }>('/api/approvals') });
 
@@ -41,7 +41,7 @@ export function ApprovalsList() {
             <Lozenge>{t.kinds[x.kind]}</Lozenge>
             <span className="hw-main">
               <span className="cell-main">{[x.number != null && prefix[x.kind] ? `${prefix[x.kind]}-${String(x.number).padStart(4, '0')}` : null, x.title].filter(Boolean).join(' ')}</span>
-              <span className="cell-sub">{[x.detail ? t.toStage(x.detail) : null, x.amount ? inr2(x.amount) : null, x.byName ? t.by(x.byName) : null, formatDateTime(x.at)].filter(Boolean).join(' · ')}</span>
+              <span className="cell-sub">{[x.detail ? (x.kind === 'automation' ? x.detail : t.toStage(x.detail)) : null, x.amount ? inr2(x.amount) : null, x.byName ? t.by(x.byName) : null, formatDateTime(x.at)].filter(Boolean).join(' · ')}</span>
             </span>
             <Link to={x.link} className="hw-action">{t.review}</Link>
           </li>

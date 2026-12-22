@@ -8,7 +8,7 @@ import { db } from '../db/client.js';
 import { automation, automationApproval, automationRun, deal, dealApproval, expense, invoice, pipelineStage, purchaseOrder, quotation, user } from '../db/schema/index.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { requireMember, type WorkspaceContext } from '../lib/context.js';
-import { inBackground, ownerOf, proceed, recordLink } from '../lib/automation.js';
+import { inBackground, ownerOf, proceed, recordLink, stepsAhead } from '../lib/automation.js';
 import { now } from '../lib/clock.js';
 import { conflict, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
@@ -103,8 +103,7 @@ export async function approvalRoutes(app: FastifyInstance) {
       approval: { id: ask.id, status: ask.status, message: ask.message, comment: ask.comment, at: ask.createdAt, decidedAt: ask.decidedAt, decidedByName, approvers: people.map((p) => p.name) },
       record: { object: ask.object, label: ask.recordLabel, link: recordLink(ask.object, ask.recordId) },
       automation: a.name,
-      // What a yes sets off. Where another app is told stays with the people who manage automations.
-      next: run.steps.slice(run.steps.findIndex((s, i) => s.type === 'approval' && i >= run.nextStep - 1) + 1).map((s) => (s.type === 'webhook' ? { type: s.type } : s)),
+      next: await stepsAhead(a, run),
     };
   });
 

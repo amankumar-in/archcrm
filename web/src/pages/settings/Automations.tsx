@@ -15,6 +15,8 @@ import { DataTable, type Column } from '../../components/DataTable';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { usePipelines } from '../../lib/deals';
+import { ApprovalStep, DateStart, EmailStep, FormStart, HookStart, StageStart, WhatsAppStep } from './AutomationParts';
+import { actionsFor, dateChoices, triggersFor, type Action, type AutomationObject, type Trigger } from '../../lib/automations';
 import { FieldTests, TestValue } from '../../components/FieldTests';
 import { useTestFields, type FieldTest } from '../../lib/field-tests';
 import { useAllFields } from '../../lib/fields';
@@ -22,16 +24,8 @@ import { formatDateTime, timeAgo} from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.automations;
-type Obj = 'lead' | 'deal' | 'contact' | 'project' | 'task';
-type Trigger = { type: 'created' } | { type: 'updated'; field?: string | null } | { type: 'stage_entered'; stageId: string };
+type Obj = AutomationObject;
 type Condition = FieldTest;
-type Action =
-  | { type: 'assign'; userIds: string[] }
-  | { type: 'create_task'; title: string; dueInDays?: number | null; assignTo?: string | null; priority?: 'low' | 'medium' | 'high' | null }
-  | { type: 'update_field'; field: string; value: unknown }
-  | { type: 'notify'; to: string; message: string }
-  | { type: 'add_note'; body: string }
-  | { type: 'webhook'; url: string };
 interface Automation {
   id: string;
   name: string;
@@ -40,19 +34,22 @@ interface Automation {
   conditions: Condition[];
   actions: Action[];
   enabled: boolean;
+  hookUrl?: string | null;
+  lastHook?: { at: string; fields: Record<string, string> } | null;
   runs?: number;
   failed?: number;
   lastRun?: string | null;
 }
 interface Run {
   id: string;
-  recordId: string;
+  recordId: string | null;
   recordLabel: string | null;
-  status: 'done' | 'skipped' | 'failed';
+  status: 'running' | 'waiting' | 'done' | 'skipped' | 'failed' | 'rejected';
   log: string[];
   createdAt: string;
 }
 
+const runColour = { running: 'inprogress', waiting: 'moved', done: 'success', skipped: 'default', failed: 'removed', rejected: 'default' } as const;
 const objects: Obj[] = ['lead', 'deal', 'contact', 'project', 'task'];
 /** Built-in fields an automation can set (custom fields are added from Settings > Fields). */
 const settable: Record<Obj, string[]> = { lead: ['status', 'priority'], deal: ['expectedCloseDate', 'value'], contact: ['type', 'city'], project: ['status'], task: ['priority', 'status'] };
@@ -125,6 +122,27 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
   const notSettable = allFields.filter((f) => f.object === object && (f.type === 'file' || f.type === 'formula' || f.type === 'link')).map((f) => `custom.${f.key}`);
   const setFieldOptions = fieldOptions.filter((f) => settable[object].includes(f.value) || (f.value.startsWith('custom.') && !notSettable.includes(f.value)));
   const stageOptions = pipelines.flatMap((p) => p.stages.map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${p.name}: ${s.name}` : s.name })));
+  /** Each start as it is when first picked. */
+  const freshStart = (type: Trigger['type'], o: Obj): Trigger => {
+    const stageId = stageOptions[0]?.value ?? '';
+    switch (type) {
+      case 'stage_entered':
+        return { type, stageId };
+      case 'in_stage':
+        return { type, stageId, days: 7, time: '10:00' };
+      case 'updated':
+        return { type, field: null };
+      case 'date':
+        return { type, field: o === object ? (dateChoices(o, fieldOptions)[0]?.key ?? '') : 'createdAt', days: 0, time: '10:00' };
+      case 'form_submitted':
+        return { type, formId: null };
+      case 'webhook':
+        return { type, by: o === 'task' ? 'id' : 'phone', field: '' };
+      default:
+        return { type: 'created' };
+    }
+  };
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['automation', initial?.id] });
   const patchAction = (i: number, a: Partial<Action>) => setActions(actions.map((x, j) => (j === i ? ({ ...x, ...a } as Action) : x)));
 
   const save = async () => {
@@ -189,20 +207,39 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
                 if (!o) return;
                 setObject(o.value);
                 setConditions([]);
-                if (o.value !== 'deal' && trigger.type === 'stage_entered') setTrigger({ type: 'created' });
+                setTrigger(triggersFor(o.value).includes(trigger.type) ? freshStart(trigger.type, o.value) : { type: 'created' });
+                setActions(actions.filter((x) => actionsFor(o.value).includes(x.type)));
               }}
             />
             <Select
               aria-label={t.trigger}
-              options={(['created', 'updated', ...(object === 'deal' ? ['stage_entered'] : [])] as Array<Trigger['type']>).map((k) => ({ value: k, label: t.triggers[k] }))}
+              options={triggersFor(object).map((k) => ({ value: k, label: t.triggers[k] }))}
               value={{ value: trigger.type, label: t.triggers[trigger.type] }}
-              onChange={(o) => o && setTrigger(o.value === 'stage_entered' ? { type: 'stage_entered', stageId: stageOptions[0]?.value ?? '' } : o.value === 'updated' ? { type: 'updated', field: null } : { type: 'created' })}
+              onChange={(o) => o && setTrigger(freshStart(o.value, object))}
             />
             {trigger.type === 'updated' && (
               <Select aria-label={t.whichField} isClearable placeholder={t.anyField} options={fieldOptions} value={fieldOptions.find((f) => f.value === trigger.field) ?? null} onChange={(o) => setTrigger({ type: 'updated', field: o?.value ?? null })} />
             )}
             {trigger.type === 'stage_entered' && <Select aria-label={t.stage} options={stageOptions} value={stageOptions.find((s) => s.value === trigger.stageId) ?? null} onChange={(o) => o && setTrigger({ type: 'stage_entered', stageId: o.value })} />}
           </div>
+          {trigger.type === 'created' && object === 'lead' && <p className="muted">{t.createdHint}</p>}
+          {trigger.type === 'date' && <DateStart object={object} fields={fieldOptions} value={trigger} onChange={setTrigger} />}
+          {trigger.type === 'in_stage' && <StageStart stages={stageOptions} value={trigger} onChange={setTrigger} />}
+          {trigger.type === 'form_submitted' && <FormStart value={trigger} onChange={setTrigger} />}
+          {trigger.type === 'webhook' && (
+            <HookStart
+              object={object}
+              url={initial?.hookUrl ?? null}
+              last={initial?.lastHook ?? null}
+              value={trigger}
+              onChange={setTrigger}
+              onRefresh={refresh}
+              onReplace={async () => {
+                await api(`/api/automations/${initial!.id}/hook`, { method: 'POST', json: {} });
+                await refresh();
+              }}
+            />
+          )}
         </section>
         <section className="rcard auto-step">
           <h2 className="rcard-title">{t.onlyIf}</h2>
@@ -216,11 +253,11 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
               <div className="auto-row">
                 <Select
                   aria-label={t.actionType}
-                  options={(['create_task', 'assign', 'update_field', 'notify', 'add_note', 'webhook'] as const).filter((k) => k !== 'add_note' || ['lead', 'deal', 'contact'].includes(object)).map((k) => ({ value: k, label: t.actions[k] }))}
+                  options={actionsFor(object).map((k) => ({ value: k, label: t.actions[k] }))}
                   value={{ value: a.type, label: t.actions[a.type] }}
                   onChange={(o) => {
                     if (!o) return;
-                    const fresh: Record<Action['type'], Action> = { create_task: { type: 'create_task', title: '', dueInDays: 1, assignTo: 'owner' }, assign: { type: 'assign', userIds: [] }, update_field: { type: 'update_field', field: setFieldOptions[0]?.value ?? '', value: null }, notify: { type: 'notify', to: 'owner', message: '' }, add_note: { type: 'add_note', body: '' }, webhook: { type: 'webhook', url: '' } };
+                    const fresh: Record<Action['type'], Action> = { create_task: { type: 'create_task', title: '', dueInDays: 1, assignTo: 'owner' }, assign: { type: 'assign', userIds: [] }, update_field: { type: 'update_field', field: setFieldOptions[0]?.value ?? '', value: null }, notify: { type: 'notify', to: 'owner', message: '' }, add_note: { type: 'add_note', body: '' }, webhook: { type: 'webhook', url: '' }, whatsapp: { type: 'whatsapp', template: { name: '', language: 'en', body: '', params: [] } }, email: { type: 'email', subject: '', body: '' }, approval: { type: 'approval', to: ['manager'], message: '' } };
                     setActions(actions.map((x, j) => (j === i ? fresh[o.value] : x)));
                   }}
                 />
@@ -247,6 +284,9 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
                 </div>
               )}
               {a.type === 'add_note' && <Textfield aria-label={t.note} value={a.body} placeholder={t.notePlaceholder} onChange={(e) => patchAction(i, { body: e.currentTarget.value })} />}
+              {a.type === 'whatsapp' && <WhatsAppStep id={`auto-${i}`} value={a.template} onChange={(template) => patchAction(i, { template })} />}
+              {a.type === 'email' && <EmailStep id={`auto-${i}`} value={a} onChange={(v) => patchAction(i, v)} />}
+              {a.type === 'approval' && <ApprovalStep id={`auto-${i}`} value={a} last={i === actions.length - 1} onChange={(v) => patchAction(i, v)} />}
               {a.type === 'webhook' && <Textfield aria-label={t.url} value={a.url} placeholder="https://hooks.zapier.com/…" onChange={(e) => patchAction(i, { url: e.currentTarget.value })} />}
             </div>
           ))}
@@ -263,8 +303,8 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
               <ul className="auto-runs">
                 {runs.map((r) => (
                   <li key={r.id}>
-                    <Lozenge appearance={r.status === 'failed' ? 'removed' : 'success'}>{t.status[r.status]}</Lozenge>
-                    <span className="cell-main">{r.recordLabel}</span>
+                    <Lozenge appearance={runColour[r.status]}>{t.status[r.status]}</Lozenge>
+                    <span className="cell-main">{r.recordLabel ?? t.noRecord}</span>
                     <span className="cell-sub">{formatDateTime(r.createdAt)}</span>
                     <span className="cell-sub">{r.log.join(' · ')}</span>
                   </li>

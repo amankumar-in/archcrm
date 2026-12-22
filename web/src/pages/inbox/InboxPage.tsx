@@ -223,7 +223,7 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <div key={m.id} className={`inbox-msg is-${m.kind}`}>
             {m.kind === 'note' && <span className="inbox-msg-tag">{t.note}</span>}
             <p className="inbox-msg-body">{m.body}</p>
-            <span className="inbox-msg-meta">{[m.kind === 'in' ? record.name : m.inApp && m.channel ? t.fromApp(t.channels[m.channel]!) : (m.by ?? t.you), m.campaign ? t.campaign : null, m.channel && !m.inApp && chats.length > 0 ? t.channels[m.channel] : null, formatDateTime(m.at)].filter(Boolean).join(' · ')}</span>
+            <span className="inbox-msg-meta">{[m.kind === 'in' ? record.name : m.inApp && m.channel ? t.fromApp(t.channels[m.channel]!) : (m.by ?? (m.automation ? null : t.you)), m.campaign ? t.campaign : m.automation ? labels.automations.objectName : null, m.channel && !m.inApp && chats.length > 0 ? t.channels[m.channel] : null, formatDateTime(m.at)].filter(Boolean).join(' · ')}</span>
           </div>
         ))}
         <div ref={end} />

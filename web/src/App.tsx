@@ -6,6 +6,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, use
 import { Loading } from './components/common';
 import { lazy, Suspense } from 'react';
 
+const AutomationApprovalPage = lazy(() => import('./pages/tasks/AutomationApproval').then((m) => ({ default: m.AutomationApprovalPage })));
 const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectsList })));
 const ProjectForm = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectForm })));
 const ProjectDetailPage = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectDetailPage })));
@@ -321,6 +322,7 @@ const router = createBrowserRouter([
           { path: '/app/campaigns/new', element: <RequirePermission permission="campaigns.create">{withSuspense(<CampaignEditor />)}</RequirePermission> },
           { path: '/app/campaigns/:id', element: <RequirePermission permission="campaigns.view">{withSuspense(<CampaignPage />)}</RequirePermission> },
           { path: '/app/inbox', element: <RequirePermission permission="leads.view">{withSuspense(<InboxPage />)}</RequirePermission> },
+          { path: '/app/approvals/:id', element: withSuspense(<AutomationApprovalPage />) },
           { path: '/app/tasks', element: <RequirePermission permission="tasks.view">{withSuspense(<TaskBoardPage />)}</RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
           ...allNavItems

@@ -2,7 +2,7 @@ import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { automation, automationApproval, automationRun, customField, membership, user, workspace, type AutomationAction, type AutomationObject } from '../db/schema/index.js';
 import { deliverWebhooks } from '../routes/developer.js';
-import { sendEmailStep, sendTemplateStep, Skipped } from './automation-client.js';
+import { previewStep, sendEmailStep, sendTemplateStep, Skipped } from './automation-client.js';
 import { standing } from './billing.js';
 import { now } from './clock.js';
 import { holds, valueOf } from './conditions.js';
@@ -194,6 +194,28 @@ export function leadArrived(workspaceId: string, leadId: string, o: { created: b
   );
 }
 
+const clientStep = (a: Automation, run: Run, record: Row) => ({ workspaceId: a.workspaceId, object: a.object, record, automationName: a.name, createdBy: a.createdBy, fill: (s: string) => fillMessage(s, run.message) });
+
+/** The steps that wait for an approval, with their texts filled in for this record. Where another app is told stays with the people who manage automations. */
+export async function stepsAhead(a: Automation, run: Run): Promise<Array<AutomationAction | { type: 'webhook' }>> {
+  const record = run.status === 'waiting' && run.recordId ? await rowOf(tableOf[a.object], run.recordId) : null;
+  if (!record) return [];
+  const say = (text: string) => fillMessage(fillName(text, record), run.message);
+  const out = [];
+  for (const s of run.steps.slice(run.nextStep)) {
+    if (s.type === 'webhook') out.push({ type: s.type });
+    else if (s.type === 'create_task') out.push({ ...s, title: say(s.title) });
+    else if (s.type === 'notify' || s.type === 'approval') out.push({ ...s, message: say(s.message) });
+    else if (s.type === 'add_note') out.push({ ...s, body: say(s.body) });
+    else if (s.type === 'whatsapp') out.push({ ...s, template: { ...s.template, params: [], body: (await previewStep(clientStep(a, run, record), s))?.body ?? s.template.body } });
+    else if (s.type === 'email') {
+      const seen = await previewStep(clientStep(a, run, record), s);
+      out.push({ ...s, subject: seen?.subject ?? s.subject, body: seen?.body ?? s.body });
+    } else out.push(s);
+  }
+  return out;
+}
+
 async function perform(a: Automation, run: Run, after: Row, action: AutomationAction): Promise<string> {
   const e = { workspaceId: a.workspaceId, actorId: run.actorId, object: a.object, event: a.trigger.type, after };
   const fill = (text: string, r: Row) => fillMessage(fillName(text, r), run.message);
@@ -264,7 +286,7 @@ async function perform(a: Automation, run: Run, after: Row, action: AutomationAc
     }
     case 'whatsapp':
     case 'email': {
-      const ctx = { workspaceId: a.workspaceId, object: a.object, record: after, automationName: a.name, createdBy: a.createdBy, fill: (s: string) => fillMessage(s, run.message) };
+      const ctx = clientStep(a, run, after);
       return action.type === 'whatsapp' ? sendTemplateStep(ctx, action.template) : sendEmailStep(ctx, action);
     }
   }
