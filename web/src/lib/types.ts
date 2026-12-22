@@ -76,6 +76,10 @@ export interface Member {
   roleId: string;
   roleName: string;
   roleKey: string;
+  /** Who they report to: the person chosen, or else their team's lead. */
+  managerId: string | null;
+  setManagerId: string | null;
+  teamIds: string[];
 }
 
 export interface Role {

@@ -25,6 +25,7 @@ import {
 } from '../../lib/calendar';
 import { repeatWords } from '../../lib/calendar';
 import { formatPhone, useMembers } from '../../lib/leads';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { toast } from '../../components/Toast';
@@ -286,9 +287,6 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const [customBackup, setCustomBackup] = useState<Draft | null>(null);
   const [findDayOffset, setFindDayOffset] = useState(0);
 
-  const memberOptions = members
-    .filter((m) => m.status === 'active' || m.userId === d.ownerId || d.attendees.includes(m.userId))
-    .map((m) => ({ key: m.userId, label: m.name }));
   const typeOptions = Object.entries(t.types).map(([key, label]) => ({ key, label }));
   const { start, end } = times(d);
   const people = [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x));
@@ -673,7 +671,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   )}
                 </div>
                 <div className="ev-meta">
-                  <SelectField id="ev-owner" label={t.organiser} options={memberOptions} value={d.ownerId} onChange={(ownerId) => setD({ ...d, ownerId, attendees: d.attendees.filter((x) => x !== ownerId) })} />
+                  <PersonField id="ev-owner" label={t.organiser} value={d.ownerId} onChange={(ownerId) => setD({ ...d, ownerId, attendees: d.attendees.filter((x) => x !== ownerId) })} />
                   <SelectField id="ev-showas" label={t.showAs} options={[{ key: 'busy', label: t.busyWord }, { key: 'free', label: t.freeWord }]} value={d.showAs} onChange={(v) => v && setD({ ...d, showAs: v as 'busy' | 'free' })} />
                   <SelectField id="ev-vis" label={t.visibility} options={(['default', 'public', 'private'] as const).map((v) => ({ key: v, label: t.visibilities[v] }))} value={d.visibility} onChange={(v) => v && setD({ ...d, visibility: v as Draft['visibility'] })} />
                 </div>

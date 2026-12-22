@@ -1,4 +1,5 @@
 import { BottomSheet, ChipRow, Fab, SheetChoices } from '../../components/Phone';
+import { PeopleChoices, PeopleMenu, mineOrNone, usePeopleText } from '../../components/People';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
@@ -111,6 +112,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const [params, setParams] = useSearchParams();
   const { can, user } = useSession();
   const queryClient = useQueryClient();
+  const personText = usePeopleText();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const scope = fixedProject ? 'project' : (params.get('scope') ?? 'mine');
   const projectId = fixedProject ?? params.get('project') ?? '';
@@ -191,7 +193,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     const members2 = members;
     const filterCount = ['assignee', 'label', 'priority', 'due'].filter((k) => params.get(k)).length + (sort !== defaultSort ? 1 : 0);
     const chips = [
-      params.get('assignee') && { key: 'assignee', label: members2.find((m) => m.userId === params.get('assignee'))?.name ?? b.assignee, onRemove: () => set({ assignee: null }) },
+      params.get('assignee') && { key: 'assignee', label: personText(params.get('assignee')!), onRemove: () => set({ assignee: null }) },
       ...pickedLabels.map((id) => ({ key: `l${id}`, label: data?.labels.find((x) => x.id === id)?.name ?? b.label, onRemove: () => set({ label: pickedLabels.filter((k) => k !== id).join(',') || null }) })),
       params.get('priority') && { key: 'priority', label: t.priorities[params.get('priority')!] ?? '', onRemove: () => set({ priority: null }) },
       params.get('due') && { key: 'due', label: b.dues[params.get('due')!] ?? '', onRemove: () => set({ due: null }) },
@@ -299,7 +301,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
           <MyWorkList data={data} projects={projects.data?.projects ?? []} onOpen={openItem} />
         )}
         <BottomSheet open={showFilters} title={labels.phone.filters} onClose={() => setShowFilters(false)} onClear={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })}>
-          {members2.length > 1 && <SheetChoices title={b.assignee} options={members2.map((m) => ({ value: m.userId, label: m.name }))} value={params.get('assignee') ? [params.get('assignee')!] : []} onChange={(v) => set({ assignee: v[0] ?? null })} />}
+          {members2.length > 1 && <PeopleChoices title={b.assignee} teams extra={mineOrNone.slice(1).map((o) => ({ ...o, value: 'none' }))} value={params.get('assignee')} onChange={(v) => set({ assignee: v })} />}
           <SheetChoices title={b.due} options={Object.entries(b.dues).map(([value, label]) => ({ value, label }))} value={params.get('due') ? [params.get('due')!] : []} onChange={(v) => set({ due: v[0] ?? null })} />
           <SheetChoices title={b.priority} options={Object.entries(t.priorities).map(([value, label]) => ({ value, label }))} value={params.get('priority') ? [params.get('priority')!] : []} onChange={(v) => set({ priority: v[0] ?? null })} />
           {(data?.labels.length ?? 0) > 0 && <SheetChoices multi title={b.label} options={data!.labels.map((x) => ({ value: x.id, label: x.name }))} value={pickedLabels} onChange={(v) => set({ label: v.join(',') || null })} />}
@@ -376,24 +378,16 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
                 <Initials name={m.name} image={m.image} title={false} />
               </button>
             ))}
-            {members.length > 6 && (
-              <DropdownMenu<HTMLButtonElement>
-                shouldRenderToParent
-                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                  <button {...props} ref={triggerRef} type="button" className="avatar-filter-more">
-                    {`+${members.length - 6}`}
-                  </button>
-                )}
-              >
-                <DropdownItemGroup>
-                  {members.slice(6).map((m) => (
-                    <DropdownItem key={m.userId} elemBefore={<Initials name={m.name} image={m.image} small title={false} />} onClick={() => set({ assignee: m.userId })}>
-                      {m.name}
-                    </DropdownItem>
-                  ))}
-                </DropdownItemGroup>
-              </DropdownMenu>
-            )}
+            <PeopleMenu
+              text={params.get('assignee') && !members.slice(0, 6).some((m) => m.userId === params.get('assignee')) ? personText(params.get('assignee')!) : members.length > 6 ? `+${members.length - 6}` : b.teamsFilter}
+              teams
+              extra={[{ value: 'none', label: b.unassigned }]}
+              multi={false}
+              closeOnPick
+              value={params.get('assignee') ? [params.get('assignee')!] : []}
+              onToggle={(v) => set({ assignee: params.get('assignee') === v ? null : v })}
+              onClear={() => set({ assignee: null })}
+            />
           </span>
         )}
         {user && scope === 'project' && (
@@ -838,7 +832,7 @@ function QuickAddSheet({ open, board, members, statusId, defaultAssignee, projec
       >
         <ErrorNotice error={err} />
         <input className="ph-quick-title" autoFocus value={title} placeholder={b.quickAddPlaceholder} aria-label={b.title} onChange={(e) => setTitle(e.currentTarget.value)} />
-        {members.length > 1 && <SheetChoices title={b.assignee} options={members.map((m) => ({ value: m.userId, label: m.name }))} value={who ? [who] : []} onChange={(v) => setWho(v[0] ?? null)} />}
+        {members.length > 1 && <PeopleChoices title={b.assignee} value={who} onChange={setWho} />}
         <SheetChoices title={b.due} options={(['today', 'tomorrow', 'week'] as const).map((k) => ({ value: k, label: b.quickDue[k] }))} value={when ? [when] : []} onChange={(v) => setWhen(v[0] ?? null)} />
         <div className="ph-quick-actions">
           <button type="button" className="link-button" onClick={onMore}>
@@ -1530,7 +1524,6 @@ const prioRank: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3
 function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; onOpen: (id: string) => void; mine?: boolean; toolbar?: React.ReactNode }) {
   const queryClient = useQueryClient();
   const { can } = useSession();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const statusName = (id: string) => data.statuses.find((s) => s.id === id)?.name ?? '';
   const patchAll = async (list: BoardTask[], json: Record<string, unknown>) => {
     // Bulk edits apply to tasks; snags and RFIs are changed on their project.
@@ -1589,7 +1582,7 @@ function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; on
             ),
           },
           { key: 'status', label: b.status, value: (x) => statusName(x.statusId), filter: data.statuses.map((s) => ({ value: s.name, label: s.name })), render: (x) => <span className={`tp-status-opt cat-${status(x)?.category ?? 'todo'}`}>{statusName(x.statusId)}</span> },
-          { key: 'assignee', label: b.assignee, value: (x) => x.assignedName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
+          { key: 'assignee', label: b.assignee, value: (x) => x.assignedName, filter: 'people', render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
           { key: 'due', label: b.due, value: (x) => x.dueAt, filter: 'date', render: (x) => <span className={isOverdueTask(x) ? 'text-danger' : undefined}>{x.dueAt ? formatDate(x.dueAt) : '—'}</span> },
           {
             key: 'priority',
@@ -1628,7 +1621,7 @@ function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; on
           can('tasks.edit')
             ? [
                 { label: b.bulkStatus, choices: data.statuses.map((s) => ({ value: s.id, label: s.name })), run: (list: BoardTask[], v?: string) => patchAll(list, { statusId: v }) },
-                { label: b.bulkAssign, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: BoardTask[], v?: string) => patchAll(list, { assignedTo: v }) },
+                { label: b.bulkAssign, people: true, run: (list: BoardTask[], v?: string) => patchAll(list, { assignedTo: v }) },
                 { label: b.bulkPriority, choices: prio, run: (list: BoardTask[], v?: string) => patchAll(list, { priority: v }) },
                 {
                   label: labels.common.delete,

@@ -3,6 +3,8 @@ import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import { toast } from './Toast';
 import { SelectField, TextField } from './fields';
+import { PeopleMenu, PersonSelect, usePeopleText } from './People';
+import { usePeople } from '../lib/people';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -42,7 +44,7 @@ import { useConfirm } from './common';
 const t = labels.table;
 const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
 
-export type FilterKind = 'text' | 'number' | 'date' | Array<{ value: string; label: string }>;
+export type FilterKind = 'text' | 'number' | 'date' | 'people' | Array<{ value: string; label: string }>;
 
 export interface Column<R> {
   key: string;
@@ -68,6 +70,8 @@ export interface BulkAction<R> {
   label: string;
   /** With choices, the button opens a menu (assign to a person, set a status) and run gets the picked value. */
   choices?: Array<{ value: string; label: string }>;
+  /** Pick a person from the people list instead; run gets their id. */
+  people?: boolean;
   run: (rows: R[], value?: string) => Promise<unknown> | void;
   /** Asks first, naming how many records it touches. */
   confirm?: string;
@@ -100,7 +104,7 @@ interface SavedView {
 }
 
 const EMPTY: ViewState = { filters: [], match: 'all', sort: null, cols: null };
-const opsFor = (k: FilterKind): Op[] => (Array.isArray(k) ? ['is', 'not', 'empty', 'filled'] : k === 'number' ? ['gt', 'lt', 'is', 'empty', 'filled'] : k === 'date' ? ['lastDays', 'after', 'before', 'empty', 'filled'] : ['contains', 'is', 'empty', 'filled']);
+const opsFor = (k: FilterKind): Op[] => (Array.isArray(k) || k === 'people' ? ['is', 'not', 'empty', 'filled'] : k === 'number' ? ['gt', 'lt', 'is', 'empty', 'filled'] : k === 'date' ? ['lastDays', 'after', 'before', 'empty', 'filled'] : ['contains', 'is', 'empty', 'filled']);
 const needsValue = (op: Op) => op !== 'empty' && op !== 'filled';
 /** Page numbers as HubSpot shows them: the first, the last and up to two either side of the current one. */
 function pageList(current: number, pages: number): Array<number | '…'> {
@@ -293,13 +297,22 @@ export function DataTable<R>({
     [keys[i], keys[j]] = [keys[j]!, keys[i]!];
     update({ cols: keys });
   };
+  const people = usePeople();
+  const peopleText = usePeopleText();
   const byKey = new Map(columns.map((c) => [c.key, c]));
 
   const filtered = useMemo(() => {
     const active = state.filters.filter((f) => byKey.get(f.col)?.value && (!needsValue(f.op) || f.value !== ''));
     let list = rows;
     if (active.length) {
-      const pass = (r: R, f: Condition) => test(byKey.get(f.col)!.value!(r), f, byKey.get(f.col)!.filter ?? 'text');
+      // "Pune sales" or "Asha and their people" stands for the people in it today.
+      const asNames = (f: Condition): Condition => (byKey.get(f.col)!.filter === 'people' && /(^|\|)(team|under):/.test(f.value) ? { ...f, op: f.op === 'is' ? 'in' : f.op, value: f.value.split('|').flatMap((v) => (/^(team|under):/.test(v) ? people.expand(v).map(people.nameOf) : [v])).join('|') } : f);
+      const named = new Map(active.map((f) => [f, asNames(f)]));
+      const pass = (r: R, f: Condition) => {
+        const c = named.get(f)!;
+        const kind = byKey.get(f.col)!.filter ?? 'text';
+        return c.op === 'not' && c.value.includes('|') ? !test(byKey.get(f.col)!.value!(r), { ...c, op: 'in' }, kind) : test(byKey.get(f.col)!.value!(r), c, kind);
+      };
       const isQuick = (f: Condition) => f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col));
       const required = active.filter(isQuick);
       const advanced = active.filter((f) => !isQuick(f));
@@ -326,7 +339,7 @@ export function DataTable<R>({
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, state.filters, state.match, state.sort, columns]);
+  }, [rows, state.filters, state.match, state.sort, columns, people]);
 
   // Grouping keeps the sort inside each group; groups follow their own order, then their name.
   const [groupKey, setGroupKey] = useState<string>(() => localStorage.getItem(`${storeKey}.group`) ?? defaultGroup ?? '');
@@ -507,7 +520,9 @@ export function DataTable<R>({
             </Button>
           )}
           {bulk.map((b) =>
-            b.choices ? (
+            b.people ? (
+              <PeopleMenu key={b.label} text={b.label} multi={false} closeOnPick disabled={busy} value={[]} onToggle={(v) => void runBulk(b, v)} />
+            ) : b.choices ? (
               <DropdownMenu<HTMLButtonElement>
                 key={b.label}
                 shouldRenderToParent
@@ -569,7 +584,22 @@ export function DataTable<R>({
           const cond = quickCond(key);
           const kind = col.filter ?? 'text';
           const picked = cond?.op === 'in' ? cond.value.split('|') : [];
-          const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? picked[0] : t.nSelected(picked.length)}`;
+          const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? (kind === 'people' ? peopleText(picked[0]!) : picked[0]) : t.nSelected(picked.length)}`;
+          if (kind === 'people')
+            return (
+              <PeopleMenu
+                key={key}
+                text={text}
+                teams
+                byName
+                value={picked}
+                onClear={() => setQuick(key, null)}
+                onToggle={(v) => {
+                  const next = picked.includes(v) ? picked.filter((x) => x !== v) : [...picked, v];
+                  setQuick(key, next.length ? { col: key, op: 'in', value: next.join('|') } : null);
+                }}
+              />
+            );
           return (
             <DropdownMenu<HTMLButtonElement>
               key={key}
@@ -728,7 +758,9 @@ export function DataTable<R>({
                                     </div>
                                     {needsValue(f.op) && (
                                       <div className="dt-filter-value">
-                                        {Array.isArray(kind) ? (
+                                        {kind === 'people' ? (
+                                          <PersonSelect label={t.value} teams byName value={f.value} onChange={(v) => set({ value: v ?? '' })} />
+                                        ) : Array.isArray(kind) ? (
                                           <Select aria-label={t.value} options={kind} value={kind.find((o) => o.value === f.value) ?? null} onChange={(o) => set({ value: o?.value ?? '' })} {...sel} />
                                         ) : (
                                           <Textfield

@@ -1,4 +1,5 @@
 import Button, { IconButton } from '@atlaskit/button/new';
+import { PeopleSelect, PersonSelect } from '../../components/People';
 import { ErrorMessage, Label } from '@atlaskit/form';
 import AddIcon from '@atlaskit/icon/core/add';
 import DeleteIcon from '@atlaskit/icon/core/delete';
@@ -15,7 +16,7 @@ import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { usePipelines } from '../../lib/deals';
 import { useAllFields } from '../../lib/fields';
-import { formatDateTime, timeAgo, useLeadOptions, useMembers } from '../../lib/leads';
+import { formatDateTime, timeAgo, useLeadOptions} from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.automations;
@@ -114,7 +115,6 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [confirm, confirmUi] = useConfirm();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const options = useLeadOptions().data;
   const pipelines = usePipelines().data?.pipelines ?? [];
   const allFields = useAllFields().data?.fields ?? [];
@@ -130,11 +130,9 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
   const customFor = allFields.filter((f) => f.object === object);
   const fieldOptions = [...builtIn[object].map((k) => ({ value: k, label: t.fields[k] ?? k })), ...customFor.map((f) => ({ value: `custom.${f.key}`, label: f.label }))];
   const setFieldOptions = [...settable[object].map((k) => ({ value: k, label: t.fields[k] ?? k })), ...customFor.map((f) => ({ value: `custom.${f.key}`, label: f.label }))];
-  const memberOptions = members.map((m) => ({ value: m.userId, label: m.name }));
   const stageOptions = pipelines.flatMap((p) => p.stages.map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${p.name}: ${s.name}` : s.name })));
   /** Choices for a field's value, when the field has a fixed list. */
   const choicesFor = (field: string): Array<{ value: string; label: string }> | null => {
-    if (field === 'ownerId' || field === 'managerId' || field === 'assignedTo') return memberOptions;
     if (field === 'stageId') return stageOptions;
     if (object === 'lead' && options) {
       const map: Record<string, Array<{ key: string; label: string }>> = { source: options.sources, status: options.statuses, priority: options.priorities, service: options.services, propertyType: options.propertyTypes, budget: options.budgets };
@@ -150,6 +148,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
     return null;
   };
   const valueInput = (field: string, value: unknown, onChange: (v: string | null) => void, label: string) => {
+    if (field === 'ownerId' || field === 'managerId' || field === 'assignedTo') return <PersonSelect label={label} value={value ? String(value) : null} onChange={onChange} placeholder={t.choose} />;
     const choices = choicesFor(field);
     return choices ? (
       <Select aria-label={label} options={choices} value={choices.find((c) => c.value === String(value ?? '')) ?? null} onChange={(o) => onChange(o?.value ?? null)} placeholder={t.choose} />
@@ -270,10 +269,10 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
                 <div className="auto-row">
                   <Textfield aria-label={t.taskTitle} placeholder={t.taskTitlePlaceholder} value={a.title} onChange={(e) => patchAction(i, { title: e.currentTarget.value })} />
                   <Textfield aria-label={t.dueIn} type="number" min={0} value={a.dueInDays == null ? '' : String(a.dueInDays)} onChange={(e) => patchAction(i, { dueInDays: e.currentTarget.value === '' ? null : Math.max(0, Math.round(Number(e.currentTarget.value))) })} elemAfterInput={<span className="input-suffix">{t.daysLater}</span>} />
-                  <Select aria-label={t.assignTo} options={[{ value: 'owner', label: t.recordOwner }, ...memberOptions]} value={[{ value: 'owner', label: t.recordOwner }, ...memberOptions].find((o) => o.value === (a.assignTo ?? 'owner')) ?? null} onChange={(o) => patchAction(i, { assignTo: o?.value ?? 'owner' })} />
+                  <PersonSelect label={t.assignTo} extra={[{ value: 'owner', label: t.recordOwner }]} value={a.assignTo ?? 'owner'} onChange={(v) => v && patchAction(i, { assignTo: v })} />
                 </div>
               )}
-              {a.type === 'assign' && <Select aria-label={t.rotateAmong} isMulti options={memberOptions} value={memberOptions.filter((o) => a.userIds.includes(o.value))} onChange={(l) => patchAction(i, { userIds: l.map((o) => o.value) })} placeholder={t.rotateAmong} />}
+              {a.type === 'assign' && <PeopleSelect label={t.rotateAmong} value={a.userIds} onChange={(userIds) => patchAction(i, { userIds })} placeholder={t.rotateAmong} />}
               {a.type === 'update_field' && (
                 <div className="auto-row">
                   <Select aria-label={t.field} options={setFieldOptions} value={setFieldOptions.find((f) => f.value === a.field) ?? null} onChange={(o) => o && patchAction(i, { field: o.value, value: null })} />
@@ -282,7 +281,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
               )}
               {a.type === 'notify' && (
                 <div className="auto-row">
-                  <Select aria-label={t.notifyWho} options={[{ value: 'owner', label: t.recordOwner }, ...memberOptions]} value={[{ value: 'owner', label: t.recordOwner }, ...memberOptions].find((o) => o.value === a.to) ?? null} onChange={(o) => o && patchAction(i, { to: o.value })} />
+                  <PersonSelect label={t.notifyWho} extra={[{ value: 'owner', label: t.recordOwner }]} value={a.to} onChange={(v) => v && patchAction(i, { to: v })} />
                   <Textfield aria-label={t.message} placeholder={t.messagePlaceholder} value={a.message} onChange={(e) => patchAction(i, { message: e.currentTarget.value })} />
                 </div>
               )}

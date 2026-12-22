@@ -1,3 +1,4 @@
+import { approvesFor } from '../lib/record-access.js';
 // The rest of Zoho Books' sales money, for an interior firm: Payments Received (invoice payments, customer advances,
 // retainers) with refunds and receipts; recurring invoices with a daily run; invoice approvals and the PDF template;
 // online payment by Razorpay Payment Links (keys in env vars) with its webhook; the client portal; and GST e-invoicing
@@ -510,8 +511,8 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/invoices/:id/approval', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.edit');
-    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can approve invoices.');
     const inv = await loadInvoice(ctx, request.params.id);
+    if (!approvesFor(ctx, inv.submittedBy, 'invoices.edit')) throw forbidden('This invoice is approved by the manager of the person who sent it, or an owner.');
     if (inv.status !== 'pending_approval') throw badRequest('This invoice is not waiting for approval.');
     const body = z.object({ decision: z.enum(['approve', 'reject']), reason: text(500) }).parse(request.body);
     if (body.decision === 'reject') {

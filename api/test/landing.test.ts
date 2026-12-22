@@ -27,6 +27,8 @@ describe('landing pages', () => {
     mkdirSync(dirname(filePath(key)), { recursive: true });
     writeFileSync(filePath(key), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
     const [ph] = await db.insert(projectPhoto).values({ workspaceId: owner.workspaceId!, projectId: project.id, fileName: 'living.jpg', mimeType: 'image/jpeg', sizeBytes: 4, storageKey: key, kind: 'photo' }).returning();
+    // With no cover chosen, the project page shows its latest photo.
+    expect((await call(app, owner, 'GET', `/api/projects/${project.id}`)).json().coverUrl).toBe(`/api/projects/${project.id}/photos/${ph!.id}`);
     const [other] = await db.insert(projectPhoto).values({ workspaceId: owner.workspaceId!, projectId: project.id, fileName: 'kitchen.jpg', mimeType: 'image/jpeg', sizeBytes: 4, storageKey: key, kind: 'photo' }).returning();
 
     expect((await call(app, owner, 'GET', '/api/landing-photos')).json().photos.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining([ph!.id, other!.id]));

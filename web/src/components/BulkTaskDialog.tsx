@@ -1,9 +1,9 @@
 import Button from '@atlaskit/button/new';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useState } from 'react';
+import { PersonField } from './People';
 import { labels } from '../labels';
 import { api } from '../lib/api';
-import { useMembers } from '../lib/leads';
 import { useSession } from '../session/SessionProvider';
 import { SelectField, TextAreaField, TextField } from './fields';
 import { toast } from './Toast';
@@ -29,7 +29,6 @@ function addBusinessDays(n: number) {
  */
 export function BulkTaskDialog({ targets, noun, onClose }: { targets: Array<{ leadId: string } | { contactId: string } | { dealId: string }>; noun: string; onClose: (saved: boolean) => void }) {
   const { user } = useSession();
-  const members = useMembers().data?.members ?? [];
   const [title, setTitle] = useState('');
   const [preset, setPreset] = useState<string>('1');
   const [day, setDay] = useState(dayKey(addBusinessDays(1)));
@@ -80,7 +79,7 @@ export function BulkTaskDialog({ targets, noun, onClose }: { targets: Array<{ le
           </div>
           <div className="bulk-task-row">
             <SelectField id="bt-priority" label={t.priority} value={priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} onChange={(v) => setPriority(v ?? 'normal')} />
-            <SelectField id="bt-owner" label={t.assignedTo} value={assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} onChange={setAssignedTo} />
+            <PersonField id="bt-owner" label={t.assignedTo} value={assignedTo} onChange={setAssignedTo} />
           </div>
           <TextAreaField id="bt-notes" label={t.notes} value={notes} onChange={setNotes} />
         </div>

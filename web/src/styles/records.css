@@ -1414,3 +1414,323 @@ dl.qdoc-totals dd {
   gap: var(--ds-space-050);
   white-space: nowrap;
 }
+
+/* The people picker: photo or initials, name, role and manager, indented under the person they report to. */
+.person-opt {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-inline-size: 0;
+}
+
+.person-in-1 { padding-inline-start: var(--ds-space-250); }
+.person-in-2 { padding-inline-start: var(--ds-space-500); }
+.person-in-3 { padding-inline-start: calc(var(--ds-space-250) * 3); }
+.person-in-4 { padding-inline-start: calc(var(--ds-space-250) * 4); }
+.person-in-5 { padding-inline-start: calc(var(--ds-space-250) * 5); }
+
+.person-opt-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.person-opt-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-opt-sub {
+  overflow: hidden;
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-icon-subtle);
+}
+
+.person-opt .avatar-initials {
+  flex: none;
+}
+
+.person-opt.is-brief .avatar-sm,
+.person-opt.is-brief .person-icon {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.people-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  inline-size: min(20rem, calc(100vw - 2rem));
+  padding: var(--ds-space-100);
+}
+
+.people-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+}
+
+.people-list-scroll {
+  max-block-size: min(24rem, 60vh);
+  overflow-y: auto;
+}
+
+.people-list-head {
+  margin: 0;
+  padding: var(--ds-space-100) var(--ds-space-100) var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xxsmall);
+}
+
+.people-row {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: 0;
+  border-radius: var(--ds-radius-small);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.people-row:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.people-row.is-on {
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+/* Settings > Users and teams. */
+.people-cards {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people-card {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  inline-size: 100%;
+  min-block-size: 3.5rem;
+  padding: var(--ds-space-100) 0;
+  border: 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+}
+
+.people-card .person-opt-text {
+  flex: 1;
+}
+
+.people-card .person-opt-sub {
+  white-space: normal;
+}
+
+.org-person {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.org-person-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.team-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-tree.is-sub {
+  margin-inline-start: var(--ds-space-150);
+  padding-inline-start: var(--ds-space-200);
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-100) 0;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.team-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.team-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: start;
+}
+
+button.team-name {
+  color: var(--ds-link);
+  cursor: pointer;
+}
+
+.team-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+/* The chart: cards joined by lines, across on a wide screen and as an indented list on a phone. */
+.org-chart ul,
+.org-apart ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-apart ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-150);
+}
+
+.org-card {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface-raised);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+}
+
+button.org-card {
+  cursor: pointer;
+}
+
+button.org-card:hover {
+  background-color: var(--ds-surface-raised-hovered);
+}
+
+.org-card-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.org-card-text .muted {
+  font: var(--ds-font-body-small);
+}
+
+.org-card-name {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.org-chart li {
+  padding-block: var(--ds-space-050);
+}
+
+.org-chart li > ul {
+  margin-inline-start: var(--ds-space-250);
+  padding-inline-start: var(--ds-space-200);
+  border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border-bold);
+}
+
+@media (width >= 64rem) {
+  .org-chart {
+    padding-block: var(--ds-space-200);
+    overflow-x: auto;
+  }
+
+  .org-chart ul {
+    display: flex;
+    justify-content: safe center;
+  }
+
+  .org-chart li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--ds-space-250) var(--ds-space-100) 0;
+  }
+
+  .org-chart > ul {
+    gap: var(--ds-space-500);
+  }
+
+  .org-chart > ul > li {
+    padding-block-start: 0;
+  }
+
+  .org-chart li > ul {
+    position: relative;
+    margin: 0;
+    padding: var(--ds-space-250) 0 0;
+    border: 0;
+  }
+
+  /* Down from the manager, across the people, and down to each. */
+  .org-chart li > ul::before,
+  .org-chart li > ul > li::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 50%;
+    block-size: var(--ds-space-250);
+    border-inline-start: var(--ds-border-width, 1px) solid var(--ds-border-bold);
+    content: '';
+  }
+
+  .org-chart li > ul > li::after {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    border-block-start: var(--ds-border-width, 1px) solid var(--ds-border-bold);
+    content: '';
+  }
+
+  .org-chart li > ul > li:first-child::after {
+    inset-inline-start: 50%;
+  }
+
+  .org-chart li > ul > li:last-child::after {
+    inset-inline-end: 50%;
+  }
+
+  .org-chart li > ul > li:only-child::after {
+    content: none;
+  }
+}

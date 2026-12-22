@@ -1,3 +1,4 @@
+import { among, approvesFor, sees } from '../lib/record-access.js';
 import { notify } from '../lib/notify.js';
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -42,7 +43,7 @@ export async function loadQuote(ctx: WorkspaceContext, id: string) {
     .leftJoin(deal, eq(deal.id, quotation.dealId))
     .where(and(eq(quotation.id, parsed.data), eq(quotation.workspaceId, ctx.workspace.id)));
   if (!row) throw notFound('Quotation');
-  if (ctx.role.recordAccess !== 'all' && row.quote.createdBy !== ctx.user.id && row.dealOwner !== ctx.user.id) throw notFound('Quotation');
+  if (!sees(ctx, row.quote.createdBy, row.dealOwner)) throw notFound('Quotation');
   return row.quote;
 }
 
@@ -373,7 +374,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(quotation.workspaceId, ctx.workspace.id), q.status === 'superseded' ? undefined : ne(quotation.status, 'superseded')];
-    if (ctx.role.recordAccess !== 'all') filters.push(or(eq(quotation.createdBy, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
+    filters.push(among(ctx, quotation.createdBy, deal.ownerId));
     if (q.status) filters.push(eq(quotation.status, q.status));
     if (q.dealId) filters.push(eq(quotation.dealId, q.dealId));
     // A project's quotations: linked to it, or to the deal it was booked from.
@@ -640,7 +641,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     // The latest visit wins when a room was measured twice.
     const seen = new Set<string>();
     const uniqueRooms = rooms.filter((r) => (seen.has(r.name.toLowerCase()) ? false : (seen.add(r.name.toLowerCase()), true)));
-    return { ...view, quotation: { ...view.quotation, createdByName: author?.name ?? null, salespersonName: salesperson?.name ?? null }, versions, rooms: uniqueRooms };
+    return { ...view, canApprove: approvesFor(ctx, q.submittedBy, 'quotations.edit'), quotation: { ...view.quotation, createdByName: author?.name ?? null, salespersonName: salesperson?.name ?? null }, versions, rooms: uniqueRooms };
   });
 
   /** A view-only link for the client, shared on WhatsApp. The same link keeps working for this version. */

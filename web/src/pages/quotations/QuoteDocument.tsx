@@ -24,10 +24,10 @@ import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/c
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
-import { useMembers } from '../../lib/leads';
 import { formatTime } from '../../lib/calendar';
 import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned, pickForTier, quoteNumber, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue, type LibraryItem, type QuoteDetail } from '../../lib/quotations';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -230,7 +230,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [askConfirm, confirmDialog] = useConfirm();
   const catalogue = useQuoteCatalogue().data;
   const options = useQuoteOptions().data;
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const states = useFirmTypes().data?.states ?? [];
   const q = data.quotation;
   const defaultRate = data.firm.gstRates.includes(18) ? '18' : String(data.firm.gstRates[0] ?? 0);
@@ -712,7 +711,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
             <TextField id="qd-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
             <TextField id="qd-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(validUntil) => change({ validUntil })} error={errors.validUntil} />
-            <SelectField id="qd-sales" label={t.salesperson} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
+            <PersonField id="qd-sales" label={t.salesperson} value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
             <SelectField id="qd-pos" label={t.placeOfSupply} options={states.map((s) => ({ key: s.key, label: s.label }))} value={h.placeOfSupply || null} onChange={(v) => change({ placeOfSupply: v ?? '' })} />
           </div>
           <div className="qdoc-subject">

@@ -1,4 +1,5 @@
 import Button from '@atlaskit/button/new';
+import { PersonSelect } from './People';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DatePicker } from '@atlaskit/datetime-picker';
 import { ErrorMessage, Label } from '@atlaskit/form';
@@ -19,7 +20,6 @@ const t = labels.fields;
 
 /** One input for one custom field, by its type (HubSpot's field types). */
 export function FieldInput({ field: f, value, onChange, id, invalid, parentValue }: { field: CustomField; value: unknown; onChange: (v: unknown) => void; id: string; invalid?: boolean; parentValue?: unknown }) {
-  const members = useMembers().data?.members ?? [];
   // Dependent choices: only the ones that fit the other field's current choice.
   const allowed = f.dependsOn && parentValue != null && parentValue !== '' ? f.dependsOn.map[String(parentValue)] : null;
   const choices = allowed ? f.options.filter((o) => allowed.includes(o.key)) : f.options;
@@ -61,15 +61,7 @@ export function FieldInput({ field: f, value, onChange, id, invalid, parentValue
       return <Checkbox id={id} isChecked={Boolean(value)} label={f.label} onChange={(e) => onChange(e.currentTarget.checked)} />;
     case 'user':
       return (
-        <Select
-          inputId={id}
-          isClearable
-          isInvalid={invalid}
-          options={members.map((m) => ({ value: m.userId, label: m.name }))}
-          value={members.filter((m) => m.userId === value).map((m) => ({ value: m.userId, label: m.name }))[0] ?? null}
-          onChange={(o) => onChange(o?.value ?? null)}
-          placeholder={t.choose}
-        />
+        <PersonSelect id={id} clearable invalid={invalid} value={value ? String(value) : null} onChange={onChange} placeholder={t.choose} />
       );
     default:
       return <Textfield id={id} type={f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : 'text'} value={String(value ?? '')} isInvalid={invalid} onChange={(e) => onChange(e.currentTarget.value)} />;

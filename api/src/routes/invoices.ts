@@ -1,3 +1,4 @@
+import { approvesFor, askedFor, visiblePeople } from '../lib/record-access.js';
 import { tallyExport } from '../lib/tally.js';
 import { recordNumber } from '../lib/search.js';
 // Invoices: GST tax invoices and proforma invoices for clients. A draft gets its number only when it is
@@ -83,8 +84,8 @@ export async function paidByInvoice(ids: string[]) {
 
 /** Who may see an invoice: everyone with invoices.view and all records, else invoices they made or on their projects. */
 function scope(ctx: WorkspaceContext): SQL | undefined {
-  if (ctx.role.recordAccess === 'all') return undefined;
-  return or(eq(invoice.createdBy, ctx.user.id), sql`${invoice.projectId} in (select id from project where manager_id = ${ctx.user.id})`);
+  const people = visiblePeople(ctx);
+  return people ? or(inArray(invoice.createdBy, people), sql`${invoice.projectId} in (select id from project where ${inArray(sql`manager_id`, people)})`) : undefined;
 }
 
 export async function loadInvoice(ctx: WorkspaceContext, id: string) {
@@ -443,10 +444,10 @@ export async function issueInvoice(ctx: WorkspaceContext, id: string) {
   if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
   // Approvals: an invoice above the firm's limit goes to an owner before it gets a number (Zoho's Submit for Approval).
   const limit = ctx.workspace.invoiceApprovalLimit;
-  if (limit !== null && inv.kind === 'tax' && Number(inv.total) > limit && ctx.role.key !== OWNER_ROLE_KEY && !inv.approvedAt) {
+  if (limit !== null && inv.kind === 'tax' && Number(inv.total) > limit && !approvesFor(ctx, inv.submittedBy, 'invoices.edit') && !inv.approvedAt) {
     const [held] = await db.update(invoice).set({ status: 'pending_approval', submittedBy: ctx.user.id }).where(eq(invoice.id, inv.id)).returning();
     await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Submitted for approval (₹${Number(inv.total).toLocaleString('en-IN')} is above the ₹${limit.toLocaleString('en-IN')} limit)`, ctx.user.id);
-    await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'invoice', recordLabel: `${inv.clientName} ₹${Number(inv.total).toLocaleString('en-IN')}`, link: `/app/invoices/${inv.id}` });
+    await notify(await askedFor(ctx, 'invoices.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'invoice', recordLabel: `${inv.clientName} ₹${Number(inv.total).toLocaleString('en-IN')}`, link: `/app/invoices/${inv.id}` });
     return { invoice: held, pendingApproval: true };
   }
   const row = await numberAndIssue(ctx.workspace.id, inv);
@@ -598,7 +599,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
         ? db.select({ id: expense.id, number: expense.number, date: expense.date, description: expense.description, costCode: expense.costCode, amount: expense.amount, taxable: expense.taxable, gstRate: expense.gstRate }).from(expense).where(and(eq(expense.projectId, inv.projectId), eq(expense.billable, true), eq(expense.approval, 'approved'), sql`${expense.invoiceId} is null`))
         : Promise.resolve([]),
     ]);
-    return { ...view, history, unbilledExpenses: unbilled };
+    return { ...view, canApprove: approvesFor(ctx, inv.submittedBy, 'invoices.edit'), history, unbilledExpenses: unbilled };
   });
 
   app.put<{ Params: { id: string } }>('/api/invoices/:id', async (request) => {

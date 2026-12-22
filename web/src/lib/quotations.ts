@@ -92,6 +92,8 @@ export interface Quotation {
 export interface QuoteDetail {
   quotation: Quotation;
   items: QuoteItem[];
+  /** Whether this person answers its approval. */
+  canApprove: boolean;
   versions: Array<{ id: string; version: number; status: string; total: number }>;
   rooms: Array<{ name: string; lengthFt: number | null; widthFt: number | null; heightFt: number | null }>;
   interState: boolean;

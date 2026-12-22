@@ -14,10 +14,11 @@ import { MoreActions } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { ViewPicker } from '../../components/ViewPicker';
 import { api } from '../../lib/api';
-import { formatDate, useMembers } from '../../lib/leads';
+import { formatDate} from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
 import { units } from '../../lib/quote-math';
 import { inr2 } from '../../lib/quotations';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { PurchaseTabs } from './BillPages';
@@ -188,7 +189,6 @@ export function MoveList({ moves }: { moves: StockMove[] }) {
 }
 
 function WarehouseModal({ warehouse, onClose, onDone }: { warehouse: Warehouse | null; onClose: () => void; onDone: (id: string) => Promise<unknown> }) {
-  const members = useMembers().data?.members ?? [];
   const [v, setV] = useState({ name: warehouse?.name ?? '', address: warehouse?.address ?? '', keeperId: warehouse?.keeperId ?? null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -202,7 +202,7 @@ function WarehouseModal({ warehouse, onClose, onDone }: { warehouse: Warehouse |
           <ErrorNotice error={error} />
           <TextField id="wh-name" label={t.name} required value={v.name} onChange={(name) => setV({ ...v, name })} hint={t.nameHint} />
           <TextAreaField id="wh-address" label={t.address} value={v.address} onChange={(address) => setV({ ...v, address })} rows={2} />
-          <SelectField id="wh-keeper" label={t.keeper} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.keeperId} onChange={(keeperId) => setV({ ...v, keeperId })} clearable hint={t.keeperHint} />
+          <PersonField id="wh-keeper" label={t.keeper} value={v.keeperId} onChange={(keeperId) => setV({ ...v, keeperId })} clearable hint={t.keeperHint} />
         </div>
       </ModalBody>
       <ModalFooter>

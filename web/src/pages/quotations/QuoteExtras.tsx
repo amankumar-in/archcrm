@@ -81,8 +81,7 @@ export function evalMaths(raw: string): string | null {
 }
 
 /** Waiting for an owner, or approved and ready to send. */
-export function QuoteApprovalBanner({ id, status, onChange }: { id: string; status: string; onChange: () => Promise<unknown> }) {
-  const { role } = useSession();
+export function QuoteApprovalBanner({ id, status, canApprove, onChange }: { id: string; status: string; canApprove?: boolean; onChange: () => Promise<unknown> }) {
   const [reason, setReason] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   if (status !== 'pending_approval' && status !== 'approved') return null;
@@ -103,7 +102,7 @@ export function QuoteApprovalBanner({ id, status, onChange }: { id: string; stat
       <SectionMessage
         appearance="warning"
         title={t.pendingTitle}
-        actions={role?.key === 'owner' ? [<SectionMessageAction key="a" onClick={() => void decide('approve')}>{t.approve}</SectionMessageAction>, <SectionMessageAction key="r" onClick={() => setReason('')}>{t.reject}</SectionMessageAction>] : []}
+        actions={canApprove ? [<SectionMessageAction key="a" onClick={() => void decide('approve')}>{t.approve}</SectionMessageAction>, <SectionMessageAction key="r" onClick={() => setReason('')}>{t.reject}</SectionMessageAction>] : []}
       >
         <p>{t.pendingBody}</p>
       </SectionMessage>

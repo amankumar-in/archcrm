@@ -1,8 +1,10 @@
+import { useSession } from '../../session/SessionProvider';
 import { IconButton, LinkButton } from '@atlaskit/button/new';
+import { usePeople } from '../../lib/people';
+import { PersonSelect } from '../../components/People';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import Lozenge from '@atlaskit/lozenge';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -10,13 +12,10 @@ import { Link, useSearchParams } from 'react-router';
 import EmptyState from '@atlaskit/empty-state';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
-import { useMembers } from '../../lib/leads';
 import { useVisitOptions, type VisitSummary } from '../../lib/visits';
 import { labels } from '../../labels';
-import { useSession } from '../../session/SessionProvider';
 
 const t = labels.dayRoute;
-const sel = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
 const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
 const shiftDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const time = (iso: string | number) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -25,12 +24,12 @@ const statusTone: Record<string, 'default' | 'inprogress' | 'success' | 'removed
 
 /** A person's site visits for one day in order, with travel time between them and the whole route in Google Maps. */
 export function DayRoute() {
-  const { user, role } = useSession();
   const [params, setParams] = useSearchParams();
   const purposes = useVisitOptions().data?.purposes ?? [];
   const statuses = labels.leadRecord.visitStatus;
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const seeAll = role?.recordAccess === 'all';
+  const { user } = useSession();
+  const { sees } = usePeople();
+  const seeAll = !sees || sees.length > 1;
   const [today] = useState(() => istDay(Date.now()));
   const day = params.get('day') ?? today;
   const person = (seeAll && params.get('person')) || user?.id || '';
@@ -50,14 +49,13 @@ export function DayRoute() {
     ? `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(oneLine(routed[routed.length - 1]!.address))}${routed.length > 1 ? `&waypoints=${encodeURIComponent(routed.slice(0, -1).map((v) => oneLine(v.address)).join('|'))}` : ''}`
     : null;
   const endOf = (v: VisitSummary) => new Date(v.scheduledAt).getTime() + v.durationMinutes * 60_000;
-  const people = members.map((m) => ({ value: m.userId, label: m.name }));
   return (
     <>
       <PageHeader crumbs={[{ label: labels.visits.title, to: '/app/site-visits' }]} title={t.title} />
       <div className="toolbar">
         {seeAll && (
           <div className="toolbar-select">
-            <Select aria-label={t.person} options={people} value={people.find((o) => o.value === person) ?? null} onChange={(o) => o && set({ person: o.value })} {...sel} />
+            <PersonSelect label={t.person} only={sees ?? undefined} value={person} onChange={(v) => v && set({ person: v })} />
           </div>
         )}
         <IconButton appearance="subtle" icon={ChevronLeftIcon} label={t.prev} onClick={() => set({ day: shiftDay(day, -1) })} />

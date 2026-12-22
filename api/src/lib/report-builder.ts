@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { leadPriorities, leadSources, leadStatuses, propertyTypes, configurations } from '../modules/lead-options.js';
@@ -168,7 +168,7 @@ export function builderCatalogue(ctx: WorkspaceContext) {
 const monthLabel = (k: string) => (/^\d{4}-\d{2}$/.test(k) ? new Date(`${k}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : k);
 
 /** Run a built report for the period: rows grouped and measured, in the same shape as the built-in reports. */
-export async function runBuilt(ctx: WorkspaceContext, c: BuilderConfig, range: { from: string; to: string; owner?: string }) {
+export async function runBuilt(ctx: WorkspaceContext, c: BuilderConfig, range: { from: string; to: string; owners?: string[] }) {
   const s = sources[c.source]!;
   if (!ctx.permissions.has(s.permission as never)) throw forbidden('Your role cannot see these records.');
   const m = s.measures[c.measure]!;
@@ -176,7 +176,7 @@ export async function runBuilt(ctx: WorkspaceContext, c: BuilderConfig, range: {
   const g = s.groups[c.groupBy]!;
   const start = sql`((${range.from})::date)::timestamp at time zone 'Asia/Kolkata'`;
   const end = sql`((${range.to})::date + 1)::timestamp at time zone 'Asia/Kolkata'`;
-  const owner = range.owner ? sql` and ${s.owner} = ${range.owner}` : sql``;
+  const owner = range.owners ? sql` and ${inArray(s.owner, range.owners)}` : sql``;
   const result = await db.execute(sql`select ${g.expr} as k, (${m.expr})::float as v from ${s.from(ctx.workspace.id)} and ${s.date} >= ${start} and ${s.date} < ${end}${owner} group by 1 order by ${c.groupBy === 'month' || c.groupBy === 'closeMonth' ? sql`1` : sql`2 desc`} limit 100`);
   const list = (result.rows as Array<{ k: string | null; v: number }>).map((r) => {
     const key = r.k == null || r.k === '' ? null : String(r.k);

@@ -1,4 +1,5 @@
 import Button, { IconButton } from '@atlaskit/button/new';
+import { PersonField, PersonSelect } from '../../components/People';
 import { Checkbox } from '@atlaskit/checkbox';
 import CrossIcon from '@atlaskit/icon/core/cross';
 import EditIcon from '@atlaskit/icon/core/edit';
@@ -6,7 +7,6 @@ import Popup from '@atlaskit/popup';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { DatePicker } from '@atlaskit/datetime-picker';
 import { ErrorMessage, Label } from '@atlaskit/form';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { FieldInput } from '../../components/CustomFields';
 import { useFields } from '../../lib/fields';
@@ -19,7 +19,7 @@ import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api, ApiError } from '../../lib/api';
 import { dealNumber, inrShort, type DealCard, type Pipeline, type Stage } from '../../lib/deals';
-import { formatDate, formatDateTime, useMembers } from '../../lib/leads';
+import { formatDate, formatDateTime} from '../../lib/leads';
 
 const t = labels.dealList;
 
@@ -128,7 +128,6 @@ const KEEP = '__keep';
 /** Pipedrive's Bulk edit panel: every field starts at "Keep current value"; only fields that are changed are saved. */
 export function BulkEditPanel({ deals, pipeline, onClose }: { deals: DealCard[]; pipeline: Pipeline; onClose: (saved: boolean) => void }) {
   const queryClient = useQueryClient();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [owner, setOwner] = useState<string>(KEEP);
   const [stage, setStage] = useState<string>(KEEP);
   const [close, setClose] = useState('');
@@ -161,7 +160,7 @@ export function BulkEditPanel({ deals, pipeline, onClose }: { deals: DealCard[];
           <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={() => onClose(false)} />
         </header>
         <div className="side-panel-body">
-          <SelectField id="be-owner" label={t.owner} value={owner} options={[keep, ...members.map((m) => ({ key: m.userId, label: m.name }))]} onChange={(v) => setOwner(v ?? KEEP)} />
+          <PersonField id="be-owner" label={t.owner} value={owner} extra={[{ value: KEEP, label: keep.label }]} onChange={(v) => setOwner(v ?? KEEP)} />
           <SelectField id="be-stage" label={t.stage} hint={t.stageHint} value={stage} options={[keep, ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, label: s.name }))]} onChange={(v) => setStage(v ?? KEEP)} />
           <Checkbox label={t.keepClose} isChecked={keepClose} onChange={(e) => setKeepClose(e.currentTarget.checked)} />
           {!keepClose && <TextField id="be-close" label={t.close} type="date" value={close} onChange={setClose} hint={t.closeHint} />}
@@ -243,7 +242,6 @@ export function RestoreDealsPanel({ onClose }: { onClose: () => void }) {
  */
 export function StageRequirementsDialog({ deal, stage, onClose, onDone }: { deal: DealCard; stage: Stage; onClose: () => void; onDone: () => void }) {
   const fields = useFields('deal');
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const r = labels.stageRules;
   const custom0 = (deal.custom ?? {}) as Record<string, unknown>;
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -293,7 +291,7 @@ export function StageRequirementsDialog({ deal, stage, onClose, onDone }: { deal
                 {f ? (
                   <FieldInput field={f} id={id} value={values[k]} onChange={(v) => setValues({ ...values, [k]: v })} />
                 ) : k === 'ownerId' ? (
-                  <Select inputId={id} options={members.map((m) => ({ value: m.userId, label: m.name }))} onChange={(o) => setValues({ ...values, ownerId: o?.value ?? null })} />
+                  <PersonSelect id={id} value={(values.ownerId as string) ?? null} onChange={(v) => setValues({ ...values, ownerId: v })} />
                 ) : k === 'expectedCloseDate' ? (
                   <DatePicker id={id} locale="en-IN" dateFormat="D MMM YYYY" value={String(values[k] ?? '')} onChange={(v) => setValues({ ...values, [k]: v })} />
                 ) : (

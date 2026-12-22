@@ -9,10 +9,11 @@ import { useNavigate } from 'react-router';
 import { ErrorNotice } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { api, ApiError } from '../../lib/api';
 import { usePipelines, type Deal } from '../../lib/deals';
-import { formatPhone, leadNumber, useLeadOptions, useMembers } from '../../lib/leads';
+import { formatPhone, leadNumber, useLeadOptions} from '../../lib/leads';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.addDeal;
@@ -29,7 +30,6 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
   const queryClient = useQueryClient();
   const { user } = useSession();
   const pipelines = usePipelines().data?.pipelines ?? [];
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const sources = useLeadOptions().data?.sources ?? [];
   const [pid, setPid] = useState(pipelineId ?? null);
   const pipeline = pipelines.find((p) => p.id === pid) ?? pipelines[0];
@@ -147,7 +147,7 @@ export function AddDealDialog({ pipelineId, stageId, onClose }: { pipelineId?: s
               <span className="ad-stagename">{stage?.name}</span>
             </div>
             <TextField id="ad-close" label={t.expectedClose} type="date" value={close} onChange={setClose} error={errors.expectedCloseDate} />
-            <SelectField id="ad-owner" label={t.owner} value={owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} onChange={setOwner} clearable />
+            <PersonField id="ad-owner" label={t.owner} value={owner} onChange={setOwner} clearable />
           </div>
           <aside className="ad-side" aria-label={t.personDetails}>
             <h3>{t.personDetails}</h3>

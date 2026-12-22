@@ -1,3 +1,4 @@
+import { among, peopleFor, sees } from '../lib/record-access.js';
 import { cleanAddress } from '../lib/address.js';
 import { resolveLinks } from '../lib/spine.js';
 import { likeTerm, recordNumber } from '../lib/search.js';
@@ -48,9 +49,9 @@ const istDateTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata',
 
 /** Assigned person or creator can see a visit when the role only sees own records. */
 const canSee = (ctx: WorkspaceContext, v: { assignedTo: string | null; createdBy: string | null }) =>
-  ctx.role.recordAccess === 'all' || v.assignedTo === ctx.user.id || v.createdBy === ctx.user.id;
+  sees(ctx, v.assignedTo, v.createdBy);
 const scope = (ctx: WorkspaceContext) =>
-  ctx.role.recordAccess === 'all' ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`;
+  among(ctx, siteVisit.assignedTo, siteVisit.createdBy);
 
 async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   const [m] = await db
@@ -157,7 +158,7 @@ export async function visitRoutes(app: FastifyInstance) {
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(siteVisit.workspaceId, ctx.workspace.id), scope(ctx)];
     if (q.day) filters.push(sql`(${siteVisit.scheduledAt} at time zone 'Asia/Kolkata')::date = ${q.day}::date`);
-    if (q.person) filters.push(eq(siteVisit.assignedTo, q.person));
+    if (q.person) filters.push(inArray(siteVisit.assignedTo, peopleFor(ctx, q.person)!));
     if (q.q) {
       const n = recordNumber(q.q, 'SV|V');
       filters.push(or(ilike(siteVisit.contactName, likeTerm(q.q)), ilike(siteVisit.address, likeTerm(q.q)), n ? eq(siteVisit.number, n) : undefined));

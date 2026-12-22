@@ -1,4 +1,6 @@
+import { useSession } from '../../session/SessionProvider';
 import { BookingLinksPanel } from './BookingLinks';
+import { usePeople } from '../../lib/people';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -57,7 +59,6 @@ import {
 import { formatPhone, useMembers } from '../../lib/leads';
 import { useVisitOptions } from '../../lib/visits';
 import { labels } from '../../labels';
-import { useSession } from '../../session/SessionProvider';
 import { useFoldedSideNav } from '../../shell/useFoldedSideNav';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { FeedModal, NotifyBanner } from './CalendarPage';
@@ -152,11 +153,14 @@ export function CalendarPage() {
   const isMobile = useIsMobile();
   // Google Calendar has no product menu: fold ours to give the week grid the room (design audit S9).
   useFoldedSideNav(!isMobile);
-  const { can, role, user } = useSession();
   const [askConfirm, confirmDialog] = useConfirm();
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const purposes = useVisitOptions().data?.purposes ?? [];
-  const seeAll = role?.recordAccess === 'all';
+  const { can, user } = useSession();
+  // Managers and team leads see their people's calendars, not only owners.
+  const { sees } = usePeople();
+  const seeAll = !sees || sees.length > 1;
+  const seen = members.filter((m) => !sees || sees.includes(m.userId));
   const allowed = VIEWS.filter((v) => (v !== 'team' || seeAll) && (v !== '3day' || isMobile) && (v !== '4day' || !isMobile));
   const fallback = isMobile ? 'agenda' : 'week';
   const view = (allowed as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as (typeof VIEWS)[number]) : fallback;
@@ -512,7 +516,7 @@ export function CalendarPage() {
       </>
     ),
   }));
-  const teamPeople = members.filter((m) => !people.size || people.has(m.userId));
+  const teamPeople = seen.filter((m) => !people.size || people.has(m.userId));
   const teamCols: Col[] = teamPeople.map((m) => ({
     key: m.userId,
     day: days[0]!,
@@ -1438,10 +1442,10 @@ export function CalendarPage() {
           </label>
         ))}
       </section>
-      {seeAll && members.length > 1 && (
+      {seeAll && seen.length > 1 && (
         <section className="gc-rail-section">
           <h2 className="gc-rail-title">{t.teamMembers}</h2>
-          {members.map((m) => (
+          {seen.map((m) => (
             <div key={m.userId} className="gc-person">
               <Checkbox
                 isChecked={people.size === 0 ? m.userId === user?.id || team : people.has(m.userId)}

@@ -13,10 +13,11 @@ import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
-import { formatDate, formatDateTime, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, whatsappUrl } from '../../lib/leads';
 import { VendorSelect } from '../purchase/pickers';
 import { photoUrl, type ProjectDetail, type Stage } from '../../lib/projects';
 import { inr0, useNewQuote, useQuoteCatalogue } from '../../lib/quotations';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -891,7 +892,6 @@ const tradeOptions = ['Carpenter', 'Electrician', 'Plumber', 'Painter', 'Mason',
 
 function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch | null; onClose: () => void }) {
   const refresh = useRefresh(data.project.id);
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [v, setV] = useState({ title: item?.title ?? '', description: item?.description ?? '', location: item?.location ?? '', trade: item?.trade ?? '', priority: item?.priority ?? 'medium', assigneeId: item?.assigneeId ?? '', dueDate: item?.dueDate ?? '' });
   const [vendor, setVendor] = useState<{ id: string; label: string } | null>(item?.vendorId ? { id: item.vendorId, label: item.vendorName ?? '' } : null);
   const [photo, setPhoto] = useState<File | null>(null);
@@ -913,7 +913,7 @@ function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch 
             <SelectField id="pn-loc" label={t.location} options={rooms} value={v.location || null} onChange={(location) => setV({ ...v, location: location ?? '' })} />
             <SelectField id="pn-trade" label={t.trade} options={tradeOptions} value={v.trade || null} onChange={(trade) => setV({ ...v, trade: trade ?? '' })} />
             <SelectField id="pn-pri" label={t.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: (priority as Punch['priority']) ?? 'medium' })} />
-            <SelectField id="pn-who" label={t.assignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
+            <PersonField id="pn-who" label={t.assignee} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
             <TextField id="pn-due" label={t.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           </div>
           <VendorSelect id="pn-vendor" label={t.snagContractor} value={vendor} onChange={(x) => setVendor(x ? { id: x.id, label: x.label } : null)} />
@@ -1125,7 +1125,6 @@ function RfiThread({ projectId, item, askedTo }: { projectId: string; item: Rfi;
 function RfiModal({ data, item, onClose }: { data: ProjectDetail; item: Rfi | null; onClose: () => void }) {
   const refresh = useRefresh(data.project.id);
   const { can } = useSession();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [v, setV] = useState({ subject: item?.subject ?? '', question: item?.question ?? '', assigneeId: item?.assigneeId ?? '', askedTo: item?.askedTo ?? '', dueDate: item?.dueDate ?? '', costImpact: item?.costImpact ?? 'unknown', scheduleImpact: item?.scheduleImpact ?? 'unknown', answer: item?.answer ?? '', status: item?.status ?? 'open', drawingRef: item?.drawingRef ?? '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -1145,7 +1144,7 @@ function RfiModal({ data, item, onClose }: { data: ProjectDetail; item: Rfi | nu
           <div className="form-grid">
             <TextField id="rfi-to" label={t.askedTo} value={v.askedTo} onChange={(askedTo) => setV({ ...v, askedTo })} />
             <TextField id="rfi-dwg" label={t.drawingRef} hint={t.drawingRefHint} value={v.drawingRef} onChange={(drawingRef) => setV({ ...v, drawingRef })} />
-            <SelectField id="rfi-who" label={t.rfiAssignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
+            <PersonField id="rfi-who" label={t.rfiAssignee} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
             <TextField id="rfi-due" label={t.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
             <SelectField id="rfi-cost" label={t.costImpact} options={impacts} value={v.costImpact} onChange={(costImpact) => setV({ ...v, costImpact: (costImpact as Rfi['costImpact']) ?? 'unknown' })} />
             <SelectField id="rfi-sched" label={t.scheduleImpactField} options={impacts} value={v.scheduleImpact} onChange={(scheduleImpact) => setV({ ...v, scheduleImpact: (scheduleImpact as Rfi['scheduleImpact']) ?? 'unknown' })} />

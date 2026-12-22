@@ -20,7 +20,7 @@ import { contact, deal, lead, project, leadActivity, membership, sequence, seque
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
-import { canSeeRecord, recordScope } from '../lib/record-access.js';
+import { canSeeRecord, peopleFor, recordScope } from '../lib/record-access.js';
 import { budgetBands, labelOf, leadOptionKeys, leadOptions, leadStatuses } from '../modules/lead-options.js';
 
 const k = leadOptionKeys;
@@ -144,9 +144,8 @@ function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
   else if (q.status && q.status !== 'all') filters.push(eq(lead.status, q.status as (typeof k.status)[number]));
   if (q.priority) filters.push(eq(lead.priority, q.priority));
   if (q.source) filters.push(eq(lead.source, q.source));
-  if (q.owner === 'me') filters.push(eq(lead.ownerId, ctx.user.id));
-  else if (q.owner === 'unassigned') filters.push(isNull(lead.ownerId));
-  else if (q.owner) filters.push(eq(lead.ownerId, q.owner));
+  if (q.owner === 'unassigned') filters.push(isNull(lead.ownerId));
+  else if (q.owner) filters.push(inArray(lead.ownerId, peopleFor(ctx, q.owner)!));
 
   // "Today" and "overdue" use India time, where the firms work.
       if (q.followUp === 'overdue') filters.push(isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()));

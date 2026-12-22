@@ -8,7 +8,7 @@ import Textfield from '@atlaskit/textfield';
 import type { ReactNode } from 'react';
 import type { Option } from '../lib/leads';
 
-interface Common {
+export interface FieldProps {
   id: string;
   label: string;
   required?: boolean;
@@ -18,7 +18,7 @@ interface Common {
   hideLabel?: boolean;
 }
 
-function Wrap({ id, label, required, error, hint, hideLabel, children }: Common & { children: ReactNode }) {
+export function Wrap({ id, label, required, error, hint, hideLabel, children }: FieldProps & { children: ReactNode }) {
   return (
     <div className={hideLabel ? 'field is-label-hidden' : 'field'}>
       <Label htmlFor={id}>
@@ -43,7 +43,7 @@ export function TextField({
   autoComplete,
   onBlur,
   ...common
-}: Common & {
+}: FieldProps & {
   value: string;
   onChange: (v: string) => void;
   type?: string;
@@ -130,7 +130,7 @@ export function TextField({
   );
 }
 
-export function TextAreaField({ value, onChange, rows = 3, ...common }: Common & { value: string; onChange: (v: string) => void; rows?: number }) {
+export function TextAreaField({ value, onChange, rows = 3, ...common }: FieldProps & { value: string; onChange: (v: string) => void; rows?: number }) {
   return (
     <Wrap {...common}>
       <TextArea id={common.id} value={value} minimumRows={rows} resize={rows === 1 ? 'smart' : 'vertical'} isInvalid={Boolean(common.error)} onChange={(e) => onChange(e.currentTarget.value)} />
@@ -146,7 +146,7 @@ export function SelectField({
   placeholder = 'Choose',
   inModal: _inModal,
   ...common
-}: Common & {
+}: FieldProps & {
   value: string | null;
   onChange: (v: string | null) => void;
   options: Option[];
@@ -185,7 +185,7 @@ export function MultiSelectField({
   options,
   placeholder = 'Choose',
   ...common
-}: Common & { value: string[]; onChange: (v: string[]) => void; options: Option[]; placeholder?: string }) {
+}: FieldProps & { value: string[]; onChange: (v: string[]) => void; options: Option[]; placeholder?: string }) {
   const opts = options.map((o) => ({ label: o.label, value: o.key }));
   return (
     <Wrap {...common}>
@@ -217,7 +217,7 @@ function groupIn(raw: string) {
 }
 
 /** A rupee amount: ₹ in front, Indian commas while typing; the value handed back has digits and a dot only. */
-export function MoneyField({ value, onChange, ...common }: Common & { value: string; onChange: (v: string) => void }) {
+export function MoneyField({ value, onChange, ...common }: FieldProps & { value: string; onChange: (v: string) => void }) {
   return (
     <Wrap {...common}>
       <Textfield

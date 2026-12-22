@@ -20,6 +20,7 @@ import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate, formatDateTime, fromLocalInput, timeAgo, toLocalInput, useMembers } from '../../lib/leads';
 import { repeatKey, repeatPresets, taskKey, type BoardData, type BoardStatus, type TaskDep, type TaskDetail } from '../../lib/taskboard';
 import { formatSize, uploadForm } from '../../lib/documents';
+import { PeopleChoices, PeopleSelect, PersonField, PersonSelect } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -84,7 +85,6 @@ export function NewTask({
   onCreated: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const { can } = useSession();
   const [v, setV] = useState({
     title: '',
@@ -163,7 +163,7 @@ export function NewTask({
               value={v.statusId}
               onChange={(statusId) => setV({ ...v, statusId: statusId ?? v.statusId })}
             />
-            <SelectField id="nt-assignee" label={b.assignee} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
+            <PersonField id="nt-assignee" label={b.assignee} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
             <TextField id="nt-due" label={b.due} type="datetime-local" value={v.dueAt} onChange={(dueAt) => setV({ ...v, dueAt })} />
             <SelectField
               id="nt-prio"
@@ -295,10 +295,6 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
   const statusOptions = board.statuses.map((s) => ({
     value: s.id,
     label: s.name,
-  }));
-  const memberOptions = members.map((m) => ({
-    value: m.userId,
-    label: m.name,
   }));
   const labelOptions = board.labels.map((l) => ({
     value: l.id,
@@ -507,7 +503,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 </form>
               )}
             </section>
-            {!task.parentId && <Subtasks data={data} editable={editable} members={members} onChanged={refresh} />}
+            {!task.parentId && <Subtasks data={data} editable={editable} onChanged={refresh} />}
             <Dependencies data={data} editable={editable} onChanged={refresh} />
             <section className="tpanel-section">
               <h3>{b.attachments}</h3>
@@ -588,7 +584,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                 <TextArea aria-label={b.commentPlaceholder} placeholder={b.commentPlaceholder} value={comment} minimumRows={2} resize="smart" onChange={(e) => setComment(e.currentTarget.value)} />
                 <div className="tcomment-actions">
                   <div className="toolbar-select">
-                    <Select isMulti aria-label={b.mention} placeholder={b.mention} options={memberOptions} value={memberOptions.filter((o) => mentions.includes(o.value))} onChange={(list) => setMentions(list.map((o) => o.value))} {...sel} />
+                    <PeopleSelect label={b.mention} placeholder={b.mention} value={mentions} onChange={setMentions} />
                   </div>
                   <Button type="submit" appearance="primary" isDisabled={!comment.trim()}>
                     {b.send}
@@ -651,7 +647,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
                       <dt>{b.assignee}</dt>
                       <dd>
                         {editing === 'assignee' ? (
-                          <Select autoFocus defaultMenuIsOpen aria-label={b.assignee} isClearable options={memberOptions} value={memberOptions.find((o) => o.value === task.assignedTo) ?? null} onChange={(o) => { setEditing(null); void patch({ assignedTo: o?.value ?? null }); }} onBlur={() => setEditing(null)} {...sel} />
+                          <PersonSelect open label={b.assignee} clearable value={task.assignedTo} onChange={(v) => { setEditing(null); void patch({ assignedTo: v }); }} onBlur={() => setEditing(null)} />
                         ) : (
                           <button type="button" className="tp-read" disabled={!editable} onClick={() => setEditing('assignee')}>
                             {assigneeName ? <Initials name={assigneeName} small title={false} /> : null}
@@ -919,7 +915,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         {isMobile && (
           <BottomSheet open={sheet !== null} footer="none" title={sheet === 'status' ? b.status : sheet === 'assignee' ? b.assignee : b.priority} onClose={() => setSheet(null)}>
             {sheet === 'status' && <SheetChoices title="" options={statusOptions} value={task.statusId ? [task.statusId] : []} onChange={(v) => v[0] && sheetPick('statusId', v)} />}
-            {sheet === 'assignee' && <SheetChoices title="" options={memberOptions} value={task.assignedTo ? [task.assignedTo] : []} onChange={(v) => sheetPick('assignedTo', v)} />}
+            {sheet === 'assignee' && <PeopleChoices title="" value={task.assignedTo} onChange={(v) => sheetPick('assignedTo', v ? [v] : [])} />}
             {sheet === 'priority' && <SheetChoices title="" options={prioOptions} value={[task.priority]} onChange={(v) => v[0] && sheetPick('priority', v)} />}
           </BottomSheet>
         )}
@@ -1046,7 +1042,7 @@ export function ColumnsModal({ statuses, onClose }: { statuses: BoardStatus[]; o
 }
 
 /** Subtasks (Jira and Asana): smaller pieces of the task, each with its own person and due date, in their owners' work. */
-function Subtasks({ data, editable, members, onChanged }: { data: TaskDetail; editable: boolean; members: Array<{ userId: string; name: string }>; onChanged: () => Promise<unknown> }) {
+function Subtasks({ data, editable, onChanged }: { data: TaskDetail; editable: boolean; onChanged: () => Promise<unknown> }) {
   const [, setParams] = useSearchParams();
   const [v, setV] = useState({ title: '', assignedTo: data.task.assignedTo ?? '', due: '' });
   const [error, setError] = useState<Error | null>(null);
@@ -1090,14 +1086,7 @@ function Subtasks({ data, editable, members, onChanged }: { data: TaskDetail; ed
         >
           <Textfield isCompact aria-label={b.addSubtask} placeholder={b.addSubtask} value={v.title} onChange={(e) => setV({ ...v, title: e.currentTarget.value })} />
           <div className="subtask-person">
-            <Select
-              aria-label={b.subtaskPerson}
-              spacing="compact"
-              options={members.map((m) => ({ value: m.userId, label: m.name }))}
-              value={members.filter((m) => m.userId === v.assignedTo).map((m) => ({ value: m.userId, label: m.name }))[0] ?? null}
-              onChange={(o) => setV({ ...v, assignedTo: o?.value ?? '' })}
-              {...sel}
-            />
+            <PersonSelect label={b.subtaskPerson} value={v.assignedTo || null} onChange={(id) => setV({ ...v, assignedTo: id ?? '' })} />
           </div>
           <div className="subtask-due">
             <Textfield isCompact type="date" aria-label={b.subtaskDue} value={v.due} onChange={(e) => setV({ ...v, due: e.currentTarget.value })} />

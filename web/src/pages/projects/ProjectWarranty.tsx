@@ -11,7 +11,8 @@ import Lozenge from '../../components/Lozenge';
 import { mediaSrc } from '../../components/media/Gallery';
 import { api, ApiError } from '../../lib/api';
 import type { DocumentRow } from '../../lib/documents';
-import { formatDate, formatDateTime, formatFullDate, useMembers } from '../../lib/leads';
+import { formatDate, formatDateTime, formatFullDate} from '../../lib/leads';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { VendorSelect } from '../purchase/pickers';
@@ -182,7 +183,6 @@ function CoverModal({ base, projectId, item, from, onClose, onSaved }: { base: s
 }
 
 function ClaimModal({ base, item, covers, onClose, onSaved }: { base: string; item: Claim | null; covers: Cover[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [v, setV] = useState({ title: item?.title ?? '', description: item?.description ?? '', location: item?.location ?? '', priority: item?.priority ?? 'medium', warrantyId: item?.warrantyId ?? '', assigneeId: item?.assigneeId ?? '', dueDate: item?.dueDate ?? '' });
   const { busy, error, errors, save } = useSave(onSaved, onClose);
   return (
@@ -198,7 +198,7 @@ function ClaimModal({ base, item, covers, onClose, onSaved }: { base: string; it
           <div className="form-grid form-grid-pair">
             <SelectField id="cl-loc" label={labels.ptools.location} clearable options={[...new Set([...labels.visits.roomSuggestions, ...(v.location ? [v.location] : [])])].map((x) => ({ key: x, label: x }))} value={v.location || null} onChange={(location) => setV({ ...v, location: location ?? '' })} />
             <SelectField id="cl-pri" label={labels.ptools.priority} options={Object.entries(labels.ptools.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(p) => setV({ ...v, priority: (p as Claim['priority']) ?? 'medium' })} />
-            <SelectField id="cl-who" label={labels.ptools.assignee} clearable options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
+            <PersonField id="cl-who" label={labels.ptools.assignee} clearable value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
             <TextField id="cl-due" label={labels.ptools.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           </div>
           <TextAreaField id="cl-desc" label={t.details} value={v.description} onChange={(description) => setV({ ...v, description })} />

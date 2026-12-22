@@ -1,4 +1,5 @@
 import Button from '@atlaskit/button/new';
+import { PersonSelect } from '../../components/People';
 import DownloadIcon from '@atlaskit/icon/core/download';
 import Select from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';
@@ -8,7 +9,7 @@ import { DataTable, type Column } from '../../components/DataTable';
 import { toast } from '../../components/Toast';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
-import { formatDateTime, useMembers } from '../../lib/leads';
+import { formatDateTime} from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.audit;
@@ -27,7 +28,6 @@ export function AuditLog() {
   const [kind, setKind] = useState<'all' | 'changes' | 'signins' | 'deletions'>('all');
   const [days, setDays] = useState(30);
   const [userId, setUserId] = useState<string | null>(null);
-  const members = useMembers().data?.members ?? [];
   const q = useQuery({ queryKey: ['audit', kind, days, userId], queryFn: () => api<{ entries: Entry[] }>(`/api/audit?kind=${kind}&days=${days}${userId ? `&userId=${userId}` : ''}`) });
   const what = (e: Entry) => {
     const [area, verb] = e.action.split('.');
@@ -43,14 +43,13 @@ export function AuditLog() {
   ];
   const kinds = (['all', 'changes', 'deletions', 'signins'] as const).map((k) => ({ value: k, label: t.kinds[k] }));
   const dayOptions = [7, 30, 90, 365].map((d) => ({ value: d, label: t.lastDays(d) }));
-  const people = members.map((m) => ({ value: m.userId, label: m.name }));
   return (
     <>
       <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
       <div className="auto-row">
         <Select aria-label={t.kind} options={kinds} value={kinds.find((k) => k.value === kind)} onChange={(o) => o && setKind(o.value)} />
         <Select aria-label={t.period} options={dayOptions} value={dayOptions.find((d) => d.value === days)} onChange={(o) => o && setDays(o.value)} />
-        <Select aria-label={t.person} isClearable placeholder={t.everyone} options={people} value={people.find((p) => p.value === userId) ?? null} onChange={(o) => setUserId(o?.value ?? null)} />
+        <PersonSelect label={t.person} clearable placeholder={t.everyone} value={userId} onChange={setUserId} />
       </div>
       {q.isPending ? <Loading /> : q.error ? <ErrorNotice error={q.error} /> : <DataTable id="audit" rows={q.data.entries} columns={columns} rowKey={(e) => e.id} noun={t.count} exportName="audit-log" empty={<p className="muted">{t.empty}</p>} />}
     </>

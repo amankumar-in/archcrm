@@ -1,3 +1,4 @@
+import { among, sees } from '../lib/record-access.js';
 import { dwgAsDxf } from '../lib/dwg.js';
 import { resolveLinks } from '../lib/spine.js';
 import { completeTasks } from './tasks.js';
@@ -44,14 +45,14 @@ type Doc = typeof document.$inferSelect;
 
 /** Own-records roles see documents they added, or that belong to their leads and deals. */
 async function canSee(ctx: WorkspaceContext, d: Doc) {
-  if (ctx.role.recordAccess === 'all' || d.createdBy === ctx.user.id) return true;
+  if (sees(ctx, d.createdBy)) return true;
   if (d.leadId) {
     const [l] = await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, d.leadId));
-    if (l?.ownerId === ctx.user.id) return true;
+    if (sees(ctx, l?.ownerId)) return true;
   }
   if (d.dealId) {
     const [x] = await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, d.dealId));
-    if (x?.ownerId === ctx.user.id) return true;
+    if (sees(ctx, x?.ownerId)) return true;
   }
   return false;
 }
@@ -172,7 +173,7 @@ export async function documentRoutes(app: FastifyInstance) {
     if (q.view === 'bin') await purgeBin(ctx.workspace.id);
     const filters: (SQL | undefined)[] = [eq(document.workspaceId, ctx.workspace.id), q.view === 'bin' ? sql`${document.deletedAt} is not null` : sql`${document.deletedAt} is null`];
     if (q.view === 'starred') filters.push(eq(document.starred, true));
-    if (ctx.role.recordAccess !== 'all') filters.push(or(eq(document.createdBy, ctx.user.id), eq(lead.ownerId, ctx.user.id), eq(deal.ownerId, ctx.user.id)));
+    filters.push(among(ctx, document.createdBy, lead.ownerId, deal.ownerId));
     if (q.category) filters.push(eq(document.category, q.category));
     if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
     if (q.leadId) filters.push(eq(document.leadId, q.leadId));

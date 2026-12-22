@@ -154,6 +154,8 @@ export const membership = pgTable(
       .notNull()
       .references(() => role.id, { onDelete: 'restrict' }),
     status: text('status').$type<'active' | 'deactivated'>().notNull().default('active'),
+    /** Who this person reports to. Empty means their team's lead (Settings > Users and teams). */
+    managerId: text('manager_id').references(() => user.id, { onDelete: 'set null' }),
     /** Which notifications this person wants, by category (false turns one off). Missing means on. */
     notifyPrefs: jsonb('notify_prefs').$type<Record<string, boolean>>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -181,6 +183,9 @@ export const invitation = pgTable(
     roleId: uuid('role_id')
       .notNull()
       .references(() => role.id, { onDelete: 'cascade' }),
+    /** Where they will sit once they join: who they report to and their teams. */
+    managerId: text('manager_id').references(() => user.id, { onDelete: 'set null' }),
+    teamIds: uuid('team_ids').array().notNull().default(sql`'{}'::uuid[]`),
     token: text('token').notNull().unique(),
     invitedBy: text('invited_by')
       .notNull()

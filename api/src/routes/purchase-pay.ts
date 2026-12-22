@@ -1,3 +1,4 @@
+import { approvesFor } from '../lib/record-access.js';
 // The rest of Zoho Books' Purchases for an interior firm: vendors with their payables and statement, advances and
 // vendor credits, site expenses with their receipt (petty cash), comments on purchase records, and the approval limit.
 import { randomUUID } from 'node:crypto';
@@ -446,7 +447,7 @@ export async function purchasePayRoutes(app: FastifyInstance) {
       .object({ projectId: z.uuid().optional(), from: z.iso.date().optional(), to: z.iso.date().optional(), costCode: z.string().max(80).optional(), holderId: z.string().max(80).optional(), view: z.enum(['all', 'pending', 'rejected', 'billable', 'unbilled', 'non_billable', 'invoiced']).default('all'), q: z.string().trim().max(100).optional() })
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(expense.workspaceId, ctx.workspace.id)];
-    if (!ctx.permissions.has('costs.view')) filters.push(or(eq(expense.createdBy, ctx.user.id), eq(expense.paidBy, ctx.user.id), eq(expense.holderId, ctx.user.id)));
+    if (!ctx.permissions.has('costs.view')) filters.push(or(eq(expense.createdBy, ctx.user.id), eq(expense.paidBy, ctx.user.id), eq(expense.holderId, ctx.user.id), ctx.below.length ? or(inArray(expense.createdBy, ctx.below), inArray(expense.holderId, ctx.below)) : undefined));
     if (q.projectId) filters.push(eq(expense.projectId, q.projectId));
     if (q.from) filters.push(gte(expense.date, q.from));
     if (q.to) filters.push(lte(expense.date, q.to));
@@ -466,9 +467,9 @@ export async function purchasePayRoutes(app: FastifyInstance) {
       .where(and(...filters))
       .orderBy(desc(expense.date), desc(expense.number))
       .limit(500);
-    const list = rows.map(({ e, projectName, paidByName, holderName }) => ({ ...e, receiptKey: undefined, hasReceipt: Boolean(e.receiptKey), projectName, paidByName, holderName, status: e.invoiceId ? 'invoiced' : e.billable ? 'unbilled' : 'non_billable' }));
+    const list = rows.map(({ e, projectName, paidByName, holderName }) => ({ ...e, receiptKey: undefined, hasReceipt: Boolean(e.receiptKey), canApprove: e.approval === 'pending' && decides(ctx, e), projectName, paidByName, holderName, status: e.invoiceId ? 'invoiced' : e.billable ? 'unbilled' : 'non_billable' }));
     // Rejected expenses are listed, and left out of the total.
-    return { expenses: list, total: r2(list.filter((e) => e.approval !== 'rejected').reduce((s, e) => s + e.amount, 0)), canApprove: canDecide(ctx), approvalLimit: ctx.workspace.expenseApprovalLimit, costCodes, paymentModes, paidThrough: await paidThroughOptions(ctx.workspace.id) };
+    return { expenses: list, total: r2(list.filter((e) => e.approval !== 'rejected').reduce((s, e) => s + e.amount, 0)), approvalLimit: ctx.workspace.expenseApprovalLimit, costCodes, paymentModes, paidThrough: await paidThroughOptions(ctx.workspace.id) };
   });
 
   app.post('/api/expenses', async (request, reply) => {
@@ -560,11 +561,10 @@ export async function purchasePayRoutes(app: FastifyInstance) {
   /** Approve an expense, or send it back with a reason. Nobody but an owner decides on their own. */
   app.post<{ Params: { id: string } }>('/api/expenses/:id/approval', async (request) => {
     const ctx = await requireMember(request);
-    if (!canDecide(ctx)) throw forbidden('Expenses are approved by an owner or the accounts team.');
     const e = await loadExpense(ctx, request.params.id);
+    if (!decides(ctx, e)) throw forbidden('Expenses are approved by the person’s manager, an owner or the accounts team, never by whoever spent the money.');
     const b = z.object({ decision: z.enum(['approve', 'reject']), reason: text(300) }).parse(request.body);
     if (e.approval !== 'pending') throw badRequest('This expense is not waiting for approval.');
-    if (ctx.role.key !== OWNER_ROLE_KEY && (e.createdBy === ctx.user.id || e.holderId === ctx.user.id)) throw forbidden('Someone else has to approve your own expense.');
     if (b.decision === 'reject' && !b.reason) throw badRequest('Say why it is sent back.');
     const [row] = await db
       .update(expense)
@@ -702,18 +702,24 @@ async function loadExpense(ctx: WorkspaceContext, id: string) {
   if (!parsed.success) throw notFound('Expense');
   const [e] = await db.select().from(expense).where(and(eq(expense.id, parsed.data), eq(expense.workspaceId, ctx.workspace.id)));
   if (!e) throw notFound('Expense');
-  if (!ctx.permissions.has('costs.view') && e.createdBy !== ctx.user.id && e.paidBy !== ctx.user.id) throw notFound('Expense');
+  if (!ctx.permissions.has('costs.view') && e.createdBy !== ctx.user.id && e.paidBy !== ctx.user.id && ![e.createdBy, e.holderId].some((id) => id && ctx.below.includes(id))) throw notFound('Expense');
   return e;
 }
 
 /** Who approves expenses: an owner, or anyone who sees money and can change purchases (accounts). */
 export const canDecide = (ctx: WorkspaceContext) => ctx.role.key === OWNER_ROLE_KEY || (ctx.permissions.has('costs.view') && ctx.permissions.has('purchase.edit'));
 
+/** Whether this person answers this expense: money people, or a manager over whoever spent it. Nobody but an owner answers their own. */
+export const decides = (ctx: WorkspaceContext, e: { createdBy: string | null; holderId: string | null }) =>
+  ctx.role.key === OWNER_ROLE_KEY || (e.createdBy !== ctx.user.id && e.holderId !== ctx.user.id && (canDecide(ctx) || approvesFor(ctx, e.createdBy, 'purchase.view')));
+
 /** An owner's own expense never waits; anyone else's does above the organization's limit. */
 const needsApproval = (ctx: WorkspaceContext, amount: number) => ctx.role.key !== OWNER_ROLE_KEY && ctx.workspace.expenseApprovalLimit !== null && amount > ctx.workspace.expenseApprovalLimit;
 
 async function askApproval(ctx: WorkspaceContext, e: typeof expense.$inferSelect) {
-  await notify((await moneyPeople(ctx.workspace.id)).filter((x) => x !== ctx.user.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval for', recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: '/app/purchase/expenses?view=pending', snippet: rupees(e.amount) });
+  // Their manager and the money people; whoever answers first settles it.
+  const boss = ctx.org.managerOf(ctx.user.id);
+  await notify([...new Set([...(boss ? [boss] : []), ...(await moneyPeople(ctx.workspace.id))])].filter((x) => x !== ctx.user.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval for', recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: '/app/purchase/expenses?view=pending', snippet: rupees(e.amount) });
 }
 
 async function checkExpense(ctx: WorkspaceContext, body: z.infer<typeof expenseBody>, holderBefore: string | null = null) {

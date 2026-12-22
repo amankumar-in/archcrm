@@ -17,8 +17,9 @@ import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { daysInStage, dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
-import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, whatsappUrl } from '../../lib/leads';
 import { useNewQuote } from '../../lib/quotations';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { HsCard, HsRecord } from '../../components/HsRecord';
 import EditIcon from '@atlaskit/icon/core/edit';
@@ -124,7 +125,6 @@ export function DealDetail() {
   const { can, workspace } = useSession();
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const lostReasons = usePipelines().data?.lostReasons ?? [];
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [error, setError] = useState<Error | null>(null);
   const [note, setNote] = useState('');
   const [composer, setComposer] = useState<'note' | 'activity'>('note');
@@ -433,7 +433,7 @@ export function DealDetail() {
                 <dd>
                   {canEdit ? (
                     <span className="inline-select">
-                      <SelectField id="deal-owner" label={d.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={deal.ownerId} onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })} clearable />
+                      <PersonField id="deal-owner" label={d.owner} value={deal.ownerId} onChange={(v) => v !== deal.ownerId && void update({ ownerId: v })} clearable />
                     </span>
                   ) : (
                     (deal.ownerName ?? labels.leads.unassigned)

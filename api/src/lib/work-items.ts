@@ -1,6 +1,6 @@
 // Snags (punch list), RFIs and warranty claims are work like tasks: they show in My work, on the task board and on the calendar
 // as the same kind of card, each opening its own record on the project. One reader keeps those places alike.
-import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { inArray, and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { project, punchItem, rfi, user, warrantyClaim } from '../db/schema/index.js';
 import type { WorkspaceContext } from './context.js';
@@ -26,11 +26,11 @@ export interface WorkItem {
   closedAt: Date | null;
 }
 
-export async function workItems(ctx: WorkspaceContext, opts: { assignee?: string | 'none'; createdBy?: string; projectId?: string; dueFrom?: Date; dueTo?: Date; openOnly?: boolean; doneDays?: number; q?: string }) {
+export async function workItems(ctx: WorkspaceContext, opts: { assignee?: string | string[] | 'none'; createdBy?: string; projectId?: string; dueFrom?: Date; dueTo?: Date; openOnly?: boolean; doneDays?: number; q?: string }) {
   if (!ctx.permissions.has('projects.view')) return [] as WorkItem[];
   const common = (t: typeof punchItem | typeof rfi | typeof warrantyClaim): (SQL | undefined)[] => [
     eq(t.workspaceId, ctx.workspace.id),
-    opts.assignee === 'none' ? sql`${t.assigneeId} is null` : opts.assignee ? eq(t.assigneeId, opts.assignee) : undefined,
+    opts.assignee === 'none' ? sql`${t.assigneeId} is null` : opts.assignee ? inArray(t.assigneeId, [opts.assignee].flat()) : undefined,
     opts.createdBy ? eq(t.createdBy, opts.createdBy) : undefined,
     opts.projectId ? eq(t.projectId, opts.projectId) : undefined,
     opts.dueFrom ? sql`${t.dueDate} >= (${opts.dueFrom.toISOString()}::timestamptz at time zone 'Asia/Kolkata')::date` : undefined,

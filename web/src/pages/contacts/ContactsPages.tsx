@@ -23,6 +23,7 @@ import { api, ApiError } from '../../lib/api';
 import { contactNumber, useContactTypes, type Contact, type ContactSummary } from '../../lib/contacts';
 import { dealNumber, inrShort } from '../../lib/deals';
 import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -239,7 +240,7 @@ export function ContactsList() {
                   ),
               },
               { key: 'city', label: c.colCity, value: (x) => x.city, filter: [...new Set(rows.map((r) => r.city).filter(Boolean))].map((v) => ({ value: v!, label: v! })), render: (x) => x.city ?? '—' },
-              { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
+              { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: 'people', render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
               { key: 'activity', label: c.colActivity, value: (x) => x.lastActivityAt ?? null, filter: 'date', render: (x) => (x.lastActivityAt ? formatDateTime(x.lastActivityAt) : '—') },
               { key: 'created', label: c.colCreated, value: (x) => x.createdAt, filter: 'date', render: (x) => formatDate(x.createdAt) },
               // The firm's own fields as optional columns (Settings > Fields).
@@ -256,7 +257,7 @@ export function ContactsList() {
             bulk={[
               ...(can('contacts.edit')
                 ? [
-                    { label: c.bulkOwner, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: ContactSummary[], v?: string) => bulkPatch(list, { ownerId: v }) },
+                    { label: c.bulkOwner, people: true, run: (list: ContactSummary[], v?: string) => bulkPatch(list, { ownerId: v }) },
                     { label: c.bulkType, choices: types.map((ty) => ({ value: ty.key, label: ty.label })), run: (list: ContactSummary[], v?: string) => bulkPatch(list, { type: v }) },
                   ]
                 : []),
@@ -321,7 +322,6 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
   const { user } = useSession();
   const types = useContactTypes().data?.types ?? [];
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [d, setD] = useState<Draft>(() => toDraft(existing, user?.id));
   const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [customError, setCustomError] = useState<string | null>(null);
@@ -390,7 +390,7 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
             <SelectField id="c-state" label={c.state} options={states} value={d.state || null} onChange={set('state')} clearable />
             <TextField id="c-gstin" label={c.gstin} value={d.gstin} onChange={set('gstin')} error={errors.gstin} hint={c.gstinHint} />
             {showCommission && <TextField id="c-commission" label={c.commission} inputMode="decimal" value={d.commissionPercent} onChange={set('commissionPercent')} error={errors.commissionPercent} hint={c.commissionHint} />}
-            <SelectField id="c-owner" label={c.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={d.ownerId || null} onChange={set('ownerId')} clearable />
+            <PersonField id="c-owner" label={c.owner} value={d.ownerId || null} onChange={set('ownerId')} clearable />
           </div>
           <TextAreaField id="c-address" label={c.address} value={d.address} onChange={set('address')} error={errors.address} />
           <TextAreaField id="c-notes" label={c.notes} value={d.notes} onChange={set('notes')} error={errors.notes} />

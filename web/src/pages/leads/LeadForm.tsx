@@ -12,6 +12,7 @@ import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { fromLocalInput, leadNumber, toLocalInput, useLeadOptions, useMembers, type Duplicate, type Lead } from '../../lib/leads';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -124,7 +125,6 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
   const queryClient = useQueryClient();
   const { user, workspace } = useSession();
   const options = useLeadOptions().data!;
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active' || m.userId === lead?.ownerId);
   const [draft, setDraft] = useState<Draft>(() => fromLead(lead, user?.id, workspace?.city));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -179,7 +179,6 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
     }
   };
 
-  const ownerOptions = members.map((m) => ({ key: m.userId, label: m.name }));
 
   return (
     <>
@@ -304,7 +303,7 @@ function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: s
               <SelectField id="unqualifiedReason" label={l.unqualifiedReason} required options={options.unqualifiedReasons} value={draft.unqualifiedReason} onChange={set('unqualifiedReason')} error={errors.unqualifiedReason} />
             )}
             <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />
-            <SelectField id="ownerId" label={l.owner} options={ownerOptions} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />
+            <PersonField id="ownerId" label={l.owner} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />
             <TextField id="nextFollowUpAt" label={l.nextFollowUp} type="datetime-local" value={draft.nextFollowUpAt} onChange={set('nextFollowUpAt')} error={errors.nextFollowUpAt} />
             {/* The firm's own fields chosen for the create form (Settings > Fields). */}
             {!lead && <CustomFieldInputs object="lead" value={custom} onChange={setCustom} error={error?.message} />}

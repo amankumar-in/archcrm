@@ -1,4 +1,5 @@
 // Calendar: meetings stored here, merged with site visits, task due dates and lead follow-ups.
+import { among, andAmong, sees, visiblePeople } from '../lib/record-access.js';
 import { cleanAddress } from '../lib/address.js';
 import { notify } from '../lib/notify.js';
 import { and, arrayOverlaps, asc, eq, gte, inArray, isNotNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
@@ -106,15 +107,15 @@ const MAX_RANGE_DAYS = 367;
 
 /** Own-records roles see events they organise, created or attend. */
 const canSee = (ctx: WorkspaceContext, e: Pick<Event, 'ownerId' | 'createdBy' | 'attendees'>) =>
-  ctx.role.recordAccess === 'all' || e.ownerId === ctx.user.id || e.createdBy === ctx.user.id || e.attendees.includes(ctx.user.id);
+  sees(ctx, e.ownerId, e.createdBy, ...e.attendees);
 /** Only the organiser or creator can change an event, unless the role sees all records. */
 const canChange = (ctx: WorkspaceContext, e: Pick<Event, 'ownerId' | 'createdBy'>) =>
-  ctx.role.recordAccess === 'all' || e.ownerId === ctx.user.id || e.createdBy === ctx.user.id;
+  sees(ctx, e.ownerId, e.createdBy);
 
-const eventScope = (ctx: WorkspaceContext): SQL | undefined =>
-  ctx.role.recordAccess === 'all'
-    ? undefined
-    : or(eq(calendarEvent.ownerId, ctx.user.id), eq(calendarEvent.createdBy, ctx.user.id), arrayOverlaps(calendarEvent.attendees, [ctx.user.id]));
+const eventScope = (ctx: WorkspaceContext): SQL | undefined => {
+  const people = visiblePeople(ctx);
+  return people ? or(among(ctx, calendarEvent.ownerId, calendarEvent.createdBy), arrayOverlaps(calendarEvent.attendees, people)) : undefined;
+};
 
 async function loadEvent(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
@@ -276,7 +277,6 @@ async function calendarItems(
   const { from, to } = range;
   const items: CalendarItem[] = [];
   const person = filter.person;
-  const seeAll = ctx.role.recordAccess === 'all';
 
   if (filter.kinds.has('event')) {
     const rows = await db
@@ -351,7 +351,7 @@ async function calendarItems(
           gte(siteVisit.scheduledAt, new Date(from.getTime() - DAY)),
           lt(siteVisit.scheduledAt, to),
           ne(siteVisit.status, 'cancelled'),
-          seeAll ? undefined : or(eq(siteVisit.assignedTo, ctx.user.id), eq(siteVisit.createdBy, ctx.user.id)),
+          among(ctx, siteVisit.assignedTo, siteVisit.createdBy),
           person ? eq(siteVisit.assignedTo, person) : undefined,
           filter.leadId ? eq(siteVisit.leadId, filter.leadId) : undefined,
           filter.dealId ? eq(siteVisit.dealId, filter.dealId) : undefined,
@@ -394,7 +394,7 @@ async function calendarItems(
           eq(task.status, 'open'),
           gte(task.dueAt, from),
           lt(task.dueAt, to),
-          seeAll ? undefined : or(eq(task.assignedTo, ctx.user.id), eq(task.createdBy, ctx.user.id)),
+          among(ctx, task.assignedTo, task.createdBy),
           person ? eq(task.assignedTo, person) : undefined,
           filter.leadId ? eq(task.leadId, filter.leadId) : undefined,
           filter.dealId ? eq(task.dealId, filter.dealId) : undefined,
@@ -427,7 +427,7 @@ async function calendarItems(
 
   // Snags and RFIs due in the range show with the tasks, all day on their due date, opening on the project.
   if (filter.kinds.has('task') && ctx.permissions.has('tasks.view') && !filter.leadId && !filter.dealId) {
-    const work = await workItems(ctx, { assignee: person ?? (seeAll ? undefined : ctx.user.id), projectId: filter.projectId, dueFrom: from, dueTo: to, openOnly: true });
+    const work = await workItems(ctx, { assignee: person ?? visiblePeople(ctx) ?? undefined, projectId: filter.projectId, dueFrom: from, dueTo: to, openOnly: true });
     for (const w of work) {
       const day = new Date(`${w.dueDate}T00:00:00+05:30`).toISOString();
       items.push({
@@ -460,7 +460,7 @@ async function calendarItems(
           gte(lead.nextFollowUpAt, from),
           lt(lead.nextFollowUpAt, to),
           notInArray(lead.status, ['converted', 'unqualified', 'not_now']),
-          seeAll ? undefined : or(eq(lead.ownerId, ctx.user.id), eq(lead.createdBy, ctx.user.id)),
+          among(ctx, lead.ownerId, lead.createdBy),
           person ? eq(lead.ownerId, person) : undefined,
           filter.leadId ? eq(lead.id, filter.leadId) : undefined,
           filter.projectId ? sql`false` : undefined,
@@ -493,7 +493,7 @@ async function calendarItems(
         from project_stage st join project p on p.id = st.project_id
         where p.workspace_id = ${ctx.workspace.id} and p.status in ('planning', 'in_progress') and st.status <> 'done'
           and st.planned_start is not null and st.planned_start < ${istDay(to)}::date and coalesce(st.planned_end, st.planned_start) >= ${istDay(from)}::date
-          ${seeAll ? sql`` : sql`and (p.manager_id = ${ctx.user.id} or p.supervisor_id = ${ctx.user.id} or p.created_by = ${ctx.user.id})`}
+          ${andAmong(ctx, sql`p.manager_id`, sql`p.supervisor_id`, sql`p.created_by`)}
           ${person ? sql`and (p.manager_id = ${person} or p.supervisor_id = ${person})` : sql``}
           ${filter.projectId ? sql`and p.id = ${filter.projectId}` : sql``}`)
     ).rows as Array<{ id: string; name: string; status: string; ps: string; pe: string | null; project_id: string; project_name: string; site_address: string | null }>;
@@ -525,7 +525,7 @@ async function calendarItems(
         from purchase_order o left join project p on p.id = o.project_id
         where o.workspace_id = ${ctx.workspace.id} and o.status in ('sent', 'partly_received') and o.expected_date is not null
           and o.expected_date >= ${istDay(from)}::date and o.expected_date < ${istDay(to)}::date
-          ${seeAll ? sql`` : sql`and (o.created_by = ${ctx.user.id} or p.manager_id = ${ctx.user.id} or p.supervisor_id = ${ctx.user.id})`}
+          ${andAmong(ctx, sql`o.created_by`, sql`p.manager_id`, sql`p.supervisor_id`)}
           ${person ? sql`and (o.created_by = ${person} or p.manager_id = ${person} or p.supervisor_id = ${person})` : sql``}`)
     ).rows as Array<{ id: string; number: number; vendor_name: string; d: string; project_name: string | null; delivery_address: string | null }>;
     for (const r of rows) {
@@ -631,14 +631,14 @@ export async function calendarRoutes(app: FastifyInstance) {
     if (body.kind === 'task') {
       assertCan(ctx, 'tasks.edit');
       const [t] = await db.select().from(task).where(and(eq(task.id, body.id), eq(task.workspaceId, ctx.workspace.id)));
-      if (!t || (ctx.role.recordAccess !== 'all' && t.assignedTo !== ctx.user.id && t.createdBy !== ctx.user.id)) throw notFound('Task');
+      if (!t || !sees(ctx, t.assignedTo, t.createdBy)) throw notFound('Task');
       // A task moved on the calendar is reminded again at its new time.
       await db.update(task).set({ dueAt: start, reminderSentAt: null }).where(eq(task.id, t.id));
       return { ok: true };
     }
     assertCan(ctx, 'leads.edit');
     const [l] = await db.select().from(lead).where(and(eq(lead.id, body.id), eq(lead.workspaceId, ctx.workspace.id)));
-    if (!l || (ctx.role.recordAccess !== 'all' && l.ownerId !== ctx.user.id && l.createdBy !== ctx.user.id)) throw notFound('Lead');
+    if (!l || !sees(ctx, l.ownerId, l.createdBy)) throw notFound('Lead');
     await db.update(lead).set({ nextFollowUpAt: start }).where(eq(lead.id, l.id));
     return { ok: true };
   });
@@ -713,8 +713,8 @@ export async function calendarRoutes(app: FastifyInstance) {
     if (q.who === 'me') person = ctx.user.id;
     else if (q.who === 'all') person = null;
     else {
-      // Looking at someone else's calendar needs access to all records.
-      if (q.who !== ctx.user.id && ctx.role.recordAccess !== 'all') throw forbidden();
+      // Someone else's calendar opens to people who see their records: a manager, a teammate or a role that sees everything.
+      if (q.who !== ctx.user.id && !sees(ctx, q.who)) throw forbidden();
       person = q.who;
     }
     // A record's own calendar (lead or deal page) shows everyone's items for it.
@@ -783,7 +783,7 @@ export async function calendarRoutes(app: FastifyInstance) {
     for (const v of visits) {
       const vEnd = new Date(v.scheduledAt.getTime() + v.durationMinutes * 60_000);
       if (vEnd <= start || !v.assignedTo) continue;
-      const visible = ctx.role.recordAccess === 'all' || v.assignedTo === ctx.user.id;
+      const visible = sees(ctx, v.assignedTo);
       busy.push({ userId: v.assignedTo, name: names.get(v.assignedTo) ?? '', kind: 'visit', title: visible ? v.contactName : null, start: v.scheduledAt.toISOString(), end: vEnd.toISOString() });
     }
     return { busy: busy.sort((a, b) => a.start.localeCompare(b.start)) };

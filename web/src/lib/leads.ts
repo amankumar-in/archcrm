@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
+import type { OrgTeam } from './people';
 import type { Member } from './types';
 
 export interface Option {
@@ -106,7 +107,7 @@ export function useLeadOptions() {
 }
 
 export function useMembers() {
-  return useQuery({ queryKey: ['members'], queryFn: () => api<{ members: Member[] }>('/api/members') });
+  return useQuery({ queryKey: ['members'], queryFn: () => api<{ members: Member[]; teams: OrgTeam[]; sees: string[] | null }>('/api/members') });
 }
 
 export const labelOf = (list: Option[] | undefined, key: string | null | undefined) =>

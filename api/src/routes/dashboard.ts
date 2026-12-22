@@ -13,7 +13,7 @@ import { ensurePipelines } from './deals.js';
 import { occurrences } from './calendar.js';
 import { arrayOverlaps, desc, or } from 'drizzle-orm';
 import { requireMember } from '../lib/context.js';
-import { recordScope } from '../lib/record-access.js';
+import { among, andAmong, recordScope } from '../lib/record-access.js';
 
 // "Today" is India time, where the firms work.
 const openStatus = openLead;
@@ -101,7 +101,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       out.overdue = overdue;
     }
     if (can('site_visits.view')) {
-      const mine = ctx.role.recordAccess === 'all' ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`;
+      const mine = among(ctx, siteVisit.assignedTo, siteVisit.createdBy);
       const base = and(eq(siteVisit.workspaceId, ws), mine, sql`${siteVisit.status} <> 'cancelled'`);
       const [cur] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startCur), lt(siteVisit.scheduledAt, sql`${startCur} + ${sql.raw(`interval '1 ${range}'`)}`)));
       const [prev] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startPrev), lt(siteVisit.scheduledAt, startCur)));
@@ -109,7 +109,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       out.visits = { count: cur?.n ?? 0, prev: prev?.n ?? 0, spark: weeks(spark) };
     }
     if (can('quotations.view')) {
-      const mine = ctx.role.recordAccess === 'all' ? undefined : eq(quotation.createdBy, ctx.user.id);
+      const mine = among(ctx, quotation.createdBy);
       // Quotations sent in the period (by sent date, whatever their status now), against the same part of the previous period.
       const [cur] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float`, n: count() }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.sentAt, startCur)));
       const [prev] = await db.select({ v: sql<number>`coalesce(sum(${quotation.total}),0)::float`, n: count() }).from(quotation).where(and(eq(quotation.workspaceId, ws), mine, gte(quotation.sentAt, startPrev), lt(quotation.sentAt, prevSameAt)));
@@ -266,7 +266,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
           .where(
             and(
               eq(siteVisit.workspaceId, ctx.workspace.id),
-              ctx.role.recordAccess === 'all' ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`,
+              among(ctx, siteVisit.assignedTo, siteVisit.createdBy),
               gte(siteVisit.scheduledAt, sqlStartOfTodayIst()),
               lt(siteVisit.scheduledAt, sql`${sqlStartOfTomorrowIst()} + interval '1 day'`),
               sql`${siteVisit.status} in ('scheduled','checked_in')`,
@@ -308,7 +308,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const [out] = await db
         .select({ n: count(), value: sql<number>`coalesce(sum(${quotation.total}), 0)` })
         .from(quotation)
-        .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.status, 'sent'), seeAll ? undefined : eq(quotation.createdBy, ctx.user.id)));
+        .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.status, 'sent'), among(ctx, quotation.createdBy)));
       kpis = { ...(kpis ?? {}), quotesOutValue: Math.round(Number(out?.value ?? 0)), quotesOutCount: out?.n ?? 0 };
     }
     if (ctx.permissions.has('site_visits.view')) {
@@ -318,7 +318,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
         .where(
           and(
             eq(siteVisit.workspaceId, ctx.workspace.id),
-            seeAll ? undefined : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`,
+            among(ctx, siteVisit.assignedTo, siteVisit.createdBy),
             sql`${siteVisit.status} <> 'cancelled'`,
             gte(siteVisit.scheduledAt, sql`date_trunc('week', ${sqlStartOfTodayIst()} at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'`),
             lt(siteVisit.scheduledAt, sql`(date_trunc('week', ${sqlStartOfTodayIst()} at time zone 'Asia/Kolkata') + interval '7 days') at time zone 'Asia/Kolkata'`),
@@ -449,7 +449,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (ctx.permissions.has('leads.view')) {
       const rows = await q<{ id: string; name: string; phone: string; at: string }>(sql`select id, name, phone, next_follow_up_at as at from lead
         where workspace_id = ${ws} and archived_at is null and status not in ('converted','unqualified') and next_follow_up_at < ${sqlNow()}
-        ${seeAll ? sql`` : sql`and owner_id = ${ctx.user.id}`} order by next_follow_up_at limit 8`);
+        ${andAmong(ctx, sql`owner_id`)} order by next_follow_up_at limit 8`);
       for (const r of rows) attention.push({ kind: 'follow_up', id: r.id, title: r.name, sub: r.phone, href: `/app/leads/${r.id}?log=call`, at: r.at });
     }
     if (ctx.permissions.has('tasks.view')) {
@@ -460,7 +460,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (ctx.permissions.has('quotations.view')) {
       const rows = await q<{ id: string; title: string; client: string; at: string }>(sql`select id, title, client_name as client, sent_at as at from quotation
         where workspace_id = ${ws} and status = 'sent' and sent_at < ${sqlNow()} - interval '7 days'
-        ${seeAll ? sql`` : sql`and created_by = ${ctx.user.id}`} order by sent_at limit 6`);
+        ${andAmong(ctx, sql`created_by`)} order by sent_at limit 6`);
       for (const r of rows) attention.push({ kind: 'quote', id: r.id, title: r.title, sub: r.client, href: `/app/quotations/${r.id}`, at: r.at });
     }
     if (ctx.permissions.has('invoices.view')) {

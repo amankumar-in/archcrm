@@ -41,6 +41,10 @@ describe('automations', () => {
     expect((await get(a.id)).activities.some((x: { body: string }) => x.body === 'Came from Instagram')).toBe(true);
     const runs = (await call(app, owner, 'GET', `/api/automations/${made.json().automation.id}`)).json().runs;
     expect(runs.length).toBe(2);
+    // The list counts them too.
+    const listed = (await call(app, owner, 'GET', '/api/automations')).json().automations.find((x: { id: string }) => x.id === made.json().automation.id);
+    expect(listed.runs).toBe(2);
+    expect(listed.lastRun).toBeTruthy();
 
     // Webhooks may not point inside the network.
     expect((await call(app, owner, 'POST', '/api/automations', { name: 'x', object: 'lead', trigger: { type: 'created' }, actions: [{ type: 'webhook', url: 'https://127.0.0.1/hook' }] })).statusCode).toBe(400);

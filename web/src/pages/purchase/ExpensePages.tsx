@@ -28,6 +28,7 @@ const expenseNumber = (n: number) => `EXP-${String(n).padStart(4, '0')}`;
 const statusLook: Record<string, 'default' | 'moved' | 'success'> = { unbilled: 'moved', non_billable: 'default', invoiced: 'success' };
 
 export interface ExpenseRow {
+  canApprove?: boolean;
   id: string;
   number: number;
   date: string;
@@ -64,7 +65,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
   const [picked, setEditing] = useState<ExpenseRow | 'new' | null>(null);
   const q = useQuery({
     queryKey: ['expenses', view, projectId ?? ''],
-    queryFn: () => api<{ expenses: ExpenseRow[]; total: number; paidThrough: string[]; canApprove: boolean; approvalLimit: number | null }>(`/api/expenses?view=${view}${projectId ? `&projectId=${projectId}` : ''}`),
+    queryFn: () => api<{ expenses: ExpenseRow[]; total: number; paidThrough: string[]; approvalLimit: number | null }>(`/api/expenses?view=${view}${projectId ? `&projectId=${projectId}` : ''}`),
   });
   // A notification links straight to one expense.
   const openId = projectId ? null : params.get('open');
@@ -120,7 +121,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
           />
         )}
       </div>
-      {editing && <ExpenseModal key={editing === 'new' ? 'new' : editing.id} canApprove={q.data?.canApprove ?? false} expense={editing === 'new' ? null : editing} projectId={projectId} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={closeModal} onDone={() => Promise.all([queryClient.invalidateQueries({ queryKey: ['cash-advances'] }), queryClient.invalidateQueries({ queryKey: ['expenses'] }), queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] })])} />}
+      {editing && <ExpenseModal key={editing === 'new' ? 'new' : editing.id} expense={editing === 'new' ? null : editing} projectId={projectId} paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} onClose={closeModal} onDone={() => Promise.all([queryClient.invalidateQueries({ queryKey: ['cash-advances'] }), queryClient.invalidateQueries({ queryKey: ['expenses'] }), queryClient.invalidateQueries({ queryKey: ['recurring-expenses'] })])} />}
     </>
   );
   if (projectId)
@@ -197,7 +198,7 @@ function RecurringExpenses() {
   );
 }
 
-export function ExpenseModal({ expense, projectId, canApprove = false, paidThrough, onClose, onDone }: { expense: ExpenseRow | null; projectId?: string; canApprove?: boolean; paidThrough: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
+export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone }: { expense: ExpenseRow | null; projectId?: string; paidThrough: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
   const cash = useCash().data;
   const [reason, setReason] = useState<string | null>(null);
   const { workspace, can } = useSession();
@@ -323,7 +324,7 @@ export function ExpenseModal({ expense, projectId, canApprove = false, paidThrou
           </Button>
         )}
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        {e?.approval === 'pending' && canApprove && (
+        {e?.approval === 'pending' && e.canApprove && (
           <>
             <Button isDisabled={busy || reason === ''} onClick={() => (reason === null ? setReason('') : void decide('reject'))}>{c.reject}</Button>
             {reason === null && <Button appearance="primary" isLoading={busy} onClick={() => void decide('approve')}>{c.approve}</Button>}
@@ -331,7 +332,7 @@ export function ExpenseModal({ expense, projectId, canApprove = false, paidThrou
         )}
         {!locked && reason === null && (
           <Button
-            appearance={e?.approval === 'pending' && canApprove ? 'default' : 'primary'}
+            appearance={e?.approval === 'pending' && e.canApprove ? 'default' : 'primary'}
             isLoading={busy}
             onClick={async () => {
               setBusy(true);

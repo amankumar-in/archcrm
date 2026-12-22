@@ -1,6 +1,7 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyRequest } from 'fastify';
+import { loadOrg, type Org } from './org.js';
 import { isPermission, type Permission } from '../access/permissions.js';
 import { standing } from './billing.js';
 import { auth } from '../auth/auth.js';
@@ -17,8 +18,12 @@ export interface WorkspaceContext {
   membership: typeof membership.$inferSelect;
   role: typeof role.$inferSelect;
   permissions: Set<Permission>;
-  /** With "team" record access: everyone on the user's teams, the user included. Empty otherwise. */
+  /** Who reports to whom, and the teams. */
+  org: Org;
+  /** Everyone whose records this person sees when their role is not "all records", themselves included. */
   team: string[];
+  /** Everyone who reports to this person, at every level. */
+  below: string[];
 }
 
 export const WORKSPACE_HEADER = 'x-workspace-id';
@@ -83,7 +88,7 @@ async function resolveMember(request: FastifyRequest): Promise<WorkspaceContext>
     membership: row.membership,
     role: row.role,
     permissions: new Set(row.role.permissions.filter(isPermission)),
-    team: row.role.recordAccess === 'team' ? await teammates(row.workspace.id, user.id) : [],
+    ...(await reach(row.workspace.id, user.id, row.role.recordAccess)),
   };
 }
 
@@ -97,18 +102,18 @@ export async function memberContext(userId: string, workspaceId: string): Promis
     .innerJoin(user, eq(user.id, membership.userId))
     .where(and(eq(membership.userId, userId), eq(membership.workspaceId, workspaceId), eq(membership.status, 'active')));
   if (!row) return null;
-  return { user: row.user, workspace: row.workspace, membership: row.membership, role: row.role, permissions: new Set(row.role.permissions.filter(isPermission)), team: row.role.recordAccess === 'team' ? await teammates(workspaceId, userId) : [] };
+  return { user: row.user, workspace: row.workspace, membership: row.membership, role: row.role, permissions: new Set(row.role.permissions.filter(isPermission)), ...(await reach(workspaceId, userId, row.role.recordAccess)) };
 }
 
 export function assertCan(ctx: WorkspaceContext, permission: Permission): void {
   if (!ctx.permissions.has(permission)) throw forbidden();
 }
 
-/** Everyone who shares a team with the user in this firm, the user included. */
-export async function teammates(workspaceId: string, userId: string): Promise<string[]> {
-  const r = await db.execute(sql`select distinct m2.user_id as id from team_member m1 join team t on t.id = m1.team_id and t.workspace_id = ${workspaceId}
-    join team_member m2 on m2.team_id = t.id where m1.user_id = ${userId}`);
-  return [...new Set([userId, ...(r.rows as Array<{ id: string }>).map((x) => x.id)])];
+/** Whose records the person reaches, and who reports to them. */
+async function reach(workspaceId: string, userId: string, access: 'own' | 'team' | 'all'): Promise<Pick<WorkspaceContext, 'org' | 'team' | 'below'>> {
+  const org = await loadOrg(workspaceId);
+  const below = org.below(userId);
+  return { org, below, team: [...new Set([userId, ...below, ...(access === 'team' ? org.teammates(userId) : [])])] };
 }
 
 /** The member an API key stands for, with its read-only limit. Keys never manage keys or people. */

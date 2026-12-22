@@ -1,4 +1,5 @@
 import { mediaSrc } from '../../components/media/Gallery';
+import { PersonSelect } from '../../components/People';
 import { useFirmTypes } from '../auth/fields';
 import MobileIcon from '@atlaskit/icon/core/device-mobile';
 import { useLayout } from '../../lib/layouts';
@@ -26,7 +27,6 @@ import {
   priorityAppearance,
   statusAppearance,
   useLeadOptions,
-  useMembers,
   type Duplicate,
   type Lead,
   type LeadOptions,
@@ -154,7 +154,6 @@ export function LeadDetail() {
   const [params, setParams] = useSearchParams();
   const logParam = params.get('log') as LogKind | null;
   const [composer, setComposer] = useState<LogKind>(() => (logParam && ['call', 'note', 'email', 'whatsapp', 'task', 'meeting'].includes(logParam) ? logParam : 'call'));
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
 
   const query = useQuery({
     queryKey: ['lead', id],
@@ -320,12 +319,7 @@ export function LeadDetail() {
                 <dt>{l.owner}</dt>
                 <dd>
                   {canEdit ? (
-                    <select className="hs-inline-select" aria-label={l.owner} value={lead.ownerId ?? ''} onChange={(e) => e.currentTarget.value && e.currentTarget.value !== lead.ownerId && void update({ ownerId: e.currentTarget.value })}>
-                      {!lead.ownerId && <option value="">{l.unassigned}</option>}
-                      {members.map((m) => (
-                        <option key={m.userId} value={m.userId}>{m.name}</option>
-                      ))}
-                    </select>
+                    <PersonSelect inline label={l.owner} value={lead.ownerId} placeholder={l.unassigned} onChange={(v) => v && v !== lead.ownerId && void update({ ownerId: v })} />
                   ) : (
                     (lead.ownerName ?? l.unassigned)
                   )}

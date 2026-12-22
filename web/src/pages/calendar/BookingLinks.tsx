@@ -8,7 +8,7 @@ import { CreatePanel } from '../../components/CreatePanel';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
-import { useMembers } from '../../lib/leads';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -39,7 +39,6 @@ const blank = (hostId: string): Omit<BookingLink, 'id' | 'token' | 'hostName' | 
 /** Calendar > Booking links (Calendly, HubSpot meetings): list, copy, edit. */
 export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
   const { user, can } = useSession();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const q = useQuery({ queryKey: ['booking-pages'], queryFn: () => api<{ pages: BookingLink[] }>('/api/booking-pages') });
   const [editing, setEditing] = useState<(Omit<BookingLink, 'id' | 'token' | 'hostName' | 'bookings'> & { id?: string }) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +77,7 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
             <ErrorNotice error={error} />
             <TextField id="bl-name" label={t.name} hint={t.namePlaceholder} value={editing.name} onChange={(name) => setEditing({ ...editing, name })} />
             <SelectField id="bl-kind" label={t.kind} options={Object.entries(t.kinds).map(([key, label]) => ({ key, label }))} value={editing.kind} onChange={(kind) => setEditing({ ...editing, kind: (kind as BookingLink['kind']) ?? 'meeting' })} />
-            {can('settings.workspace') && <SelectField id="bl-host" label={t.host} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={editing.hostId} onChange={(hostId) => setEditing({ ...editing, hostId: hostId ?? editing.hostId })} />}
+            {can('settings.workspace') && <PersonField id="bl-host" label={t.host} value={editing.hostId} onChange={(hostId) => setEditing({ ...editing, hostId: hostId ?? editing.hostId })} />}
             <div className="form-grid">
               <TextField id="bl-duration" label={t.duration} inputMode="numeric" value={String(editing.durationMinutes)} onChange={(v) => setEditing({ ...editing, durationMinutes: num(v) })} />
               <TextField id="bl-buffer" label={t.buffer} inputMode="numeric" value={String(editing.bufferMinutes)} onChange={(v) => setEditing({ ...editing, bufferMinutes: num(v) })} />

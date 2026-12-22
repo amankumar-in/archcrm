@@ -1,5 +1,6 @@
 // Purchase orders: what was ordered from which vendor for which project, at what rate and GST,
 // and what has reached site (goods received against each line).
+import { among, approvesFor, askedFor, sees } from '../lib/record-access.js';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -35,10 +36,10 @@ type Order = typeof purchaseOrder.$inferSelect;
 
 async function canSee(ctx: WorkspaceContext, o: Order) {
   // A warehouse serves every site, so what is coming to it is open to everyone who can receive goods.
-  if (ctx.role.recordAccess === 'all' || o.createdBy === ctx.user.id || o.locationId) return true;
+  if (o.locationId || sees(ctx, o.createdBy)) return true;
   if (!o.projectId) return false;
   const [p] = await db.select({ m: project.managerId, s: project.supervisorId }).from(project).where(eq(project.id, o.projectId));
-  return p?.m === ctx.user.id || p?.s === ctx.user.id;
+  return sees(ctx, p?.m, p?.s);
 }
 
 /** The vendor contact with this phone (or name), or a new vendor contact. */
@@ -132,7 +133,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     assertCan(ctx, 'purchase.view');
     const q = z.object({ q: z.string().trim().max(100).optional(), status: z.string().optional(), projectId: z.uuid().optional(), vendorId: z.uuid().optional() }).parse(request.query);
     const filters: (SQL | undefined)[] = [eq(purchaseOrder.workspaceId, ctx.workspace.id)];
-    if (ctx.role.recordAccess !== 'all') filters.push(or(eq(purchaseOrder.createdBy, ctx.user.id), sql`${purchaseOrder.locationId} is not null`, eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id)));
+    const mine = among(ctx, purchaseOrder.createdBy, project.managerId, project.supervisorId);
+    if (mine) filters.push(or(mine, sql`${purchaseOrder.locationId} is not null`));
     // Zoho's views: by order status, and by how much has been billed (Billed / Partially Billed).
     const billedSql = sql`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`;
     // Open means sent and still to arrive; drafts have their own view (Zoho keeps them apart).
@@ -316,7 +318,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       history,
       bills: seeCosts ? bills : [],
       advances: seeCosts ? advances.filter((a) => !a.voidedAt) : [],
-      approval: { limit: ctx.workspace.poApprovalLimit, approvedByName: approver?.name ?? null, canApprove: ctx.role.key === OWNER_ROLE_KEY },
+      approval: { limit: ctx.workspace.poApprovalLimit, approvedByName: approver?.name ?? null, canApprove: approvesFor(ctx, o.createdBy, 'purchase.edit') },
     };
   });
 
@@ -392,7 +394,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (guess?.n) throw badRequest(`${guess.n === 1 ? 'One rate is' : `${guess.n} rates are`} only an estimate. Confirm the vendor's rate on each marked line before sending.`);
       const limit = ctx.workspace.poApprovalLimit;
       if (limit !== null && o.total > limit && !o.approvedAt && !isOwner) {
-        if (o.status === 'pending_approval') throw badRequest('This order is waiting for an owner to approve it.');
+        if (o.status === 'pending_approval') throw badRequest('This order is waiting for approval.');
         next = 'pending_approval';
       }
     }
@@ -407,7 +409,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const label = `${poNumber(o.number)} ${o.vendorName}`;
     if (next === 'pending_approval') {
       await logPurchase(ctx.workspace.id, 'order', o.id, `Submitted for approval (${rupees(o.total)} is above the ${rupees(ctx.workspace.poApprovalLimit ?? 0)} limit)`, ctx.user.id);
-      await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'purchase order', recordLabel: label, link: `/app/purchase/${o.id}`, snippet: rupees(o.total) });
+      await notify(await askedFor(ctx, 'purchase.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'purchase order', recordLabel: label, link: `/app/purchase/${o.id}`, snippet: rupees(o.total) });
     } else {
       await logPurchase(ctx.workspace.id, 'order', o.id, next === 'sent' ? (approveNow ? 'Approved and sent to the vendor' : 'Sent to the vendor') : 'Order cancelled', ctx.user.id);
     }
@@ -418,8 +420,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/purchase-orders/:id/approval', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.edit');
-    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can approve purchase orders.');
     const o = await loadOrder(ctx, request.params.id);
+    if (!approvesFor(ctx, o.createdBy, 'purchase.edit')) throw forbidden('This order is approved by the manager of the person who made it, or an owner.');
     if (o.status !== 'pending_approval') throw badRequest('This order is not waiting for approval.');
     const body = z.object({ decision: z.enum(['approve', 'reject']), reason: text(500) }).parse(request.body);
     if (body.decision === 'reject' && !body.reason) throw badRequest('Say why, so the buyer can change the order.');

@@ -39,9 +39,9 @@ import {
   type QuoteDetail,
   type QuoteItem,
 } from '../../lib/quotations';
-import { useMembers } from '../../lib/leads';
 import { toast } from '../../components/Toast';
 import { TierPicker, CompareTiers, BrandPicker, CataloguePicker, QuoteHistory, WhatsNext, SaveTemplateDialog } from './QuoteParts';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
@@ -123,7 +123,6 @@ function Editor({ data }: { data: QuoteDetail }) {
   const editable = q.status === 'draft' && can('quotations.edit');
   const catalogue = useQuoteCatalogue().data;
   const library = (catalogue?.items ?? []).filter((i) => i.active);
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [templateOpen, setTemplateOpen] = useState(false);
   const [tierNote, setTierNote] = useState<string | null>(null);
   const [h, setH] = useState({
@@ -470,7 +469,7 @@ function Editor({ data }: { data: QuoteDetail }) {
         </SectionMessage>
       )}
       <ErrorNotice error={error} />
-      <QuoteApprovalBanner id={q.id} status={q.status} onChange={refresh} />
+      <QuoteApprovalBanner id={q.id} status={q.status} canApprove={data.canApprove} onChange={refresh} />
       {!editable && q.status !== 'pending_approval' && q.status !== 'approved' && <WhatsNext q={q} shown={shown} />}
 
       {editable ? (
@@ -495,7 +494,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                     <TextField id="q-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(v) => setH({ ...h, quoteDate: v })} error={errors.quoteDate} />
                     <TextField id="q-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(v) => setH({ ...h, validUntil: v })} error={errors.validUntil} />
                     <TextField id="q-ref" label={t.reference} value={h.referenceNumber} onChange={(v) => setH({ ...h, referenceNumber: v })} error={errors.referenceNumber} />
-                    <SelectField id="q-sales" label={t.salesperson} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={h.salespersonId || null} onChange={(v) => setH({ ...h, salespersonId: v ?? '' })} />
+                    <PersonField id="q-sales" label={t.salesperson} value={h.salespersonId || null} onChange={(v) => setH({ ...h, salespersonId: v ?? '' })} />
                   </div>
                   <TextAreaField id="q-address" label={t.clientAddress} value={h.clientAddress} onChange={(v) => setH({ ...h, clientAddress: v })} />
                 </Panel>

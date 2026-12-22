@@ -1,4 +1,5 @@
 import Button from '@atlaskit/button/new';
+import { PersonSelect } from '../../components/People';
 import EmptyState from '@atlaskit/empty-state';
 import ArrowLeftIcon from '@atlaskit/icon/core/arrow-left';
 import Textfield from '@atlaskit/textfield';
@@ -10,7 +11,7 @@ import Lozenge from '../../components/Lozenge';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { type Conversation, type Thread } from '../../lib/inbox';
-import { formatDateTime, labelOf, timeAgo, useLeadOptions, useMembers } from '../../lib/leads';
+import { formatDateTime, labelOf, timeAgo, useLeadOptions} from '../../lib/leads';
 import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -114,7 +115,6 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
   const [kind, id] = target.split(':') as ['lead' | 'contact', string];
   const thread = useQuery({ queryKey: ['inbox', 'thread', target], queryFn: () => api<Thread>(`/api/inbox/${kind}/${id}`), refetchInterval: 15_000 });
   const templates = useQuery({ queryKey: ['whatsapp', 'templates'], queryFn: () => api<{ templates: WaTemplate[] }>('/api/whatsapp/templates'), enabled: connected });
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const options = useLeadOptions().data;
   const [mode, setMode] = useState<'reply' | 'note'>('reply');
   const [body, setBody] = useState('');
@@ -189,15 +189,10 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
           </span>
         </div>
         <div className="inbox-head-tools">
-        <label className="inbox-owner">
+        <div className="inbox-owner">
           <span className="inbox-owner-label">{t.owner}</span>
-          <select className="inbox-owner-select" value={record.ownerId ?? ''} onChange={(e) => void assign(e.currentTarget.value || null)}>
-            <option value="">{t.unassigned}</option>
-            {members.map((m) => (
-              <option key={m.userId} value={m.userId}>{m.name}</option>
-            ))}
-          </select>
-        </label>
+          <PersonSelect label={t.owner} clearable placeholder={t.unassigned} value={record.ownerId} onChange={(v) => void assign(v)} />
+        </div>
         <Link className="inbox-open" to={recordHref}>{t.openRecord(record.kind)}</Link>
         </div>
       </header>

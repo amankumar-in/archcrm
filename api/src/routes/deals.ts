@@ -20,7 +20,7 @@ import { findOrCreateClient } from './contacts.js';
 import { leadOptionKeys } from '../modules/lead-options.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { ownerIds } from '../lib/purchase-log.js';
-import { canSeeRecord, recordScope } from '../lib/record-access.js';
+import { canSeeRecord, peopleFor, recordScope } from '../lib/record-access.js';
 import { defaultPipelines, defaultStages, lostReasonKeys, lostReasons } from '../modules/deal-options.js';
 
 const inr = (n: number | null) => (n == null ? 'no value' : `₹${n.toLocaleString('en-IN')}`);
@@ -70,13 +70,20 @@ async function loadDeal(ctx: WorkspaceContext, id: string) {
 /** How a booking's project starts: its date, the type of job and how the advance was paid. */
 const startBody = z.object({ startDate: z.iso.date().optional(), jobType: z.enum(['full_home', 'modular', 'renovation', 'architecture', 'custom']).optional(), withStages: z.boolean().optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() });
 
+/** In a stage's approvers: the manager of the person asking, whoever that is. */
+const MANAGER = 'manager';
+
 /** Whether this person can put a deal in the stage without asking (its approvers and owners can). */
-export const mayEnter = (ctx: WorkspaceContext, stage: { approverIds: string[] }) => !stage.approverIds.length || stage.approverIds.includes(ctx.user.id) || ctx.role.key === OWNER_ROLE_KEY;
+export const mayEnter = (ctx: WorkspaceContext, stage: { approverIds: string[] }, who: string | null) =>
+  !stage.approverIds.length || stage.approverIds.includes(ctx.user.id) || ctx.role.key === OWNER_ROLE_KEY || (stage.approverIds.includes(MANAGER) && who !== null && ctx.below.includes(who));
 
 /** Who is asked: the stage's approvers who still work here, else the owners. */
-async function approversOf(workspaceId: string, stage: { approverIds: string[] }) {
-  const rows = stage.approverIds.length
-    ? await db.select({ id: user.id, name: user.name }).from(membership).innerJoin(user, eq(user.id, membership.userId)).where(and(eq(membership.workspaceId, workspaceId), eq(membership.status, 'active'), inArray(membership.userId, stage.approverIds)))
+async function approversOf(ctx: WorkspaceContext, stage: { approverIds: string[] }, who: string | null) {
+  const workspaceId = ctx.workspace.id;
+  const boss = stage.approverIds.includes(MANAGER) && who ? ctx.org.managerOf(who) : null;
+  const ids = [...new Set([...stage.approverIds.filter((x) => x !== MANAGER), ...(boss ? [boss] : [])])];
+  const rows = ids.length
+    ? await db.select({ id: user.id, name: user.name }).from(membership).innerJoin(user, eq(user.id, membership.userId)).where(and(eq(membership.workspaceId, workspaceId), eq(membership.status, 'active'), inArray(membership.userId, ids)))
     : [];
   if (rows.length) return rows;
   const owners = await ownerIds(workspaceId);
@@ -140,7 +147,7 @@ async function createDeal(
 ) {
   const stage = await stageIn(ctx, input.stageId);
   if (stage.kind !== 'open') throw badRequest('New deals start in an open stage.');
-  if (!mayEnter(ctx, stage)) throw badRequest(`Moving into ${stage.name} needs approval. Start the deal in an earlier stage.`);
+  if (!mayEnter(ctx, stage, null)) throw badRequest(`Moving into ${stage.name} needs approval. Start the deal in an earlier stage.`);
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deals:${ctx.workspace.id}`}))`);
     const [max] = await tx
@@ -223,9 +230,8 @@ function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof 
     const n = recordNumber(q.q, 'D');
     filters.push(or(ilike(deal.name, term), ilike(lead.name, term), ilike(lead.locality, term), digits.length >= 3 ? ilike(lead.phone, `%${digits}%`) : undefined, n ? eq(deal.number, n) : undefined));
   }
-  if (q.owner === 'me') filters.push(eq(deal.ownerId, ctx.user.id));
-  else if (q.owner === 'unassigned') filters.push(isNull(deal.ownerId));
-  else if (q.owner) filters.push(eq(deal.ownerId, q.owner));
+  if (q.owner === 'unassigned') filters.push(isNull(deal.ownerId));
+  else if (q.owner) filters.push(inArray(deal.ownerId, peopleFor(ctx, q.owner)!));
   if (q.source) filters.push(eq(lead.source, q.source));
   const today = sql`(${sqlNow()} at time zone 'Asia/Kolkata')::date`;
   if (q.close === 'overdue') filters.push(sql`${deal.expectedCloseDate} < ${today} and ${deal.closedAt} is null`);
@@ -393,7 +399,7 @@ export async function dealRoutes(app: FastifyInstance) {
     if (!kinds.includes('open')) throw badRequest('Add at least one open stage.');
     const keep = new Set(body.stages.map((s) => s.id).filter(Boolean));
     for (const st of body.stages) if (st.id && !current.stages.some((c) => c.id === st.id)) throw badRequest('That stage does not belong to this pipeline.');
-    for (const uid of new Set(body.stages.flatMap((s) => s.approverIds ?? []))) await assertActiveMember(ctx, uid, 'Choose approvers who are active users in your organization.');
+    for (const uid of new Set(body.stages.flatMap((s) => (s.approverIds ?? []).filter((x) => x !== MANAGER)))) await assertActiveMember(ctx, uid, 'Choose approvers who are active users in your organization.');
     const removed = current.stages.filter((s) => !keep.has(s.id));
     for (const st of removed) {
       const [used] = await db.select({ c: count() }).from(deal).where(eq(deal.stageId, st.id));
@@ -560,7 +566,7 @@ export async function dealRoutes(app: FastifyInstance) {
       .leftJoin(user, eq(user.id, dealApproval.requestedBy))
       .where(and(eq(dealApproval.dealId, row.id), eq(dealApproval.status, 'pending')));
     const toStage = waiting ? await stageIn(ctx, waiting.stageId) : null;
-    const approval = waiting && toStage ? { stageName: toStage.name, byName: waiting.byName, at: waiting.createdAt, canDecide: mayEnter(ctx, toStage), mine: waiting.requestedBy === ctx.user.id, approvers: (await approversOf(ctx.workspace.id, toStage)).map((p) => p.name) } : null;
+    const approval = waiting && toStage ? { stageName: toStage.name, byName: waiting.byName, at: waiting.createdAt, canDecide: mayEnter(ctx, toStage, waiting.requestedBy), mine: waiting.requestedBy === ctx.user.id, approvers: (await approversOf(ctx, toStage, waiting.requestedBy)).map((p) => p.name) } : null;
     return { approval, deal: { ...row, ownerName: owner?.name ?? null }, lead: linked ?? null, activities: merged, pipeline: pipelines.find((p) => p.id === row.pipelineId), figures };
   });
 
@@ -635,8 +641,8 @@ export async function dealRoutes(app: FastifyInstance) {
       }
       const reasonKey = body.lostReason ?? current.lostReason;
       if (to.kind === 'lost' && !(await reasonsFor(ctx.workspace.id, 'lost')).some((r) => r.key === reasonKey)) throw badRequest('Choose one of your organization’s reasons.');
-      if (!mayEnter(ctx, to)) {
-        const people = await approversOf(ctx.workspace.id, to);
+      if (!mayEnter(ctx, to, current.ownerId)) {
+        const people = await approversOf(ctx, to, ctx.user.id);
         await db.transaction(async (tx) => {
           await tx.update(dealApproval).set({ status: 'cancelled', decidedAt: now() }).where(and(eq(dealApproval.dealId, current.id), eq(dealApproval.status, 'pending')));
           await tx.insert(dealApproval).values({ workspaceId: ctx.workspace.id, dealId: current.id, stageId: to.id, change: raw as Record<string, unknown>, requestedBy: ctx.user.id });
@@ -704,7 +710,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const [a] = await db.select().from(dealApproval).where(and(eq(dealApproval.dealId, current.id), eq(dealApproval.status, 'pending')));
     if (!a) throw badRequest('This deal is not waiting for approval.');
     const stage = await stageIn(ctx, a.stageId);
-    if (decision === 'withdraw' ? a.requestedBy !== ctx.user.id && !mayEnter(ctx, stage) : !mayEnter(ctx, stage)) throw forbidden(decision === 'withdraw' ? 'Only the person who asked can withdraw this.' : 'You are not an approver for this stage.');
+    if (decision === 'withdraw' ? a.requestedBy !== ctx.user.id && !mayEnter(ctx, stage, a.requestedBy) : !mayEnter(ctx, stage, a.requestedBy)) throw forbidden(decision === 'withdraw' ? 'Only the person who asked can withdraw this.' : 'You are not an approver for this stage.');
     // Claimed first, so two approvers pressing together act once.
     const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'cancelled';
     const [claimed] = await db.update(dealApproval).set({ status, note: note || null, decidedBy: ctx.user.id, decidedAt: now() }).where(and(eq(dealApproval.id, a.id), eq(dealApproval.status, 'pending'))).returning({ id: dealApproval.id });

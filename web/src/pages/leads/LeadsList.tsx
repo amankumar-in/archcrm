@@ -1,4 +1,5 @@
 import { fieldColumns, useFields } from '../../lib/fields';
+import { PeopleChoices, mineOrNone, usePeopleText } from '../../components/People';
 import { BottomSheet, ChipRow, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
 import Button, { IconButton, LinkIconButton } from '@atlaskit/button/new';
 import { LeadsBoard } from './LeadsBoard';
@@ -173,7 +174,7 @@ function LeadsTable() {
               { key: 'budget', label: t.col.budget!, value: (x) => labelOf(options?.budgets, x.budget), sortBy: (x) => (x.budget ? (options?.budgets ?? []).findIndex((o) => o.key === x.budget) : null), filter: opts(options?.budgets), render: (x) => <LeadCell col="budget" lead={x} options={options} /> },
               { key: 'status', label: t.col.status!, value: (x) => labelOf(options?.statuses, x.status), sortBy: (x) => (options?.statuses ?? []).findIndex((o) => o.key === x.status), filter: opts(options?.statuses), render: (x) => <LeadCell col="status" lead={x} options={options} /> },
               { key: 'priority', label: t.col.priority!, value: (x) => labelOf(options?.priorities, x.priority), filter: opts(options?.priorities), render: (x) => <LeadCell col="priority" lead={x} options={options} /> },
-              { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => <LeadCell col="owner" lead={x} options={options} /> },
+              { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: 'people', render: (x) => <LeadCell col="owner" lead={x} options={options} /> },
               { key: 'followUp', label: t.col.followUp!, value: (x) => x.nextFollowUpAt, filter: 'date', render: (x) => <LeadCell col="followUp" lead={x} options={options} /> },
               { key: 'created', label: t.col.created!, value: (x) => x.createdAt, filter: 'date', render: (x) => <LeadCell col="created" lead={x} options={options} /> },
               // The firm's own fields as optional columns (Settings > Fields).
@@ -189,7 +190,7 @@ function LeadsTable() {
             bulk={[
               ...(can('leads.edit')
                 ? [
-                    { label: t.bulkOwner, choices: members.map((m) => ({ value: m.userId, label: m.name })), run: (list: LeadSummary[], v?: string) => bulk(list, 'owner', v ?? null) },
+                    { label: t.bulkOwner, people: true, run: (list: LeadSummary[], v?: string) => bulk(list, 'owner', v ?? null) },
                     { label: t.bulkStatus, choices: (options?.statuses ?? []).filter((x) => x.key !== 'converted' && x.key !== 'unqualified').map((x) => ({ value: x.key, label: x.label })), run: (list: LeadSummary[], v?: string) => bulk(list, 'status', v ?? null) },
                     { label: t.bulkPriority, choices: (options?.priorities ?? []).map((x) => ({ value: x.key, label: x.label })), run: (list: LeadSummary[], v?: string) => bulk(list, 'priority', v ?? null) },
                   ]
@@ -228,7 +229,6 @@ function LeadsMobile() {
   const { can } = useSession();
   const navigate = useNavigate();
   const options = useLeadOptions().data;
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [city] = useState(params.get('city') ?? '');
 
@@ -300,7 +300,8 @@ function LeadsMobile() {
     { value: 'all', label: l.allLeads },
     ...(options?.statuses ?? []).map((s) => ({ value: s.key, label: s.label })),
   ];
-  const ownerOptions = [{ value: '', label: t.any(t.owner) }, { value: 'me', label: l.me }, { value: 'unassigned', label: l.unassigned }, ...members.map((m) => ({ value: m.userId, label: m.name }))];
+  const ownerText = usePeopleText();
+  const ownerOptions = [{ value: '', label: t.any(t.owner) }, { value: 'me', label: l.me }, { value: 'unassigned', label: l.unassigned }];
   const followOptions = [{ value: '', label: t.any(t.followUp) }, { value: 'overdue', label: l.overdue }, { value: 'today', label: l.dueToday }, { value: 'none', label: l.noFollowUp }];
   const createdOptions = [{ value: '', label: t.any(t.created) }, ...Object.entries(t.createdOptions).map(([value, label]) => ({ value, label }))];
   const chips: Array<[string, Array<{ value: string; label: string }>, string]> = [
@@ -319,7 +320,7 @@ function LeadsMobile() {
   const activeChips = chips
     .filter(([k]) => k !== 'status' || status !== 'open')
     .filter(([k]) => params.get(k))
-    .map(([k, opts, lbl]) => ({ key: k, label: `${lbl}: ${opts.find((o) => o.value === params.get(k))?.label ?? params.get(k)}`, onRemove: () => set({ [k]: null }) }));
+    .map(([k, opts, lbl]) => ({ key: k, label: `${lbl}: ${opts.find((o) => o.value === params.get(k))?.label ?? (k === 'owner' ? ownerText(params.get(k)!) : params.get(k))}`, onRemove: () => set({ [k]: null }) }));
   return (
     <div className="ph-page">
       <div className="ph-titlebar">
@@ -378,9 +379,13 @@ function LeadsMobile() {
         </button>
       )}
       <BottomSheet open={sheet} title={labels.phone.filters} onClose={() => setSheet(false)} onClear={() => setParams(new URLSearchParams(), { replace: true })}>
-        {chips.map(([k, opts, lbl]) => (
-          <SheetChoices key={k} title={lbl} options={opts.filter((o) => o.value !== '')} value={params.get(k) ? [params.get(k)!] : []} onChange={(v) => set({ [k]: v[0] ?? null })} />
-        ))}
+        {chips.map(([k, opts, lbl]) =>
+          k === 'owner' ? (
+            <PeopleChoices key={k} title={lbl} teams extra={mineOrNone} value={params.get(k)} onChange={(v) => set({ [k]: v })} />
+          ) : (
+            <SheetChoices key={k} title={lbl} options={opts.filter((o) => o.value !== '')} value={params.get(k) ? [params.get(k)!] : []} onChange={(v) => set({ [k]: v[0] ?? null })} />
+          ),
+        )}
         <SheetChoices
           title={labels.phone.sort}
           options={[

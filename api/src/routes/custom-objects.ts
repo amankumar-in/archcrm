@@ -74,7 +74,7 @@ export async function customObjectRoutes(app: FastifyInstance) {
   app.get('/api/custom-objects', async (request) => {
     const ctx = await requireMember(request);
     const rows = await db
-      .select({ o: customObject, count: sql<number>`(select count(*)::int from custom_record r where r.object_id = ${customObject.id})` })
+      .select({ o: customObject, count: sql<number>`(select count(*)::int from custom_record r where r.object_id = "custom_object"."id")` })
       .from(customObject)
       .where(and(eq(customObject.workspaceId, ctx.workspace.id), isNull(customObject.archivedAt)))
       .orderBy(asc(customObject.position), asc(customObject.createdAt));

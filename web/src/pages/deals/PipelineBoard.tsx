@@ -1,4 +1,5 @@
 import { fieldColumns, useFields } from '../../lib/fields';
+import { PeopleChoices, PeopleMenu, mineOrNone, usePeopleText } from '../../components/People';
 import { formatDate } from '../../lib/leads';
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { seriesClass } from '../../components/Charts';
@@ -153,7 +154,7 @@ export function PipelineBoard() {
       return p;
     });
   const leadOptions = useLeadOptions().data;
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const ownerText = usePeopleText();
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [editing, setEditing] = useState(false);
   const [customising, setCustomising] = useState(false);
@@ -206,7 +207,7 @@ export function PipelineBoard() {
 
   const opt = (list: Array<{ key: string; label: string }> | undefined, what: string) => [{ value: '', label: t.any(what) }, ...(list ?? []).map((o) => ({ value: o.key, label: o.label }))];
   const chips: Array<[string, Array<{ value: string; label: string }>, string]> = [
-    ['owner', [{ value: '', label: t.any(t.owner) }, { value: 'me', label: labels.leads.me }, { value: 'unassigned', label: labels.leads.unassigned }, ...members.map((m) => ({ value: m.userId, label: m.name }))], t.owner],
+    ['owner', [{ value: '', label: t.any(t.owner) }, { value: 'me', label: labels.leads.me }, { value: 'unassigned', label: labels.leads.unassigned }], t.owner],
     ['source', opt(leadOptions?.sources, t.source), t.source],
     [
       'close',
@@ -229,7 +230,7 @@ export function PipelineBoard() {
     .filter(([k]) => params.get(k))
     .map(([k, opts, label]) => ({
       key: k,
-      text: `${label} ${t.is} ${opts.find((o) => o.value === params.get(k))?.label ?? params.get(k)}`,
+      text: `${label} ${t.is} ${opts.find((o) => o.value === params.get(k))?.label ?? (k === 'owner' ? ownerText(params.get(k)!) : params.get(k))}`,
     }));
   const pipelineMenu = (
     <DropdownMenu<HTMLButtonElement>
@@ -307,7 +308,8 @@ export function PipelineBoard() {
             onClearAll={() => set({ owner: null, source: null, close: null })}
           />
           <BottomSheet open={phoneSheet} title={t.filter} footer="done" onClose={() => setPhoneSheet(false)} onClear={() => set({ owner: null, source: null, close: null, stale: null })}>
-            {chips.map(([key, opts, label]) => (
+            <PeopleChoices title={t.owner} teams extra={mineOrNone} value={params.get('owner')} onChange={(v) => set({ owner: v })} />
+            {chips.slice(1).map(([key, opts, label]) => (
               <SheetChoices key={key} title={label} options={opts.filter((o) => o.value)} value={params.get(key) ? [params.get(key)!] : []} onChange={(v) => set({ [key]: v[0] ?? null })} />
             ))}
             <SheetChoices title={t.showClosed} options={(['off', 'month', 'quarter', 'year', 'all'] as const).map((k) => ({ value: k, label: t.periods[k]! }))} value={[closedPeriod]} onChange={(v) => setClosed(v[0] ?? 'off')} />
@@ -380,17 +382,18 @@ export function PipelineBoard() {
             )}
             {pipelineMenu}
             {can('settings.workspace') && <IconButton icon={EditIcon} label={t.editPipeline} onClick={() => setEditing(true)} />}
+            <PeopleMenu text={params.get('owner') ? ownerText(params.get('owner')!) : t.owner} teams extra={mineOrNone} multi={false} closeOnPick value={params.get('owner') ? [params.get('owner')!] : []} onToggle={(v) => set({ owner: params.get('owner') === v ? null : v })} onClear={() => set({ owner: null })} />
             <DropdownMenu<HTMLButtonElement>
               shouldRenderToParent
               placement="bottom-end"
               trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
                 <Button {...props} ref={triggerRef} iconBefore={FilterIcon} iconAfter={ChevronDownIcon} isSelected={activeChips.length > 0}>
-                  {params.get('owner') ? (chips[0]![1].find((o) => o.value === params.get('owner'))?.label ?? t.filter) : t.filter}
+                  {t.filter}
                 </Button>
               )}
             >
-              {chips.map(([key, opts, label]) => (
-                <DropdownItemGroup key={key} title={label} hasSeparator={key !== 'owner'}>
+              {chips.slice(1).map(([key, opts, label], i) => (
+                <DropdownItemGroup key={key} title={label} hasSeparator={i > 0}>
                   {opts.map((o) => (
                     <DropdownItem key={o.value || 'any'} isSelected={(params.get(key) ?? '') === o.value} onClick={() => set({ [key]: o.value || null })}>
                       {o.label}
@@ -1222,7 +1225,7 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
             key: 'owner',
             label: t.col.owner!,
             value: (x) => x.ownerName,
-            filter: members.map((m) => ({ value: m.name, label: m.name })),
+            filter: 'people',
             render: (x) =>
               x.ownerName ? (
                 <span className="cell-person">
@@ -1241,10 +1244,7 @@ function DealList({ deals, pipeline }: { deals: DealCard[]; pipeline: Pipeline }
             ? [
                 {
                   label: d.bulkOwner,
-                  choices: members.map((m) => ({
-                    value: m.userId,
-                    label: m.name,
-                  })),
+                  people: true,
                   run: (list: DealCard[], v?: string) => patchAll(list, { ownerId: v }),
                 },
                 {

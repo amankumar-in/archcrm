@@ -10,6 +10,10 @@ import { db } from '../db/client.js';
 import { invitation, membership, role, user, workspace } from '../db/schema/index.js';
 import { assertCan, requireMember, requireUser } from '../lib/context.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { env } from '../env.js';
+import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
+import { visiblePeople } from '../lib/record-access.js';
+import { handOver, joinTeams } from '../lib/org.js';
 import { firmTypeKeys } from '../lib/workspaces.js';
 import { normalizePhone } from '../lib/phone.js';
 import { allGstRates } from '../modules/quote-math.js';
@@ -155,12 +159,23 @@ export async function settingsRoutes(app: FastifyInstance) {
       .innerJoin(role, eq(role.id, membership.roleId))
       .where(eq(membership.workspaceId, ctx.workspace.id))
       .orderBy(asc(user.name));
-    return { members };
+    const { org } = ctx;
+    return {
+      members: members.map((m) => ({ ...m, managerId: org.managerOf(m.userId), setManagerId: org.people.get(m.userId)?.setManagerId ?? null, teamIds: org.teamsOf(m.userId).map((t) => t.id) })),
+      teams: [...org.teams.values()],
+      sees: visiblePeople(ctx),
+    };
   });
 
   const memberBody = z.object({
     roleId: z.uuid().optional(),
     status: z.enum(['active', 'deactivated']).optional(),
+    /** Who they report to; empty means their team's lead. */
+    managerId: z.string().max(80).nullish(),
+    /** The teams they are on, replacing the ones they were on. */
+    teamIds: z.array(z.uuid()).max(100).optional(),
+    /** When someone leaves: who takes over their open work and the people under them. */
+    handTo: z.string().max(80).nullish(),
   });
 
   app.patch<{ Params: { id: string } }>('/api/members/:id', async (request) => {
@@ -199,11 +214,25 @@ export async function settingsRoutes(app: FastifyInstance) {
       throw conflict('Every firm needs at least one active owner. Make someone else an owner first.');
     }
 
-    const [updated] = await db
-      .update(membership)
-      .set({ roleId: newRole.id, ...(body.status ? { status: body.status } : {}) })
-      .where(eq(membership.id, id))
-      .returning();
+    const person = target.membership.userId;
+    if (body.managerId) {
+      if (!ctx.org.people.get(body.managerId)?.active) throw badRequest('Choose a manager who is an active user in your organization.');
+      if (ctx.org.makesCircle(person, body.managerId)) throw badRequest('That person already reports to them, directly or through someone else.');
+    }
+    if (body.handTo) {
+      if (body.status !== 'deactivated' || body.handTo === person) throw badRequest('Choose someone else to take over their work.');
+      if (!ctx.org.people.get(body.handTo)?.active) throw badRequest('Choose an active user to take over their work.');
+    }
+    const updated = await db.transaction(async (tx) => {
+      const [m] = await tx
+        .update(membership)
+        .set({ roleId: newRole.id, ...(body.status ? { status: body.status } : {}), ...(body.managerId !== undefined ? { managerId: body.managerId } : {}) })
+        .where(eq(membership.id, id))
+        .returning();
+      if (body.teamIds) await joinTeams(tx, ctx.workspace.id, person, body.teamIds, true);
+      if (body.handTo) await handOver(tx, ctx.workspace.id, person, body.handTo);
+      return m;
+    });
     return { membership: updated };
   });
 
@@ -383,7 +412,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     return { invitations };
   });
 
-  const inviteBody = z.object({ email: z.email().transform((e) => e.toLowerCase()), roleId: z.uuid() });
+  const inviteBody = z.object({ email: z.email().transform((e) => e.toLowerCase()), roleId: z.uuid(), managerId: z.string().max(80).nullish(), teamIds: z.array(z.uuid()).max(100).default([]) });
 
   app.post('/api/invitations', async (request, reply) => {
     const ctx = await requireMember(request);
@@ -398,6 +427,8 @@ export async function settingsRoutes(app: FastifyInstance) {
     if (targetRole.key === OWNER_ROLE_KEY && ctx.role.key !== OWNER_ROLE_KEY) {
       throw forbidden('Only an owner can invite another owner.');
     }
+
+    if (body.managerId && !ctx.org.people.get(body.managerId)?.active) throw badRequest('Choose a manager who is an active user in your organization.');
 
     const [existing] = await db
       .select({ id: membership.id })
@@ -425,12 +456,21 @@ export async function settingsRoutes(app: FastifyInstance) {
         workspaceId: ctx.workspace.id,
         email: body.email,
         roleId: targetRole.id,
+        managerId: body.managerId ?? null,
+        teamIds: body.teamIds.filter((t) => ctx.org.teams.has(t)),
         token: randomBytes(24).toString('base64url'),
         invitedBy: ctx.user.id,
         expiresAt: new Date(nowMs() + INVITE_DAYS * 24 * 60 * 60 * 1000),
       })
       .returning();
-    return reply.code(201).send({ invitation: created });
+    // By e-mail when the server can send it; the link stays on the screen either way.
+    let emailed = false;
+    if (emailEnabled()) {
+      const url = `${(env.WEB_ORIGINS[0] ?? env.BETTER_AUTH_URL).replace(/\/$/, '')}/invite/${created!.token}`;
+      const mail = simpleEmail({ greeting: 'Hello,', body: `${ctx.user.name} has invited you to join ${ctx.workspace.name} on ArchCRM as ${targetRole.name}. The link works for ${INVITE_DAYS} days.`, action: 'Accept the invitation', url, footer: ctx.workspace.name });
+      emailed = await sendMail({ to: body.email, subject: `Join ${ctx.workspace.name} on ArchCRM`, text: mail.text, html: mail.html, fromName: ctx.workspace.name }).then(() => true, () => false);
+    }
+    return reply.code(201).send({ invitation: created, emailed });
   });
 
   app.delete<{ Params: { id: string } }>('/api/invitations/:id', async (request, reply) => {
@@ -476,12 +516,13 @@ export async function settingsRoutes(app: FastifyInstance) {
     await db.transaction(async (tx) => {
       await tx
         .insert(membership)
-        .values({ workspaceId: inv.workspaceId, userId: sessionUser.id, roleId: inv.roleId })
+        .values({ workspaceId: inv.workspaceId, userId: sessionUser.id, roleId: inv.roleId, managerId: inv.managerId })
         .onConflictDoUpdate({
           target: [membership.workspaceId, membership.userId],
-          set: { roleId: inv.roleId, status: 'active' },
+          set: { roleId: inv.roleId, status: 'active', managerId: inv.managerId },
           where: ne(membership.status, 'active'),
         });
+      await joinTeams(tx, inv.workspaceId, sessionUser.id, inv.teamIds);
       await tx.update(invitation).set({ acceptedAt: now() }).where(eq(invitation.id, inv.id));
     });
     return { workspaceId: inv.workspaceId };

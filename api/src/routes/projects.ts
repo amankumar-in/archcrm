@@ -1,3 +1,4 @@
+import { among, sees } from '../lib/record-access.js';
 import { carryToProject } from '../lib/spine.js';
 import { notify } from '../lib/notify.js';
 import { nextReceiptNumber } from '../lib/purchase-log.js';
@@ -127,7 +128,7 @@ const MODEL_MAX = 60 * 1024 * 1024;
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 /** The cover picture: the one chosen, else the latest photo or render of the job. */
-const coverOf = sql<string | null>`coalesce(${project.coverPhotoId}, (select id from project_photo where project_id = ${project.id} and kind in ('photo','render') order by created_at desc limit 1))`;
+const coverOf = sql<string | null>`coalesce(${project.coverPhotoId}, (select id from project_photo where project_id = "project"."id" and kind in ('photo','render') order by created_at desc limit 1))`;
 
 /** Adds the firm's "Past client" tag to a contact, creating the tag the first time. */
 export async function tagPastClient(workspaceId: string, contactId: string) {
@@ -183,9 +184,9 @@ type Project = typeof project.$inferSelect;
 
 /** Own-records roles see projects they manage, supervise or created. */
 const canSee = (ctx: WorkspaceContext, p: Project) =>
-  ctx.role.recordAccess === 'all' || p.managerId === ctx.user.id || p.supervisorId === ctx.user.id || p.createdBy === ctx.user.id;
+  sees(ctx, p.managerId, p.supervisorId, p.createdBy);
 const scope = (ctx: WorkspaceContext): SQL | undefined =>
-  ctx.role.recordAccess === 'all' ? undefined : or(eq(project.managerId, ctx.user.id), eq(project.supervisorId, ctx.user.id), eq(project.createdBy, ctx.user.id));
+  among(ctx, project.managerId, project.supervisorId, project.createdBy);
 
 export async function loadProject(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
@@ -305,7 +306,7 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
     if (existing) return { project: existing, existing: true };
     // Starting the project books the deal, so a stage that needs approval is not skipped this way.
     const [won] = await db.select().from(pipelineStage).where(and(eq(pipelineStage.pipelineId, d.pipelineId), eq(pipelineStage.kind, 'won')));
-    if (won && d.stageId !== won.id && !mayEnter(ctx, won)) throw badRequest(`Moving into ${won.name} needs approval. Mark the deal as ${won.name.toLowerCase()} first; the project starts once it is approved.`);
+    if (won && d.stageId !== won.id && !mayEnter(ctx, won, d.ownerId)) throw badRequest(`Moving into ${won.name} needs approval. Mark the deal as ${won.name.toLowerCase()} first; the project starts once it is approved.`);
     const [l] = d.leadId ? await db.select().from(lead).where(eq(lead.id, d.leadId)) : [];
     const [c] = d.contactId ? await db.select().from(contact).where(eq(contact.id, d.contactId)) : [];
     const [visit] = await db

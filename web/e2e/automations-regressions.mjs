@@ -48,7 +48,7 @@ try {
   await p.reload({ waitUntil: 'networkidle' });
   check('the run shows in the history', (await p.locator('.auto-runs li').count()) === 1);
   await p.goto(`${APP}/app/settings/automations`, { waitUntil: 'networkidle' });
-  check('the list shows it with one run', (await p.getByRole('row').filter({ hasText: name }).innerText()).includes('1'));
+  check('the list shows it with one run', (await p.getByRole('row').filter({ hasText: name }).getByRole('cell').allInnerTexts()).some((x) => x.trim() === '1'));
 } catch (e) {
   check('script ran to the end', false, String(e.message).split('\n')[0]);
 } finally {

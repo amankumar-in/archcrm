@@ -2,11 +2,12 @@ import { sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/client.js';
 import { respondedSql } from './counts.js';
+import { loadOrg } from './org.js';
 import { notify } from './notify.js';
 
 /**
  * First-response time limit (LeadSquared's and Zoho's lead SLA): a new lead nobody has called, messaged or noted within
- * the firm's limit is flagged late, and its owner and the firm's owners are told once.
+ * the firm's limit is flagged late, and its owner and their manager (or the firm's owners) are told once.
  */
 export async function flagLateLeads(log?: FastifyBaseLogger) {
   const late = (
@@ -20,7 +21,9 @@ export async function flagLateLeads(log?: FastifyBaseLogger) {
   ).rows as Array<{ id: string; workspace_id: string; owner_id: string | null; number: number; name: string; minutes: number }>;
   for (const r of late) {
     const owners = (await db.execute(sql`select m.user_id from membership m join role ro on ro.id = m.role_id where m.workspace_id = ${r.workspace_id} and m.status = 'active' and ro.key = 'owner'`)).rows as Array<{ user_id: string }>;
-    const to = [...new Set([r.owner_id, ...owners.map((o) => o.user_id)].filter((x): x is string => Boolean(x)))];
+    // It goes up to the manager of whoever holds the lead; with no manager, to the owners.
+    const boss = r.owner_id ? (await loadOrg(r.workspace_id)).managerOf(r.owner_id) : null;
+    const to = [...new Set([r.owner_id, ...(boss ? [boss] : owners.map((o) => o.user_id))].filter((x): x is string => Boolean(x)))];
     await notify(to, { workspaceId: r.workspace_id, actorId: null, kind: 'assigned', action: `has not been contacted in ${r.minutes} minutes`, recordType: 'lead', recordLabel: `L-${String(r.number).padStart(4, '0')} ${r.name}`, link: `/app/leads/${r.id}` }).catch((err) => log?.warn({ err }, 'Late lead notice failed'));
   }
   return late.length;

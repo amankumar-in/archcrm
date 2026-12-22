@@ -7,11 +7,12 @@ import { Link, useSearchParams } from 'react-router';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
-import { MoneyField, MultiSelectField, SelectField, TextField } from '../../components/fields';
+import { MoneyField, SelectField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { inrShort, usePipelines } from '../../lib/deals';
 import { useMembers } from '../../lib/leads';
+import { PeopleField, PersonSelect } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -101,7 +102,6 @@ function fmt(v: string | number | null | undefined, format: Format): string {
 export function ReportsPage() {
   const { can } = useSession();
   const [params, setParams] = useSearchParams();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const pipelines = usePipelines().data?.pipelines ?? [];
   const [todayIso] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
   const keys = KEYS.filter((k) => (k !== 'margin' && k !== 'collections' && k !== 'acquisition') || can('costs.view'));
@@ -144,7 +144,6 @@ export function ReportsPage() {
   const data = report.data?.key === (customId ? `custom:${customId}` : key) ? report.data : undefined;
 
   const rangeOptions = Object.entries(t.ranges).map(([value, label]) => ({ value, label }));
-  const ownerOptions = [{ value: '', label: t.everyone }, ...members.map((m) => ({ value: m.userId, label: members.filter((x) => x.name === m.name).length > 1 ? `${m.name} (${m.email})` : m.name }))];
   const pipelineOptions = [{ value: '', label: t.allPipelines }, ...pipelines.map((p) => ({ value: p.id, label: p.name }))];
 
   const exportCsv = () => {
@@ -241,7 +240,7 @@ export function ReportsPage() {
               </>
             )}
             <div className={`toolbar-select${owner ? ' is-on' : ''}`}>
-              <Select aria-label={t.owner} options={ownerOptions} value={ownerOptions.find((o) => o.value === owner) ?? ownerOptions[0]} onChange={(o) => set({ owner: o?.value ?? null })} isSearchable={ownerOptions.length > 8} {...sel} />
+              <PersonSelect label={t.owner} teams extra={[{ value: '', label: t.everyone }]} value={owner ?? ''} onChange={(v) => set({ owner: v || null })} />
             </div>
             {key === 'winloss' && pipelines.length > 1 && (
               <div className={`toolbar-select${pipelineId ? ' is-on' : ''}`}>
@@ -570,7 +569,7 @@ function ScheduleModal({ reportKey, name, onClose }: { reportKey: string; name: 
         )}
         <div className="form-grid">
           <SelectField id="sch-frequency" label={s.frequency} options={Object.entries(s.frequencies).map(([key, label]) => ({ key, label }))} value={frequency} onChange={(v) => setFrequency(v ?? 'weekly')} />
-          <MultiSelectField id="sch-recipients" label={s.recipients} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={recipients} onChange={setRecipients} hint={s.figuresNote} />
+          <PeopleField id="sch-recipients" label={s.recipients} value={recipients} onChange={setRecipients} hint={s.figuresNote} />
         </div>
       </ModalBody>
       <ModalFooter>

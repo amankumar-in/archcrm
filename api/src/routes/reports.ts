@@ -1,9 +1,10 @@
+import { peopleFor, visiblePeople } from '../lib/record-access.js';
 import { builderCatalogue, builderConfig, runBuilt } from '../lib/report-builder.js';
 // Reports: lead funnel, sources, team performance, response time, won and lost, site visits,
 // collections with ageing, and project margin. Every report takes a date range (India dates),
 // an owner and, for sales reports, a pipeline, and compares its headline numbers with the
 // period just before.
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { inArray, and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import { savedReport } from '../db/schema/index.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -41,14 +42,14 @@ const query = z.object({
   owner: z.string().optional(),
   pipelineId: z.uuid().optional(),
 });
-type Q = z.infer<typeof query> & { ws: string };
+type Q = z.infer<typeof query> & { ws: string; owners?: string[] };
 
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const start = (q: Q) => sql`((${q.from})::date)::timestamp at time zone 'Asia/Kolkata'`;
 const end = (q: Q) => sql`((${q.to})::date + 1)::timestamp at time zone 'Asia/Kolkata'`;
 const inRange = (col: SQL, q: Q) => sql`${col} >= ${start(q)} and ${col} < ${end(q)}`;
-const ownerIs = (col: SQL, q: Q) => (q.owner ? sql`and ${col} = ${q.owner}` : sql``);
+const ownerIs = (col: SQL, q: Q) => (q.owners ? sql`and ${inArray(col, q.owners)}` : sql``);
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const rows = async <T>(s: SQL) => (await db.execute(s)).rows as T[];
 const n = (v: unknown) => Number(v ?? 0);
@@ -606,9 +607,17 @@ export async function build(key: ReportKey, ctx: WorkspaceContext, q: Q, p: Q): 
   }
 }
 
+/** Whose work a report covers. People who don't see every record get their own and that of the people under them. */
+export function ownersFor(ctx: WorkspaceContext, owner?: string): string[] | undefined {
+  const asked = peopleFor(ctx, owner);
+  const seen = visiblePeople(ctx);
+  if (!seen) return asked;
+  const both = asked?.filter((id) => seen.includes(id));
+  return both?.length ? both : seen;
+}
+
 export async function reportRoutes(app: FastifyInstance) {
   // ---------- Report builder ----------
-  const ownerFor = (ctx: WorkspaceContext, owner?: string) => (ctx.role.recordAccess === 'all' ? (owner === 'me' ? ctx.user.id : owner || undefined) : ctx.user.id);
   const range = z.object({ from: z.iso.date(), to: z.iso.date(), owner: z.string().optional() }).refine((r) => r.from <= r.to, 'The start date is after the end date.');
 
   app.get('/api/report-builder', async (request) => {
@@ -622,7 +631,7 @@ export async function reportRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'reports.view');
     const b = z.object({ config: builderConfig, from: z.iso.date(), to: z.iso.date(), owner: z.string().optional() }).parse(request.body);
-    return runBuilt(ctx, b.config, { from: b.from, to: b.to, owner: ownerFor(ctx, b.owner) });
+    return runBuilt(ctx, b.config, { from: b.from, to: b.to, owners: ownersFor(ctx, b.owner) });
   });
 
   app.post('/api/saved-reports', async (request, reply) => {
@@ -655,7 +664,7 @@ export async function reportRoutes(app: FastifyInstance) {
     if (!row) throw notFound('Report');
     const r = range.parse(request.query);
     const config = builderConfig.parse(row.config);
-    return { key: `custom:${row.id}`, name: row.name, range: { from: r.from, to: r.to }, ...(await runBuilt(ctx, config, { from: r.from, to: r.to, owner: ownerFor(ctx, r.owner) })) };
+    return { key: `custom:${row.id}`, name: row.name, range: { from: r.from, to: r.to }, ...(await runBuilt(ctx, config, { from: r.from, to: r.to, owners: ownersFor(ctx, r.owner) })) };
   });
 
   /** Marketing spend by month and source (entered by the owner or from the ad accounts). */
@@ -696,9 +705,7 @@ export async function reportRoutes(app: FastifyInstance) {
     if (parsed.from > parsed.to) throw badRequest('The start date is after the end date.');
     const days = Math.round((Date.parse(parsed.to) - Date.parse(parsed.from)) / 86_400_000) + 1;
     if (days > 3700) throw badRequest('Choose a range of up to 10 years.');
-    // People who only see their own records see reports about their own work.
-    const owner = ctx.role.recordAccess === 'all' ? (parsed.owner === 'me' ? ctx.user.id : parsed.owner || undefined) : ctx.user.id;
-    const q: Q = { ...parsed, owner, ws: ctx.workspace.id };
+    const q: Q = { ...parsed, owners: ownersFor(ctx, parsed.owner), ws: ctx.workspace.id };
     const prevTo = addDays(parsed.from, -1);
     const p: Q = { ...q, from: addDays(prevTo, -(days - 1)), to: prevTo };
     const report = await build(key, ctx, q, p);

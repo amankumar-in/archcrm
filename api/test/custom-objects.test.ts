@@ -42,6 +42,8 @@ describe('custom objects', () => {
     const related = (await call(app, owner, 'GET', `/api/custom-objects/related/project/${pr.id}`)).json().related;
     expect(related.map((x: { object: { key: string }; records: unknown[] }) => [x.object.key, x.records.length])).toEqual([['x_material_sample', 1]]);
 
+    expect((await call(app, owner, 'GET', '/api/custom-objects')).json().objects.find((x: { key: string }) => x.key === o.key).count).toBe(1);
+
     const id = rec.json().record.id;
     const upd = await call(app, owner, 'PUT', `/api/custom-records/${id}`, { custom: { [finish.key]: finish.options[1].key } });
     expect(upd.json().record.custom[finish.key]).toBe(finish.options[1].key);

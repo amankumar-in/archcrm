@@ -8,9 +8,9 @@ import SectionMessage from '@atlaskit/section-message';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PersonField } from './People';
 import { labels } from '../labels';
 import { api } from '../lib/api';
-import { useMembers } from '../lib/leads';
 import { parseSheet } from '../lib/sheet';
 import { useSession } from '../session/SessionProvider';
 import { ErrorNotice } from './common';
@@ -75,7 +75,6 @@ const EXAMPLE: Record<ImportObject, string> = {
 export function ImportWizard({ object: initial, options, onClose }: { object: ImportObject; options: { sources: Array<{ key: string; label: string }>; types?: Array<{ key: string; label: string }> }; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { user } = useSession();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const file = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState(0);
   const [object, setObject] = useState<ImportObject>(initial);
@@ -305,7 +304,7 @@ export function ImportWizard({ object: initial, options, onClose }: { object: Im
               ) : (
                 <SelectField id="imp-type" label={t.defaultType} hint={t.defaultTypeHint} options={options.types ?? []} value={type} onChange={(v) => setType(v ?? 'client')} />
               )}
-              <SelectField id="imp-owner" label={t.owner} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={owner} onChange={setOwner} />
+              <PersonField id="imp-owner" label={t.owner} value={owner} onChange={setOwner} />
             </div>
             {mode !== 'create' && (
               <SelectField id="imp-rule" label={t.mergeRule} hint={t.mergeRuleHint} value={rule} options={(['complete', 'crm', 'file'] as const).map((k) => ({ key: k, label: t.rules[k] }))} onChange={(v) => setRule((v as MergeRule) ?? 'complete')} />

@@ -524,11 +524,10 @@ export function AdvanceReceipt() {
 
 /** Waiting for approval: owners approve (it is numbered and issued) or send it back with a reason. */
 export function ApprovalBanner({ data, onChange }: { data: InvoiceDetail; onChange: () => Promise<unknown> }) {
-  const { role, workspace } = useSession();
+  const { workspace } = useSession();
   const [reason, setReason] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   if (data.invoice.status !== 'pending_approval') return null;
-  const isOwner = role?.key === 'owner';
   const decide = async (decision: 'approve' | 'reject') => {
     setError(null);
     try {
@@ -545,7 +544,7 @@ export function ApprovalBanner({ data, onChange }: { data: InvoiceDetail; onChan
       <SectionMessage
         appearance="warning"
         title={t.pendingTitle}
-        actions={isOwner ? [<SectionMessageAction key="a" onClick={() => void decide('approve')}>{t.approve}</SectionMessageAction>, <SectionMessageAction key="r" onClick={() => setReason('')}>{t.reject}</SectionMessageAction>] : []}
+        actions={data.canApprove ? [<SectionMessageAction key="a" onClick={() => void decide('approve')}>{t.approve}</SectionMessageAction>, <SectionMessageAction key="r" onClick={() => setReason('')}>{t.reject}</SectionMessageAction>] : []}
       >
         <p>{t.pendingBody(inr2(workspace?.invoiceApprovalLimit ?? 0))}</p>
       </SectionMessage>

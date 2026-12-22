@@ -16,7 +16,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { formatDate, formatFullDate, formatPhone, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/leads';
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import { RecordTasks } from '../tasks/TaskParts';
 import { Initials } from '../../components/Initials';
@@ -38,6 +38,7 @@ import {
   type Report,
   type Stage,
 } from '../../lib/projects';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
 import { Activity, Overview, Quotes, Site, Team, Visits } from './ProjectHub';
@@ -212,7 +213,6 @@ export function ProjectForm() {
 function ProjectFormInner({ data }: { data?: ProjectDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const p = data?.project;
   const [v, setV] = useState({
     name: p?.name ?? '',
@@ -231,7 +231,6 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const memberOptions = members.map((m) => ({ key: m.userId, label: m.name }));
   const save = async () => {
     setSaving(true);
     setErrors({});
@@ -282,8 +281,8 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
             <TextField id="pr-target" label={t.targetDate} type="date" value={v.targetDate} onChange={(targetDate) => setV({ ...v, targetDate })} error={errors.targetDate} />
             <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} hint={t.contractHint} />
             {!p && <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />}
-            <SelectField id="pr-manager" label={t.manager} options={memberOptions} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} clearable />
-            <SelectField id="pr-supervisor" label={t.supervisor} options={memberOptions} value={v.supervisorId} onChange={(supervisorId) => setV({ ...v, supervisorId })} clearable />
+            <PersonField id="pr-manager" label={t.manager} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} clearable />
+            <PersonField id="pr-supervisor" label={t.supervisor} value={v.supervisorId} onChange={(supervisorId) => setV({ ...v, supervisorId })} clearable />
           </div>
           <TextAreaField id="pr-address" label={t.siteAddress} value={v.siteAddress} onChange={(siteAddress) => setV({ ...v, siteAddress })} />
           <TextAreaField id="pr-notes" label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />

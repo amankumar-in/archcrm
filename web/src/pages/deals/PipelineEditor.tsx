@@ -1,4 +1,5 @@
 import { useFields } from '../../lib/fields';
+import { PeopleSelect } from '../../components/People';
 import Select from '@atlaskit/select';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -17,7 +18,6 @@ import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import type { Pipeline } from '../../lib/deals';
-import { useMembers } from '../../lib/leads';
 
 const t = labels.pipelineEditor;
 type Kind = 'open' | 'won' | 'lost';
@@ -56,7 +56,6 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   const changed = name !== pipeline.name || withProbability !== (pipeline.probabilityEnabled ?? true) || JSON.stringify(stages.map(({ key: _k, ...s }) => s)) !== JSON.stringify(pipeline.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [], approverIds: s.approverIds ?? [] })));
-  const people = (useMembers().data?.members ?? []).filter((m) => m.status === 'active').map((m) => ({ value: m.userId, label: m.name }));
 
   const close = async () => {
     if (changed && !(await askConfirm({ title: t.discardTitle, body: t.discardBody, action: t.discard, danger: true }))) return;
@@ -129,15 +128,7 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
   const approvers = (s: Draft) => (
     <label className="pe-field">
       <span>{t.approvers}</span>
-      <Select
-        isMulti
-        spacing="compact"
-        aria-label={t.approversOf(s.name)}
-        placeholder={t.approversNone}
-        options={people}
-        value={people.filter((o) => s.approverIds.includes(o.value))}
-        onChange={(list) => patch(s.key, { approverIds: list.map((o) => o.value) })}
-      />
+      <PeopleSelect label={t.approversOf(s.name)} placeholder={t.approversNone} extra={[{ value: 'manager', label: t.approverManager }]} value={s.approverIds} onChange={(approverIds) => patch(s.key, { approverIds })} />
       {s.approverIds.length > 0 && <span className="muted">{t.approversHint}</span>}
     </label>
   );

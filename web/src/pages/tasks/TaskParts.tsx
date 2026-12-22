@@ -10,8 +10,9 @@ import { Link } from 'react-router';
 import { ErrorNotice } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { formatDateTime, fromLocalInput, isOverdue, toLocalInput, useMembers } from '../../lib/leads';
+import { formatDateTime, fromLocalInput, isOverdue, toLocalInput} from '../../lib/leads';
 import { priorityAppearance, type Task } from '../../lib/tasks';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -30,7 +31,6 @@ export function useRefreshTasks() {
 /** One-line quick add: title, due and (optionally) who. Links to a lead or deal when given. */
 export function QuickAddTask({ leadId, dealId, contactId, projectId, onDone }: { leadId?: string; dealId?: string; contactId?: string; projectId?: string; onDone?: () => void }) {
   const { user, can } = useSession();
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const refresh = useRefreshTasks();
   const [title, setTitle] = useState('');
   const [due, setDue] = useState('');
@@ -65,7 +65,7 @@ export function QuickAddTask({ leadId, dealId, contactId, projectId, onDone }: {
           <Textfield aria-label={t.placeholder} placeholder={t.placeholder} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
         </div>
         <TextField id={`task-due-${leadId ?? dealId ?? contactId ?? projectId ?? 'list'}`} label={t.due} type="datetime-local" value={due} onChange={setDue} />
-        <SelectField id={`task-assignee-${leadId ?? dealId ?? contactId ?? projectId ?? 'list'}`} label={t.assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={assignee} onChange={setAssignee} />
+        <PersonField id={`task-assignee-${leadId ?? dealId ?? contactId ?? projectId ?? 'list'}`} label={t.assignedTo} value={assignee} onChange={setAssignee} />
         <div className="task-add-submit">
           <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!title.trim()}>{t.add}</Button>
         </div>
@@ -75,7 +75,6 @@ export function QuickAddTask({ leadId, dealId, contactId, projectId, onDone }: {
 }
 
 function EditTask({ task, onClose }: { task: Task; onClose: () => void }) {
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active' || m.userId === task.assignedTo);
   const refresh = useRefreshTasks();
   const { can } = useSession();
   const [v, setV] = useState({ title: task.title, notes: task.notes ?? '', dueAt: toLocalInput(task.dueAt), priority: task.priority as string, assignedTo: task.assignedTo });
@@ -92,7 +91,7 @@ function EditTask({ task, onClose }: { task: Task; onClose: () => void }) {
           <TextField id="et-title" label={t.task} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
           <TextField id="et-due" label={t.due} type="datetime-local" value={v.dueAt} onChange={(dueAt) => setV({ ...v, dueAt })} />
           <SelectField id="et-priority" label={t.priority} options={priorityOptions} value={v.priority} onChange={(p) => setV({ ...v, priority: p ?? 'normal' })} inModal />
-          <SelectField id="et-assignee" label={t.assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={v.assignedTo} onChange={(a) => setV({ ...v, assignedTo: a })} clearable inModal />
+          <PersonField id="et-assignee" label={t.assignedTo} value={v.assignedTo} onChange={(a) => setV({ ...v, assignedTo: a })} clearable />
           <TextAreaField id="et-notes" label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
         </div>
       </ModalBody>

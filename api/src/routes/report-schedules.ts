@@ -1,5 +1,6 @@
 // Reports e-mailed on a schedule (HubSpot's report subscriptions, Zoho Analytics' e-mail schedules): pick a report,
 // how often and who gets it; at 8 AM India time each person receives the headline figures and a link to the report.
+import { visiblePeople } from '../lib/record-access.js';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -66,7 +67,7 @@ async function snapshot(ctx: WorkspaceContext, reportKey: string, period: { from
   if (reportKey.startsWith('custom:')) {
     const [row] = await db.select().from(savedReport).where(and(eq(savedReport.id, reportKey.slice(7)), eq(savedReport.workspaceId, ctx.workspace.id)));
     if (!row) return null;
-    const r = await runBuilt(ctx, builderConfig.parse(row.config), { ...period, owner: ctx.role.recordAccess === 'all' ? undefined : ctx.user.id });
+    const r = await runBuilt(ctx, builderConfig.parse(row.config), { ...period, owners: visiblePeople(ctx) ?? undefined });
     const lines = [
       ...r.kpis.map((k) => ({ label: k.label, value: fmt(k.value, k.format) })),
       ...r.rows.slice(0, 10).map((x) => ({ label: String(x.group), value: fmt(Number(x.value), r.columns[1]!.format) })),
@@ -76,7 +77,7 @@ async function snapshot(ctx: WorkspaceContext, reportKey: string, period: { from
   const key = reportKey as ReportKey;
   const days = Math.round((Date.parse(period.to) - Date.parse(period.from)) / 86_400_000) + 1;
   const prevTo = addDays(period.from, -1);
-  const q = { ...period, owner: ctx.role.recordAccess === 'all' ? undefined : ctx.user.id, ws: ctx.workspace.id };
+  const q = { ...period, owners: visiblePeople(ctx) ?? undefined, ws: ctx.workspace.id };
   const r = await build(key, ctx, q, { ...q, from: addDays(prevTo, -(days - 1)), to: prevTo });
   const lines = r.kpis.map((k) => {
     const change = k.prev != null && k.value != null && k.prev !== 0 ? Math.round(((k.value - k.prev) / Math.abs(k.prev)) * 100) : null;

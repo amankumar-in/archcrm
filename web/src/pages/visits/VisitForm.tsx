@@ -6,8 +6,9 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { fromLocalInput, toLocalInput, useMembers, useLeadOptions } from '../../lib/leads';
+import { fromLocalInput, toLocalInput, useLeadOptions } from '../../lib/leads';
 import { useVisitOptions, type Visit } from '../../lib/visits';
+import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -32,7 +33,6 @@ export function VisitForm() {
   const [params] = useSearchParams();
   const { user } = useSession();
   const purposes = useVisitOptions().data?.purposes ?? [];
-  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const leadId = params.get('leadId');
   const dealId = params.get('dealId');
   const projectId = params.get('projectId');
@@ -136,7 +136,7 @@ export function VisitForm() {
             <SelectField id="v-purpose" label={v.purpose} required options={purposes} value={f.purpose} onChange={(x) => set('purpose')(x ?? 'measurement')} />
             <TextField id="v-when" label={v.when} required type="datetime-local" value={f.scheduledAt} onChange={set('scheduledAt')} error={errors.scheduledAt} />
             <TextField id="v-duration" label={v.duration} inputMode="numeric" value={f.durationMinutes} onChange={set('durationMinutes')} error={errors.durationMinutes} />
-            <SelectField id="v-assigned" label={v.assignedTo} options={members.map((m) => ({ key: m.userId, label: m.name }))} value={f.assignedTo || null} onChange={set('assignedTo')} clearable />
+            <PersonField id="v-assigned" label={v.assignedTo} value={f.assignedTo || null} onChange={set('assignedTo')} clearable />
           </div>
           <TextAreaField
             id="v-address"

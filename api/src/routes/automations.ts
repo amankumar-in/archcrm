@@ -36,9 +36,9 @@ export async function automationRoutes(app: FastifyInstance) {
     const rows = await db
       .select({
         a: automation,
-        runs: sql<number>`(select count(*)::int from automation_run r where r.automation_id = ${automation.id})`,
-        lastRun: sql<string | null>`(select max(created_at) from automation_run r where r.automation_id = ${automation.id})`,
-        failed: sql<number>`(select count(*)::int from automation_run r where r.automation_id = ${automation.id} and r.status = 'failed')`,
+        runs: sql<number>`(select count(*)::int from automation_run r where r.automation_id = "automation"."id")`,
+        lastRun: sql<string | null>`(select max(created_at) from automation_run r where r.automation_id = "automation"."id")`,
+        failed: sql<number>`(select count(*)::int from automation_run r where r.automation_id = "automation"."id" and r.status = 'failed')`,
       })
       .from(automation)
       .where(eq(automation.workspaceId, ctx.workspace.id))

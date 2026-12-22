@@ -35,6 +35,8 @@ export interface InvoiceItem {
 }
 
 export interface InvoiceDetail {
+  /** Whether this person answers its approval. */
+  canApprove: boolean;
   invoice: {
     id: string;
     kind: InvoiceKind;

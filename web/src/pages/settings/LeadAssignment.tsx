@@ -1,4 +1,5 @@
 import { useSession } from '../../session/SessionProvider';
+import { PeopleField } from '../../components/People';
 import Button from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import { RadioGroup } from '@atlaskit/radio';
@@ -35,7 +36,8 @@ export function LeadAssignment() {
 
   if (rules.isPending || people.isPending || !drafts) return <Loading />;
   if (rules.isError) return <ErrorNotice error={rules.error} />;
-  const members = (people.data?.members ?? []).map((m) => ({ key: m.id, label: m.name }));
+  // Only people who can work leads take turns.
+  const able = (people.data?.members ?? []).map((m) => m.id);
 
   const change = (key: number, patch: Partial<Draft>) => {
     setSaved(false);
@@ -108,7 +110,7 @@ export function LeadAssignment() {
                   ]}
                 />
               </fieldset>
-              <MultiSelectField id={`rule-people-${d.key}`} label={r.people} required value={d.userIds} options={members} onChange={(v) => change(d.key, { userIds: d.method === 'single' ? v.slice(-1) : v })} />
+              <PeopleField id={`rule-people-${d.key}`} label={r.people} required value={d.userIds} only={able} onChange={(v) => change(d.key, { userIds: d.method === 'single' ? v.slice(-1) : v })} />
               <Checkbox label={r.active} isChecked={d.active} onChange={(e) => change(d.key, { active: e.currentTarget.checked })} />
               <div className="form-actions">
                 <Button appearance="subtle" isDisabled={index === 0} onClick={() => move(index, -1)}>

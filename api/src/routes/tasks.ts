@@ -18,7 +18,7 @@ import multipart from '@fastify/multipart';
 import { arrayOverlaps, inArray, ilike, or } from 'drizzle-orm';
 import { filePath } from './media.js';
 import { HttpError } from '../lib/errors.js';
-import { visiblePeople } from '../lib/record-access.js';
+import { peopleFor, visiblePeople } from '../lib/record-access.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 
@@ -534,7 +534,7 @@ export async function taskRoutes(app: FastifyInstance) {
       filters.push(eq(task.projectId, q.projectId));
     }
     if (q.assignee === 'none') filters.push(isNull(task.assignedTo));
-    else if (q.assignee) filters.push(eq(task.assignedTo, q.assignee));
+    else if (q.assignee) filters.push(inArray(task.assignedTo, peopleFor(ctx, q.assignee)!));
     if (q.label) filters.push(arrayOverlaps(task.labels, q.label.split(',')));
     if (q.priority) filters.push(eq(task.priority, q.priority));
     if (q.due === 'overdue') filters.push(overdueTask());
@@ -601,7 +601,7 @@ export async function taskRoutes(app: FastifyInstance) {
       ? []
       : (
           await workItems(ctx, {
-            assignee: q.scope === 'mine' ? ctx.user.id : q.assignee,
+            assignee: q.scope === 'mine' ? ctx.user.id : q.assignee === 'none' ? 'none' : peopleFor(ctx, q.assignee),
             createdBy: q.scope === 'created' ? ctx.user.id : undefined,
             projectId: q.scope === 'project' ? q.projectId : undefined,
             doneDays: q.doneDays,

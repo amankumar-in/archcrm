@@ -1,5 +1,6 @@
 // Cash with people (Zoho Expense's advances, a site's petty cash): what each person was given, what they spent from it,
 // and what they still hold or are owed. The office sees everyone; other people see their own.
+import { PersonField } from '../../components/People';
 import Button from '@atlaskit/button/new';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -117,7 +118,7 @@ function GiveModal({ data, person, paidThrough, onClose, onDone }: { data: CashD
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <SelectField id="ca-person" label={c.person} required options={data.members.map((m) => ({ key: m.id, label: m.name }))} value={v.userId} onChange={(userId) => setV({ ...v, userId })} />
+          <PersonField id="ca-person" label={c.person} required value={v.userId} onChange={(userId) => setV({ ...v, userId })} />
           <SelectField id="ca-kind" label={c.kind} options={Object.entries(c.kinds).map(([key, label]) => ({ key, label }))} value={v.kind} onChange={(kind) => setV({ ...v, kind: kind ?? 'given' })} />
           <div className="form-grid form-grid-pair">
             <MoneyField id="ca-amount" label={c.amount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />

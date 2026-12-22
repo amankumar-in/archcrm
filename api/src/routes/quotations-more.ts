@@ -1,6 +1,7 @@
 // The rest of Zoho Books Quotes and PandaDoc for an interior firm: approvals (total or discount above the firm's limit),
 // Send Email, Convert to Invoice, attachments, the activity log and comments, link controls, what happens on
 // acceptance (retainer invoice, automatic invoice) and the firm's quote preferences.
+import { approvesFor, askedFor } from '../lib/record-access.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
@@ -48,7 +49,7 @@ export async function holdForApproval(ctx: WorkspaceContext, q: Quote) {
   if (!why) return null;
   const [held] = await db.update(quotation).set({ status: 'pending_approval', submittedBy: ctx.user.id }).where(eq(quotation.id, q.id)).returning();
   await logPurchase(ctx.workspace.id, 'quotation', q.id, `Submitted for approval: ${why}`, ctx.user.id);
-  await notify(await ownerIds(ctx.workspace.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: why });
+  await notify(await askedFor(ctx, 'quotations.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: why });
   return held!;
 }
 
@@ -116,8 +117,8 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/quotations/:id/approval', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.edit');
-    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only an owner can approve quotations.');
     const q = await load(ctx, request.params.id);
+    if (!approvesFor(ctx, q.submittedBy, 'quotations.edit')) throw forbidden('This quotation is approved by the manager of the person who sent it, or an owner.');
     if (q.status !== 'pending_approval') throw badRequest('This quotation is not waiting for approval.');
     const body = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(500).optional() }).parse(request.body);
     if (body.decision === 'reject' && !body.reason) throw badRequest('Say why, so the quotation can be changed.');
