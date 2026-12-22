@@ -16,6 +16,12 @@
   cursor: pointer;
 }
 
+/* A tile that filters the list shows when its filter is on. */
+.kpi-button[aria-pressed='true'] {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
 .btn-link-primary {
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);

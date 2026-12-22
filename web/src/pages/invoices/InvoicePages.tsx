@@ -117,9 +117,11 @@ export function InvoiceList() {
       <InvoiceSections active="invoices" />
       {s && (
         <div className="kpi-grid">
-          <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'unpaid' }), { replace: true })}>
+          <button type="button" className="kpi kpi-button" aria-pressed={tab === 'unpaid'} onClick={() => setParams(new URLSearchParams(tab === 'unpaid' ? {} : { tab: 'unpaid' }), { replace: true })}>
             <span className="kpi-label">{t.kpiOutstanding}</span>
             <span className="kpi-value">{inrShort(s.outstanding)}</span>
+            {/* Zoho Books counts only tax invoices as receivables; a proforma is a request, so say so. */}
+            <span className="kpi-sub is-flat">{t.kpiOutstandingSub}</span>
           </button>
           <div className="kpi">
             <span className="kpi-label">{t.kpiDueToday}</span>
@@ -129,7 +131,7 @@ export function InvoiceList() {
             <span className="kpi-label">{t.kpiDue30}</span>
             <span className="kpi-value">{inrShort(s.dueIn30)}</span>
           </div>
-          <button type="button" className="kpi kpi-button" onClick={() => setParams(new URLSearchParams({ tab: 'overdue' }), { replace: true })}>
+          <button type="button" className="kpi kpi-button" aria-pressed={tab === 'overdue'} onClick={() => setParams(new URLSearchParams(tab === 'overdue' ? {} : { tab: 'overdue' }), { replace: true })}>
             <span className="kpi-label">{t.kpiOverdue}</span>
             <span className={s.overdue ? 'kpi-value text-danger' : 'kpi-value'}>{inrShort(s.overdue)}</span>
             <span className="kpi-sub is-flat">{t.kpiOverdueCount(s.overdueCount)}</span>
@@ -184,7 +186,14 @@ export function InvoiceList() {
             rowKey={(r) => r.id}
             rowHref={(r) => `/app/invoices/${r.id}`}
             exportName="invoices"
-            empty={<EmptyState header={t.empty} description={t.emptyBody} primaryAction={<LinkButton href="/app/projects">{labels.emptyFlow.goProjects}</LinkButton>} />}
+            empty={
+              tab !== 'all' ? (
+                // An empty tab is not a first visit: say what is empty and offer all invoices (Zoho Books).
+                <EmptyState header={t.emptyTab(t.tabs[tab] ?? '')} primaryAction={<Button onClick={() => setParams(new URLSearchParams(), { replace: true })}>{t.showAll}</Button>} />
+              ) : (
+                <EmptyState header={t.empty} description={t.emptyBody} primaryAction={<LinkButton href="/app/projects">{labels.emptyFlow.goProjects}</LinkButton>} />
+              )
+            }
             toolbar={
               <>
           <ViewPicker label={t.title} views={Object.entries(t.tabs).map(([key, label]) => ({ key, label }))} active={tab} onChange={(k) => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })} />
@@ -201,7 +210,7 @@ export function InvoiceList() {
                 value: (r) => r.number ?? t.draftNumber,
                 render: (r) => (
                   <>
-                    <Link to={`/app/invoices/${r.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>{r.number ?? t.draftNumber}</Link>
+                    <Link to={`/app/invoices/${r.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>{r.number ?? t.draftNoNumber}</Link>
                     <span className="cell-sub">{r.viewedAt ? `${kindLabel(r.kind)} · ${t.viewed}` : kindLabel(r.kind)}</span>
                   </>
                 ),
@@ -1230,15 +1239,15 @@ export function InvoiceAgeing() {
   const head: Record<(typeof cols)[number], string> = { ...t.ageCols, credit: t.colCredit, net: t.colNet };
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.ageing} description={t.ageingIntro} />
+      {/* The same header as the other Invoices tabs, so the page doesn't jump when you change tabs. */}
+      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.title} description={t.ageingIntro} />
       <InvoiceSections active="ageing" />
       <ErrorNotice error={q.error} />
       <Panel>
         {q.isPending ? (
           <Loading />
-        ) : rows.length === 0 ? (
-          <p className="muted">{t.noAgeing}</p>
         ) : (
+          // Zoho Books always shows the ageing buckets, even when nothing is owed.
           <div className="rate-matrix-wrap">
             <table className="budget-table">
               <thead>
@@ -1252,6 +1261,11 @@ export function InvoiceAgeing() {
                 </tr>
               </thead>
               <tbody>
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={cols.length + 1} className="muted">{t.noAgeing}</td>
+                  </tr>
+                )}
                 {rows.map((r) => (
                   <tr key={r.clientName}>
                     <th scope="row">
