@@ -967,6 +967,13 @@
       "when": 1797934465303,
       "tag": "0137_campaigns_and_social",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797935038217,
+      "tag": "0138_offline_visits_and_summaries",
+      "breakpoints": true
     }
   ]
 }
