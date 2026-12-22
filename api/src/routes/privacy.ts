@@ -57,6 +57,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       quotations: await q(sql`select id, number, version, title, status, client_name, client_phone, client_email, total, created_at from quotation where contact_id = ${c.id}`),
       invoices: await q(sql`select id, number, kind, status, client_name, client_gstin, total, invoice_date from invoice where contact_id = ${c.id}`),
       campaigns: await q(sql`select c.name as campaign, r.address, r.status, r.sent_at, r.delivered_at, r.read_at, r.replied_at from campaign_recipient r join campaign c on c.id = r.campaign_id where r.contact_id = ${c.id} or r.lead_id in (select id from lead where contact_id = ${c.id})`),
+      social_accounts: await q(sql`select channel, name, username, created_at, last_received_at from social_chat where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`),
       projects: await q(sql`select id, number, name, client_name, client_phone, site_address, status from project where contact_id = ${c.id}`),
     };
     reply.header('content-disposition', `attachment; filename="personal-data-${c.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json"`);
@@ -74,6 +75,7 @@ export async function privacyRoutes(app: FastifyInstance) {
     await db.transaction(async (tx) => {
       // Which campaigns they got stays countable without saying who they were. An opt-out is kept: it stops anyone messaging them again.
       await tx.execute(sql`update campaign_recipient set name = ${label}, address = 'erased-' || id, params = '{}' where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
+      await tx.execute(sql`delete from social_chat where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update contact set name = ${label}, phone = null, alt_phone = null, email = null, address = null, notes = null, company = null, custom = '{}'::jsonb where id = ${c.id}`);
       await tx.execute(sql`update lead set name = ${label}, phone = '0000000000', alt_phone = null, email = null, requirements = null, locality = null, custom = '{}'::jsonb where contact_id = ${c.id}`);
       await tx.execute(sql`update lead_activity set body = '[erased]' where lead_id in (select id from lead where contact_id = ${c.id})`);

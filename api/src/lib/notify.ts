@@ -24,7 +24,7 @@ export function categoryOf(kind: string): (typeof notifyCategories)[number] {
   if (kind === 'comment' || kind === 'commented') return 'comments';
   if (kind === 'accepted' || kind === 'rejected') return 'quotations';
   if (kind === 'payment') return 'payments';
-  if (kind === 'new_lead' || kind === 'whatsapp') return 'enquiries';
+  if (kind === 'new_lead' || kind === 'whatsapp' || kind === 'social') return 'enquiries';
   if (kind === 'activity') return 'following';
   return 'moves';
 }

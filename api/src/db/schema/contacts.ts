@@ -126,7 +126,7 @@ export const contactActivity = pgTable(
     contactId: uuid('contact_id')
       .notNull()
       .references(() => contact.id, { onDelete: 'cascade' }),
-    type: text('type').$type<'note' | 'call' | 'email' | 'whatsapp' | 'meeting' | 'sms'>().notNull(),
+    type: text('type').$type<'note' | 'call' | 'email' | 'whatsapp' | 'instagram' | 'messenger' | 'meeting' | 'sms'>().notNull(),
     body: text('body').notNull().default(''),
     /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back (the lead call outcomes). */
     outcome: text('outcome'),

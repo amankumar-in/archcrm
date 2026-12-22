@@ -415,6 +415,40 @@ function LandingSetup({ value, onChange }: { value: Landing; onChange: (v: Landi
   );
 }
 
+/** One switch per connected Page: bring its Messenger and Instagram messages into the inbox. */
+function PageMessages({ sourceId, pages, refresh }: { sourceId: string; pages: NonNullable<Detail['meta']>['pages']; refresh: () => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const change = async (pageId: string, on: boolean) => {
+    setBusy(pageId);
+    setError(null);
+    try {
+      await api(`/api/lead-sources/${sourceId}/meta/messages`, { method: 'PUT', json: { pageId, on } });
+      await refresh();
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <fieldset className="fieldset">
+      <legend className="field-legend">{c.meta.messagesTitle}</legend>
+      <p className="muted">{c.meta.messagesHint}</p>
+      <ErrorNotice error={error} />
+      <div className="checkbox-list">
+        {pages.map((p) => (
+          <div key={p.id} className="stack-sm">
+            <Checkbox label={c.meta.messagesPage(p.pageName)} isChecked={p.messages} isDisabled={busy === p.pageId} onChange={(e) => void change(p.pageId, e.currentTarget.checked)} />
+            {p.messages && <span className="muted field-hint">{c.meta.messagesFrom(p.instagramName)}</span>}
+          </div>
+        ))}
+      </div>
+      {pages.some((p) => p.messages && p.instagramName) && <p className="muted">{c.meta.messagesInstagramHelp}</p>}
+    </fieldset>
+  );
+}
+
 function MetaSetup({ detail, refresh }: { detail: Detail; refresh: () => Promise<void> }) {
   const { source, meta, metaAvailable } = detail;
   const [params, setParams] = useSearchParams();
@@ -548,6 +582,7 @@ function MetaSetup({ detail, refresh }: { detail: Detail; refresh: () => Promise
           )}
         </fieldset>
       )}
+      {meta && meta.pages.some((p) => p.subscribed) && <PageMessages sourceId={source.id} pages={meta.pages.filter((p) => p.subscribed)} refresh={refresh} />}
       <Steps
         items={[
           'Choose Connect with Facebook and log in with the Facebook account that manages your business Page and ads.',

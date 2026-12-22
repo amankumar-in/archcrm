@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import { useSession } from '../session/SessionProvider';
 
+export const chatChannels = ['whatsapp', 'instagram', 'messenger'] as const;
+export type ChatChannel = (typeof chatChannels)[number];
+
 export interface Conversation {
   kind: 'lead' | 'contact';
   id: string;
@@ -13,6 +16,7 @@ export interface Conversation {
   lastAt: string;
   lastBody: string;
   lastIn: boolean;
+  lastChannel: ChatChannel;
   unread: number;
   windowOpen: boolean;
 }
@@ -20,7 +24,10 @@ export interface Conversation {
 export interface Thread {
   record: { kind: 'lead' | 'contact'; id: string; name: string; phone: string | null; ownerId: string | null; status: string | null; nextFollowUpAt: string | null; number: number | null };
   windowOpen: boolean;
-  messages: Array<{ id: string; kind: 'in' | 'out' | 'note'; body: string; at: string; by: string | null }>;
+  /** The app the person last wrote on. */
+  channel: ChatChannel;
+  chats: Array<{ id: string; channel: 'instagram' | 'messenger'; name: string | null; username: string | null; open: boolean; closedAt: string | null }>;
+  messages: Array<{ id: string; kind: 'in' | 'out' | 'note'; channel: ChatChannel | null; inApp: boolean; campaign: boolean; body: string; at: string; by: string | null }>;
 }
 
 /** Conversations with unread client replies, for the menu badge; refreshed every 30 seconds. */

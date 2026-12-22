@@ -11,7 +11,7 @@ import { now, nowMs } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors.js';
 import { pullIndiaMart } from '../lib/indiamart.js';
-import { exchangeCode, listPages, loginUrl, MetaError, metaEnabled, recentLeads, subscribePage, unsubscribePage } from '../lib/meta.js';
+import { exchangeCode, listPages, loginUrl, MetaError, metaEnabled, pageInstagram, recentLeads, subscribePage, unsubscribePage } from '../lib/meta.js';
 import { mapMeta } from './capture.js';
 import { decrypt, encrypt, randomToken, safeEqual, sha256 } from '../lib/secrets.js';
 import { captureKindKeys, captureKinds, kindOf } from '../modules/capture-kinds.js';
@@ -68,6 +68,12 @@ const publicSource = (source: LeadSourceRow, extra: { metaPages?: number; metaCo
     links: sourceLinks(source),
   };
 };
+
+/** Another organization gets this Page's messages, so the Page must stay subscribed to them. */
+async function othersMessage(pageId: string, workspaceId: string) {
+  const [other] = await db.select({ id: metaPage.id }).from(metaPage).where(and(eq(metaPage.pageId, pageId), eq(metaPage.messages, true), sql`${metaPage.workspaceId} <> ${workspaceId}`)).limit(1);
+  return Boolean(other);
+}
 
 async function loadSource(ctx: WorkspaceContext, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('Lead source');
@@ -227,7 +233,7 @@ export async function leadSourceRoutes(app: FastifyInstance) {
     let meta = null;
     if (source.kind === 'meta') {
       const [conn] = await db.select().from(metaConnection).where(eq(metaConnection.workspaceId, ctx.workspace.id));
-      const pages = await db.select({ id: metaPage.id, pageId: metaPage.pageId, pageName: metaPage.pageName, subscribed: metaPage.subscribed, lastError: metaPage.lastError }).from(metaPage).where(eq(metaPage.sourceId, source.id)).orderBy(asc(metaPage.pageName));
+      const pages = await db.select({ id: metaPage.id, pageId: metaPage.pageId, pageName: metaPage.pageName, subscribed: metaPage.subscribed, lastError: metaPage.lastError, messages: metaPage.messages, instagramName: metaPage.instagramName }).from(metaPage).where(eq(metaPage.sourceId, source.id)).orderBy(asc(metaPage.pageName));
       meta = conn ? { connected: true, userName: conn.metaUserName, tokenExpiresAt: conn.tokenExpiresAt, pages } : { connected: false, userName: null, tokenExpiresAt: null, pages };
     }
     const subscribedPages = meta?.pages.filter((p) => p.subscribed).length ?? 0;
@@ -448,7 +454,7 @@ export async function leadSourceRoutes(app: FastifyInstance) {
         let subscribed = false;
         let lastError: string | null = null;
         try {
-          await subscribePage(page.id, page.access_token);
+          await subscribePage(page.id, page.access_token, existing?.messages || (await othersMessage(page.id, ctx.workspace.id)));
           subscribed = true;
         } catch (err) {
           lastError = (err as Error).message;
@@ -464,11 +470,33 @@ export async function leadSourceRoutes(app: FastifyInstance) {
           .from(metaPage)
           .where(and(eq(metaPage.pageId, page.id), eq(metaPage.subscribed, true), sql`${metaPage.workspaceId} <> ${ctx.workspace.id}`));
         if (!other) await unsubscribePage(page.id, page.access_token).catch(() => undefined);
-        await db.update(metaPage).set({ subscribed: false }).where(eq(metaPage.id, existing.id));
+        await db.update(metaPage).set({ subscribed: false, messages: false }).where(eq(metaPage.id, existing.id));
       }
     }
     if (errors.length) throw new HttpError(502, 'meta_error', `Some Pages could not be connected. ${errors.join(' ')} You need the Advertise task on a Page to receive its leads.`);
     return { ok: true };
+  });
+
+  /** Bring a Page's Messenger messages, and its Instagram account's direct messages, into the inbox, or stop. */
+  app.put<{ Params: { id: string } }>('/api/lead-sources/:id/meta/messages', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const source = await loadSource(ctx, request.params.id);
+    const { pageId, on } = z.object({ pageId: z.string().regex(/^\d+$/), on: z.boolean() }).parse(request.body);
+    const [page] = await db.select().from(metaPage).where(and(eq(metaPage.sourceId, source.id), eq(metaPage.pageId, pageId), eq(metaPage.subscribed, true)));
+    if (!page) throw badRequest('Choose this Page and save first.');
+    const token = decrypt(page.pageToken);
+    try {
+      const ig = on ? await pageInstagram(page.pageId, token) : null;
+      await subscribePage(page.pageId, token, on || (await othersMessage(page.pageId, ctx.workspace.id)));
+      const [row] = await db.update(metaPage).set({ messages: on, ...(on ? { instagramId: ig?.id ?? null, instagramName: ig?.username ?? null } : {}) }).where(eq(metaPage.id, page.id)).returning({ messages: metaPage.messages, instagramName: metaPage.instagramName });
+      return row;
+    } catch (err) {
+      if (!(err instanceof MetaError)) throw err;
+      // 10 and 200 to 299: the login did not include this permission.
+      if (err.code === 10 || (err.code && err.code >= 200 && err.code < 300)) throw badRequest('Facebook has not allowed ArchCRM to read messages for this Page yet. Connect your Facebook account again and allow messages when it asks.');
+      throw new HttpError(502, 'meta_error', `Facebook said: ${err.message}`);
+    }
   });
 
   // ---------- Assignment rules ----------

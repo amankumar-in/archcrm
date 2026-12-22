@@ -80,11 +80,13 @@ export async function listPages(userToken: string): Promise<MetaPageInfo[]> {
   return pages;
 }
 
-export async function subscribePage(pageId: string, pageToken: string) {
+/** What a Page tells us about. Messages are added only for Pages whose messages the firm turned on. */
+const messageFields = 'messages,message_echoes,messaging_postbacks,messaging_referrals';
+export async function subscribePage(pageId: string, pageToken: string, messages = false) {
   await call(graph(`${pageId}/subscribed_apps`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ subscribed_fields: 'leadgen', access_token: pageToken }),
+    body: new URLSearchParams({ subscribed_fields: messages ? `leadgen,${messageFields}` : 'leadgen', access_token: pageToken }),
   });
 }
 
@@ -171,6 +173,32 @@ export async function recentLeads(pageId: string, pageToken: string, days = 7): 
     for (const lead of leads.data) out.push({ lead: { ...lead, form_id: lead.form_id ?? form.id }, formName: form.name ?? null });
   }
   return out;
+}
+
+/** The Instagram professional account linked to a Page, if there is one. */
+export async function pageInstagram(pageId: string, pageToken: string): Promise<{ id: string; username?: string } | null> {
+  const p = await call<{ instagram_business_account?: { id: string; username?: string } }>(graph(`${pageId}?fields=${encodeURIComponent('instagram_business_account{id,username}')}&access_token=${encodeURIComponent(pageToken)}`));
+  return p.instagram_business_account ?? null;
+}
+
+/** Who is writing. Null where Meta does not say, for example when the person has blocked it. */
+export async function socialProfile(channel: 'instagram' | 'messenger', personId: string, pageToken: string): Promise<{ name: string | null; username: string | null } | null> {
+  try {
+    const p = await call<{ name?: string; username?: string; first_name?: string; last_name?: string }>(graph(`${personId}?fields=${channel === 'instagram' ? 'name,username' : 'first_name,last_name'}&access_token=${encodeURIComponent(pageToken)}`));
+    return { name: p.name?.trim() || [p.first_name, p.last_name].filter(Boolean).join(' ') || null, username: p.username ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/** Sends a reply on Instagram or Messenger. Returns Meta's id for the message. */
+export async function sendSocialText(pageId: string, pageToken: string, personId: string, text: string): Promise<string | null> {
+  const r = await call<{ message_id?: string }>(graph(`${pageId}/messages`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pageToken}` },
+    body: JSON.stringify({ recipient: { id: personId }, messaging_type: 'RESPONSE', message: { text } }),
+  });
+  return r.message_id ?? null;
 }
 
 /** X-Hub-Signature-256: sha256=<HMAC-SHA256 of the raw body with the app secret>. */

@@ -29,9 +29,9 @@ export const overdueTaskSql = (alias: string) => sql`${sql.raw(alias)}.status = 
 
 /**
  * A person responded to a new lead: a call, WhatsApp, e-mail, meeting or note logged by someone, or a status change made
- * a minute or more after it came in. The response-time report and the first-response time limit both use this.
+ * a minute or more after it came in. A reply sent from the Instagram or Messenger app counts too. The response-time report and the first-response time limit both use this.
  */
 export const respondedSql = (alias: string) =>
-  sql.raw(`exists (select 1 from lead_activity a where a.lead_id = ${alias}.id and a.created_by is not null and (a.type in ('call', 'note', 'whatsapp', 'email', 'meeting') or (a.type = 'status' and a.created_at > ${alias}.created_at + interval '1 minute')))`);
+  sql.raw(`exists (select 1 from lead_activity a where a.lead_id = ${alias}.id and (a.created_by is not null or a.outcome = 'sent_in_app') and (a.type in ('call', 'note', 'whatsapp', 'instagram', 'messenger', 'email', 'meeting') or (a.type = 'status' and a.created_at > ${alias}.created_at + interval '1 minute')))`);
 export const firstResponseAtSql = (alias: string) =>
-  sql.raw(`(select min(a.created_at) from lead_activity a where a.lead_id = ${alias}.id and a.created_by is not null and (a.type in ('call', 'note', 'whatsapp', 'email', 'meeting') or (a.type = 'status' and a.created_at > ${alias}.created_at + interval '1 minute')))`);
+  sql.raw(`(select min(a.created_at) from lead_activity a where a.lead_id = ${alias}.id and (a.created_by is not null or a.outcome = 'sent_in_app') and (a.type in ('call', 'note', 'whatsapp', 'instagram', 'messenger', 'email', 'meeting') or (a.type = 'status' and a.created_at > ${alias}.created_at + interval '1 minute')))`);

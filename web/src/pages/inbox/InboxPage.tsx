@@ -10,21 +10,23 @@ import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import Lozenge from '../../components/Lozenge';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
-import { type Conversation, type Thread } from '../../lib/inbox';
-import { formatDateTime, labelOf, timeAgo, useLeadOptions} from '../../lib/leads';
+import { chatChannels, type ChatChannel, type Conversation, type Thread } from '../../lib/inbox';
+import { formatDateTime, labelOf, timeAgo, useLeadOptions } from '../../lib/leads';
 import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { MoveChatDialog } from './MoveChatDialog';
 
 const t = labels.inbox;
 const views = ['mine', 'unassigned', 'all', 'unread'] as const;
 type View = (typeof views)[number];
 
-/** WhatsApp inbox (Interakt's shared team inbox, HubSpot's Conversations): the list on the left, the thread on the right. */
+/** The inbox for WhatsApp, Instagram and Messenger (Interakt's shared team inbox, HubSpot's Conversations): the list on the left, the thread on the right. */
 export function InboxPage() {
   const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
   const view = (views as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as View) : 'all';
+  const channel = chatChannels.find((x) => x === params.get('app')) ?? null;
   const picked = params.get('c');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -34,8 +36,8 @@ export function InboxPage() {
   }, [search]);
   const wa = useQuery({ queryKey: ['whatsapp'], queryFn: () => api<WaStatus>('/api/whatsapp') });
   const list = useQuery({
-    queryKey: ['inbox', 'list', view, q],
-    queryFn: () => api<{ conversations: Conversation[] }>(`/api/inbox?view=${view}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    queryKey: ['inbox', 'list', view, channel, q],
+    queryFn: () => api<{ conversations: Conversation[] }>(`/api/inbox?view=${view}${channel ? `&channel=${channel}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
     refetchInterval: 20_000,
   });
   const set = (patch: Record<string, string | null>) =>
@@ -64,13 +66,19 @@ export function InboxPage() {
             </div>
             <div className="inbox-search">
               <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+              <select className="inbox-owner-select" aria-label={t.channelFilter} value={channel ?? ''} onChange={(e) => set({ app: e.currentTarget.value || null })}>
+                <option value="">{t.allChannels}</option>
+                {chatChannels.map((x) => (
+                  <option key={x} value={x}>{t.channels[x]}</option>
+                ))}
+              </select>
             </div>
             <ErrorNotice error={list.error} />
             {list.isPending ? (
               <Loading />
             ) : (list.data?.conversations ?? []).length === 0 ? (
               <div className="inbox-empty">
-                <EmptyState header={t.empty} description={t.emptyBody} />
+                <EmptyState header={t.empty} description={channel || q || view !== 'all' ? t.noMatch : t.emptyBody} />
               </div>
             ) : (
               <ul className="inbox-rows">
@@ -87,7 +95,7 @@ export function InboxPage() {
                           <span className="inbox-row-last">{`${c.lastIn ? '' : t.youPrefix}${c.lastBody}`}</span>
                           {c.unread > 0 && <span className="inbox-row-count" aria-label={t.unread(c.unread)}>{c.unread}</span>}
                         </span>
-                        <span className="inbox-row-meta">{[t.kinds[c.kind], c.ownerName ?? t.unassigned].join(' · ')}</span>
+                        <span className="inbox-row-meta">{[t.channels[c.lastChannel], t.kinds[c.kind], c.ownerName ?? t.unassigned].join(' · ')}</span>
                       </button>
                     </li>
                   );
@@ -98,7 +106,7 @@ export function InboxPage() {
         )}
         {showThread &&
           (picked ? (
-            <ThreadView key={picked} target={picked} connected={Boolean(wa.data?.account)} onBack={() => set({ c: null })} />
+            <ThreadView key={picked} target={picked} connected={Boolean(wa.data?.account)} onBack={() => set({ c: null })} onOpen={(c) => set({ c })} />
           ) : (
             <section className="inbox-thread inbox-pick">
               <EmptyState header={t.pick} description={t.pickBody} />
@@ -109,7 +117,7 @@ export function InboxPage() {
   );
 }
 
-function ThreadView({ target, connected, onBack }: { target: string; connected: boolean; onBack: () => void }) {
+function ThreadView({ target, connected, onBack, onOpen }: { target: string; connected: boolean; onBack: () => void; onOpen: (target: string) => void }) {
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const [kind, id] = target.split(':') as ['lead' | 'contact', string];
@@ -121,6 +129,8 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
   const [tpl, setTpl] = useState<WaTemplate | null>(null);
   const [params, setParams] = useState<string[]>([]);
   const [error, setError] = useState<Error | null>(null);
+  const [chosen, setChosen] = useState<ChatChannel | null>(null);
+  const [moving, setMoving] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const read = useMutation({ mutationFn: () => api(`/api/inbox/${kind}/${id}/read`, { method: 'POST', quiet: true }) });
 
@@ -138,10 +148,17 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
   const { record, messages, windowOpen } = thread.data;
   const fill = (x: WaTemplate, p: string[]) => x.body.replace(/\{\{(\d+)\}\}/g, (_m, i) => p[Number(i) - 1] || `{{${i}}}`);
   const recordHref = kind === 'lead' ? `/app/leads/${id}` : `/app/contacts/${id}`;
-  const needsTemplate = mode === 'reply' && !windowOpen;
+  // A reply goes where the person last wrote, unless this person picks another app they can be reached on.
+  const { chats } = thread.data;
+  const reachable: ChatChannel[] = [...(record.phone || !chats.length ? (['whatsapp'] as const) : []), ...chatChannels.filter((x) => chats.some((c) => c.channel === x))];
+  const channel = chosen ?? (reachable.includes(thread.data.channel) ? thread.data.channel : reachable[0]!);
+  const chat = chats.filter((c) => c.channel === channel).sort((a, b) => Number(b.open) - Number(a.open))[0];
+  const app = t.channels[channel]!;
+  const username = chats.find((c) => c.username)?.username;
+  const needsTemplate = mode === 'reply' && !chat && !windowOpen;
   const text = needsTemplate && tpl ? fill(tpl, params) : body;
   // Notes never leave the team, so they work without a connected number.
-  const canSend = mode === 'note' ? body.trim().length > 0 : connected && (needsTemplate ? Boolean(tpl) && params.every((p) => p.trim()) : body.trim().length > 0);
+  const canSend = mode === 'note' ? body.trim().length > 0 : chat ? chat.open && body.trim().length > 0 : connected && (needsTemplate ? Boolean(tpl) && params.every((p) => p.trim()) : body.trim().length > 0);
 
   const send = async () => {
     setError(null);
@@ -150,6 +167,9 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
       if (mode === 'note') {
         await api(url, { method: 'POST', quiet: true, json: { type: 'note', body } });
         toast(t.noteSaved);
+      } else if (chat) {
+        await api(`/api/inbox/${kind}/${id}/reply`, { method: 'POST', quiet: true, json: { chatId: chat.id, body } });
+        toast(t.replySent(app));
       } else {
         await api(url, { method: 'POST', quiet: true, json: { type: 'whatsapp', body: text, send: true, ...(needsTemplate && tpl ? { template: { name: tpl.name, language: tpl.language, params } } : {}) } });
         toast(t.sent);
@@ -184,7 +204,7 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
         <div className="inbox-head-main">
           <h2 className="inbox-head-name">{record.name}</h2>
           <span className="inbox-head-sub">
-            {[t.kinds[record.kind], record.phone].filter(Boolean).join(' · ')}
+            {[t.kinds[record.kind], record.phone, username ? `@${username}` : null].filter(Boolean).join(' · ')}
             {record.status && <Lozenge appearance="default">{labelOf(options?.statuses, record.status)}</Lozenge>}
           </span>
         </div>
@@ -193,6 +213,7 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
           <span className="inbox-owner-label">{t.owner}</span>
           <PersonSelect label={t.owner} clearable placeholder={t.unassigned} value={record.ownerId} onChange={(v) => void assign(v)} />
         </div>
+        {chats.length > 0 && <button type="button" className="inbox-link" onClick={() => setMoving(true)}>{t.move}</button>}
         <Link className="inbox-open" to={recordHref}>{t.openRecord(record.kind)}</Link>
         </div>
       </header>
@@ -202,7 +223,7 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
           <div key={m.id} className={`inbox-msg is-${m.kind}`}>
             {m.kind === 'note' && <span className="inbox-msg-tag">{t.note}</span>}
             <p className="inbox-msg-body">{m.body}</p>
-            <span className="inbox-msg-meta">{[m.kind === 'in' ? record.name : m.by ?? t.you, formatDateTime(m.at)].join(' · ')}</span>
+            <span className="inbox-msg-meta">{[m.kind === 'in' ? record.name : m.inApp && m.channel ? t.fromApp(t.channels[m.channel]!) : (m.by ?? t.you), m.campaign ? t.campaign : null, m.channel && !m.inApp && chats.length > 0 ? t.channels[m.channel] : null, formatDateTime(m.at)].filter(Boolean).join(' · ')}</span>
           </div>
         ))}
         <div ref={end} />
@@ -217,7 +238,21 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
           ))}
           {mode === 'note' && <span className="inbox-mode-hint">{t.noteHint}</span>}
         </div>
-        {mode === 'reply' && !connected ? (
+        {mode === 'reply' && reachable.length > 1 && (
+          <label className="inbox-owner">
+            <span className="inbox-owner-label">{t.replyOn}</span>
+            <select className="inbox-owner-select" value={channel} onChange={(e) => setChosen(e.currentTarget.value as ChatChannel)}>
+              {reachable.map((x) => (
+                <option key={x} value={x}>{t.channels[x]}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {mode === 'reply' && chat && !chat.open ? (
+          <p className="inbox-window">
+            {t.socialClosed(app, chat.closedAt ? formatDateTime(chat.closedAt) : null)} {t.socialClosedHelp(Boolean(record.phone))}
+          </p>
+        ) : mode === 'reply' && !chat && !connected ? (
           <p className="inbox-window">
             {t.notConnected} <Link to="/app/settings/whatsapp">{t.connect}</Link>
           </p>
@@ -255,6 +290,7 @@ function ThreadView({ target, connected, onBack }: { target: string; connected: 
           <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : t.send}</Button>
         </div>
       </footer>
+      {moving && chats[0] && <MoveChatDialog chat={chat ?? chats[0]} current={target} onClose={() => setMoving(false)} onMoved={onOpen} />}
     </section>
   );
 }

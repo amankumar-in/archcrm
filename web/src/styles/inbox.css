@@ -1,4 +1,4 @@
-/* WhatsApp inbox: conversation list beside the thread (Interakt, HubSpot Conversations). Phone: one pane at a time. */
+/* Inbox for WhatsApp, Instagram and Messenger: conversation list beside the thread (Interakt, HubSpot Conversations). Phone: one pane at a time. */
 .twork-kind.k-reply {
   background-color: var(--ds-background-success);
   color: var(--ds-text-success);
@@ -68,6 +68,9 @@
 }
 
 .inbox-search {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--ds-space-100);
   padding: var(--ds-space-100);
 }
 
@@ -190,7 +193,7 @@
 }
 
 .inbox-head-main {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -358,6 +361,47 @@
 .inbox-send {
   display: flex;
   justify-content: flex-end;
+}
+
+.inbox-link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.inbox-link:hover {
+  text-decoration: underline;
+}
+
+.inbox-people {
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.inbox-person {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-height: 48px;
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border-bottom: var(--ds-border-width) solid var(--ds-border);
+  cursor: pointer;
+}
+
+.inbox-person:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.inbox-person-main {
+  display: grid;
+  min-width: 0;
 }
 
 /* Tablet: narrower list. */

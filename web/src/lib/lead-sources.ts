@@ -82,7 +82,7 @@ export interface MetaState {
   connected: boolean;
   userName: string | null;
   tokenExpiresAt: string | null;
-  pages: Array<{ id: string; pageId: string; pageName: string; subscribed: boolean; lastError: string | null }>;
+  pages: Array<{ id: string; pageId: string; pageName: string; subscribed: boolean; lastError: string | null; messages: boolean; instagramName: string | null }>;
 }
 
 export interface LeadSourceDetail {

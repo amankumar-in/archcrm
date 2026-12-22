@@ -321,7 +321,9 @@
   color: var(--ds-icon-accent-teal);
 }
 
-.k-whatsapp .ltl-dot {
+.k-whatsapp .ltl-dot,
+.k-instagram .ltl-dot,
+.k-messenger .ltl-dot {
   background-color: var(--ds-background-success);
   color: var(--ds-icon-success);
 }

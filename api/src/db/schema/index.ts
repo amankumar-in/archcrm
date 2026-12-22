@@ -27,3 +27,4 @@ export * from './campaigns.js';
 export * from './site-ops.js';
 export * from './marketing.js';
 export * from './developer.js';
+export * from './social.js';

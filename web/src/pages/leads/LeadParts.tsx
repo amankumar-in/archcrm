@@ -219,7 +219,7 @@ export function LogActivity({ lead, contact, options, onSaved, initialKind = 'ca
   );
 }
 
-type Item = { key: string; at: string; kind: 'call' | 'note' | 'email' | 'whatsapp' | 'meeting' | 'visit' | 'quote' | 'system'; title: string; body?: string; chip?: string; photos?: LeadPhoto[]; extra?: number; link?: string; who?: string | null };
+type Item = { key: string; at: string; kind: 'call' | 'note' | 'email' | 'whatsapp' | 'instagram' | 'messenger' | 'meeting' | 'visit' | 'quote' | 'system'; title: string; body?: string; chip?: string; photos?: LeadPhoto[]; extra?: number; link?: string; who?: string | null };
 const FILTERS = ['all', 'call', 'note', 'visit', 'email'] as const;
 
 /** Activity timeline on the reference: filter pills, Upcoming first, then month groups, a coloured icon per kind, photos and files inline. */
@@ -230,8 +230,9 @@ export function ActivityTimeline({ lead, activities, visits, photos, quotes, opt
   const now = Date.now();
   const items: Item[] = [
     ...activities.map((a): Item => {
-      const kind = (['call', 'note', 'email', 'whatsapp', 'meeting'] as const).find((k) => k === a.type) ?? 'system';
+      const kind = (['call', 'note', 'email', 'whatsapp', 'instagram', 'messenger', 'meeting'] as const).find((k) => k === a.type) ?? 'system';
       if (a.type === 'whatsapp' && a.outcome === 'received') return { key: a.id, at: a.createdAt, kind, title: r.whatsappReceived, body: a.body };
+      if ((a.type === 'instagram' || a.type === 'messenger') && a.outcome) return { key: a.id, at: a.createdAt, kind, title: a.outcome === 'received' ? r.socialReceived(labels.inbox.channels[a.type]!) : labels.inbox.fromApp(labels.inbox.channels[a.type]!), body: a.body };
       if (a.type === 'whatsapp' && a.outcome === 'campaign') return { key: a.id, at: a.createdAt, kind, title: labels.campaigns.timeline, body: a.body };
       const outcome = a.outcome ? labelOf(options?.callOutcomes, a.outcome) : '';
       const body = a.type === 'call' && outcome && a.body.startsWith(outcome) ? a.body.slice(outcome.length).replace(/^:\s*/, '') : a.body;
@@ -252,7 +253,7 @@ export function ActivityTimeline({ lead, activities, visits, photos, quotes, opt
     }),
     ...quotes.filter((q) => q.sentAt).map((q): Item => ({ key: q.id, at: q.sentAt!, kind: 'quote', title: r.quoteSent(quoteNumber(q.number, q.version)), body: `${q.title} · ${inrShort(q.total)}`, link: `/app/quotations/${q.id}` })),
   ];
-  const matches = (x: Item) => filter === 'all' || x.kind === filter || (filter === 'email' && x.kind === 'whatsapp');
+  const matches = (x: Item) => filter === 'all' || x.kind === filter || (filter === 'email' && ['whatsapp', 'instagram', 'messenger'].includes(x.kind));
   const upcoming: Item[] = [
     ...(lead.nextFollowUpAt && Date.parse(lead.nextFollowUpAt) > now - 86_400_000 ? [{ key: 'fu', at: lead.nextFollowUpAt, kind: 'call' as const, title: r.followUp, body: r.followUpBody }] : []),
     ...items.filter((x) => x.kind === 'visit' && Date.parse(x.at) > now),
@@ -308,7 +309,7 @@ export function ActivityTimeline({ lead, activities, visits, photos, quotes, opt
                     {time.format(new Date(x.at))}
                   </span>
                   <span className="ltl-dot" aria-hidden="true">
-                    {x.kind === 'call' ? <PhoneIcon label="" size="small" color="currentColor" /> : x.kind === 'visit' ? <LocationIcon label="" size="small" color="currentColor" /> : x.kind === 'quote' || x.kind === 'email' ? <EmailIcon label="" size="small" color="currentColor" /> : x.kind === 'whatsapp' ? <CommentIcon label="" size="small" color="currentColor" /> : x.kind === 'meeting' ? <CalendarIcon label="" size="small" color="currentColor" /> : <EditNoteIcon label="" size="small" color="currentColor" />}
+                    {x.kind === 'call' ? <PhoneIcon label="" size="small" color="currentColor" /> : x.kind === 'visit' ? <LocationIcon label="" size="small" color="currentColor" /> : x.kind === 'quote' || x.kind === 'email' ? <EmailIcon label="" size="small" color="currentColor" /> : ['whatsapp', 'instagram', 'messenger'].includes(x.kind) ? <CommentIcon label="" size="small" color="currentColor" /> : x.kind === 'meeting' ? <CalendarIcon label="" size="small" color="currentColor" /> : <EditNoteIcon label="" size="small" color="currentColor" />}
                   </span>
                   <span className="ltl-main">
                     <span className="ltl-title">{x.link ? <Link to={x.link}>{x.title}</Link> : x.title}</span>

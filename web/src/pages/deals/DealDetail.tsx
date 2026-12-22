@@ -556,7 +556,7 @@ export function DealDetail() {
                   </div>
                   <ol className="timeline">
                     {activities
-                      .filter((x) => historyTab === 'all' || (historyTab === 'notes') === ['note', 'whatsapp', 'email'].includes(x.type))
+                      .filter((x) => historyTab === 'all' || (historyTab === 'notes') === ['note', 'whatsapp', 'instagram', 'messenger', 'email'].includes(x.type))
                       .map((x) => {
                         const moved = /^Moved from (.+?) to (.+?)(?: \(|,|$)/.exec(x.body);
                         return (
@@ -568,7 +568,7 @@ export function DealDetail() {
                                 <strong className="text-success">{moved[2]}</strong>
                               </span>
                             ) : (
-                              <span className="timeline-body">{x.type === 'whatsapp' || x.type === 'email' ? `${labels.messages.channels[x.type]}: ${x.body}` : x.body}</span>
+                              <span className="timeline-body">{labels.messages.channels[x.type] ? `${labels.messages.channels[x.type]}: ${x.body}` : x.body}</span>
                             )}
                           </li>
                         );

@@ -12,6 +12,7 @@ import { createReadStream } from 'node:fs';
 import { leadSource, metaPage, projectPhoto, workspace } from '../db/schema/index.js';
 import { filePath } from './media.js';
 import { env } from '../env.js';
+import { receiveSocial } from '../lib/social.js';
 import { receiveWhatsApp, receiveWhatsAppChoices } from '../lib/whatsapp.js';
 import { firstPhone, ingestLead, mapAnswers, mapRecord, recordFailure, type CapturedLead, type LeadSourceRow } from '../lib/capture.js';
 import { parseLeadEmail } from '../lib/email-leads.js';
@@ -98,6 +99,7 @@ export function mapMeta(lead: MetaLead, formName: string | null): CapturedLead {
 
 /** Background Meta work, so tests can wait for it. */
 const pending = new Set<Promise<void>>();
+let social: Promise<void> = Promise.resolve();
 export const metaWork = () => Promise.all([...pending]);
 
 async function processMetaLead(change: { leadgen_id?: string | number; page_id?: string | number; form_id?: string | number; created_time?: number }) {
@@ -198,6 +200,14 @@ export async function captureRoutes(app: FastifyInstance) {
     }
     for (const c of all.filter((x) => x.field === 'user_preferences')) {
       await receiveWhatsAppChoices(asRecord(c.value)).catch((err) => request.log.error({ err }, 'WhatsApp marketing choice failed'));
+    }
+    // Instagram and Messenger. Answer Meta at once; files and names are fetched after, one webhook at a time.
+    if (body.object === 'instagram' || body.object === 'page') {
+      for (const e of (Array.isArray(body.entry) ? body.entry : []).map(asRecord).filter((x) => Array.isArray(x.messaging))) {
+        social = social.then(() => receiveSocial(String(body.object), e, request.log)).catch((err) => request.log.error({ err }, 'Social message failed'));
+      }
+      const tracked: Promise<void> = social.finally(() => pending.delete(tracked));
+      pending.add(tracked);
     }
     const changes = all.filter((c) => c.field === 'leadgen').map((c) => asRecord(c.value));
     // Answer Meta at once; reading each lead from the Graph API happens after.

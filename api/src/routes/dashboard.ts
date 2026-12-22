@@ -435,12 +435,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
     {
       const rows = await q<{ kind: string; id: string; name: string; body: string; at: string }>(sql`
         select 'lead' as kind, l.id, l.name, a.body, a.created_at as at from lead l
-          join lateral (select body, created_at from lead_activity where lead_id = l.id and type = 'whatsapp' and outcome = 'received' order by created_at desc limit 1) a on true
+          join lateral (select body, created_at from lead_activity where lead_id = l.id and type in ('whatsapp', 'instagram', 'messenger') and outcome = 'received' order by created_at desc limit 1) a on true
           where l.workspace_id = ${ws} and l.archived_at is null and l.owner_id = ${ctx.user.id}
             and a.created_at > coalesce((select read_at from inbox_read r where r.user_id = ${ctx.user.id} and r.record_kind = 'lead' and r.record_id = l.id), 'epoch')
         union all
         select 'contact', c.id, c.name, a.body, a.created_at from contact c
-          join lateral (select body, created_at from contact_activity where contact_id = c.id and type = 'whatsapp' and outcome = 'received' order by created_at desc limit 1) a on true
+          join lateral (select body, created_at from contact_activity where contact_id = c.id and type in ('whatsapp', 'instagram', 'messenger') and outcome = 'received' order by created_at desc limit 1) a on true
           where c.workspace_id = ${ws} and c.archived_at is null and c.owner_id = ${ctx.user.id}
             and a.created_at > coalesce((select read_at from inbox_read r where r.user_id = ${ctx.user.id} and r.record_kind = 'contact' and r.record_id = c.id), 'epoch')
         order by at desc limit 8`);

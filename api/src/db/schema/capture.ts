@@ -142,9 +142,13 @@ export const metaPage = pgTable(
     pageToken: text('page_token').notNull(),
     subscribed: boolean('subscribed').notNull().default(false),
     lastError: text('last_error'),
+    /** Messages people send this Page, and its Instagram account, arrive in the inbox. */
+    messages: boolean('messages').notNull().default(false),
+    instagramId: text('instagram_id'),
+    instagramName: text('instagram_name'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('meta_page_ws_page_idx').on(t.workspaceId, t.pageId), index('meta_page_page_idx').on(t.pageId)],
+  (t) => [index('meta_page_instagram_idx').on(t.instagramId), uniqueIndex('meta_page_ws_page_idx').on(t.workspaceId, t.pageId), index('meta_page_page_idx').on(t.pageId)],
 );
 
 /**
