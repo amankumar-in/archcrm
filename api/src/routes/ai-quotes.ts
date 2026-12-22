@@ -1,7 +1,7 @@
 // "Draft quotation with AI" on a site visit (Houzz Pro's estimate from a floor plan). The AI only chooses which of the
 // firm's own catalogue items each room needs and how each is measured. Quantities come from the visit's measurements
 // and every rate, unit, HSN and GST from the catalogue. Work with no catalogue item is listed, never priced.
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -32,7 +32,7 @@ const plan = z.object({
   notInList: z.array(z.object({ room: z.number().int().nullish().catch(null), what: words(200) })).catch([]).transform((x) => x.filter((y) => y.what).slice(0, 20)),
 });
 
-/** One item for each material at this tier, so the AI is never offered the same thing twice at two rates. */
+/** One item for each material at this tier (with no tier, the same one an ordinary quotation starts from), so the AI is never offered the same thing twice at two rates. */
 function offered(library: LibraryItem[], tierId: string | null) {
   const seen = new Set<string>();
   return library
@@ -73,7 +73,7 @@ export async function aiQuoteRoutes(app: FastifyInstance) {
       if (!t) throw badRequest('That tier does not exist.');
     }
     await ensureCatalogue(ctx.workspace, ctx.user.id);
-    const library = await db.select().from(quoteLibraryItem).where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), eq(quoteLibraryItem.active, true))).orderBy(asc(quoteLibraryItem.category), asc(quoteLibraryItem.material), asc(quoteLibraryItem.description));
+    const library = await db.select().from(quoteLibraryItem).where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), eq(quoteLibraryItem.active, true))).orderBy(desc(quoteLibraryItem.preferred), asc(quoteLibraryItem.rate));
     const items = offered(library, body.tierId ?? null);
     if (!items.length) throw badRequest('Add items and rates to your catalogue first.');
 

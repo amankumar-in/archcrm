@@ -19,6 +19,8 @@ import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, 
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
+import { useFirmTypes } from '../auth/fields';
+import { AiDraftDialog } from '../quotations/AiDraft';
 import { MoreActions } from '../../components/Record';
 import { VisitMedia } from './VisitMedia';
 import { VisitNotes } from './VisitNotes';
@@ -127,6 +129,8 @@ export function VisitDetail() {
   const leadOptions = useLeadOptions();
   const purposes = useVisitOptions().data?.purposes ?? [];
   const newQuote = useNewQuote();
+  const aiEnabled = useFirmTypes().data?.aiEnabled;
+  const [aiDraft, setAiDraft] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -244,6 +248,7 @@ export function VisitDetail() {
                 {labels.quotes.fromVisit}
               </Button>
             )}
+            {can('quotations.create') && aiEnabled && query.data.visit.status === 'completed' && online && rooms.some((r) => r.lengthFt && r.widthFt) && <Button onClick={() => setAiDraft(true)}>{labels.aiQuote.open}</Button>}
             <MoreActions label={labels.invoices.more} items={[can('site_visits.delete') && { label: v.deleteVisit, onClick: () => setConfirmDelete(true) }]} />
           </span>}
         about={
@@ -482,6 +487,7 @@ export function VisitDetail() {
             </ModalFooter>
           </ModalDialog>
         )}
+        {aiDraft && <AiDraftDialog visitId={visit.id} onClose={() => setAiDraft(false)} />}
         {rescheduling !== null && (
           <ModalDialog onClose={() => setRescheduling(null)} width="small">
             <ModalHeader>

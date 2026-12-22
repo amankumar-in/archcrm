@@ -913,6 +913,24 @@ const en = {
     suspended: 'This organization’s ArchCRM account is paused. Contact ArchCRM support to restore it; your data is safe.',
     dismiss: 'Dismiss',
   },
+  /** Draft quotation with AI, from a site visit's measurements. */
+  aiQuote: {
+    open: 'Draft with AI',
+    title: 'Draft quotation with AI',
+    intro: 'AI picks items from your catalogue for each measured room. Quantities come from this visit’s measurements and rates from your catalogue. You check it before it goes to the client.',
+    tier: 'Tier',
+    anyTier: 'Any tier',
+    wants: 'What the client wants',
+    wantsHint: 'For example, white modular kitchen, two wardrobes, false ceiling in the hall. Leave empty to use the notes on this visit and the enquiry.',
+    make: 'Draft quotation',
+    working: 'Drafting. This can take up to a minute.',
+    ordinary: 'Create without AI',
+    noteTitle: 'AI drafted this quotation',
+    noteBody: 'Check the items and quantities before you send it. Only your team sees this message.',
+    notPriced: 'Not in your catalogue, so not on this quotation:',
+    toCheck: 'Please check:',
+    checked: 'I have checked it',
+  },
   /** The Summary card on leads, deals and projects. */
   summary: {
     title: 'Summary',

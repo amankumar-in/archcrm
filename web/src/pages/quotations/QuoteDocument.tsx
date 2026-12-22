@@ -33,6 +33,7 @@ import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { ChoiceCard } from './ChoiceCard';
 import { BrandPicker, CompareTiers, SaveTemplateDialog, TierPicker } from './QuoteParts';
+import { AiDraftNote } from './AiDraft';
 import { EmailQuoteModal, evalMaths, marginText, QuoteActivity, QuoteFiles } from './QuoteExtras';
 import { QuoteVisuals } from './QuoteVisuals';
 
@@ -676,6 +677,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         </SectionMessage>
       )}
       <ErrorNotice error={error} />
+      <AiDraftNote quotationId={q.id} />
 
       <article className="qdoc" aria-label={quoteNumber(q.number, q.version)}>
         {/* Customer and quotation details */}

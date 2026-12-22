@@ -974,6 +974,13 @@
       "when": 1797935038217,
       "tag": "0138_offline_visits_and_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797935510652,
+      "tag": "0139_ai_draft_quotation",
+      "breakpoints": true
     }
   ]
 }
