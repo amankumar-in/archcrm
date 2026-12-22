@@ -24,7 +24,7 @@ export async function runReengage(log?: FastifyBaseLogger) {
       await db.execute(sql`insert into task (workspace_id, number, title, deal_id, lead_id, assigned_to, due_at, priority, status)
         values (${l.workspaceId}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${l.workspaceId}), ${`Call ${l.name}`}, ${dealId}, ${l.id}, ${l.ownerId}, ${sqlNow()}, 'high', 'open')`);
     }
-    await notify([l.ownerId], { workspaceId: l.workspaceId, actorId: null, kind: 'assigned', action: 'Time to call back', recordType: 'lead', recordLabel: `L-${String(l.number).padStart(4, '0')} ${l.name}`, link: `/app/leads/${l.id}`, snippet: 'You set this lead to Not now until today.' });
+    await notify([l.ownerId], { workspaceId: l.workspaceId, actorId: null, kind: 'assigned', action: `Call ${l.name} back today`, recordType: 'lead', recordLabel: `L-${String(l.number).padStart(4, '0')} ${l.name}`, link: `/app/leads/${l.id}`, snippet: 'Marked Not now until today' });
   }
   const deals = ((await db.execute(sql`select d.id, d.workspace_id as "workspaceId", d.number, d.name, d.owner_id as "ownerId", d.lead_id as "leadId" from deal d
       join pipeline_stage s on s.id = d.stage_id
@@ -34,7 +34,7 @@ export async function runReengage(log?: FastifyBaseLogger) {
     await db.execute(sql`insert into deal_activity (workspace_id, deal_id, type, body) values (${d.workspaceId}, ${d.id}, 'note', 'Revisit date reached')`);
     await db.execute(sql`insert into task (workspace_id, number, title, deal_id, lead_id, assigned_to, due_at, priority, status)
       values (${d.workspaceId}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${d.workspaceId}), ${`Win back: call ${d.name}`}, ${d.id}, ${d.leadId}, ${d.ownerId}, ${sqlNow()}, 'normal', 'open')`);
-    await notify([d.ownerId], { workspaceId: d.workspaceId, actorId: null, kind: 'assigned', action: 'Time to revisit', recordType: 'deal', recordLabel: d.name, link: `/app/pipeline/${d.id}`, snippet: 'A lost lead you marked to revisit is due today.' });
+    await notify([d.ownerId], { workspaceId: d.workspaceId, actorId: null, kind: 'assigned', action: `Revisit ${d.name}, a lost lead`, recordType: 'deal', recordLabel: d.name, link: `/app/pipeline/${d.id}`, snippet: 'Marked to revisit today' });
   }
   if (leads.length || deals.length) log?.info({ leads: leads.length, deals: deals.length }, 'Re-engage job reopened work');
 }

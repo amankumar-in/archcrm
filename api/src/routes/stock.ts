@@ -147,7 +147,7 @@ export async function stockRoutes(app: FastifyInstance) {
     for (const x of b.items) await moveStock(ctx, { locationId: l.id, name: l.name }, { projectId: p.id, name: p.name }, { kind: 'transfer_out', date: istToday(), material: x.material, unit: items[x.index]!.unit, quantity: x.quantity, note });
     const done = items.every((x) => (x.sent ?? 0) >= x.quantity - 0.0005);
     const [row] = await db.update(materialRequest).set({ items, status: done ? 'issued' : 'approved' }).where(eq(materialRequest.id, mr.id)).returning();
-    await notify([mr.requestedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'sent material for', recordType: 'project', recordLabel: `MR-${String(mr.number).padStart(4, '0')} ${p.name}`, link: `/app/projects/${p.id}/materials`, snippet: b.items.map((x) => `${x.quantity} ${items[x.index]!.unit} ${x.material}`).join(', ') });
+    await notify([mr.requestedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `sent material to ${p.name}`, recordType: 'project', recordLabel: `MR-${String(mr.number).padStart(4, '0')} ${p.name}`, link: `/app/projects/${p.id}/materials`, snippet: b.items.map((x) => `${x.quantity} ${items[x.index]!.unit} ${x.material}`).join(', ') });
     return { request: row };
   });
 }

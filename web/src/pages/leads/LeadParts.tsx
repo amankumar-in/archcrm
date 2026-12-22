@@ -103,7 +103,7 @@ export function LogActivity({ followUpAt, url, options, onSaved, initialKind = n
       </div>
       <ErrorNotice error={error} />
       {!readOnly && kind !== null && (
-        <div className="log-form">
+        <div className="log-form" role="form" aria-label={r.noteOrCall}>
           <Tabs label={r.noteOrCall} value={kind} onChange={(k) => setKind(k as LogKind)} tabs={[{ key: 'note', label: r.noteWord }, { key: 'call', label: l.call }]} />
           {kind === 'call' && (
             <div className="field" role="group" aria-label={r.howCall}>

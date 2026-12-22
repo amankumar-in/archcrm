@@ -23,7 +23,7 @@ import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { BackLink } from '../../ui/BackLink';
-import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import {MoreActions } from '../../components/Record';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
@@ -32,7 +32,7 @@ import { formatDate, formatFullDate } from '../../lib/leads';
 import { allGstRates } from '../../lib/quote-math';
 import { inr2, inrFull } from '../../lib/quotations';
 import type { Refund } from '../../lib/projects';
-import { SameReference } from './SameReference';
+import { emptyPayment, PaymentWindow, SettleTable, type PaymentValues } from '../../components/PaymentWindow';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { useSession } from '../../session/SessionProvider';
@@ -43,7 +43,6 @@ import { rupeesInWords } from '../quotations/QuotationPrint';
 const t = labels.invoices;
 const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const num = (s: string) => Number(String(s).replace(/,/g, '')) || 0;
-const modeOptions = Object.entries(t.modes).map(([key, label]) => ({ key, label }));
 
 type Section = 'invoices' | 'payments' | 'recurring' | 'ageing';
 const sectionPath: Record<Section, string> = { invoices: '/app/invoices', payments: '/app/invoices/payments', recurring: '/app/invoices/recurring', ageing: '/app/invoices/ageing' };
@@ -195,8 +194,9 @@ function autoSplit(amount: number, open: OpenInvoice[]) {
 
 /** One payment across a client's invoices (Zoho Books' Record Payment): oldest first unless split by hand; the rest is an advance. */
 function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<unknown> }) {
+  const pw = labels.payment;
   const [client, setClient] = useState<{ value: string; label: string } | null>(null);
-  const [v, setV] = useState({ amount: '', receivedOn: todayIst(), mode: 'upi', reference: '', depositTo: '', description: '' });
+  const [v, setV] = useState<PaymentValues>(emptyPayment());
   const [split, setSplit] = useState<Record<string, string>>({});
   const [byHand, setByHand] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -206,109 +206,71 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
   const shown = byHand ? split : autoSplit(num(v.amount), invoices);
   const applied = Math.round(invoices.reduce((s, o) => s + num(shown[o.id] ?? ''), 0) * 100) / 100;
   const extra = Math.round((num(v.amount) - applied) * 100) / 100;
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/api/payments/receive', {
+        method: 'POST',
+        json: { contactId: client?.value, amount: num(v.amount), receivedOn: v.date, mode: v.mode, reference: v.reference || null, depositTo: v.account || null, description: v.note || null, allocations: invoices.map((o) => ({ invoiceId: o.id, amount: num(shown[o.id] ?? '') })) },
+      });
+      await onDone();
+      toast(pw.saved);
+      onClose();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <ModalDialog onClose={onClose} width="large">
-      <ModalHeader>
-        <ModalTitle>{t.receiveTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <div className="field">
-            <label htmlFor="rcv-client" className="field-legend">{t.receiveClient}</label>
-            <AsyncSelect className="is-search"
-              inputId="rcv-client"
-              cacheOptions
-              defaultOptions
-              loadOptions={async (s: string) => (await api<{ contacts: Array<{ id: string; name: string; company: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`)).contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))}
-              value={client as never}
-              onChange={(o) => {
-                setClient(o as typeof client);
-                setByHand(false);
-              }}
-              menuPosition="fixed"
-              menuPortalTarget={document.body}
-              classNamePrefix="modal-select"
-            />
-          </div>
-          <div className="form-grid">
-            <TextField id="rcv-amt" label={t.amount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-            <TextField id="rcv-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-            <SelectField id="rcv-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
-            <TextField id="rcv-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-            <TextField id="rcv-dep" label={t.depositTo} value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} />
-          </div>
-          <SameReference reference={v.reference} />
-          {invoices.length > 0 && (
-            <div className="rate-matrix-wrap">
-              <table className="budget-table is-aligned is-narrow">
-                <thead>
-                  <tr>
-                    <th scope="col">{t.receiveCol.invoice}</th>
-                    <th scope="col">{t.receiveCol.date}</th>
-                    <th scope="col" className="num">{t.receiveCol.due}</th>
-                    <th scope="col" className="num">{t.receiveCol.pay}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {invoices.map((o) => (
-                    <tr key={o.id}>
-                      <th scope="row">{o.number}</th>
-                      <td>{formatDate(o.dueDate ?? o.invoiceDate)}</td>
-                      <td className="num">{inr2(o.due)}</td>
-                      <td className="num">
-                        <Textfield
-                          aria-label={`${t.receiveCol.pay} ${o.number}`}
-                          inputMode="decimal"
-                          value={shown[o.id] ?? ''}
-                          onChange={(e) => {
-                            setSplit({ ...shown, [o.id]: e.currentTarget.value });
-                            setByHand(true);
-                          }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {num(v.amount) > 0 && client && open.data && (
-            <p className={extra < -0.005 ? 'text-danger' : undefined} aria-live="polite">
-              {extra < -0.005 ? t.receiveOver(inrFull(-extra)) : [applied > 0 ? t.receiveApplied(inrFull(applied)) : '', extra > 0.005 ? t.receiveExtra(inrFull(extra)) : ''].filter(Boolean).join(' · ')}
-            </p>
-          )}
-          {client && open.data && extra > 0.005 && <TextField id="rcv-for" label={t.advanceFor} value={v.description} onChange={(description) => setV({ ...v, description })} />}
+    <PaymentWindow
+      id="rcv"
+      wide
+      v={v}
+      onChange={(patch) => setV({ ...v, ...patch })}
+      received
+      account={{ label: pw.into, options: ['Bank account', 'Cash', 'UPI'] }}
+      before={
+        <div className="field">
+          <label htmlFor="rcv-client" className="field-legend">{pw.client}</label>
+          <AsyncSelect className="is-search"
+            inputId="rcv-client"
+            cacheOptions
+            defaultOptions
+            loadOptions={async (s: string) => (await api<{ contacts: Array<{ id: string; name: string; company: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`)).contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))}
+            value={client as never}
+            onChange={(o) => {
+              setClient(o as typeof client);
+              setByHand(false);
+            }}
+            menuPosition="fixed"
+            menuPortalTarget={document.body}
+            classNamePrefix="modal-select"
+          />
         </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          isDisabled={!client || !num(v.amount) || extra < -0.005}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await api('/api/payments/receive', {
-                method: 'POST',
-                json: { contactId: client?.value, amount: num(v.amount), receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, depositTo: v.depositTo || null, description: v.description || null, allocations: invoices.map((o) => ({ invoiceId: o.id, amount: num(shown[o.id] ?? '') })) },
-              });
-              await onDone();
-              toast(t.receiveDone);
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {labels.common.save}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
+      }
+      settles={
+        invoices.length > 0 && (
+          <SettleTable
+            head={t.receiveCol.invoice}
+            rows={invoices.map((o) => ({ id: o.id, name: o.number, date: o.dueDate ?? o.invoiceDate, due: o.due }))}
+            amounts={shown}
+            onChange={(id, x) => {
+              setSplit({ ...shown, [id]: x });
+              setByHand(true);
+            }}
+          />
+        )
+      }
+      summary={num(v.amount) > 0 && client && open.data ? (extra < -0.005 ? pw.splitOver(inrFull(-extra)) : extra > 0.005 ? (applied > 0 ? pw.kept(inrFull(extra)) : t.receiveExtra(inrFull(extra))) : null) : null}
+      over={extra < -0.005}
+      error={error}
+      busy={busy}
+      disabled={!client || !num(v.amount) || extra < -0.005}
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 
@@ -417,49 +379,39 @@ export function AdvancePage() {
 }
 
 export function RefundModal({ id, url, left, onClose, onDone }: { id: string; url?: string; left: number; onClose: () => void; onDone: () => Promise<unknown> }) {
-  const [v, setV] = useState({ amount: String(left), refundedOn: todayIst(), mode: 'neft', reference: '' });
+  const [v, setV] = useState<PaymentValues>(emptyPayment({ amount: String(left), mode: 'neft' }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(url ?? `/api/customer-advances/${id}/refund`, { method: 'POST', json: { amount: num(v.amount), refundedOn: v.date, mode: v.mode, reference: v.reference || null } });
+      toast(t.refunded(inr2(num(v.amount))));
+      await onDone();
+      onClose();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const most = `${t.refundable}: ${inrFull(left)}`;
   return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{t.refundTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <p className="t-detail">{`${t.refundable}: ${inr2(left)}`}</p>
-          <MoneyField id="rf-amt" label={t.refundAmount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} error={num(v.amount) > left + 0.005 ? `${t.refundable}: ${inr2(left)}` : undefined} />
-          <TextField id="rf-on" label={t.refundedOn} type="date" value={v.refundedOn} onChange={(refundedOn) => setV({ ...v, refundedOn })} />
-          <SelectField id="rf-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
-          <TextField id="rf-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          isDisabled={!num(v.amount) || num(v.amount) > left + 0.005}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await api(url ?? `/api/customer-advances/${id}/refund`, { method: 'POST', json: { amount: num(v.amount), refundedOn: v.refundedOn, mode: v.mode, reference: v.reference || null } });
-              toast(t.refunded(inr2(num(v.amount))));
-              await onDone();
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {t.refund}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
+    <PaymentWindow
+      id="rf"
+      title={labels.payment.refund}
+      about={most}
+      v={v}
+      onChange={(patch) => setV({ ...v, ...patch })}
+      note={false}
+      amountError={num(v.amount) > left + 0.005 ? most : undefined}
+      error={error}
+      busy={busy}
+      disabled={!num(v.amount) || num(v.amount) > left + 0.005}
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 
@@ -500,13 +452,11 @@ export function AdvanceReceipt() {
           {a.description && <p>{a.description}</p>}
         </section>
         <dl className="receipt-grid">
-          <dt>{t.receivedOn}</dt>
-          <dd>{formatFullDate(a.receivedOn)}</dd>
           <dt>{t.mode}</dt>
           <dd>{t.modes[a.mode] ?? a.mode}</dd>
           {a.reference && (
             <>
-              <dt>{t.reference}</dt>
+              <dt>{labels.payment.reference}</dt>
               <dd>{a.reference}</dd>
             </>
           )}
@@ -826,7 +776,7 @@ export function RecurringList() {
             empty={<EmptyState header={t.noProfiles} />}
             columns={[
               { key: 'client', label: t.col.client, value: (p) => p.clientName, render: (p) => <span className="strong">{p.clientName}</span> },
-              { key: 'name', label: t.profileName, fixed: true, value: (p) => p.profileName, render: (p) => <Link to={`/app/invoices/recurring/${p.id}`}>{p.profileName}</Link> },
+              { key: 'name', label: t.recurringName, fixed: true, value: (p) => p.profileName, render: (p) => <Link to={`/app/invoices/recurring/${p.id}`}>{p.profileName}</Link> },
               { key: 'frequency', label: t.repeatEvery, value: (p) => t.frequency(p.every, p.unit), render: (p) => t.frequency(p.every, p.unit) },
               { key: 'last', label: t.lastOn, value: (p) => p.lastOn, render: (p) => (p.lastOn ? formatDate(p.lastOn) : '') },
               { key: 'next', label: t.nextOn, value: (p) => p.nextOn, render: (p) => (p.nextOn && p.status === 'active' ? formatDate(p.nextOn) : '') },
@@ -982,7 +932,7 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
   const [h, setH] = useState({
     profileName: p?.profileName ?? '',
     clientName: p?.clientName ?? '',
-    placeOfSupply: p?.placeOfSupply ?? workspace?.state ?? '',
+    placeOfSupply: p?.placeOfSupply ?? '',
     every: String(p?.every ?? 1),
     unit: p?.unit ?? 'month',
     startOn: p?.startOn ?? todayIst(),
@@ -1003,7 +953,7 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
       <div className="stack">
         <Panel>
           <div className="form-grid">
-            <TextField id="rp-name" label={t.profileName} required value={h.profileName} onChange={(profileName) => setH({ ...h, profileName })} />
+            <TextField id="rp-name" label={t.recurringName} placeholder={t.recurringHint} required value={h.profileName} onChange={(profileName) => setH({ ...h, profileName })} />
             <div className="field">
               <label htmlFor="rp-client" className="field-legend">{t.client}</label>
               <AsyncSelect className="is-search"
@@ -1074,7 +1024,7 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
               }
             }}
           >
-            {t.saveProfile}
+            {p ? labels.common.save : t.recurringCreate}
           </Button>
         </div>
       </div>

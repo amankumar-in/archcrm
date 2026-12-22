@@ -81,6 +81,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   const stateCode = (key: string | null) => states.find((s) => s.key === key)?.code;
   const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
   const taxed = data.taxBreakup.filter((b) => b.rate > 0);
+  const oneRate = (half: number) => (taxed.length === 1 ? ` ${taxed[0]!.rate / half}%` : '');
   const isTax = inv.kind === 'tax';
   const isCredit = inv.kind === 'credit_note';
   const isDebit = inv.kind === 'debit_note';
@@ -99,6 +100,8 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   // A column of nothing only squeezes the rest.
   const discounted = items.some((i) => Number(i.discountPercent) > 0 || Number(i.discountAmount ?? 0) > 0);
   const coded = items.some((i) => i.hsnSac);
+  // Which invoice a note is against stands at the top; older notes carried it here as well.
+  const notes = isCredit || isDebit ? (inv.notes ?? '').replace(/^Against \S+ dated \d{4}-\d\d-\d\d\.\s*/, '') : inv.notes;
   // Lines about paying go once there is nothing to pay.
   const terms = settled ? (inv.terms ?? '').split('\n').filter((x) => !t.payTerms.includes(x.trim())).join('\n') : inv.terms;
   const sheet = (
@@ -118,8 +121,8 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
             <h2>{isTax ? t.printTitleTax : isCredit ? t.printTitleCredit : isDebit ? t.printTitleDebit : isRetainer ? t.printTitleRetainer : t.printTitleProforma}</h2>
             {!inv.kind.startsWith('proforma') && <p className="muted">{t.original}</p>}
             <p>{`${isTax ? t.invoiceNo : isCredit ? t.creditNo : isDebit ? t.debitNo : isRetainer ? t.retainerNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
-            {original && <p>{t.againstInvoice(original.number ?? '')}</p>}
-            <p>{`${t.invoiceDate}: ${formatFullDate(inv.invoiceDate)}`}</p>
+            {original && <><p>{t.againstInvoice(original.number ?? '')}</p>{original.invoiceDate && <p>{`${t.invoiceDate}: ${formatFullDate(original.invoiceDate)}`}</p>}</>}
+            <p>{`${isCredit ? t.creditDate : isDebit ? t.debitDate : t.invoiceDate}: ${formatFullDate(inv.invoiceDate)}`}</p>
             {inv.dueDate && due > 0 && <p>{`${t.payBy}: ${formatFullDate(inv.dueDate)}`}</p>}
             {inv.status === 'void' && <p className="print-strong">{t.status.void}</p>}
             {(isTax || isDebit || isRetainer) && inv.status === 'paid' && data.paid > 0 && <p className="print-strong">{t.paidStamp}</p>}
@@ -180,7 +183,8 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
           </tbody>
         </table>
 
-        {taxed.length > 0 && template !== 'compact' && (
+        {/* With one rate the totals below already say it all. */}
+        {taxed.length > 1 && template !== 'compact' && (
           <section className="print-tax">
             <h3>{q.taxTable}</h3>
             <table className="print-table">
@@ -261,17 +265,17 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
               </tr>
               {data.interState ? (
                 <tr>
-                  <td>{q.igst}</td>
+                  <td>{q.igst + oneRate(1)}</td>
                   <td className="num">{inr2(Number(inv.igst))}</td>
                 </tr>
               ) : Number(inv.cgst) > 0 && (
                 <>
                   <tr>
-                    <td>{q.cgst}</td>
+                    <td>{q.cgst + oneRate(2)}</td>
                     <td className="num">{inr2(Number(inv.cgst))}</td>
                   </tr>
                   <tr>
-                    <td>{q.sgst}</td>
+                    <td>{q.sgst + oneRate(2)}</td>
                     <td className="num">{inr2(Number(inv.sgst))}</td>
                   </tr>
                 </>
@@ -327,9 +331,9 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
             <p className="prewrap-inline">{terms}</p>
           </section>
         )}
-        {inv.notes && (
+        {notes && (
           <section className="print-terms">
-            <p className="prewrap-inline">{inv.notes}</p>
+            <p className="prewrap-inline">{notes}</p>
           </section>
         )}
         <footer className="print-signs">

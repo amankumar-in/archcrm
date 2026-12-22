@@ -81,11 +81,10 @@ export function ItemTable<T extends ItemLine>({
   }));
   return (
     <div className="item-table-wrap">
-      <div className="item-table-scroll">
       <table className="item-table" aria-label={t.items}>
         <thead>
           <tr>
-            <th scope="col" className="item-col-item">{extra.length ? `${t.item} · ${extra.map((x) => x.label).join(' · ')}` : t.item}</th>
+            <th scope="col" className="item-col-item">{t.item}</th>
             <th scope="col" className="num item-col-qty">{t.qty}</th>
             <th scope="col" className="item-col-unit">{t.unit}</th>
             {showRate && <th scope="col" className="num item-col-rate">{t.rate}</th>}
@@ -176,7 +175,6 @@ export function ItemTable<T extends ItemLine>({
           })}
         </tbody>
       </table>
-      </div>
       {editable && (
         <div className="item-table-add">
           <Button onClick={() => onChange([...rows, newRow()])}>{t.addLine}</Button>

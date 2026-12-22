@@ -17,12 +17,13 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/leads';
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
 import { CameraIcon, EditIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
+import { emptyPayment, PaymentWindow, type PaymentValues } from '../../components/PaymentWindow';
 import { RefundModal } from '../invoices/InvoiceMore';
 import { SendQuote } from '../quotations/SendQuote';
 import { Journey } from '../../components/Journey';
@@ -46,7 +47,6 @@ import {
   type Stage,
 } from '../../lib/projects';
 import { PersonField } from '../../components/People';
-import { SameReference } from '../invoices/SameReference';
 import { useFirmTypes } from '../auth/fields';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
@@ -114,7 +114,7 @@ export function ProjectsList() {
   const searchBox = (
     <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} />
   );
-  const empty = <EmptyState header={t.empty} description={t.emptyBody} />;
+  const empty = status === 'all' && !search ? <EmptyState header={t.empty} description={t.emptyBody} /> : <EmptyState header={search ? t.noMatch : t.noneIn(tabs.find((x) => x.key === status)?.label ?? '')} />;
   const statusFilter = Object.values(t.status).map((v) => ({ value: v, label: v }));
   return (
     <>
@@ -330,7 +330,7 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
         )}
         <TextField id="pr-name" label={t.name} required value={v.name} onChange={(name) => setV({ ...v, name })} error={errors.name} />
         {p ? (
-          <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} />
+          <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} hint={v.status === 'cancelled' && p.status !== 'cancelled' && (data.figures?.received ?? 0) - (data.figures?.billed ?? 0) + (data.figures?.credited ?? 0) > 0 ? t.cancelCredit(inr((data.figures?.received ?? 0) - (data.figures?.billed ?? 0) + (data.figures?.credited ?? 0))) : undefined} />
         ) : (
           <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />
         )}
@@ -415,12 +415,18 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const todaysReport = data.reports.find((r) => r.reportDate === data.today);
   // The end of a job has its own next step: close the snags, collect what is left, then complete the project.
   const workDone = p.status !== 'completed' && p.status !== 'cancelled' && data.stages.length > 0 && data.stages.every((s) => s.status === 'done');
-  const closeout = useQuery({ queryKey: ['project', p.id, 'closeout'], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`), enabled: workDone }).data;
+  const closeout = useQuery({ queryKey: ['project', p.id, 'closeout'], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`), enabled: workDone || p.status === 'completed' }).data;
   const snagsOpen = snags.filter((x) => x.status !== 'closed').length;
-  const closing = !workDone || !can('projects.edit') || !closeout
+  // A finished job that is still owed money asks for that first.
+  const owed = p.status === 'completed' && data.canSeeMoney && (closeout?.balance ?? 0) > 0;
+  const closing = owed
+    ? { tab: 'money' as Tab, label: pv.collect(inr(closeout!.balance!)), go: () => setTab('money') }
+    : !workDone || !can('projects.edit') || !closeout
     ? null
     : snagsOpen
       ? { tab: 'punch' as Tab, label: pv.closeSnags(snagsOpen), go: () => setTab('punch') }
+      : data.canSeeMoney && closeout.unbilled?.amount && can('invoices.create')
+        ? { tab: 'money' as Tab, label: labels.hub.raiseInvoice, go: () => setTab('money') }
       : data.canSeeMoney && closeout.balance
         ? { tab: 'money' as Tab, label: pv.collect(inr(closeout.balance)), go: () => setTab('money') }
         : data.canSeeMoney
@@ -1253,74 +1259,91 @@ export function DealProject({ dealId, onStart }: { dealId: string; onStart: () =
 
 function PaymentModal({ data, milestoneId, payment, onClose }: { data: ProjectDetail; milestoneId: string | null; payment?: ProjectDetail['payments'][number]; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const modes = useProjectOptions().data?.paymentModes ?? ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'];
-  const m = data.milestones.find((x) => x.id === milestoneId);
-  const left = m && m.due !== null ? Math.max(0, m.due - m.received) : 0;
-  const [v, setV] = useState(() =>
-    payment
-      ? { milestoneId: payment.milestoneId, amount: String(payment.amount), receivedOn: payment.receivedOn, mode: payment.mode, reference: payment.reference ?? '', note: payment.note ?? '' }
-      : { milestoneId, amount: left ? String(left) : '', receivedOn: data.today, mode: 'upi', reference: '', note: '' },
+  const pw = labels.payment;
+  const leftOn = (id: string | null) => {
+    const m = data.milestones.find((x) => x.id === id);
+    return m && m.due !== null ? Math.max(0, m.due - m.received) : 0;
+  };
+  const [step, setStep] = useState<string | null>(payment ? payment.milestoneId : milestoneId);
+  const [v, setV] = useState<PaymentValues>(() =>
+    emptyPayment(
+      payment
+        ? { amount: String(payment.amount), date: payment.receivedOn, mode: payment.mode, reference: payment.reference ?? '', account: payment.depositTo ?? '', tds: payment.tds ? String(payment.tds) : '', charges: payment.bankCharges ? String(payment.bankCharges) : '', note: payment.note ?? '' }
+        : { amount: leftOn(milestoneId) ? String(leftOn(milestoneId)) : '', date: data.today },
+    ),
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
-  const save = async () => {
+  const base = `/api/projects/${data.project.id}/payments`;
+  const n = (x: string) => Number(x.replace(/,/g, '')) || 0;
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true);
     setErrors({});
     setError(null);
     try {
-      const json = { ...v, amount: Number(v.amount.replace(/,/g, '')) || 0, reference: v.reference || null, note: v.note || null };
-      if (payment) await api(`/api/projects/${data.project.id}/payments/${payment.id}`, { method: 'PATCH', json });
-      else await api(`/api/projects/${data.project.id}/payments`, { method: 'POST', json });
-      await queryClient.invalidateQueries({ queryKey: ['project'] });
+      await work();
+      await queryClient.invalidateQueries();
       onClose();
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);
+    } finally {
+      setBusy(false);
     }
   };
+  const save = () =>
+    run(async () => {
+      const json = { milestoneId: step, amount: n(v.amount), tds: n(v.tds), bankCharges: n(v.charges), receivedOn: v.date, mode: v.mode, reference: v.reference || null, depositTo: v.account || null, note: v.note || null };
+      await api(payment ? `${base}/${payment.id}` : base, { method: payment ? 'PATCH' : 'POST', json });
+      toast(payment ? pw.changed : pw.saved);
+    });
+  const stepLeft = step && !payment ? leftOn(step) : 0;
+  const after = Math.round(stepLeft - n(v.amount) - n(v.tds) - n(v.charges));
   return (
-    <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false}>
-      <ModalHeader>
-        <ModalTitle>{payment ? t.editPayment : t.recordPayment}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <SelectField id="pay-ms" label={t.forMilestone} options={data.milestones.map((x) => ({ key: x.id, label: x.label }))} value={v.milestoneId} onChange={(milestoneId) => setV({ ...v, milestoneId })} clearable />
-          <div className="form-grid form-grid-pair">
-            <MoneyField id="pay-amt" label={t.amount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} error={errors.amount} />
-            <TextField id="pay-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-          </div>
-          <div className="form-grid form-grid-pair">
-            <SelectField id="pay-mode" label={t.mode} options={modes.map((k) => ({ key: k, label: t.modes[k] ?? k }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
-            <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-          </div>
-          <SameReference reference={v.reference} own={payment?.number ? `PR-${String(payment.number).padStart(4, '0')}` : null} />
-          <TextAreaField id="pay-note" label={t.notes} value={v.note} onChange={(note) => setV({ ...v, note })} rows={2} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        {payment && (
-          <Button
-            appearance={confirmDelete ? 'danger' : 'subtle'}
-            onClick={async () => {
-              if (!confirmDelete) return setConfirmDelete(true);
-              try {
-                await api(`/api/projects/${data.project.id}/payments/${payment.id}`, { method: 'DELETE' });
-                await queryClient.invalidateQueries({ queryKey: ['project'] });
-                onClose();
-              } catch (e) {
-                setError(e as Error);
-              }
-            }}
-          >
+    <PaymentWindow
+      id="pay"
+      title={payment ? pw.edit : undefined}
+      button={payment ? labels.common.save : undefined}
+      about={[data.project.clientName, projectNumber(data.project.number), !payment && (data.figures?.balance ?? 0) > 0 && `${labels.projectView.toCollect} ${inr(data.figures!.balance!)}`].filter(Boolean).join(' · ')}
+      v={v}
+      onChange={(patch) => setV({ ...v, ...patch })}
+      received
+      own={payment?.number ? `PR-${String(payment.number).padStart(4, '0')}` : null}
+      amountError={errors.amount}
+      account={{ label: pw.into, options: ['Bank account', 'Cash', 'UPI'] }}
+      tds
+      charges
+      before={
+        <SelectField
+          id="pay-ms"
+          label={pw.step}
+          options={data.milestones.map((x) => ({ key: x.id, label: [x.label, leftOn(x.id) > 0 ? inr(leftOn(x.id)) : null].filter(Boolean).join(' · ') }))}
+          value={step}
+          onChange={(id) => {
+            // The amount follows the step until another one is typed.
+            if (!payment && (!v.amount || n(v.amount) === leftOn(step))) setV({ ...v, amount: leftOn(id) ? String(leftOn(id)) : '' });
+            setStep(id);
+          }}
+          clearable
+        />
+      }
+      summary={stepLeft > 0 && n(v.amount) > 0 && after !== 0 ? (after > 0 ? pw.left(inr(after)) : pw.over(inr(-after))) : null}
+      over={after < 0}
+      error={error}
+      busy={busy}
+      disabled={!n(v.amount) || (stepLeft > 0 && after < 0)}
+      extra={
+        payment && (
+          <Button appearance={confirmDelete ? 'danger' : 'subtle'} onClick={() => (confirmDelete ? void run(() => api(`${base}/${payment.id}`, { method: 'DELETE' })) : setConfirmDelete(true))}>
             {confirmDelete ? labels.documents.deleteYes : t.deletePayment}
           </Button>
-        )}
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" onClick={() => void save()}>{labels.common.save}</Button>
-      </ModalFooter>
-    </ModalDialog>
+        )
+      }
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 

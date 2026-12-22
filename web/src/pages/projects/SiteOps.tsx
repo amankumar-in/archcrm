@@ -170,7 +170,9 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
   );
 }
 
-function AskPanel({ projectId, onClose, onSaved }: { projectId: string; onClose: () => void; onSaved: () => Promise<unknown> }) {
+export function AskPanel({ projectId: on, onClose, onSaved }: { /** Asked from a job; from the Purchase list the job is chosen here. */ projectId?: string; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const [picked, setPicked] = useState<{ id: string; label: string } | null>(null);
+  const projectId = on ?? picked?.id;
   const [neededBy, setNeededBy] = useState('');
   const [items, setItems] = useState([{ description: '', unit: 'nos', quantity: '' }]);
   const [note, setNote] = useState('');
@@ -203,12 +205,15 @@ function AskPanel({ projectId, onClose, onSaved }: { projectId: string; onClose:
           }}
         >
           <ErrorNotice error={error} />
+          {!on && <ProjectSelect id="mr-project" label={labels.purchase.project} value={picked} onChange={setPicked} />}
           <WhenField id="mr-needed" label={t.neededBy} timeOptional value={neededBy} onChange={setNeededBy} />
           {items.map((x, i) => (
             <fieldset key={i} className="fieldset">
-              <TextField id={`mr-item-${i}`} label={t.item} value={x.description} hint={i === 0 ? t.itemPlaceholder : undefined} onChange={(description) => patch(i, { description })} />
-              <TextField id={`mr-qty-${i}`} label={t.qty} inputMode="decimal" value={x.quantity} onChange={(quantity) => patch(i, { quantity })} />
-              <SelectField id={`mr-unit-${i}`} label={t.unit} options={unitOptions} value={x.unit} onChange={(unit) => patch(i, { unit: unit ?? 'nos' })} />
+              <TextField id={`mr-item-${i}`} label={t.item} value={x.description} onChange={(description) => patch(i, { description })} />
+              <div className="mr-qty-row">
+                <TextField id={`mr-qty-${i}`} label={t.qty} inputMode="decimal" value={x.quantity} onChange={(quantity) => patch(i, { quantity })} />
+                <SelectField id={`mr-unit-${i}`} label={t.unit} options={unitOptions} value={x.unit} onChange={(unit) => patch(i, { unit: unit ?? 'nos' })} />
+              </div>
               {items.length > 1 && (
                 <span>
                   <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={t.removeItem(i + 1)} onClick={() => setItems(items.filter((_, j) => j !== i))} />
@@ -226,7 +231,7 @@ function AskPanel({ projectId, onClose, onSaved }: { projectId: string; onClose:
             <Button appearance="subtle" onClick={onClose}>
               {labels.common.cancel}
             </Button>
-            <Button appearance="primary" type="submit" isLoading={busy} isDisabled={!items.some((x) => x.description.trim() && num(x.quantity) > 0)}>
+            <Button appearance="primary" type="submit" isLoading={busy} isDisabled={!projectId || !items.some((x) => x.description.trim() && num(x.quantity) > 0)}>
               {t.send}
             </Button>
           </div>

@@ -115,6 +115,25 @@
   color: var(--ds-text);
 }
 
+/* Waiting for something to be filled in: grey on a page, but in a window or form it can be pressed to be shown what. */
+.btn-primary.is-waiting,
+.btn-primary.is-waiting:hover {
+  border-color: transparent;
+  background-color: var(--ds-background-disabled);
+  color: var(--ds-text-disabled);
+  cursor: default;
+}
+
+:is([role="dialog"], [role="form"], form, .form, .page:has(form)) .btn-primary.is-waiting {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  cursor: pointer;
+}
+
+:is([role="dialog"], [role="form"], form, .form, .page:has(form)) .btn-primary.is-waiting:hover {
+  background-color: var(--ds-background-brand-bold-hovered);
+}
+
 /* Red is only for deleting and other things that cannot be taken back. */
 .btn-danger {
   border-color: var(--ds-background-danger-bold);
@@ -558,8 +577,9 @@
   font-weight: var(--ds-font-weight-semibold);
 }
 
+/* A list with nothing in it needs no number. */
 .tab-n.is-zero {
-  color: var(--ds-text-subtle);
+  display: none;
 }
 
 @media (width < 48rem) {

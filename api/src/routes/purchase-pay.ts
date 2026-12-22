@@ -602,7 +602,7 @@ export async function purchasePayRoutes(app: FastifyInstance) {
       .returning();
     if (!row) throw badRequest('This expense is not waiting for approval.');
     await logPurchase(ctx.workspace.id, 'expense', e.id, b.decision === 'approve' ? 'Approved' : `Sent back: ${b.reason}`, ctx.user.id);
-    await notify([...new Set([e.createdBy, e.holderId])], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: b.decision === 'approve' ? 'accepted' : 'rejected', action: b.decision === 'approve' ? 'approved' : 'sent back', recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: `/app/purchase/expenses?open=${e.id}`, snippet: b.decision === 'approve' ? rupees(e.amount) : `${rupees(e.amount)}: ${b.reason}` });
+    await notify([...new Set([e.createdBy, e.holderId])], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: b.decision === 'approve' ? 'accepted' : 'rejected', action: `${b.decision === 'approve' ? 'approved' : 'sent back'} your ${rupees(e.amount)} expense, ${e.description}`, recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: `/app/purchase/expenses?open=${e.id}`, snippet: b.decision === 'approve' ? null : b.reason });
     return { expense: row };
   });
 
@@ -640,7 +640,7 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     if (b.date > istToday()) throw badRequest('The date cannot be in the future.');
     await firmMember(ctx, b.userId);
     const [row] = await db.insert(cashAdvance).values({ ...b, workspaceId: ctx.workspace.id, createdBy: ctx.user.id }).returning();
-    await notify([b.userId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'payment', action: b.kind === 'given' ? 'gave you cash' : 'recorded cash you returned', recordType: 'cash', recordLabel: rupees(b.amount), link: '/app/purchase/expenses', snippet: [b.paidThrough, b.note].filter(Boolean).join(' · ') });
+    await notify([b.userId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'payment', action: b.kind === 'given' ? `gave you ${rupees(b.amount)} cash` : `recorded ${rupees(b.amount)} cash you returned`, recordType: 'cash', recordLabel: rupees(b.amount), link: '/app/purchase/expenses', snippet: [b.paidThrough, b.note].filter(Boolean).join(' · ') });
     return reply.code(201).send({ entry: row });
   });
 
@@ -748,7 +748,7 @@ const needsApproval = (ctx: WorkspaceContext, amount: number) => ctx.role.key !=
 async function askApproval(ctx: WorkspaceContext, e: typeof expense.$inferSelect) {
   // Their manager and the money people; whoever answers first settles it.
   const boss = ctx.org.managerOf(ctx.user.id);
-  await notify([...new Set([...(boss ? [boss] : []), ...(await moneyPeople(ctx.workspace.id))])].filter((x) => x !== ctx.user.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval for', recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: '/app/purchase/expenses?view=pending', snippet: rupees(e.amount) });
+  await notify([...new Set([...(boss ? [boss] : []), ...(await moneyPeople(ctx.workspace.id))])].filter((x) => x !== ctx.user.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asks you to approve a ${rupees(e.amount)} expense, ${e.description}`, recordType: 'expense', recordLabel: `${expenseNumber(e.number)} ${e.description}`, link: '/app/purchase/expenses?view=pending' });
 }
 
 async function checkExpense(ctx: WorkspaceContext, body: z.infer<typeof expenseBody>, holderBefore: string | null = null) {

@@ -414,7 +414,11 @@ function DecisionModal({ token, kind, total, picked, quantities, onClose, onDone
   const [signature, setSignature] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  // The button always answers: what is missing is said at its own box.
+  const [tried, setTried] = useState(false);
   const submit = async () => {
+    setTried(true);
+    if (!name.trim() || (kind === 'accepted' && !signature)) return;
     setBusy(true);
     setError(null);
     try {
@@ -443,14 +447,14 @@ function DecisionModal({ token, kind, total, picked, quantities, onClose, onDone
         <div className="form">
           <p>{kind === 'accepted' ? t.clientAcceptBody(total) : t.clientDeclineBody}</p>
           <ErrorNotice error={error} />
-          <TextField id="cq-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" />
-          {kind === 'accepted' && <SignaturePad onChange={setSignature} />}
+          <TextField id="cq-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" error={tried && !name.trim() ? t.nameMissing : undefined} />
+          {kind === 'accepted' && <SignaturePad onChange={setSignature} error={tried && !signature ? t.signMissing : undefined} />}
           <TextAreaField id="cq-comment" label={t.clientComment} value={comment} onChange={setComment} />
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance={kind === 'accepted' ? 'primary' : 'danger'} isLoading={busy} isDisabled={!name.trim() || (kind === 'accepted' && !signature)} onClick={() => void submit()}>
+        <Button appearance={kind === 'accepted' ? 'primary' : 'danger'} isLoading={busy} onClick={() => void submit()}>
           {kind === 'accepted' ? t.clientAccept : t.clientDecline}
         </Button>
       </ModalFooter>

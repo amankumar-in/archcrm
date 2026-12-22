@@ -4,8 +4,8 @@ import { Picks } from '../../ui/Picks';
 import { FilePick } from '../../components/FilePick';
 import { RecordBranch } from '../../components/Branch';
 import { SendQuote } from '../quotations/SendQuote';
-import { ChevronDownIcon } from '../../ui/icons';
 import { HsRecord } from '../../components/HsRecord';
+import { AskPanel } from '../projects/SiteOps';
 import type { ReactNode } from 'react';
 import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
@@ -37,7 +37,7 @@ import { PhoneRows, PurchaseHead } from './parts';
 import { useWarehouses } from './StockPage';
 import { DateNoteModal, HistoryPanel, nowIst } from './pickers';
 import { mediaSrc } from '../../components/media/Gallery';
-import { CreditModal } from './VendorPages';
+import { CreditModal, RefundModal } from './VendorPages';
 import { DeclineModal, UpdateModal, VendorUpdates } from './VendorProgress';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions } from '../../components/Record';
@@ -60,43 +60,49 @@ function delivery(o: { status: string; expectedDate: string | null; vendorDelive
 export function PurchaseList() {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
-  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState(params.get('q') ?? '');
-  const [error, setError] = useState<Error | null>(null);
   const status = params.get('status') ?? 'open';
+  // "Late" is the open orders whose day has passed.
+  const asked = status === 'late' ? 'open' : status === 'all' ? '' : status;
   const query = useQuery({
-    queryKey: ['purchase', status, params.get('q') ?? ''],
-    queryFn: () => api<{ orders: PoRow[]; committed: number | null }>(`/api/purchase-orders?status=${status === 'all' ? '' : status}&q=${encodeURIComponent(params.get('q') ?? '')}`),
+    queryKey: ['purchase', asked, params.get('q') ?? ''],
+    queryFn: () => api<{ orders: PoRow[]; committed: number | null }>(`/api/purchase-orders?status=${asked}&q=${encodeURIComponent(params.get('q') ?? '')}`),
     placeholderData: keepPreviousData,
   });
+  const [asking, setAsking] = useState(false);
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next, { replace: true });
   };
-  const create = async () => {
-    try {
-      const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: {} });
-      navigate(`/app/purchase/${res.order.id}`);
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
-  const orders = query.data?.orders ?? [];
+  const fetched = query.data?.orders ?? [];
+  // What is late comes first: it is what gets chased.
+  const late = fetched.filter((o) => delivery(o).late);
+  const orders = status === 'late' ? late : [...late, ...fetched.filter((o) => !delivery(o).late)];
   const isMobile = useIsMobile();
   // Zoho's PO views: by status and by how much has been billed.
-  const viewKeys = can('costs.view') ? ['open', 'draft', 'pending_approval', 'received', 'partly_billed', 'billed', 'cancelled', 'all'] : ['open', 'received', 'all'];
-  const seg = <ViewPicker label={t.title} views={viewKeys.map((key) => ({ key, label: labels.pay.orderViews[key] ?? key }))} active={status} onChange={(k) => set('status', k === 'open' ? '' : k)} />;
+  const viewKeys = can('costs.view') ? ['open', 'late', 'draft', 'pending_approval', 'received', 'partly_billed', 'billed', 'cancelled', 'all'] : ['open', 'late', 'received', 'all'];
+  const seg = <ViewPicker label={t.title} views={viewKeys.map((key) => ({ key, label: labels.pay.orderViews[key] ?? key, count: key === 'late' && asked === 'open' && late.length ? late.length : undefined }))} active={status} onChange={(k) => set('status', k === 'open' ? '' : k)} />;
   const searchBox = (
     <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} />
   );
   const empty = <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} />;
   return (
     <>
-      <PurchaseHead area="orders" actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
+      <PurchaseHead
+        area="orders"
+        actions={
+          can('costs.view')
+            ? can('purchase.create') && <LinkButton appearance="primary" href="/app/purchase/new">{t.add}</LinkButton>
+            : can('projects.edit') && <Button appearance="primary" onClick={() => setAsking(true)}>{labels.siteOps.ask}</Button>
+        }
+      />
+      <OpenRequests />
+      {asking && <AskPanel onClose={() => setAsking(false)} onSaved={() => queryClient.invalidateQueries({ queryKey: ['material-requests'] })} />}
       <div className="list-panel">
-        <ErrorNotice error={error ?? query.error} />
+        <ErrorNotice error={query.error} />
         {query.isPending && !query.data ? (
           <Loading />
         ) : isMobile ? (
@@ -112,6 +118,69 @@ export function PurchaseList() {
         )}
       </div>
     </>
+  );
+}
+
+interface OpenRequest {
+  id: string;
+  number: number;
+  status: 'requested' | 'approved';
+  projectId: string;
+  projectName: string;
+  neededBy: string | null;
+  byName: string | null;
+  items: Array<{ description: string; unit: string; quantity: number }>;
+}
+
+/** Material the site is waiting for and nobody has ordered yet. The buyer orders it from here. */
+function OpenRequests() {
+  const { can } = useSession();
+  const navigate = useNavigate();
+  const [error, setError] = useState<Error | null>(null);
+  const buys = can('purchase.create') && can('costs.view');
+  const q = useQuery({ queryKey: ['material-requests', 'open'], enabled: can('projects.view'), queryFn: () => api<{ requests: OpenRequest[] }>('/api/material-requests?status=open') });
+  const rows = q.data?.requests ?? [];
+  if (!rows.length) return null;
+  const so = labels.siteOps;
+  return (
+    <Panel title={so.requests}>
+      <ErrorNotice error={error} />
+      <ul className="tool-list">
+        {rows.map((r) => {
+          const late = Boolean(r.neededBy && r.neededBy < today());
+          return (
+            <li key={r.id} className="tool-row">
+              <span className="tool-main">
+                <span className="strong">{r.items.map((i) => `${i.quantity} ${units.find((u) => u.key === i.unit)?.label ?? i.unit} ${i.description}`).join(', ')}</span>
+                <span className="muted">
+                  <Link to={`/app/projects/${r.projectId}/purchase`}>{r.projectName}</Link>
+                  {r.byName ? ` · ${r.byName}` : ''}
+                  {r.neededBy && <span className={late ? 'text-danger' : undefined}>{` · ${so.colNeeded} ${formatDate(r.neededBy)}`}</span>}
+                </span>
+              </span>
+              {buys ? (
+                <Button
+                  spacing="compact"
+                  onClick={async () => {
+                    setError(null);
+                    try {
+                      const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { fromRequest: r.id } });
+                      navigate(`/app/purchase/${res.order.id}`);
+                    } catch (e) {
+                      setError(e as Error);
+                    }
+                  }}
+                >
+                  {so.order}
+                </Button>
+              ) : (
+                <Lozenge appearance="default">{so.status[r.status]}</Lozenge>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }
 
@@ -146,7 +215,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
         { tabletHidden: true, key: 'date', label: t.colDate, value: (o) => o.orderDate, filter: 'date', render: (o) => formatDate(o.orderDate) },
         { key: 'number', label: t.colNumber, hidden: true, value: (o) => poNumber(o.number), render: (o) => poNumber(o.number) },
         { key: 'reference', label: labels.pay.colReference, hidden: true, value: (o) => o.referenceNumber, render: (o) => o.referenceNumber ?? '' },
-        { key: 'expected', label: t.expectedDate, value: (o) => delivery(o).day, filter: 'date', render: (o) => { const d = delivery(o); return d.day ? <span className={d.late ? 'text-danger' : undefined}>{formatDate(d.day)}</span> : ''; } },
+        { key: 'expected', label: t.expectedDate, hidden: !orders.some((o) => delivery(o).day), value: (o) => delivery(o).day, filter: 'date', render: (o) => { const d = delivery(o); return d.day ? <span className={d.late ? 'text-danger' : undefined}>{formatDate(d.day)}</span> : ''; } },
         { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <OrderStatus o={o} /> },
         { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' && o.billedStatus !== 'unbilled' ? labels.pay.billedStatus[o.billedStatus] : '') },
         { key: 'amount', label: t.colAmount, hidden: orders.every((o) => o.total === null), align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr0(o.total) : '') },
@@ -177,8 +246,6 @@ function OrderList({ orders }: { orders: PoRow[] }) {
 /** Purchase orders panel on a project page, with the total ordered so far (for roles that see costs). */
 export function ProjectPurchase({ projectId }: { projectId: string }) {
   const { can } = useSession();
-  const navigate = useNavigate();
-  const [error, setError] = useState<Error | null>(null);
   const [boq, setBoq] = useState(false);
   const query = useQuery({ queryKey: ['purchase', 'project', projectId], queryFn: () => api<{ orders: PoRow[]; committed: number | null; received: number | null }>(`/api/purchase-orders?projectId=${projectId}`) });
   const orders = query.data?.orders ?? [];
@@ -187,7 +254,7 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
   const received = query.data?.received ?? null;
   return (
     <div className="stack-sm">
-      <ErrorNotice error={error} />
+      <ErrorNotice error={query.error} />
       {committed !== null && orders.length > 0 && (
         <div className="g3">
           <div className="card tile">
@@ -232,18 +299,7 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
       )}
       {can('purchase.create') && can('costs.view') && (
         <div className="quick-actions">
-          <Button
-            onClick={async () => {
-              try {
-                const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { projectId } });
-                navigate(`/app/purchase/${res.order.id}`);
-              } catch (e) {
-                setError(e as Error);
-              }
-            }}
-          >
-            {t.add}
-          </Button>
+          <LinkButton href={`/app/purchase/new?projectId=${projectId}`}>{t.add}</LinkButton>
           <Button onClick={() => setBoq(true)}>{pv.fromBoq}</Button>
         </div>
       )}
@@ -269,8 +325,11 @@ let seq = 0;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 
 export function PurchaseDetail() {
-  const { id = '' } = useParams();
-  const query = useQuery({ queryKey: ['purchase', 'detail', id], queryFn: () => api<PoDetail>(`/api/purchase-orders/${id}`) });
+  const { id = 'new' } = useParams();
+  const [params] = useSearchParams();
+  // A new order is only typed here: it is stored, and numbered, when it is first saved.
+  const from = id === 'new' ? `new?${new URLSearchParams([...params].filter(([k]) => k === 'projectId' || k === 'vendorId')).toString()}` : id;
+  const query = useQuery({ queryKey: ['purchase', 'detail', from], queryFn: () => api<PoDetail>(`/api/purchase-orders/${from}`), ...(id === 'new' ? { gcTime: 0 } : {}) });
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   return <PurchaseEditor key={`${id}-${query.data.order.status}-${query.data.receipts.length}`} data={query.data} />;
@@ -283,13 +342,13 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const queryClient = useQueryClient();
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
   const o = data.order;
+  const isNew = !o.id;
   const isDraft = o.status === 'draft';
   const [editSent, setEditSent] = useState(false);
   // A sent order can be corrected (Zoho's Edit); the server keeps lines that have deliveries or bills.
   const canEditSent = (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts;
   const editable = (isDraft || editSent) && can('purchase.edit') && data.seeCosts;
   const [emailing, setEmailing] = useState(false);
-  const [sending, setSending] = useState(false);
   const isMobile = useIsMobile();
   const gstOptions = (data.firm.gstRates ?? [0, 5, 18, 40]).map((g) => ({ key: String(g), label: `${g}%` }));
   const [h, setH] = useState({
@@ -321,13 +380,20 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const [confirm, setConfirm] = useState<'sent' | 'cancelled' | null>(null);
   // "Record delivery" on a row of the list lands here with the window open.
   const [params, setParams] = useSearchParams();
+  const [sending, setSending] = useState(() => params.get('send') === '1');
+  // Asked for once: an order that has since been marked as sent must not open the window again.
+  useEffect(() => {
+    if (params.get('send')) setParams({}, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [receiving, setReceiving] = useState(() => params.get('receive') === '1' && awaited(data.order.status) && can('purchase.edit'));
   const closeReceive = () => {
     setReceiving(false);
     if (params.has('receive')) setParams({}, { replace: true });
   };
   const [extra, setExtra] = useState<'advance' | 'expected' | 'cancelItems' | 'reject' | null>(null);
-  const estimates = rows.filter((r) => r.rateEstimated).length;
+  // An estimate is a filled-in figure; a line with no rate yet is just empty.
+  const [refunding, setRefunding] = useState<{ id: string; balance: number; vendorName: string } | null>(null);
+  const estimates = rows.filter((r) => r.rateEstimated && num(r.rate) > 0).length;
   const isOwner = data.approval.canApprove;
   const needsApproval = (total: number) => data.approval.limit !== null && total > data.approval.limit && !o.approvedAt && !isOwner;
   const clone = async () => {
@@ -348,14 +414,13 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['purchase'] });
   };
-  const save = async () => {
+  /** Stores what is on the page and says which order it is; a new one gets its number here. */
+  const save = async (next = '') => {
     setSaving(true);
     setErrors({});
     setError(null);
     try {
-      await api(`/api/purchase-orders/${o.id}`, {
-        method: 'PUT',
-        json: {
+      const draft = {
           projectId: h.projectId,
           vendorId: h.vendorId,
           vendorName: h.vendorName,
@@ -372,8 +437,14 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           items: rows
             .filter((r) => r.id || r.description.trim() || r.rate)
             .map((r) => ({ id: r.id, description: r.description, hsnSac: r.hsnSac || null, unit: r.unit, quantity: num(r.quantity), rate: num(r.rate), discountPercent: 0, gstRate: num(r.gstRate), rateEstimated: Boolean(r.rateEstimated), quotationItemId: r.quotationItemId ?? null })),
-        },
-      });
+      };
+      if (isNew) {
+        const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { draft } });
+        await refresh();
+        navigate(`/app/purchase/${res.order.id}${next}`, { replace: true });
+        return false;
+      }
+      await api(`/api/purchase-orders/${o.id}`, { method: 'PUT', json: draft });
       await refresh();
       return true;
     } catch (e) {
@@ -421,17 +492,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       setError(e as Error);
     }
   };
-  const convertToBill = async () => {
-    try {
-      const res = await api<{ bill: { id: string } }>(`/api/purchase-orders/${o.id}/bill`, { method: 'POST' });
-      // The bill is already saved by this press, so show it as saved; Edit is there if the vendor's figures differ.
-      toast(labels.pay.billSaved(o.vendorName));
-      navigate(`/app/purchase/bills/${res.bill.id}`);
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
-
+  const convertToBill = () => navigate(`/app/purchase/bills/new?order=${o.id}`);
   // What each line last cost and the lowest rate any vendor charged (rate comparison), while the order is written.
   const places = (useWarehouses(editable).data?.locations ?? []).filter((w) => !w.closedAt || w.id === h.locationId);
   const lookupItems = editable && data.seeCosts ? rows.filter((r) => r.description.trim().length >= 3).map((r) => ({ description: r.description, unit: r.unit })) : [];
@@ -442,7 +503,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   }, [JSON.stringify(lookupItems)]); // eslint-disable-line react-hooks/exhaustive-deps
   const rateLook = useQuery({
     queryKey: ['purchase-rates', 'lookup', o.id, lookupKey],
-    queryFn: () => api<{ items: Record<string, { best: { vendorName: string; rate: number; date: string } | null; last: { vendorName: string; rate: number; date: string } | null; vendors: number; agreed: Array<{ vendorId: string; vendorName: string; rate: number; gstRate: number; hsnSac: string | null; minQty: number | null; validTo: string | null }> }> }>('/api/purchase/rates/lookup', { method: 'POST', quiet: true, json: { items: JSON.parse(lookupKey || '[]'), excludeOrderId: o.id } }),
+    queryFn: () => api<{ items: Record<string, { best: { vendorName: string; rate: number; date: string } | null; last: { vendorName: string; rate: number; date: string } | null; vendors: number; agreed: Array<{ vendorId: string; vendorName: string; rate: number; gstRate: number; hsnSac: string | null; minQty: number | null; validTo: string | null }> }> }>('/api/purchase/rates/lookup', { method: 'POST', quiet: true, json: { items: JSON.parse(lookupKey || '[]'), excludeOrderId: o.id || undefined } }),
     enabled: Boolean(lookupKey) && lookupKey !== '[]',
     staleTime: 60_000,
   });
@@ -477,12 +538,13 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   };
 
   const pv = labels.poView;
-  const termLines = h.terms.split('\n').map((x) => x.trim()).filter(Boolean);
   const filledRows = rows.filter((r) => r.description.trim() && num(r.quantity) > 0);
   const canSend = Boolean(h.vendorName.trim() && h.vendorName !== 'Vendor' && filledRows.length);
+  // A new order is saved first; the send window then opens on the saved one.
   const openSend = async () => {
-    if (await save()) setSending(true);
+    if (await save('?send=1')) setSending(true);
   };
+  const saveDraft = () => void save().then((ok) => ok && toast(labels.common.saved));
   // Where this order stands, from ordering to paying the vendor.
   const ordered = data.items.reduce((n, i) => n + Number(i.quantity), 0);
   const got = data.items.reduce((n, i) => n + Number(i.receivedQty), 0);
@@ -538,7 +600,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         back={{ to: '/app/purchase', label: labels.purchase.module }}
         highlight={
           <>
-            <h1 className="hs-name">{`${poNumber(o.number)} · ${h.vendorName || t.title}`}</h1>
+            <h1 className="hs-name">{isNew ? t.add : `${poNumber(o.number)} · ${h.vendorName || t.title}`}</h1>
             <span className="hs-tags">
               <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
             </span>
@@ -549,7 +611,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                   {' · '}
                 </>
               )}
-              {[formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}
+              {[formatDate(o.orderDate), data.seeCosts && !isNew ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}
               {dueText && <span className={due.late ? 'text-danger' : undefined}>{` · ${dueText}`}</span>}
             </span>
           </>
@@ -570,9 +632,9 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         }
         buttons={[]}
         primary={<>
-            {data.seeCosts && !isMobile && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
+            {data.seeCosts && !isMobile && !isNew && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
             {canEditSent && !editSent && !isMobile && <Button onClick={() => setEditSent(true)}>{labels.common.edit}</Button>}
-            {isDraft && editable && !isMobile && <Button isLoading={saving} onClick={() => void save().then((ok) => ok && toast(labels.common.saved))}>{t.saveDraft}</Button>}
+            {isDraft && editable && <Button isLoading={saving} onClick={saveDraft}>{t.saveDraft}</Button>}
             {awaited(o.status) && data.seeCosts && can('purchase.edit') && !isMobile && <Button onClick={() => setSending(true)}>{pv.sendVendor}</Button>}
             {isDraft && editable && (needsApproval(totals.total) ? <Button appearance="primary" onClick={() => setConfirm('sent')}>{labels.pay.submitForApproval}</Button> : <Button appearance="primary" isDisabled={!canSend} onClick={() => void openSend()}>{pv.sendVendor}</Button>)}
             {o.status === 'pending_approval' && isOwner && (
@@ -581,25 +643,24 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 <Button appearance="primary" onClick={() => void decide('approve').catch((e: Error) => setError(e))}>{labels.pay.approve}</Button>
               </>
             )}
-            {canBill && !isDraft && o.status !== 'sent' && <Button appearance={o.status === 'received' ? 'primary' : 'default'} onClick={() => void convertToBill()}>{labels.pay.newBill}</Button>}
+            {canBill && !isDraft && o.status !== 'sent' && <Button appearance={o.status === 'received' ? 'primary' : 'default'} onClick={convertToBill}>{labels.pay.newBill}</Button>}
             {o.status === 'received' && !canBill && toPay && data.seeCosts && can('purchase.edit') && <LinkButton appearance="primary" href={`/app/purchase/bills/${toPay.id}`}>{labels.pay.recordPayment}</LinkButton>}
             {awaited(o.status) && can('purchase.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receive}</Button>}
             <MoreActions
               label={labels.invoices.more}
               items={[
                 // On a phone the secondary buttons move in here so the actions fit one row.
-                isMobile && isDraft && editable && { label: t.saveDraft, onClick: () => void save().then((ok) => ok && toast(labels.common.saved)) },
                 (o.status === 'received' || (isMobile && awaited(o.status))) && data.seeCosts && can('purchase.edit') && { label: pv.sendVendor, onClick: () => setSending(true) },
                 isMobile && canEditSent && !editSent && { label: labels.common.edit, onClick: () => setEditSent(true) },
-                isMobile && data.seeCosts && { label: t.print, onClick: () => navigate(`/app/purchase/${o.id}/print`) },
-                data.seeCosts && o.status !== 'cancelled' && o.status !== 'draft' && o.status !== 'pending_approval' && can('purchase.edit') && { label: labels.email.send, onClick: () => setEmailing(true) },
-                canBill && o.status === 'sent' && { label: labels.pay.newBill, onClick: () => void convertToBill() },
+                isMobile && data.seeCosts && !isNew && { label: t.print, onClick: () => navigate(`/app/purchase/${o.id}/print`) },
+                data.seeCosts && o.status !== 'cancelled' && o.status !== 'draft' && o.status !== 'pending_approval' && can('purchase.edit') && { label: labels.pay.emailOrder, onClick: () => setEmailing(true) },
+                canBill && o.status === 'sent' && { label: labels.pay.newBill, onClick: convertToBill },
                 awaited(o.status) && can('purchase.edit') && data.seeCosts && { label: labels.pay.recordAdvance, onClick: () => setExtra('advance') },
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && { label: labels.pay.expectedDelivery, onClick: () => setExtra('expected') },
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && { label: labels.pay.cancelItems, onClick: () => setExtra('cancelItems') },
-                data.seeCosts && can('purchase.create') && { label: labels.pay.clone, onClick: () => void clone() },
+                !isNew && data.seeCosts && can('purchase.create') && { label: labels.pay.clone, onClick: () => void clone() },
                 (o.status === 'sent' || o.status === 'partly_received' || o.status === 'pending_approval') && can('purchase.edit') && data.seeCosts && { label: t.cancel, onClick: () => setConfirm('cancelled') },
-                isDraft && can('purchase.delete') && {
+                !isNew && isDraft && can('purchase.delete') && {
                   label: t.deleteDraft,
                   onClick: async () => {
                     if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft, danger: true }))) return;
@@ -631,9 +692,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         </SectionMessage>
       )}
       {editable && estimates > 0 && (
-        <SectionMessage appearance="warning" title={labels.pay.estimateTitle(estimates)}>
-          <p>{labels.pay.estimateBody}</p>
-        </SectionMessage>
+        <SectionMessage appearance="warning" title={labels.pay.estimateTitle(estimates)}>{null}</SectionMessage>
       )}
       {data.approval.approvedByName && o.status !== 'draft' && <p className="muted">{labels.pay.approvedBy(data.approval.approvedByName)}</p>}
       {!data.seeCosts ? (
@@ -653,9 +712,10 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 <section className="po-top">
                   <div className="po-row2">
                     <div className="field">
-                      <label htmlFor="po-vendor" className="field-legend">{pv.vendor}</label>
+                      <label htmlFor="po-vendor" className="field-legend">{pv.vendor}<span className="required" aria-hidden="true"> *</span></label>
                       <AsyncCreatableSelect className="is-search"
                         inputId="po-vendor"
+                        autoFocus={isNew}
                         cacheOptions
                         defaultOptions
                         isClearable
@@ -678,7 +738,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                         menuPortalTarget={document.body}
                         classNamePrefix="modal-select"
                       />
-                      {errors.vendorName ? <span className="field-error">{errors.vendorName}</span> : <span className="muted">{pv.vendorHint}</span>}
+                      {errors.vendorName && <span className="field-error">{errors.vendorName}</span>}
                     </div>
                     <div className="field">
                       <label htmlFor="po-project" className="field-legend">{t.project}</label>
@@ -705,9 +765,15 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     </div>
                   </div>
                   <div className="po-row3">
+                    <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />
+                    <TextField id="po-vgstin" label={t.vendorGstin} value={h.vendorGstin} onChange={(vendorGstin) => setH({ ...h, vendorGstin })} error={errors.vendorGstin} />
+                    <SelectField id="po-vstate" label={t.vendorState} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} />
+                  </div>
+                  <div className="po-row3">
                     <TextField id="po-date" label={t.orderDate} type="date" value={h.orderDate} onChange={(orderDate) => setH({ ...h, orderDate })} />
                     <TextField id="po-exp" label={t.expectedDate} type="date" value={h.expectedDate} onChange={(expectedDate) => setH({ ...h, expectedDate })} />
-                    <RecordBranch field kind="order" id={o.id} value={o.branchId} canEdit={editable} />
+                    <TextField id="po-ref" label={pv.reference} value={h.referenceNumber} onChange={(referenceNumber) => setH({ ...h, referenceNumber })} />
+                    {!isNew && <RecordBranch field kind="order" id={o.id} value={o.branchId} canEdit={editable} />}
                   </div>
                   {places.length > 0 && (
                     <SelectField
@@ -722,28 +788,6 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     />
                   )}
                   <TextAreaField id="po-deliver" label={places.length > 0 ? t.deliveryAddressText : t.deliveryAddress} value={h.deliveryAddress} onChange={(deliveryAddress) => setH({ ...h, deliveryAddress })} rows={2} />
-                  <div className="folds">
-                    <details className="fold">
-                      <summary>
-                        <span className="fold-title">{pv.vendorDetails}</span>
-                        <span className="fill">{[formatPhone(h.vendorPhone), h.vendorGstin, states.find((x) => x.key === h.vendorState)?.label].filter(Boolean).join(' · ') || pv.vendorDetailsEmpty}</span>
-                        <ChevronDownIcon label="" size="small" color="currentColor" />
-                      </summary>
-                      <div className="po-row3">
-                        <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />
-                        <TextField id="po-vgstin" label={t.vendorGstin} value={h.vendorGstin} onChange={(vendorGstin) => setH({ ...h, vendorGstin })} error={errors.vendorGstin} />
-                        <SelectField id="po-vstate" label={t.vendorState} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} hint={t.vendorStateHint} />
-                      </div>
-                    </details>
-                    <details className="fold">
-                      <summary>
-                        <span className="fold-title">{pv.reference}</span>
-                        <span className="fill">{h.referenceNumber || pv.referenceEmpty}</span>
-                        <ChevronDownIcon label="" size="small" color="currentColor" />
-                      </summary>
-                      <TextField id="po-ref" label={pv.reference} value={h.referenceNumber} onChange={(referenceNumber) => setH({ ...h, referenceNumber })} />
-                    </details>
-                  </div>
                 </section>
                 <Panel title={t.items}>
                   <div className="stack">
@@ -759,7 +803,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                       note={(r) => (
                         <>
                           {editable && rateHint(r)}
-                          {r.rateEstimated && (
+                          {r.rateEstimated && num(r.rate) > 0 && (
                             <span className="item-note-warn">
                               {labels.pay.estimateLine}
                               {editable && (
@@ -800,16 +844,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 </Panel>
                 <section className="po-top">
                   <TextAreaField id="po-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
-                  <div className="folds">
-                    <details className="fold">
-                      <summary>
-                        <span className="fold-title">{t.terms}</span>
-                        <span className="fill">{termLines.length ? pv.termsLines(termLines.length, termLines[0]!) : pv.termsEmpty}</span>
-                        <ChevronDownIcon label="" size="small" color="currentColor" />
-                      </summary>
-                      <TextAreaField id="po-terms" label={t.terms} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
-                    </details>
-                  </div>
+                  <TextAreaField id="po-terms" label={t.terms} value={h.terms} onChange={(terms) => setH({ ...h, terms })} rows={Math.max(3, h.terms.split('\n').length + 1)} />
                 </section>
               </div>
             </fieldset>
@@ -837,12 +872,13 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         <PoSheet data={data} embedded />
       )}
       {(data.updates ?? []).length > 0 && <VendorUpdates title={pt.vendorUpdates} updates={data.updates!} src={(id) => (o.projectId ? photoUrl(o.projectId, id) : '')} />}
-      {data.seeCosts && <VendorBillsPanel orderId={o.id} onChange={refresh} />}
+      {data.seeCosts && !isNew && <VendorBillsPanel orderId={o.id} onChange={refresh} />}
+      {isDraft && !isNew && <HistoryPanel entity="order" entityId={o.id} items={data.history} onChange={refresh} />}
           </div>
         }
         right={
-          <>
-            {!isDraft && (
+          !isDraft && <>
+            {o.status !== 'cancelled' && (
               <Panel title={t.received}>
                 <ul className="po-received">
                   {data.items.map((i) => {
@@ -859,8 +895,8 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
               </Panel>
             )}
             {deliveries}
-            {data.seeCosts && (data.bills.length > 0 || data.advances.length > 0) && (
-              <Panel title={`${labels.pay.billsOnOrder} · ${labels.pay.advancesOnOrder}`}>
+            {data.seeCosts && data.bills.length > 0 && (
+              <Panel title={labels.pay.billsOnOrder}>
                 <ul className="tool-list">
                   {data.bills.map((b) => (
                     <li key={b.id} className="tool-row">
@@ -871,14 +907,26 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                       <span className={`pill ${b.status === 'paid' ? 'pill-done' : b.status === 'overdue' ? 'pill-late' : ''}`}>{labels.purchase.billStatus[b.status]}</span>
                     </li>
                   ))}
-                  {data.advances.map((a) => (
-                    <li key={a.id} className="tool-row">
-                      <span className="tool-main">
-                        <span className="strong">{`${labels.pay.creditKinds.advance} ${creditNumber(a.number)} · ${inr2(a.amount)}`}</span>
-                        <span className="muted">{[formatDate(a.date), a.reference, `${labels.pay.colUsed} ${inr2(a.used)}`].filter(Boolean).join(' · ')}</span>
-                      </span>
-                    </li>
-                  ))}
+                </ul>
+              </Panel>
+            )}
+            {data.seeCosts && data.advances.length > 0 && (
+              <Panel title={labels.pay.advancesOnOrder}>
+                <ul className="tool-list">
+                  {data.advances.map((a) => {
+                    const left = Math.max(0, Math.round((a.amount - a.used - a.refunded) * 100) / 100);
+                    const recover = o.status === 'cancelled' && left > 0;
+                    return (
+                      <li key={a.id} className="tool-row">
+                        <span className="tool-main">
+                          <span className="strong">{`${creditNumber(a.number)} · ${inr2(a.amount)}`}</span>
+                          <span className="muted">{[formatDate(a.date), a.reference, a.used > 0 ? `${labels.pay.colUsed} ${inr2(a.used)}` : null].filter(Boolean).join(' · ')}</span>
+                          {recover && <span className="text-danger">{labels.pay.toRecover(inr2(left))}</span>}
+                        </span>
+                        {recover && can('purchase.edit') && <Button spacing="compact" onClick={() => setRefunding({ id: a.id, balance: left, vendorName: o.vendorName })}>{labels.pay.refund}</Button>}
+                      </li>
+                    );
+                  })}
                 </ul>
               </Panel>
             )}
@@ -886,6 +934,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           </>
         }
       />
+      {refunding && <RefundModal credit={refunding} onClose={() => setRefunding(null)} onDone={refresh} />}
       {sending && (
         <SendQuote
           again={!isDraft}
@@ -1022,7 +1071,6 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
     setRejected({});
   };
   const anything = open.some((i) => num(qty[i.id] ?? '') > 0 || num(rejected[i.id] ?? '') > 0);
-  const papers = [v.challanNumber, v.vehicleNumber, v.ewayBillNumber].filter(Boolean);
   return (
     <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false} width="medium">
       <ModalHeader>
@@ -1054,10 +1102,10 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
                 const unit = units.find((u) => u.key === i.unit)?.label ?? i.unit;
                 return (
                   <tr key={i.id}>
-                    <td>{i.description}</td>
-                    <td className="receive-due">{`${due} ${unit}`}</td>
-                    <td className="receive-num"><Textfield aria-label={`${t.acceptedQty}: ${i.description}`} inputMode="decimal" placeholder="0" value={qty[i.id] ?? ''} onChange={(e) => { const q = e.currentTarget.value; setQty((x) => ({ ...x, [i.id]: q })); }} /></td>
-                    <td className="receive-num"><Textfield aria-label={`${t.rejectedQty}: ${i.description}`} inputMode="decimal" placeholder="0" value={rejected[i.id] ?? ''} onChange={(e) => { const q = e.currentTarget.value; setRejected((x) => ({ ...x, [i.id]: q })); }} /></td>
+                    <td className="receive-item">{i.description}</td>
+                    <td className="receive-due" data-label={pv.stillDueCol}>{`${due} ${unit}`}</td>
+                    <td className="receive-num" data-label={t.acceptedQty}><Textfield aria-label={`${t.acceptedQty}: ${i.description}`} inputMode="decimal" placeholder="0" value={qty[i.id] ?? ''} onChange={(e) => { const q = e.currentTarget.value; setQty((x) => ({ ...x, [i.id]: q })); }} /></td>
+                    <td className="receive-num" data-label={t.rejectedQty}><Textfield aria-label={`${t.rejectedQty}: ${i.description}`} inputMode="decimal" placeholder="0" value={rejected[i.id] ?? ''} onChange={(e) => { const q = e.currentTarget.value; setRejected((x) => ({ ...x, [i.id]: q })); }} /></td>
                   </tr>
                 );
               })}
@@ -1075,19 +1123,10 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
             <p className="muted">{t.photosNeedProject}</p>
           )}
           <TextAreaField id="rc-notes" label={t.receiveNotes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={2} />
-          <div className="folds">
-            <details className="fold">
-              <summary>
-                <span className="fold-title">{pv.papers}</span>
-                <span className="fill">{papers.length ? papers.join(' · ') : pv.papersEmpty}</span>
-                <ChevronDownIcon label="" size="small" color="currentColor" />
-              </summary>
-              <div className="form-grid">
-                <TextField id="rc-challan" label={t.challan} value={v.challanNumber} onChange={(challanNumber) => setV({ ...v, challanNumber })} />
-                <TextField id="rc-vehicle" label={labels.pay.vehicleNumber} value={v.vehicleNumber} onChange={(vehicleNumber) => setV({ ...v, vehicleNumber: vehicleNumber.toUpperCase() })} />
-                <TextField id="rc-eway" label={labels.pay.ewayBill} inputMode="numeric" value={v.ewayBillNumber} onChange={(ewayBillNumber) => setV({ ...v, ewayBillNumber })} hint={labels.pay.ewayHint} />
-              </div>
-            </details>
+          <div className="form-grid">
+            <TextField id="rc-challan" label={t.challan} value={v.challanNumber} onChange={(challanNumber) => setV({ ...v, challanNumber })} />
+            <TextField id="rc-vehicle" label={labels.pay.vehicleNumber} value={v.vehicleNumber} onChange={(vehicleNumber) => setV({ ...v, vehicleNumber: vehicleNumber.toUpperCase() })} />
+            <TextField id="rc-eway" label={labels.pay.ewayBill} inputMode="numeric" value={v.ewayBillNumber} onChange={(ewayBillNumber) => setV({ ...v, ewayBillNumber })} />
           </div>
         </div>
       </ModalBody>
@@ -1136,7 +1175,7 @@ function SiteOrder({ data }: { data: PoDetail }) {
           </Fragment>
         ))}
       </dl>
-      <PhoneRows rows={items.map((i) => ({ key: i.id, title: i.description, meta: [i.hsnSac], amount: `${Number(i.quantity).toLocaleString('en-IN')} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}` }))} />
+      {o.status === 'draft' && <PhoneRows rows={items.map((i) => ({ key: i.id, title: i.description, meta: [i.hsnSac], amount: `${Number(i.quantity).toLocaleString('en-IN')} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}` }))} />}
     </Panel>
   );
 }
@@ -1232,10 +1271,12 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
                   </tr>
                 </>
               )}
-              <tr>
-                <td>{labels.quotes.roundOff}</td>
-                <td className="num">{inrSigned(totals.roundOff)}</td>
-              </tr>
+              {totals.roundOff !== 0 && (
+                <tr>
+                  <td>{labels.quotes.roundOff}</td>
+                  <td className="num">{inrSigned(totals.roundOff)}</td>
+                </tr>
+              )}
               <tr className="print-grand">
                 <td>{labels.quotes.total}</td>
                 <td className="num">{inr2(totals.total)}</td>

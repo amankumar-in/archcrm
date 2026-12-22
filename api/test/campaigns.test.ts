@@ -108,7 +108,7 @@ describe('WhatsApp campaigns', () => {
     expect((await call(app, owner, 'GET', '/api/inbox')).json().conversations).toHaveLength(0);
     const line = await db.execute(sql`select body, created_by from lead_activity where outcome = 'campaign'`);
     expect(line.rows).toEqual([{ body: 'Campaign: Diwali\n\nHi Ishaan, homes in your city get free design this month.', created_by: null }]);
-    expect((await call(app, owner, 'GET', '/api/notifications')).body).toContain('was sent');
+    expect((await call(app, owner, 'GET', '/api/notifications')).body).toContain(' was sent');
   });
 
   it('leaves out people who opted out, even after the campaign was scheduled', async () => {

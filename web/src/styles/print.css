@@ -150,6 +150,7 @@
 
 .print-signs {
   display: flex;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--ds-space-300);
   padding-block-start: var(--ds-space-300);
@@ -305,6 +306,7 @@
 
   .print-signs {
     flex-direction: column;
+    align-items: stretch;
   }
 }
 

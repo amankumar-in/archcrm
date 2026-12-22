@@ -144,22 +144,18 @@ button.phone-row-press {
   border-inline-start-color: var(--ds-border-warning);
 }
 
-/* The shared item table (components/ItemTable). Fixed, compact columns so the amount stays in view on a laptop and a
-   768 px tablet; on a phone every line becomes a card with labelled fields. */
+/* The shared item table (components/ItemTable). It lays itself out by the room it has, not by the screen: as a table
+   while the item still gets a readable width beside the number columns, else each line is a block with the item across
+   the top and its numbers under it (a narrow page column, a window, a phone). */
 .item-table-wrap {
   display: grid;
   gap: var(--ds-space-150);
   min-inline-size: 0;
+  container-type: inline-size;
 }
 
-.item-table-scroll {
-  overflow-x: auto;
-}
-
-/* The item column never shrinks below a readable width; narrow layouts scroll instead. */
 .item-table {
   inline-size: 100%;
-  min-inline-size: 36rem;
   border-collapse: collapse;
   table-layout: fixed;
   font: var(--ds-font-body);
@@ -238,10 +234,13 @@ button.phone-row-press {
   display: flex;
   align-items: center;
   gap: var(--ds-space-100);
-  max-inline-size: 13rem;
   color: var(--ds-text-subtle);
   font: var(--app-font-detail);
   white-space: nowrap;
+}
+
+.item-hsn > :not(span) {
+  flex: 0 0 8rem;
 }
 
 .item-cell-select .field > label {
@@ -269,11 +268,7 @@ button.phone-row-press {
   min-inline-size: 12rem;
 }
 
-@media (width <= 767px) {
-  .item-table {
-    min-inline-size: 0;
-  }
-
+@container (width < 48rem) {
   .item-table,
   .item-table tbody,
   .item-table tr,
@@ -288,7 +283,7 @@ button.phone-row-press {
   .item-table tr {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
     gap: var(--ds-space-075) var(--ds-space-100);
     padding: var(--ds-space-100);
     margin-block-end: var(--ds-space-100);
@@ -407,10 +402,79 @@ dl.quote-totals {
   white-space: nowrap;
 }
 
+/* On a phone each line is the item's name across the top, then what is due and the two counts. */
+@media (width <= 599px) {
+  .receive-table thead {
+    display: none;
+  }
+
+  .receive-table,
+  .receive-table tbody {
+    display: block;
+  }
+
+  .receive-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ds-space-050) var(--ds-space-100);
+    padding-block: var(--ds-space-100);
+    border-block-end: var(--ds-border-width) solid var(--ds-border);
+  }
+
+  .receive-table td,
+  .receive-table .receive-num,
+  .receive-table .receive-due {
+    inline-size: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .receive-table .receive-item {
+    grid-column: 1 / -1;
+  }
+
+  .receive-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ds-text-subtle);
+    font: var(--app-font-detail);
+  }
+}
+
 .receive-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-100);
+}
+
+/* A vendor's sections wrap to a second line rather than being cut off at the edge. */
+.vendor-tabs .tabs-scroll {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+/* Under a bill line: what the order said. */
+.order-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050) var(--ds-space-150);
+  font: var(--app-font-detail);
+}
+
+/* A bill's lines fit the column they are in; the figures stay whole. */
+.budget-table.bill-lines {
+  min-inline-size: 0;
+}
+
+.bill-lines .num {
+  white-space: nowrap;
+}
+
+/* Quantity and its unit are one line. */
+.mr-qty-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-150);
 }

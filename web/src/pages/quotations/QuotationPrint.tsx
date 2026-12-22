@@ -94,7 +94,7 @@ export function SharedQuotation() {
 }
 
 /** Draw a signature with finger or mouse (PandaDoc's e-signature); gives a PNG data URL. */
-export function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
+export function SignaturePad({ onChange, error }: { onChange: (dataUrl: string | null) => void; error?: string | undefined }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -111,7 +111,7 @@ export function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) 
   };
   return (
     <div className="field">
-      <span className="field-label">{t.signHere}</span>
+      <span className="field-label">{t.signHere}<span className="required" aria-hidden="true"> *</span></span>
       <canvas
         ref={ref}
         className="signature-pad"
@@ -150,6 +150,7 @@ export function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) 
           {t.clearSignature}
         </Button>
       </span>
+      {error && <span className="field-error" role="alert">{error}</span>}
     </div>
   );
 }
@@ -162,6 +163,8 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   const items = firm.quoteHideZero ? data.items.filter((i) => lineAmount(i) > 0) : data.items;
   // A column of nothing only squeezes the rest.
   const discounted = items.some((i) => Number(i.discountPercent) > 0 || Number((i as { discountAmount?: number | null }).discountAmount ?? 0) > 0);
+  const coded = items.some((i) => i.hsnSac);
+  const columns = 6 + (discounted ? 1 : 0) + (coded ? 1 : 0);
   const template = firm.quoteTemplate ?? 'standard';
   const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment, shipping: { amount: Number(q.shipping ?? 0), gstRate: Number(q.shippingGstRate ?? 18) } });
   // The same steps and rupees as the client's page, the project and its invoices.
@@ -174,6 +177,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
   const roomName = (section: string) => section || t.unsectioned;
   const taxed = totals.taxBreakup.filter((b) => b.rate > 0);
+  const oneRate = (half: number) => (taxed.length === 1 ? ` ${taxed[0]!.rate / half}%` : '');
   const numbered = new Map(items.map((i, index) => [i, index + 1]));
   // Number lines in printed order (room by room).
   let counter = 0;
@@ -211,7 +215,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           {q.siteAddress && oneLineAddress(q.siteAddress) !== oneLineAddress(q.clientAddress) && <p>{`${t.siteAddress}: ${oneLineAddress(q.siteAddress)}`}</p>}
           {q.clientGstin && <p>{`GSTIN ${q.clientGstin}`}</p>}
           {q.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(q.placeOfSupply)}`}</p>}
-          {q.title && q.title !== t.printTitle && (
+          {q.title && q.title !== t.printTitle && q.title !== q.clientName && (
             <p className="print-title">
               {`${t.subject}: `}
               <span className="print-strong">{q.title}</span>
@@ -250,7 +254,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
             <tr>
               <th>{t.sno}</th>
               <th>{t.description}</th>
-              <th>{t.hsn}</th>
+              {coded && <th>{t.hsn}</th>}
               <th className="num">{t.qty}</th>
               <th className="num">{t.rate}</th>
               {discounted && <th className="num">{t.discount}</th>}
@@ -263,7 +267,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
               <Fragment key={room.section || '_'}>
                 {sectioned && (
                   <tr className="print-section">
-                    <td colSpan={discounted ? 8 : 7}>{roomName(room.section)}</td>
+                    <td colSpan={columns}>{roomName(room.section)}</td>
                   </tr>
                 )}
                 {items
@@ -277,7 +281,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                         {i.optional && <span className="print-sub">{` · ${i.selected === false ? t.optionalNotIncluded : t.optional}`}</span>}
                         {i.details && <span className="print-details">{i.details}</span>}
                       </td>
-                      <td className="print-cell-meta" data-label={i.hsnSac ? t.hsn : undefined}>{i.hsnSac ?? ''}</td>
+                      {coded && <td className="print-cell-meta" data-label={i.hsnSac ? t.hsn : undefined}>{i.hsnSac ?? ''}</td>}
                       <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
                       <td className="num print-cell-meta" data-label="×">{inr2(i.rate)}</td>
                       {discounted && <td className={i.discountPercent ? 'num print-cell-meta' : 'num print-cell-empty'} data-label={i.discountPercent ? t.discount : undefined}>{i.discountPercent ? `${i.discountPercent}%` : ''}</td>}
@@ -287,7 +291,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                   ))}
                 {sectioned && (
                   <tr className="print-subtotal">
-                    <td colSpan={discounted ? 7 : 6}>{`${t.sectionTotal}: ${roomName(room.section)}`}</td>
+                    <td colSpan={columns - 1}>{`${t.sectionTotal}: ${roomName(room.section)}`}</td>
                     <td className="num">{inr2(room.amount)}</td>
                   </tr>
                 )}
@@ -296,7 +300,8 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           </tbody>
         </table>
 
-        {taxed.length > 0 && template !== 'compact' && (
+        {/* With one rate the totals below already say it all. */}
+        {taxed.length > 1 && template !== 'compact' && (
           <section className="print-tax">
             <h3>{t.taxTable}</h3>
             <table className="print-table">
@@ -370,17 +375,17 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
               )}
               {totals.interState ? (
                 <tr>
-                  <td>{t.igst}</td>
+                  <td>{t.igst + oneRate(1)}</td>
                   <td className="num">{inr2(totals.igst)}</td>
                 </tr>
               ) : (
                 <>
                   <tr>
-                    <td>{t.cgst}</td>
+                    <td>{t.cgst + oneRate(2)}</td>
                     <td className="num">{inr2(totals.cgst)}</td>
                   </tr>
                   <tr>
-                    <td>{t.sgst}</td>
+                    <td>{t.sgst + oneRate(2)}</td>
                     <td className="num">{inr2(totals.sgst)}</td>
                   </tr>
                 </>
@@ -418,8 +423,10 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                 <tbody>
                   {steps.map((x) => (
                     <tr key={x.label}>
-                      <td>{`${x.percent}% ${x.label}`}</td>
-                      <td className="num">{x.received > 0 ? (x.received + 0.5 >= x.amount ? t.cq.paid : t.cq.paidPart(inr2(x.received))) : ''}</td>
+                      <td>
+                        {`${x.percent}% ${x.label}`}
+                        {x.received > 0 && <span className="print-sub">{` · ${x.received + 0.5 >= x.amount ? t.cq.paid : t.cq.paidPart(inr2(x.received))}`}</span>}
+                      </td>
                       <td className="num">{inr2(x.amount)}</td>
                     </tr>
                   ))}

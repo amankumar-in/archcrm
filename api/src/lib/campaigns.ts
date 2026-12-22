@@ -45,7 +45,7 @@ export const reasonFor = (code: number | undefined) => (code ? (personReasons[co
 
 const link = (c: Campaign) => `/app/campaigns/${c.id}`;
 const tell = (c: Campaign, action: string, snippet?: string) =>
-  notify([c.sentBy ?? c.createdBy], { workspaceId: c.workspaceId, actorId: null, kind: 'campaign', action, recordType: 'campaign', recordLabel: c.name, link: link(c), snippet });
+  notify([c.sentBy ?? c.createdBy], { workspaceId: c.workspaceId, actorId: null, kind: 'campaign', action: `Campaign ${c.name} ${action}`, recordType: 'campaign', recordLabel: c.name, link: link(c), snippet });
 
 /** Back to a draft, with the reason on the campaign and in the sender's notifications. */
 async function handBack(c: Campaign, note: string) {

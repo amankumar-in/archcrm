@@ -235,7 +235,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
       : kind !== 'open'
         ? editAny ? { key: 'reopen', node: <Button appearance="primary" onClick={() => void mover.reopen(subject, lastOpen(activities))}>{labels.lost.reopen}</Button> } : null
         : quote?.status === 'accepted' && stage && mover.mayMove(subject, pipeline.stages.find((s) => s.kind === 'won')!)
-          ? { key: 'book', node: <Button appearance="primary" onClick={() => void mover.move(subject, pipeline.stages.find((s) => s.kind === 'won')!)}>{p.book}</Button> }
+          ? { key: 'book', node: <Button appearance="primary" onClick={() => void mover.move(subject, pipeline.stages.find((s) => s.kind === 'won')!)}>{can('projects.create') ? labels.projects.start : p.book}</Button> }
           : quote && can('quotations.view')
             ? { key: 'quote', node: <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/quotations/${quote.id}`}>{p.openQuote(quoteNumber(quote.number, quote.version))}</LinkButton> }
             : !visits.length && can('site_visits.create')

@@ -1,4 +1,4 @@
-import { among, peopleFor, sees } from '../lib/record-access.js';
+import { among, peopleFor, sees, projectScope } from '../lib/record-access.js';
 import { cleanAddress } from '../lib/address.js';
 import { resolveLinks } from '../lib/spine.js';
 import { likeTerm, recordNumber } from '../lib/search.js';
@@ -204,7 +204,7 @@ async function clientChoices(ctx: WorkspaceContext, q: string) {
   const phoneLike = digits.length >= 4 ? `%${digits}%` : null;
   const ws = ctx.workspace.id;
   const see = (p: 'contacts.view' | 'leads.view' | 'deals.view' | 'projects.view') => ctx.permissions.has(p);
-  const liveProject = and(eq(project.workspaceId, ws), among(ctx, project.managerId, project.supervisorId, project.createdBy), inArray(project.status, ['planning', 'in_progress', 'on_hold']))!;
+  const liveProject = and(eq(project.workspaceId, ws), projectScope(ctx), inArray(project.status, ['planning', 'in_progress', 'on_hold']))!;
   const openDeal = and(dealBase(ctx), eq(pipelineStage.kind, 'open'))!;
   const people = see('contacts.view')
     ? await db
@@ -265,7 +265,7 @@ async function clientOfRecord(ctx: WorkspaceContext, of: { leadId?: string; deal
     return all.find((c) => 'contactId' in c && c.contactId === p.id) ?? { contactId: p.id, name: p.name, phone: p.phone, area: [p.address, p.city].filter(Boolean).join(', ') || undefined, works: [] };
   }
   if (of.projectId) {
-    const [p] = await db.select().from(project).where(and(eq(project.id, of.projectId), eq(project.workspaceId, ws), among(ctx, project.managerId, project.supervisorId, project.createdBy)));
+    const [p] = await db.select().from(project).where(and(eq(project.id, of.projectId), eq(project.workspaceId, ws), projectScope(ctx)));
     if (!p) throw notFound('Project');
     return { projectId: p.id, contactId: p.contactId ?? undefined, name: p.clientName, ref: `P-${String(p.number).padStart(4, '0')}`, phone: p.clientPhone, area: p.siteAddress ?? undefined };
   }
@@ -490,7 +490,7 @@ export async function visitRoutes(app: FastifyInstance) {
     // Someone who books a visit is past the first calls: the lead moves to the firm's Site visit stage.
     if (leadId && !body.dealId && !body.projectId && salesPurposes.has(body.purpose)) await moveAlong(ctx, leadId, 'site visit');
     await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
-    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a site visit', recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: [istDateTime.format(created.scheduledAt), purposeLabel(created.purpose), created.instructions].filter(Boolean).join(' · ').slice(0, 300) });
+    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you the site visit to ${created.contactName}, ${istDateTime.format(created.scheduledAt)}`, recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: [purposeLabel(created.purpose), created.instructions].filter(Boolean).join(' · ').slice(0, 300) });
     return reply.code(201).send({ visit: created, newLead });
   });
 
@@ -635,7 +635,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (body.nextStep) {
       const to = body.nextFor ?? ctx.user.id;
       const made = await addTaskFor(ctx.workspace.id, ctx.user.id, { title: body.nextStep.slice(0, 200), dueAt: null, assignedTo: to, leadId: current.leadId, dealId: current.dealId, projectId: current.projectId, contactId: current.contactId });
-      await notify([to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: `T-${made.number} ${made.title}`, link: `/app/tasks?task=${made.id}`, snippet: `After ${visitNumber(current.number)}, ${current.contactName}` });
+      await notify([to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you “${made.title}” for ${current.contactName}`, recordType: 'task', recordLabel: `T-${made.number} ${made.title}`, link: `/app/tasks?task=${made.id}`, snippet: 'After the site visit' });
     }
     // A rescheduled visit books the next one at once, with the same people, site and notes, so it shows on the calendar.
     let next: typeof siteVisit.$inferSelect | null = null;
@@ -649,6 +649,11 @@ export async function visitRoutes(app: FastifyInstance) {
     if (next) await db.update(warrantyClaim).set({ visitId: next.id }).where(eq(warrantyClaim.visitId, current.id));
     else if (body.result === 'cancelled' || body.result === 'client_absent') await reopenClaim(current.id);
     if (body.result === 'cancelled') await visitFellThrough(ctx, current);
+    // Whoever is selling the job hears that the sizes are in.
+    if (updated!.status === 'completed' && current.leadId && !current.projectId) {
+      const [l] = await db.select({ ownerId: lead.ownerId, name: lead.name, number: lead.number }).from(lead).where(eq(lead.id, current.leadId));
+      if (l) await notify([l.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'status', action: `finished the site visit to ${l.name}`, recordType: 'visit', recordLabel: `${visitNumber(current.number)} ${l.name}`, link: `/app/leads/${current.leadId}`, snippet: body.outcome ?? null });
+    }
     return { visit: updated, next };
   });
 

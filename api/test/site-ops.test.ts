@@ -34,9 +34,11 @@ describe('site operations', () => {
     expect(made.statusCode).toBe(201);
     const mr = made.json().request;
     expect(mr).toMatchObject({ number: 1, status: 'requested' });
-    // Site staff can't approve, and an order needs an approved request.
+    // Site staff can't approve. A rejected request can't be ordered; ordering a waiting one approves it.
     expect((await call(app, supervisor, 'PATCH', `/api/material-requests/${mr.id}`, { action: 'approve' })).statusCode).toBe(403);
-    expect((await call(app, owner, 'POST', '/api/purchase-orders', { vendorId, fromRequest: mr.id })).statusCode).toBe(400);
+    const no = (await call(app, supervisor, 'POST', '/api/material-requests', { projectId, items: [{ description: 'Teak veneer', unit: 'sheet', quantity: 2 }] })).json().request;
+    await call(app, owner, 'PATCH', `/api/material-requests/${no.id}`, { action: 'reject', reason: 'In stock' });
+    expect((await call(app, owner, 'POST', '/api/purchase-orders', { vendorId, fromRequest: no.id })).statusCode).toBe(400);
     expect((await call(app, owner, 'PATCH', `/api/material-requests/${mr.id}`, { action: 'reject' })).statusCode).toBe(400);
     expect((await call(app, owner, 'PATCH', `/api/material-requests/${mr.id}`, { action: 'approve' })).json().request.status).toBe('approved');
 
@@ -46,7 +48,7 @@ describe('site operations', () => {
     expect(detail.items).toHaveLength(1);
     expect(detail.items[0]).toMatchObject({ description: 'BWP plywood 18 mm', unit: 'sheet', quantity: 20, rateEstimated: true });
     const list = (await call(app, supervisor, 'GET', `/api/material-requests?projectId=${projectId}`)).json().requests;
-    expect(list[0]).toMatchObject({ status: 'ordered', purchaseOrderId: po.id });
+    expect(list.find((r: { id: string }) => r.id === mr.id)).toMatchObject({ status: 'ordered', purchaseOrderId: po.id });
     expect((await call(app, owner, 'POST', '/api/purchase-orders', { vendorId, fromRequest: mr.id })).statusCode).toBe(400);
 
     // Price and send it, then the site receives 18 sheets: that is the stock on site.

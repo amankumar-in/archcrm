@@ -60,3 +60,50 @@ describe('home and menu figures', () => {
     expect((await call(app, owner, 'GET', '/api/figures/menu')).json().tasks).toBe(before - 1);
   });
 });
+
+describe('client updates', () => {
+  it('shows a client’s yes first, says it in words, and drops it once the job is started', async () => {
+    const { owner, member } = await firmWithMember(app, 'sales');
+    await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH' });
+    const lead = (await call(app, member, 'POST', '/api/leads', { name: 'Lakshmi Iyengar', phone: '9822000101', source: 'referral' })).json().lead;
+    const q = (await call(app, member, 'POST', '/api/quotations', { leadId: lead.id })).json().quotation;
+    const saved = await call(app, member, 'PUT', `/api/quotations/${q.id}`, { title: 'Iyengar 2 BHK', quoteDate: q.quoteDate, placeOfSupply: 'MH', clientName: 'Lakshmi Iyengar', items: [{ section: '', description: 'Kitchen', unit: 'lumpsum', quantity: 1, rate: 100000, gstRate: 18 }] });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const { token } = (await call(app, member, 'POST', `/api/quotations/${q.id}/share`, {})).json();
+    const said = await app.inject({ method: 'POST', url: `/api/public/quotations/${token}/decision`, payload: { decision: 'accepted', name: 'Lakshmi Iyengar' } });
+    expect(said.statusCode, said.body).toBe(200);
+
+    for (const who of [owner, member]) {
+      const home = (await call(app, who, 'GET', '/api/dashboard/home')).json();
+      expect(home.updates).toEqual([expect.objectContaining({ kind: 'accepted', name: 'Lakshmi Iyengar', amount: 118000, quotationId: q.id })]);
+      const bell = (await call(app, who, 'GET', '/api/notifications')).json().notifications;
+      const note = bell.find((n: { kind: string }) => n.kind === 'accepted');
+      expect(note).toMatchObject({ action: 'Lakshmi Iyengar accepted the quotation, ₹1,18,000', actorName: null, fromClient: true, step: { kind: 'accepted', quotationId: q.id } });
+    }
+    // The lead keeps its stage and says the quotation is accepted; no staff name is put on what the client did.
+    const row = (await call(app, member, 'GET', '/api/lead-path')).json().leads.find((r: { leadId: string }) => r.leadId === lead.id);
+    expect(row).toMatchObject({ stageName: 'Quotation sent', quoteAccepted: true });
+    const notes = (await pool.query(`select a.created_by from deal_activity a join deal d on d.id = a.deal_id where d.lead_id = $1 and a.body like '%accepted%'`, [lead.id])).rows;
+    expect(notes).toEqual([{ created_by: null }]);
+
+    const dealId = (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json().quotation.dealId;
+    const started = await call(app, owner, 'POST', '/api/projects', { dealId });
+    expect(started.statusCode, started.body).toBeLessThan(300);
+    const after = (await call(app, owner, 'GET', '/api/dashboard/home')).json();
+    expect(after.updates).toEqual([]);
+  });
+
+  it('keeps a client’s no on Home until someone has rung them', async () => {
+    const { owner } = await firmWithMember(app, 'accounts');
+    await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH' });
+    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Sunita Bhosale', phone: '9822000102', source: 'referral' })).json().lead;
+    const q = (await call(app, owner, 'POST', '/api/quotations', { leadId: lead.id })).json().quotation;
+    await call(app, owner, 'PUT', `/api/quotations/${q.id}`, { title: 'x', quoteDate: q.quoteDate, placeOfSupply: 'MH', clientName: 'Sunita Bhosale', items: [{ section: '', description: 'Kitchen', unit: 'lumpsum', quantity: 1, rate: 100000, gstRate: 18 }] });
+    const { token } = (await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).json();
+    await app.inject({ method: 'POST', url: `/api/public/quotations/${token}/decision`, payload: { decision: 'rejected', name: 'Sunita Bhosale' } });
+    const updates = async () => (await call(app, owner, 'GET', '/api/dashboard/home')).json().updates;
+    expect(await updates()).toEqual([expect.objectContaining({ kind: 'declined', leadId: lead.id })]);
+    await call(app, owner, 'POST', `/api/leads/${lead.id}/activities`, { type: 'call', outcome: 'connected' });
+    expect(await updates()).toEqual([]);
+  });
+});

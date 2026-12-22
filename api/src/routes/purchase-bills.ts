@@ -139,6 +139,31 @@ function ageing(b: { status: string; dueDate: string | null; billDate: string; t
 const ATTACH_MAX = 20 * 1024 * 1024;
 const attachTypes: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
 
+/** Advances paid against an order go towards its new bill. */
+async function applyAdvances(ctx: WorkspaceContext, bill: typeof purchaseBill.$inferSelect, orderId: string) {
+  const advances = await openCredits(ctx.workspace.id, { orderId, kind: 'advance' });
+  let due = r2(bill.total - bill.tdsAmount);
+  for (const a of advances) {
+    if (due <= 0) break;
+    const use = r2(Math.min(a.balance, due));
+    await db.insert(purchaseBillPayment).values({ billId: bill.id, amount: use, tds: 0, paidOn: bill.billDate, mode: 'advance', creditId: a.id, reference: `Advance ${creditNumber(a.number)}`, createdBy: ctx.user.id });
+    due = r2(due - use);
+    await logPurchase(ctx.workspace.id, 'bill', bill.id, `${rupees(use)} of advance ${creditNumber(a.number)} applied`, ctx.user.id);
+  }
+  if (advances.length) await settle(bill.id);
+}
+
+/** A vendor's invoice is entered once: the same number from the same vendor again is the same paper. */
+async function notEnteredTwice(workspaceId: string, vendorId: string | null, vendorBillNumber: string | null, billId?: string) {
+  if (!vendorId || !vendorBillNumber) return;
+  const [same] = await db
+    .select({ number: purchaseBill.number })
+    .from(purchaseBill)
+    .where(and(eq(purchaseBill.workspaceId, workspaceId), eq(purchaseBill.vendorId, vendorId), sql`lower(${purchaseBill.vendorBillNumber}) = ${vendorBillNumber.toLowerCase()}`, sql`${purchaseBill.status} <> 'void'`, billId ? sql`${purchaseBill.id} <> ${billId}` : undefined))
+    .limit(1);
+  if (same) throw badRequest(`${billNumber(same.number)} already has this vendor's bill ${vendorBillNumber}.`);
+}
+
 /** Convert to bill: the received (or else ordered) quantities not yet billed, at the order's rates. The vendor's
  *  usual terms and TDS apply, and advances paid against the order are used up first (Zoho: apply advance to bill).
  *  A bill the vendor sent from their link brings its number, date and file. */
@@ -170,23 +195,24 @@ export async function billFromOrder(ctx: WorkspaceContext, orderId: string, opts
     await syncBilled(o.id);
     await logPurchase(ctx.workspace.id, 'bill', created.id, `Bill created from ${`PO-${String(o.number).padStart(4, '0')}`}`, ctx.user.id);
     await logPurchase(ctx.workspace.id, 'order', o.id, `Converted to ${billNumber(created.number)}`, ctx.user.id);
-    // Advances paid against this order go towards the new bill.
-    const advances = await openCredits(ctx.workspace.id, { orderId: o.id, kind: 'advance' });
-    let due = r2(created.total - created.tdsAmount);
-    for (const a of advances) {
-      if (due <= 0) break;
-      const use = r2(Math.min(a.balance, due));
-      await db.insert(purchaseBillPayment).values({ billId: created.id, amount: use, tds: 0, paidOn: date, mode: 'advance', creditId: a.id, reference: `Advance ${creditNumber(a.number)}`, createdBy: ctx.user.id });
-      due = r2(due - use);
-      await logPurchase(ctx.workspace.id, 'bill', created.id, `${rupees(use)} of advance ${creditNumber(a.number)} applied`, ctx.user.id);
-    }
-    if (advances.length) await settle(created.id);
+    await applyAdvances(ctx, created, o.id);
     return created;
 }
 
 /** Records a bill from a vendor. Used by the bill form and by commission owed to a referrer. */
-export async function createBill(ctx: WorkspaceContext, raw: unknown, extra: { vendorId?: string | null; projectId?: string | null }) {
+export async function createBill(ctx: WorkspaceContext, raw: unknown, extra: { vendorId?: string | null; projectId?: string | null; orderId?: string | null }) {
   const body = billBody.parse(raw);
+  // Billed against an order: its vendor and project, and each line tied to the line it bills.
+  let order: typeof purchaseOrder.$inferSelect | undefined;
+  let orderLines = new Set<string>();
+  if (extra.orderId) {
+    [order] = await db.select().from(purchaseOrder).where(and(eq(purchaseOrder.id, extra.orderId), eq(purchaseOrder.workspaceId, ctx.workspace.id)));
+    if (!order) throw badRequest('That purchase order does not exist.');
+    if (order.status === 'draft' || order.status === 'pending_approval' || order.status === 'cancelled') throw badRequest('Send the order before billing it.');
+    extra.vendorId = order.vendorId ?? extra.vendorId;
+    extra.projectId = extra.projectId ?? order.projectId;
+    orderLines = new Set((await db.select({ id: purchaseOrderItem.id }).from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, order.id))).map((l) => l.id));
+  }
   if (extra.vendorId) {
     const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, extra.vendorId), eq(contact.workspaceId, ctx.workspace.id)));
     if (!c) throw badRequest('That vendor does not exist.');
@@ -201,19 +227,25 @@ export async function createBill(ctx: WorkspaceContext, raw: unknown, extra: { v
   const header = { ...body, paymentTermsDays: body.paymentTermsDays ?? (body.dueDate ? null : (terms?.paymentTermsDays ?? null)), tdsSection: body.tdsSection ?? terms?.tdsSection ?? null, tdsRate: body.tdsRate ?? terms?.tdsRate ?? null };
   const dueDate = dueFor(header);
   if (dueDate && dueDate < header.billDate) throw badRequest('The due date must be on or after the bill date.');
+  await notEnteredTwice(ctx.workspace.id, extra.vendorId ?? null, header.vendorBillNumber);
   const { items, tdsAmount: _t, ...fields } = header;
-  const { totals, stored } = billTotals(items, (await firmFor(ctx, extra.projectId)).state, header.vendorState, header);
+  const { totals, stored } = billTotals(items, order ? (await firmAt(ctx.workspace, order.branchId)).state : (await firmFor(ctx, extra.projectId)).state, header.vendorState, header);
   const created = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bill:${ctx.workspace.id}`}))`);
     const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseBill.number}), 0)::int` }).from(purchaseBill).where(eq(purchaseBill.workspaceId, ctx.workspace.id));
     const [b] = await tx
       .insert(purchaseBill)
-      .values({ ...fields, dueDate, workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, vendorId: extra.vendorId ?? null, projectId: extra.projectId ?? null, costCode: fields.costCode ?? items.find((i) => i.costCode)?.costCode ?? null, ...stored, createdBy: ctx.user.id })
+      .values({ ...fields, dueDate, workspaceId: ctx.workspace.id, number: (max?.n ?? 0) + 1, orderId: order?.id ?? null, vendorId: extra.vendorId ?? null, projectId: extra.projectId ?? null, costCode: fields.costCode ?? items.find((i) => i.costCode)?.costCode ?? null, ...stored, createdBy: ctx.user.id })
       .returning();
-    await tx.insert(purchaseBillItem).values(items.map((i, position) => ({ ...i, orderItemId: null, billId: b!.id, position, amount: lineAmount(i) })));
+    await tx.insert(purchaseBillItem).values(items.map((i, position) => ({ ...i, orderItemId: i.orderItemId && orderLines.has(i.orderItemId) ? i.orderItemId : null, billId: b!.id, position, amount: lineAmount(i) })));
     return b!;
   });
   await logPurchase(ctx.workspace.id, 'bill', created.id, `Bill created for ${rupees(totals.total)}`, ctx.user.id);
+  if (order) {
+    await syncBilled(order.id);
+    await logPurchase(ctx.workspace.id, 'order', order.id, `Billed as ${billNumber(created.number)}`, ctx.user.id);
+    await applyAdvances(ctx, created, order.id);
+  }
   return created;
 }
 
@@ -332,7 +364,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.create');
     money(ctx);
-    const extra = z.object({ vendorId: z.uuid().nullish(), projectId: z.uuid().nullish() }).parse(request.body);
+    const extra = z.object({ vendorId: z.uuid().nullish(), projectId: z.uuid().nullish(), orderId: z.uuid().nullish() }).parse(request.body);
     return reply.code(201).send({ bill: await createBill(ctx, request.body, extra) });
   });
 
@@ -371,6 +403,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       items,
       payments: payments.map(({ p, byName }) => ({ ...p, byName })),
       order: order ?? null,
+      orderLines: b.orderId ? await db.select({ id: purchaseOrderItem.id, rate: purchaseOrderItem.rate, quantity: purchaseOrderItem.quantity, receivedQty: purchaseOrderItem.receivedQty, billedQty: purchaseOrderItem.billedQty }).from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, b.orderId)) : [],
       project: proj ?? null,
       interState,
       paymentModes,
@@ -394,6 +427,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     const body = billBody.parse(request.body);
     const dueDate = dueFor(body);
     if (dueDate && dueDate < body.billDate) throw badRequest('The due date must be on or after the bill date.');
+    await notEnteredTwice(ctx.workspace.id, b.vendorId, body.vendorBillNumber, b.id);
     const { items, tdsAmount: _t, ...header } = body;
     const { totals, stored } = billTotals(items, (await firmAt(ctx.workspace, b.branchId)).state, header.vendorState, body);
     // A bill with payments can still be corrected, but not below what has been paid on it.
@@ -442,7 +476,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     assertCan(ctx, 'purchase.edit');
     money(ctx);
     const body = z
-      .object({ paidOn: z.iso.date(), mode: z.enum(paymentModes), paidThrough: text(60), lines: z.array(z.object({ billId: z.uuid(), amount: z.number().min(0), reference: text(80) })).min(1).max(200) })
+      .object({ paidOn: z.iso.date(), mode: z.enum(paymentModes), paidThrough: text(60), note: text(500), lines: z.array(z.object({ billId: z.uuid(), amount: z.number().min(0), reference: text(80) })).min(1).max(200) })
       .parse(request.body);
     if (body.paidOn > istToday()) throw badRequest('A payment cannot be in the future.');
     const lines = body.lines.filter((l) => l.amount > 0);
@@ -456,7 +490,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     });
     await db.transaction(async (tx) => {
       let n = await nextPaymentMadeNumber(ctx.workspace.id);
-      for (const l of lines) await tx.insert(purchaseBillPayment).values({ number: n++, billId: l.billId, amount: r2(l.amount), tds: 0, paidOn: body.paidOn, mode: body.mode, paidThrough: body.paidThrough, reference: l.reference, createdBy: ctx.user.id });
+      for (const l of lines) await tx.insert(purchaseBillPayment).values({ number: n++, billId: l.billId, amount: r2(l.amount), tds: 0, paidOn: body.paidOn, mode: body.mode, paidThrough: body.paidThrough, reference: l.reference, note: body.note, createdBy: ctx.user.id });
     });
     for (const [i, l] of lines.entries()) {
       await settle(l.billId);
@@ -658,7 +692,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       .values({ workspaceId: o.workspaceId, orderId: o.id, billNumber: b.billNumber, billDate: b.billDate, amount: b.amount, fileKey: key, fileName: file.filename.slice(0, 200) || `bill.${ext}`, fileType: file.mimetype, fileSize: size, submittedBy: b.name })
       .returning();
     await logPurchase(o.workspaceId, 'order', o.id, `Vendor sent bill ${b.billNumber} for ${rupees(b.amount)}`, null);
-    await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, kind: 'payment', action: 'sent a bill', recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: `${b.billNumber}, ${rupees(b.amount)}` }).catch(() => undefined);
+    await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, kind: 'payment', action: `${o.vendorName} sent a bill of ${rupees(b.amount)}`, recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: `${b.billNumber}, order PO-${String(o.number).padStart(4, '0')}` }).catch(() => undefined);
     return reply.code(201).send({ ok: true, id: row!.id });
   });
 
@@ -721,7 +755,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     const body = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), deliveryDate: z.iso.date() }).parse(request.body);
     if (body.deliveryDate < istToday()) throw badRequest('Choose a delivery date from today on.');
     await db.update(purchaseOrder).set({ acknowledgedAt: now(), acknowledgedBy: body.name, vendorDeliveryDate: body.deliveryDate, declinedAt: null, declineReason: null }).where(eq(purchaseOrder.id, o.id));
-    await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, channel: 'watching', kind: 'accepted', action: 'acknowledged by the vendor', recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: `${body.name}, delivery ${body.deliveryDate}` });
+    await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, kind: 'accepted', action: `${o.vendorName} accepted order PO-${String(o.number).padStart(4, '0')}, delivery ${body.deliveryDate.split('-').reverse().join('/')}`, recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: body.name });
     return { ok: true };
   });
 

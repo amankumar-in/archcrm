@@ -157,6 +157,8 @@ export interface ProjectReceipt {
   /** What it settled: the money, TDS and bank charges. */
   value: number;
   tds: number;
+  bankCharges: number;
+  depositTo: string | null;
   amount: number;
   receivedOn: string;
   mode: string;
@@ -189,7 +191,7 @@ export async function schedule(p: { id: string; contractValue: number | null }, 
 /** Each payment from the client on a project, once, newest first. An advance used on two steps gives a row for each. */
 export async function projectReceipts(projectId: string, on: On = db): Promise<ProjectReceipt[]> {
   const r = await rows<ProjectReceipt>(sql`
-    select r.id, r.src, coalesce(pp.number, ip.number, a.number) as number, r.milestone_id as "milestoneId", r.invoice_id as "invoiceId", r.extra, ${loose}, r.refunded::float as refunded, r.amount::float as value, coalesce(pp.tds, ip.tds, 0)::float as tds,
+    select r.id, r.src, coalesce(pp.number, ip.number, a.number) as number, r.milestone_id as "milestoneId", r.invoice_id as "invoiceId", r.extra, ${loose}, r.refunded::float as refunded, r.amount::float as value, coalesce(pp.tds, ip.tds, 0)::float as tds, coalesce(pp.bank_charges, ip.bank_charges, 0)::float as "bankCharges", coalesce(pp.deposit_to, ip.deposit_to, a.deposit_to) as "depositTo",
       (case when r.src = 'p' then pp.amount when r.src = 'i' then ip.amount else r.amount + r.refunded end)::float as amount, r.received_on::text as "receivedOn",
       coalesce(pp.mode, ip.mode, a.mode) as mode, coalesce(pp.reference, ip.reference, a.reference) as reference,
       coalesce(pp.note, ip.note, inv.number, a.description) as note, u.name as "byName"

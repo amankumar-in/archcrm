@@ -1,3 +1,4 @@
+import { RecordLink } from '../../components/RecordLink';
 import { ListSearch } from '../../components/ListSearch';
 import { BottomSheet, ChipRow } from '../../components/Phone';
 import { PeopleMenu, usePeopleText } from '../../components/People';
@@ -29,7 +30,7 @@ import {
 } from '@dnd-kit/core';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { activeWorkspace, api } from '../../lib/api';
 import { useMembers } from '../../lib/leads';
@@ -1109,7 +1110,7 @@ function TaskTable({ data, onOpen, onDone, mine, byPerson, toolbar, search }: { 
             value: (x) => recordName(x),
             render: (x) => {
               const l = linked(x);
-              return l.to ? <Link to={l.to} onClick={(e) => e.stopPropagation()}>{l.label}</Link> : null;
+              return l.to ? <RecordLink to={l.to} onClick={(e) => e.stopPropagation()}>{l.label}</RecordLink> : null;
             },
           },
           { key: 'status', label: b.status, value: (x) => statusName(x.statusId), filter: data.statuses.map((s) => ({ value: s.name, label: s.name })), render: (x) => <span className={`tp-status-opt cat-${status(x)?.category ?? 'todo'}`}>{statusName(x.statusId)}</span> },

@@ -21,7 +21,7 @@ import { afterAccepted, assertQuotePlace, holdForApproval } from './quotations-m
 import { quoteMoney } from '../lib/client-money.js';
 import { isJobQuote } from '../lib/already-billed.js';
 import { jobPlace, stateOfQuote, stateOfSite } from '../lib/place-of-supply.js';
-import { logPurchase } from '../lib/purchase-log.js';
+import { ownerIds, logPurchase } from '../lib/purchase-log.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { allGstRates, lineAmount, quoteTotals, units, type QuoteOptions } from '../modules/quote-math.js';
@@ -960,7 +960,9 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
     }
     if (status === 'accepted' || status === 'rejected') {
       const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
-      await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
+      const sum = `₹${q.total.toLocaleString('en-IN')}`;
+      const answer = status === 'accepted' ? 'accepted' : 'declined';
+      await notify([q.createdBy, d?.ownerId, ...(await ownerIds(w.id))], { workspaceId: w.id, actorId: actorId, kind: status, action: actorId ? `marked ${q.clientName}’s quotation ${answer}, ${sum}` : `${q.clientName} ${answer} the quotation, ${sum}`, recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: by?.includes(': “') ? by.slice(by.indexOf(': “') + 2) : null });
     }
     if (status === 'accepted') await reviseContract(updated!, actorId);
     // Extra work the client agreed on its quotation is an approved change on the project.
@@ -974,7 +976,7 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
     }
     if (q.dealId && status !== 'draft') {
       const label = { sent: 'sent to the client', accepted: 'accepted by the client', rejected: 'rejected by the client' }[status] + (by ? ` (${by}, on the client link)` : '');
-      await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version, w.quotePrefix)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: actorId ?? q.createdBy });
+      await db.insert(dealActivity).values({ workspaceId: w.id, dealId: q.dealId, type: 'note', body: `Quotation ${quoteNumber(q.number, q.version, w.quotePrefix)} ${label} (₹${q.total.toLocaleString('en-IN')})`, createdBy: actorId });
       const [d] = await db.select().from(deal).where(eq(deal.id, q.dealId));
       if (d) {
         const stages = await db.select().from(pipelineStage).where(eq(pipelineStage.pipelineId, d.pipelineId)).orderBy(asc(pipelineStage.position));

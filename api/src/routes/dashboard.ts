@@ -14,6 +14,7 @@ import { openLeadCount } from './lead-path.js';
 import { occurrences } from './calendar.js';
 import { arrayOverlaps, desc, or, type SQL } from 'drizzle-orm';
 import { requireMember } from '../lib/context.js';
+import { clientUpdates, lowStock, uncalledLeads, visitsToQuote } from '../lib/client-updates.js';
 import { among, andAmong, recordScope } from '../lib/record-access.js';
 
 // "Today" is India time, where the firms work.
@@ -376,25 +377,6 @@ export async function dashboardRoutes(app: FastifyInstance) {
     }
     todayItems.sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
 
-    const newLeads = canLeads
-      ? (
-          await db
-            .select({ id: lead.id, name: lead.name, phone: lead.phone, source: lead.source, service: lead.service, city: lead.city, locality: lead.locality, budget: lead.budget, status: lead.status, ownerName: user.name, createdAt: lead.createdAt, stageName: pipelineStage.name })
-            .from(lead)
-            .leftJoin(user, eq(user.id, lead.ownerId))
-            // One in the pipeline says its stage, as the Leads list does.
-            .leftJoin(deal, and(eq(deal.leadId, lead.id), eq(lead.status, 'converted'), isNull(deal.archivedAt)))
-            .leftJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
-            .where(base)
-            .orderBy(desc(lead.createdAt))
-            .limit(6)
-        ).map((l) => ({
-          ...l,
-          source: leadSources.find((x) => x.key === l.source)?.label ?? l.source,
-          service: serviceTypes.find((x) => x.key === l.service)?.label ?? null,
-          budget: budgetBands.find((x) => x.key === l.budget)?.label ?? null,
-        }))
-      : null;
 
     // Report cards, HubSpot style: leads added per week for 8 weeks, and leads by source over 90 days.
     let leadsByWeek: Array<{ week: string; count: number }> | null = null;
@@ -431,7 +413,6 @@ export async function dashboardRoutes(app: FastifyInstance) {
       leadsByWeek,
       leadsBySource,
       todayItems,
-      newLeads,
       tasks: myTasks,
       visits,
       leads: !canLeads ? null : {
@@ -515,45 +496,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
       ) x order by kind, id, at desc`);
     recent.sort((a, b) => +new Date(b.at) - +new Date(a.at));
     const hrefOf = (k: string, id: string) => (k === 'lead' ? `/app/leads/${id}` : k === 'deal' ? `/app/pipeline/${id}` : k === 'contact' ? `/app/contacts/${id}` : `/app/tasks?task=${id}`);
-    return { attention, recent: recent.slice(0, 8).map((r) => ({ ...r, href: hrefOf(r.kind, r.id) })) };
+    const [updates, toQuote, uncalled, stock] = await Promise.all([clientUpdates(ctx), visitsToQuote(ctx), uncalledLeads(ctx), lowStock(ctx)]);
+    return { attention, updates, toQuote, uncalled, stock, recent: recent.slice(0, 8).map((r) => ({ ...r, href: hrefOf(r.kind, r.id) })) };
   });
 
-  /** Counts for the bell in the top bar. */
-  app.get('/api/dashboard/attention', async (request) => {
-    const ctx = await requireMember(request);
-    const seeAll = ctx.role.recordAccess === 'all';
-    const [tasks] = ctx.permissions.has('tasks.view')
-      ? await db
-          .select({
-            overdue: sql<number>`count(*) filter (where ${overdueTask()})::int`,
-            today: sql<number>`count(*) filter (where ${task.dueAt} >= ${sqlNow()} and ${task.dueAt} < ${sqlStartOfTomorrowIst()})::int`,
-          })
-          .from(task)
-          .where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), eq(task.status, 'open')))
-      : [{ overdue: 0, today: 0 }];
-    const [follow] = ctx.permissions.has('leads.view')
-      ? await db
-          .select({
-            overdue: sql<number>`count(*) filter (where ${lead.nextFollowUpAt} < ${sqlNow()})::int`,
-            today: sql<number>`count(*) filter (where ${lead.nextFollowUpAt} >= ${sqlNow()} and ${lead.nextFollowUpAt} < ${sqlStartOfTomorrowIst()})::int`,
-          })
-          .from(lead)
-          .where(and(eq(lead.workspaceId, ctx.workspace.id), eq(lead.ownerId, ctx.user.id), openStatus, isNotNull(lead.nextFollowUpAt)))
-      : [{ overdue: 0, today: 0 }];
-    const [visits] = ctx.permissions.has('site_visits.view')
-      ? await db
-          .select({ n: count() })
-          .from(siteVisit)
-          .where(
-            and(
-              eq(siteVisit.workspaceId, ctx.workspace.id),
-              seeAll ? eq(siteVisit.assignedTo, ctx.user.id) : sql`(${siteVisit.assignedTo} = ${ctx.user.id} or ${siteVisit.createdBy} = ${ctx.user.id})`,
-              sql`${siteVisit.status} in ('scheduled','checked_in')`,
-              gte(siteVisit.scheduledAt, sqlStartOfTodayIst()),
-              lt(siteVisit.scheduledAt, sqlStartOfTomorrowIst()),
-            ),
-          )
-      : [{ n: 0 }];
-    return { tasks: tasks ?? { overdue: 0, today: 0 }, followUps: follow ?? { overdue: 0, today: 0 }, visitsToday: visits?.n ?? 0 };
-  });
 }

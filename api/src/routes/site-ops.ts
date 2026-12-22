@@ -72,7 +72,7 @@ export async function siteOpsRoutes(app: FastifyInstance) {
     const buyers = await db.execute(sql`select m.user_id from membership m join role r on r.id = m.role_id where m.workspace_id = ${ctx.workspace.id} and m.status = 'active' and (r.key = 'owner' or ('purchase.create' = any(r.permissions) and 'costs.view' = any(r.permissions)))`);
     await notify(
       (buyers.rows as Array<{ user_id: string }>).map((x) => x.user_id).filter((id) => id !== ctx.user.id),
-      { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'asked for material', recordType: 'project', recordLabel: `MR-${String(row.number).padStart(4, '0')} ${p.name}`, link: `/app/projects/${p.id}?tab=site` },
+      { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asked for material for ${p.name}`, recordType: 'project', recordLabel: `MR-${String(row.number).padStart(4, '0')} ${p.name}`, link: `/app/projects/${p.id}?tab=site` },
     ).catch(() => undefined);
     return reply.code(201).send({ request: row });
   });
@@ -101,7 +101,7 @@ export async function siteOpsRoutes(app: FastifyInstance) {
       .where(eq(materialRequest.id, current.id))
       .returning();
     if (current.requestedBy && current.requestedBy !== ctx.user.id)
-      await notify([current.requestedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: b.action === 'approve' ? 'approved your material request' : 'rejected your material request', recordType: 'project', recordLabel: `MR-${String(current.number).padStart(4, '0')}`, link: `/app/projects/${current.projectId}?tab=site`, snippet: b.reason ?? undefined }).catch(() => undefined);
+      await notify([current.requestedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `${b.action === 'approve' ? 'approved' : 'rejected'} your material request MR-${String(current.number).padStart(4, '0')}`, recordType: 'project', recordLabel: `MR-${String(current.number).padStart(4, '0')}`, link: `/app/projects/${current.projectId}?tab=site`, snippet: b.reason ?? undefined }).catch(() => undefined);
     return { request: row };
   });
 

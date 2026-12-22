@@ -25,7 +25,7 @@ export interface VendorOption {
 }
 
 /** One vendor box: pick a vendor, or (with `onName`) type a new one, which is saved as a vendor. */
-export function VendorSelect({ id, label, value, onChange, onName, hint, error, isDisabled }: { id: string; label: string; value: { id: string; label: string } | null; onChange: (v: VendorOption | null) => void; /** A name that is not in the list yet. */ onName?: (name: string) => void; hint?: string; error?: string; isDisabled?: boolean }) {
+export function VendorSelect({ id, label, value, onChange, onName, hint, error, isDisabled, required }: { required?: boolean; id: string; label: string; value: { id: string; label: string } | null; onChange: (v: VendorOption | null) => void; /** A name that is not in the list yet. */ onName?: (name: string) => void; hint?: string; error?: string; isDisabled?: boolean }) {
   const shared = {
     inputId: id,
     cacheOptions: true,
@@ -46,7 +46,7 @@ export function VendorSelect({ id, label, value, onChange, onName, hint, error, 
   };
   return (
     <div className="field">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>{label}{required && <span className="required" aria-hidden="true"> *</span>}</Label>
       {onName ? <AsyncCreatableSelect className="is-search" {...shared} formatCreateLabel={(x: string) => labels.poView.useName(x)} onCreateOption={(x: string) => onName(x.trim().slice(0, 160))} /> : <AsyncSelect className="is-search" {...shared} />}
       {error ? <span className="field-error">{error}</span> : hint && <span className="muted">{hint}</span>}
     </div>

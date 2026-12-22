@@ -201,6 +201,72 @@ describe('refunds', () => {
   });
 });
 
+describe('closing a job with money not billed', () => {
+  const finish = (id: string, body: object = {}) => call(app, owner, 'POST', `/api/projects/${id}/complete`, { finishStages: true, ...body });
+
+  it('stops, names each part with what bills it, and closes once everything is billed', async () => {
+    const j = await book('Close Client', 'Baner, Pune', 400967);
+    const extra = (await post('/api/quotations', { projectId: j.projectId })).quotation;
+    await call(app, owner, 'PUT', `/api/quotations/${extra.id}`, { ...extra, title: 'Extra loft', paymentTerms: '100% on approval', items: [{ section: '', description: 'Loft', unit: 'nos', quantity: 1, rate: 10000, gstRate: 18 }] });
+    await post(`/api/quotations/${extra.id}/status`, { status: 'sent' });
+    await post(`/api/quotations/${extra.id}/status`, { status: 'accepted', advanceReceived: true });
+    const steps = (await get(`/api/projects/${j.projectId}`)).milestones as Array<{ id: string }>;
+    const first = (await post('/api/invoices', { projectId: j.projectId, milestoneId: steps[0]!.id })).invoice;
+    await post(`/api/invoices/${first.id}/issue`);
+    const second = (await post('/api/invoices', { projectId: j.projectId, milestoneId: steps[1]!.id })).invoice;
+    // A draft is not billed yet: it is offered to be opened.
+    expect((await get(`/api/projects/${j.projectId}/closeout`)).unbilled).toEqual({
+      amount: 212283,
+      received: 200483,
+      items: [
+        { label: 'When materials reach site', amount: 160387, milestoneId: steps[1]!.id, draftId: second.id },
+        { label: 'On handover', amount: 40096, milestoneId: steps[2]!.id },
+        { label: 'Extra loft', amount: 11800, quotationId: extra.id },
+      ],
+    });
+    const stopped = await finish(j.projectId);
+    expect(stopped.statusCode).toBe(400);
+    expect(stopped.json().message).toContain('₹2,12,283 of this job is not billed');
+    // The edit form is not a way round it, and stopping changed nothing.
+    const p = await get(`/api/projects/${j.projectId}`);
+    expect(p.stages.some((s: { status: string }) => s.status !== 'done')).toBe(true);
+    for (const s of p.stages) await call(app, owner, 'PATCH', `/api/projects/${j.projectId}/stages/${s.id}`, { name: s.name, status: 'done', plannedStart: s.plannedStart, plannedEnd: s.plannedEnd });
+    expect((await call(app, owner, 'PATCH', `/api/projects/${j.projectId}`, { ...p.project, status: 'completed' })).statusCode).toBe(400);
+    await post(`/api/invoices/${second.id}/issue`);
+    for (const body of [{ projectId: j.projectId, milestoneId: steps[2]!.id }, { quotationId: extra.id }]) await post(`/api/invoices/${(await post('/api/invoices', body)).invoice.id}/issue`);
+    expect((await get(`/api/projects/${j.projectId}/closeout`)).unbilled).toMatchObject({ amount: 0, items: [] });
+    expect((await finish(j.projectId)).statusCode).toBe(200);
+  });
+
+  it('closes when someone says it is billed elsewhere, and keeps who said it', async () => {
+    const j = await book('Elsewhere Client', 'Baner, Pune', 200484);
+    expect((await finish(j.projectId, { billedElsewhere: true })).statusCode).toBe(200);
+    const p = await get(`/api/projects/${j.projectId}`);
+    expect(p.project).toMatchObject({ status: 'completed', billedElsewhere: true });
+    expect(p.project.notes).toContain('₹4,00,967 billed outside ArchCRM, confirmed by Asha Rao');
+    expect((await get(`/api/projects/${j.projectId}/closeout`)).unbilled.amount).toBe(0);
+  });
+
+  it('a project with money recorded cannot be deleted', async () => {
+    const j = await book('Delete Client', 'Baner, Pune', 1000);
+    const no = await call(app, owner, 'DELETE', `/api/projects/${j.projectId}`);
+    expect(no.statusCode).toBe(400);
+    expect(no.json().message).toContain('payments recorded');
+    const empty = (await post('/api/projects', { name: 'Empty', clientName: 'Empty Client' })).project;
+    expect((await call(app, owner, 'DELETE', `/api/projects/${empty.id}`)).statusCode).toBe(204);
+  });
+
+  it('a payment on a project keeps TDS, bank charges and the account, like one on an invoice', async () => {
+    const j = await book('Same Fields', 'Baner, Pune', 0);
+    const [step] = (await get(`/api/projects/${j.projectId}`)).milestones;
+    await post(`/api/projects/${j.projectId}/payments`, { milestoneId: step.id, amount: 196000, tds: 4000, bankCharges: 484, receivedOn: today, mode: 'neft', reference: 'UTR-SF', depositTo: 'HDFC current', note: 'Advance' });
+    const p = await get(`/api/projects/${j.projectId}`);
+    expect(p.payments[0]).toMatchObject({ amount: 196000, tds: 4000, bankCharges: 484, depositTo: 'HDFC current' });
+    expect(p.milestones[0]).toMatchObject({ received: 200484 });
+    expect((await call(app, owner, 'POST', `/api/projects/${j.projectId}/payments`, { milestoneId: step.id, amount: 1, receivedOn: today, mode: 'neft' })).statusCode).toBe(400);
+  });
+});
+
 describe('reminders and automatic invoices', () => {
   it('a reminder can name what is asked for now, and nothing when nothing is', async () => {
     const paid = await book('Nothing Due', 'Baner, Pune', 200484);

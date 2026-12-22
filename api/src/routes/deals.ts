@@ -22,7 +22,7 @@ import { findOrCreateClient } from './contacts.js';
 import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { ownerIds } from '../lib/purchase-log.js';
-import { canSeeRecord, peopleFor, recordScope } from '../lib/record-access.js';
+import { canSeeRecord, peopleFor, recordScope, mayOpen } from '../lib/record-access.js';
 import { defaultPipelines, defaultStages, lostReasonKeys, lostReasons } from '../modules/deal-options.js';
 
 const inr = (n: number | null) => (n == null ? 'no value' : `₹${n.toLocaleString('en-IN')}`);
@@ -65,7 +65,7 @@ export async function loadDeal(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Lead');
   const [row] = await db.select().from(deal).where(and(eq(deal.id, parsed.data), eq(deal.workspaceId, ctx.workspace.id)));
-  if (!row || !canSeeRecord(ctx, row)) throw notFound('Lead');
+  if (!row || !(await mayOpen(ctx, 'deal', row))) throw notFound('Lead');
   return row;
 }
 
@@ -177,7 +177,7 @@ export async function convertLead(
   const created = await createDeal(
     ctx,
     { name: body.name ?? jobName(source), stageId, value: body.value, expectedCloseDate: body.expectedCloseDate, ownerId: body.ownerId ?? source.ownerId ?? ctx.user.id, notes: body.notes, custom: body.custom, leadId: source.id },
-    `Converted from lead L-${String(source.number).padStart(4, '0')}`,
+    null,
   );
   await markConverted(ctx, source.id, created, body.quiet);
   return { deal: created, existing: false as const };
@@ -253,7 +253,7 @@ export function plainMove(body: string, stage?: string | null) {
 async function createDeal(
   ctx: WorkspaceContext,
   input: { name: string; stageId: string; value?: number | null; expectedCloseDate?: string | null; ownerId?: string | null; notes?: string | null; leadId?: string | null; custom?: Record<string, unknown> },
-  note: string,
+  note: string | null,
 ) {
   const stage = await stageIn(ctx, input.stageId);
   if (stage.kind !== 'open') throw badRequest('Start in an open stage.');
@@ -282,7 +282,8 @@ async function createDeal(
         createdBy: ctx.user.id,
       })
       .returning();
-    await tx.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: row!.id, type: 'created', body: note, createdBy: ctx.user.id });
+    // A lead moving along its own path is not news; its activity already begins with where it came from.
+    if (note) await tx.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: row!.id, type: 'created', body: note, createdBy: ctx.user.id });
     return row!;
   });
 }
@@ -655,7 +656,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const leadId = z.uuid().safeParse(request.params.id);
     if (!leadId.success) throw notFound('Lead');
     const [source] = await db.select().from(lead).where(and(eq(lead.id, leadId.data), eq(lead.workspaceId, ctx.workspace.id)));
-    if (!source || !canSeeRecord(ctx, source)) throw notFound('Lead');
+    if (!source || !(await mayOpen(ctx, 'lead', source))) throw notFound('Lead');
 
     const body = z
       .object({ stageId: z.uuid().optional(), value: dealFields.value, expectedCloseDate: dealFields.expectedCloseDate, name: dealFields.name.optional(), ownerId: dealFields.ownerId, notes: z.string().trim().max(4000).nullish() })
@@ -824,7 +825,7 @@ export async function dealRoutes(app: FastifyInstance) {
           await tx.insert(dealApproval).values({ workspaceId: ctx.workspace.id, dealId: current.id, stageId: to.id, change: raw as Record<string, unknown>, requestedBy: ctx.user.id });
           await tx.insert(dealActivity).values({ ...base, type: 'note', body: `Asked for approval to move to ${to.name}` });
         });
-        await notify(people.map((p) => p.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `needs your approval to move to ${to.name}`, recordType: 'deal', recordLabel: current.name, link: `/app/pipeline/${current.id}` });
+        await notify(people.map((p) => p.id), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asks you to approve moving ${current.name} to ${to.name}`, recordType: 'deal', recordLabel: current.name, link: `/app/pipeline/${current.id}` });
         return { deal: current, held: `Sent to ${people.map((p) => p.name).join(', ') || 'an owner'} for approval. The lead moves to ${to.name} once approved.` };
       }
       const lostTo = body.lostTo ?? current.lostTo;
@@ -857,11 +858,11 @@ export async function dealRoutes(app: FastifyInstance) {
     if (returns && updated) await markConverted(ctx, current.leadId!, updated);
     const dl = current.name;
     if (body.ownerId && body.ownerId !== current.ownerId) {
-      await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'deal', recordLabel: dl, link: `/app/pipeline/${current.id}` });
+      await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you the lead ${current.name}`, recordType: 'deal', recordLabel: dl, link: `/app/pipeline/${current.id}` });
     }
     const moved = changes.find((c) => c.type === 'stage');
     if (moved) {
-      await notify([current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'stage', action: 'moved your lead', recordType: 'deal', recordLabel: dl, link: `/app/pipeline/${current.id}`, snippet: moved.body });
+      await notify([current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'stage', action: `moved your lead ${current.name}`, recordType: 'deal', recordLabel: dl, link: `/app/pipeline/${current.id}`, snippet: moved.body });
     }
     // Booked: the job's project starts with it. The booking stands even if that fails; the deal then offers Start project.
     let started: { id: string } | null = null;
@@ -911,7 +912,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const word = decision === 'approve' ? 'Approved the move to' : decision === 'reject' ? 'Did not approve the move to' : 'Withdrew the request to move to';
     await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: current.id, type: 'note', body: `${word} ${stage.name}${note ? `: ${note}` : ''}`, createdBy: ctx.user.id });
     if (decision !== 'withdraw') {
-      await notify([a.requestedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: decision === 'approve' ? `approved the move to ${stage.name}` : `did not approve the move to ${stage.name}`, recordType: 'deal', recordLabel: current.name, link: `/app/pipeline/${current.id}`, snippet: note || undefined });
+      await notify([a.requestedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `${decision === 'approve' ? 'approved' : 'did not approve'} moving ${current.name} to ${stage.name}`, recordType: 'deal', recordLabel: current.name, link: `/app/pipeline/${current.id}`, snippet: note || undefined });
     }
     return { deal: await loadDeal(ctx, current.id) };
   });

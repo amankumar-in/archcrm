@@ -166,4 +166,14 @@ describe('one path from the first call to the booking', () => {
     expect(c.leads).toHaveLength(1);
     expect((await call(app, owner, 'GET', '/api/leads/known?phone=9000000999')).json().person).toBeNull();
   });
+
+  it('keeps the stage and says a quotation was accepted', async () => {
+    await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH' });
+    const l = await add('Ritu Shah', '9822000777');
+    const q = (await call(app, owner, 'POST', '/api/quotations', { leadId: l.id })).json().quotation;
+    await call(app, owner, 'PUT', `/api/quotations/${q.id}`, { title: 'Shah 2 BHK', quoteDate: q.quoteDate, placeOfSupply: 'MH', clientName: 'Ritu Shah', items: [{ section: '', description: 'Kitchen', unit: 'lumpsum', quantity: 1, rate: 100000, gstRate: 18 }] });
+    const { token } = (await call(app, owner, 'POST', `/api/quotations/${q.id}/share`, {})).json();
+    await app.inject({ method: 'POST', url: `/api/public/quotations/${token}/decision`, payload: { decision: 'accepted', name: 'Ritu Shah' } });
+    expect(await row(l.id)).toMatchObject({ stageName: 'Quotation sent', quoteAccepted: true });
+  });
 });

@@ -41,7 +41,6 @@ export interface Notice {
   recordLabel: string;
   link: string;
   snippet?: string | null;
-  channel?: 'direct' | 'watching';
 }
 
 /**
@@ -65,7 +64,6 @@ export async function notify(recipients: Array<string | null | undefined>, notic
         workspaceId: notice.workspaceId,
         userId,
         actorId: notice.actorId,
-        channel: notice.channel ?? 'direct',
         kind: notice.kind,
         action: notice.action,
         recordType: notice.recordType,

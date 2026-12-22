@@ -11,7 +11,7 @@ import { aiEnabled, chatJson, withoutContacts } from '../lib/ai.js';
 import { nowMs } from '../lib/clock.js';
 import { assertCan, requireMember, WORKSPACE_HEADER, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
-import { canSeeRecord } from '../lib/record-access.js';
+import { canSeeRecord, mayOpen } from '../lib/record-access.js';
 import { loadProject } from './projects.js';
 
 const IST = 330 * 60_000;
@@ -45,12 +45,12 @@ async function gather(ctx: WorkspaceContext, t: Target) {
   if (t.leadId) {
     assertCan(ctx, 'leads.view');
     const [l] = await db.select().from(lead).where(and(eq(lead.id, t.leadId), eq(lead.workspaceId, mine)));
-    if (!l || !canSeeRecord(ctx, l)) throw notFound('Lead');
+    if (!l || !(await mayOpen(ctx, 'lead', l))) throw notFound('Lead');
     facts = [`Lead: ${l.name}`, `Status: ${l.status}`, l.service && `Wants: ${l.service}`, l.configuration && `Home: ${l.configuration}`, l.budget && `Budget: ${l.budget}`, l.possessionDate && `Possession: ${l.possessionDate}`, l.requirements && `Requirements: ${l.requirements}`];
   } else if (t.dealId) {
     assertCan(ctx, 'deals.view');
     const [d] = await db.select().from(deal).where(and(eq(deal.id, t.dealId), eq(deal.workspaceId, mine)));
-    if (!d || !canSeeRecord(ctx, d)) throw notFound('Lead');
+    if (!d || !(await mayOpen(ctx, 'deal', d))) throw notFound('Lead');
     // A deal's history continues its lead's, as on the deal page.
     leadId = d.leadId;
     facts = [`Lead: ${d.name}`, d.expectedCloseDate && `Expected booking: ${d.expectedCloseDate}`];
@@ -60,9 +60,9 @@ async function gather(ctx: WorkspaceContext, t: Target) {
     facts = [`Project: ${p.name}`, `Status: ${p.status}`];
     // What was said before the project started, for people who may open that lead and deal themselves.
     const [d] = p.dealId && ctx.permissions.has('deals.view') ? await db.select().from(deal).where(eq(deal.id, p.dealId)) : [];
-    dealId = d && canSeeRecord(ctx, d) ? d.id : null;
+    dealId = d && (await mayOpen(ctx, 'deal', d)) ? d.id : null;
     const [l] = p.leadId && ctx.permissions.has('leads.view') ? await db.select().from(lead).where(eq(lead.id, p.leadId)) : [];
-    leadId = l && canSeeRecord(ctx, l) ? l.id : null;
+    leadId = l && (await mayOpen(ctx, 'lead', l)) ? l.id : null;
   }
 
   const notes: Note[] = [];

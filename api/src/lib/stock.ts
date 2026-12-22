@@ -117,7 +117,7 @@ async function warnLow(ctx: WorkspaceContext, locationId: string, name: string, 
   const left = (await placeStock({ locationId })).find((s) => s.material.toLowerCase() === material.toLowerCase() && s.unit === unit)?.inStock ?? 0;
   if (left >= min.minimum || left - change < min.minimum) return;
   const [loc] = await db.select({ keeperId: stockLocation.keeperId }).from(stockLocation).where(eq(stockLocation.id, locationId));
-  await notify([...(await ownerIds(ctx.workspace.id)), loc?.keeperId], { workspaceId: ctx.workspace.id, actorId: null, kind: 'assigned', action: 'is running low', recordType: 'stock', recordLabel: material, link: `/app/purchase/stock?place=${locationId}`, snippet: `${left} ${unit} left in ${name}; the minimum is ${min.minimum}` });
+  await notify([...(await ownerIds(ctx.workspace.id)), loc?.keeperId], { workspaceId: ctx.workspace.id, actorId: null, kind: 'assigned', action: `${material} is running low: ${left} ${unit} left in ${name}`, recordType: 'stock', recordLabel: material, link: `/app/purchase/stock?place=${locationId}`, snippet: `Minimum ${min.minimum} ${unit}` });
 }
 
 /** The latest movements of a place, with who recorded them and the other end of a transfer. */

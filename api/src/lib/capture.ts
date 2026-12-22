@@ -476,7 +476,7 @@ export async function ingestLead(
       })
       .returning({ id: lead.id, number: lead.number, name: lead.name });
     if (!opts.isTest) {
-      await notify([owner?.userId], { workspaceId: source.workspaceId, actorId: null, kind: 'new_lead', action: `New enquiry from ${via}`, recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: requirements });
+      await notify([owner?.userId], { workspaceId: source.workspaceId, actorId: null, kind: 'new_lead', action: `New lead from ${via}: ${row!.name}`, recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: requirements });
     }
     const activities: Array<typeof leadActivity.$inferInsert> = [
       { workspaceId: source.workspaceId, leadId: row!.id, type: 'created', body: `Received from ${via}${opts.isTest ? ' (test)' : ''}` },

@@ -36,6 +36,7 @@ export function rotDays(x: PathRow, stage?: Stage) {
 export function NextStep({ lead: x, short = false }: { lead: PathRow; short?: boolean }) {
   const st = nextState(x);
   if (st === 'closed') return x.backOn ? <span className="t-detail">{t.callBackOn(formatDate(x.backOn))}</span> : null;
+  if (x.quoteAccepted && st !== 'overdue') return <span className="t-due">{t.quoteAccepted}</span>;
   if (st === 'none') return <span className="t-due">{t.nothingPlanned}</span>;
   const what = x.nextKind ? t.nextKinds[x.nextKind] : '';
   const when = !short ? ` ${formatDateTime(x.nextAt!).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}` : st === 'today' ? ` ${labels.phone.today.toLowerCase()}` : ` ${formatDate(x.nextAt!)}`;

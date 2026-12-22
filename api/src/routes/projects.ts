@@ -1,7 +1,7 @@
-import { among, sees } from '../lib/record-access.js';
+import { among, sees, projectScope, seesProject } from '../lib/record-access.js';
 import { carryToProject } from '../lib/spine.js';
 import { notify } from '../lib/notify.js';
-import { nextReceiptNumber } from '../lib/purchase-log.js';
+import { ownerIds, nextReceiptNumber } from '../lib/purchase-log.js';
 import { applyProjectCredits, paidByInvoice, settle } from './invoices.js';
 import { mayEnter } from './deals.js';
 import { recordAdvance } from '../lib/advance.js';
@@ -11,6 +11,7 @@ import { contractFromLead, leadValueFromContract } from '../lib/lead-value.js';
 import { stepInvoices } from '../lib/already-billed.js';
 import { extraMoney } from '../lib/client-money.js';
 import { assertAboveRefund, refundable, refundProject, refundsOf } from '../lib/refunds.js';
+import { unbilledOn } from '../lib/unbilled.js';
 import { followAddress } from '../lib/place-change.js';
 import { jobPlace } from '../lib/place-of-supply.js';
 import { stepsOfTerms } from '../modules/quote-math.js';
@@ -184,17 +185,14 @@ export const projectNumber = (n: number) => `P-${String(n).padStart(4, '0')}`;
 
 type Project = typeof project.$inferSelect;
 
-/** Own-records roles see projects they manage, supervise or created. */
-const canSee = (ctx: WorkspaceContext, p: Project) =>
-  sees(ctx, p.managerId, p.supervisorId, p.createdBy);
-const scope = (ctx: WorkspaceContext): SQL | undefined =>
-  among(ctx, project.managerId, project.supervisorId, project.createdBy);
+/** Own-records roles see projects they manage, supervise or created, and those they were given work on. */
+const scope = projectScope;
 
 export async function loadProject(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Project');
   const [row] = await db.select().from(project).where(and(eq(project.id, parsed.data), eq(project.workspaceId, ctx.workspace.id)));
-  if (!row || !canSee(ctx, row)) throw notFound('Project');
+  if (!row || !(await seesProject(ctx, row))) throw notFound('Project');
   return row;
 }
 
@@ -639,6 +637,7 @@ export async function projectRoutes(app: FastifyInstance) {
     if (body.status === 'completed' && p.status !== 'completed') {
       const [open] = await db.select({ n: sql<number>`count(*)::int` }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'done'`));
       if (open?.n) throw badRequest('Use "Complete project" on the overview: it runs the handover checklist and closes the open stages.');
+      if ((await unbilledOn(p)).amount > 0) throw badRequest('Some of this job is not billed. Use "Complete project", which shows what to bill.');
     }
     const completedOn = body.status === 'completed' ? (p.completedOn ?? istToday()) : null;
     // Another client chosen, or an old project that has no contact yet.
@@ -655,6 +654,15 @@ export async function projectRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.delete');
     const p = await loadProject(ctx, request.params.id);
+    // Deleting would take the client's payments with it and leave their invoices and the vendors' bills without a job.
+    const [kept] = (
+      await db.execute(sql`select
+        (select coalesce(sum(amount + refunded), 0) from client_receipt where project_id = ${p.id})::float as received,
+        exists (select 1 from invoice where project_id = ${p.id} and status not in ('draft', 'void')) as invoiced,
+        exists (select 1 from purchase_bill where project_id = ${p.id} and status <> 'void') or exists (select 1 from purchase_order where project_id = ${p.id} and status not in ('draft', 'cancelled')) as bought`)
+    ).rows as Array<{ received: number; invoiced: boolean; bought: boolean }>;
+    const has = [kept!.received > 0 && 'payments', kept!.invoiced && 'invoices', kept!.bought && 'purchases'].filter(Boolean);
+    if (has.length) throw badRequest(`This project has ${has.join(' and ')} recorded, so it cannot be deleted. Cancel it instead.`);
     const photos = await db.select({ key: projectPhoto.storageKey }).from(projectPhoto).where(eq(projectPhoto.projectId, p.id));
     await db.delete(project).where(eq(project.id, p.id));
     await Promise.all(photos.map((ph) => rm(filePath(ph.key), { force: true })));
@@ -746,6 +754,8 @@ export async function projectRoutes(app: FastifyInstance) {
     milestoneId: z.uuid().nullish(),
     amount: z.number().int().positive('Enter the amount received.').max(100_000_000_000),
     tds: z.number().int().min(0).max(100_000_000_000).default(0),
+    bankCharges: z.number().int().min(0).max(1_000_000).default(0),
+    depositTo: text(60),
     receivedOn: z.iso.date(),
     mode: z.enum(paymentModes),
     reference: text(80),
@@ -766,13 +776,13 @@ export async function projectRoutes(app: FastifyInstance) {
       if (!m) throw badRequest('That payment is not part of this project.');
       if (m.due !== null) {
         const left = m.due - m.received;
-        if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${steps.find((s) => s.id === m.id)?.label}".` : `"${steps.find((s) => s.id === m.id)?.label}" is already paid in full.`);
+        if (body.amount + body.tds + body.bankCharges > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${steps.find((s) => s.id === m.id)?.label}".` : `"${steps.find((s) => s.id === m.id)?.label}" is already paid in full.`);
       }
     } else if (p.contractValue) {
       // With the extra work agreed since, which is paid here too.
       const contract = (await projectFigures([p.id])).get(p.id)?.contract ?? p.contractValue;
       const left = contract - others.reduce((sum, x) => sum + x.value, 0);
-      if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this project.` : 'This project is already paid in full.');
+      if (body.amount + body.tds + body.bankCharges > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this project.` : 'This project is already paid in full.');
     }
   }
 
@@ -789,7 +799,7 @@ export async function projectRoutes(app: FastifyInstance) {
     if (p.dealId) {
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: p.dealId, type: 'note', body: `Payment received ₹${body.amount.toLocaleString('en-IN')} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`, createdBy: ctx.user.id });
     }
-    await notify([p.managerId, p.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'payment', action: 'recorded a payment on', recordType: 'project', recordLabel: p.name, link: `/app/projects/${p.id}`, snippet: `₹${body.amount.toLocaleString('en-IN')} · ${body.mode.toUpperCase()}` });
+    await notify([p.managerId, p.createdBy, ...(await ownerIds(ctx.workspace.id))], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'payment', action: `recorded ₹${body.amount.toLocaleString('en-IN')} received from ${p.clientName}`, recordType: 'project', recordLabel: p.name, link: `/app/projects/${p.id}`, snippet: `${p.name} · ${body.mode.toUpperCase()}` });
     return reply.code(201).send({ payment: row });
   });
 
@@ -820,7 +830,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const leaves = Boolean(on?.milestoneId && on.milestoneId !== (body.milestoneId ?? null));
     if (on && !leaves) {
       const room = Number(on.total) - ((await paidByInvoice([on.id])).get(on.id) ?? 0) + was.amount + was.tds + was.bankCharges;
-      if (body.amount + body.tds + was.bankCharges > room + 0.5) throw badRequest(`Only ₹${Math.max(0, Math.floor(room)).toLocaleString('en-IN')} can go on ${on.number}.`);
+      if (body.amount + body.tds + body.bankCharges > room + 0.5) throw badRequest(`Only ₹${Math.max(0, Math.floor(room)).toLocaleString('en-IN')} can go on ${on.number}.`);
     }
     assertAboveRefund(was, body.amount);
     const [row] = await db.update(projectPayment).set({ ...body, ...(leaves ? { invoiceId: null } : {}) }).where(eq(projectPayment.id, was.id)).returning();

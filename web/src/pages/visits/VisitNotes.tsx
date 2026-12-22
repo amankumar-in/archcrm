@@ -50,7 +50,7 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
     <div className="stack">
       <ErrorNotice error={error} />
       {adding && (
-        <div className="stack-sm">
+        <div className="stack-sm" role="form" aria-label={n.label}>
           <TextAreaField id="visit-note" label={n.label} hideLabel autoFocus value={text} onChange={setText} />
           <div className="form-actions">
             <Button appearance="primary" isDisabled={!text.trim()} isLoading={busy && !editing} onClick={() => void add()}>{n.add}</Button>

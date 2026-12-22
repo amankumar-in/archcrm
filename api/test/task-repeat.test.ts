@@ -73,7 +73,7 @@ describe('repeating tasks and reminders', () => {
     await sendDueDigest(morning);
     await sendDueDigest(morning);
     const after = JSON.stringify((await call(app, member, 'GET', '/api/notifications')).json());
-    expect(after.match(/You have /g)?.length).toBe(1);
+    expect(after.match(/Tasks: /g)?.length).toBe(1);
     expect(after).toContain('1 overdue');
   });
 

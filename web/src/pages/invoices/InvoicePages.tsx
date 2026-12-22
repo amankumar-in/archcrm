@@ -15,7 +15,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
-import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { invoiceState, type InvoiceDetail, type InvoiceRow } from '../../lib/invoices';
@@ -36,9 +36,9 @@ import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useFirmTypes } from '../auth/fields';
-import { DateNoteModal, HistoryPanel, PaidThroughField } from '../purchase/pickers';
+import { DateNoteModal, HistoryPanel } from '../purchase/pickers';
 import { InvoiceSheet } from './InvoicePrint';
-import { SameReference } from './SameReference';
+import { emptyPayment, PaymentWindow, type PaymentValues } from '../../components/PaymentWindow';
 import { AdvancesBanner, ApprovalBanner, EinvoicePanel, InvoiceSections, sharePortal } from './InvoiceMore';
 
 const t = labels.invoices;
@@ -518,6 +518,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       setSaving(false);
     }
   };
+  // The page is drawn afresh after a payment; the link that opened the window must not open it again.
+  const payOnce = () => new URLSearchParams(window.location.search).get('pay') && navigate(window.location.pathname, { replace: true });
   const act = async (fn: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -1262,7 +1264,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         />
       )}
       {modal === 'void' && <VoidModal id={inv.id} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
-      {modal === 'pay' && <PaymentModal data={data} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
+      {modal === 'pay' && <PaymentModal data={data} onDone={() => { payOnce(); void act(async () => undefined); }} onClose={() => { payOnce(); setModal(null); }} />}
       {modal === 'expected' && (
         <DateNoteModal
           title={t.expectedPayment}
@@ -1318,86 +1320,56 @@ function VoidModal({ id, onDone, onClose }: { id: string; onDone: () => void; on
   );
 }
 
-export type ReceiptValues = { amount: string; tds: string; bankCharges: string; receivedOn: string; mode: string; reference: string; depositTo: string };
+export type ReceiptValues = { amount: string; tds: string; bankCharges: string; receivedOn: string; mode: string; reference: string; depositTo: string; note?: string };
 
-/**
- * Record or edit a payment received. As in Zoho, the amount is what reached the bank and never changes on its own;
- * TDS the client deducted and bank charges are added on top, and the line below shows what goes on the invoice.
- */
-export function PaymentModal({ data, initial, own, due, url, method = 'POST', title, onDone, onClose }: { data?: InvoiceDetail; initial?: ReceiptValues; /** The number of the payment being edited, so it does not warn about itself. */ own?: string | null; due?: number; url?: string; method?: 'POST' | 'PUT'; title?: string; onDone: () => void; onClose: () => void }) {
+/** Record or edit a payment received. The amount is what reached the bank; TDS and bank charges are added on top. */
+export function PaymentModal({ data, initial, own, due, url, onDone, onClose }: { data?: InvoiceDetail; initial?: ReceiptValues; /** The number of the payment being edited, so it does not warn about itself. */ own?: string | null; due?: number; /** Where a changed payment is saved. */ url?: string; onDone: () => void; onClose: () => void }) {
+  const pw = labels.payment;
   const balance = due ?? data?.balance ?? 0;
-  const [v, setV] = useState<ReceiptValues>(initial ?? { amount: String(balance), tds: '', bankCharges: '', receivedOn: todayIst(), mode: 'upi', reference: '', depositTo: '' });
+  const [v, setV] = useState<PaymentValues>(emptyPayment(initial ? { amount: initial.amount, date: initial.receivedOn, mode: initial.mode, reference: initial.reference, account: initial.depositTo, tds: initial.tds, charges: initial.bankCharges, note: initial.note ?? '' } : { amount: String(balance) }));
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const applied = Math.round((num(v.amount) + num(v.tds) + num(v.bankCharges)) * 100) / 100;
+  const applied = Math.round((num(v.amount) + num(v.tds) + num(v.charges)) * 100) / 100;
   const left = Math.round((balance - applied) * 100) / 100;
+  const inv = data?.invoice;
+  // More than is due is kept as the client's advance, as it is when they pay several invoices at once.
+  const keeps = left < -0.005 && !url && Boolean(inv?.contactId) && !num(v.tds) && !num(v.charges);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const facts = { receivedOn: v.date, mode: v.mode, reference: v.reference || null, depositTo: v.account || null };
+      if (keeps) await api('/api/payments/receive', { method: 'POST', json: { ...facts, contactId: inv!.contactId, amount: num(v.amount), description: v.note || null, allocations: [{ invoiceId: inv!.id, amount: inv!.projectId ? Math.floor(balance) : balance }] } });
+      else await api(url ?? `/api/invoices/${inv!.id}/payments`, { method: url ? 'PUT' : 'POST', json: { ...facts, amount: num(v.amount), tds: num(v.tds), bankCharges: num(v.charges), note: v.note || null } });
+      toast(url ? pw.changed : pw.saved);
+      onDone();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
-    <ModalDialog onClose={onClose} width="medium">
-      <ModalHeader>
-        <ModalTitle>{title ?? t.paymentTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <div className="form-grid form-grid-pair">
-            <MoneyField id="pay-amount" label={t.amount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-            <TextField id="pay-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-          </div>
-          <div className="form-grid form-grid-pair">
-            <SelectField id="pay-mode" label={t.mode} options={Object.entries(t.modes).map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
-            <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-          </div>
-          <SameReference reference={v.reference} own={initial ? own : undefined} />
-          {num(v.amount) > 0 && left !== 0 && <p className={left < -0.005 ? 'pay-summary pay-summary-over' : 'pay-summary'} aria-live="polite">
-            {left < -0.005 ? t.payOver(inrFull(-left)) : t.payLeft(inrFull(Math.max(0, left)))}
-          </p>}
-          <div className="folds">
-            <details className="fold" open={Boolean(num(v.tds) || num(v.bankCharges))}>
-              <summary>
-                <span className="fold-title">{labels.invoiceView.lessPaid}</span>
-                <span className="fill" />
-                <ChevronDownIcon label="" size="small" color="currentColor" />
-              </summary>
-              <div className="form-grid form-grid-pair">
-                <TextField id="pay-tds" label={t.tds} inputMode="decimal" value={v.tds} onChange={(tds) => setV({ ...v, tds })} />
-                <TextField id="pay-charges" label={t.bankCharges} inputMode="decimal" value={v.bankCharges} onChange={(bankCharges) => setV({ ...v, bankCharges })} />
-              </div>
-            </details>
-            <details className="fold" open={Boolean(v.depositTo)}>
-              <summary>
-                <span className="fold-title">{labels.invoiceView.depositFold}</span>
-                <span className="fill">{v.depositTo}</span>
-                <ChevronDownIcon label="" size="small" color="currentColor" />
-              </summary>
-              <PaidThroughField id="pay-deposit" value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} options={['Bank account', 'Cash', 'UPI']} label={t.depositTo} hint={null} />
-            </details>
-          </div>
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>
-          {labels.common.cancel}
-        </Button>
-        <Button
-          appearance="primary"
-          isLoading={saving}
-          isDisabled={left < -0.005}
-          onClick={async () => {
-            setSaving(true);
-            try {
-              await api(url ?? `/api/invoices/${data!.invoice.id}/payments`, { method, json: { amount: num(v.amount), tds: num(v.tds), bankCharges: num(v.bankCharges), depositTo: v.depositTo || null, receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null } });
-              onDone();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          {labels.invoiceView.savePayment}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
+    <PaymentWindow
+      id="pay"
+      title={url ? pw.edit : undefined}
+      button={url ? labels.common.save : undefined}
+      about={inv ? [inv.clientName, inv.number, pw.due(inrFull(balance))].filter(Boolean).join(' · ') : undefined}
+      v={v}
+      onChange={(patch) => setV({ ...v, ...patch })}
+      received
+      own={initial ? own : undefined}
+      account={{ label: pw.into, options: ['Bank account', 'Cash', 'UPI'] }}
+      tds
+      charges
+      summary={num(v.amount) > 0 && left !== 0 ? (left > 0 ? pw.left(inrFull(left)) : keeps ? pw.kept(inrFull(-left)) : pw.over(inrFull(-left))) : null}
+      over={left < -0.005 && !keeps}
+      error={error}
+      busy={saving}
+      disabled={!(url ? applied : num(v.amount)) || (left < -0.005 && !keeps)}
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 

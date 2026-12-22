@@ -18,7 +18,7 @@ import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
-import { logPurchase } from '../lib/purchase-log.js';
+import { ownerIds, logPurchase } from '../lib/purchase-log.js';
 import { step } from '../lib/recurrence.js';
 import { indianStates, stateKeys } from '../modules/india.js';
 import { jobPlace, placeMissing, stateOfContact } from '../lib/place-of-supply.js';
@@ -107,7 +107,7 @@ async function runProfile(r: typeof recurringInvoice.$inferSelect, manual: boole
     .returning();
   await saveItems(row!, r.items, w);
   let made = (await db.select().from(invoice).where(eq(invoice.id, row!.id)))[0]!;
-  await logPurchase(r.workspaceId, 'invoice', made.id, `Made by the recurring profile "${r.profileName}"${manual ? ' (made ahead of schedule)' : ''}`, null);
+  await logPurchase(r.workspaceId, 'invoice', made.id, `Made from the recurring invoice "${r.profileName}"${manual ? ' (made ahead of schedule)' : ''}`, null);
   // Auto-issue only when the firm can issue it (GSTIN set, nothing for an owner to approve).
   const gst = Number(made.cgst) + Number(made.sgst) + Number(made.igst);
   const needsApproval = w.invoiceApprovalLimit !== null && Number(made.total) > w.invoiceApprovalLimit;
@@ -210,7 +210,7 @@ function einvoiceJson(w: typeof workspace.$inferSelect, inv: Invoice, items: Arr
 }
 
 const recurringBody = z.object({
-  profileName: z.string().trim().min(1, 'Name the profile.').max(120),
+  profileName: z.string().trim().min(1, 'Name the recurring invoice.').max(120),
   contactId: z.uuid().nullish().transform((v) => v ?? null),
   projectId: z.uuid().nullish().transform((v) => v ?? null),
   clientName: z.string().trim().min(1, 'Enter the client.').max(160),
@@ -366,7 +366,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       if (a.amount > o.due + 0.005) throw badRequest(`Only ${inr(o.due)} is due on ${o.number}.`);
       if (o.projectId && !Number.isInteger(a.amount)) throw badRequest(`Enter whole rupees for ${o.number}.`);
     }
-    const note = plan.length > 1 || applied < body.amount ? `Part of one payment of ${inr(body.amount)}` : null;
+    const note = [body.description, plan.length > 1 || applied < body.amount ? `Part of one payment of ${inr(body.amount)}` : null].filter(Boolean).join(' · ') || null;
     for (const a of plan) {
       const inv = await loadInvoice(ctx, a.invoiceId);
       await recordInvoicePayment(ctx.workspace.id, ctx.user.id, inv, { amount: a.amount, tds: 0, bankCharges: 0, receivedOn: body.receivedOn, mode: body.mode, reference: body.reference, note, depositTo: body.depositTo });
@@ -541,14 +541,14 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       if (!body.reason) throw badRequest('Say why, so the invoice can be changed.');
       await db.update(invoice).set({ status: 'draft' }).where(eq(invoice.id, inv.id));
       await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Sent back to draft: ${body.reason}`, ctx.user.id);
-      await notify([inv.submittedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'rejected', action: 'sent back', recordType: 'invoice', recordLabel: inv.clientName, link: `/app/invoices/${inv.id}`, snippet: body.reason });
+      await notify([inv.submittedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'rejected', action: `sent back the invoice to ${inv.clientName}`, recordType: 'invoice', recordLabel: inv.clientName, link: `/app/invoices/${inv.id}`, snippet: body.reason });
       return { ok: true };
     }
     if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
     await db.update(invoice).set({ approvedAt: now(), approvedBy: ctx.user.id }).where(eq(invoice.id, inv.id));
     const row = await numberAndIssue(ctx.workspace.id, inv);
     await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Approved and issued as ${row.number}`, ctx.user.id);
-    await notify([inv.submittedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'accepted', action: 'approved', recordType: 'invoice', recordLabel: `${row.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}` });
+    await notify([inv.submittedBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'accepted', action: `approved invoice ${row.number} to ${inv.clientName}`, recordType: 'invoice', recordLabel: `${row.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}` });
     return { invoice: row };
   });
 
@@ -607,7 +607,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       await recordInvoicePayment(inv.workspaceId, null, inv, { amount: inv.projectId ? Math.round(amount) : amount, tds: 0, bankCharges: 0, receivedOn: day, mode: 'online', reference: pay.id, note: `Razorpay ${pay.method ?? ''}`.trim(), gatewayPaymentId: pay.id });
       await db.update(invoice).set({ payLinkId: null, payLinkUrl: null }).where(eq(invoice.id, inv.id));
       await logPurchase(inv.workspaceId, 'invoice', inv.id, `Paid online: ${rupees(amount)} (Razorpay ${pay.id})`, null);
-      await notify([inv.createdBy], { workspaceId: inv.workspaceId, actorId: null, kind: 'payment', action: 'paid online', recordType: 'invoice', recordLabel: `${inv.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}`, snippet: rupees(amount) });
+      await notify([inv.createdBy, ...(await ownerIds(inv.workspaceId))], { workspaceId: inv.workspaceId, actorId: null, kind: 'payment', action: `${inv.clientName} paid ${rupees(amount)} online`, recordType: 'invoice', recordLabel: `${inv.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}`, snippet: `Invoice ${inv.number}` });
       return { ok: true };
     });
   });

@@ -24,7 +24,7 @@ export async function flagLateLeads(log?: FastifyBaseLogger) {
     // It goes up to the manager of whoever holds the lead; with no manager, to the owners.
     const boss = r.owner_id ? (await loadOrg(r.workspace_id)).managerOf(r.owner_id) : null;
     const to = [...new Set([r.owner_id, ...(boss ? [boss] : owners.map((o) => o.user_id))].filter((x): x is string => Boolean(x)))];
-    await notify(to, { workspaceId: r.workspace_id, actorId: null, kind: 'assigned', action: `has not been contacted in ${r.minutes} minutes`, recordType: 'lead', recordLabel: `L-${String(r.number).padStart(4, '0')} ${r.name}`, link: `/app/leads/${r.id}` }).catch((err) => log?.warn({ err }, 'Late lead notice failed'));
+    await notify(to, { workspaceId: r.workspace_id, actorId: null, kind: 'assigned', action: `${r.name} has not been contacted in ${r.minutes} minutes`, recordType: 'lead', recordLabel: `L-${String(r.number).padStart(4, '0')} ${r.name}`, link: `/app/leads/${r.id}` }).catch((err) => log?.warn({ err }, 'Late lead notice failed'));
   }
   return late.length;
 }

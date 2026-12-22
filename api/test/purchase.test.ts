@@ -52,14 +52,22 @@ describe('purchase orders', () => {
     expect(save.json().totals.total).toBe(Math.round((40 * 3200 + 30 * 1450) * 1.18));
   });
 
-  it('takes over an empty draft instead of leaving blank orders behind, and lists what is on an order', async () => {
-    const first = (await call(app, owner, 'POST', '/api/purchase-orders', {})).json().order;
-    const second = (await call(app, owner, 'POST', '/api/purchase-orders', { projectId })).json().order;
-    expect(second).toMatchObject({ number: first.number, projectId });
+  it('stores and numbers a new order only when it is first saved, and lists what is on an order', async () => {
+    const count = async () => (await call(app, owner, 'GET', '/api/purchase-orders')).json().orders.length;
+    const before = await count();
+    const typed = (await call(app, owner, 'GET', `/api/purchase-orders/new?projectId=${projectId}`)).json();
+    expect(typed.order).toMatchObject({ id: '', number: 0, projectId, status: 'draft' });
+    // A draft that is refused uses no number.
+    const bad = await call(app, owner, 'POST', '/api/purchase-orders', { draft: { vendorName: 'Shree Plywood', orderDate: '2026-12-10', expectedDate: '2026-12-01', items: [] } });
+    expect(bad.statusCode).toBe(400);
+    expect(await count()).toBe(before);
+    const draft = { vendorName: 'Shree Plywood', orderDate: '2026-12-10', items: [{ description: 'Fevicol', unit: 'nos', quantity: 1, rate: 400, gstRate: 18 }] };
+    const saved = (await call(app, owner, 'POST', '/api/purchase-orders', { draft })).json().order;
+    expect(saved.number).toBe(before + 1);
     const list = (await call(app, owner, 'GET', '/api/purchase-orders')).json().orders as Array<{ id: string; itemSummary: string | null }>;
-    expect(list.map((o) => o.id)).not.toContain(first.id);
+    expect(list.find((o) => o.id === saved.id)!.itemSummary).toBe('Fevicol');
     expect(list.find((o) => o.id === poId)!.itemSummary).toBe('BWP plywood 18 mm, 8x4 +1');
-    await call(app, owner, 'DELETE', `/api/purchase-orders/${second.id}`);
+    await call(app, owner, 'DELETE', `/api/purchase-orders/${saved.id}`);
   });
 
   it('records deliveries against lines and refuses more than ordered', async () => {

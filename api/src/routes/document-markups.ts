@@ -91,7 +91,7 @@ export async function documentMarkupRoutes(app: FastifyInstance) {
     if (b.revision > doc.currentRevision) throw badRequest('That revision does not exist.');
     const [n] = (await db.execute(sql`select coalesce(max(number), 0)::int + 1 as n from document_markup where document_id = ${doc.id} and revision = ${b.revision} and parent_id is null`)).rows as Array<{ n: number }>;
     const [row] = await db.insert(documentMarkup).values({ ...b, workspaceId: ctx.workspace.id, documentId: doc.id, number: n!.n, createdBy: ctx.user.id }).returning();
-    await notify([doc.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: `marked up ${doc.title}`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}?markup=${b.revision}`, snippet: b.body.slice(0, 200) }).catch(() => undefined);
+    await notify([doc.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: `marked up the drawing “${doc.title}”`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}?markup=${b.revision}`, snippet: b.body.slice(0, 200) }).catch(() => undefined);
     return reply.code(201).send({ pin: row });
   });
 
@@ -103,7 +103,7 @@ export async function documentMarkupRoutes(app: FastifyInstance) {
     const [pin] = await db.select().from(documentMarkup).where(and(eq(documentMarkup.id, z.uuid().parse(request.params.pinId)), eq(documentMarkup.documentId, doc.id), isNull(documentMarkup.parentId)));
     if (!pin) throw notFound('Pin');
     const [row] = await db.insert(documentMarkup).values({ workspaceId: ctx.workspace.id, documentId: doc.id, revision: pin.revision, page: pin.page, x: pin.x, y: pin.y, number: pin.number, body, parentId: pin.id, createdBy: ctx.user.id }).returning();
-    await notify([pin.createdBy, doc.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: `replied on pin ${pin.number} of ${doc.title}`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}?markup=${pin.revision}`, snippet: body.slice(0, 200) }).catch(() => undefined);
+    await notify([pin.createdBy, doc.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: `replied on pin ${pin.number} of “${doc.title}”`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}?markup=${pin.revision}`, snippet: body.slice(0, 200) }).catch(() => undefined);
     return reply.code(201).send({ reply: row });
   });
 

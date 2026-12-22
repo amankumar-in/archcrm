@@ -31,6 +31,8 @@ export const project = pgTable(
     siteAddress: text('site_address'),
     /** The state a person gave when the site address does not say it (lib/place-of-supply.ts). */
     placeOfSupply: text('place_of_supply'),
+    /** What is not billed here is billed outside ArchCRM, as said when the job was closed. */
+    billedElsewhere: boolean('billed_elsewhere').notNull().default(false),
     /** The pin someone set on the map. Without one, the map uses the latest site visit's position. */
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),

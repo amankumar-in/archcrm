@@ -97,7 +97,6 @@ function PickModal({ quoteId, pool, shown, onClose }: { quoteId: string; pool: V
       </ModalHeader>
       <ModalBody>
         <ErrorNotice error={error} />
-        <p className="muted">{t.chooseHint}</p>
         <ul className="gallery-grid quote-visuals-pick">
           {pool.map((v) => {
             const on = ids.includes(v.id);

@@ -154,7 +154,7 @@ async function write(page: Page, chat: Chat, messageId: string, e: SocialEvent, 
   });
   if (!echo && !isNew) {
     const [rec] = target.kind === 'lead' ? await db.select({ ownerId: lead.ownerId, name: lead.name }).from(lead).where(eq(lead.id, target.id)) : await db.select({ ownerId: contact.ownerId, name: contact.name }).from(contact).where(eq(contact.id, target.id));
-    await notify([rec?.ownerId], { workspaceId: chat.workspaceId, actorId: null, kind: 'social', action: `replied on ${app}`, recordType: target.kind, recordLabel: rec?.name ?? app, link: `/app/inbox?c=${target.kind}:${target.id}`, snippet: body.slice(0, 200) });
+    await notify([rec?.ownerId], { workspaceId: chat.workspaceId, actorId: null, kind: 'social', action: `${rec?.name ?? 'Someone'} sent a message on ${app}`, recordType: target.kind, recordLabel: rec?.name ?? app, link: `/app/inbox?c=${target.kind}:${target.id}`, snippet: body.slice(0, 200) });
   }
   if (isNew) leadArrived(chat.workspaceId, target.id, { created: true });
 }

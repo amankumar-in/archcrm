@@ -264,8 +264,12 @@ export function PaymentMadePrint() {
           <dd>{b.vendorBillNumber ? `${b.label} (${b.vendorBillNumber})` : b.label}</dd>
           <dt>{t.mode}</dt>
           <dd>{[modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')}</dd>
-          <dt>{t.reference}</dt>
-          <dd>{p.reference ?? '—'}</dd>
+          {p.reference && (
+            <>
+              <dt>{labels.payment.reference}</dt>
+              <dd>{p.reference}</dd>
+            </>
+          )}
           {p.tds > 0 && (
             <>
               <dt>{t.tdsWithheld}</dt>
@@ -275,10 +279,10 @@ export function PaymentMadePrint() {
           <dt>{t.amountPaidInWords}</dt>
           <dd>{rupeesInWords(p.amount)}</dd>
         </dl>
-        <p className="receipt-amount">{`${t.amountPaid} ${inr2(p.amount)}`}</p>
+        <p className="receipt-amount">{`${t.amountPaidLabel} ${inr2(p.amount)}`}</p>
         <footer className="print-signs">
           <div className="print-sign">
-            <p className="print-sign-line">{t.paidTo}</p>
+            <p className="print-sign-line">{t.receiverSign}</p>
           </div>
           <div className="print-sign">
             <p>{`For ${firm.legalName || firm.name}`}</p>

@@ -55,6 +55,7 @@ export function QuotationEditor() {
           // Sent, held or replaced: the strip, the lead and the lists say so at once, not after a reload.
           for (const k of ['journey', 'quotations', 'quote-activity', 'deal', 'lead', 'lead-path', 'tasks']) void queryClient.invalidateQueries({ queryKey: [k] });
           setRev((r) => r + 1);
+          window.scrollTo(0, 0);
         }}
       />
     );

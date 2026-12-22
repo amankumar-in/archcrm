@@ -22,6 +22,22 @@
   font: var(--app-font-detail);
 }
 
+/* What a main button pressed too early is waiting for. */
+.is-missing.is-missing > label,
+label.is-missing.is-missing,
+.is-missing .field-label,
+.is-missing .choice {
+  color: var(--ds-text-danger);
+}
+
+.is-missing [data-ds--text-field--container],
+.is-missing [data-ds--text-area--container],
+.is-missing .modal-select__control,
+.is-missing.fpick > .fpick-drop,
+.is-missing .fpick-drop {
+  border-color: var(--ds-border-danger);
+}
+
 /* Text boxes (the library's field has this marker on its box). */
 [data-ds--text-field--container] {
   box-sizing: border-box;

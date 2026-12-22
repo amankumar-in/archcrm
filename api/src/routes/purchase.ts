@@ -128,6 +128,55 @@ async function checkLinks(ctx: WorkspaceContext, body: { projectId?: string | nu
   }
 }
 
+/** The header and lines of an order, checked and stored: the first save of a new one and every save after. */
+async function writeOrder(ctx: WorkspaceContext, o: Order, body: z.output<typeof orderBody>) {
+  if (o.status === 'cancelled' || o.status === 'received' || o.status === 'pending_approval') throw badRequest('A cancelled, fully received or held order cannot be changed.');
+  if (!ctx.permissions.has('costs.view')) throw badRequest('Ask someone who can see cost prices to prepare the order.');
+  // A sent order can be corrected (Zoho's Edit), but no line can go below what has already arrived or been billed.
+  const before = o.status === 'draft' ? [] : await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+  for (const old of before) {
+    const done = Math.max(Number(old.receivedQty), Number(old.billedQty));
+    if (done <= 0) continue;
+    const kept = body.items.find((i) => i.id === old.id);
+    if (!kept) throw badRequest(`"${old.description}" has deliveries or bills against it and cannot be removed.`);
+    if (kept.quantity + 1e-9 < done) throw badRequest(`"${old.description}": ${done} ${old.unit} already arrived or billed, so the quantity cannot go below that.`);
+  }
+  if (body.expectedDate && body.expectedDate < body.orderDate) throw badRequest('Expected delivery must be on or after the order date.');
+  await checkLinks(ctx, body);
+  // Stock already received is counted where the order was delivered, so that stays put.
+  if (body.locationId !== undefined && (body.locationId ?? null) !== o.locationId && before.some((i) => Number(i.receivedQty) > 0)) throw badRequest('Material has already been received on this order, so where it is delivered cannot change. Send the stock across instead.');
+  const { items, ...header } = body;
+  // A vendor typed on the order is saved to Contacts (Zoho adds the vendor), so the next order can pick them.
+  if (!header.vendorId && header.vendorName && header.vendorName.trim().toLowerCase() !== 'vendor') {
+    header.vendorId = await vendorContact(ctx, { name: header.vendorName.trim(), phone: header.vendorPhone ?? null, gstin: header.vendorGstin ?? null, state: header.vendorState ?? null });
+  }
+  const totals = quoteTotals(items, (await firmAt(ctx.workspace, o.branchId)).state, header.vendorState ?? null);
+  const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
+  await db.transaction(async (tx) => {
+    await tx.update(purchaseOrder).set({ ...header, ...stored }).where(eq(purchaseOrder.id, o.id));
+    if (o.status === 'draft') {
+      await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+      if (items.length) await tx.insert(purchaseOrderItem).values(items.map(({ id: _id, ...i }, position) => ({ ...i, orderId: o.id, position, amount: lineAmount(i) })));
+    } else {
+      // Keep line ids (deliveries and bills point at them): update kept lines, add new ones, drop removed ones.
+      const keep = new Set(items.map((i) => i.id).filter(Boolean));
+      for (const old of before) if (!keep.has(old.id)) await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.id, old.id));
+      for (const [position, { id, ...i }] of items.entries()) {
+        if (id && before.some((b) => b.id === id)) await tx.update(purchaseOrderItem).set({ ...i, position, amount: lineAmount(i) }).where(eq(purchaseOrderItem.id, id));
+        else await tx.insert(purchaseOrderItem).values({ ...i, orderId: o.id, position, amount: lineAmount(i) });
+      }
+    }
+  });
+  if (o.status !== 'draft') {
+    await logPurchase(ctx.workspace.id, 'order', o.id, Math.abs((o.total ?? 0) - totals.total) > 0.005 ? `Order edited after sending: total ${rupees(o.total)} → ${rupees(totals.total)}` : 'Order edited after sending', ctx.user.id);
+    const after = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
+    const complete = after.every((i) => Number(i.receivedQty) + Number(i.cancelledQty) + 1e-9 >= Number(i.quantity));
+    const any = after.some((i) => Number(i.receivedQty) > 0);
+    await db.update(purchaseOrder).set({ status: complete && any ? 'received' : any ? 'partly_received' : 'sent' }).where(eq(purchaseOrder.id, o.id));
+  }
+  return { totals };
+}
+
 export async function purchaseRoutes(app: FastifyInstance) {
   app.get('/api/purchase-orders', async (request) => {
     const ctx = await requireMember(request);
@@ -190,6 +239,34 @@ export async function purchaseRoutes(app: FastifyInstance) {
     };
   });
 
+  /** What a new order starts with. Nothing is stored and no number is used until it is first saved. */
+  app.get('/api/purchase-orders/new', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'purchase.create');
+    if (!ctx.permissions.has('costs.view')) throw forbidden('Purchase orders are raised by people who can see cost prices. Ask for the material from the project instead.');
+    const q = z.object({ projectId: z.uuid().optional(), vendorId: z.uuid().optional() }).parse(request.query);
+    await checkLinks(ctx, q);
+    const [p] = q.projectId ? await db.select().from(project).where(eq(project.id, q.projectId)) : [];
+    const [v] = q.vendorId ? await db.select().from(contact).where(eq(contact.id, q.vendorId)) : [];
+    const at = await firmFor(ctx, q.projectId);
+    const vendorState = v?.state ?? at.state;
+    return {
+      order: {
+        id: '', number: 0, status: 'draft', projectId: q.projectId ?? null, vendorId: q.vendorId ?? null, vendorName: v ? (v.company ?? v.name) : '',
+        vendorGstin: v?.gstin ?? null, vendorPhone: v?.phone ?? null, vendorState, orderDate: istToday(), expectedDate: null,
+        deliveryAddress: p?.siteAddress ?? null, locationId: null, notes: null, terms: defaultPoTerms,
+        subtotal: 0, discountTotal: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, roundOff: 0, total: 0,
+      },
+      items: [], receipts: [], updates: [], bills: [], advances: [], history: [], location: null,
+      project: p ? { id: p.id, name: p.name, number: p.number } : null,
+      firm: firmDetails(at),
+      interState: Boolean(at.state && vendorState && at.state !== vendorState),
+      seeCosts: true,
+      vendorEmail: v?.email ?? null,
+      approval: { limit: ctx.workspace.poApprovalLimit, approvedByName: null, canApprove: approvesFor(ctx, ctx.user.id, 'purchase.edit') },
+    };
+  });
+
   /** New draft, usually from a project: delivery address and project filled in; vendor details from the contact. */
   app.post('/api/purchase-orders', async (request, reply) => {
     const ctx = await requireMember(request);
@@ -209,6 +286,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         items: z.array(z.object({ description: z.string().trim().min(1).max(500), unit: z.enum(units.map((u) => u.key) as [string, ...string[]]), quantity: z.number().positive().max(10_000_000) })).max(300).optional(),
         /** A new vendor typed in the picker ("Add vendor"): saved to Contacts and used on the order. */
         newVendor: z.object({ name: z.string().trim().min(1, 'Enter the vendor name.').max(160), phone: z.string().trim().max(20).nullish() }).optional(),
+        /** The first save of an order typed on the new-order page. */
+        draft: orderBody.optional(),
       })
       .parse(request.body ?? {});
     if (body.newVendor) body.vendorId = await vendorContact(ctx, { name: body.newVendor.name, phone: body.newVendor.phone ? normalizePhone(body.newVendor.phone) : null, gstin: null, state: null });
@@ -217,8 +296,16 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const [mr] = body.fromRequest ? await db.select().from(materialRequest).where(and(eq(materialRequest.id, body.fromRequest), eq(materialRequest.workspaceId, ctx.workspace.id))) : [];
     if (body.fromRequest) {
       if (!mr) throw notFound('Material request');
-      if (mr.status !== 'approved') throw badRequest(mr.status === 'ordered' ? 'This request is already on a purchase order.' : 'Approve the request before ordering it.');
+      // Ordering it is the buyer's approval: the same people may do both.
+      if (mr.status !== 'approved' && mr.status !== 'requested') throw badRequest(mr.status === 'ordered' ? 'This request is already on a purchase order.' : 'This request was rejected or sent from the warehouse.');
       body.projectId = mr.projectId;
+    }
+    // Checked before the row is made, so a refused first save uses no number.
+    if (body.draft) {
+      if (body.draft.expectedDate && body.draft.expectedDate < body.draft.orderDate) throw badRequest('Expected delivery must be on or after the order date.');
+      await checkLinks(ctx, body.draft);
+      body.projectId = body.draft.projectId ?? undefined;
+      body.vendorId = body.draft.vendorId ?? undefined;
     }
     await checkLinks(ctx, body);
     const [p] = body.projectId ? await db.select().from(project).where(eq(project.id, body.projectId)) : [];
@@ -227,19 +314,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`po:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${purchaseOrder.number}), 0)::int` }).from(purchaseOrder).where(eq(purchaseOrder.workspaceId, ctx.workspace.id));
-      // "New purchase order" pressed and left empty leaves a draft behind; the next press takes its number over, so
-      // the list does not fill with blank orders.
-      const [blank] = await tx
-        .select({ id: purchaseOrder.id, number: purchaseOrder.number })
-        .from(purchaseOrder)
-        .where(and(eq(purchaseOrder.workspaceId, ctx.workspace.id), eq(purchaseOrder.createdBy, ctx.user.id), eq(purchaseOrder.status, 'draft'), eq(purchaseOrder.vendorName, 'Vendor'), sql`not exists (select 1 from purchase_order_item i where i.order_id = "purchase_order"."id")`))
-        .limit(1);
-      if (blank) await tx.delete(purchaseOrder).where(eq(purchaseOrder.id, blank.id));
       const [row] = await tx
         .insert(purchaseOrder)
         .values({
           workspaceId: ctx.workspace.id,
-          number: blank?.number ?? (max?.value ?? 0) + 1,
+          number: (max?.value ?? 0) + 1,
           projectId: body.projectId ?? null,
           vendorId: body.vendorId ?? null,
           vendorName: v ? (v.company ?? v.name) : 'Vendor',
@@ -283,12 +362,13 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (mr) {
         // The buyer prices each line with the vendor; the request's quantities carry over.
         await tx.insert(purchaseOrderItem).values(mr.items.map((it) => ({ ...it, quantity: Math.round((it.quantity - (it.sent ?? 0)) * 1000) / 1000 })).filter((it) => it.quantity > 0).map((it, position) => ({ orderId: row!.id, position, description: it.description, unit: it.unit, quantity: it.quantity, rate: 0, discountPercent: 0, gstRate: v?.gstin ? 18 : 0, amount: 0, rateEstimated: true })));
-        await tx.update(purchaseOrder).set({ notes: [row!.notes, `From material request MR-${String(mr.number).padStart(4, '0')}${mr.neededBy ? `, needed on site by ${mr.neededBy}` : ''}. Enter the rates agreed with the vendor.`].filter(Boolean).join('\n'), expectedDate: mr.neededBy ?? null }).where(eq(purchaseOrder.id, row!.id));
-        await tx.update(materialRequest).set({ status: 'ordered', purchaseOrderId: row!.id }).where(eq(materialRequest.id, mr.id));
+        await tx.update(purchaseOrder).set({ expectedDate: mr.neededBy ?? null }).where(eq(purchaseOrder.id, row!.id));
+        await tx.update(materialRequest).set({ status: 'ordered', purchaseOrderId: row!.id, decidedBy: mr.decidedBy ?? ctx.user.id }).where(eq(materialRequest.id, mr.id));
       }
       return row!;
     });
     await logPurchase(ctx.workspace.id, 'order', created.id, body.fromQuote?.length ? 'Purchase order created from the quotation (BOQ)' : mr ? `Purchase order created from material request MR-${String(mr.number).padStart(4, '0')}` : 'Purchase order created', ctx.user.id);
+    if (body.draft) await writeOrder(ctx, created, body.draft);
     return reply.code(201).send({ order: created });
   });
 
@@ -312,7 +392,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       purchaseHistory('order', o.id),
       db.select({ id: purchaseBill.id, number: purchaseBill.number, vendorBillNumber: purchaseBill.vendorBillNumber, billDate: purchaseBill.billDate, status: purchaseBill.status, total: purchaseBill.total, paid: purchaseBill.paid, tdsAmount: purchaseBill.tdsAmount }).from(purchaseBill).where(eq(purchaseBill.orderId, o.id)).orderBy(asc(purchaseBill.number)),
       db
-        .select({ id: vendorCredit.id, number: vendorCredit.number, date: vendorCredit.date, amount: vendorCredit.amount, mode: vendorCredit.mode, reference: vendorCredit.reference, voidedAt: vendorCredit.voidedAt, used: sql<number>`coalesce((select sum(p.amount) from purchase_bill_payment p where p.credit_id = "vendor_credit"."id"), 0)::float` })
+        .select({ id: vendorCredit.id, number: vendorCredit.number, date: vendorCredit.date, amount: vendorCredit.amount, mode: vendorCredit.mode, reference: vendorCredit.reference, voidedAt: vendorCredit.voidedAt, refunded: vendorCredit.refunded, used: sql<number>`coalesce((select sum(p.amount) from purchase_bill_payment p where p.credit_id = "vendor_credit"."id"), 0)::float` })
         .from(vendorCredit)
         .where(and(eq(vendorCredit.orderId, o.id), eq(vendorCredit.kind, 'advance'))),
       o.approvedBy ? db.select({ name: user.name }).from(user).where(eq(user.id, o.approvedBy)) : Promise.resolve([]),
@@ -344,52 +424,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'purchase.edit');
     const o = await loadOrder(ctx, request.params.id);
-    if (o.status === 'cancelled' || o.status === 'received' || o.status === 'pending_approval') throw badRequest('A cancelled, fully received or held order cannot be changed.');
-    if (!ctx.permissions.has('costs.view')) throw badRequest('Ask someone who can see cost prices to prepare the order.');
-    const body = orderBody.parse(request.body);
-    // A sent order can be corrected (Zoho's Edit), but no line can go below what has already arrived or been billed.
-    const before = o.status === 'draft' ? [] : await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
-    for (const old of before) {
-      const done = Math.max(Number(old.receivedQty), Number(old.billedQty));
-      if (done <= 0) continue;
-      const kept = body.items.find((i) => i.id === old.id);
-      if (!kept) throw badRequest(`"${old.description}" has deliveries or bills against it and cannot be removed.`);
-      if (kept.quantity + 1e-9 < done) throw badRequest(`"${old.description}": ${done} ${old.unit} already arrived or billed, so the quantity cannot go below that.`);
-    }
-    if (body.expectedDate && body.expectedDate < body.orderDate) throw badRequest('Expected delivery must be on or after the order date.');
-    await checkLinks(ctx, body);
-    // Stock already received is counted where the order was delivered, so that stays put.
-    if (body.locationId !== undefined && (body.locationId ?? null) !== o.locationId && before.some((i) => Number(i.receivedQty) > 0)) throw badRequest('Material has already been received on this order, so where it is delivered cannot change. Send the stock across instead.');
-    const { items, ...header } = body;
-    // A vendor typed on the order is saved to Contacts (Zoho adds the vendor), so the next order can pick them.
-    if (!header.vendorId && header.vendorName && header.vendorName.trim().toLowerCase() !== 'vendor') {
-      header.vendorId = await vendorContact(ctx, { name: header.vendorName.trim(), phone: header.vendorPhone ?? null, gstin: header.vendorGstin ?? null, state: header.vendorState ?? null });
-    }
-    const totals = quoteTotals(items, (await firmAt(ctx.workspace, o.branchId)).state, header.vendorState ?? null);
-    const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
-    await db.transaction(async (tx) => {
-      await tx.update(purchaseOrder).set({ ...header, ...stored }).where(eq(purchaseOrder.id, o.id));
-      if (o.status === 'draft') {
-        await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
-        if (items.length) await tx.insert(purchaseOrderItem).values(items.map(({ id: _id, ...i }, position) => ({ ...i, orderId: o.id, position, amount: lineAmount(i) })));
-      } else {
-        // Keep line ids (deliveries and bills point at them): update kept lines, add new ones, drop removed ones.
-        const keep = new Set(items.map((i) => i.id).filter(Boolean));
-        for (const old of before) if (!keep.has(old.id)) await tx.delete(purchaseOrderItem).where(eq(purchaseOrderItem.id, old.id));
-        for (const [position, { id, ...i }] of items.entries()) {
-          if (id && before.some((b) => b.id === id)) await tx.update(purchaseOrderItem).set({ ...i, position, amount: lineAmount(i) }).where(eq(purchaseOrderItem.id, id));
-          else await tx.insert(purchaseOrderItem).values({ ...i, orderId: o.id, position, amount: lineAmount(i) });
-        }
-      }
-    });
-    if (o.status !== 'draft') {
-      await logPurchase(ctx.workspace.id, 'order', o.id, Math.abs((o.total ?? 0) - totals.total) > 0.005 ? `Order edited after sending: total ${rupees(o.total)} → ${rupees(totals.total)}` : 'Order edited after sending', ctx.user.id);
-      const after = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id));
-      const complete = after.every((i) => Number(i.receivedQty) + Number(i.cancelledQty) + 1e-9 >= Number(i.quantity));
-      const any = after.some((i) => Number(i.receivedQty) > 0);
-      await db.update(purchaseOrder).set({ status: complete && any ? 'received' : any ? 'partly_received' : 'sent' }).where(eq(purchaseOrder.id, o.id));
-    }
-    return { totals };
+    return writeOrder(ctx, o, orderBody.parse(request.body));
   });
 
   /** Send or cancel. An order above the firm's approval limit goes to the owners first (Zoho's Simple Approval);
@@ -426,7 +461,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const label = `${poNumber(o.number)} ${o.vendorName}`;
     if (next === 'pending_approval') {
       await logPurchase(ctx.workspace.id, 'order', o.id, `Submitted for approval (${rupees(o.total)} is above the ${rupees(ctx.workspace.poApprovalLimit ?? 0)} limit)`, ctx.user.id);
-      await notify(await askedFor(ctx, 'purchase.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'purchase order', recordLabel: label, link: `/app/purchase/${o.id}`, snippet: rupees(o.total) });
+      await notify(await askedFor(ctx, 'purchase.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asks you to approve order ${label}, ${rupees(o.total)}`, recordType: 'purchase order', recordLabel: label, link: `/app/purchase/${o.id}` });
     } else {
       await logPurchase(ctx.workspace.id, 'order', o.id, next === 'sent' ? (approveNow ? 'Approved and sent to the vendor' : 'Sent to the vendor') : 'Order cancelled', ctx.user.id);
     }
@@ -448,7 +483,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       .where(eq(purchaseOrder.id, o.id))
       .returning();
     await logPurchase(ctx.workspace.id, 'order', o.id, body.decision === 'approve' ? 'Approved and sent to the vendor' : `Sent back to draft: ${body.reason}`, ctx.user.id);
-    await notify([o.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'approve' ? 'accepted' : 'rejected', action: body.decision === 'approve' ? 'approved' : 'sent back', recordType: 'purchase order', recordLabel: `${poNumber(o.number)} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: body.reason });
+    await notify([o.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'approve' ? 'accepted' : 'rejected', action: `${body.decision === 'approve' ? 'approved' : 'sent back'} order ${poNumber(o.number)} to ${o.vendorName}`, recordType: 'purchase order', recordLabel: `${poNumber(o.number)} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: body.reason });
     return { order: row };
   });
 
@@ -572,6 +607,22 @@ export async function purchaseRoutes(app: FastifyInstance) {
     });
     const got = lines.map((l) => { const it = items.find((i) => i.id === l.itemId)!; return `${l.quantity} ${it.unit} ${it.description}${l.rejected ? ` (${l.rejected} rejected)` : ''}`; }).join('; ');
     await logPurchase(ctx.workspace.id, 'order', o.id, `Received ${o.locationId ? 'in the warehouse' : 'on site'}${body.challanNumber ? `, challan ${body.challanNumber}` : ''}: ${got}`, ctx.user.id);
+    // The office hears it without being rung: what came, what was sent back and what is still to come.
+    const left = (await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, o.id)))
+      .map((i) => ({ i, due: Math.round((Number(i.quantity) - Number(i.cancelledQty) - Number(i.receivedQty)) * 1000) / 1000 }))
+      .filter((x) => x.due > 0)
+      .map(({ i, due }) => `${due} ${i.unit} ${i.description}`);
+    const [site] = o.projectId ? await db.select({ manager: project.managerId }).from(project).where(eq(project.id, o.projectId)) : [];
+    await notify([o.createdBy, site?.manager], {
+      workspaceId: ctx.workspace.id,
+      actorId: ctx.user.id,
+      kind: 'assigned',
+      action: `recorded ${left.length ? 'a short' : 'the full'} delivery from ${o.vendorName} on order ${poNumber(o.number)}`,
+      recordType: 'purchase order',
+      recordLabel: `${poNumber(o.number)} ${o.vendorName}`,
+      link: `/app/purchase/${o.id}`,
+      snippet: [left.length ? `Still to come: ${left.join('; ')}` : `Received: ${got}`, body.notes].filter(Boolean).join('. '),
+    });
     return reply.code(201).send({ receipt });
   });
 

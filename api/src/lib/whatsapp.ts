@@ -267,7 +267,7 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
     else await db.insert(contactActivity).values({ workspaceId: acc.workspaceId, contactId: target.id, type: 'whatsapp', outcome: 'received', body });
     // The record's owner hears about the reply (a new lead already told them it arrived).
     if (!isNew) {
-      await notify([target.ownerId], { workspaceId: acc.workspaceId, actorId: null, kind: 'whatsapp', action: 'replied on WhatsApp', recordType: target.kind, recordLabel: target.name ?? phone, link: `/app/inbox?c=${target.kind}:${target.id}`, snippet: body.slice(0, 200) }).catch(() => undefined);
+      await notify([target.ownerId], { workspaceId: acc.workspaceId, actorId: null, kind: 'whatsapp', action: `${target.name ?? phone} sent a WhatsApp message`, recordType: target.kind, recordLabel: target.name ?? phone, link: `/app/inbox?c=${target.kind}:${target.id}`, snippet: body.slice(0, 200) }).catch(() => undefined);
     }
     logged++;
     await campaignReply(acc.workspaceId, phone, m.context?.id);
@@ -336,7 +336,7 @@ export async function newMessageLead(tx: Tx, input: { workspaceId: string; sourc
     .values({ workspaceId, number: (max?.value ?? 0) + 1, name: input.name.trim().slice(0, 120), phone: input.phone, source: input.source, status: 'new', priority: 'warm', ownerId: owner?.userId ?? null, nextFollowUpAt: now(), requirements: firstMessage.slice(0, 2000) || null, service, ad: input.ad ?? null, ...(from ? { adName: named.adName, clickId: from.clickId?.slice(0, 300) ?? null, utmMedium: from.organic ? 'organic' : 'paid_social', landingPage: from.url?.slice(0, 1000) ?? null } : {}) })
     .returning({ id: lead.id, number: lead.number, name: lead.name });
   await tx.insert(leadActivity).values({ workspaceId, leadId: row!.id, type: 'created', body: `Wrote in on ${input.via}` });
-  await notify([owner?.userId], { workspaceId, actorId: null, kind: 'new_lead', action: `New enquiry on ${input.via}`, recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: firstMessage.slice(0, 200) });
+  await notify([owner?.userId], { workspaceId, actorId: null, kind: 'new_lead', action: `New lead on ${input.via}: ${row!.name}`, recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: firstMessage.slice(0, 200) });
   return row!.id;
 }
 

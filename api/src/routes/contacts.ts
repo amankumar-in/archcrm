@@ -19,7 +19,7 @@ import { project, projectStage, vendorProfile, contact, contactActivity, contact
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
-import { canSeeRecord, recordScope } from '../lib/record-access.js';
+import { canSeeRecord, recordScope, mayOpen } from '../lib/record-access.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 
 export const contactTypes = [
@@ -189,7 +189,7 @@ export async function loadContact(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Contact');
   const [row] = await db.select().from(contact).where(and(eq(contact.id, parsed.data), eq(contact.workspaceId, ctx.workspace.id)));
-  if (!row || !canSeeRecord(ctx, row)) throw notFound('Contact');
+  if (!row || !(await mayOpen(ctx, 'contact', row))) throw notFound('Contact');
   return row;
 }
 

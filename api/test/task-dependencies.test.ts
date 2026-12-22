@@ -41,6 +41,6 @@ describe('task dependencies (blocked by)', () => {
     const freed = (after.tasks as Array<{ id: string; blocked: boolean }>).find((c) => c.id === paint.id);
     expect(freed?.blocked).toBe(false);
     const notes = (await call(app, member, 'GET', '/api/notifications')).json();
-    expect(JSON.stringify(notes)).toContain('finished the task blocking yours');
+    expect(JSON.stringify(notes)).toContain('your task can start');
   });
 });

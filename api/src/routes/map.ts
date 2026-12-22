@@ -11,7 +11,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { leadBase, openLead } from '../lib/counts.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { isGoogleMapsUrl, placeOfLink, placeVisit, positionInLink, positionOfLink, type Position } from '../lib/geo.js';
-import { among, peopleFor } from '../lib/record-access.js';
+import { among, peopleFor, projectScope } from '../lib/record-access.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { loadLead } from './leads.js';
 import { loadVisit } from './visits.js';
@@ -111,7 +111,7 @@ export async function mapRoutes(app: FastifyInstance) {
       })
       .from(project)
       .leftJoin(user, eq(user.id, project.managerId))
-      .where(and(eq(project.workspaceId, ctx.workspace.id), among(ctx, project.managerId, project.supervisorId, project.createdBy), isNull(project.archivedAt), where))
+      .where(and(eq(project.workspaceId, ctx.workspace.id), projectScope(ctx), isNull(project.archivedAt), where))
       .orderBy(desc(project.updatedAt))
       .limit(LIMIT + 1)
       .then((rows) =>

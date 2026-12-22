@@ -628,7 +628,7 @@ export async function calendarRoutes(app: FastifyInstance) {
       } else {
         await db.update(calendarEvent).set({ startAt, endAt }).where(eq(calendarEvent.id, current.id));
       }
-      if (notifyWanted(request)) await notify([current.ownerId, ...current.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'moved a meeting', recordType: 'meeting', recordLabel: current.title, link: `/app/calendar?event=${undo.createdId ?? current.id}` });
+      if (notifyWanted(request)) await notify([current.ownerId, ...current.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: `moved the meeting “${current.title}”`, recordType: 'meeting', recordLabel: current.title, link: `/app/calendar?event=${undo.createdId ?? current.id}` });
       return { ok: true, undo };
     }
     if (body.kind === 'visit') {
@@ -864,7 +864,7 @@ export async function calendarRoutes(app: FastifyInstance) {
       .returning();
     // "Send invitations?" answered yes: tell the guests.
     if (row) void pushEvent(row, request.log);
-    if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'invited you to a meeting', recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
+    if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `invited you to “${row.title}”, ${row.startAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`, recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
     reply.code(201);
     return { event: row };
   });
@@ -890,7 +890,7 @@ export async function calendarRoutes(app: FastifyInstance) {
       }
       const [row] = await db.update(calendarEvent).set(values).where(eq(calendarEvent.id, current.id)).returning();
       if (row) void pushEvent(row, request.log);
-      if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'changed a meeting', recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
+      if (row && notifyWanted(request)) await notify([row.ownerId, ...row.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: `changed the meeting “${row.title}”`, recordType: 'meeting', recordLabel: row.title, link: `/app/calendar?event=${row.id}` });
       return { event: row };
     }
     const day = istDay(new Date(occurrence));
@@ -924,7 +924,7 @@ export async function calendarRoutes(app: FastifyInstance) {
       return row;
     });
     void pushIds([current.id, created?.id], request.log);
-    if (created && notifyWanted(request)) await notify([created.ownerId, ...created.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: 'changed a meeting', recordType: 'meeting', recordLabel: created.title, link: `/app/calendar?event=${created.id}` });
+    if (created && notifyWanted(request)) await notify([created.ownerId, ...created.attendees], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'moved', action: `changed the meeting “${created.title}”`, recordType: 'meeting', recordLabel: created.title, link: `/app/calendar?event=${created.id}` });
     return { event: created };
   });
 

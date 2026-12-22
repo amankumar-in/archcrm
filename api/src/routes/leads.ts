@@ -22,7 +22,7 @@ import { contact, deal, lead, project, leadActivity, membership, pipelineStage, 
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
-import { canSeeRecord, peopleFor, recordScope, sees } from '../lib/record-access.js';
+import { canSeeRecord, mayOpen, peopleFor, recordScope, sees } from '../lib/record-access.js';
 import { convertLead, doneWithCall, loadPipelines, pipelineFor, plainMove, setDealAside } from './deals.js';
 import { budgetBands, labelOf, leadOptionKeys, leadOptions, leadStatuses } from '../modules/lead-options.js';
 
@@ -211,7 +211,7 @@ export async function loadLead(ctx: WorkspaceContext, id: string) {
     .select()
     .from(lead)
     .where(and(eq(lead.id, parsed.data), eq(lead.workspaceId, ctx.workspace.id)));
-  if (!row || !canSeeRecord(ctx, row)) throw notFound('Lead');
+  if (!row || !(await mayOpen(ctx, 'lead', row))) throw notFound('Lead');
   return row;
 }
 
@@ -394,7 +394,7 @@ export async function leadRoutes(app: FastifyInstance) {
     // One lead, one owner and branch, whichever of its records is asked.
     if (body.action === 'owner' || body.action === 'branch') await db.update(deal).set(body.action === 'owner' ? { ownerId: set.ownerId } : { branchId: set.branchId }).where(inArray(deal.leadId, ids));
     if (body.action === 'owner' && body.value) {
-      for (const x of allowed) await notify([body.value], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(x), link: `/app/leads/${x.id}` });
+      for (const x of allowed) await notify([body.value], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you the lead ${x.name}`, recordType: 'lead', recordLabel: leadLabel(x), link: `/app/leads/${x.id}` });
     }
     await db.insert(leadActivity).values(ids.map((leadId) => ({ workspaceId: ctx.workspace.id, leadId, type: (body.action === 'owner' ? 'owner' : 'status') as 'owner' | 'status', body: note, createdBy: ctx.user.id })));
     return { updated: ids.length };
@@ -515,10 +515,10 @@ export async function leadRoutes(app: FastifyInstance) {
         .limit(5),
     ]);
     const seesProjects = ctx.permissions.has('projects.view');
-    const mayOpen = (p: (typeof projects)[number]) => seesProjects && sees(ctx, p.managerId, p.supervisorId, p.createdBy);
+    const opens = (p: (typeof projects)[number]) => seesProjects && sees(ctx, p.managerId, p.supervisorId, p.createdBy);
     const openPerson = people.find((c) => ctx.permissions.has('contacts.view') && canSeeRecord(ctx, c));
     // Someone else's client is named only to those who may see them; the rest learn who to ask.
-    const name = openPerson?.name ?? leads.find((l) => canSeeRecord(ctx, l))?.name ?? projects.find(mayOpen)?.clientName ?? null;
+    const name = openPerson?.name ?? leads.find((l) => canSeeRecord(ctx, l))?.name ?? projects.find(opens)?.clientName ?? null;
     return {
       person: people.length || leads.length || projects.length ? { name, contactId: openPerson?.id ?? null } : null,
       leads: leads.map((l) => {
@@ -526,7 +526,7 @@ export async function leadRoutes(app: FastifyInstance) {
         const kind = l.kind ?? (l.status === 'unqualified' ? 'lost' : l.status === 'not_now' ? 'not_now' : 'open');
         return { id: l.id, number: l.number, ownerName: l.ownerName, canOpen, kind, status: l.status, stage: canOpen ? (l.stage ?? labelOf(leadOptions.statuses, l.status)) : null };
       }),
-      projects: projects.filter(mayOpen).map((p) => ({ id: p.id, number: p.number, name: p.name, status: p.status })),
+      projects: projects.filter(opens).map((p) => ({ id: p.id, number: p.number, name: p.name, status: p.status })),
     };
   });
 
@@ -582,7 +582,7 @@ export async function leadRoutes(app: FastifyInstance) {
       });
       return row!;
     });
-    await notify([created.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a new lead', recordType: 'lead', recordLabel: leadLabel(created), link: `/app/leads/${created.id}` });
+    await notify([created.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you a new lead, ${created.name}`, recordType: 'lead', recordLabel: leadLabel(created), link: `/app/leads/${created.id}` });
     await linkLeadContact(ctx.workspace.id, created.id);
     return reply.code(201).send({ lead: created });
   });
@@ -750,7 +750,7 @@ export async function leadRoutes(app: FastifyInstance) {
       return row;
     });
     if (body.ownerId && body.ownerId !== current.ownerId) {
-      await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(current), link: `/app/leads/${current.id}` });
+      await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you the lead ${current.name}`, recordType: 'lead', recordLabel: leadLabel(current), link: `/app/leads/${current.id}` });
     }
     if (paused) await convertLead(ctx, updated!, { quiet: true });
     await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: 'lead', recordId: current.id, before: current, after: updated as Record<string, unknown>, fields: LEAD_HISTORY_FIELDS.filter((f) => f in body), userId: ctx.user.id });
@@ -897,8 +897,8 @@ export async function leadRoutes(app: FastifyInstance) {
         .where(eq(lead.id, current.id));
       return row;
     });
-    const verb = { call: 'logged a call on', note: 'added a note to', email: 'logged an email on', whatsapp: 'logged a WhatsApp message on', meeting: 'logged a meeting on', sms: 'sent a text to' }[body.type];
-    await notify([...current.watchers, current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'activity', action: verb, recordType: 'lead', recordLabel: `L-${String(current.number).padStart(4, '0')} ${current.name}`, link: `/app/leads/${current.id}`, snippet: body.body || outcomeLabel || null });
+    const verb = { call: `logged a call with ${current.name}`, note: `added a note on ${current.name}`, email: `logged an email with ${current.name}`, whatsapp: `logged a WhatsApp message with ${current.name}`, meeting: `logged a meeting with ${current.name}`, sms: `sent a text to ${current.name}` }[body.type];
+    await notify([...current.watchers, current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'activity', action: verb, recordType: 'lead', recordLabel: `L-${String(current.number).padStart(4, '0')} ${current.name}`, link: `/app/leads/${current.id}`, snippet: body.body || outcomeLabel || null });
     return reply.code(201).send({ activity: created, status: nextStatus ?? current.status });
   });
 }

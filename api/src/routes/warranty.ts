@@ -112,7 +112,7 @@ export async function sendWarrantyEnding(at = now()) {
     .where(and(sql`${projectWarranty.endingNotifiedAt} is null`, sql`${projectWarranty.endsOn} >= ${today}::date`, sql`${projectWarranty.endsOn} <= ${today}::date + 30`));
   for (const { w, p } of rows) {
     const [claimed] = await db.update(projectWarranty).set({ endingNotifiedAt: at }).where(and(eq(projectWarranty.id, w.id), sql`${projectWarranty.endingNotifiedAt} is null`)).returning({ id: projectWarranty.id });
-    if (claimed) await notify([p.managerId ?? p.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: 'due', action: `has a warranty ending on ${w.endsOn.split('-').reverse().join('/')}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id), snippet: w.item });
+    if (claimed) await notify([p.managerId ?? p.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: 'due', action: `Warranty on ${w.item} at ${p.name} ends ${w.endsOn.split('-').reverse().join('/')}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id) });
   }
   return rows.length;
 }
@@ -178,7 +178,7 @@ export async function warrantyRoutes(app: FastifyInstance) {
     const b = claimBody.parse(request.body);
     await checkRefs(ctx, p, b);
     const row = await addClaim(p, { ...b, createdBy: ctx.user.id });
-    await notify([row.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a warranty claim', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id), snippet: row.title });
+    await notify([row.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you a warranty claim at ${p.name}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id), snippet: row.title });
     return reply.code(201).send({ claim: row });
   });
   app.patch<{ Params: { id: string; claimId: string } }>('/api/projects/:id/claims/:claimId', async (request) => {
@@ -195,7 +195,7 @@ export async function warrantyRoutes(app: FastifyInstance) {
       .set({ ...b, ...(b.status === 'closed' ? { closedAt: now(), closedBy: ctx.user.id } : b.status === 'open' ? { closedAt: null, closedBy: null, resolution: null, resolutionNote: null } : {}) })
       .where(eq(warrantyClaim.id, cur.id))
       .returning();
-    if (b.assigneeId && b.assigneeId !== cur.assigneeId) await notify([b.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a warranty claim', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id), snippet: row!.title });
+    if (b.assigneeId && b.assigneeId !== cur.assigneeId) await notify([b.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you a warranty claim at ${p.name}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id), snippet: row!.title });
     return { claim: row };
   });
   app.delete<{ Params: { id: string; claimId: string } }>('/api/projects/:id/claims/:claimId', async (request, reply) => {
@@ -244,7 +244,7 @@ export async function warrantyRoutes(app: FastifyInstance) {
     }
     const { name, ...b } = publicClaim.parse(input);
     const row = await addClaim(p, { ...b, photoId, reportedBy: name, assigneeId: p.managerId });
-    await notify([p.managerId, p.supervisorId, p.managerId ? null : p.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: 'assigned', action: 'has a new warranty claim', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id), snippet: `${name}: ${row.title}` });
+    await notify([p.managerId, p.supervisorId, p.managerId ? null : p.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: 'assigned', action: `${name} made a warranty claim on ${p.name}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: link(p.id), snippet: row.title });
     return reply.code(201).send({ number: row.number });
   });
 

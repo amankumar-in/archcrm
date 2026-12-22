@@ -1214,8 +1214,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             </section>
           </div>
 
-          <aside className="card qtot" aria-live="polite">
-            <h2 className="card-title">{e.total}</h2>
+          <aside className="card qtot" aria-label={t.total} aria-live="polite">
             <dl className="qtot-list">
               {priced && (
                 <>

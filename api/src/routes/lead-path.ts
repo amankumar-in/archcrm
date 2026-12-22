@@ -92,6 +92,8 @@ const fields = {
   nextCall,
   nextVisit,
   waitingFor,
+  /** The client has said yes to a quotation here. The stage stays where it is until the job is booked. */
+  quoteAccepted: sql<boolean>`exists (select 1 from quotation q where q.status = 'accepted' and (q.lead_id = ${lead.id} or q.deal_id = ${deal.id}))`,
   ownerName: user.name,
 };
 
@@ -175,6 +177,7 @@ export async function leadPathRoutes(app: FastifyInstance) {
         nextAt: kind === 'open' ? (next?.at.toISOString() ?? null) : null,
         nextKind: kind === 'open' ? (next?.kind ?? null) : null,
         waitingFor: r.waitingFor,
+        quoteAccepted: kind === 'open' && ctx.permissions.has('quotations.view') && Boolean(r.quoteAccepted),
         responseLate: Boolean(r.responseLate),
       };
     });

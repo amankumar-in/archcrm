@@ -6,6 +6,7 @@ import { membership, notification, pushSubscription, user } from '../db/schema/i
 import { channelOn, notifyCategories, pushConfigured } from '../lib/notify.js';
 import { env } from '../env.js';
 import { emailEnabled } from '../lib/mail.js';
+import { clientUpdates } from '../lib/client-updates.js';
 import { requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -15,16 +16,18 @@ import { rateLimit } from './public.js';
 import { now } from '../lib/clock.js';
 
 export async function notificationRoutes(app: FastifyInstance) {
-  /** The bell: newest first, with the unread count; Direct or Watching, and optionally only unread. */
+  /**
+   * The bell: newest first, one list. What came from a client carries `fromClient`, and while its next step is still
+   * to be done, `step` says which one, so it can be pressed from the list.
+   */
   app.get('/api/notifications', async (request) => {
     const ctx = await requireMember(request);
-    const q = z.object({ channel: z.enum(['direct', 'watching', 'all']).default('all'), unread: z.coerce.boolean().default(false), since: z.coerce.date().optional() }).parse(request.query);
+    const q = z.object({ unread: z.coerce.boolean().default(false), since: z.coerce.date().optional() }).parse(request.query);
     const mine = and(eq(notification.workspaceId, ctx.workspace.id), eq(notification.userId, ctx.user.id));
     const rows = await db
       .select({
         id: notification.id,
         kind: notification.kind,
-        channel: notification.channel,
         action: notification.action,
         recordType: notification.recordType,
         recordLabel: notification.recordLabel,
@@ -36,21 +39,22 @@ export async function notificationRoutes(app: FastifyInstance) {
       })
       .from(notification)
       .leftJoin(user, eq(user.id, notification.actorId))
-      .where(and(mine, q.channel === 'all' ? undefined : eq(notification.channel, q.channel), q.unread ? isNull(notification.readAt) : undefined))
+      .where(and(mine, q.unread ? isNull(notification.readAt) : undefined))
       .orderBy(desc(notification.createdAt))
       .limit(60);
-    const counts = await db
-      .select({ channel: notification.channel, n: count() })
-      .from(notification)
-      .where(and(mine, isNull(notification.readAt)))
-      .groupBy(notification.channel);
+    const steps = new Map((await clientUpdates(ctx)).filter((u) => u.kind !== 'news').map((u) => [u.href, u]));
+    const list = rows.map((n) => {
+      const fromClient = !n.actorName && ['accepted', 'rejected', 'comment', 'mention', 'payment', 'whatsapp', 'social'].includes(n.kind) && n.recordType !== 'purchase order';
+      const u = fromClient && ['accepted', 'rejected', 'comment'].includes(n.kind) ? steps.get(n.link) : undefined;
+      return { ...n, fromClient, step: u ? { kind: u.kind, quotationId: u.quotationId, leadId: u.leadId } : null };
+    });
+    const [unread] = await db.select({ n: count() }).from(notification).where(and(mine, isNull(notification.readAt)));
     // New since the person last opened the bell: the badge, which clears on opening as Jira's does.
     const [fresh] = await db
       .select({ n: count() })
       .from(notification)
       .where(and(mine, isNull(notification.readAt), q.since ? sql`${notification.createdAt} > ${q.since.toISOString()}` : undefined));
-    const unread = Object.fromEntries(counts.map((c) => [c.channel, c.n]));
-    return { notifications: rows, unread: { direct: unread.direct ?? 0, watching: unread.watching ?? 0, total: counts.reduce((a, c) => a + c.n, 0), fresh: fresh?.n ?? 0 } };
+    return { notifications: list, unread: { total: unread?.n ?? 0, fresh: fresh?.n ?? 0 } };
   });
 
   /** Which notifications the person gets, by category, and their WhatsApp number for them. */

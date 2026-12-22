@@ -124,7 +124,7 @@ export async function approvalRoutes(app: FastifyInstance) {
     else {
       const record = await rowOf(ask.object, ask.recordId);
       const owner = record ? ownerOf(ask.object, record) : null;
-      await notify([owner ?? a.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'approval', action: 'sent this back', recordType: ask.object, recordLabel: ask.recordLabel, link: recordLink(ask.object, ask.recordId), snippet: comment ?? ask.message });
+      await notify([owner ?? a.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'approval', action: `sent back ${ask.recordLabel}`, recordType: ask.object, recordLabel: ask.recordLabel, link: recordLink(ask.object, ask.recordId), snippet: comment ?? ask.message });
     }
     return { ok: true };
   });

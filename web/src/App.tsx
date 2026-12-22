@@ -285,6 +285,7 @@ const router = createBrowserRouter([
           { path: '/app/purchase/commissions', element: <RequirePermission permission="costs.view">{withSuspense(<CommissionsList />)}</RequirePermission> },
           { path: '/app/purchase/ageing', element: <RequirePermission permission="costs.view">{withSuspense(<PayablesAgeing />)}</RequirePermission> },
           { path: '/app/purchase/bills', element: <RequirePermission permission="purchase.view">{withSuspense(<BillsList />)}</RequirePermission> },
+          { path: '/app/purchase/new', element: <RequirePermission permission="purchase.create">{withSuspense(<PurchaseDetail />)}</RequirePermission> },
           { path: '/app/purchase/bills/new', element: <RequirePermission permission="purchase.create">{withSuspense(<BillFormPage />)}</RequirePermission> },
           { path: '/app/purchase/bills/:id/edit', element: <RequirePermission permission="purchase.edit">{withSuspense(<BillFormPage />)}</RequirePermission> },
           { path: '/app/purchase/bills/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<BillPage />)}</RequirePermission> },

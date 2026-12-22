@@ -530,7 +530,7 @@ export function DataTable<R>({
           <DropdownMenu<HTMLButtonElement>
             shouldRenderToParent
             trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-              <Button {...props} ref={triggerRef} spacing="compact" isSelected={Boolean(grouper)} iconAfter={ChevronDownIcon}>
+              <Button {...props} ref={triggerRef} spacing="compact" iconAfter={ChevronDownIcon}>
                 {grouper ? t.groupedBy(grouper.label) : t.group}
               </Button>
             )}
@@ -655,6 +655,8 @@ export function DataTable<R>({
       </div>
       )}
       <div className="toolbar dt-toolbar">
+        {/* What you are looking at comes first, then finding something in it. */}
+        {toolbar}
         {search && (
           <span className="dt-search">
             <Textfield
@@ -667,7 +669,6 @@ export function DataTable<R>({
             />
           </span>
         )}
-        {toolbar}
         {!short && (
           <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={showQuick} onClick={() => setShowQuick((x) => !x)}>
             {t.filter}

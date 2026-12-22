@@ -1504,6 +1504,12 @@ dl.qdoc-totals dd {
   margin-inline: 0;
 }
 
+/* A name beside its initials is never shaved at the end. */
+.person-inline .modal-select__value-container.modal-select__value-container,
+.person-inline .modal-select__single-value.modal-select__single-value {
+  overflow: visible;
+}
+
 .is-search .modal-select__control.modal-select__control {
   inline-size: 100%;
   border-inline-width: var(--ds-border-width);

@@ -31,7 +31,7 @@ describe('warranties and claims', () => {
 
     const soon = new Date(Date.now() + 330 * 60_000 - 340 * 86_400_000).toISOString().slice(0, 10);
     expect((await call(app, owner, 'POST', `/api/projects/${p.id}/warranties`, [{ item: 'Modular woodwork', months: 12, startsOn: soon }, { item: 'Waterproofing', months: 60, startsOn: soon }])).statusCode).toBe(201);
-    await call(app, owner, 'POST', `/api/projects/${p.id}/complete`, { checklist: [], finishStages: true });
+    await call(app, owner, 'POST', `/api/projects/${p.id}/complete`, { checklist: [], finishStages: true, billedElsewhere: true });
     expect((await raise({ title: 'Drawer stuck' })).statusCode).toBe(400);
     expect((await raise({ title: 'Drawer stuck', name: 'Mrs. Kulkarni', location: 'Kitchen' })).statusCode).toBe(201);
 
@@ -39,7 +39,7 @@ describe('warranties and claims', () => {
     expect(claim).toMatchObject({ number: 1, title: 'Drawer stuck', reportedBy: 'Mrs. Kulkarni', status: 'open', assigneeId: me });
     const board = async () => (await call(app, owner, 'GET', '/api/task-board')).json().tasks.filter((t: { kind: string }) => t.kind === 'claim');
     expect(await board()).toEqual([expect.objectContaining({ title: 'Drawer stuck', status: 'open', projectName: 'Kulkarni flat' })]);
-    expect(JSON.stringify((await call(app, owner, 'GET', '/api/notifications')).json())).toContain('has a new warranty claim');
+    expect(JSON.stringify((await call(app, owner, 'GET', '/api/notifications')).json())).toContain('made a warranty claim on');
 
     const visit = async () => (await call(app, owner, 'POST', '/api/site-visits', { projectId: p.id, warrantyClaimId: claim.id, purpose: 'warranty', scheduledAt: new Date(Date.now() + 86_400_000).toISOString() })).json().visit;
     const v = await visit();

@@ -51,11 +51,10 @@ const urls = [
   '/api/quotations',
   '/api/projects?status=active',
   `/api/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&who=me`,
-  '/api/notifications?channel=direct&unread=',
-  '/api/notifications?channel=watching&unread=true',
+  '/api/notifications?unread=',
+  '/api/notifications?unread=true',
   '/api/notifications/settings',
   '/api/dashboard/overview?range=month',
-  '/api/dashboard/attention',
   ...['leads', 'deals', 'contacts', 'projects', 'tasks', 'quotations', 'invoices', 'purchase', 'documents', 'visits'].map((m) => `/api/views?module=${m}`),
 ];
 

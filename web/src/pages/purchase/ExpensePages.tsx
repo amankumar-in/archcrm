@@ -95,6 +95,8 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
   const rows = q.data?.expenses ?? [];
   // What this person holds of the firm's cash, or is owed: the first thing someone at site wants to know.
   const mine = !can('costs.view') ? cash?.people.find((p) => p.id === cash.me) : undefined;
+  // What the firm owes its own people for what they paid: the office sees it without opening another list.
+  const owedToStaff = can('costs.view') && !projectId ? (cash?.people ?? []).reduce((n, p) => n + Math.max(0, -p.balance), 0) : 0;
   const sections = [...(cash && (cash.people.length || cash.canEdit) ? ['cash' as const] : []), ...(repeating.length ? ['repeating' as const] : [])];
   const picker = !projectId && (
     <ViewPicker
@@ -189,6 +191,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
         actions={newButton}
       />
       {mine && Math.abs(mine.balance) >= 0.005 && <Figures items={[{ label: mine.balance > 0 ? labels.cash.holding : labels.cash.owedToYou, value: inr0(Math.abs(mine.balance)) }]} />}
+      {owedToStaff > 0.005 && shows === 'expenses' && <Figures items={[{ label: labels.cash.reimburse, value: inr0(owedToStaff), onClick: () => setParams({ show: 'cash' }) }]} />}
       {shows !== 'expenses' && <div className="toolbar">{picker}</div>}
       {shows === 'cash' ? (
         <CashPanel paidThrough={q.data?.paidThrough ?? ['Petty cash', 'Cash', 'Bank account']} />
@@ -289,7 +292,7 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const gstOptions = [{ key: '0', label: t.gstNone }, ...(workspace?.gstRates ?? [5, 18, 40]).filter((g) => g > 0).map((g) => ({ key: String(g), label: `${g}%` }))];
-  const holder = v.holder ?? (cash && !can('costs.view') && cash.people.some((p) => p.id === cash.me && p.balance > 0) ? cash.me : 'firm');
+  const holder = v.holder ?? (cash && !can('costs.view') ? cash.me : 'firm');
   const c = labels.cash;
   const holders = [
     { key: 'firm', label: c.firm },
@@ -331,7 +334,8 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
   const saveBill = async () => {
     const who = v.vendor?.label.trim();
     if (!who) return setError(new Error(t.needVendor));
-    if (!(num(v.amount) > 0) || !v.description.trim()) return setError(new Error(`${t.amountIncl}: ${t.spentOn}`));
+    if (!(num(v.amount) > 0) || !v.description.trim()) return setError(new Error(t.needAmountAndWhat));
+    if (!v.invoiceNumber.trim()) return setError(new Error(t.needBillNo));
     setBusy(true);
     setError(null);
     try {
@@ -384,7 +388,7 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
               <Picks label={t.how.label} options={[{ key: 'paid', label: t.how.paid }, { key: 'later', label: t.how.later }]} value={how} onChange={(k) => setHow(k as 'paid' | 'later')} />
             </div>
           )}
-          {later && v.vendor?.id && <OrdersToBill vendorId={v.vendor.id} onError={setError} />}
+          {later && v.vendor?.id && <OrdersToBill vendorId={v.vendor.id} />}
           {!e && v.vendor?.id && (projectId ?? v.project?.id) && <LabourCounted vendorId={v.vendor.id} projectId={(projectId ?? v.project?.id)!} who={v.vendor.label} />}
           <div className="form-grid form-grid-pair">
             <MoneyField id="ex-amt" label={later ? t.amountOwed : t.amountIncl} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
@@ -408,8 +412,9 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
                 }}
               />
             )}
-            {!later && holders.length > 1 && <SelectField id="ex-holder" label={c.paidFrom} options={holders} value={holder} onChange={(k) => setV({ ...v, holder: k ?? 'firm' })} hint={holder !== 'firm' ? c.paidFromHint : undefined} />}
+            {!later && holders.length > 1 && <SelectField id="ex-holder" label={c.paidFrom} options={holders} value={holder} onChange={(k) => setV({ ...v, holder: k ?? 'firm' })} />}
           </div>
+          {later && <TextField id="ex-inv" label={t.vendorBillNo} required value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />}
           <DayChoice id="ex-date" label={later ? t.billDate : t.colDate} value={v.date} onChange={(date) => setV({ ...v, date })} />
           <div className="field">
             <span className="field-legend">{t.photoSlip}</span>
@@ -420,13 +425,12 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
             <details className="fold">
               <summary>
                 <span className="fold-title">{t.moreDetails}</span>
-                <span className="fill">{[v.costCode, v.invoiceNumber, v.gstRate !== '0' ? `GST ${v.gstRate}%` : null, later ? t.termsDays(Number(terms)) : v.paidThrough].filter(Boolean).join(' · ')}</span>
                 <ChevronDownIcon label="" size="small" color="currentColor" />
               </summary>
               <div className="form">
                 <div className="form-grid form-grid-pair">
                   <SelectField id="ex-head" label={t.costHead} placeholder={t.costHead} clearable options={costHeads.map((h) => ({ key: h, label: h }))} value={v.costCode || null} onChange={(costCode) => setV({ ...v, costCode: costCode ?? '' })} />
-                  <TextField id="ex-inv" label={t.vendorBillNo} value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />
+                  {!later && <TextField id="ex-inv" label={t.vendorBillNo} value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />}
                   <SelectField id="ex-gst" label={t.gstIn} options={gstOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '0' })} />
                   {later && <SelectField id="ex-terms" label={t.terms} options={t.termOptions.filter((o) => o.key !== 'custom')} value={terms} onChange={(x) => setTerms(x ?? '15')} />}
                   {!later && holder === 'firm' && <PaidThroughField id="ex-through" value={v.paidThrough} onChange={(x) => setV({ ...v, paidThrough: x })} options={paidThrough} hint={null} />}

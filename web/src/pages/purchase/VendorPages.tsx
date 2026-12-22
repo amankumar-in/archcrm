@@ -17,6 +17,7 @@ import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable, type ItemLine } from '../../components/ItemTable';
+import { emptyPayment, PaymentWindow } from '../../components/PaymentWindow';
 import { allGstRates } from '../../lib/quote-math';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -28,12 +29,12 @@ import { poNumber, statusAppearance } from '../../lib/purchase';
 import { inr2, inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { billNumber, creditNumber, modeOptions, PayVendor } from './BillPages';
+import { billNumber, creditNumber, PayVendor } from './BillPages';
 import { Figures, PaymentsViews, PhoneRows, PurchaseHead } from './parts';
 import { RateCard } from './RateCard';
 import { VendorItems } from './VendorItems';
 import { PortalLinkCard } from '../portal/PortalLinkCard';
-import { nowIst, num, PaidThroughField, tdsKey, VendorSelect } from './pickers';
+import { nowIst, num, tdsKey, VendorSelect } from './pickers';
 
 const t = labels.pay;
 
@@ -184,7 +185,7 @@ interface CreditRow {
   note: string | null;
 }
 
-type VTab = 'rates' | 'items' | 'bills' | 'orders' | 'credits' | 'payments' | 'statement';
+type VTab = 'rates' | 'bills' | 'orders' | 'credits' | 'payments' | 'statement';
 
 export function VendorPage() {
   const { id = '' } = useParams();
@@ -194,7 +195,6 @@ export function VendorPage() {
   const [params] = useSearchParams();
   const [tab, setTab] = useState<VTab>(params.get('tab') === 'rates' ? 'rates' : 'bills');
   const [modal, setModal] = useState<'profile' | 'advance' | 'credit' | 'pay' | null>(null);
-  const [error, setError] = useState<Error | null>(null);
   const isMobile = useIsMobile();
   const q = useQuery({ queryKey: ['vendor', id], queryFn: () => api<VendorDetail>(`/api/vendors/${id}`) });
   if (q.isPending) return <Loading />;
@@ -205,14 +205,7 @@ export function VendorPage() {
   const name = v.company ?? v.name;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['vendor'] });
   const tds = p ? t.tdsOptions.find((o) => o.key === tdsKey(p.tdsSection, p.tdsRate)) : undefined;
-  const newOrder = async () => {
-    try {
-      const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { vendorId: v.id } });
-      navigate(`/app/purchase/${res.order.id}`);
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
+  const newOrder = () => navigate(`/app/purchase/new?vendorId=${v.id}`);
   const owes = d.summary.payables > 0;
   const details: Array<[string, string | null | undefined]> = [
     ['GSTIN', v.gstin],
@@ -241,13 +234,13 @@ export function VendorPage() {
         }
         buttons={[]}
         primary={<>
-            {can('purchase.create') && !isMobile && <Button onClick={() => void newOrder()}>{t.newPo}</Button>}
+            {can('purchase.create') && !isMobile && <Button onClick={newOrder}>{t.newPo}</Button>}
             {can('purchase.create') && (owes ? <LinkButton href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton> : <LinkButton appearance="primary" href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton>)}
             {owes && can('purchase.edit') && <Button appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>}
             <MoreActions
               label={t.more}
               items={[
-                can('purchase.create') && isMobile && { label: t.newPo, onClick: () => void newOrder() },
+                can('purchase.create') && isMobile && { label: t.newPo, onClick: newOrder },
                 can('purchase.edit') && { label: t.editProfile, onClick: () => setModal('profile') },
                 can('purchase.edit') && { label: t.recordAdvance, onClick: () => setModal('advance') },
                 can('purchase.edit') && { label: t.recordCredit, onClick: () => setModal('credit') },
@@ -278,7 +271,6 @@ export function VendorPage() {
         onTab={() => undefined}
         main={
           <div className="stack">
-            <ErrorNotice error={error} />
             <Figures
               items={[
                 { label: t.vendorFigures.payable, value: inr0(d.summary.payables) },
@@ -287,6 +279,7 @@ export function VendorPage() {
                 { label: t.vendorFigures.paid, value: inr0(d.summary.paidThisYear), hide: !d.summary.paidThisYear, onClick: () => setTab('payments') },
               ]}
             />
+            <div className="vendor-tabs">
             <Tabs
               label={name}
               value={tab}
@@ -298,9 +291,9 @@ export function VendorPage() {
                 { key: 'credits', label: t.vendorTabs.credits, count: d.credits.length },
                 { key: 'statement', label: t.vendorTabs.statement },
                 { key: 'rates', label: labels.rateCard.tab },
-                ...(can('quotations.view') ? [{ key: 'items' as const, label: labels.catalogue.vendorItemsTab }] : []),
               ]}
             />
+            </div>
             {tab === 'bills' && (
               <Panel>
                 {d.bills.length === 0 ? (
@@ -338,7 +331,7 @@ export function VendorPage() {
               </Panel>
             )}
             {tab === 'rates' && <RateCard vendorId={v.id} />}
-            {tab === 'items' && <VendorItems vendorId={v.id} />}
+            {tab === 'rates' && can('quotations.view') && <VendorItems vendorId={v.id} />}
             {tab === 'credits' && (
               <Panel>
                 <CreditsTable credits={d.credits} onChange={refresh} />
@@ -493,10 +486,10 @@ function ProfileModal({ vendorId, profile, onClose, onDone }: { vendorId: string
 }
 
 /** An advance to a vendor (from an order or a vendor's page), or a credit note from them. */
-export function CreditModal({ kind, vendor, orderId, onClose, onDone }: { kind: 'advance' | 'credit_note'; vendor?: { id: string; label: string } | null; orderId?: string; onClose: () => void; onDone: () => Promise<unknown> }) {
+export function CreditModal({ kind, vendor, orderId, against, onClose, onDone }: { kind: 'advance' | 'credit_note'; vendor?: { id: string; label: string } | null; orderId?: string; /** Opened from a bill: the note is against it, for what it asks too much. */ against?: { billId: string; amount: number }; onClose: () => void; onDone: () => Promise<unknown> }) {
   const { workspace } = useSession();
   const opts = useQuery({ queryKey: ['paid-through'], queryFn: () => api<{ paidThrough: string[] }>('/api/expenses?view=invoiced') });
-  const [v, setV] = useState({ vendor: vendor ?? null, date: nowIst(), amount: '', mode: 'neft', paidThrough: '', reference: '', note: '', billId: '', reason: 'returned', withLines: false });
+  const [v, setV] = useState({ vendor: vendor ?? null, date: nowIst(), amount: against?.amount ? String(against.amount) : '', mode: 'neft', paidThrough: '', reference: '', note: '', billId: against?.billId ?? '', reason: against?.amount ? 'rate' : 'returned', withLines: false });
   const newLine = (patch?: Partial<ItemLine>): ItemLine => ({ key: crypto.randomUUID(), description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', gstRate: '18', ...patch });
   const [lines, setLines] = useState<ItemLine[]>(() => [newLine()]);
   const [busy, setBusy] = useState(false);
@@ -511,15 +504,59 @@ export function CreditModal({ kind, vendor, orderId, onClose, onDone }: { kind: 
   const used = lines.filter((l) => l.description.trim() && num(l.rate) > 0);
   const taxable = used.reduce((s, l) => s + num(l.quantity) * num(l.rate), 0);
   const gst = used.reduce((s, l) => s + (num(l.quantity) * num(l.rate) * Number(l.gstRate)) / 100, 0);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const lineItems = isNote && v.withLines ? used.map((l) => ({ description: l.description.trim(), hsnSac: l.hsnSac || null, unit: l.unit, quantity: num(l.quantity), rate: num(l.rate), gstRate: Number(l.gstRate) })) : null;
+      await api('/api/vendor-credits', {
+        method: 'POST',
+        json: {
+          kind,
+          vendorId: orderId ? null : (v.vendor?.id ?? null),
+          orderId: orderId ?? null,
+          date: v.date,
+          amount: lineItems ? 0 : num(v.amount),
+          mode: kind === 'advance' ? v.mode : null,
+          paidThrough: kind === 'advance' ? v.paidThrough || 'Bank account' : null,
+          reference: v.reference || null,
+          note: v.note || null,
+          ...(isNote ? { billId: v.billId || null, reason: v.reason, items: lineItems } : {}),
+        },
+      });
+      await onDone();
+      onClose();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (kind === 'advance')
+    return (
+      <PaymentWindow
+        id="cr"
+        title={t.advanceTitle}
+        button={t.recordAdvance}
+        about={vendor?.label}
+        v={emptyPayment({ amount: v.amount, date: v.date, mode: v.mode, reference: v.reference, account: v.paidThrough || 'Bank account', note: v.note })}
+        onChange={(p) => setV((cur) => ({ ...cur, ...(p.amount !== undefined ? { amount: p.amount } : {}), ...(p.date !== undefined ? { date: p.date } : {}), ...(p.mode !== undefined ? { mode: p.mode } : {}), ...(p.reference !== undefined ? { reference: p.reference } : {}), ...(p.account !== undefined ? { paidThrough: p.account } : {}), ...(p.note !== undefined ? { note: p.note } : {}) }))}
+        before={!orderId && !vendor ? <VendorSelect id="cr-vendor" label={t.vendorPick} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null })} /> : null}
+        account={{ label: labels.payment.from, options: opts.data?.paidThrough ?? ['Bank account', 'Cash', 'Petty cash'] }}
+        error={error}
+        busy={busy}
+        onSave={() => void save()}
+        onClose={onClose}
+      />
+    );
   return (
     <ModalDialog onClose={onClose} width={isNote && v.withLines ? 'large' : 'small'}>
       <ModalHeader>
-        <ModalTitle>{kind === 'advance' ? t.advanceTitle : t.creditTitle}</ModalTitle>
+        <ModalTitle>{t.creditTitle}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <p className="muted">{kind === 'advance' ? t.advanceHint : t.creditHint}</p>
           {!orderId && <VendorSelect id="cr-vendor" label={t.vendorPick} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null, billId: '' })} />}
           {isNote && (
             <div className="form-grid form-grid-pair">
@@ -540,55 +577,16 @@ export function CreditModal({ kind, vendor, orderId, onClose, onDone }: { kind: 
               <p className="muted">{t.creditTotal(inr2(taxable), inr2(gst), inr2(Math.round(taxable + gst)))}</p>
             </>
           ) : (
-            <TextField id="cr-amt" label={isNote ? t.creditAmount : t.amountPaid} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+            <TextField id="cr-amt" label={t.creditAmount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
           )}
-          <TextField id="cr-date" label={isNote ? t.creditDate : t.paidOn} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
-          {kind === 'advance' && (
-            <>
-              <SelectField id="cr-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
-              <PaidThroughField id="cr-through" value={v.paidThrough} onChange={(paidThrough) => setV({ ...v, paidThrough })} options={opts.data?.paidThrough ?? ['Bank account', 'Cash', 'Petty cash']} />
-            </>
-          )}
-          <TextField id="cr-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+          <TextField id="cr-date" label={t.creditDate} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
+          <TextField id="cr-ref" label={t.creditNoteNo} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
           <TextAreaField id="cr-note" label={t.paymentNote} value={v.note} onChange={(note) => setV({ ...v, note })} rows={2} />
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              const lineItems = isNote && v.withLines ? used.map((l) => ({ description: l.description.trim(), hsnSac: l.hsnSac || null, unit: l.unit, quantity: num(l.quantity), rate: num(l.rate), gstRate: Number(l.gstRate) })) : null;
-              await api('/api/vendor-credits', {
-                method: 'POST',
-                json: {
-                  kind,
-                  vendorId: orderId ? null : (v.vendor?.id ?? null),
-                  orderId: orderId ?? null,
-                  date: v.date,
-                  amount: lineItems ? 0 : num(v.amount),
-                  mode: kind === 'advance' ? v.mode : null,
-                  paidThrough: kind === 'advance' ? v.paidThrough || null : null,
-                  reference: v.reference || null,
-                  note: v.note || null,
-                  ...(isNote ? { billId: v.billId || null, reason: v.reason, items: lineItems } : {}),
-                },
-              });
-              await onDone();
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {labels.common.save}
-        </Button>
+        <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>
       </ModalFooter>
     </ModalDialog>
   );
@@ -667,47 +665,37 @@ function CreditsTable({ credits, onChange, showVendor }: { credits: CreditRow[];
   );
 }
 
-function RefundModal({ credit, onClose, onDone }: { credit: CreditRow; onClose: () => void; onDone: () => Promise<unknown> }) {
+export function RefundModal({ credit, onClose, onDone }: { credit: Pick<CreditRow, 'id' | 'balance' | 'vendorName'>; onClose: () => void; onDone: () => Promise<unknown> }) {
   const [v, setV] = useState({ amount: String(credit.balance), date: nowIst(), mode: 'neft', reference: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/vendor-credits/${credit.id}/refund`, { method: 'POST', json: { amount: num(v.amount), date: v.date, mode: v.mode, reference: v.reference || null } });
+      await onDone();
+      onClose();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{t.refundTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <TextField id="rf-amt" label={t.colAmount} inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={t.creditLeft(inr2(credit.balance))} />
-          <TextField id="rf-date" label={t.paidOn} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
-          <SelectField id="rf-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
-          <TextField id="rf-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await api(`/api/vendor-credits/${credit.id}/refund`, { method: 'POST', json: { amount: num(v.amount), date: v.date, mode: v.mode, reference: v.reference || null } });
-              await onDone();
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {t.refund}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
+    <PaymentWindow
+      id="rf"
+      title={t.refundTitle}
+      button={t.refund}
+      about={`${credit.vendorName} · ${t.creditLeft(inr2(credit.balance))}`}
+      v={emptyPayment(v)}
+      onChange={(p) => setV((cur) => ({ ...cur, ...(p.amount !== undefined ? { amount: p.amount } : {}), ...(p.date !== undefined ? { date: p.date } : {}), ...(p.mode !== undefined ? { mode: p.mode } : {}), ...(p.reference !== undefined ? { reference: p.reference } : {}) }))}
+      note={false}
+      error={error}
+      busy={busy}
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 

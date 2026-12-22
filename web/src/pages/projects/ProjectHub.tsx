@@ -5,7 +5,7 @@ import { CheckMarkIcon } from '../../ui/icons';
 import SectionMessage from '@atlaskit/section-message';
 import { toast } from '../../components/Toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { Link, useSearchParams } from 'react-router';
@@ -15,6 +15,7 @@ import { api } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/leads';
 import { costsSoFar, isLate, type ProjectDetail, type Stage } from '../../lib/projects';
 import { displayStatus, inr0, inr2, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
+import { useCreateInvoice } from '../invoices/InvoicePages';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { type Tools, useProjectTools } from './ProjectTools';
@@ -29,7 +30,42 @@ export interface Closeout {
   openSnags: number;
   openTasks: number;
   balance: number | null;
+  /** Work on no tax invoice yet. `open` without amounts is for someone who does not see money. */
+  unbilled?: { amount: number | null; received: number | null; open?: boolean; items: Array<{ label: string; amount: number; milestoneId?: string; quotationId?: string; draftId?: string }> };
   reviewUrl: string | null;
+}
+
+/** What the job has not billed yet, each part with the button that bills it. Shown before a job is closed, and after if it was closed without. */
+export function Unbilled({ projectId, unbilled, children }: { projectId: string; unbilled: Closeout['unbilled']; children?: ReactNode }) {
+  const h = labels.hub;
+  const { can } = useSession();
+  const create = useCreateInvoice();
+  const [error, setError] = useState<Error | null>(null);
+  if (unbilled?.open) return <SectionMessage appearance="warning"><p>{h.unbilledHidden}</p></SectionMessage>;
+  if (!unbilled?.amount) return null;
+  return (
+    <section className="card card-warn unbilled">
+      <h3 className="item-title">{h.unbilled(inr0(unbilled.amount))}</h3>
+      {(unbilled.received ?? 0) > 0 && <p className="item-detail">{unbilled.received! >= unbilled.amount - 1 ? h.unbilledAllReceived : h.unbilledReceived(inr0(unbilled.received!))}</p>}
+      <ErrorNotice error={error} />
+      <ul className="portal-plan">
+        {unbilled.items.map((i) => (
+          <li key={i.milestoneId ?? i.quotationId ?? 'rest'}>
+            <span>
+              {i.label || h.unbilledRest}
+              {unbilled.items.length > 1 && <span className="t-detail">{inr0(i.amount)}</span>}
+            </span>
+            {can('invoices.create') && (i.draftId ? (
+              <LinkButton spacing="compact" href={`/app/invoices/${i.draftId}`}>{h.openDraft}</LinkButton>
+            ) : (
+              <Button spacing="compact" onClick={() => void create(i.quotationId ? { quotationId: i.quotationId } : { projectId, ...(i.milestoneId ? { milestoneId: i.milestoneId } : {}) }).catch((e: Error) => setError(e))}>{h.raiseInvoice}</Button>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {children}
+    </section>
+  );
 }
 
 /** Close-out (Procore, Buildertrend): what is still open, then the handover checklist, then complete. */
@@ -38,6 +74,9 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
   const items = labels.hub.handoverItems;
   const [done, setDone] = useState<Set<string>>(new Set());
   const [finishStages, setFinishStages] = useState(false);
+  // Money that is on no invoice stops the job from closing, unless someone says it is billed elsewhere.
+  const [elsewhere, setElsewhere] = useState(false);
+  const unbilled = Boolean(closeout.unbilled?.open || closeout.unbilled?.amount);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const warnings = [
@@ -54,6 +93,9 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
+          <Unbilled projectId={projectId} unbilled={closeout.unbilled}>
+            <Checkbox label={labels.hub.billedElsewhere} isChecked={elsewhere} onChange={(e) => setElsewhere(e.currentTarget.checked)} />
+          </Unbilled>
           {warnings.length > 0 ? (
             <SectionMessage appearance="warning" title={labels.hub.stillOpen}>
               <ul>
@@ -62,7 +104,7 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
                 ))}
               </ul>
             </SectionMessage>
-          ) : (
+          ) : unbilled ? null : (
             <SectionMessage appearance="success">
               <p>{labels.hub.allClear}</p>
             </SectionMessage>
@@ -94,8 +136,9 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
           isDisabled={done.size < items.length || (closeout.openStages > 0 && !finishStages)}
           onClick={async () => {
             setBusy(true);
+            setError(null);
             try {
-              await api(`/api/projects/${projectId}/complete`, { method: 'POST', json: { checklist: [...done], finishStages } });
+              await api(`/api/projects/${projectId}/complete`, { method: 'POST', json: { checklist: [...done], finishStages, billedElsewhere: elsewhere } });
               await queryClient.invalidateQueries();
               onClose();
             } catch (e) {
@@ -237,6 +280,22 @@ export function StageList({ data, stages = data.stages, onEdit, onSet }: { data:
   );
 }
 
+/** A job already closed with money never billed says so until it is billed, or someone says it is billed elsewhere. */
+export function ClosedUnbilled({ projectId, closeout }: { projectId: string; closeout: Closeout }) {
+  const queryClient = useQueryClient();
+  const { can } = useSession();
+  if (closeout.unbilled?.open) return null;
+  return (
+    <Unbilled projectId={projectId} unbilled={closeout.unbilled}>
+      {can('projects.edit') && (
+        <div>
+          <button type="button" className="lk" onClick={() => void api(`/api/projects/${projectId}/complete`, { method: 'POST', json: { billedElsewhere: true } }).then(() => queryClient.invalidateQueries({ queryKey: ['project'] }))}>{labels.hub.billedElsewhere}</button>
+        </div>
+      )}
+    </Unbilled>
+  );
+}
+
 export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectDetail; tools?: Tools; base: string; onSet: (s: Stage, status: Stage['status']) => void; onStage: (s: Stage) => void }) {
   const pv = labels.projectView;
   const p = data.project;
@@ -254,10 +313,12 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
   };
   return (
     <div className="stack">
+      {p.status === 'completed' && closeout && <ClosedUnbilled projectId={p.id} closeout={closeout} />}
       {p.status === 'completed' && (
         <SectionMessage appearance="success" title={labels.hub.completedTitle}>
           <div className="quick-actions">
-            <Button appearance="primary" onClick={referral}>{labels.hub.askReferral}</Button>
+            {/* Nobody asks a favour of a client who still owes them. */}
+            {!closeout?.balance && <Button appearance="primary" onClick={referral}>{labels.hub.askReferral}</Button>}
             <LinkButton href={`${base}/warranty`}>{labels.warranty.add}</LinkButton>
           </div>
         </SectionMessage>

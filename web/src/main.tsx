@@ -1,6 +1,7 @@
 import '@atlaskit/css-reset';
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/bricolage-grotesque';
+import { watchRequired } from './ui/show-missing';
 import './styles/theme.css';
 import './styles/base.css';
 import './styles/ui.css';
@@ -141,6 +142,7 @@ window.addEventListener(
 
 // No <StrictMode>: in development its double mount leaves Atlassian modal portals empty.
 watchMissingPictures();
+watchRequired();
 createRoot(document.getElementById('root')!).render(
     <AppProvider defaultColorMode={storedColorMode()} defaultTheme={brandTheme} routerLinkComponent={RouterLink}>
       <PersistQueryClientProvider

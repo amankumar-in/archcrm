@@ -208,7 +208,7 @@ export async function bookingRoutes(app: FastifyInstance) {
     });
     if (result.isNew) leadArrived(p.workspaceId, result.leadId, { created: true });
     await db.update(bookingPage).set({ bookings: sql`${bookingPage.bookings} + 1` }).where(eq(bookingPage.id, p.id));
-    await notify([p.hostId], { workspaceId: p.workspaceId, actorId: null, kind: 'assigned', action: 'booked a time with you', recordType: p.kind === 'site_visit' ? 'site visit' : 'meeting', recordLabel: `${b.name}, ${start.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}`, link: result.link }).catch(() => undefined);
+    await notify([p.hostId], { workspaceId: p.workspaceId, actorId: null, kind: 'assigned', action: `${b.name} booked a ${p.kind === 'site_visit' ? 'site visit' : 'meeting'}, ${start.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`, recordType: p.kind === 'site_visit' ? 'site visit' : 'meeting', recordLabel: `${b.name}, ${start.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}`, link: result.link }).catch(() => undefined);
     return reply.code(201).send({ ok: true, start: start.toISOString(), end: end.toISOString(), host: row.hostName, firm: row.firm });
   });
 }

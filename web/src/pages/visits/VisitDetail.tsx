@@ -1,3 +1,4 @@
+import { RecordLink } from '../../components/RecordLink';
 import { MapPicture, placeHref, SetPlace } from '../../components/MapPlace';
 import { AddressField } from '../../components/AddressField';
 import { usePlace } from '../../lib/map';
@@ -252,7 +253,7 @@ export function VisitDetail() {
                   <span className="item-title">{v.completed}</span>
                 </span>
                 <span className="item-acts">
-                  {(lead || deal) && <LinkButton href={lead ? `/app/leads/${lead.id}` : `/app/pipeline/${deal!.id}`}>{v.openLead}</LinkButton>}
+                  {(lead || deal) && can('leads.view') && <LinkButton href={lead ? `/app/leads/${lead.id}` : `/app/pipeline/${deal!.id}`}>{v.openLead}</LinkButton>}
                   {quoted ? (
                     <LinkButton appearance="primary" href={quoted.to!}>{v.openQuote(quoted.ref!.split(' ')[0]!)}</LinkButton>
                   ) : (
@@ -353,7 +354,7 @@ export function VisitDetail() {
               {lead && (
                 <>
                   <dt>{labels.leadTop.leadWord}</dt>
-                  <dd><Link to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</Link></dd>
+                  <dd><RecordLink to={`/app/leads/${lead.id}`}>{`${lead.name} (${leadNumber(lead.number)})`}</RecordLink></dd>
                 </>
               )}
               {deal && !lead && (

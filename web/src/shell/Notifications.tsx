@@ -1,26 +1,15 @@
-import { Tabs } from '../ui/Tabs';
-import { IconButton } from '../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { BoardIcon } from '../ui/icons';
-import { CalendarIcon } from '../ui/icons';
-import { ClockIcon } from '../ui/icons';
-import { FileIcon } from '../ui/icons';
-import { LocationIcon } from '../ui/icons';
-import { NotificationIcon } from '../ui/icons';
-import { OfficeBuildingIcon } from '../ui/icons';
-import { PersonAddIcon } from '../ui/icons';
-import { ShowMoreHorizontalIcon } from '../ui/icons';
-import { TaskIcon } from '../ui/icons';
 import Popup from '@atlaskit/popup';
-import Toggle from '@atlaskit/toggle';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Initials } from '../components/Initials';
-import { api } from '../lib/api';
 import { labels } from '../labels';
+import { api } from '../lib/api';
 import { useSession } from '../session/SessionProvider';
+import Button, { IconButton } from '../ui/Button';
+import { CheckMarkIcon, ClockIcon, CommentIcon, CrossIcon, NotificationIcon, RupeeIcon, ShowMoreHorizontalIcon } from '../ui/icons';
 
 const t = labels.notify;
 const SEEN_KEY = 'archcrm.notifications.seen';
@@ -28,7 +17,6 @@ const SEEN_KEY = 'archcrm.notifications.seen';
 interface Item {
   id: string;
   kind: string;
-  channel: 'direct' | 'watching';
   action: string;
   recordType: string;
   recordLabel: string;
@@ -37,9 +25,20 @@ interface Item {
   readAt: string | null;
   createdAt: string;
   actorName: string | null;
+  fromClient: boolean;
+  step: { kind: 'accepted' | 'declined' | 'question' | 'drawing_ok' | 'drawing_changes'; quotationId: string | null; leadId: string | null } | null;
 }
 
-const typeIcon: Record<string, typeof TaskIcon> = { task: TaskIcon, lead: PersonAddIcon, deal: BoardIcon, quotation: FileIcon, invoice: FileIcon, project: OfficeBuildingIcon, visit: LocationIcon, document: FileIcon, event: CalendarIcon };
+/** What a notice with nobody behind it is about, at a glance. */
+const picture = (n: Item) =>
+  n.kind === 'accepted' ? { Icon: CheckMarkIcon, cls: 'ic ic-done' }
+    : n.kind === 'rejected' && n.recordType === 'document' ? { Icon: CommentIcon, cls: 'ic ic-due' }
+    : n.kind === 'rejected' ? { Icon: CrossIcon, cls: 'ic ic-late' }
+      : n.kind === 'payment' ? { Icon: RupeeIcon, cls: 'ic ic-done' }
+        : ['comment', 'mention', 'whatsapp', 'social'].includes(n.kind) ? { Icon: CommentIcon, cls: 'ic' }
+          : n.kind === 'due' || n.kind === 'due_digest' ? { Icon: ClockIcon, cls: 'ic ic-due' }
+            : { Icon: NotificationIcon, cls: 'ic' };
+
 const rel = new Intl.RelativeTimeFormat('en-IN', { numeric: 'auto' });
 function ago(iso: string) {
   const s = (new Date(iso).getTime() - Date.now()) / 1000;
@@ -59,62 +58,96 @@ function group(iso: string) {
   return t.earlier;
 }
 
-/**
- * The bell, modelled on Jira's notifications panel: Direct and Watching tabs with unread counts, "Only show unread",
- * mark all as read, items grouped by day with the person, what they did and the record, a quote, the time and an
- * unread dot that can be toggled; clicking an item opens the record. Items needing attention (overdue tasks and
- * follow-ups) show at the top.
- */
-/** What the app says about a record with nobody doing it reads record first: "Ply 18 mm is running low". */
-const aboutRecord = /^(is |has |needs |acknowledged |chosen |opened |paid |approved |declined |replied |booked )/;
+/** The record is named under the sentence only where the sentence does not already name it. */
+const namedIn = (n: Item) => n.recordLabel.split(/\s+/).some((word) => word.length > 3 && !/^[A-Z]+-\d+$/.test(word) && n.action.includes(word));
 
+/**
+ * The bell: one list of what happened, what clients did first, each with the person, a sentence that says what they did
+ * and to whom, and the next step beside a client's answer while it is still to be done.
+ */
 export function NotificationsMenu() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useSession();
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'direct' | 'watching'>('direct');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [seen, setSeen] = useState(() => localStorage.getItem(SEEN_KEY) ?? '');
   const list = useQuery({
-    queryKey: ['notifications', tab, unreadOnly, seen],
-    queryFn: () => api<{ notifications: Item[]; unread: { direct: number; watching: number; total: number; fresh: number } }>(`/api/notifications?channel=${tab}&unread=${unreadOnly ? 'true' : ''}${seen ? `&since=${encodeURIComponent(seen)}` : ''}`),
+    queryKey: ['notifications', unreadOnly, seen],
+    queryFn: () => api<{ notifications: Item[]; unread: { total: number; fresh: number } }>(`/api/notifications?unread=${unreadOnly ? 'true' : ''}${seen ? `&since=${encodeURIComponent(seen)}` : ''}`),
     refetchInterval: 30_000,
   });
-  const due = useQuery({
-    queryKey: ['notifications', 'due'],
-    queryFn: () => api<{ tasks: { overdue: number; today: number }; followUps: { overdue: number; today: number }; visitsToday: number }>('/api/dashboard/attention'),
-    refetchInterval: 120_000,
-  });
-  const unread = list.data?.unread ?? { direct: 0, watching: 0, total: 0, fresh: 0 };
+  const fresh = list.data?.unread.fresh ?? 0;
   const items = list.data?.notifications ?? [];
-  const d = due.data;
-  const attention: Array<[string, string, number]> = d
-    ? ([
-        [t.dueTasks(d.tasks.overdue), '/app/tasks?due=overdue&scope=mine', d.tasks.overdue],
-        [t.dueToday(d.tasks.today), '/app/tasks?due=today&scope=mine', d.tasks.today],
-        [t.followUps(d.followUps.overdue + d.followUps.today), '/app/leads?followUp=overdue', can('leads.view') ? d.followUps.overdue + d.followUps.today : 0],
-        [t.visitsToday(d.visitsToday), '/app/site-visits?range=today', can('site_visits.view') ? d.visitsToday : 0],
-      ] as Array<[string, string, number]>).filter(([, , n]) => n > 0)
-    : [];
 
   const mark = async (body: Record<string, unknown>) => {
     await api('/api/notifications/read', { method: 'POST', json: body });
     await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    await queryClient.invalidateQueries({ queryKey: ['dashboard', 'home'] });
   };
-  const openItem = (n: Item) => {
+  const go = (n: Item, to: string) => {
     setOpen(false);
     if (!n.readAt) void mark({ ids: [n.id] });
-    navigate(n.link);
+    navigate(to);
+  };
+  const stepOf = (n: Item): [string, string] | null => {
+    const s = n.step;
+    if (!s) return null;
+    if (s.kind === 'accepted' && (can('projects.create') || can('deals.edit'))) return [can('projects.create') ? labels.home.u.start : labels.home.u.book, `/app?start=${s.quotationId}`];
+    if (s.kind === 'declined' && s.leadId) return [labels.home.t.call, `/app/leads/${s.leadId}?log=call`];
+    if (s.kind === 'question') return [labels.home.t.reply, s.leadId ? `/app/leads/${s.leadId}` : n.link];
+    if (s.kind === 'drawing_changes') return [labels.home.u.upload, n.link];
+    return null;
   };
 
-  const groups: Array<[string, Item[]]> = [];
-  for (const n of items) {
+  // What clients did and is still unread comes first; then everything by day.
+  const clients = items.filter((n) => n.fromClient && !n.readAt).sort((a, b) => Number(b.kind === 'accepted') - Number(a.kind === 'accepted'));
+  const groups: Array<[string, Item[]]> = clients.length ? [[t.fromClients, clients]] : [];
+  for (const n of items.filter((x) => !clients.includes(x))) {
     const g = group(n.createdAt);
     const last = groups[groups.length - 1];
     if (last && last[0] === g) last[1].push(n);
     else groups.push([g, [n]]);
   }
+
+  const row = (n: Item) => {
+    const { Icon, cls } = picture(n);
+    const step = stepOf(n);
+    return (
+      <div key={n.id} className={n.readAt ? 'ntf-item' : 'ntf-item is-unread'} role="button" tabIndex={0} onClick={() => go(n, n.link)} onKeyDown={(e) => e.key === 'Enter' && go(n, n.link)}>
+        {n.actorName ? (
+          <Initials name={n.actorName} title={false} />
+        ) : (
+          <span className={cls} aria-hidden="true">
+            <Icon label="" color="currentColor" />
+          </span>
+        )}
+        <span className="ntf-main">
+          <span className="ntf-text">
+            {n.actorName && <strong>{n.actorName} </strong>}
+            {n.action}
+          </span>
+          {n.snippet && <span className="ntf-snippet">{n.snippet}</span>}
+          <span className="ntf-meta">{[namedIn(n) ? null : n.recordLabel, ago(n.createdAt)].filter(Boolean).join(' · ')}</span>
+          {step && (
+            <span className="ntf-step">
+              <Button spacing="compact" appearance={n.step!.kind === 'accepted' ? 'primary' : 'default'} onClick={(e) => { e.stopPropagation(); go(n, step[1]); }}>{step[0]}</Button>
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          className="ntf-dot"
+          aria-label={n.readAt ? t.markUnread : t.markRead}
+          title={n.readAt ? t.markUnread : t.markRead}
+          onClick={(e) => {
+            e.stopPropagation();
+            void mark({ ids: [n.id], unread: Boolean(n.readAt) });
+          }}
+        />
+      </div>
+    );
+  };
 
   return (
     <Popup
@@ -125,10 +158,6 @@ export function NotificationsMenu() {
         <div className="ntf" role="dialog" aria-label={t.title}>
           <div className="ntf-head">
             <h2 className="ntf-title">{t.title}</h2>
-            <label className="ntf-unread">
-              <span>{t.onlyUnread}</span>
-              <Toggle isChecked={unreadOnly} onChange={() => setUnreadOnly(!unreadOnly)} label={t.onlyUnread} />
-            </label>
             <DropdownMenu<HTMLButtonElement>
               placement="bottom-end"
               shouldRenderToParent
@@ -136,6 +165,7 @@ export function NotificationsMenu() {
             >
               <DropdownItemGroup>
                 <DropdownItem onClick={() => void mark({ all: true })}>{t.markAll}</DropdownItem>
+                <DropdownItem onClick={() => setUnreadOnly(!unreadOnly)}>{unreadOnly ? t.showAll : t.onlyUnread}</DropdownItem>
                 <DropdownItem
                   onClick={() => {
                     setOpen(false);
@@ -147,31 +177,7 @@ export function NotificationsMenu() {
               </DropdownItemGroup>
             </DropdownMenu>
           </div>
-          <Tabs label={t.title} value={tab} onChange={setTab} tabs={(['direct', 'watching'] as const).map((key) => ({ key, label: key === 'direct' ? t.direct : t.watching, count: unread[key] }))} />
           <div className="ntf-body">
-            {tab === 'direct' && attention.length > 0 && (
-              <section className="ntf-group">
-                <h3 className="ntf-group-title">{t.needsAttention}</h3>
-                {attention.map(([text, to]) => (
-                  <button
-                    key={to}
-                    type="button"
-                    className="ntf-item is-attention"
-                    onClick={() => {
-                      setOpen(false);
-                      navigate(to);
-                    }}
-                  >
-                    <span className="ntf-icon-tile">
-                      <ClockIcon label="" color="currentColor" />
-                    </span>
-                    <span className="ntf-main">
-                      <span className="ntf-text">{text}</span>
-                    </span>
-                  </button>
-                ))}
-              </section>
-            )}
             {list.isPending ? (
               <div className="skeleton ntf-loading" aria-label={labels.common.loading}>
                 <span className="skeleton-line" />
@@ -179,62 +185,12 @@ export function NotificationsMenu() {
                 <span className="skeleton-line" />
               </div>
             ) : items.length === 0 ? (
-              <div className="ntf-empty">
-                <span className="ntf-empty-art" aria-hidden="true">
-                  <NotificationIcon label="" color="currentColor" />
-                </span>
-                <h3>{unreadOnly ? t.emptyUnreadTitle : t.emptyTitle}</h3>
-                <p>{tab === 'direct' ? t.emptyDirect : t.emptyWatching}</p>
-              </div>
+              <p className="ntf-empty">{unreadOnly ? t.emptyUnreadTitle : t.emptyTitle}</p>
             ) : (
               groups.map(([g, list2]) => (
                 <section key={g} className="ntf-group">
                   <h3 className="ntf-group-title">{g}</h3>
-                  {list2.map((n) => {
-                    const Icon = typeIcon[n.recordType] ?? FileIcon;
-                    return (
-                      <div key={n.id} className={n.readAt ? 'ntf-item' : 'ntf-item is-unread'} role="button" tabIndex={0} onClick={() => openItem(n)} onKeyDown={(e) => e.key === 'Enter' && openItem(n)}>
-                        {n.actorName ? (
-                          <Initials name={n.actorName} title={false} />
-                        ) : (
-                          <span className="ntf-icon-tile is-system">
-                            <NotificationIcon label="" color="currentColor" />
-                          </span>
-                        )}
-                        <span className="ntf-main">
-                          <span className="ntf-text">
-                            {!n.actorName && aboutRecord.test(n.action) ? (
-                              <>
-                                <strong>{n.recordLabel}</strong> {n.action}
-                              </>
-                            ) : (
-                              <>
-                                {n.actorName && <strong>{n.actorName} </strong>}
-                                {n.action} <strong>{n.recordLabel}</strong>
-                              </>
-                            )}
-                          </span>
-                          {n.snippet && <span className="ntf-snippet">{n.snippet}</span>}
-                          <span className="ntf-meta">
-                            <Icon label="" size="small" color="currentColor" />
-                            {t.types[n.recordType] ?? n.recordType}
-                            <span aria-hidden="true">·</span>
-                            {ago(n.createdAt)}
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          className="ntf-dot"
-                          aria-label={n.readAt ? t.markUnread : t.markRead}
-                          title={n.readAt ? t.markUnread : t.markRead}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void mark({ ids: [n.id], unread: Boolean(n.readAt) });
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
+                  {list2.map(row)}
                 </section>
               ))
             )}
@@ -242,7 +198,7 @@ export function NotificationsMenu() {
         </div>
       )}
       trigger={(props) => (
-        <button {...props} type="button" className="top-icon-btn" aria-label={unread.fresh ? `${t.title}: ${t.newCount(unread.fresh)}` : t.title} title={t.title} aria-expanded={open} onClick={() => {
+        <button {...props} type="button" className="top-icon-btn" aria-label={fresh ? `${t.title}: ${t.newCount(fresh)}` : t.title} title={t.title} aria-expanded={open} onClick={() => {
             if (!open) {
               const at = new Date().toISOString();
               localStorage.setItem(SEEN_KEY, at);
@@ -251,7 +207,7 @@ export function NotificationsMenu() {
             setOpen(!open);
           }}>
           <NotificationIcon label="" />
-          {unread.fresh > 0 && <span className="top-badge">{unread.fresh > 9 ? '9+' : unread.fresh}</span>}
+          {fresh > 0 && <span className="top-badge">{fresh > 9 ? '9+' : fresh}</span>}
         </button>
       )}
     />

@@ -992,6 +992,15 @@
   background: var(--ds-background-neutral-subtle-hovered);
 }
 
+dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
+  margin: 0;
+}
+
+.qdoc-totals dt,
+.qdoc-totals dd {
+  font: var(--ds-font-body);
+}
+
 .qdoc-totals dt {
   color: var(--ds-text-subtle);
 }
@@ -1007,6 +1016,13 @@
   border-block-start: var(--ds-border-width) solid var(--ds-border-bold);
   color: var(--ds-text);
   font: var(--ds-font-heading-small);
+}
+
+/* A total with nothing above it needs no line. */
+.qdoc-totals .qdoc-grand:first-child,
+.qdoc-totals .qdoc-grand:first-child + dd {
+  padding-block-start: 0;
+  border-block-start: 0;
 }
 
 /* Review fixes: drag handle, size boxes, optional lines, discount inputs, steady status line, phone spacing. */

@@ -57,7 +57,7 @@ export async function holdForApproval(ctx: WorkspaceContext, q: Quote) {
   if (!why) return null;
   const [held] = await db.update(quotation).set({ status: 'pending_approval', submittedBy: ctx.user.id }).where(eq(quotation.id, q.id)).returning();
   await logPurchase(ctx.workspace.id, 'quotation', q.id, `Submitted for approval: ${why}`, ctx.user.id);
-  await notify(await askedFor(ctx, 'quotations.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: why });
+  await notify(await askedFor(ctx, 'quotations.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asks you to approve ${q.clientName}’s quotation, ₹${q.total.toLocaleString('en-IN')}`, recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: why });
   return held!;
 }
 
@@ -144,7 +144,7 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
       .where(eq(quotation.id, q.id))
       .returning();
     await logPurchase(ctx.workspace.id, 'quotation', q.id, body.decision === 'approve' ? 'Approved: ready to send to the client' : `Sent back to draft: ${body.reason}`, ctx.user.id);
-    await notify([q.submittedBy, q.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'approve' ? 'accepted' : 'rejected', action: body.decision === 'approve' ? 'approved' : 'sent back', recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: body.reason ?? null });
+    await notify([q.submittedBy, q.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'approve' ? 'accepted' : 'rejected', action: `${body.decision === 'approve' ? 'approved' : 'sent back'} ${q.clientName}’s quotation, ₹${q.total.toLocaleString('en-IN')}`, recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: body.reason ?? null });
     return { quotation: row };
   });
 

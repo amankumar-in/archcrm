@@ -105,7 +105,7 @@ export async function snagShareRoutes(app: FastifyInstance) {
     if (item) await db.update(punchItem).set({ ...fixed, status: 'ready_for_review' }).where(eq(punchItem.id, item.id));
     else await db.update(warrantyClaim).set(fixed).where(eq(warrantyClaim.id, found.id));
     const to = [...new Set([found.assigneeId, found.createdBy, p.supervisorId, p.managerId].filter((x): x is string => Boolean(x)))];
-    if (to.length) await notify(to, { workspaceId: s.workspaceId, actorId: null, kind: 'comment', action: 'marked a snag fixed', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=punch`, snippet: `#${found.number} ${found.title}` });
+    if (to.length) await notify(to, { workspaceId: s.workspaceId, actorId: null, kind: 'comment', action: `Snag fixed at ${p.name}: ${found.title}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=punch`, snippet: `#${found.number}` });
     return reply.code(201).send({ ok: true });
   });
 }

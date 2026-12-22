@@ -175,7 +175,7 @@ describe('approval', () => {
     expect(sent).toHaveLength(0);
     expect((await open(l.id)).activities.some((x) => x.body === 'After')).toBe(false);
     expect((await runs(a.id))[0]).toMatchObject({ status: 'rejected', log: ['Note added', 'Asked Asha Rao for approval', 'Sent back by Asha Rao: Wrong budget'] });
-    expect((await db.execute(sql`select user_id, snippet from notification where action = 'sent this back'`)).rows).toEqual([{ user_id: memberId, snippet: 'Wrong budget' }]);
+    expect((await db.execute(sql`select user_id, snippet from notification where action like 'sent back %'`)).rows).toEqual([{ user_id: memberId, snippet: 'Wrong budget' }]);
   });
 
   it('asks the owner’s manager, and the firm’s owner when there is none', async () => {

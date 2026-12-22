@@ -58,7 +58,7 @@ describe('what booking and finishing do to the tasks', () => {
     await set('in_progress');
     expect(await stateOf('Carpentry work')).toBe('open');
 
-    await call(app, owner, 'POST', `/api/projects/${projectId}/complete`, { finishStages: true });
+    await call(app, owner, 'POST', `/api/projects/${projectId}/complete`, { finishStages: true, billedElsewhere: true });
     expect(await stateOf('Carpentry work')).toBe('done');
   });
 });

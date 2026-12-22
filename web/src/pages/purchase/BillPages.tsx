@@ -1,3 +1,4 @@
+import { emptyPayment, PaymentWindow, SettleTable, type PaymentValues } from '../../components/PaymentWindow';
 import { RecordBranch } from '../../components/Branch';
 // Vendor bills and payments made, after Zoho Books Bills (current UI): list with views, ageing and MSME limits, bulk
 // payment; New Bill with source of supply, payment terms, cost heads, ITC per line, reverse charge and TDS; and the bill
@@ -9,12 +10,12 @@ import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '..
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
@@ -28,15 +29,16 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
-import { poNumber } from '../../lib/purchase';
+import { poNumber, type PoDetail } from '../../lib/purchase';
 import { allGstRates, quoteTotals, units } from '../../lib/quote-math';
-import { inr2, inr0 } from '../../lib/quotations';
+import { inr2, inr0, inrFull } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
-import { addDays, DateNoteModal, HistoryPanel, type HistoryItem, nowIst, num, PaidThroughField, ProjectSelect, tdsKey, VendorSelect } from './pickers';
+import { addDays, DateNoteModal, HistoryPanel, type HistoryItem, nowIst, num, ProjectSelect, tdsKey, VendorSelect } from './pickers';
 import { ExpenseModal } from './ExpensePages';
-import { DayChoice, Figures, PhoneRows, PurchaseHead } from './parts';
+import { CreditModal } from './VendorPages';
+import { Figures, PhoneRows, PurchaseHead } from './parts';
 
 const t = labels.pay;
 export const billNumber = (n: number) => `BILL-${String(n).padStart(4, '0')}`;
@@ -109,30 +111,27 @@ export function PayAnyBill({ onClose }: { onClose: () => void }) {
   const q = useOpenBills();
   const [id, setId] = useState<string | null>(null);
   const bills = q.data?.bills ?? [];
-  const bill = bills.find((b) => b.id === id);
-  if (bill) return <PayModal data={{ bill, balance: bill.balance, paidThrough: through }} onClose={onClose} onDone={() => queryClient.invalidateQueries()} />;
+  const bill = bills.find((b) => b.id === id) ?? null;
   return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{t.recordPayment}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        {q.data && !bills.length ? (
+    <PayModal
+      key={id ?? 'none'}
+      data={{ bill, balance: bill?.balance ?? 0, paidThrough: through }}
+      before={
+        q.data && !bills.length ? (
           <p>{t.nothingToPay}</p>
         ) : (
           <SelectField
             id="pay-bill"
-            label={t.choosePayBill}
+            label={labels.payment.bill}
             options={bills.map((b) => ({ key: b.id, label: `${b.vendorName} · ${inr0(b.balance)} · ${b.vendorBillNumber ?? billNumber(b.number)}` }))}
             value={id}
             onChange={setId}
           />
-        )}
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-      </ModalFooter>
-    </ModalDialog>
+        )
+      }
+      onClose={onClose}
+      onDone={() => queryClient.invalidateQueries()}
+    />
   );
 }
 
@@ -343,6 +342,14 @@ interface Line {
   itcEligible: boolean;
 }
 
+interface OrderLine {
+  id: string;
+  rate: number;
+  quantity: number;
+  receivedQty: number;
+  billedQty: number;
+}
+
 interface BillDetail {
   bill: BillRow & {
     vendorGstin: string | null;
@@ -366,6 +373,7 @@ interface BillDetail {
   items: Array<{ id: string; orderItemId: string | null; description: string; hsnSac: string | null; unit: string; quantity: number; rate: number; discountPercent: number; gstRate: number; amount: number; itcEligible: boolean; costCode: string | null }>;
   payments: Array<{ id: string; number: number | null; amount: number; tds: number; paidOn: string; mode: string; paidThrough: string | null; reference: string | null; note: string | null; creditId: string | null; byName: string | null }>;
   order: { id: string; number: number; referenceNumber: string | null } | null;
+  orderLines: OrderLine[];
   project: { id: string; name: string } | null;
   interState: boolean;
   paymentModes: string[];
@@ -387,10 +395,26 @@ const blankLine = (costCode = ''): Line => ({ key: `n${++lineSeq}`, orderItemId:
 
 export function BillFormPage() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  // "New bill" on an order: the order's lines are filled in, and nothing is saved until the vendor's paper is typed.
+  const orderId = id ? null : params.get('order');
   const q = useQuery({ queryKey: ['purchase-bill', id], queryFn: () => api<BillDetail>(`/api/purchase-bills/${id}`), enabled: Boolean(id) });
-  if (id && q.isPending) return <Loading />;
+  const order = useQuery({ queryKey: ['purchase', 'detail', orderId], enabled: Boolean(orderId), queryFn: () => api<PoDetail>(`/api/purchase-orders/${orderId}`) });
+  const vendorId = order.data?.order.vendorId;
+  const vendor = useQuery({ queryKey: ['vendor', vendorId], enabled: Boolean(vendorId), queryFn: () => api<{ profile: Profile }>(`/api/vendors/${vendorId}`) });
+  if ((id && q.isPending) || (orderId && (order.isPending || (vendorId && vendor.isPending)))) return <Loading />;
   if (id && !q.data) return <ErrorNotice error={q.error} />;
-  return <BillForm key={id ?? 'new'} data={q.data ?? null} />;
+  if (orderId && !order.data) return <ErrorNotice error={order.error} />;
+  return <BillForm key={id ?? orderId ?? 'new'} data={q.data ?? null} from={order.data ? { po: order.data, terms: vendorTerms(vendor.data?.profile ?? null) } : null} />;
+}
+
+/** What an order line still has to be billed: what has arrived, or if nothing has, what was ordered. */
+function unbilledLines(po: PoDetail): Line[] {
+  const came = po.items.some((i) => Number(i.receivedQty) > 0);
+  return po.items.flatMap((i) => {
+    const left = Math.round(((came ? Number(i.receivedQty) : Number(i.quantity) - Number(i.cancelledQty ?? 0)) - Number(i.billedQty ?? 0)) * 1000) / 1000;
+    return left > 0 ? [{ ...blankLine(), orderItemId: i.id, description: i.description, hsnSac: i.hsnSac ?? '', unit: i.unit, quantity: String(left), rate: String(Number(i.rate ?? 0)), gstRate: String(Number(i.gstRate)) }] : [];
+  });
 }
 
 function vendorTerms(p: Profile) {
@@ -409,7 +433,7 @@ export function LabourCounted({ vendorId, projectId, who }: { vendorId: string; 
   return <SectionMessage appearance="warning">{t.labourCounted(who, inr0(d.amount), d.days, formatDate(d.from!), formatDate(d.to!))}</SectionMessage>;
 }
 
-export function OrdersToBill({ vendorId, onError }: { vendorId: string; onError: (e: Error) => void }) {
+export function OrdersToBill({ vendorId }: { vendorId: string }) {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ['orders-to-bill', vendorId], queryFn: () => api<{ orders: Array<{ id: string; number: number; total: number }> }>(`/api/purchase-orders?status=to_bill&vendorId=${vendorId}`) });
   const orders = q.data?.orders ?? [];
@@ -418,22 +442,12 @@ export function OrdersToBill({ vendorId, onError }: { vendorId: string; onError:
     <SectionMessage
       title={t.openOrdersTitle(orders.length)}
       actions={orders.slice(0, 5).map((o) => (
-        <SectionMessageAction
-          key={o.id}
-          onClick={async () => {
-            try {
-              const res = await api<{ bill: { id: string } }>(`/api/purchase-orders/${o.id}/bill`, { method: 'POST' });
-              navigate(`/app/purchase/bills/${res.bill.id}`);
-            } catch (e) {
-              onError(e as Error);
-            }
-          }}
-        >
+        <SectionMessageAction key={o.id} onClick={() => navigate(`/app/purchase/bills/new?order=${o.id}`)}>
           {t.openOrderAction(poNumber(o.number), inr0(o.total))}
         </SectionMessageAction>
       ))}
     >
-      <p>{t.openOrdersIntro}</p>
+      {null}
     </SectionMessage>
   );
 }
@@ -448,7 +462,7 @@ export interface Carried {
   file?: File | null;
 }
 
-function BillForm({ data }: { data: BillDetail | null }) {
+function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetail; terms: ReturnType<typeof vendorTerms> } | null }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
@@ -456,26 +470,30 @@ function BillForm({ data }: { data: BillDetail | null }) {
   const { workspace } = useSession();
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
   const b = data?.bill;
+  const po = from?.po;
   const terms = b ? (b.paymentTermsDays === null ? 'custom' : String(b.paymentTermsDays)) : '15';
   const [h, setH] = useState({
-    vendor: b?.vendorId ? { id: b.vendorId, label: b.vendorName } : (carried?.vendor ?? null),
-    vendorName: b?.vendorName ?? carried?.vendor?.label ?? carried?.vendorName ?? '',
-    vendorGstin: b?.vendorGstin ?? '',
-    vendorState: b?.vendorState ?? workspace?.state ?? '',
+    vendor: b?.vendorId ? { id: b.vendorId, label: b.vendorName } : po?.order.vendorId ? { id: po.order.vendorId, label: po.order.vendorName } : (carried?.vendor ?? null),
+    vendorName: b?.vendorName ?? po?.order.vendorName ?? carried?.vendor?.label ?? carried?.vendorName ?? '',
+    vendorGstin: b?.vendorGstin ?? po?.order.vendorGstin ?? '',
+    vendorState: b?.vendorState ?? po?.order.vendorState ?? workspace?.state ?? '',
     vendorBillNumber: b?.vendorBillNumber ?? '',
     billDate: b?.billDate ?? nowIst(),
     terms: t.termOptions.some((o) => o.key === terms) ? terms : 'custom',
     dueDate: b?.dueDate ?? '',
-    project: b?.projectId && data?.project ? { id: data.project.id, label: data.project.name } : (carried?.project ?? null),
+    project: b?.projectId && data?.project ? { id: data.project.id, label: data.project.name } : po?.project ? { id: po.project.id, label: po.project.name } : (carried?.project ?? null),
     reverseCharge: b?.reverseCharge ?? false,
     tds: b ? tdsKey(b.tdsSection, b.tdsRate) : '',
     tdsOverride: '',
     notes: b?.notes ?? '',
+    ...from?.terms,
   });
   const [lines, setLines] = useState<Line[]>(
     data?.items.length
       ? data.items.map((i) => ({ key: i.id, orderItemId: i.orderItemId, description: i.description, hsnSac: i.hsnSac ?? '', costCode: i.costCode ?? '', quantity: String(Number(i.quantity)), unit: i.unit, rate: String(Number(i.rate)), gstRate: String(Number(i.gstRate)), itcEligible: i.itcEligible }))
-      : [{ ...blankLine(), description: carried?.description ?? '', rate: carried?.amount ?? '', ...(carried?.amount ? { gstRate: '0' } : {}) }],
+      : po && unbilledLines(po).length
+        ? unbilledLines(po)
+        : [{ ...blankLine(), description: carried?.description ?? '', rate: carried?.amount ?? '', ...(carried?.amount ? { gstRate: '0' } : {}) }],
   );
   const [file, setFile] = useState<File | null>(carried?.file ?? null);
   const [busy, setBusy] = useState(false);
@@ -500,6 +518,22 @@ function BillForm({ data }: { data: BillDetail | null }) {
   const tdsAmount = h.tdsOverride ? num(h.tdsOverride) : tdsAuto;
   const gstOptions = (workspace?.gstRates ?? [...allGstRates]).map((g) => ({ key: String(g), label: `${g}%` }));
   const due = h.terms === 'custom' ? h.dueDate : addDays(h.billDate, Number(h.terms));
+  const ordered = new Map<string, OrderLine>((po ? po.items.map((i) => ({ id: i.id, rate: Number(i.rate ?? 0), quantity: Number(i.quantity), receivedQty: Number(i.receivedQty), billedQty: Number(i.billedQty ?? 0) })) : (data?.orderLines ?? []).map((i) => ({ ...i, billedQty: i.billedQty - (data?.items ?? []).filter((x) => x.orderItemId === i.id).reduce((n, x) => n + Number(x.quantity), 0) }))).map((i) => [i.id, i]));
+  const against = (l: Line) => {
+    const o = l.orderItemId ? ordered.get(l.orderItemId) : undefined;
+    if (!o) return null;
+    const dearer = Math.abs(num(l.rate) - Number(o.rate)) > 0.005;
+    const tooMany = num(l.quantity) > Number(o.receivedQty) - Number(o.billedQty) + 1e-9;
+    const unit = unitLabel(l.unit);
+    return (
+      <span className="order-check">
+        <span className={dearer ? 'text-warning' : 'muted'}>{t.check.rate(inr2(Number(o.rate)))}</span>
+        <span className={tooMany ? 'text-warning' : 'muted'}>{Number(o.receivedQty) > 0 ? t.check.received(Number(o.receivedQty), unit) : t.check.notReceived}</span>
+        {Number(o.billedQty) > 0 && <span className="muted">{t.check.billed(Number(o.billedQty), unit)}</span>}
+      </span>
+    );
+  };
+  const orderNo = po ? poNumber(po.order.number) : data?.order ? poNumber(data.order.number) : null;
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -526,7 +560,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
       };
       let billId = b?.id ?? '';
       if (b) await api(`/api/purchase-bills/${b.id}`, { method: 'PUT', json });
-      else billId = (await api<{ bill: { id: string } }>('/api/purchase-bills', { method: 'POST', json })).bill.id;
+      else billId = (await api<{ bill: { id: string } }>('/api/purchase-bills', { method: 'POST', json: { ...json, orderId: po?.order.id ?? null } })).bill.id;
       if (!b && file) {
         const form = new FormData();
         form.append('file', file);
@@ -535,6 +569,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
       }
       await queryClient.invalidateQueries({ queryKey: ['purchase-bills'] });
       await queryClient.invalidateQueries({ queryKey: ['purchase-bill'] });
+      await queryClient.invalidateQueries({ queryKey: ['purchase'] });
       navigate(`/app/purchase/bills/${billId}`, { replace: true });
     } catch (e) {
       setError(e as Error);
@@ -545,9 +580,10 @@ function BillForm({ data }: { data: BillDetail | null }) {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : t.newBill} />
+      <PageHeader crumbs={[{ label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : orderNo ? t.newBillFor(orderNo) : t.newBill} />
       <ErrorNotice error={error} />
-      {!b && h.vendor && <OrdersToBill vendorId={h.vendor.id} onError={setError} />}
+      {!b && !po && h.vendor && <OrdersToBill vendorId={h.vendor.id} />}
+      {po && !unbilledLines(po).length && <SectionMessage appearance="warning">{t.allBilled(orderNo!, po.items.some((i) => Number(i.receivedQty) > 0 && Number(i.receivedQty) + Number(i.cancelledQty ?? 0) < Number(i.quantity)))}</SectionMessage>}
       {h.vendor && h.project && <LabourCounted vendorId={h.vendor.id} projectId={h.project.id} who={h.vendor.label} />}
       <form
         className="stack form-capped"
@@ -560,9 +596,10 @@ function BillForm({ data }: { data: BillDetail | null }) {
           <div className="form-grid">
             <VendorSelect
               id="bf-vendor"
+              required
               label={t.vendorPick}
               value={h.vendor ?? (h.vendorName ? { id: '', label: h.vendorName } : null)}
-              isDisabled={Boolean(b?.orderId)}
+              isDisabled={Boolean(b?.orderId ?? po)}
               onName={(name) => setH({ ...h, vendor: null, vendorName: name })}
               onChange={(v) => {
                 if (!v) return setH({ ...h, vendor: null, vendorName: '' });
@@ -570,11 +607,11 @@ function BillForm({ data }: { data: BillDetail | null }) {
                 void api<{ profile: Profile }>(`/api/vendors/${v.id}`).then((r) => setH((cur) => ({ ...cur, ...vendorTerms(r.profile) })));
               }}
             />
-            <TextField id="bf-no" label={t.vendorBillNo} value={h.vendorBillNumber} onChange={(vendorBillNumber) => setH({ ...h, vendorBillNumber })} />
-            <ProjectSelect id="bf-project" label={t.project} value={h.project} onChange={(project) => setH({ ...h, project })} />
+            <TextField id="bf-no" label={t.vendorBillNo} required autoFocus={Boolean(po)} value={h.vendorBillNumber} onChange={(vendorBillNumber) => setH({ ...h, vendorBillNumber })} />
             <TextField id="bf-date" label={t.billDate} type="date" required value={h.billDate} onChange={(billDate) => setH({ ...h, billDate })} />
             <SelectField id="bf-terms" label={t.terms} options={[...t.termOptions]} value={h.terms} onChange={(v) => setH({ ...h, terms: v ?? '15', dueDate: v === 'custom' ? due : h.dueDate })} hint={h.terms !== 'custom' && h.billDate ? t.dueOn(formatDate(due)) : undefined} />
             {h.terms === 'custom' && <TextField id="bf-due" label={t.dueDate} type="date" value={h.dueDate} onChange={(dueDate) => setH({ ...h, dueDate })} />}
+            <ProjectSelect id="bf-project" label={t.project} value={h.project} onChange={(project) => setH({ ...h, project })} />
           </div>
         </Panel>
         <Panel title={t.lines}>
@@ -585,6 +622,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
             catalogue="purchase"
             gstOptions={gstOptions}
             newRow={(patch) => ({ ...blankLine(lines[lines.length - 1]?.costCode ?? ''), ...patch, gstRate: h.vendorGstin ? (patch?.gstRate ?? '18') : '0' })}
+            note={against}
             extra={[
               { key: 'head', label: t.colHead, cell: (l, i, set) => <SelectField id={`bf-head-${l.key}`} label={`${t.colHead} ${i + 1}`} placeholder={t.colHead} options={costHeads.map((c) => ({ key: c, label: c }))} value={l.costCode || null} clearable onChange={(v) => set({ costCode: v ?? '' })} /> },
               { key: 'itc', label: t.colItc, cell: (l, i, set) => (num(l.gstRate) > 0 ? <ItcCell index={i} checked={l.itcEligible} onChange={(itcEligible) => set({ itcEligible })} /> : null) },
@@ -638,7 +676,6 @@ function BillForm({ data }: { data: BillDetail | null }) {
           <details className="fold">
             <summary>
               <span className="fold-title">{t.gstAndTds}</span>
-              <span className="fill">{[h.vendorGstin, states.find((x) => x.key === h.vendorState)?.label, tdsOpt ? `TDS ${tdsOpt.section}` : t.tdsNone].filter(Boolean).join(' · ')}</span>
               <ChevronDownIcon label="" size="small" color="currentColor" />
             </summary>
             <div className="form">
@@ -654,7 +691,7 @@ function BillForm({ data }: { data: BillDetail | null }) {
           </details>
         </div>
         <div className="form-actions form-actions-sticky">
-          <Button appearance="subtle" onClick={() => navigate(b ? `/app/purchase/bills/${b.id}` : '/app/purchase/bills')}>{labels.common.cancel}</Button>
+          <Button appearance="subtle" onClick={() => navigate(b ? `/app/purchase/bills/${b.id}` : po ? `/app/purchase/${po.order.id}` : '/app/purchase/bills')}>{labels.common.cancel}</Button>
           <Button appearance="primary" type="submit" isLoading={busy}>{t.saveBill}</Button>
         </div>
       </form>
@@ -670,7 +707,7 @@ export function BillPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [askConfirm, confirmDialog] = useConfirm();
-  const [modal, setModal] = useState<'pay' | 'credits' | 'expected' | 'void' | 'email' | null>(null);
+  const [modal, setModal] = useState<'pay' | 'credit' | 'credits' | 'expected' | 'void' | 'email' | null>(null);
   const { workspace } = useSession();
   const [tab, setTab] = useState<'payments' | 'history'>('payments');
   const [error, setError] = useState<Error | null>(null);
@@ -680,6 +717,15 @@ export function BillPage() {
   const d = q.data;
   const { bill: b, items, payments } = d;
   const shown = shownStatus({ status: b.status, overdueDays: d.overdueDays });
+  // Line by line against the order: the order's rate, and no more billed than has arrived.
+  const offOrder = (i: BillDetail['items'][number]) => {
+    const o = d.orderLines.find((x) => x.id === i.orderItemId);
+    if (!o || b.status === 'void') return [];
+    return [Math.abs(Number(i.rate) - Number(o.rate)) > 0.005 ? t.check.rate(inr2(Number(o.rate))) : null, o.billedQty > o.receivedQty + 1e-9 ? (o.receivedQty > 0 ? t.check.received(o.receivedQty, unitLabel(i.unit)) : t.check.notReceived) : null].filter((x): x is string => Boolean(x));
+  };
+  const differs = items.some((i) => offOrder(i).length);
+  // What the bill asks above the order's rates, with GST: the credit note to ask the vendor for.
+  const above = Math.round(items.reduce((n, i) => { const o = d.orderLines.find((x) => x.id === i.orderItemId); return o ? n + Math.max(0, Number(i.rate) - Number(o.rate)) * Number(i.quantity) * (1 + Number(i.gstRate) / 100) : n; }, 0) * 100) / 100;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['purchase-bill'] }).then(() => queryClient.invalidateQueries({ queryKey: ['purchase-bills'] }));
   const open = b.status === 'open' || b.status === 'partially_paid';
   const gst = b.cgst + b.sgst + b.igst;
@@ -717,6 +763,7 @@ export function BillPage() {
               label={t.more}
               items={[
                 open && d.credits.length > 0 && can('purchase.edit') && { label: t.useCredits, onClick: () => setModal('credits') },
+                b.status !== 'void' && Boolean(b.vendorId) && can('purchase.edit') && { label: t.recordCredit, onClick: () => setModal('credit') },
                 open && can('purchase.edit') && { label: t.expectedPayment, onClick: () => setModal('expected') },
                 can('purchase.create') && {
                   label: t.clone,
@@ -759,7 +806,7 @@ export function BillPage() {
             {b.status === 'void' && b.voidReason && <SectionMessage appearance="discovery">{b.voidReason}</SectionMessage>}
             <Panel title={t.lines}>
               <div className="rate-matrix-wrap">
-                <table className="budget-table">
+                <table className="budget-table bill-lines">
                   <thead>
                     <tr>
                       <th scope="col">{t.colItem}</th>
@@ -776,6 +823,7 @@ export function BillPage() {
                           <span className="cell-stack">
                             <span>{i.description}</span>
                             <span className="muted">{[i.costCode, i.hsnSac ? `${t.colHsn} ${i.hsnSac}` : null, i.itcEligible || !Number(i.gstRate) ? null : t.itcBlocked].filter(Boolean).join(' · ')}</span>
+                            {offOrder(i).length > 0 && <span className="text-warning">{offOrder(i).join(' · ')}</span>}
                           </span>
                         </th>
                         <td className="num">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
@@ -876,6 +924,7 @@ export function BillPage() {
                     <dt>{labels.purchase.order}</dt>
                     <dd>
                       <Link to={`/app/purchase/${d.order.id}`}>{poNumber(d.order.number)}</Link>
+                      {b.status !== 'void' && <span className={differs ? 'text-warning' : 'text-success'}>{` · ${differs ? t.check.differs : t.check.matches}`}</span>}
                     </dd>
                   </>
                 )}
@@ -898,7 +947,7 @@ export function BillPage() {
                     <dd>{formatDate(b.expectedPaymentDate)}</dd>
                   </>
                 )}
-                {gst > 0 && (
+                {d.itc.claimable > 0 && (
                   <>
                     <dt>{t.itcClaimable}</dt>
                     <dd>{inr2(d.itc.claimable)}</dd>
@@ -923,6 +972,7 @@ export function BillPage() {
       />
       {modal === 'pay' && <PayModal data={d} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'credits' && <UseCreditsModal data={d} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'credit' && <CreditModal kind="credit_note" vendor={{ id: b.vendorId!, label: b.vendorName }} against={{ billId: b.id, amount: above }} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'expected' && (
         <DateNoteModal
           title={t.expectedPayment}
@@ -1005,76 +1055,48 @@ export interface PayValues {
 }
 
 /** Record or edit a payment made on a bill. The amount is what left the bank; TDS withheld is added on top, never taken from it. */
-export function PayModal({ data, edit, onClose, onDone }: { data: { bill: { id: string; number: number; vendorName?: string }; balance: number; paidThrough: string[] }; edit?: { id: string; values: PayValues }; onClose: () => void; onDone: () => Promise<unknown> }) {
-  const [v, setV] = useState<PayValues>(edit?.values ?? { amount: String(data.balance), tds: '', paidOn: nowIst(), mode: 'neft', paidThrough: data.paidThrough[0] ?? '', reference: '', note: '' });
-  const applied = Math.round((num(v.amount) + num(v.tds)) * 100) / 100;
-  const [excess, setExcess] = useState<number | null>(null);
+export function PayModal({ data, edit, before, onClose, onDone }: { data: { bill: { id: string; number: number; vendorName?: string; vendorBillNumber?: string | null } | null; balance: number; paidThrough: string[] }; edit?: { id: string; values: PayValues }; /** Choosing the bill, when none was open. */ before?: ReactNode; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const pw = labels.payment;
+  const [v, setV] = useState<PaymentValues>(emptyPayment(edit ? { amount: edit.values.amount, date: edit.values.paidOn, mode: edit.values.mode, reference: edit.values.reference, account: edit.values.paidThrough, tds: edit.values.tds, note: edit.values.note } : { amount: data.bill ? String(data.balance) : '', mode: 'neft', account: data.paidThrough[0] ?? '' }));
+  const left = Math.round((data.balance - num(v.amount) - num(v.tds)) * 100) / 100;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const send = async (keepExcess: boolean) => {
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const json = { amount: num(v.amount), tds: num(v.tds), paidOn: v.paidOn, mode: v.mode, paidThrough: v.paidThrough || null, reference: v.reference || null, note: v.note || null };
+      const json = { amount: num(v.amount), tds: num(v.tds), paidOn: v.date, mode: v.mode, paidThrough: v.account || null, reference: v.reference || null, note: v.note || null };
       if (edit) await api(`/api/payments-made/${edit.id}`, { method: 'PUT', json });
-      else await api(`/api/purchase-bills/${data.bill.id}/payments`, { method: 'POST', quiet: true, json: { ...json, keepExcess } });
-      toast(t.paymentSaved);
+      // The window has said that the extra is kept as an advance with the vendor.
+      else await api(`/api/purchase-bills/${data.bill!.id}/payments`, { method: 'POST', json: { ...json, keepExcess: left < 0 } });
+      toast(edit ? pw.changed : pw.saved);
       await onDone();
       onClose();
     } catch (e) {
-      // Paying more than is due: offer to keep the extra as an advance with the vendor.
-      if ((e as { status?: number }).status === 409) setExcess(Math.round((applied - data.balance) * 100) / 100);
-      else setError(e as Error);
+      setError(e as Error);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{edit ? labels.invoices.editPayment : t.paymentFor(data.bill.vendorName ?? billNumber(data.bill.number))}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          {excess !== null ? (
-            <SectionMessage appearance="warning" title={t.excessTitle}>
-              <p>{t.excessBody(inr2(excess))}</p>
-            </SectionMessage>
-          ) : (
-            <>
-              <MoneyField id="bp-amt" label={t.amountPaid} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={`${t.balanceDue}: ${inr2(data.balance)}`} />
-              <DayChoice id="bp-on" label={t.paidOn} value={v.paidOn} onChange={(paidOn) => setV({ ...v, paidOn })} />
-              <div className="form-grid form-grid-pair">
-                <SelectField id="bp-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
-                <PaidThroughField id="bp-through" value={v.paidThrough} onChange={(paidThrough) => setV({ ...v, paidThrough })} options={data.paidThrough} hint={null} />
-              </div>
-              <TextField id="bp-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-              <div className="folds">
-                <details className="fold" open={Boolean(edit && (v.tds || v.note)) || undefined}>
-                  <summary>
-                    <span className="fold-title">{t.tdsAndNotes}</span>
-                    <span className="fill">{num(v.tds) ? inr2(num(v.tds)) : t.tdsNone}</span>
-                    <ChevronDownIcon label="" size="small" color="currentColor" />
-                  </summary>
-                  <div className="form">
-                    <MoneyField id="bp-tds" label={t.tdsWithheld} value={v.tds} onChange={(tds) => setV({ ...v, tds })} hint={t.tdsWithheldHint} />
-                    <TextAreaField id="bp-note" label={t.paymentNote} value={v.note} onChange={(note) => setV({ ...v, note })} rows={2} />
-                  </div>
-                </details>
-              </div>
-              {applied !== data.balance && <p className="pay-summary" aria-live="polite">{t.paySummary(inr2(applied), inr2(Math.max(0, Math.round((data.balance - applied) * 100) / 100)))}</p>}
-            </>
-          )}
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={excess !== null ? () => setExcess(null) : onClose}>{excess !== null ? labels.common.back : labels.common.cancel}</Button>
-        <Button appearance="primary" isLoading={busy} onClick={() => void send(excess !== null)}>
-          {excess !== null ? t.excessKeep : t.recordPayment}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
+    <PaymentWindow
+      id="bp"
+      title={edit ? pw.edit : undefined}
+      button={edit ? labels.common.save : undefined}
+      about={data.bill ? [data.bill.vendorName, data.bill.vendorBillNumber || billNumber(data.bill.number), !edit && pw.due(inrFull(data.balance))].filter(Boolean).join(' · ') : undefined}
+      v={v}
+      onChange={(patch) => setV({ ...v, ...patch })}
+      before={before}
+      account={{ label: pw.from, options: data.paidThrough }}
+      tds
+      summary={data.bill && num(v.amount) > 0 && left !== 0 ? (left > 0 ? pw.left(inrFull(left)) : edit ? pw.over(inrFull(-left)) : pw.kept(inrFull(-left))) : null}
+      over={Boolean(edit) && left < -0.005}
+      error={error}
+      busy={busy}
+      disabled={!data.bill || !num(v.amount) || (Boolean(edit) && left < -0.5)}
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 
@@ -1148,90 +1170,59 @@ function UseCreditsModal({ data, onClose, onDone }: { data: BillDetail; onClose:
 
 /** Record Bulk Payment: one date, mode and account; an amount per bill, grouped by vendor. */
 function BulkPayModal({ bills, onClose }: { bills: BillRow[]; onClose: () => void }) {
+  const pw = labels.payment;
   const queryClient = useQueryClient();
   const through = usePaidThrough();
-  const [v, setV] = useState({ paidOn: nowIst(), mode: 'neft', paidThrough: '' });
+  const [v, setV] = useState<PaymentValues>(emptyPayment({ mode: 'neft' }));
   const [amounts, setAmounts] = useState<Record<string, string>>(Object.fromEntries(bills.map((b) => [b.id, String(b.balance)])));
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const vendors = [...new Set(bills.map((b) => b.vendorName))];
+  // Bills of one vendor are paid by one transfer; bills of several vendors by one each.
+  const one = vendors.length === 1;
   const total = Object.values(amounts).reduce((s, x) => s + num(x), 0);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/api/purchase-bills/bulk-payment', { method: 'POST', json: { paidOn: v.date, mode: v.mode, paidThrough: v.account || null, note: v.note || null, lines: bills.map((b) => ({ billId: b.id, amount: num(amounts[b.id] ?? '0'), reference: (one ? v.reference : refs[b.id]) || null })) } });
+      await queryClient.invalidateQueries({ queryKey: ['purchase-bills'] });
+      toast(pw.saved);
+      onClose();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <ModalDialog onClose={onClose} width="large" shouldScrollInViewport>
-      <ModalHeader>
-        <ModalTitle>{t.bulkPayTitle(bills.length)}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="stack">
-          <ErrorNotice error={error} />
-          <div className="form-grid">
-            <TextField id="bulk-on" label={t.paidOn} type="date" value={v.paidOn} onChange={(paidOn) => setV({ ...v, paidOn })} />
-            <SelectField id="bulk-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
-            <PaidThroughField id="bulk-through" value={v.paidThrough} onChange={(paidThrough) => setV({ ...v, paidThrough })} options={through} />
-          </div>
-          {vendors.map((name) => (
-            <section key={name} className="stack-sm">
-              <h3 className="panel-subtitle">{name}</h3>
-              <div className="rate-matrix-wrap">
-                <table className="budget-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{labels.purchase.billNo}</th>
-                      <th scope="col">{t.dueDate}</th>
-                      <th scope="col" className="num">{t.balanceDue}</th>
-                      <th scope="col" className="num">{t.amountPaid}</th>
-                      <th scope="col">{t.reference}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bills
-                      .filter((b) => b.vendorName === name)
-                      .map((b) => (
-                        <tr key={b.id}>
-                          <th scope="row">{`${billNumber(b.number)}${b.vendorBillNumber ? ` (${b.vendorBillNumber})` : ''}`}</th>
-                          <td>{b.dueDate ? formatDate(b.dueDate) : ''}</td>
-                          <td className="num">{inr2(b.balance)}</td>
-                          <td className="num">
-                            <Textfield aria-label={`${t.amountPaid} ${billNumber(b.number)}`} inputMode="decimal" value={amounts[b.id] ?? ''} onChange={(e) => setAmounts({ ...amounts, [b.id]: e.currentTarget.value })} isCompact />
-                          </td>
-                          <td>
-                            <Textfield aria-label={`${t.reference} ${billNumber(b.number)}`} value={refs[b.id] ?? ''} onChange={(e) => setRefs({ ...refs, [b.id]: e.currentTarget.value })} isCompact />
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ))}
-          <p className="strong">{t.bulkTotal(inr2(total))}</p>
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          isDisabled={total <= 0}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await api('/api/purchase-bills/bulk-payment', { method: 'POST', json: { ...v, paidThrough: v.paidThrough || null, lines: bills.map((b) => ({ billId: b.id, amount: num(amounts[b.id] ?? '0'), reference: refs[b.id] || null })) } });
-              await queryClient.invalidateQueries({ queryKey: ['purchase-bills'] });
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {t.recordPayment}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
+    <PaymentWindow
+      id="bulk"
+      wide={!one}
+      about={[one ? vendors[0] : null, pw.bills(bills.length), pw.due(inrFull(bills.reduce((s, b) => s + b.balance, 0)))].filter(Boolean).join(' · ')}
+      v={v}
+      onChange={(patch) => setV({ ...v, ...patch })}
+      amount={false}
+      reference={one}
+      account={{ label: pw.from, options: through }}
+      settles={
+        <SettleTable
+          head={pw.bill}
+          rows={bills.map((b) => ({ id: b.id, name: b.vendorBillNumber || billNumber(b.number), sub: one ? null : b.vendorName, date: b.dueDate, due: b.balance }))}
+          amounts={amounts}
+          onChange={(id, x) => setAmounts({ ...amounts, [id]: x })}
+          refs={one ? undefined : refs}
+          onRef={(id, x) => setRefs({ ...refs, [id]: x })}
+        />
+      }
+      summary={pw.total(inrFull(total))}
+      error={error}
+      busy={busy}
+      disabled={total <= 0}
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 

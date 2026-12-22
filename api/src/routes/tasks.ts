@@ -236,7 +236,7 @@ async function onCompleted(ctx: Actor, t: typeof task.$inferSelect, label: strin
       and not exists (select 1 from task b where b.id = any(t.blocked_by) and b.status = 'open')`)) as unknown as { rows: Array<{ id: string; number: number | null; title: string; assigned_to: string | null }> };
   for (const f of freed.rows) {
     await logTask(f.id, `can start: ${label} is done`, ctx.user.id);
-    await notify([f.assigned_to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'status', action: 'finished the task blocking yours', recordType: 'task', recordLabel: taskLabelOf({ number: f.number, title: f.title } as typeof task.$inferSelect), link: `/app/tasks?task=${f.id}` });
+    await notify([f.assigned_to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'status', action: `finished “${f.title}”; your task can start`, recordType: 'task', recordLabel: taskLabelOf({ number: f.number, title: f.title } as typeof task.$inferSelect), link: `/app/tasks?task=${f.id}` });
   }
   if (!t.recurrence) return null;
   const statuses = await boardStatuses(ctx.workspace.id);
@@ -404,7 +404,7 @@ export async function taskRoutes(app: FastifyInstance) {
     });
     await logTask(created.id, 'created this task', ctx.user.id);
     if (created.parentId) await logTask(created.parentId, `added subtask "${created.title}"`, ctx.user.id);
-    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: taskLabelOf(created), link: `/app/tasks?task=${created.id}` });
+    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you “${created.title}”`, recordType: 'task', recordLabel: taskLabelOf(created), link: `/app/tasks?task=${created.id}` });
     return reply.code(201).send({ task: created });
   });
 
@@ -469,7 +469,7 @@ export async function taskRoutes(app: FastifyInstance) {
     });
     for (const c of created) await logTask(c.id, 'created this task', ctx.user.id);
     if (assignedTo && assignedTo !== ctx.user.id)
-      await notify([assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you ${created.length} tasks`, recordType: 'task', recordLabel: body.title, link: '/app/tasks' });
+      await notify([assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you ${created.length} tasks, ${body.title}`, recordType: 'task', recordLabel: body.title, link: '/app/tasks' });
     return reply.code(201).send({ created: created.length });
   });
 
@@ -531,12 +531,12 @@ export async function taskRoutes(app: FastifyInstance) {
     for (const c of changes) await logTask(current.id, c, ctx.user.id);
     const label = taskLabelOf(updated ?? current);
     if (body.assignedTo && body.assignedTo !== current.assignedTo) {
-      await notify([body.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
+      await notify([body.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you “${current.title}”`, recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
     }
     if (statusPatch.status === 'done' && current.status !== 'done') await onCompleted(ctx, updated ?? current, label);
     if (statusPatch.statusId) {
       const col = statuses.find((st) => st.id === statusPatch.statusId)?.name ?? '';
-      await notify([current.assignedTo, current.createdBy, ...current.watchers], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'status', action: `moved a task to ${col}`, recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
+      await notify([current.assignedTo, current.createdBy, ...current.watchers], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'status', action: `moved “${current.title}” to ${col}`, recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
     }
     return { task: updated };
   });
@@ -864,10 +864,10 @@ export async function taskRoutes(app: FastifyInstance) {
     const watchers = [...new Set([...t.watchers, ...mentions, ctx.user.id])];
     if (watchers.length !== t.watchers.length) await db.update(task).set({ watchers }).where(eq(task.id, t.id));
     await logTask(t.id, 'added a comment', ctx.user.id);
-    await notify(mentions, { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'mentioned', action: 'mentioned you in', recordType: 'task', recordLabel: taskLabelOf(t), link: `/app/tasks?task=${t.id}`, snippet: body.body });
+    await notify(mentions, { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'mentioned', action: `mentioned you on “${t.title}”`, recordType: 'task', recordLabel: taskLabelOf(t), link: `/app/tasks?task=${t.id}`, snippet: body.body });
     await notify(
       [t.assignedTo, t.createdBy, ...t.watchers].filter((u) => u && !mentions.includes(u)),
-      { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'commented', action: 'commented on', recordType: 'task', recordLabel: taskLabelOf(t), link: `/app/tasks?task=${t.id}`, snippet: body.body },
+      { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'commented', action: `commented on “${t.title}”`, recordType: 'task', recordLabel: taskLabelOf(t), link: `/app/tasks?task=${t.id}`, snippet: body.body },
     );
     return reply.code(201).send({ comment: row });
   });

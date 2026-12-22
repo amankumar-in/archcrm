@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, ilike, inArray, isNull, or, sql, type SQL, type AnyColumn } from 'drizzle-orm';
-import { visiblePeople } from '../lib/record-access.js';
+import { visiblePeople, projectScope } from '../lib/record-access.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -134,7 +134,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
     }
     case 'projects': {
       const n = num('P');
-      const where = and(eq(project.workspaceId, ws), isNull(project.archivedAt), own(ctx, project.managerId, project.supervisorId, project.createdBy), mine(project.managerId), recent(project.updatedAt), or(ilike(project.name, like), ilike(project.clientName, like), ilike(project.siteAddress, like), phone(project.clientPhone), n !== null ? eq(project.number, n) : undefined));
+      const where = and(eq(project.workspaceId, ws), isNull(project.archivedAt), projectScope(ctx), mine(project.managerId), recent(project.updatedAt), or(ilike(project.name, like), ilike(project.clientName, like), ilike(project.siteAddress, like), phone(project.clientPhone), n !== null ? eq(project.number, n) : undefined));
       const [rows, [c]] = await Promise.all([
         db.select({ id: project.id, number: project.number, name: project.name, client: project.clientName, phone: project.clientPhone, status: project.status, updatedAt: project.updatedAt, owner: ownerName(project.managerId) }).from(project).where(where).orderBy(desc(project.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(project).where(where),

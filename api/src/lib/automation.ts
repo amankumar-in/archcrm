@@ -163,7 +163,7 @@ async function askApproval(a: Automation, run: Run, record: Row, step: Extract<A
     await tx.update(automationRun).set({ status: 'waiting', log: [...log, line], activeAt: now() }).where(eq(automationRun.id, run.id));
     return made;
   });
-  await notify(people.map((p) => p.id), { workspaceId: a.workspaceId, actorId: null, kind: 'assigned', action: 'needs your approval', recordType: a.object, recordLabel: recordLabel(record), link: `/app/approvals/${row!.id}`, snippet: message });
+  await notify(people.map((p) => p.id), { workspaceId: a.workspaceId, actorId: null, kind: 'assigned', action: `${recordLabel(record)} needs your approval`, recordType: a.object, recordLabel: recordLabel(record), link: `/app/approvals/${row!.id}`, snippet: message });
   return line;
 }
 
@@ -230,7 +230,7 @@ async function perform(a: Automation, run: Run, after: Row, action: AutomationAc
       const [turn] = await db.update(automation).set({ cursor: sql`${automation.cursor} + 1` }).where(eq(automation.id, a.id)).returning({ cursor: automation.cursor });
       const who = action.userIds[((turn?.cursor ?? 1) - 1) % action.userIds.length]!;
       await db.execute(sql`update ${table} set ${sql.raw(ownerColumn)} = ${who} where id = ${id}`);
-      await notify([who], { workspaceId: e.workspaceId, actorId: null, kind: 'assigned', action: 'assigned you', recordType: e.object, recordLabel: recordLabel(e.after), link: linkOf[e.object](id) });
+      await notify([who], { workspaceId: e.workspaceId, actorId: null, kind: 'assigned', action: `assigned you ${recordLabel(e.after)}`, recordType: e.object, recordLabel: recordLabel(e.after), link: linkOf[e.object](id) });
       const [person] = await db.select({ name: user.name }).from(user).where(eq(user.id, who));
       return `Assigned to ${person?.name ?? 'someone who left'}`;
     }

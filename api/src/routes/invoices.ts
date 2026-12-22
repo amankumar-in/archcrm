@@ -18,7 +18,7 @@ import { stepDues } from '../lib/milestones.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { branch, contact, customerAdvance, expense, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, user, workspace } from '../db/schema/index.js';
-import { logPurchase, nextReceiptNumber, ownerIds, purchaseHistory } from '../lib/purchase-log.js';
+import { logPurchase, nextReceiptNumber, ownerIds, purchaseHistory, rupees } from '../lib/purchase-log.js';
 import { notify } from '../lib/notify.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { now } from '../lib/clock.js';
@@ -222,7 +222,7 @@ export async function invoiceView(org: typeof workspace.$inferSelect, inv: Invoi
     db.select({ id: invoice.id, number: invoice.number, total: invoice.total, status: invoice.status, invoiceDate: invoice.invoiceDate }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.kind, 'debit_note'))),
     // A proforma's tax invoice, a tax invoice's proforma, or a credit note's invoice.
     db
-      .select({ id: invoice.id, number: invoice.number, kind: invoice.kind, status: invoice.status })
+      .select({ id: invoice.id, number: invoice.number, kind: invoice.kind, status: invoice.status, invoiceDate: invoice.invoiceDate })
       .from(invoice)
       .where(or(and(eq(invoice.proformaId, inv.id), sql`${invoice.status} <> 'void'`), inv.proformaId ? eq(invoice.id, inv.proformaId) : undefined, inv.creditForId ? eq(invoice.id, inv.creditForId) : undefined)),
   ]);
@@ -349,6 +349,8 @@ export async function recordInvoicePayment(workspaceId: string, userId: string |
   // Paid after the step was billed: the step's tax invoice takes it.
   if (inv.kind === 'retainer' && inv.projectId) await applyProjectCredits(inv.projectId);
   await logPurchase(workspaceId, 'invoice', inv.id, `Payment PR-${String(receiptNumber).padStart(4, '0')} of ₹${body.amount.toLocaleString('en-IN')} received (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})${body.tds ? `, TDS ₹${body.tds.toLocaleString('en-IN')}` : ''}${body.bankCharges ? `, bank charges ₹${body.bankCharges.toLocaleString('en-IN')}` : ''}`, userId);
+  // Money in is news for the owners; an online payment has its own notice.
+  if (userId) await notify(await ownerIds(workspaceId), { workspaceId, actorId: userId, kind: 'payment', action: `recorded ${rupees(body.amount)} received from ${inv.clientName}`, recordType: 'invoice', recordLabel: `${inv.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}`, snippet: `Invoice ${inv.number} · ${body.mode.toUpperCase()}` });
 }
 
 /**
@@ -538,7 +540,7 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
     if (body.kind === 'tax' && q.total <= 0) throw badRequest('This quotation has no items with rates, so there is nothing to bill.');
     if (body.kind === 'tax' && q.status !== 'accepted' && q.status !== 'sent') throw badRequest('Send the quotation, or mark it accepted, before invoicing it.');
     once = { quote: q, quoteLabel: quoteNumber(q.number, q.version, ctx.workspace.quotePrefix) };
-    const [p] = q.dealId ? await db.select({ id: project.id }).from(project).where(eq(project.dealId, q.dealId)) : [];
+    const [p] = q.projectId || q.dealId ? await db.select({ id: project.id }).from(project).where(q.projectId ? eq(project.id, q.projectId) : eq(project.dealId, q.dealId!)) : [];
     values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, siteAddress: q.siteAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: await quotePlace(q) };
     items = await invoiceLines(q);
   } else if (body.contactId) {
@@ -647,7 +649,7 @@ export async function issueInvoice(ctx: WorkspaceContext, id: string) {
   if (limit !== null && inv.kind === 'tax' && Number(inv.total) > limit && !approvesFor(ctx, inv.submittedBy, 'invoices.edit') && !inv.approvedAt) {
     const [held] = await db.update(invoice).set({ status: 'pending_approval', submittedBy: ctx.user.id }).where(eq(invoice.id, inv.id)).returning();
     await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Submitted for approval (₹${Number(inv.total).toLocaleString('en-IN')} is above the ₹${limit.toLocaleString('en-IN')} limit)`, ctx.user.id);
-    await notify(await askedFor(ctx, 'invoices.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'invoice', recordLabel: `${inv.clientName} ₹${Number(inv.total).toLocaleString('en-IN')}`, link: `/app/invoices/${inv.id}` });
+    await notify(await askedFor(ctx, 'invoices.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asks you to approve the ₹${Number(inv.total).toLocaleString('en-IN')} invoice to ${inv.clientName}`, recordType: 'invoice', recordLabel: `${inv.clientName} ₹${Number(inv.total).toLocaleString('en-IN')}`, link: `/app/invoices/${inv.id}` });
     return { invoice: held, pendingApproval: true };
   }
   const row = await numberAndIssue(ctx.workspace.id, inv);
@@ -954,7 +956,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const date = istToday();
     const [row] = await db
       .insert(invoice)
-      .values({ ...rest, kind: 'credit_note', creditForId: inv.id, milestoneId: null, invoiceDate: date, dueDate: null, notes: `Against ${inv.number} dated ${inv.invoiceDate}.`, terms: null, createdBy: ctx.user.id })
+      .values({ ...rest, kind: 'credit_note', creditForId: inv.id, milestoneId: null, invoiceDate: date, dueDate: null, notes: null, terms: null, createdBy: ctx.user.id })
       .returning();
     const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (items.length) await db.insert(invoiceItem).values(items.map(({ id: _x, invoiceId: _y, ...i }) => ({ ...i, invoiceId: row!.id })));
@@ -977,7 +979,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const date = istToday();
     const [row] = await db
       .insert(invoice)
-      .values({ ...rest, kind: 'debit_note', creditForId: inv.id, creditReason: null, milestoneId: null, invoiceDate: date, dueDate: addDays(date, 15), notes: `Against ${inv.number} dated ${inv.invoiceDate}.`, createdBy: ctx.user.id, subtotal: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, roundOff: 0, total: 0 })
+      .values({ ...rest, kind: 'debit_note', creditForId: inv.id, creditReason: null, milestoneId: null, invoiceDate: date, dueDate: addDays(date, 15), notes: null, createdBy: ctx.user.id, subtotal: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, roundOff: 0, total: 0 })
       .returning();
     return reply.code(201).send({ invoice: row });
   });

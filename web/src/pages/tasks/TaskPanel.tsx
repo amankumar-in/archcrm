@@ -1,3 +1,6 @@
+import { AsyncSelect } from '@atlaskit/select';
+import { RecordLink } from '../../components/RecordLink';
+import { TextSelect } from '../../components/TextSelect';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
 import { useLeadPath } from '../../lib/leadPath';
@@ -8,7 +11,6 @@ import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
-import Select, { AsyncSelect } from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import CreatableSelect from '@atlaskit/select/CreatableSelect';
 import Textfield from '@atlaskit/textfield';
@@ -309,7 +311,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
     </div>
   );
   const pick = (label: string, options: Array<{ value: string; label: string }>, value: string, onPick: (v: string) => void, off = !editable) => (
-    <Select aria-label={label} spacing="compact" isDisabled={off} options={options} value={options.find((o) => o.value === value) ?? null} onChange={(o) => o && onPick(o.value)} {...sel} />
+    off ? <span className="tp-read is-static">{options.find((o) => o.value === value)?.label}</span> : <TextSelect label={label} options={options.map((o) => ({ key: o.value, label: o.label }))} value={value} onChange={onPick} />
   );
 
   // The same fields in the same order at every width: beside the work on a computer, above it on a phone.
@@ -336,7 +338,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
             <dt>{task.projectId ? b.project : b.linkRecord}</dt>
             <dd>
               {links.map((x) => (
-                <Link key={x.to} to={x.to}>{x.name}</Link>
+                <RecordLink key={x.to} to={x.to}>{x.name}</RecordLink>
               ))}
             </dd>
           </>
@@ -417,7 +419,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
           <span className="tp-crumbs">
             {links[0] && (
               <>
-                <Link to={links[0].to}>{links[0].name}</Link>
+                <RecordLink to={links[0].to}>{links[0].name}</RecordLink>
                 <span aria-hidden="true">/</span>
               </>
             )}

@@ -1,5 +1,7 @@
 // Project tools (Procore, Buildertrend): change orders, selections with allowances, punch list, RFIs,
 // budget vs actual, Gantt links, and the client's project page where they approve and choose.
+import { rupees } from '../lib/purchase-log.js';
+import { unbilledOn } from '../lib/unbilled.js';
 import { extraMoney, projectMoney } from '../lib/client-money.js';
 import { isJobQuote } from '../lib/already-billed.js';
 import { randomBytes } from 'node:crypto';
@@ -608,7 +610,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     await assertUser(ctx, body.assigneeId);
     await checkPunchRefs(ctx, p, body);
     const [row] = await db.insert(punchItem).values({ ...body, workspaceId: ctx.workspace.id, projectId: p.id, number: await nextNumber(punchItem, p.id), createdBy: ctx.user.id }).returning();
-    if (body.assigneeId) await notify([body.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a snag', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=punch`, snippet: body.title });
+    if (body.assigneeId) await notify([body.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `assigned you a snag at ${p.name}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=punch`, snippet: body.title });
     return reply.code(201).send({ item: row });
   });
   app.patch<{ Params: { id: string; itemId: string } }>('/api/projects/:id/punch/:itemId', async (request) => {
@@ -673,7 +675,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const body = rfiBody.parse(request.body);
     await assertUser(ctx, body.assigneeId);
     const [row] = await db.insert(rfi).values({ ...body, workspaceId: ctx.workspace.id, projectId: p.id, number: await nextNumber(rfi, p.id), createdBy: ctx.user.id }).returning();
-    if (body.assigneeId) await notify([body.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'asked you an RFI', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: body.subject });
+    if (body.assigneeId) await notify([body.assigneeId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asked you an RFI on ${p.name}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: body.subject });
     return reply.code(201).send({ rfi: row });
   });
   app.patch<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId', async (request) => {
@@ -689,7 +691,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
       .set({ ...body, ...(answering ? { answeredAt: now(), answeredBy: ctx.user.name, status: body.status ?? 'answered' } : {}) })
       .where(eq(rfi.id, item.id))
       .returning();
-    if (answering && item.createdBy) await notify([item.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: 'answered your RFI', recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: item.subject });
+    if (answering && item.createdBy) await notify([item.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'comment', action: `answered your RFI on ${p.name}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: item.subject });
     return { rfi: row };
   });
   app.get<{ Params: { id: string; rfiId: string } }>('/api/projects/:id/rfis/:rfiId/responses', async (request) => {
@@ -782,7 +784,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     // The first answer from outside becomes the answer until the team marks another one official.
     if (!r.answer) await setRfiAnswer(r, body.body, body.name, row!.id);
     const to = [r.assigneeId, r.createdBy].filter((x): x is string => Boolean(x));
-    if (to.length) await notify([...new Set(to)], { workspaceId: r.workspaceId, actorId: null, kind: 'comment', action: `${body.name} answered an RFI`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: r.subject });
+    if (to.length) await notify([...new Set(to)], { workspaceId: r.workspaceId, actorId: null, kind: 'comment', action: `${body.name} answered an RFI on ${p.name}`, recordType: 'project', recordLabel: `${projectNumber(p.number)} ${p.name}`, link: `/app/projects/${p.id}?tab=rfis`, snippet: r.subject });
     return reply.code(201).send({ ok: true });
   });
 
@@ -1079,11 +1081,14 @@ export async function projectToolRoutes(app: FastifyInstance) {
       projectFigures([p.id]),
     ]);
     const fig = figs.get(p.id);
+    const unbilled = await unbilledOn(p);
     return {
       openStages: stages?.n ?? 0,
       openSnags: snags?.n ?? 0,
       openTasks: tasks?.n ?? 0,
       balance: money && fig?.balance != null ? Math.max(0, Math.round(fig.balance)) : null,
+      // Someone who does not see money is told that there is some, not how much.
+      unbilled: money ? unbilled : { amount: null, received: null, items: [], open: unbilled.amount > 0 },
       reviewUrl: ctx.workspace.googleReviewUrl,
     };
   });
@@ -1093,8 +1098,14 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
     const p = await loadProject(ctx, request.params.id);
-    const { checklist, finishStages } = z.object({ checklist: z.array(z.string().trim().max(120)).max(20).default([]), finishStages: z.boolean().default(false) }).parse(request.body ?? {});
-    if (p.status === 'completed') return { ok: true };
+    const { checklist, finishStages, billedElsewhere } = z.object({ checklist: z.array(z.string().trim().max(120)).max(20).default([]), finishStages: z.boolean().default(false), billedElsewhere: z.boolean().default(false) }).parse(request.body ?? {});
+    const elsewhere = billedElsewhere && ctx.permissions.has('costs.view');
+    if (p.status === 'completed') {
+      if (elsewhere) await db.update(project).set({ billedElsewhere: true }).where(eq(project.id, p.id));
+      return { ok: true };
+    }
+    const unbilled = await unbilledOn(p);
+    if (unbilled.amount > 0 && !elsewhere) throw badRequest(ctx.permissions.has('costs.view') ? `${rupees(unbilled.amount)} of this job is not billed. Raise the invoice first, or confirm that it is billed outside ArchCRM.` : 'Some of this job is not billed. Ask the owner or accounts to bill it first.');
     // A job is not complete while its schedule says work is still to do: finish the stages first, or confirm here.
     const open = await db.select({ id: projectStage.id }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'done'`));
     if (open.length && !finishStages) throw badRequest(`${open.length} ${open.length === 1 ? 'stage is' : 'stages are'} not done. Mark them done, or confirm that the work is finished.`);
@@ -1102,7 +1113,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const stageIds = await db.select({ id: projectStage.id }).from(projectStage).where(eq(projectStage.projectId, p.id));
     await finishStageTasks(ctx.workspace.id, ctx.user.id, stageIds.map((x) => x.id));
     const today = new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
-    await db.update(project).set({ status: 'completed', completedOn: today, notes: [p.notes, checklist.length ? `Handover checklist (${today}): ${checklist.join('; ')}` : null].filter(Boolean).join('\n') || null }).where(eq(project.id, p.id));
+    await db.update(project).set({ status: 'completed', completedOn: today, billedElsewhere: p.billedElsewhere || (elsewhere && unbilled.amount > 0), notes: [p.notes, checklist.length ? `Handover checklist (${today}): ${checklist.join('; ')}` : null, elsewhere && unbilled.amount > 0 ? `${rupees(unbilled.amount)} billed outside ArchCRM, confirmed by ${ctx.user.name} (${today})` : null].filter(Boolean).join('\n') || null }).where(eq(project.id, p.id));
     if (p.contactId) await tagPastClient(ctx.workspace.id, p.contactId);
     return { ok: true };
   });
@@ -1179,7 +1190,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     if (!co) throw notFound('Change order');
     if (co.status !== 'sent') throw badRequest('This change order is not waiting for your answer.');
     await db.update(changeOrder).set({ status: body.decision, decidedAt: now(), decidedBy: `${body.name} (client)`, decisionNote: body.note }).where(eq(changeOrder.id, co.id));
-    await notify([p.managerId, co.createdBy], { workspaceId: p.workspaceId, actorId: null, channel: 'watching', kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? 'approved by the client' : 'declined by the client', recordType: 'project', recordLabel: `CO-${co.number} ${co.title}`, link: `/app/projects/${p.id}?tab=changes`, snippet: body.note ?? body.name });
+    await notify([p.managerId, co.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: `${p.clientName} ${body.decision} the extra work “${co.title}”, ₹${Number(co.amount).toLocaleString('en-IN')}`, recordType: 'project', recordLabel: `CO-${co.number} ${co.title}`, link: `/app/projects/${p.id}?tab=changes`, snippet: body.note });
     return { status: body.decision };
   });
 
@@ -1192,7 +1203,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const [o] = await db.select().from(projectSelectionOption).where(and(eq(projectSelectionOption.id, body.optionId), eq(projectSelectionOption.selectionId, sel.id)));
     if (!o) throw badRequest('That option is not part of this choice.');
     await db.update(projectSelection).set({ chosenOptionId: o.id, status: 'chosen', chosenAt: now(), chosenBy: `${body.name} (client)` }).where(eq(projectSelection.id, sel.id));
-    await notify([p.managerId, sel.createdBy], { workspaceId: p.workspaceId, actorId: null, channel: 'watching', kind: 'comment', action: 'chosen by the client', recordType: 'project', recordLabel: `${sel.title}`, link: `/app/projects/${p.id}?tab=selections`, snippet: `${o.name}${o.brand ? `, ${o.brand}` : ''}` });
+    await notify([p.managerId, sel.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: 'comment', action: `${p.clientName} chose ${o.name} for ${sel.title}`, recordType: 'project', recordLabel: `${sel.title}`, link: `/app/projects/${p.id}?tab=selections`, snippet: o.brand });
     return { status: 'chosen' };
   });
 }

@@ -5,15 +5,14 @@ import { Link } from 'react-router';
 import { BarChart, ColumnChart } from '../components/Charts';
 import { ErrorNotice, Loading } from '../components/common';
 import { listLink } from '../components/DataTable';
-import Lozenge from '../components/Lozenge';
 import { labels } from '../labels';
 import { api } from '../lib/api';
-import { labelOf, statusAppearance, useLeadOptions } from '../lib/leads';
 import { inrShort } from '../lib/money';
 import { TextSelect } from '../components/TextSelect';
 import { useSession } from '../session/SessionProvider';
 import { useIsMobile } from '../shell/use-is-mobile';
 import Button from '../ui/Button';
+import { ClientUpdates } from './HomeUpdates';
 import { CustomiseHome, loadLayout, saveLayoutTo, TodayCard, type WidgetKey } from './HomeWidgets';
 
 const h = labels.home;
@@ -31,7 +30,6 @@ interface Overview {
 interface Dashboard {
   pipelineStages: Array<{ id: string; name: string; kind: string; count: number; value: number }> | null;
   otherPipelines: Array<{ id: string; name: string; count: number; value: number }>;
-  newLeads: Array<{ id: string; name: string; phone: string | null; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; stageName: string | null; ownerName: string | null; createdAt: string }> | null;
   leadsByWeek: Array<{ week: string; count: number }> | null;
   leadsBySource: Array<{ source: string; count: number }> | null;
 }
@@ -60,7 +58,6 @@ const periodOf = (range: Range): [string, string] => {
 export function Home() {
   const { can, user, role } = useSession();
   const isMobile = useIsMobile();
-  const options = useLeadOptions().data;
   const [layout, setLayout] = useState(loadLayout);
   const [customising, setCustomising] = useState(false);
   const [range, setRange] = useState<Range>('month');
@@ -71,7 +68,7 @@ export function Home() {
 
   if (query.isPending) return <Loading label={h.loading} />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { pipelineStages, otherPipelines, newLeads, leadsByWeek, leadsBySource } = query.data;
+  const { pipelineStages, otherPipelines, leadsByWeek, leadsBySource } = query.data;
   const o = overview.data;
   const on = (k: WidgetKey) => layout.find((w) => w.key === k)?.on !== false;
   const order = (k: WidgetKey) => layout.findIndex((w) => w.key === k);
@@ -288,53 +285,6 @@ export function Home() {
   );
   const hasBiz = Boolean(weeksCard || sourcesCard || teamCard);
 
-  const wants = (l: NonNullable<Dashboard['newLeads']>[number]) => l.service ?? '';
-  const leadsShown = (newLeads ?? []).slice(0, isMobile ? 3 : 6);
-  const leadsCard = newLeads && !nothing(!newLeads.length) && on('newLeads') && (
-    <section className="card">
-      <div className="hstack">
-        <h2 className="card-title fill">{h.newLeads}</h2>
-        <Link className="lk" to="/app/leads">{h.viewAllLeads}</Link>
-      </div>
-      {newLeads.length === 0 ? (
-        <p className="t-detail home-gap">{h.noLeads}</p>
-      ) : isMobile ? (
-        <ul className="home-list">
-          {leadsShown.map((l) => (
-            <li key={l.id} className="item">
-              <span className="item-main">
-                <Link to={`/app/leads/${l.id}`} className="lk">{l.name}</Link>
-                <span className="item-detail">{[l.source, l.city].filter(Boolean).join(' · ')}</span>
-              </span>
-              <Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{l.stageName ?? labelOf(options?.statuses, l.status)}</Lozenge>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <table className="ptable">
-          <thead>
-            <tr>
-              <th>{h.colName}</th>
-              <th>{h.colSource}</th>
-              <th>{h.colWants}</th>
-              <th>{h.colStage}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leadsShown.map((l) => (
-              <tr key={l.id}>
-                <td><Link to={`/app/leads/${l.id}`} className="lk">{l.name}</Link></td>
-                <td>{l.source}</td>
-                <td>{wants(l)}</td>
-                <td><Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{l.stageName ?? labelOf(options?.statuses, l.status)}</Lozenge></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
-  );
-
   const showToday = on('attention') || on('meetings') || on('tasks');
   const side = [
     { k: 'metrics' as WidgetKey, node: owedCard, id: 'owed' },
@@ -372,8 +322,8 @@ export function Home() {
 
       <div className="home-top">
         <div className="home-main">
+          <ClientUpdates />
           {showToday && <TodayCard show={{ attention: on('attention'), meetings: on('meetings'), tasks: on('tasks') }} />}
-          {!isMobile && leadsCard}
         </div>
         {/* On a phone the person's own day comes first; the money follows it. */}
         {moneyCard}
@@ -397,7 +347,6 @@ export function Home() {
           </div>
         </>
       )}
-      {isMobile && leadsCard}
       {customising && <CustomiseHome layout={layout} onSave={(l) => { saveLayoutTo(l); setLayout(l); setCustomising(false); }} onClose={() => setCustomising(false)} />}
     </div>
   );

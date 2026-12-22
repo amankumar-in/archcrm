@@ -93,7 +93,7 @@ export interface PoDetail {
   seeCosts: boolean;
   history: import('../pages/purchase/pickers').HistoryItem[];
   bills: Array<{ id: string; number: number; vendorBillNumber: string | null; billDate: string; status: string; total: number; paid: number; tdsAmount: number }>;
-  advances: Array<{ id: string; number: number; date: string; amount: number; mode: string | null; reference: string | null; used: number }>;
+  advances: Array<{ id: string; number: number; date: string; amount: number; mode: string | null; reference: string | null; used: number; refunded: number }>;
   approval: { limit: number | null; approvedByName: string | null; canApprove: boolean };
 }
 

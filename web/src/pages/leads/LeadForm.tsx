@@ -115,7 +115,7 @@ export function LeadCreatePanel({ onClose, person }: { onClose: () => void; pers
   const options = useLeadOptions();
   const members = useMembers();
   return (
-    <CreatePanel title={l.newTitle} intro={labels.leadNew.intro} onClose={onClose}>
+    <CreatePanel title={l.newTitle} onClose={onClose}>
       {(round, another) => (options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} person={round === 0 ? person : undefined} panel={{ onClose, onAnother: another }} />)}
     </CreatePanel>
   );

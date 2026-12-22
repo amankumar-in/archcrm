@@ -193,16 +193,13 @@ export function ReceiptPage() {
       />
       {modal === 'edit' && (
         <PaymentModal
-          title={t.editPayment}
           own={r.number}
           url={`/api/receipts/${r.src}/${r.id}`}
-          method="PUT"
           due={r.invoiceId ? (due.data?.balance ?? 0) + total : total}
-          initial={{ amount: String(r.amount), tds: r.tds ? String(r.tds) : '', bankCharges: r.bankCharges ? String(r.bankCharges) : '', receivedOn: r.receivedOn, mode: r.mode, reference: r.reference ?? '', depositTo: r.depositTo ?? '' }}
+          initial={{ amount: String(r.amount), tds: r.tds ? String(r.tds) : '', bankCharges: r.bankCharges ? String(r.bankCharges) : '', receivedOn: r.receivedOn, mode: r.mode, reference: r.reference ?? '', depositTo: r.depositTo ?? '', note: r.note ?? '' }}
           onClose={() => setModal(null)}
           onDone={() => {
             setModal(null);
-            toast(t.paymentSaved);
             void refresh();
           }}
         />
@@ -274,13 +271,11 @@ export function ReceiptPrint() {
           <p className="print-strong">{r.clientName}</p>
         </section>
         <dl className="receipt-grid">
-          <dt>{t.receivedOn}</dt>
-          <dd>{formatFullDate(r.receivedOn)}</dd>
           <dt>{t.mode}</dt>
           <dd>{t.modes[r.mode] ?? r.mode}</dd>
           {r.reference && (
             <>
-              <dt>{t.reference}</dt>
+              <dt>{labels.payment.reference}</dt>
               <dd>{r.reference}</dd>
             </>
           )}

@@ -11,7 +11,7 @@ import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, forbidden } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { firmPayu, payuForm, payuVerify, platformPayu, type PayuAccount } from '../lib/payu.js';
-import { logPurchase } from '../lib/purchase-log.js';
+import { ownerIds, logPurchase } from '../lib/purchase-log.js';
 import { encrypt } from '../lib/secrets.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { recordInvoicePayment } from './invoices.js';
@@ -70,7 +70,7 @@ async function settlePayu(b: Record<string, string | undefined>, log: FastifyReq
       const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
       await recordInvoicePayment(inv.workspaceId, null, inv, { amount: inv.projectId ? Math.round(amount) : amount, tds: 0, bankCharges: 0, receivedOn: day, mode: 'online', reference: paymentId, note: `PayU ${b.mode ?? ''}`.trim(), gatewayPaymentId: paymentId });
       await logPurchase(inv.workspaceId, 'invoice', inv.id, `Paid online: ${rupees(amount)} (PayU ${paymentId})`, null);
-      await notify([inv.createdBy], { workspaceId: inv.workspaceId, actorId: null, kind: 'payment', action: 'paid online', recordType: 'invoice', recordLabel: `${inv.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}`, snippet: rupees(amount) });
+      await notify([inv.createdBy, ...(await ownerIds(inv.workspaceId))], { workspaceId: inv.workspaceId, actorId: null, kind: 'payment', action: `${inv.clientName} paid ${rupees(amount)} online`, recordType: 'invoice', recordLabel: `${inv.number} ${inv.clientName}`, link: `/app/invoices/${inv.id}`, snippet: `Invoice ${inv.number}` });
     }
     return { ok: true, redirect: `${back}?paid=1` };
   }

@@ -4,6 +4,7 @@
  */
 import Tooltip from '@atlaskit/tooltip';
 import type { NewCoreIconProps } from './icons';
+import { showMissing } from './show-missing';
 import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
 
@@ -81,13 +82,24 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { appearance, spacing, isDisabled, isSelected, isLoading, shouldFitContainer, testId, iconBefore, iconAfter, children, type = 'button', ...rest },
   ref,
 ) {
+  // The main button of a form still answers while something is missing: it goes there.
+  const waiting = Boolean(isDisabled) && !isLoading && appearance === 'primary';
   return (
     <button
       {...rest}
+      onClick={
+        waiting
+          ? (e) => {
+              e.preventDefault();
+              showMissing(e.currentTarget);
+            }
+          : rest.onClick
+      }
       ref={ref}
       type={type}
-      className={cls({ appearance, spacing, isSelected, isLoading, shouldFitContainer })}
-      disabled={isDisabled || isLoading}
+      className={cls({ appearance, spacing, isSelected, isLoading, shouldFitContainer }, waiting ? 'is-waiting' : '')}
+      disabled={(isDisabled && !waiting) || isLoading}
+      aria-disabled={waiting || undefined}
       aria-busy={isLoading || undefined}
       aria-pressed={isSelected && rest['aria-expanded'] === undefined ? true : undefined}
       data-testid={testId}

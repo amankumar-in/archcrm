@@ -89,7 +89,7 @@ describe('warehouses, petty cash and rate cards', () => {
 
   it('warns once when a material falls below its minimum, and a warehouse with stock cannot close', async () => {
     await call(app, owner, 'PUT', `/api/stock/locations/${wh}/minimum`, { material: ply.description, unit: 'sheet', minimum: 20 });
-    const low = async () => (await pool.query(`select count(*)::int as n from notification where action = 'is running low' and user_id = $1`, [supId])).rows[0].n;
+    const low = async () => (await pool.query(`select count(*)::int as n from notification where action like '% is running low:%' and user_id = $1`, [supId])).rows[0].n;
     await call(app, owner, 'POST', `/api/stock/locations/${wh}/moves`, { kind: 'used', material: ply.description, unit: 'sheet', quantity: 4 });
     expect(await low()).toBe(1);
     await call(app, owner, 'POST', `/api/stock/locations/${wh}/moves`, { kind: 'used', material: ply.description, unit: 'sheet', quantity: 1 });

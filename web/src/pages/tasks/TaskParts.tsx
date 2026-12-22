@@ -1,3 +1,4 @@
+import { RecordLink } from '../../components/RecordLink';
 import Button from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -5,7 +6,6 @@ import Lozenge from '../../components/Lozenge';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { ErrorNotice } from '../../components/common';
 import { api } from '../../lib/api';
 import { isOverdue } from '../../lib/leads';
@@ -136,8 +136,8 @@ export function TaskList({ tasks, showLinks = true, emptyText = t.empty }: { tas
                   </Button>
                 )}
                 {task.priority !== 'normal' && <Lozenge appearance={priorityAppearance[task.priority]}>{t.priorities[task.priority]}</Lozenge>}
-                {showLinks && task.leadId && !task.dealId && <Link to={`/app/leads/${task.leadId}`} className="task-link">{task.leadName}</Link>}
-                {showLinks && task.dealId && <Link to={`/app/pipeline/${task.dealId}`} className="task-link">{task.dealName}</Link>}
+                {showLinks && task.leadId && !task.dealId && <RecordLink to={`/app/leads/${task.leadId}`} className="task-link">{task.leadName}</RecordLink>}
+                {showLinks && task.dealId && <RecordLink to={`/app/pipeline/${task.dealId}`} className="task-link">{task.dealName}</RecordLink>}
               </span>
             </li>
           );

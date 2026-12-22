@@ -93,7 +93,7 @@ export async function portalRoutes(app: FastifyInstance) {
   // ---------- The vendor, on their order ----------
   const tell = async (o: typeof purchaseOrder.$inferSelect, what: { kind: 'comment' | 'rejected' | 'accepted'; action: string; snippet: string }) => {
     const [p] = o.projectId ? await db.select({ managerId: project.managerId, supervisorId: project.supervisorId }).from(project).where(eq(project.id, o.projectId)) : [];
-    await notify([...new Set([o.createdBy, p?.managerId, what.kind === 'comment' ? p?.supervisorId : null])].map((x) => x ?? null), { workspaceId: o.workspaceId, actorId: null, channel: 'watching', ...what, recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}` });
+    await notify([...new Set([o.createdBy, p?.managerId, what.kind === 'comment' ? p?.supervisorId : null])].map((x) => x ?? null), { workspaceId: o.workspaceId, actorId: null, ...what, recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}` });
   };
 
   app.post<{ Params: { token: string } }>('/api/public/purchase-orders/:token/decline', async (request) => {
@@ -103,7 +103,7 @@ export async function portalRoutes(app: FastifyInstance) {
     if (o.status !== 'sent') throw badRequest('Material has already been delivered on this order. Please call us.');
     await db.update(purchaseOrder).set({ declinedAt: now(), declineReason: `${b.reason} (${b.name})`, acknowledgedAt: null, acknowledgedBy: null, vendorDeliveryDate: null }).where(eq(purchaseOrder.id, o.id));
     await logPurchase(o.workspaceId, 'order', o.id, `Declined by the vendor, ${b.name}: ${b.reason}`, null);
-    await tell(o, { kind: 'rejected', action: 'declined by the vendor', snippet: `${b.name}: ${b.reason}` });
+    await tell(o, { kind: 'rejected', action: `${o.vendorName} declined order PO-${String(o.number).padStart(4, '0')}`, snippet: `${b.name}: ${b.reason}` });
     return { ok: true };
   });
 
@@ -117,7 +117,7 @@ export async function portalRoutes(app: FastifyInstance) {
       .parse(request.body);
     const [row] = await db.insert(vendorUpdate).values({ workspaceId: o.workspaceId, orderId: o.id, percent: b.percent, note: b.note, byName: b.name }).returning();
     await logPurchase(o.workspaceId, 'order', o.id, `Vendor update, ${b.name}: ${b.percent}% done${b.note ? `. ${b.note}` : ''}`, null);
-    await tell(o, { kind: 'comment', action: `is ${b.percent}% done, says the vendor`, snippet: b.note ? `${b.name}: ${b.note}` : b.name });
+    await tell(o, { kind: 'comment', action: `${o.vendorName} says order PO-${String(o.number).padStart(4, '0')} is ${b.percent}% done`, snippet: b.note ? `${b.name}: ${b.note}` : b.name });
     return reply.code(201).send({ id: row!.id });
   });
 

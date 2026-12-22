@@ -72,7 +72,6 @@ export function CompareTiers({ catalogue, rows, currentTier, workTypeId, firmSta
   if (!rows.length) return null;
   return (
     <Panel title={t.compareTiers} className="compare-tiers">
-      <p className="muted">{t.compareHint}</p>
       <div className="compare-grid">
         {columns.map(({ tier, totals, brands }) => {
           const diff = totals.total - base;

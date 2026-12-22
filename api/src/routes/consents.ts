@@ -9,7 +9,7 @@ import { addConsent, linesAbout, newestFirst, type WhoseConsent } from '../lib/c
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { marketingAddress, setMarketingChoice } from '../lib/marketing-choice.js';
-import { canSeeRecord } from '../lib/record-access.js';
+import { mayOpen } from '../lib/record-access.js';
 
 const purposeName: Record<ConsentPurpose, string> = { contact: 'being contacted', offers: 'offers' };
 const wayName: Record<(typeof consentWays)[number], string> = {
@@ -40,8 +40,8 @@ export async function consentRoutes(app: FastifyInstance) {
     if ((kind !== 'lead' && kind !== 'contact') || !z.uuid().safeParse(id).success) throw notFound();
     assertCan(ctx, kind === 'lead' ? 'leads.view' : 'contacts.view');
     const t = kind === 'lead' ? lead : contact;
-    const [row] = await db.select({ phone: t.phone, email: t.email, ownerId: t.ownerId, createdBy: t.createdBy }).from(t).where(and(eq(t.id, id), eq(t.workspaceId, ctx.workspace.id)));
-    if (!row || !canSeeRecord(ctx, row)) throw notFound();
+    const [row] = await db.select({ id: t.id, phone: t.phone, email: t.email, ownerId: t.ownerId, createdBy: t.createdBy }).from(t).where(and(eq(t.id, id), eq(t.workspaceId, ctx.workspace.id)));
+    if (!row || !(await mayOpen(ctx, kind, row))) throw notFound();
     const [l] = kind === 'lead' ? await db.select({ contactId: lead.contactId }).from(lead).where(eq(lead.id, id)) : [];
     const contactId = kind === 'contact' ? id : (l?.contactId ?? null);
     const leads = contactId ? await db.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, ctx.workspace.id), eq(lead.contactId, contactId))) : [];

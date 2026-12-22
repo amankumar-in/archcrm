@@ -114,7 +114,7 @@ function Go({ kind, ids, onDone }: { kind: CreateKind; ids: Record<string, strin
     started.current = true;
     const q = new URLSearchParams(Object.entries(ids).filter(([, v]) => v) as Array<[string, string]>).toString();
     if (kind === 'invoice') navigate(`/app/invoices?new=tax&${q}`);
-    if (kind === 'po') void api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { projectId: ids.projectId } }).then((r) => navigate(`/app/purchase/${r.order.id}`));
+    if (kind === 'po') navigate(`/app/purchase/new${ids.projectId ? `?projectId=${ids.projectId}` : ''}`);
     onDone();
   });
   return null;

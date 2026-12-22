@@ -1,6 +1,7 @@
 // Cash with people (Zoho Expense's advances, a site's petty cash): what each person was given, what they spent from it,
 // and what they still hold or are owed. The office sees everyone; other people see their own.
 import { PersonField } from '../../components/People';
+import { emptyPayment, PaymentWindow } from '../../components/PaymentWindow';
 import Button from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,6 +31,7 @@ export function CashPanel({ paidThrough }: { paidThrough: string[] }) {
   const [askConfirm, confirmDialog] = useConfirm();
   const [giving, setGiving] = useState<string | true | null>(null);
   const [history, setHistory] = useState(false);
+  const [payingBack, setPayingBack] = useState<Person | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const q = useCash();
   const d = q.data;
@@ -53,7 +55,7 @@ export function CashPanel({ paidThrough }: { paidThrough: string[] }) {
                 <span className="strong">{office ? `${p.name} · ${standing(p)}` : standing(p)}</span>
                 <span className="muted">{c.line(inr2(p.given), p.returned ? inr2(p.returned) : null, inr2(p.spent), p.pending ? inr2(p.pending) : null)}</span>
               </span>
-              {d.canEdit && <Button onClick={() => setGiving(p.id)} aria-label={`${c.give}: ${p.name}`}>{c.record}</Button>}
+              {d.canEdit && (p.balance < -0.005 ? <Button onClick={() => setPayingBack(p)} aria-label={`${c.payBack}: ${p.name}`}>{c.payBack}</Button> : <Button onClick={() => setGiving(p.id)} aria-label={`${c.give}: ${p.name}`}>{c.record}</Button>)}
             </li>
           ))}
         </ul>
@@ -98,9 +100,47 @@ export function CashPanel({ paidThrough }: { paidThrough: string[] }) {
           ))}
         </ul>
       )}
+      {payingBack && <PayBack person={payingBack} paidThrough={paidThrough} onClose={() => setPayingBack(null)} onDone={refresh} />}
       {giving && <GiveModal data={d} person={giving === true ? null : giving} paidThrough={paidThrough} onClose={() => setGiving(null)} onDone={refresh} />}
       {confirmDialog}
     </Panel>
+  );
+}
+
+/** Someone paid for the firm out of their own pocket: the one payment window, filled with what they are owed. */
+function PayBack({ person, paidThrough, onClose, onDone }: { person: Person; paidThrough: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const [v, setV] = useState(() => emptyPayment({ amount: String(-person.balance), mode: 'upi', account: paidThrough.find((p) => /petty/i.test(p)) ?? paidThrough[0] ?? '' }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/api/cash-advances', { method: 'POST', quiet: true, json: { userId: person.id, kind: 'given', amount: num(v.amount), date: v.date, mode: v.mode, paidThrough: v.account, reference: v.reference || null, note: v.note || null } });
+      await onDone();
+      toast(c.saved, { kind: 'success' });
+      onClose();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <PaymentWindow
+      id="pb"
+      title={`${c.payBack}: ${person.name}`}
+      button={c.payBack}
+      about={c.owed(inr2(-person.balance))}
+      v={v}
+      onChange={(p) => setV((cur) => ({ ...cur, ...p }))}
+      account={{ label: labels.payment.from, options: paidThrough }}
+      error={error}
+      busy={busy}
+      disabled={num(v.amount) <= 0}
+      onSave={() => void save()}
+      onClose={onClose}
+    />
   );
 }
 

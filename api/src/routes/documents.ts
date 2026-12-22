@@ -1,4 +1,6 @@
 import { among, sees } from '../lib/record-access.js';
+import { notify } from '../lib/notify.js';
+import { ownerIds } from '../lib/purchase-log.js';
 import { dwgAsDxf } from '../lib/dwg.js';
 import { resolveLinks } from '../lib/spine.js';
 import { completeTasks } from './tasks.js';
@@ -635,6 +637,9 @@ export async function documentRoutes(app: FastifyInstance) {
     const what = body.decision === 'approved' ? `approved "${doc.title}" R${revision}` : `asked for changes on "${doc.title}" R${revision}: ${body.note}`;
     await logActivity(doc.workspaceId, doc, `${body.name} (client) ${what}`, null);
     if (body.decision === 'approved') await closeDocTasks(doc.id, 'changes');
+    const client = (await clientNameFor(doc)) ?? body.name;
+    const [l] = doc.leadId ? await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, doc.leadId)) : [];
+    await notify([doc.createdBy, l?.ownerId, ...(await ownerIds(doc.workspaceId))], { workspaceId: doc.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? `${client} approved the drawing “${doc.title}” R${revision}` : `${client} asked for changes to “${doc.title}” R${revision}`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}`, snippet: body.note });
     if (doc.createdBy) {
       await db.insert(task).values({
         workspaceId: doc.workspaceId,

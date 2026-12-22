@@ -16,7 +16,7 @@ import { contractFromLead, leadValueOf } from '../../lib/lead-value';
 import { projectNumber } from '../../lib/projects';
 import { paymentSteps } from '../../lib/quote-math';
 import { inrFull, quoteNumber, type Quotation, type QuoteDetail } from '../../lib/quotations';
-import { SameReference } from '../invoices/SameReference';
+import { emptyPayment, PaymentFields } from '../../components/PaymentWindow';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -126,7 +126,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
   };
 
   // The window is called what the button that opened it said.
-  const heading = startOnly || (quote && !accept) ? labels.projects.start : quote ? t.bookOnly : b.title;
+  const heading = startOnly || (quote ? !accept && can('projects.create') : q && can('projects.create')) ? labels.projects.start : quote && accept ? t.bookOnly : b.title;
   const [key, basis] = workspace?.dealValueIncludesGst ? [b.valueWithGst, b.withGst] : [b.valueBeforeGst, b.beforeGst];
   return (
     <ModalDialog onClose={onClose}>
@@ -162,16 +162,10 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
             </div>
           )}
           {(v.got === 'yes' || v.got === 'other') && (
-            <div className="form-grid form-grid-pair">
-              {v.got === 'other' && <MoneyField id="bk-adv" label={t.advance} required value={v.advance} onChange={(x) => setV({ ...v, advance: x })} error={tooMuch ? b.tooMuch : undefined} />}
-              <TextField id="bk-on" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-              <SelectField id="bk-mode" label={t.mode} options={Object.entries(t.modes).filter(([k]) => k !== 'online').map(([k, label]) => ({ key: k, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
-              <TextField id="bk-ref" label={t.paymentRef} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-            </div>
+            <PaymentFields id="bk" v={{ ...emptyPayment(), amount: v.advance, date: v.receivedOn, mode: v.mode, reference: v.reference }} onChange={(x) => setV({ ...v, advance: x.amount ?? v.advance, receivedOn: x.date ?? v.receivedOn, mode: x.mode ?? v.mode, reference: x.reference ?? v.reference })} amount={v.got === 'other'} amountError={tooMuch ? b.tooMuch : undefined} received />
           )}
-          {(v.got === 'yes' || v.got === 'other') && <SameReference reference={v.reference} />}
           {asks && <Checkbox label={b.raiseAdvance(inrFull(firstPayment(quote)))} isChecked={v.ask} onChange={(e) => setV({ ...v, ask: e.currentTarget.checked })} />}
-          {quote && onLead && <Checkbox label={t.moveBooked} isChecked={v.book} onChange={(e) => setV({ ...v, book: e.currentTarget.checked })} />}
+          {quote && accept && onLead && <Checkbox label={t.moveBooked} isChecked={v.book} onChange={(e) => setV({ ...v, book: e.currentTarget.checked })} />}
           {running ? null : has ? (
             <p>
               {b.already} <Link className="lk" to={`/app/projects/${has.id}`}>{`${projectNumber(has.number)} ${has.name}`}</Link>
@@ -180,7 +174,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
             can('projects.create') &&
             (v.book || !onLead || startOnly) && (
               <>
-                {!startOnly && advance === 0 && <Checkbox label={t.startProject} isChecked={v.project} onChange={(e) => setV({ ...v, project: e.currentTarget.checked })} />}
+                {heading !== labels.projects.start && advance === 0 && <Checkbox label={t.startProject} isChecked={v.project} onChange={(e) => setV({ ...v, project: e.currentTarget.checked })} />}
                 {starts && (
                   <div className="form-grid form-grid-pair">
                     <TextField id="bk-start" label={t.projectStart} type="date" required value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} />

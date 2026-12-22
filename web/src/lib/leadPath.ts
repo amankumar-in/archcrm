@@ -32,6 +32,7 @@ export interface PathRow extends PathLead {
   ref: string;
   job: string | null;
   stageName: string;
+  quoteAccepted: boolean;
   phone: string | null;
   email: string | null;
   city: string | null;

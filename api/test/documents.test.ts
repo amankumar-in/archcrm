@@ -212,7 +212,7 @@ describe('drawing markups', () => {
     expect(list.pins[0]).toMatchObject({ number: 1, body: 'TV unit 150 mm wider', replies: [expect.objectContaining({ body: 'Done in R1' })] });
     expect(list.pins[0].resolvedAt).not.toBeNull();
     const notes = (await call(app, owner, 'GET', '/api/notifications')).json();
-    expect(JSON.stringify(notes)).toContain('marked up Living room elevation');
+    expect(JSON.stringify(notes)).toContain('marked up the drawing “Living room elevation”');
   });
 });
 });

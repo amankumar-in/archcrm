@@ -19,7 +19,7 @@ import { toast } from '../components/Toast';
 import { labels } from '../labels';
 import { api } from '../lib/api';
 import { dayKey as dayParam } from '../lib/calendar';
-import { formatDateTime, timeAgo } from '../lib/leads';
+import { formatDateTime, labelOf, timeAgo, useLeadOptions } from '../lib/leads';
 import { inr } from '../lib/money';
 import { useIsMobile } from '../shell/use-is-mobile';
 import { CallModal, isCall } from './tasks/CallModal';
@@ -33,11 +33,11 @@ import { TaskPanel } from './tasks/TaskPanel';
 const h = labels.home;
 const t = h.t;
 
-export type WidgetKey = 'meetings' | 'tasks' | 'attention' | 'metrics' | 'charts' | 'pipeline' | 'team' | 'newLeads';
+export type WidgetKey = 'meetings' | 'tasks' | 'attention' | 'metrics' | 'charts' | 'pipeline' | 'team';
 type Layout = Array<{ key: WidgetKey; on: boolean }>;
 /** The cards of Home in their three places. A card can be hidden or moved within its place. */
 export const HOME_GROUPS: Array<{ title: string; note?: string; keys: WidgetKey[] }> = [
-  { title: h.groups.today, keys: ['attention', 'meetings', 'tasks', 'newLeads'] },
+  { title: h.groups.today, keys: ['attention', 'meetings', 'tasks'] },
   { title: h.groups.side, keys: ['metrics', 'pipeline'] },
   { title: h.biz, note: h.groups.owners, keys: ['charts', 'team'] },
 ];
@@ -70,6 +70,7 @@ interface CalItem {
   client?: string | null;
   location: string | null;
   leadId?: string | null;
+  status?: string | null;
 }
 interface Attention {
   kind: 'follow_up' | 'task' | 'quote' | 'invoice' | 'reply' | 'approval';
@@ -83,8 +84,29 @@ interface Attention {
   ref?: string | null;
   phone?: string | null;
 }
+export interface ClientUpdate {
+  kind: 'accepted' | 'declined' | 'question' | 'drawing_ok' | 'drawing_changes' | 'news';
+  id: string;
+  at: string;
+  name: string;
+  ref: string | null;
+  amount: number | null;
+  detail: string | null;
+  href: string;
+  leadId: string | null;
+  phone: string | null;
+  owner: string | null;
+  quotationId: string | null;
+  taskId: string | null;
+  notificationId: string | null;
+  sentence: string | null;
+}
 interface HomeLists {
   attention: Attention[];
+  updates: ClientUpdate[];
+  toQuote: Array<{ id: string; leadId: string; client: string; visitor: string | null; at: string }>;
+  uncalled: Array<{ id: string; name: string; phone: string | null; source: string; at: string }>;
+  stock: { count: number; first: { material: string; place: string; locationId: string; unit: string; left: number; minimum: number } } | null;
 }
 export const useHomeLists = () => useQuery({ queryKey: ['dashboard', 'home'], queryFn: () => api<HomeLists>('/api/dashboard/home'), refetchInterval: 120_000 });
 const DISMISS_KEY = 'archcrm.home.dismissed';
@@ -178,6 +200,11 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   };
 
   const [calling, setCalling] = useState<Parameters<typeof CallModal>[0]['task'] | null>(null);
+  const leadOptions = useLeadOptions().data;
+  const quoteFor = async (leadId: string) => {
+    const made = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: { leadId } });
+    navigate(`/app/quotations/${made.quotation.id}`);
+  };
   const logCall = (id: string, name: string) => setCalling({ id, kind: 'followup', title: t.followToday(name), leadId: id, dealId: null });
 
   const rows: Row[] = [];
@@ -218,10 +245,30 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
     }
   }
 
+  /* A finished visit waiting for its quotation, a new lead nobody has rung, material under its minimum. */
+  if (show.attention && isToday) {
+    for (const x of lists.data?.toQuote ?? []) {
+      rows.push({ key: `toQuote:${x.id}`, group: 'today', tone: 'due', Icon: FileIcon, title: t.visitDone(x.client), detail: [x.visitor, formatDateTime(x.at)].filter(Boolean).join(' · '), href: `/app/leads/${x.leadId}`, sort: -5, one: true,
+        actions: can('quotations.create') && <Button spacing="compact" onClick={() => void quoteFor(x.leadId)}>{t.newQuotation}</Button> });
+    }
+    for (const x of lists.data?.uncalled ?? []) {
+      rows.push({ key: `lead:${x.id}`, group: 'today', tone: 'due', Icon: PhoneIcon, title: t.newLead(x.name), detail: [labelOf(leadOptions?.sources, x.source), formatDateTime(x.at)].filter(Boolean).join(' · '), href: `/app/leads/${x.id}`, sort: -4, one: true, actions: ring(x.id, x.name, x.phone) });
+    }
+    const low = lists.data?.stock;
+    if (low) {
+      const f = low.first;
+      rows.push({ key: 'stock:low', group: 'today', tone: 'due', Icon: TaskIcon, title: low.count === 1 ? t.lowOne(f.material) : t.lowMany(low.count), detail: low.count === 1 ? t.lowDetail(`${f.left} ${f.unit}`, f.place, `${f.minimum} ${f.unit}`) : '', href: `/app/purchase/stock?place=${f.locationId}`, sort: -0.5, one: true,
+        actions: <LinkButton spacing="compact" href={`/app/purchase/stock?place=${f.locationId}`}>{t.viewStock}</LinkButton> });
+    }
+  }
+
   /* Meetings, site visits and follow-ups of the day, in time order. */
   if (show.meetings) {
     for (const x of cal.data?.items ?? []) {
       const start = new Date(x.start).getTime();
+      // What is over has left: a visit that was finished or missed its client, a meeting whose time has passed.
+      if (x.kind === 'visit' && x.status !== 'scheduled' && x.status !== 'checked_in') continue;
+      if (x.kind === 'event' && !x.allDay && isToday && new Date(x.end).getTime() < now) continue;
       const mins = (start - now) / 60_000;
       const soon = isToday && mins > 0 && mins <= 30;
       const pill = soon ? ({ text: h.startingSoon, tone: 'due' } as const) : undefined;
@@ -257,7 +304,8 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   /* My tasks: overdue ones (while looking at today), the ones due on this day, the coming week's and those with no date. */
   const tasks = (board.data?.tasks ?? []) as BoardTask[];
   if (show.tasks) {
-    for (const x of tasks.filter((y) => y.status !== 'done')) {
+    const answered = new Set((lists.data?.updates ?? []).map((u) => u.taskId));
+    for (const x of tasks.filter((y) => y.status !== 'done' && !answered.has(y.id))) {
       // Late follow-ups and today's are rows above; here only the coming week's.
       if (x.kind === 'followup') {
         const at = new Date(x.dueAt!).getTime();
@@ -300,7 +348,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   const groups = [
     { key: 'late', name: t.late, list: late, max: lateMax },
     { key: 'today', name: t.today, list: today, max: todayMax },
-    { key: 'week', name: t.week, list: coming, max: 0 },
+    { key: 'week', name: t.week, list: coming, max: late.length || today.length ? 0 : todayMax },
     { key: 'noDue', name: t.noDue, list: undated, max: 0 },
   ];
   const hidden = groups.some((g) => g.list.length > g.max);
@@ -348,7 +396,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
         <p className="t-detail today-empty">{isToday ? t.nothing : t.nothingDay}</p>
       ) : (
         <>
-          {!all && !late.length && !today.length && <p className="t-detail today-empty">{isToday ? t.nothing : t.nothingDay}</p>}
+          {!all && !late.length && !today.length && !coming.length && <p className="t-detail today-empty">{isToday ? t.nothing : t.nothingDay}</p>}
           {groups.map((g) => {
             const list = all ? g.list : g.key === 'today' ? g.list.filter((r) => todayShown.has(r.key)) : g.list.slice(0, g.max);
             return list.length > 0 && (

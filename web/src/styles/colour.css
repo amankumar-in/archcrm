@@ -992,7 +992,6 @@
   .home-slot.w-metrics,
   .home-slot.w-charts,
   .home-slot.w-team,
-  .home-slot.w-newLeads,
   .home-slot.w-recent {
     grid-column: 1 / -1;
   }

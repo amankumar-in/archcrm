@@ -790,7 +790,7 @@ export function CalendarPage() {
           <Button appearance={item.kind === 'task' ? 'default' : 'primary'} onClick={primary.run}>
             {primary.text}
           </Button>
-          {(lead || deal) && <Button onClick={() => navigate(deal ?? lead!)}>{deal ? t.openDeal : t.openLead}</Button>}
+          {(lead || deal) && can('leads.view') && <Button onClick={() => navigate(deal ?? lead!)}>{deal ? t.openDeal : t.openLead}</Button>}
         </div>
       </div>
     );
