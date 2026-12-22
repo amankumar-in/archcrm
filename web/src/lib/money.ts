@@ -29,7 +29,8 @@ export function parseAmount(text: string): number | null {
 /** An amount said back in words of scale, so zeros are not miscounted: 1200000 reads "12 lakh". */
 export function amountInWords(n: number): string {
   const v = Math.abs(n);
-  const trim = (x: number) => (Math.round(x * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  // As many places as the amount needs, so ₹1,99,671 is 1.99671 lakh and never "2 lakh".
+  const trim = (x: number) => x.toLocaleString('en-IN', { maximumFractionDigits: 7 });
   if (v >= 1_00_00_000) return `${trim(v / 1_00_00_000)} crore`;
   if (v >= 1_00_000) return `${trim(v / 1_00_000)} lakh`;
   if (v >= 1_000) return `${trim(v / 1_000)} thousand`;
