@@ -356,7 +356,7 @@ async function calendarItems(
           filter.leadId ? eq(siteVisit.leadId, filter.leadId) : undefined,
           filter.dealId ? eq(siteVisit.dealId, filter.dealId) : undefined,
           filter.projectId ? eq(siteVisit.projectId, filter.projectId) : undefined,
-          filter.contactId ? sql`(${siteVisit.leadId} in (select id from lead where contact_id = ${filter.contactId}) or ${siteVisit.dealId} in (select id from deal where contact_id = ${filter.contactId}))` : undefined,
+          filter.contactId ? sql`(${siteVisit.contactId} = ${filter.contactId} or ${siteVisit.projectId} in (select id from project where contact_id = ${filter.contactId}) or ${siteVisit.leadId} in (select id from lead where contact_id = ${filter.contactId}) or ${siteVisit.dealId} in (select id from deal where contact_id = ${filter.contactId}))` : undefined,
         ),
       );
     for (const v of rows) {

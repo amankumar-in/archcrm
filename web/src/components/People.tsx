@@ -47,6 +47,7 @@ interface Scope {
 function useChoices({ extra, teams: withTeams, only, except, byName }: Scope, keep: string[]): Group[] {
   const { groups, managers, teams, members, expand } = usePeople();
   const { branches, several: hasBranches } = useBranches();
+  const lists = JSON.stringify([extra, only, except, keep]);
   return useMemo(() => {
     const out: Group[] = [];
     if (extra?.length) out.push({ label: '', options: extra.map((e) => ({ ...e, kind: 'plain', depth: 0, find: e.label })) });
@@ -81,7 +82,7 @@ function useChoices({ extra, teams: withTeams, only, except, byName }: Scope, ke
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, managers, teams, members, expand, branches, withTeams, byName, JSON.stringify([extra, only, except, keep])]);
+  }, [groups, managers, teams, members, expand, branches, withTeams, byName, lists]);
 }
 
 function Face({ o }: { o: Choice }) {

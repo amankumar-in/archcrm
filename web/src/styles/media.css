@@ -10,7 +10,10 @@
 
 .gallery-albums {
   flex: 1 1 20rem;
+  flex-wrap: wrap;
+  row-gap: 0;
   margin-block-end: 0;
+  overflow: visible;
 }
 
 .gallery-grid {
@@ -443,13 +446,6 @@
 
 .pano-hint {
   inset-block-end: var(--ds-space-150);
-}
-
-/* Album tabs wrap onto a second row on narrow screens instead of running off the edge half-named. */
-.gallery-albums {
-  flex-wrap: wrap;
-  overflow: visible;
-  row-gap: 0;
 }
 
 .gallery-albums .stage-tab {

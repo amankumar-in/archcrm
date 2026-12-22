@@ -503,8 +503,8 @@
 
 /* The number on a tab: amber when something waits, grey when it is zero. */
 .tab-n {
-  color: var(--ds-text-warning);
-  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .tab-n.is-zero {

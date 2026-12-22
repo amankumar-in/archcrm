@@ -144,7 +144,7 @@ export function VisitForm() {
             // The lead's area is offered as a hint, not typed into the box, so a full address is never glued onto it.
             value={f.address}
             onChange={set('address')}
-            hint={suggestedAddress && !f.address.trim() ? v.addressFromLead(suggestedAddress) : undefined}
+            hint={suggestedAddress && !f.address.trim() ? v.addressFrom(suggestedAddress) : undefined}
             error={errors.address}
           />
           <div className="form-grid">

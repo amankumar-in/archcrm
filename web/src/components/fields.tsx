@@ -134,10 +134,10 @@ export function TextField({
   );
 }
 
-export function TextAreaField({ value, onChange, rows = 3, ...common }: FieldProps & { value: string; onChange: (v: string) => void; rows?: number }) {
+export function TextAreaField({ value, onChange, rows = 3, autoFocus, ...common }: FieldProps & { value: string; onChange: (v: string) => void; rows?: number; autoFocus?: boolean }) {
   return (
     <Wrap {...common}>
-      <TextArea id={common.id} value={value} minimumRows={rows} resize={rows === 1 ? 'smart' : 'vertical'} isInvalid={Boolean(common.error)} onChange={(e) => onChange(e.currentTarget.value)} />
+      <TextArea id={common.id} autoFocus={autoFocus} value={value} minimumRows={rows} resize={rows === 1 ? 'smart' : 'vertical'} isInvalid={Boolean(common.error)} onChange={(e) => onChange(e.currentTarget.value)} />
     </Wrap>
   );
 }

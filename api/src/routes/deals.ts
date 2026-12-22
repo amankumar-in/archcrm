@@ -18,7 +18,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { findOrCreateClient } from './contacts.js';
-import { leadOptionKeys } from '../modules/lead-options.js';
+import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { ownerIds } from '../lib/purchase-log.js';
 import { canSeeRecord, peopleFor, recordScope } from '../lib/record-access.js';
@@ -822,9 +822,11 @@ export async function dealRoutes(app: FastifyInstance) {
     assertCan(ctx, 'deals.view');
     const current = await loadDeal(ctx, request.params.id);
     const b = z
-      .object({ body: z.string().trim().min(1, 'Write something first.').max(4000), type: z.enum(['note', 'whatsapp', 'email']).default('note'), subject: z.string().trim().max(200).optional(), send: z.boolean().optional() })
+      .object({ body: z.string().trim().max(4000).default(''), type: z.enum(['note', 'call', 'meeting', 'whatsapp', 'email']).default('note'), outcome: z.enum(leadOptionKeys.callOutcome).nullish(), subject: z.string().trim().max(200).optional(), send: z.boolean().optional() })
+      .refine((x) => x.body || (x.type === 'call' && x.outcome), 'Write what happened.')
       .parse(request.body);
-    let body = b.body;
+    const outcome = b.type === 'call' && b.outcome ? labelOf(leadOptions.callOutcomes, b.outcome) : null;
+    let body = [outcome, b.body].filter(Boolean).join(': ');
     if (b.type === 'email' && b.send) {
       // The deal's client: its contact's e-mail, else the lead's.
       const [c] = current.contactId ? await db.select({ email: contact.email }).from(contact).where(eq(contact.id, current.contactId)) : [];

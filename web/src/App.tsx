@@ -2,7 +2,7 @@ import { ExampleProjectPage, GuidesPage, SolutionsPage } from './site/MorePages'
 import { TwoFactorSignIn } from './pages/auth/TwoFactor';
 import { useEffect, useState } from 'react';
 import { labels } from './labels';
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useRouteError, useSearchParams } from 'react-router';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useParams, useRouteError, useSearchParams } from 'react-router';
 import { Loading } from './components/common';
 import { lazy, Suspense } from 'react';
 
@@ -107,7 +107,6 @@ const FieldsSettings = lazy(() => import('./pages/settings/FieldsSettings').then
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
 const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
-const ContactFormPage = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactFormPage })));
 const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
 const VisitDetail = lazy(() => import('./pages/visits/VisitDetail').then((m) => ({ default: m.VisitDetail })));
 const VisitForm = lazy(() => import('./pages/visits/VisitForm').then((m) => ({ default: m.VisitForm })));
@@ -143,6 +142,12 @@ const DayRoute = lazy(() => import('./pages/visits/DayRoute').then((m) => ({ def
 const HostedForm = lazy(() => import('./pages/capture/HostedForm').then((m) => ({ default: m.HostedForm })));
 
 /** Only for signed-in members of a firm. */
+/** Older links to a contact's edit page open the contact with its edit window. */
+function ContactEditLink() {
+  const { id } = useParams();
+  return <Navigate to={`/app/contacts/${id}?edit=1`} replace />;
+}
+
 const builtModules = new Set(['leads', 'pipeline', 'site-visits', 'tasks', 'contacts', 'quotations', 'calendar', 'documents', 'projects', 'purchase', 'reports', 'invoices']);
 
 /** Links from before the app moved under /app (shared links, bookmarks, old installs). */
@@ -315,10 +320,10 @@ const router = createBrowserRouter([
           { path: '/app/quotations/catalogue/templates/:id', element: <RequirePermission permission="quotations.view"><QuoteTemplateEditor /></RequirePermission> },
           { path: '/app/quotations/:id', element: <RequirePermission permission="quotations.view"><QuotationEditor /></RequirePermission> },
           { path: '/app/contacts', element: <RequirePermission permission="contacts.view"><ContactsList /></RequirePermission> },
-          { path: '/app/contacts/new', element: <RequirePermission permission="contacts.create"><ContactFormPage /></RequirePermission> },
+          { path: '/app/contacts/new', element: <Navigate to="/app/contacts?create=1" replace /> },
           { path: '/app/contacts/duplicates', element: <RequirePermission permission="contacts.view"><ContactDuplicates /></RequirePermission> },
           { path: '/app/contacts/:id', element: <RequirePermission permission="contacts.view"><ContactDetail /></RequirePermission> },
-          { path: '/app/contacts/:id/edit', element: <RequirePermission permission="contacts.edit"><ContactFormPage /></RequirePermission> },
+          { path: '/app/contacts/:id/edit', element: <ContactEditLink /> },
           { path: '/app/documents/:id/certificate/:responseId', element: <RequirePermission permission="documents.view">{withSuspense(<CertificatePage />)}</RequirePermission> },
           { path: '/app/campaigns', element: <RequirePermission permission="campaigns.view">{withSuspense(<CampaignsPage />)}</RequirePermission> },
           { path: '/app/campaigns/new', element: <RequirePermission permission="campaigns.create">{withSuspense(<CampaignEditor />)}</RequirePermission> },

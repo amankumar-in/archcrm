@@ -282,7 +282,7 @@ export async function contactRoutes(app: FastifyInstance) {
     const [leads, referred, deals] = await Promise.all([
       db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(eq(lead.contactId, row.id)).orderBy(desc(lead.createdAt)),
       db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(eq(lead.referredById, row.id)).orderBy(desc(lead.createdAt)),
-      db.select({ id: deal.id, number: deal.number, name: deal.name, value: deal.value, stageId: deal.stageId, closedAt: deal.closedAt }).from(deal).where(eq(deal.contactId, row.id)).orderBy(desc(deal.createdAt)),
+      db.select({ id: deal.id, number: deal.number, name: deal.name, value: deal.value, stageId: deal.stageId, closedAt: deal.closedAt, stage: sql<string>`(select name from pipeline_stage where id = ${deal.stageId})`, kind: sql<string>`(select kind from pipeline_stage where id = ${deal.stageId})` }).from(deal).where(eq(deal.contactId, row.id)).orderBy(desc(deal.createdAt)),
     ]);
     // Everything this person has touched, as HubSpot shows associations: leads, deals, projects, visits, quotes, money, POs, files.
     const q = async <T,>(query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: T[] }).rows;
@@ -290,12 +290,12 @@ export async function contactRoutes(app: FastifyInstance) {
       q<{ id: string; name: string; color: string }>(sql`select t.id, t.name, t.color from contact_tag_link l join contact_tag t on t.id = l.tag_id where l.contact_id = ${row.id} order by t.position`),
       q<{ lifecycle: string }>(sql`select ${lifecycleSql(row.id)} as lifecycle`),
       q(sql`select id, number, name, status, site_address as "siteAddress", contract_value::float as "contractValue", start_date as "startDate" from project where contact_id = ${row.id} order by created_at desc`),
-      q(sql`select v.id, v.number, v.purpose, v.status, v.scheduled_at as "scheduledAt" from site_visit v where v.contact_id = ${row.id} or v.lead_id in (select id from lead where contact_id = ${row.id}) order by v.scheduled_at desc limit 50`),
+      q(sql`select v.id, v.number, v.purpose, v.status, v.scheduled_at as "scheduledAt", v.address, (select name from "user" where id = v.assigned_to) as "assignedName" from site_visit v where v.contact_id = ${row.id} or v.lead_id in (select id from lead where contact_id = ${row.id}) or v.deal_id in (select id from deal where contact_id = ${row.id}) or v.project_id in (select id from project where contact_id = ${row.id}) order by v.scheduled_at desc limit 50`),
       q(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt" from quotation where contact_id = ${row.id} or deal_id in (select id from deal where contact_id = ${row.id}) order by created_at desc limit 50`),
       q(sql`select id, number, kind, status, total::float as total, invoice_date as "invoiceDate", due_date as "dueDate" from invoice where contact_id = ${row.id} order by created_at desc limit 50`),
       q<{ received: number; billed: number; due: number; overdue: number; advance: number }>(sql`select received::float as received, billed::float as billed, due::float as due, overdue_invoices as overdue, advance_unused::float as advance from figures_contact where id = ${row.id}`),
       q(sql`select id, number, status, total::float as total, order_date as "orderDate" from purchase_order where vendor_id = ${row.id} order by created_at desc limit 50`),
-      q(sql`select id, title, category, status, updated_at as "updatedAt" from document where contact_id = ${row.id} or lead_id in (select id from lead where contact_id = ${row.id}) or deal_id in (select id from deal where contact_id = ${row.id}) order by updated_at desc limit 50`),
+      q(sql`select id, title, category, status, updated_at as "updatedAt" from document where deleted_at is null and (contact_id = ${row.id} or lead_id in (select id from lead where contact_id = ${row.id}) or deal_id in (select id from deal where contact_id = ${row.id}) or project_id in (select id from project where contact_id = ${row.id})) order by updated_at desc limit 50`),
       q(sql`select * from (
           select a.id, a.type, a.body, a.created_at as "createdAt", 'lead' as "on", l.id as "recordId", u.name as "authorName" from lead_activity a join lead l on l.id = a.lead_id left join "user" u on u.id = a.created_by where l.contact_id = ${row.id}
           union all
@@ -537,6 +537,10 @@ export async function contactRoutes(app: FastifyInstance) {
       if (!ok) throw badRequest('The owner must be an active user in your organization.');
     }
     const [updated] = await db.update(contact).set(changes).where(eq(contact.id, current.id)).returning();
+    // A corrected number or email reaches the person's leads that still had the old one, so nobody calls the wrong number.
+    for (const f of ['phone', 'email'] as const) {
+      if (f in changes && current[f] && updated![f] && updated![f] !== current[f]) await db.update(lead).set({ [f]: updated![f] }).where(and(eq(lead.contactId, current.id), eq(lead[f], current[f]!)));
+    }
     await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: 'contact', recordId: current.id, before: current, after: updated as Record<string, unknown>, fields: CONTACT_HISTORY_FIELDS.filter((f) => f in changes), userId: ctx.user.id });
     return { contact: updated };
   });

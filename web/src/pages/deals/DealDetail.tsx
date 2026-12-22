@@ -9,7 +9,6 @@ import Button, { IconButton, LinkButton } from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
-import TextArea from '@atlaskit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -38,7 +37,8 @@ import { ShowMoreHorizontalIcon } from '../../ui/icons';
 import { useSession } from '../../session/SessionProvider';
 import { inr2, quoteNumber } from '../../lib/quotations';
 import { RecordTasks } from '../tasks/TaskParts';
-import { RecordSchedule } from '../calendar/CalendarPage';
+import { Upcoming } from '../../components/Upcoming';
+import { LogActivity, type LogKind } from '../leads/LeadParts';
 import { RecordDocuments, UploadModal } from '../documents/DocumentsPages';
 import { AddIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
@@ -49,6 +49,8 @@ import { CommissionCard } from '../purchase/Commissions';
 import { MapsLink } from '../../components/MapsLink';
 
 const d = labels.deals;
+/** What people wrote or said, as against the changes the app records by itself. */
+const saidTypes = ['note', 'call', 'meeting', 'whatsapp', 'instagram', 'messenger', 'email'];
 
 interface DealResponse {
   deal: Deal & { ownerName: string | null; advanceAmount: number | null; bookedOn: string | null };
@@ -125,7 +127,8 @@ export function DealDetail() {
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const lostReasons = usePipelines().data?.lostReasons ?? [];
   const [error, setError] = useState<Error | null>(null);
-  const [note, setNote] = useState('');
+  const [composer, setComposer] = useState<LogKind>('note');
+  const [addingTask, setAddingTask] = useState(false);
   const [historyTab, setHistoryTab] = useState<'all' | 'notes' | 'changes'>('all');
   const [askConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
@@ -244,7 +247,7 @@ export function DealDetail() {
           </>
         }
         buttons={[
-          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
+          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, onClick: () => setComposer('call'), disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
           { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
           ...(can('site_visits.create') ? [{ key: 'visit', label: d.visitBtn, icon: LocationIcon, onClick: () => setVisiting(true) }] : []),
         ]}
@@ -306,41 +309,8 @@ export function DealDetail() {
             {!edit && !booking && <ErrorNotice error={error} />}
             {query.data.approval && <DealApproval dealId={deal.id} approval={query.data.approval} />}
             {stage?.kind === 'won' && can('projects.create') && <NoProjectYet dealId={deal.id} onStart={() => setBooking('start')} />}
-            {can('calendar.view') && (
-              <section className="card next-card">
-                <h2 className="card-title">{d.next}</h2>
-                <RecordSchedule dealId={deal.id} title={deal.name} />
-              </section>
-            )}
-            {/* The same box as on a lead: one place to write down what happened or plan what comes next. */}
-            <section className="card log-card">
-              <h2 className="card-title">{labels.leadRecord.logActivity}</h2>
-              <form
-                className="vstack"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!note.trim()) return;
-                  try {
-                    await api(`/api/deals/${deal.id}/activities`, { method: 'POST', quiet: true, json: { body: note } });
-                    setNote('');
-                    toast(d.noteAdded);
-                    await refresh();
-                  } catch (err) {
-                    setError(err as Error);
-                  }
-                }}
-              >
-                <TextArea aria-label={d.addNote} placeholder={labels.leads.notePlaceholder} value={note} minimumRows={2} resize="vertical" onChange={(e) => setNote(e.currentTarget.value)} />
-                <div className="lform-foot">
-                  <span className="chips">
-                    {can('calendar.create') && <Button spacing="compact" onClick={() => navigate(`/app/calendar?new=1&dealId=${deal.id}&client=${encodeURIComponent(deal.name)}`)}>{d.scheduleMeeting}</Button>}
-                    {can('site_visits.create') && <Button spacing="compact" onClick={() => setVisiting(true)}>{labels.visits.schedule}</Button>}
-                    {can('tasks.create') && <Button spacing="compact" onClick={() => setTab('tasks')}>{labels.tasks.add}</Button>}
-                  </span>
-                  <Button type="submit" appearance="default" isDisabled={!note.trim()}>{d.addNote}</Button>
-                </div>
-              </form>
-            </section>
+            <Upcoming dealId={deal.id} name={deal.name} adding={addingTask} onAdding={setAddingTask} />
+            <LogActivity key={composer} url={`/api/deals/${deal.id}/activities`} options={leadOptions} onSaved={refresh} initialKind={composer} />
             <SummaryCard record={{ dealId: deal.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
           </>
         }
@@ -526,7 +496,7 @@ export function DealDetail() {
                   <div className="chips" role="tablist" aria-label={d.history}>
                     {(['all', 'notes', 'changes'] as const).map((k) => (
                       <button key={k} type="button" role="tab" aria-selected={historyTab === k} className={historyTab === k ? 'chip chip-sm is-on' : 'chip chip-sm'} onClick={() => setHistoryTab(k)}>
-                        {d.historyTabs[k](k === 'all' ? activities.length : k === 'notes' ? activities.filter((x) => x.type === 'note').length : activities.filter((x) => x.type !== 'note').length)}
+                        {d.historyTabs[k](k === 'all' ? activities.length : activities.filter((x) => (k === 'notes') === saidTypes.includes(x.type)).length)}
                       </button>
                     ))}
                   </div>
@@ -534,7 +504,7 @@ export function DealDetail() {
                     {activities
                       // One conversion wrote two lines (on the lead and on the deal); the deal's own line is enough.
                       .filter((x) => !(x.asLead && /^Converted to deal /.test(x.body)))
-                      .filter((x) => historyTab === 'all' || (historyTab === 'notes') === ['note', 'whatsapp', 'instagram', 'messenger', 'email'].includes(x.type))
+                      .filter((x) => historyTab === 'all' || (historyTab === 'notes') === saidTypes.includes(x.type))
                       .map((x) => {
                         const moved = /^Moved from (.+?) to (.+?)(?: \(|,|$)/.exec(x.body);
                         return (

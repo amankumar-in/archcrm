@@ -960,3 +960,92 @@ details.linked-line > summary {
     flex-basis: 100%;
   }
 }
+
+/* Rows of linked or planned records: the whole row opens the record. */
+.go-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.go-list > li + li {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.go-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: var(--ds-space-100) 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.go-row:hover .item-title {
+  color: var(--ds-link);
+}
+
+.go-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ds-icon-subtle);
+}
+
+.go-amount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.go-status {
+  flex: none;
+  min-inline-size: 7rem;
+  text-align: end;
+}
+
+@media (width < 48rem) {
+  .go-row {
+    flex-wrap: wrap;
+  }
+
+  .go-row > .item-main {
+    flex-basis: 60%;
+  }
+
+  .go-status {
+    min-inline-size: 0;
+  }
+}
+
+/* Picking another follow-up date opens under the one-press answers. */
+.follow-pick {
+  display: flex;
+  flex-basis: 100%;
+  align-items: flex-end;
+  gap: var(--ds-space-100);
+}
+
+/* A phone number and its copy button stay on one line. */
+.with-copy {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.rec-id .hs-tags > * {
+  flex: none;
+  max-inline-size: none;
+}
+
+/* A name with a quieter second line under it, in a table. */
+.cell-two {
+  display: grid;
+}

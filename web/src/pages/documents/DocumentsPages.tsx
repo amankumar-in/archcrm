@@ -455,11 +455,11 @@ function DocumentList({ docs, showClient }: { docs: DocumentRow[]; showClient?: 
 }
 
 /** Documents panel for a lead or deal page. */
-export function RecordDocuments({ leadId, dealId, projectId, clientName }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string }) {
+export function RecordDocuments({ leadId, dealId, projectId, contactId, clientName }: { leadId?: string; dealId?: string; projectId?: string; contactId?: string; clientName?: string }) {
   const { can } = useSession();
   const [uploading, setUploading] = useState(false);
   const [contracting, setContracting] = useState(false);
-  const key = projectId ? `projectId=${projectId}` : leadId ? `leadId=${leadId}` : `dealId=${dealId}`;
+  const key = projectId ? `projectId=${projectId}` : leadId ? `leadId=${leadId}` : contactId ? `contactId=${contactId}` : `dealId=${dealId}`;
   const query = useQuery({ queryKey: ['documents', 'record', key], queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${key}`) });
   const docs = query.data?.documents ?? [];
   return (
@@ -468,16 +468,16 @@ export function RecordDocuments({ leadId, dealId, projectId, clientName }: { lea
       {can('documents.create') && (
         <div className="quick-actions">
           <Button onClick={() => setUploading(true)}>{t.upload}</Button>
-          <Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button>
+          {!contactId && <Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}
         </div>
       )}
       {contracting && <ContractModal leadId={leadId} dealId={dealId} projectId={projectId} onClose={() => setContracting(false)} />}
-      {uploading && <UploadModal leadId={leadId} dealId={dealId} projectId={projectId} clientName={clientName} onClose={() => setUploading(false)} />}
+      {uploading && <UploadModal leadId={leadId} dealId={dealId} projectId={projectId} contactId={contactId} clientName={clientName} onClose={() => setUploading(false)} />}
     </div>
   );
 }
 
-export function UploadModal({ leadId, dealId, projectId, clientName, category, folderId, onClose }: { leadId?: string; dealId?: string; projectId?: string; clientName?: string; category?: string; folderId?: string; onClose: () => void }) {
+export function UploadModal({ leadId, dealId, projectId, contactId, clientName, category, folderId, onClose }: { leadId?: string; dealId?: string; projectId?: string; contactId?: string; clientName?: string; category?: string; folderId?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
@@ -512,7 +512,7 @@ export function UploadModal({ leadId, dealId, projectId, clientName, category, f
         setStep(i + 1);
         const res = await uploadForm<{ document: { id: string } }>(
           '/api/documents',
-          { title: many ? f.name.replace(/\.[^.]+$/, '') : v.title.trim() || f.name.replace(/\.[^.]+$/, ''), category: many && !v.titleTouched ? guessCategory(f.name) : v.category, notes: v.notes, leadId: v.leadId, dealId, projectId, folderId: folder || undefined },
+          { title: many ? f.name.replace(/\.[^.]+$/, '') : v.title.trim() || f.name.replace(/\.[^.]+$/, ''), category: many && !v.titleTouched ? guessCategory(f.name) : v.category, notes: v.notes, leadId: v.leadId, dealId, projectId, contactId, folderId: folder || undefined },
           f,
           setProgress,
         );
@@ -521,7 +521,7 @@ export function UploadModal({ leadId, dealId, projectId, clientName, category, f
       await Promise.all([queryClient.invalidateQueries({ queryKey: ['documents'] }), queryClient.invalidateQueries({ queryKey: ['document-folders'] })]);
       onClose();
       if (many) toast(t.uploadedMany(files.length));
-      else if (!leadId && !dealId && !projectId) navigate(`/app/documents/${last}`);
+      else if (!leadId && !dealId && !projectId && !contactId) navigate(`/app/documents/${last}`);
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);
@@ -572,7 +572,7 @@ export function UploadModal({ leadId, dealId, projectId, clientName, category, f
           {many ? <p className="muted">{t.manyTitles}</p> : <TextField id="doc-title" label={t.docTitle} value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />}
           {(folders.data?.folders ?? []).length > 0 && <SelectField id="doc-folder" label={t.folders.folder} options={folderOptions} value={folder} onChange={(x) => setFolder(x ?? '')} />}
           <SelectField id="doc-cat" label={t.category} options={categoryOptions} value={v.category} onChange={(category) => setV({ ...v, category: category ?? 'other', titleTouched: true })} />
-          {!dealId && (
+          {!dealId && !contactId && (
             <div className="field">
               <label htmlFor="doc-client" className="field-legend">{t.client}</label>
               <AsyncSelect

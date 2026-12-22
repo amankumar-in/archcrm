@@ -39,4 +39,30 @@ describe('contacts', () => {
     await call(app, owner, 'POST', `/api/leads/${l2.id}/convert`, {});
     expect((await call(app, owner, 'GET', `/api/leads/${l2.id}`)).json().client.id).toBe(lead.client.id);
   });
+
+  it('books a site visit from the contact, and lists the visits and calls of their deals', async () => {
+    const { owner } = await firmWithMember(app, 'admin');
+    const c = (await call(app, owner, 'POST', '/api/contacts', { name: 'Meera Shah', phone: '9844400000', address: '12 Lake Road', city: 'Pune' })).json().contact;
+    const at = new Date(Date.now() + 86_400_000).toISOString();
+    const own = await call(app, owner, 'POST', '/api/site-visits', { contactId: c.id, purpose: 'measurement', scheduledAt: at });
+    expect(own.statusCode).toBe(201);
+    expect(own.json().visit).toMatchObject({ contactName: 'Meera Shah', contactId: c.id });
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Meera Shah', phone: '9844400000', source: 'website', allowDuplicate: true })).json().lead;
+    const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {})).json().deal;
+    await call(app, owner, 'POST', '/api/site-visits', { dealId: d.id, purpose: 'measurement', scheduledAt: at });
+    expect((await call(app, owner, 'GET', `/api/contacts/${c.id}`)).json().visits).toHaveLength(2);
+    expect((await call(app, owner, 'GET', `/api/site-visits?contactId=${c.id}`)).json().visits).toHaveLength(2);
+    // A call on the deal keeps its outcome; a call needs an outcome or words.
+    expect((await call(app, owner, 'POST', `/api/deals/${d.id}/activities`, { type: 'call' })).statusCode).toBe(400);
+    const logged = await call(app, owner, 'POST', `/api/deals/${d.id}/activities`, { type: 'call', outcome: 'connected', body: 'Wants two options' });
+    expect(logged.json().activity).toMatchObject({ type: 'call', body: 'Connected: Wants two options' });
+  });
+
+  it('carries a corrected phone number to the leads that had the old one', async () => {
+    const { owner } = await firmWithMember(app, 'accounts');
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Arun Das', phone: '9855500000', source: 'website' })).json().lead;
+    const id = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().client.id;
+    await call(app, owner, 'PATCH', `/api/contacts/${id}`, { phone: '9855500001' });
+    expect((await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().lead.phone).toBe('+919855500001');
+  });
 });

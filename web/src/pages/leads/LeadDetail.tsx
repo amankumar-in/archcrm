@@ -30,12 +30,12 @@ import {
   type Lead,
   type LeadActivity,
   timeAgo,
+  toLocalInput,
 } from '../../lib/leads';
 import { MapPlace } from '../../components/MapPlace';
 import { MapsLink } from '../../components/MapsLink';
 import { dealNumber } from '../../lib/deals';
-import { RecordTasks } from '../tasks/TaskParts';
-import { RecordSchedule } from '../calendar/CalendarPage';
+import { Upcoming } from '../../components/Upcoming';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
@@ -46,7 +46,7 @@ import { ArrowRightIcon } from '../../ui/icons';
 import { CommentIcon } from '../../ui/icons';
 import { EmailIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
-import { ActivityTimeline, LogActivity, RecordCard, SitePhotos, leadScore, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
+import { ActivityTimeline, LogActivity, isLogKind, RecordCard, SitePhotos, leadScore, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
 import { HsRecord, useSideColumn } from '../../components/HsRecord';
 import { Journey } from '../../components/Journey';
 import { BookVisit } from '../visits/BookVisit';
@@ -179,8 +179,11 @@ export function LeadDetail() {
   const [tab, setTab] = useState<'overview' | 'site' | 'quotes' | 'tasks' | 'activity' | 'documents'>('overview');
   // ?log=call|task|note (phone swipe actions, notifications) opens the composer on that kind.
   const [params, setParams] = useSearchParams();
-  const logParam = params.get('log') as LogKind | null;
-  const [composer, setComposer] = useState<LogKind>(() => (logParam && ['call', 'note', 'email', 'whatsapp', 'task', 'meeting'].includes(logParam) ? logParam : 'call'));
+  const logParam = params.get('log');
+  const [composer, setComposer] = useState<LogKind>(isLogKind(logParam) ? logParam : 'note');
+  const [addingTask, setAddingTask] = useState(logParam === 'task');
+  // The follow-up date being picked, when neither of the one-press answers fits.
+  const [pickAt, setPickAt] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ['lead', id],
@@ -238,11 +241,6 @@ export function LeadDetail() {
   const lastActivity = activities[0]?.createdAt ?? null;
   const stageSteps = (options?.statuses ?? []).filter((st) => st.key !== 'unqualified' && st.key !== 'not_now');
   const statusSince = activities.find((x) => x.type === 'status')?.createdAt ?? lead.createdAt;
-  const compose = (k: LogKind) => {
-    setComposer(k);
-    setTab('overview');
-    requestAnimationFrame(() => document.getElementById('lead-composer')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  };
   const closed = lead.status === 'converted' || lead.status === 'unqualified' || lead.status === 'not_now';
   const actionsMenu = (
     <DropdownMenu<HTMLButtonElement>
@@ -334,7 +332,7 @@ export function LeadDetail() {
           </>
         }
         buttons={[
-          { key: 'call', label: l.call, icon: PhoneIcon, href: lead.phone ? `tel:${lead.phone}` : undefined, disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
+          { key: 'call', label: l.call, icon: PhoneIcon, href: lead.phone ? `tel:${lead.phone}` : undefined, onClick: () => { setTab('overview'); setComposer('call'); }, disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
           { key: 'wa', label: l.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
           { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead.email, disabledReason: labels.hsRecord.noEmail },
           ...(can('site_visits.create') ? [{ key: 'visit', label: labels.visits.schedule, icon: LocationIcon, onClick: () => setBooking(true) }] : []),
@@ -422,9 +420,22 @@ export function LeadDetail() {
                   <span className="chips">
                     {new Date().getHours() < 17 && <button type="button" className="chip" onClick={() => void setFollowUp(followAt(0, 17))}>{labels.leadTop.today5}</button>}
                     <button type="button" className="chip" onClick={() => void setFollowUp(followAt(1, 11))}>{labels.leadTop.tomorrow11}</button>
-                    <button type="button" className="chip" onClick={() => compose('call')}>{labels.leadTop.pick}</button>
+                    <button type="button" className="chip" aria-pressed={pickAt !== null} onClick={() => setPickAt(pickAt === null ? toLocalInput(lead.nextFollowUpAt) : null)}>{labels.leadTop.pick}</button>
                     {lead.nextFollowUpAt && <button type="button" className="chip" onClick={() => void setFollowUp(null)}>{labels.leadTop.clear}</button>}
                   </span>
+                )}
+                {pickAt !== null && (
+                  <form
+                    className="follow-pick"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!pickAt) return;
+                      void setFollowUp(new Date(pickAt)).then(() => setPickAt(null));
+                    }}
+                  >
+                    <TextField id="follow-at" label={l.nextFollowUp} type="datetime-local" value={pickAt} onChange={setPickAt} />
+                    <Button type="submit" appearance="primary" isDisabled={!pickAt}>{labels.common.save}</Button>
+                  </form>
                 )}
               </section>
             )}
@@ -433,8 +444,9 @@ export function LeadDetail() {
                 <p>{labels.leads.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
               </SectionMessage>
             )}
+            <Upcoming leadId={lead.id} name={lead.name} adding={addingTask} onAdding={setAddingTask} />
             <div id="lead-composer">
-              <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-${composer}`} lead={lead} options={options} onSaved={refresh} initialKind={composer} />
+              <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-${composer}`} lead={lead} url={`/api/leads/${lead.id}/activities`} options={options} onSaved={refresh} initialKind={composer} />
             </div>
             <SummaryCard record={{ leadId: lead.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
           </>
@@ -591,16 +603,6 @@ export function LeadDetail() {
                   </ul>
                 )}
               </Linked>
-              {can('tasks.view') && (
-                <Linked title={labels.tasks.title} count={counts.tasks} action={can('tasks.create') ? <button type="button" className="lk" onClick={() => compose('task')}>{labels.hsLead.add}</button> : null}>
-                  {counts.tasks > 0 && <RecordTasks leadId={lead.id} />}
-                </Linked>
-              )}
-              {can('calendar.view') && (
-                <Linked title={labels.leadTop.meetings} action={can('calendar.create') ? <button type="button" className="lk" onClick={() => compose('meeting')}>{labels.leadTop.schedule}</button> : null}>
-                  <RecordSchedule leadId={lead.id} title={lead.name} />
-                </Linked>
-              )}
               <Linked title={labels.hsLead.photos} count={photoCount}>{photoCount > 0 && <SitePhotos photos={photos} total={photoCount} />}</Linked>
               {can('documents.view') && <Linked title={labels.nav.documents} count={counts.documents} action={<button type="button" className="lk" onClick={() => setTab('documents')}>{labels.leadTop.upload}</button>} />}
             </section>

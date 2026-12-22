@@ -409,7 +409,7 @@ function LeadsMobile() {
       ) : (
         <>
           <div className="hstack">
-            <span className="t-detail fill">{labels.table.sortedByLabel}</span>
+            <span className="t-detail fill">{labels.table.sort}</span>
             <Button spacing="compact" iconAfter={ChevronDownIcon} onClick={() => setSortSheet(true)}>
               {sortLabels[sort] ?? l.sortNewest}
             </Button>
@@ -467,7 +467,7 @@ function LeadsMobile() {
           onChange={(v) => set({ sort: v[0] && v[0] !== 'newest' ? v[0] : null }, true)}
         />
       </BottomSheet>
-      <BottomSheet open={sortSheet} title={labels.table.sortedByLabel} footer="none" onClose={() => setSortSheet(false)}>
+      <BottomSheet open={sortSheet} title={labels.table.sort} footer="none" onClose={() => setSortSheet(false)}>
         <SheetChoices title={labels.phone.sort} options={Object.entries(sortLabels).map(([value, label]) => ({ value, label }))} value={[sort]} onChange={(v) => { set({ sort: v[0] && v[0] !== 'newest' ? v[0] : null }, true); setSortSheet(false); }} />
       </BottomSheet>
       <BottomSheet open={viewSheet} title={t.views} footer="none" onClose={() => setViewSheet(false)}>

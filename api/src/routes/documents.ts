@@ -20,6 +20,7 @@ import { contact, deal, dealActivity, document, documentFolder, documentResponse
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { loadContact } from './contacts.js';
 import { filePath } from './media.js';
 import { rateLimit } from './public.js';
 
@@ -115,6 +116,7 @@ const metaBody = z.object({
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
   projectId: z.uuid().nullish(),
+  contactId: z.uuid().nullish(),
   folderId: z.uuid().nullish(),
   notes: z.string().trim().max(2000).nullish().transform((v) => v || null),
 });
@@ -125,7 +127,8 @@ async function checkFolder(ctx: WorkspaceContext, id: string | null | undefined)
   if (!f) throw badRequest('That folder no longer exists.');
 }
 
-async function checkLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; projectId?: string | null }) {
+async function checkLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; projectId?: string | null; contactId?: string | null }) {
+  if (body.contactId) await loadContact(ctx, body.contactId);
   if (body.projectId) {
     const s = await resolveLinks(ctx.workspace.id, body);
     return { leadId: s.leadId, dealId: s.dealId, projectId: s.projectId };
@@ -167,7 +170,7 @@ export async function documentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.view');
     const q = z
-      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), status: z.string().optional(), view: z.enum(['all', 'starred', 'bin']).default('all'), folder: z.union([z.uuid(), z.literal('root')]).optional() })
+      .object({ q: z.string().trim().max(100).optional(), category: z.enum(documentCategories).optional(), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), contactId: z.uuid().optional(), status: z.string().optional(), view: z.enum(['all', 'starred', 'bin']).default('all'), folder: z.union([z.uuid(), z.literal('root')]).optional() })
       .parse(request.query);
     // Files in the bin for more than 30 days go for good (Drive's Trash rule).
     if (q.view === 'bin') await purgeBin(ctx.workspace.id);
@@ -178,6 +181,8 @@ export async function documentRoutes(app: FastifyInstance) {
     if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
     if (q.leadId) filters.push(eq(document.leadId, q.leadId));
     if (q.projectId) filters.push(eq(document.projectId, q.projectId));
+    // A person's files: their own, and those on their leads, deals and projects.
+    if (q.contactId) filters.push(sql`(${document.contactId} = ${q.contactId} or ${document.leadId} in (select id from lead where contact_id = ${q.contactId}) or ${document.dealId} in (select id from deal where contact_id = ${q.contactId}) or ${document.projectId} in (select id from project where contact_id = ${q.contactId}))`);
     // Inside a folder: its own files only (Drive). Searching looks everywhere.
     if (q.folder && !q.q) filters.push(q.folder === 'root' ? isNull(document.folderId) : eq(document.folderId, q.folder));
     // A deal's documents include those added on its lead before it became a deal.
@@ -228,6 +233,7 @@ export async function documentRoutes(app: FastifyInstance) {
       leadId: fieldValue(file.fields, 'leadId'),
       dealId: fieldValue(file.fields, 'dealId'),
       projectId: fieldValue(file.fields, 'projectId'),
+      contactId: fieldValue(file.fields, 'contactId'),
       folderId: fieldValue(file.fields, 'folderId'),
       notes: fieldValue(file.fields, 'notes'),
     });

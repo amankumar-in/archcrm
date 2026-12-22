@@ -16,12 +16,11 @@ import { OfficeBuildingIcon } from '../../ui/icons';
 import { PersonIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
 import { ScorecardIcon } from '../../ui/icons';
-import { TaskIcon } from '../../ui/icons';
 import { PageIcon as EditNoteIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import TextArea from '@atlaskit/textarea';
 import { WhenChips } from '../../components/WhenChips';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice } from '../../components/common';
@@ -121,27 +120,18 @@ export function LeadKpis({ lead, options, score }: { lead: Lead; options?: LeadO
   );
 }
 
-export type LogKind = 'call' | 'note' | 'email' | 'whatsapp' | 'task' | 'meeting';
-const logIcons: Record<LogKind, typeof PhoneIcon> = { call: PhoneIcon, note: EditNoteIcon, email: EmailIcon, whatsapp: CommentIcon, task: TaskIcon, meeting: CalendarIcon };
+/** What can be written down after the fact. Messages and e-mails sent from the page log themselves; tasks and meetings to come are planned under Upcoming. */
+export type LogKind = 'note' | 'call' | 'meeting';
+export const logKinds: LogKind[] = ['note', 'call', 'meeting'];
+export const isLogKind = (k: string | null): k is LogKind => logKinds.includes(k as LogKind);
 
-/** "Log an activity" on the reference: one card with a tab per kind of touch, outcome chips for calls, and Save. */
-/** Who the composer logs against: a lead, or a contact (notes and calls on the person themselves). */
-export interface ContactTarget {
-  id: string;
-  name: string;
-  phone: string | null;
-  email: string | null;
-}
-
-export function LogActivity({ lead, contact, options, onSaved, initialKind = 'call' }: { lead?: Lead; contact?: ContactTarget; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind }) {
-  const who = (lead ?? contact)!;
-  const queryClient = useQueryClient();
+/** One box to write a note, or log a call or meeting that has happened, on a lead, a deal or a contact. */
+export function LogActivity({ lead, url, options, onSaved, initialKind = 'note' }: { lead?: Lead; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind }) {
   const [kind, setKind] = useState<LogKind>(initialKind);
   const [body, setBody] = useState('');
   const [outcome, setOutcome] = useState<string | null>(null);
   const initial = toLocalInput(lead?.nextFollowUpAt ?? null);
   const [next, setNext] = useState(initial);
-  const [due, setDue] = useState('');
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const ready = kind === 'call' ? Boolean(outcome) : Boolean(body.trim());
@@ -149,18 +139,13 @@ export function LogActivity({ lead, contact, options, onSaved, initialKind = 'ca
     setBusy(true);
     setError(null);
     try {
-      if (kind === 'task') {
-        await api('/api/tasks', { method: 'POST', json: { title: body.trim(), ...(lead ? { leadId: lead.id } : { contactId: who.id }), priority: 'normal', dueAt: due ? fromLocalInput(due) : null } });
-        await queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      } else {
-        // Its own toast says what was logged, so the generic "Activity logged" is kept quiet.
-        await api(lead ? `/api/leads/${lead.id}/activities` : `/api/contacts/${who.id}/activities`, {
-          method: 'POST',
-          quiet: true,
-          json: { type: kind, body: body.trim(), ...(kind === 'call' ? { outcome } : {}), ...(lead && next !== initial ? { nextFollowUpAt: fromLocalInput(next) } : {}) },
-        });
-        toast(r.logged[kind]);
-      }
+      // Its own toast says what was logged, so the generic "Activity logged" is kept quiet.
+      await api(url, {
+        method: 'POST',
+        quiet: true,
+        json: { type: kind, body: body.trim(), ...(kind === 'call' ? { outcome } : {}), ...(lead && next !== initial ? { nextFollowUpAt: fromLocalInput(next) } : {}) },
+      });
+      toast(r.logged[kind]);
       setBody('');
       setOutcome(null);
       await onSaved();
@@ -174,7 +159,7 @@ export function LogActivity({ lead, contact, options, onSaved, initialKind = 'ca
     <section className="rcard">
       <h2 className="rcard-title">{r.logActivity}</h2>
       <div className="chips" role="tablist" aria-label={r.logActivity}>
-        {(Object.keys(logIcons) as LogKind[]).map((k) => (
+        {logKinds.map((k) => (
           <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'chip is-on' : 'chip'} onClick={() => setKind(k)}>
             {r.logTabs[k]}
           </button>
@@ -194,16 +179,11 @@ export function LogActivity({ lead, contact, options, onSaved, initialKind = 'ca
       )}
       <div className="lform-foot">
         <span className="lform-date">
-          {kind === 'task' ? <WhenChips small id="log-due" label={labels.tasks.board.due} value={due} onChange={setDue} /> : kind !== 'note' && lead ? <WhenChips small id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} /> : null}
+          {kind !== 'note' && lead ? <WhenChips small id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} /> : null}
         </span>
         <span className="quick-actions">
-          {kind === 'whatsapp' && (
-            <Button onClick={() => window.open(whatsappUrl(who.phone ?? ''), '_blank', 'noopener')}>{r.openWhatsApp}</Button>
-          )}
-          {kind === 'email' && who.email && <Button onClick={() => window.open(`mailto:${who.email}`, '_self')}>{r.openEmail}</Button>}
-          {kind === 'meeting' && <Button onClick={() => window.open(`/app/calendar?new=1${lead ? `&leadId=${lead.id}` : ''}&client=${encodeURIComponent(who.name)}`, '_self')}>{r.scheduleMeeting}</Button>}
           <Button appearance="primary" isDisabled={!ready} isLoading={busy} onClick={() => void save()}>
-            {kind === 'task' ? r.addTask : labels.common.save}
+            {labels.common.save}
           </Button>
         </span>
       </div>
@@ -219,6 +199,7 @@ export function ActivityTimeline({ lead, activities, visits, photos, quotes, opt
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const [closed, setClosed] = useState<Set<string>>(new Set());
   // Read the clock on every render: a clock frozen at first render hid anything logged after the page opened.
+  // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const items: Item[] = [
     ...activities.map((a): Item => {

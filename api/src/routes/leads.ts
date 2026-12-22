@@ -662,7 +662,9 @@ export async function leadRoutes(app: FastifyInstance) {
       if (changes.length) await tx.insert(leadActivity).values(changes);
       // The person in Contacts gets a phone number or e-mail they were missing.
       if (row!.contactId && (body.phone || body.email)) {
-        await tx.update(contact).set({ phone: sql`coalesce(${contact.phone}, ${row!.phone})`, email: sql`coalesce(${contact.email}, ${row!.email})` }).where(eq(contact.id, row!.contactId));
+        // A corrected number or email replaces the old one there too; a different number the contact already had is kept.
+        const next = (col: typeof contact.phone | typeof contact.email, old: string | null, value: string | null) => sql`case when ${col} is null or ${col} = ${old} then coalesce(${value}, ${col}) else ${col} end`;
+        await tx.update(contact).set({ phone: next(contact.phone, current.phone, row!.phone), email: next(contact.email, current.email, row!.email) }).where(eq(contact.id, row!.contactId));
       }
       // The Call back task exists from the moment the lead is set to Not now, due on the re-engage day (My work, Calendar).
       if (body.status === 'not_now' && current.status !== 'not_now' && reengage) {

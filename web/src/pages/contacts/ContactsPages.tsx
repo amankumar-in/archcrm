@@ -1,35 +1,32 @@
 import { fieldColumns, useFields } from '../../lib/fields';
 import { CustomFieldInputs } from '../../components/CustomFields';
 import { BottomSheet, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
-import { AddIcon } from '../../ui/icons';
-import { useRecent } from '../../lib/recent';
-import Button, { LinkButton, LinkIconButton } from '../../ui/Button';
+import { AddIcon, ChevronDownIcon } from '../../ui/icons';
+import Button, { LinkIconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { CommentIcon } from '../../ui/icons';
 import { EditIcon } from '../../ui/icons';
 import { PageIcon as NoteIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
-import { OfficeBuildingIcon } from '../../ui/icons';
 import { LinkExternalIcon as ShortcutIcon } from '../../ui/icons';
 import Lozenge from '../../components/Lozenge';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
-import { contactNumber, useContactTypes, type Contact, type ContactSummary } from '../../lib/contacts';
+import { contactStatus, lifecycleAppearance, useContactTypes, type Contact, type ContactSummary } from '../../lib/contacts';
 import { dealNumber, inrShort } from '../../lib/deals';
-import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, useMembers, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useMembers, whatsappUrl } from '../../lib/leads';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { useFirmTypes } from '../auth/fields';
 import { Initials } from '../../components/Initials';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
-import { CreatePanel } from '../../components/CreatePanel';
+import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
 import { toast } from '../../components/Toast';
 import { MoreActions } from '../../components/Record';
 import { ImportWizard } from '../../components/ImportWizard';
@@ -132,7 +129,7 @@ export function ContactsList() {
               }}
             />
           </BottomSheet>
-          {can('contacts.create') && <Fab label={c.add} onClick={() => navigate('/app/contacts/new')} />}
+          {can('contacts.create') && <Fab label={c.add} onClick={() => setParams((p) => { p.set('create', '1'); return p; })} />}
         </>
       )}
       <ErrorNotice error={list.error} />
@@ -157,7 +154,7 @@ export function ContactsList() {
                   <span className="lead-card-body">
                     <span className="lead-card-top">
                       <span className="lead-card-name">{x.name}</span>
-                      <Lozenge>{labelOf(types, x.type)}</Lozenge>
+                      <Lozenge appearance={lifecycleAppearance[x.lifecycle ?? 'other'] ?? 'default'}>{contactStatus(x, types)}</Lozenge>
                     </span>
                     <span className="lead-card-sub">{[x.company, x.phone ? formatPhone(x.phone) : null, x.city].filter(Boolean).join(' · ')}</span>
                   </span>
@@ -189,7 +186,10 @@ export function ContactsList() {
                 render: (x) => (
                   <span className="cell-person">
                     <Initials name={x.name} small title={false} />
-                    <Link to={`/app/contacts/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.name}</Link>
+                    <span className="cell-two">
+                      <Link to={`/app/contacts/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.name}</Link>
+                      {x.company && <span className="t-detail">{x.company}</span>}
+                    </span>
                   </span>
                 ),
               },
@@ -198,36 +198,23 @@ export function ContactsList() {
                 label: labels.contactRecord.lifecycle,
                 value: (x) => labels.contactRecord.lifecycles[x.lifecycle ?? 'other'],
                 filter: Object.values(labels.contactRecord.lifecycles).map((v) => ({ value: v, label: v })),
-                render: (x) => <Lozenge appearance={x.lifecycle === 'client' ? 'success' : x.lifecycle === 'lost' ? 'removed' : x.lifecycle === 'prospect' ? 'inprogress' : x.lifecycle === 'enquiry' ? 'new' : x.lifecycle === 'vendor' ? 'moved' : 'default'}>{labels.contactRecord.lifecycles[x.lifecycle ?? 'other']}</Lozenge>,
+                render: (x) => <Lozenge appearance={lifecycleAppearance[x.lifecycle ?? 'other'] ?? 'default'}>{contactStatus(x, types)}</Lozenge>,
               },
               {
                 key: 'tags',
                 label: labels.contactRecord.tagsCol,
+                secondary: true,
                 value: (x) => (x.tags ?? []).join(', '),
                 filter: (tagList.data?.tags ?? []).map((t) => ({ value: t.name, label: t.name })),
-                render: (x) => (x.tags?.length ? <span className="ctags">{x.tags.map((t) => <span key={t} className={`tlabel tlabel-${tagColour(t)}`}>{t}</span>)}</span> : '—'),
+                render: (x) => (x.tags?.length ? <span className="ctags">{x.tags.map((t) => <span key={t} className={`tlabel tlabel-${tagColour(t)}`}>{t}</span>)}</span> : ''),
               },
               { key: 'type', label: c.type, hidden: true, value: (x) => labelOf(types, x.type), filter: types.map((ty) => ({ value: ty.label, label: ty.label })), render: (x) => <Lozenge>{labelOf(types, x.type)}</Lozenge> },
-              {
-                key: 'company',
-                label: c.colCompany,
-                value: (x) => x.company,
-                render: (x) =>
-                  x.company ? (
-                    <span className="cell-company">
-                      <span className="company-tile" aria-hidden="true">
-                        <OfficeBuildingIcon label="" size="small" color="currentColor" />
-                      </span>
-                      {x.company}
-                    </span>
-                  ) : (
-                    '—'
-                  ),
-              },
-              { key: 'phone', label: c.colPhone, value: (x) => x.phone, render: (x) => (x.phone ? formatPhone(x.phone) : '—') },
+              { key: 'company', label: c.colCompany, hidden: true, value: (x) => x.company, render: (x) => x.company ?? '' },
+              { key: 'phone', label: c.colPhone, value: (x) => x.phone, render: (x) => (x.phone ? formatPhone(x.phone) : '') },
               {
                 key: 'email',
                 label: c.colEmail,
+                secondary: true,
                 value: (x) => x.email,
                 render: (x) =>
                   x.email ? (
@@ -235,14 +222,12 @@ export function ContactsList() {
                       <span className="cell-clip">{x.email}</span>
                       <ShortcutIcon label="" size="small" color="currentColor" />
                     </a>
-                  ) : (
-                    '—'
-                  ),
+                  ) : null,
               },
-              { key: 'city', label: c.colCity, value: (x) => x.city, filter: [...new Set(rows.map((r) => r.city).filter(Boolean))].map((v) => ({ value: v!, label: v! })), render: (x) => x.city ?? '—' },
-              { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: 'people', render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '—') },
-              { key: 'activity', label: c.colActivity, value: (x) => x.lastActivityAt ?? null, filter: 'date', render: (x) => (x.lastActivityAt ? formatDateTime(x.lastActivityAt) : '—') },
-              { key: 'created', label: c.colCreated, value: (x) => x.createdAt, filter: 'date', render: (x) => formatDate(x.createdAt) },
+              { key: 'city', label: c.colCity, value: (x) => x.city, filter: [...new Set(rows.map((r) => r.city).filter(Boolean))].map((v) => ({ value: v!, label: v! })), render: (x) => x.city ?? '' },
+              { key: 'owner', label: c.colOwner, value: (x) => x.ownerName, filter: 'people', render: (x) => (x.ownerName ? <span className="cell-person"><Initials name={x.ownerName} small title={false} />{x.ownerName}</span> : '') },
+              { key: 'activity', label: c.colActivity, value: (x) => x.lastActivityAt ?? null, filter: 'date', render: (x) => (x.lastActivityAt ? formatDateTime(x.lastActivityAt) : '') },
+              { key: 'created', label: c.colCreated, hidden: true, value: (x) => x.createdAt, filter: 'date', render: (x) => formatDate(x.createdAt) },
               // The firm's own fields as optional columns (Settings > Fields).
               ...fieldColumns(customFields, members),
             ]}
@@ -270,7 +255,7 @@ export function ContactsList() {
               { key: 'mine', label: c.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },
               { key: 'unassigned', label: c.viewUnassigned, state: { filters: [{ col: 'owner', op: 'empty', value: '' }] } },
               { key: 'clients', label: c.viewClients, state: { filters: [{ col: 'lifecycle', op: 'in', value: `${labels.contactRecord.lifecycles.client}|${labels.contactRecord.lifecycles.past_client}` }] } },
-              { key: 'vendors', label: labels.contactRecord.lifecycles.vendor!, state: { filters: [{ col: 'lifecycle', op: 'in', value: labels.contactRecord.lifecycles.vendor! }] } },
+              { key: 'vendors', label: c.viewVendors, state: { filters: [{ col: 'lifecycle', op: 'in', value: labels.contactRecord.lifecycles.vendor! }] } },
               { key: 'lost', label: labels.contactRecord.lifecycles.lost!, state: { filters: [{ col: 'lifecycle', op: 'in', value: labels.contactRecord.lifecycles.lost! }] } },
             ]}
             quick={['owner', 'lifecycle', 'tags', 'city', 'activity']}
@@ -300,24 +285,28 @@ const toDraft = (x?: Contact, userId?: string): Draft => ({
   ownerId: x ? (x.ownerId ?? '') : (userId ?? ''),
 });
 
-export function ContactFormPage() {
-  const { id } = useParams();
-  const existing = useQuery({ queryKey: ['contact', id], queryFn: () => api<{ contact: Contact }>(`/api/contacts/${id}`), enabled: Boolean(id) });
-  if (id && existing.isPending) return <Loading />;
-  if (id && !existing.data) return <ErrorNotice error={existing.error} />;
-  return <ContactForm key={id ?? 'new'} existing={existing.data?.contact} />;
-}
+/** The field to start on when the window is opened from an empty line of the details ("Add email"). */
+export type ContactFieldId = 'name' | 'company' | 'phone' | 'altPhone' | 'email' | 'address' | 'city' | 'gstin' | 'notes';
 
-/** Quick create for a contact in the shared create panel, as leads are created. */
+/** Quick create for a contact in the shared create window, as leads are created. */
 export function ContactCreatePanel({ onClose }: { onClose: () => void }) {
   return (
     <CreatePanel title={c.newTitle} onClose={onClose}>
-      {(round, another) => <ContactForm key={round} panel={{ onClose, onAnother: another }} />}
+      {(round, another) => <ContactForm key={round} onClose={onClose} onAnother={another} />}
     </CreatePanel>
   );
 }
 
-function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClose: () => void; onAnother: () => void } }) {
+/** Edit a contact in the same window, over the page it was opened from. */
+export function ContactEditPanel({ contact, focus, onClose }: { contact: Contact; focus?: ContactFieldId; onClose: () => void }) {
+  return (
+    <CreatePanel title={c.edit} onClose={onClose}>
+      {() => <ContactForm existing={contact} focus={focus} onClose={onClose} />}
+    </CreatePanel>
+  );
+}
+
+function ContactForm({ existing, focus = 'name', onClose, onAnother }: { existing?: Contact; focus?: ContactFieldId; onClose: () => void; onAnother?: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useSession();
@@ -328,12 +317,17 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
   const [customError, setCustomError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
-  const [duplicate, setDuplicate] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState<{ message: string; id?: string } | null>(null);
   const [saving, setSaving] = useState(false);
-  const set = (k: keyof Draft) => (v: string | null) => setD((s) => ({ ...s, [k]: v ?? '' }));
+  const markDirty = useMarkDirty();
+  const set = (k: keyof Draft) => (v: string | null) => {
+    markDirty(true);
+    setD((s) => ({ ...s, [k]: v ?? '' }));
+    if (errors[k]) setErrors((e) => ({ ...e, [k]: '' }));
+  };
 
   const save = async (allowDuplicate = false, another = false) => {
-    if (!d.name.trim()) return setErrors({ name: 'Enter a name.' });
+    if (!d.name.trim()) return setErrors({ name: c.nameMissing });
     setSaving(true);
     setError(null);
     setErrors({});
@@ -345,192 +339,90 @@ function ContactForm({ existing, panel }: { existing?: Contact; panel?: { onClos
     };
     try {
       const res = existing
-        ? await api<{ contact: Contact }>(`/api/contacts/${existing.id}`, { method: 'PATCH', json: body })
-        : await api<{ contact: Contact }>('/api/contacts', { method: 'POST', json: { ...body, custom } });
-      await queryClient.invalidateQueries({ queryKey: ['contacts'] });
-      await queryClient.invalidateQueries({ queryKey: ['contact', res.contact.id] });
-      if (panel) {
-        toast(c.created(res.contact.name), { kind: 'success', actions: [{ label: c.viewContact, run: () => navigate(`/app/contacts/${res.contact.id}`) }] });
-        if (another) panel.onAnother();
-        else panel.onClose();
-        return;
+        ? await api<{ contact: Contact }>(`/api/contacts/${existing.id}`, { method: 'PATCH', quiet: true, json: body })
+        : await api<{ contact: Contact }>('/api/contacts', { method: 'POST', quiet: true, json: { ...body, custom } });
+      markDirty(false);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['contacts'] }), queryClient.invalidateQueries({ queryKey: ['contact', res.contact.id] })]);
+      if (existing) {
+        toast(c.saved, { kind: 'success' });
+        return onClose();
       }
-      navigate(`/app/contacts/${res.contact.id}`, { replace: true });
+      toast(c.created(res.contact.name), { kind: 'success', actions: another ? [{ label: c.viewContact, run: () => navigate(`/app/contacts/${res.contact.id}`) }] : undefined });
+      if (another && onAnother) return onAnother();
+      navigate(`/app/contacts/${res.contact.id}`);
     } catch (e) {
       setSaving(false);
-      if (e instanceof ApiError && e.code === 'duplicate') return setDuplicate(e.message);
-      if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((f) => [f.path, f.message])));
+      if (e instanceof ApiError && e.code === 'duplicate') return setDuplicate({ message: e.message, id: (e.body as { duplicate?: { id: string } }).duplicate?.id });
+      if (e instanceof ApiError && e.fields.length) return setErrors(Object.fromEntries(e.fields.map((f) => [f.path, f.message])));
       setCustomError(e instanceof ApiError ? e.message : null);
       setError(e as Error);
     }
   };
 
   const showCommission = d.type === 'channel_partner' || d.type === 'referrer';
+  // The rest is folded on a new contact; on an existing one it opens when it holds something or was asked for.
+  const billing = Boolean(errors.gstin || errors.address || errors.state || focus === 'gstin' || focus === 'address' || (existing && (d.address || d.gstin || d.state)));
+  const more = Boolean(errors.altPhone || errors.notes || focus === 'altPhone' || focus === 'notes' || (existing && (d.altPhone || d.notes)));
   return (
-    <>
-      {!panel && (
-        <PageHeader
-          crumbs={[{ label: existing ? existing.name : c.title, to: existing ? `/app/contacts/${existing.id}` : '/app/contacts' }]} title={existing ? c.edit : c.newTitle} />
-      )}
-      <form className={panel ? 'stack create-form' : 'stack'} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <ErrorNotice error={error} />
-        {duplicate && (
-          <SectionMessage appearance="warning" actions={[<SectionMessageAction key="s" onClick={() => void save(true)}>{c.duplicateHint}</SectionMessageAction>]}>
-            <p>{duplicate}</p>
-          </SectionMessage>
-        )}
-        <Panel>
-          <div className="form-grid">
-            <SelectField id="c-type" label={c.type} required options={types} value={d.type} onChange={(v) => set('type')(v ?? 'client')} />
-            <TextField id="c-name" label={c.name} required value={d.name} onChange={set('name')} error={errors.name} />
-            <TextField id="c-company" label={c.company} value={d.company} onChange={set('company')} error={errors.company} />
-            <TextField id="c-phone" label={c.phone} type="tel" inputMode="tel" value={d.phone} onChange={set('phone')} error={errors.phone} />
-            <TextField id="c-alt" label={c.altPhone} type="tel" inputMode="tel" value={d.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
-            <TextField id="c-email" label={c.email} type="email" inputMode="email" value={d.email} onChange={set('email')} error={errors.email} />
-            <TextField id="c-city" label={c.city} value={d.city} onChange={set('city')} error={errors.city} />
-            <SelectField id="c-state" label={c.state} options={states} value={d.state || null} onChange={set('state')} clearable />
-            <TextField id="c-gstin" label={c.gstin} value={d.gstin} onChange={set('gstin')} error={errors.gstin} hint={c.gstinHint} />
-            {showCommission && <TextField id="c-commission" label={c.commission} inputMode="decimal" value={d.commissionPercent} onChange={set('commissionPercent')} error={errors.commissionPercent} hint={c.commissionHint} />}
-            <PersonField id="c-owner" label={c.owner} value={d.ownerId || null} onChange={set('ownerId')} clearable />
-          </div>
-          <TextAreaField id="c-address" label={c.address} value={d.address} onChange={set('address')} error={errors.address} />
-          <TextAreaField id="c-notes" label={c.notes} value={d.notes} onChange={set('notes')} error={errors.notes} />
-          {!existing && <CustomFieldInputs object="contact" value={custom} onChange={setCustom} error={customError} />}
-        </Panel>
-        {panel ? (
-          <div className="form-actions create-panel-foot">
-            <Button type="submit" appearance="primary" isLoading={saving}>{labels.leads.create}</Button>
-            <Button onClick={() => void save(false, true)} isDisabled={saving}>{labels.leads.createAnother}</Button>
-            <Button appearance="subtle" onClick={panel.onClose}>{labels.common.cancel}</Button>
-          </div>
-        ) : (
-          <div className="form-actions form-actions-sticky">
-            <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
-            <Button appearance="subtle" onClick={() => navigate(-1)}>{labels.common.cancel}</Button>
-          </div>
-        )}
-      </form>
-    </>
-  );
-}
-
-interface ContactDetailResponse {
-  contact: Contact;
-  leads: Array<{ id: string; number: number; name: string; status: string }>;
-  referred: Array<{ id: string; number: number; name: string; status: string }>;
-  deals: Array<{ id: string; number: number; name: string; value: number | null; closedAt: string | null }>;
-}
-
-export function ContactDetail() {
-  const { id = '' } = useParams();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { can } = useSession();
-  const types = useContactTypes().data?.types ?? [];
-  const leadOptions = useLeadOptions().data;
-  const states = useFirmTypes().data?.states ?? [];
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const query = useQuery({ queryKey: ['contact', id], queryFn: () => api<ContactDetailResponse>(`/api/contacts/${id}`) });
-  useRecent(query.data ? { to: `/app/contacts/${id}`, title: query.data.contact.name, sub: contactNumber(query.data.contact.number), path: '/app/contacts' } : null);
-  if (query.isPending) return <Loading />;
-  if (!query.data) return <ErrorNotice error={query.error} />;
-  const { contact: x, leads, referred, deals } = query.data;
-  const list = (items: Array<{ id: string; label: string; href: string; meta?: string }>) =>
-    items.length ? (
-      <ul className="followups">
-        {items.map((i) => (
-          <li key={i.id} className="followup">
-            <Link to={i.href} className="followup-main">
-              <span className="followup-name">{i.label}</span>
-              {i.meta && <span className="followup-when">{i.meta}</span>}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    ) : (
-      <p className="muted">{c.noneYet}</p>
-    );
-
-  return (
-    <>
-      <PageHeader
-        crumbs={[{ label: labels.sections.sales }, { label: c.title, to: '/app/contacts' }]}
-        title={
-          <span className="title-with-tag">
-            {x.name}
-            <Lozenge>{labelOf(types, x.type)}</Lozenge>
-          </span>
-        }
-        description={[contactNumber(x.number), x.company, x.city].filter(Boolean).join(' · ')}
-        actions={
-          <span className="quick-actions">
-            {x.phone && <LinkButton href={`tel:${x.phone}`}>{`${labels.leads.call} ${formatPhone(x.phone)}`}</LinkButton>}
-            {x.phone && (
-              <LinkButton href={whatsappUrl(x.phone)} target="_blank">
-                {labels.leads.whatsapp}
-              </LinkButton>
-            )}
-            {can('contacts.edit') && <Button onClick={() => navigate(`/app/contacts/${x.id}/edit`)}>{labels.common.edit}</Button>}
-            <MoreActions label={labels.invoices.more} items={[can('contacts.delete') && { label: labels.common.archive, onClick: () => setConfirmDelete(true) }]} />
-          </span>
-        }
-      />
-      <div className="record-grid">
-        <div className="stack-sm">
-          <Panel title={labels.leads.sectionContact}>
-            <dl className="details">
-              {[
-                [c.phone, x.phone ? formatPhone(x.phone) : ''],
-                [c.altPhone, x.altPhone ? formatPhone(x.altPhone) : ''],
-                [c.email, x.email ?? ''],
-                [c.city, x.city ?? ''],
-                [c.state, states.find((s) => s.key === x.state)?.label ?? ''],
-                [c.address, x.address ?? ''],
-                [c.gstin, x.gstin ?? ''],
-                [c.commission, x.commissionPercent != null ? `${x.commissionPercent}%` : ''],
-                [c.owner, x.ownerName ?? ''],
-              ]
-                .filter(([, v]) => v)
-                .map(([k, v]) => (
-                  <div key={k} className="details-row">
-                    <dt>{k}</dt>
-                    <dd className="prewrap-inline">{v}</dd>
-                  </div>
-                ))}
-            </dl>
-            {x.notes && <p className="prewrap">{x.notes}</p>}
-          </Panel>
-        </div>
-        <aside className="stack-sm">
-          <Panel title={c.deals}>{list(deals.map((dl) => ({ id: dl.id, label: dl.name, href: `/app/pipeline/${dl.id}`, meta: `${dealNumber(dl.number)} · ${inrShort(dl.value)}` })))}</Panel>
-          <Panel title={c.leads}>{list(leads.map((l) => ({ id: l.id, label: l.name, href: `/app/leads/${l.id}`, meta: `${leadNumber(l.number)} · ${labelOf(leadOptions?.statuses, l.status)}` })))}</Panel>
-          {(x.type === 'channel_partner' || x.type === 'referrer' || referred.length > 0) && (
-            <Panel title={c.referred}>{list(referred.map((l) => ({ id: l.id, label: l.name, href: `/app/leads/${l.id}`, meta: `${leadNumber(l.number)} · ${labelOf(leadOptions?.statuses, l.status)}` })))}</Panel>
-          )}
-        </aside>
+    <form className="create-form" noValidate onSubmit={(e) => { e.preventDefault(); void save(Boolean(duplicate)); }}>
+      <ErrorNotice error={error} />
+      <div className="g2 create-row">
+        <TextField id="c-name" label={c.name} required value={d.name} onChange={set('name')} error={errors.name} autoFocus={focus === 'name'} />
+        <TextField id="c-company" label={c.company} value={d.company} onChange={set('company')} error={errors.company} autoFocus={focus === 'company'} />
       </div>
-      <ModalTransition>
-        {confirmDelete && (
-          <ModalDialog onClose={() => setConfirmDelete(false)} width="small">
-            <ModalHeader><ModalTitle appearance="danger">{c.deleteTitle}</ModalTitle></ModalHeader>
-            <ModalBody><p>{c.deleteBody}</p></ModalBody>
-            <ModalFooter>
-              <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
-              <Button
-                appearance="danger"
-                onClick={async () => {
-                  await api(`/api/contacts/${x.id}`, { method: 'DELETE' });
-                  await queryClient.invalidateQueries({ queryKey: ['contacts'] });
-                  navigate('/app/contacts', { replace: true });
-                }}
-              >
-                {labels.common.archive}
-              </Button>
-            </ModalFooter>
-          </ModalDialog>
-        )}
-      </ModalTransition>
-    </>
+      <div className="g2 create-row">
+        <TextField id="c-phone" label={c.phone} type="tel" inputMode="tel" value={d.phone} onChange={set('phone')} error={errors.phone} autoFocus={focus === 'phone'} />
+        <TextField id="c-email" label={c.email} type="email" inputMode="email" value={d.email} onChange={set('email')} error={errors.email} autoFocus={focus === 'email'} />
+      </div>
+      {duplicate && (
+        <SectionMessage
+          appearance="warning"
+          actions={[
+            ...(duplicate.id ? [<SectionMessageAction key="o" onClick={() => { onClose(); navigate(`/app/contacts/${duplicate.id}`); }}>{c.openExisting}</SectionMessageAction>] : []),
+            <SectionMessageAction key="s" onClick={() => void save(true)}>{c.duplicateHint}</SectionMessageAction>,
+          ]}
+        >
+          <p>{duplicate.message}</p>
+        </SectionMessage>
+      )}
+      <div className="g2 create-row">
+        <SelectField id="c-type" label={c.type} required options={types} value={d.type} onChange={(v) => set('type')(v ?? 'client')} />
+        <TextField id="c-city" label={c.city} value={d.city} onChange={set('city')} error={errors.city} autoFocus={focus === 'city'} />
+      </div>
+      {showCommission && (
+        <div className="g2 create-row">
+          <TextField id="c-commission" label={c.commission} inputMode="decimal" value={d.commissionPercent} onChange={set('commissionPercent')} error={errors.commissionPercent} />
+        </div>
+      )}
+      {!existing && <CustomFieldInputs object="contact" value={custom} onChange={(v) => { markDirty(true); setCustom(v); }} error={customError} />}
+      <div className="folds">
+        <details className="fold" open={billing || undefined}>
+          <summary><span className="fold-title">{c.foldBilling}</span><span className="t-detail fill">{[c.address, c.state, c.gstin].join(' · ')}</span><ChevronDownIcon label="" size="small" /></summary>
+          <div className="vstack">
+            <TextAreaField id="c-address" label={c.address} rows={2} value={d.address} onChange={set('address')} error={errors.address} autoFocus={focus === 'address'} />
+            <div className="g2 create-row">
+              <SelectField id="c-state" label={c.state} options={states} value={d.state || null} onChange={set('state')} clearable />
+              <TextField id="c-gstin" label={c.gstin} value={d.gstin} onChange={set('gstin')} error={errors.gstin} hint={c.gstinHint} autoFocus={focus === 'gstin'} />
+            </div>
+          </div>
+        </details>
+        <details className="fold" open={more || undefined}>
+          <summary><span className="fold-title">{c.foldMore}</span><span className="t-detail fill">{[c.altPhone, c.owner, c.notes].join(' · ')}</span><ChevronDownIcon label="" size="small" /></summary>
+          <div className="vstack">
+            <div className="g2 create-row">
+              <TextField id="c-alt" label={c.altPhone} type="tel" inputMode="tel" value={d.altPhone} onChange={set('altPhone')} error={errors.altPhone} autoFocus={focus === 'altPhone'} />
+              <PersonField id="c-owner" label={c.owner} value={d.ownerId || null} onChange={set('ownerId')} clearable />
+            </div>
+            <TextAreaField id="c-notes" label={c.notes} rows={3} value={d.notes} onChange={set('notes')} error={errors.notes} autoFocus={focus === 'notes'} />
+          </div>
+        </details>
+      </div>
+      <div className="create-foot">
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        {onAnother && <Button onClick={() => void save(false, true)} isDisabled={saving}>{labels.leads.createAnother}</Button>}
+        <Button type="submit" appearance="primary" isLoading={saving}>{existing ? labels.common.save : c.createBtn}</Button>
+      </div>
+    </form>
   );
 }
 

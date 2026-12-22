@@ -109,7 +109,7 @@ export const dealActivity = pgTable(
     dealId: uuid('deal_id')
       .notNull()
       .references(() => deal.id, { onDelete: 'cascade' }),
-    type: text('type').$type<'note' | 'created' | 'stage' | 'owner' | 'value' | 'whatsapp' | 'email'>().notNull(),
+    type: text('type').$type<'note' | 'call' | 'meeting' | 'created' | 'stage' | 'owner' | 'value' | 'whatsapp' | 'email'>().notNull(),
     body: text('body').notNull().default(''),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()

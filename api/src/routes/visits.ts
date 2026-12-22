@@ -14,6 +14,7 @@ import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVi
 import { isGoogleMapsUrl, metres, placeVisit } from '../lib/geo.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { loadContact } from './contacts.js';
 import { normalizePhone } from '../lib/phone.js';
 import { changedElsewhere, mergeEdit, sameValue, type FieldClash } from '../lib/merge-edit.js';
 import { capturedAt, hasChangeId } from '../lib/sent-changes.js';
@@ -42,6 +43,10 @@ const canSee = (ctx: WorkspaceContext, v: { assignedTo: string | null; createdBy
   sees(ctx, v.assignedTo, v.createdBy);
 const scope = (ctx: WorkspaceContext) =>
   among(ctx, siteVisit.assignedTo, siteVisit.createdBy);
+
+/** A person's visits: booked on them, or on any of their leads, deals and projects. */
+export const visitOfContact = (contactId: string) =>
+  sql`(${siteVisit.contactId} = ${contactId} or ${siteVisit.leadId} in (select id from lead where contact_id = ${contactId}) or ${siteVisit.dealId} in (select id from deal where contact_id = ${contactId}) or ${siteVisit.projectId} in (select id from project where contact_id = ${contactId}))`;
 
 async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   const [m] = await db
@@ -79,6 +84,7 @@ const visitFields = {
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
   projectId: z.uuid().nullish(),
+  contactId: z.uuid().nullish(),
   contactName: z.string().trim().max(120).optional(),
   contactPhone: phone,
   purpose: z.enum(purposeKeys),
@@ -141,6 +147,7 @@ export async function visitRoutes(app: FastifyInstance) {
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
         projectId: z.uuid().optional(),
+        contactId: z.uuid().optional(),
         q: z.string().trim().max(100).optional(),
         /** One day's visits (India date), for the day route. */
         day: z.iso.date().optional(),
@@ -158,6 +165,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (q.leadId) filters.push(eq(siteVisit.leadId, q.leadId));
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
     if (q.projectId) filters.push(eq(siteVisit.projectId, q.projectId));
+    if (q.contactId) filters.push(visitOfContact(q.contactId));
     // Today is today only; visits from earlier days still not done are their own Overdue view (Salesforce, HubSpot).
     if (q.day) q.range = 'all';
     if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
@@ -235,6 +243,17 @@ export async function visitRoutes(app: FastifyInstance) {
       address = address ?? ([l.locality, l.city].filter(Boolean).join(', ') || null);
       // The enquiry's flat type carries onto the visit.
       if (!body.bhk && l.configuration) body.bhk = l.configuration;
+    }
+    // Booked straight from the person in Contacts: their name, phone and address fill in what the visit does not say.
+    if (body.contactId) {
+      const person = await loadContact(ctx, body.contactId);
+      contactName = contactName || person.name;
+      contactPhone = contactPhone ?? person.phone;
+      address = address ?? ([person.address, person.city].filter(Boolean).join(', ') || null);
+    } else {
+      // Otherwise the visit still belongs to the person behind the project, deal or lead.
+      const r = await db.execute(sql`select coalesce((select contact_id from project where id = ${body.projectId ?? null}::uuid), (select contact_id from deal where id = ${body.dealId ?? null}::uuid), (select contact_id from lead where id = ${leadId}::uuid)) as id`);
+      body.contactId = (r.rows[0] as { id: string | null } | undefined)?.id ?? null;
     }
     if (!contactName) throw badRequest('Enter who you are visiting.');
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;

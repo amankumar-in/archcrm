@@ -6,7 +6,7 @@ import { ErrorNotice, Panel } from '../../components/common';
 import { SelectField } from '../../components/fields';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
-import { inr2 } from '../../lib/quotations';
+import { inr2, inrSigned } from '../../lib/quotations';
 import { labels } from '../../labels';
 
 const t = labels.clientStatement;
@@ -68,7 +68,7 @@ export function ClientStatement({ contactId }: { contactId: string }) {
                   <th scope="row">{t.opening}</th>
                   <td />
                   <td />
-                  <td className="num">{inr2(q.data.opening)}</td>
+                  <td className="num">{inrSigned(q.data.opening)}</td>
                 </tr>
                 {q.data.rows.map((x, i) => (
                   <tr key={i}>
@@ -76,15 +76,15 @@ export function ClientStatement({ contactId }: { contactId: string }) {
                     <td>{x.token ? <Link to={`/inv/${x.token}`} target="_blank">{refText(x)}</Link> : refText(x)}</td>
                     <td className="num">{x.debit ? inr2(x.debit) : ''}</td>
                     <td className="num">{x.credit ? inr2(x.credit) : ''}</td>
-                    <td className="num">{inr2(x.balance)}</td>
+                    <td className="num">{inrSigned(x.balance)}</td>
                   </tr>
                 ))}
                 <tr>
                   <td />
-                  <th scope="row" className="strong">{t.closing}</th>
+                  <th scope="row" className="strong">{q.data.closing < 0 ? t.inAdvance : t.closing}</th>
                   <td />
                   <td />
-                  <td className="num strong">{inr2(q.data.closing)}</td>
+                  <td className="num strong">{inrSigned(Math.abs(q.data.closing))}</td>
                 </tr>
               </tbody>
             </table>

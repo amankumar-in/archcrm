@@ -12,6 +12,7 @@ import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { formatDateTime, fromLocalInput, isOverdue, toLocalInput} from '../../lib/leads';
 import { priorityAppearance, type Task } from '../../lib/tasks';
+import { WhenChips } from '../../components/WhenChips';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -29,7 +30,7 @@ export function useRefreshTasks() {
 }
 
 /** One-line quick add: title, due and (optionally) who. Links to a lead or deal when given. */
-export function QuickAddTask({ leadId, dealId, contactId, projectId, onDone }: { leadId?: string; dealId?: string; contactId?: string; projectId?: string; onDone?: () => void }) {
+export function QuickAddTask({ leadId, dealId, contactId, projectId, onDone, onCancel }: { leadId?: string; dealId?: string; contactId?: string; projectId?: string; onDone?: () => void; onCancel?: () => void }) {
   const { user, can } = useSession();
   const refresh = useRefreshTasks();
   const [title, setTitle] = useState('');
@@ -62,11 +63,12 @@ export function QuickAddTask({ leadId, dealId, contactId, projectId, onDone }: {
       <ErrorNotice error={error} />
       <div className="task-add-row">
         <div className="task-add-title">
-          <Textfield aria-label={t.placeholder} placeholder={t.placeholder} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
+          <Textfield autoFocus={Boolean(onCancel)} aria-label={t.placeholder} placeholder={t.placeholder} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
         </div>
-        <TextField id={`task-due-${leadId ?? dealId ?? contactId ?? projectId ?? 'list'}`} label={t.due} type="datetime-local" value={due} onChange={setDue} />
+        <WhenChips small id={`task-due-${leadId ?? dealId ?? contactId ?? projectId ?? 'list'}`} label={t.due} value={due} onChange={setDue} />
         <PersonField id={`task-assignee-${leadId ?? dealId ?? contactId ?? projectId ?? 'list'}`} label={t.assignedTo} value={assignee} onChange={setAssignee} />
         <div className="task-add-submit">
+          {onCancel && <Button appearance="subtle" onClick={onCancel}>{labels.common.cancel}</Button>}
           <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!title.trim()}>{t.add}</Button>
         </div>
       </div>
@@ -188,7 +190,7 @@ export function TaskList({ tasks, showLinks = true, emptyText = t.empty }: { tas
                   </Button>
                 )}
                 {task.priority !== 'normal' && <Lozenge appearance={priorityAppearance[task.priority]}>{t.priorities[task.priority]}</Lozenge>}
-                {showLinks && task.leadId && <Link to={`/app/leads/${task.leadId}`} className="task-link">{task.leadName}</Link>}
+                {showLinks && task.leadId && !task.dealId && <Link to={`/app/leads/${task.leadId}`} className="task-link">{task.leadName}</Link>}
                 {showLinks && task.dealId && <Link to={`/app/pipeline/${task.dealId}`} className="task-link">{task.dealName}</Link>}
               </span>
             </li>

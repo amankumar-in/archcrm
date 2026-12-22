@@ -277,7 +277,7 @@ export const statusAppearance: Record<string, 'default' | 'inprogress' | 'succes
 export function useNewQuote() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  return async (from: { dealId?: string; leadId?: string; projectId?: string; visitId?: string; changeOrderId?: string } = {}) => {
+  return async (from: { dealId?: string; leadId?: string; projectId?: string; visitId?: string; contactId?: string; changeOrderId?: string } = {}) => {
     const res = await api<{ quotation: { id: string } }>('/api/quotations', { method: 'POST', json: from });
     await queryClient.invalidateQueries({ queryKey: ['quotations'] });
     navigate(`/app/quotations/${res.quotation.id}`);

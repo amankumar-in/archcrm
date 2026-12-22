@@ -413,7 +413,7 @@ export const hi: Translation = {
     duration: 'कितनी देर (मिनट)',
     address: 'साइट का पता',
     mapsUrl: 'Google Maps लिंक',
-    addressFromLead: (area: string) => `ख़ाली छोड़ने पर लीड का इलाक़ा लिया जाएगा: ${area}.`,
+    addressFrom: (address: string) => `दर्ज पता: ${address}`,
     mapsHint: 'Google Maps में जगह खोलें, Share दबाएँ, और लिंक यहाँ चिपकाएँ।',
     assignedTo: 'किसको दी',
     instructions: 'विज़िट के लिए निर्देश',

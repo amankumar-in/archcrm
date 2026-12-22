@@ -451,7 +451,7 @@ export function DataTable<R>({
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-end"
       shouldRenderToParent
-      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" spacing="compact" icon={trigger === 'add' ? AddIcon : SettingsIcon} label={t.columns} />}
+      trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => trigger === 'add' ? <IconButton {...props} ref={triggerRef} appearance="subtle" spacing="compact" icon={AddIcon} label={t.columns} /> : <Button {...props} ref={triggerRef} spacing="compact" iconBefore={SettingsIcon}>{t.columnsShort}</Button>}
     >
       <DropdownItemCheckboxGroup id={`${id}-columns-${trigger}`} title={t.columns}>
         {columns
@@ -478,7 +478,7 @@ export function DataTable<R>({
           shouldRenderToParent
           trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
             <Button {...props} ref={triggerRef} spacing="compact" iconAfter={(state.sort ?? defaultSort)?.dir === -1 ? SortDescIcon : SortAscIcon}>
-              {state.sort ? (byKey.get(state.sort.key)?.label ?? '') : defaultSort ? (byKey.get(defaultSort.key)?.label ?? '') : t.notSorted}
+              {state.sort || defaultSort ? t.sortedBy(byKey.get((state.sort ?? defaultSort)!.key)?.label ?? '') : t.sort}
             </Button>
           )}
         >
@@ -662,7 +662,6 @@ export function DataTable<R>({
           );
         })}
         <span className="spacer" />
-        <span className="t-detail">{t.sortedByLabel}</span>
         {SORT_MENU}
         {GROUP_MENU}
         {columnsMenu('icon')}

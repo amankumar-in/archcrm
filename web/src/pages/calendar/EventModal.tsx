@@ -45,6 +45,8 @@ export interface EventDefaults {
   dealId?: string | null;
   title?: string;
   leadLabel?: string;
+  /** People in Contacts to put on the meeting. */
+  guests?: Array<{ id: string; name: string }>;
   /** End time picked by dragging across the grid. */
   endTime?: string;
   type?: string;
@@ -264,7 +266,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
       visibility: 'default',
       timeZone: HOME_ZONE,
       reminders: [{ n: '30', unit: 'minutes' }],
-      guestContacts: [],
+      guestContacts: defaults.guests ?? [],
       noClientReminder: false,
     };
   });

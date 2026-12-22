@@ -48,6 +48,7 @@ export function HsRecord({
   strip,
   lead,
   hub = false,
+  bare = false,
 }: {
   back: { to: string; label: string };
   highlight: ReactNode;
@@ -71,6 +72,8 @@ export function HsRecord({
    * section takes the full width unless it brings a side column.
    */
   hub?: boolean;
+  /** The section brings its own cards, so it is not put inside another one. */
+  bare?: boolean;
 }) {
   const isMobile = useIsMobile();
   const [phoneTab, setPhoneTab] = useState<'activity' | 'associations' | 'about'>('activity');
@@ -82,7 +85,7 @@ export function HsRecord({
     <div className="rec-acts" role="group" aria-label={h.actions}>
       {buttons.map((b) =>
         b.href ? (
-          <LinkButton key={b.key} href={b.disabled ? '#' : b.href} target={b.external ? '_blank' : undefined} isDisabled={b.disabled} iconBefore={b.icon} title={b.disabled ? b.disabledReason : undefined}>
+          <LinkButton key={b.key} href={b.disabled ? '#' : b.href} onClick={b.onClick} target={b.external ? '_blank' : undefined} isDisabled={b.disabled} iconBefore={b.icon} title={b.disabled ? b.disabledReason : undefined}>
             {b.label}
           </LinkButton>
         ) : (
@@ -131,15 +134,24 @@ export function HsRecord({
     </div>
   );
 
+  const work = bare ? (
+    <div className="rec-main">{main}</div>
+  ) : (
+    <section className="card rec-card">
+      <div className="rec-body">{main}</div>
+    </section>
+  );
+
   if (isMobile) {
     // One column: who it is, what you can do, where the job stands, then one wrapped row of sections.
     const first = allTabs[0];
-    const chips: Array<{ key: string; label: string; count?: number }> = hub
+    const chips: Array<{ key: string; label: string; count?: number }> = hub && !bare
       ? allTabs
       : [
           { key: first?.key ?? 'activity', label: first?.label ?? h.phoneTabs.activity },
           { key: '~about', label: h.phoneTabs.about },
-          { key: '~related', label: h.phoneTabs.associations },
+          // A record made of cards keeps its details and linked cards together under Details.
+          ...(bare ? [] : [{ key: '~related', label: h.phoneTabs.associations }]),
           ...allTabs.slice(1),
         ];
     const shown = phoneTab === 'about' ? '~about' : phoneTab === 'associations' ? '~related' : active;
@@ -178,7 +190,10 @@ export function HsRecord({
               aria-selected={shown === c.key}
               className={shown === c.key ? 'chip is-on' : 'chip'}
               onClick={() => {
-                if (c.key === '~about') return setPhoneTab('about');
+                if (c.key === '~about') {
+                  if (bare && first) onTab(first.key);
+                  return setPhoneTab('about');
+                }
                 if (c.key === '~related') return setPhoneTab('associations');
                 setPhoneTab('activity');
                 onTab(c.key);
@@ -192,10 +207,8 @@ export function HsRecord({
         {phoneTab === 'activity' && (
           <>
             {active === first?.key && lead}
-            <section className="card rec-card">
-              <div className="rec-body">{main}</div>
-            </section>
-            {hub && (about || right) && (
+            {work}
+            {hub && !bare && (about || right) && (
               <div className="rec-side">
                 {about}
                 {right}
@@ -204,7 +217,7 @@ export function HsRecord({
           </>
         )}
         {phoneTab === 'associations' && <div className="rec-side">{right}</div>}
-        {phoneTab === 'about' && <div className="rec-side">{about}</div>}
+        {phoneTab === 'about' && <div className="rec-side">{about}{bare && right}</div>}
           </>
         )}
       </div>
@@ -232,10 +245,14 @@ export function HsRecord({
       <div className="rec-cols">
         <div className="rec-main">
           {!hub && lead}
-          <section className="card rec-card">
-            {!hub && tabs.length > 1 && tabRow}
-            <div className="rec-body">{main}</div>
-          </section>
+          {bare && hub ? (
+            work
+          ) : (
+            <section className="card rec-card">
+              {!hub && tabs.length > 1 && tabRow}
+              <div className="rec-body">{main}</div>
+            </section>
+          )}
         </div>
         {side && sideOpen && (
           <aside className="rec-side">

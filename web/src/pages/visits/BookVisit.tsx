@@ -39,6 +39,9 @@ function firstSlot(): { day: string; time: string } {
 }
 
 export interface VisitFor {
+  /** Booked from a person in Contacts, who may have several jobs: `works` lets you say which one it is for. */
+  contactId?: string;
+  works?: Array<{ leadId?: string; dealId?: string; projectId?: string; name: string; address?: string | null }>;
   leadId?: string;
   dealId?: string;
   projectId?: string;
@@ -77,6 +80,10 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
+  // With one job there is nothing to ask; with several, the running one is picked and can be changed.
+  const works = target.works ?? [];
+  const [work, setWork] = useState(works.length ? '0' : '');
+  const job = works[Number(work || -1)];
   const set = <K extends keyof typeof f>(k: K) => (value: (typeof f)[K] | null) => {
     markDirty(true);
     setF((s) => ({ ...s, [k]: value ?? '' }));
@@ -103,14 +110,15 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         method: 'POST',
         quiet: true,
         json: {
-          leadId: target.leadId,
-          dealId: target.dealId,
-          projectId: target.projectId,
+          contactId: target.contactId,
+          leadId: target.leadId ?? job?.leadId,
+          dealId: target.dealId ?? job?.dealId,
+          projectId: target.projectId ?? job?.projectId,
           purpose: f.purpose,
           noClientReminder: !f.remind,
           scheduledAt: at.toISOString(),
           durationMinutes: Number(f.minutes) || 60,
-          address: f.address.trim() || target.area || undefined,
+          address: f.address.trim() || (job?.projectId ? undefined : target.area) || undefined,
           mapsUrl: f.mapsUrl || undefined,
           assignedTo: f.assignedTo || null,
           instructions: f.instructions || undefined,
@@ -124,6 +132,7 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         queryClient.invalidateQueries({ queryKey: ['visits'] }),
         queryClient.invalidateQueries({ queryKey: ['journey'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+        ...(target.contactId ? [queryClient.invalidateQueries({ queryKey: ['contact', target.contactId] })] : []),
         ...(target.leadId ? [queryClient.invalidateQueries({ queryKey: ['lead', target.leadId] })] : []),
         ...(target.dealId ? [queryClient.invalidateQueries({ queryKey: ['deal', target.dealId] })] : []),
       ]);
@@ -174,6 +183,17 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         </span>
         {errors.scheduledAt && <span className="field-error" role="alert">{errors.scheduledAt}</span>}
       </div>
+      {works.length > 0 && (
+        <div className="field" role="group" aria-labelledby="bv-work">
+          <span className="field-label" id="bv-work">{b.work}</span>
+          <span className="chips">
+            {works.map((w, i) => (
+              <button key={w.projectId ?? w.dealId ?? w.leadId} type="button" className="chip" aria-pressed={work === String(i)} onClick={() => setWork(String(i))}>{w.name}</button>
+            ))}
+            <button type="button" className="chip" aria-pressed={work === ''} onClick={() => setWork('')}>{b.noWork}</button>
+          </span>
+        </div>
+      )}
       <div className="field" role="group" aria-labelledby="bv-purpose">
         <span className="field-label" id="bv-purpose">{v.purpose} <span className="required" aria-hidden="true">*</span></span>
         <span className="chips">
@@ -195,7 +215,7 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         </span>
       </div>
       <div className="g2 create-row">
-        <TextAreaField id="bv-address" label={v.address} rows={3} value={f.address} onChange={set('address')} hint={target.area && !f.address.trim() ? v.addressFromLead(target.area) : undefined} error={errors.address} />
+        <TextAreaField id="bv-address" label={v.address} rows={3} value={f.address} onChange={set('address')} hint={!f.address.trim() && (job?.address || target.area) ? v.addressFrom(job?.address || target.area!) : undefined} error={errors.address} />
         <div className="vstack">
           <PersonField id="bv-assigned" label={v.assignedTo} value={f.assignedTo || null} onChange={set('assignedTo')} clearable />
           <TextField id="bv-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
@@ -213,7 +233,7 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
           </div>
         </details>
         <details className="fold">
-          <summary><span className="fold-title">{b.property}</span><span className="t-detail fill">{f.bhk ? `${v.bhk}: ${configurations.find((c) => c.key === f.bhk)?.label ?? f.bhk}` : b.propertyEmpty(v.bhk)}</span><ChevronDownIcon label="" size="small" /></summary>
+          <summary><span className="fold-title">{b.property}</span><span className="t-detail fill">{f.bhk ? `${v.bhk}: ${configurations.find((c) => c.key === f.bhk)?.label ?? f.bhk}` : ''}</span><ChevronDownIcon label="" size="small" /></summary>
           <div className="g2 create-row">
             <SelectField id="bv-bhk" label={v.bhk} options={configurations.map((c) => ({ key: c.key, label: c.label }))} value={f.bhk || null} onChange={set('bhk')} clearable />
           </div>
@@ -230,7 +250,7 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         </div>
       )}
       <div className="create-foot">
-        <span className="t-detail fill bv-after">{b.after}</span>
+        <span className="fill" />
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button type="submit" appearance="primary" isLoading={saving}>{b.book}</Button>
       </div>

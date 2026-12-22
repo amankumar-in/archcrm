@@ -113,22 +113,28 @@ export function LeadFormPage() {
 }
 
 /** The create panel on the Leads page (HubSpot's right-side "Create lead"): Create, Create and add another, Cancel. */
-export function LeadCreatePanel({ onClose }: { onClose: () => void }) {
+export interface LeadPerson { name: string; phone?: string | null; altPhone?: string | null; email?: string | null; city?: string | null }
+
+/** `person`: opened from someone already in Contacts, whose details are filled in. */
+export function LeadCreatePanel({ onClose, person }: { onClose: () => void; person?: LeadPerson }) {
   const options = useLeadOptions();
   const members = useMembers();
   return (
     <CreatePanel title={l.newTitle} intro={labels.leadNew.intro} onClose={onClose}>
-      {(round, another) => (options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} panel={{ onClose, onAnother: another }} />)}
+      {(round, another) => (options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} person={round === 0 ? person : undefined} panel={{ onClose, onAnother: another }} />)}
     </CreatePanel>
   );
 }
 
-function LeadForm({ lead, referredName, panel }: { lead?: Lead; referredName?: string | null; panel?: { onClose: () => void; onAnother: () => void } }) {
+function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; lead?: Lead; referredName?: string | null; panel?: { onClose: () => void; onAnother: () => void } }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, workspace } = useSession();
   const options = useLeadOptions().data!;
-  const [draft, setDraft] = useState<Draft>(() => fromLead(lead, user?.id, workspace?.city));
+  const [draft, setDraft] = useState<Draft>(() => {
+    const start = fromLead(lead, user?.id, workspace?.city);
+    return person ? { ...start, name: person.name, phone: person.phone ?? '', altPhone: person.altPhone ?? '', email: person.email ?? '', city: person.city ?? start.city } : start;
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
