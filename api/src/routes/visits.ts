@@ -10,10 +10,12 @@ import { z } from 'zod';
 import { configurations } from '../modules/lead-options.js';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, user, warrantyClaim } from '../db/schema/index.js';
+import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, siteVisitNote, user, warrantyClaim } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
+import { changedElsewhere, mergeEdit, sameValue, type FieldClash } from '../lib/merge-edit.js';
+import { capturedAt, hasChangeId } from '../lib/sent-changes.js';
 
 export const visitPurposes = [
   { key: 'measurement', label: 'Measurement and survey' },
@@ -130,8 +132,9 @@ const reopenClaim = (visitId: string) => db.update(warrantyClaim).set({ status: 
 const resultText: Record<string, string> = { measured: 'measured', partly_measured: 'partly measured', client_absent: 'client not available', rescheduled: 'rescheduled', site_not_ready: 'site not ready', cancelled: 'cancelled' };
 
 async function logOnLead(ctx: WorkspaceContext, leadId: string | null, body: string) {
-  if (!leadId) return;
-  await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId, type: 'note', body, createdBy: ctx.user.id });
+  if (!leadId) return null;
+  const [row] = await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId, type: 'note', body, createdBy: ctx.user.id }).returning({ id: leadActivity.id });
+  return row?.id ?? null;
 }
 
 export async function visitRoutes(app: FastifyInstance) {
@@ -298,12 +301,19 @@ export async function visitRoutes(app: FastifyInstance) {
     const area = (r: typeof siteRoom.$inferSelect) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0);
     const areas = { carpetSqft: Math.round(rooms.filter((r) => r.inCarpet).reduce((x, r) => x + area(r), 0)), floorSqft: Math.round(rooms.reduce((x, r) => x + area(r), 0)) };
     const features = rooms.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, rooms.map((r) => r.id))).orderBy(asc(siteRoomFeature.position), asc(siteRoomFeature.createdAt)) : [];
+    const notes = await db
+      .select({ id: siteVisitNote.id, body: siteVisitNote.body, createdBy: siteVisitNote.createdBy, authorName: user.name, createdAt: siteVisitNote.createdAt, updatedAt: siteVisitNote.updatedAt })
+      .from(siteVisitNote)
+      .leftJoin(user, eq(user.id, siteVisitNote.createdBy))
+      .where(eq(siteVisitNote.visitId, visit.id))
+      .orderBy(desc(siteVisitNote.createdAt));
     // How far apart check-in and check-out were, in metres (Buildertrend's time clock with GPS).
     const moved = visit.checkInLat != null && visit.checkInLng != null && visit.checkOutLat != null && visit.checkOutLng != null ? Math.round(metres(visit.checkInLat, visit.checkInLng, visit.checkOutLat, visit.checkOutLng)) : null;
     return {
       visit: { ...visit, address: cleanAddress(visit.address), assignedName: assigned?.name ?? null, checkMovedM: moved },
       rooms: rooms.map((r) => ({ ...r, features: features.filter((f) => f.roomId === r.id) })),
       areas,
+      notes,
       lead: linkedLead ?? null,
       deal: linkedDeal ?? null,
     };
@@ -318,7 +328,11 @@ export async function visitRoutes(app: FastifyInstance) {
     const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'site_visit', customIn, current.custom);
     if (customNext) await db.update(siteVisit).set({ custom: customNext }).where(eq(siteVisit.id, current.id));
     if (body.assignedTo) await assertActiveMember(ctx, body.assignedTo);
-    const { scheduledAt, ...rest } = body;
+    const { base, force } = editOf(request.body);
+    const merged = mergeEdit(current, body, base, force);
+    if (merged.clashes.length) throw clash(merged.clashes);
+    const { scheduledAt, ...rest } = merged.set as typeof body;
+    if (!Object.values(merged.set).some((x) => x !== undefined)) return { visit: customNext ? { ...current, custom: customNext } : current };
     const [updated] = await db
       .update(siteVisit)
       .set({ ...rest, ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}) })
@@ -327,9 +341,9 @@ export async function visitRoutes(app: FastifyInstance) {
     if (scheduledAt && new Date(scheduledAt).getTime() !== current.scheduledAt.getTime()) {
       await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} moved to ${istDateTime.format(new Date(scheduledAt))}`);
     }
-    if (body.status && body.status !== current.status && body.status !== 'scheduled') {
+    if (rest.status && rest.status !== current.status && rest.status !== 'scheduled') {
       await reopenClaim(current.id);
-      await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} ${body.status === 'cancelled' ? 'cancelled' : 'marked as client not available'}`);
+      await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} ${rest.status === 'cancelled' ? 'cancelled' : 'marked as client not available'}`);
     }
     return { visit: updated };
   });
@@ -339,11 +353,17 @@ export async function visitRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'site_visits.edit');
     const current = await loadVisit(ctx, request.params.id);
-    if (current.status !== 'scheduled') throw badRequest('This visit is not waiting for a check-in.');
-    const body = z.object({ lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional() }).parse(request.body ?? {});
+    const body = z.object({ lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(), force: z.boolean().optional() }).parse(request.body ?? {});
+    const at = capturedAt(request);
+    if (current.status !== 'scheduled') {
+      if (!hasChangeId(request)) throw badRequest('This visit is not waiting for a check-in.');
+      // The same check-in again after a lost answer.
+      if (closeTo(current.checkInAt, at)) return { visit: current };
+      if (!body.force) throw changedElsewhere(statusNow(current), { kind: 'closed', canForce: true, current: visitState(current) });
+    }
     const [updated] = await db
       .update(siteVisit)
-      .set({ status: 'checked_in', checkInAt: now(), checkInLat: body.lat ?? null, checkInLng: body.lng ?? null })
+      .set({ status: current.status === 'completed' ? 'completed' : 'checked_in', checkInAt: at, checkInLat: body.lat ?? null, checkInLng: body.lng ?? null })
       .where(eq(siteVisit.id, current.id))
       .returning();
     return { visit: updated };
@@ -353,9 +373,15 @@ export async function visitRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'site_visits.edit');
     const current = await loadVisit(ctx, request.params.id);
-    if (current.status === 'completed' || current.status === 'cancelled') throw badRequest('This visit is already closed.');
+    const at = capturedAt(request);
+    const { force } = editOf(request.body);
+    if (current.status === 'completed' || current.status === 'cancelled') {
+      if (!hasChangeId(request)) throw badRequest('This visit is already closed.');
+      if (closeTo(current.checkOutAt, at)) return { visit: current, next: null };
+      if (!force) throw changedElsewhere(statusNow(current), { kind: 'closed', canForce: true, current: visitState(current) });
+    }
     // A visit can only be completed once it has started: checked in, or its time has come.
-    if (current.status !== 'checked_in' && current.scheduledAt.getTime() > nowMs() + 30 * 60 * 1000) {
+    if (current.status !== 'checked_in' && current.scheduledAt.getTime() > at.getTime() + 30 * 60 * 1000) {
       throw badRequest('This visit is in the future. Check in when you reach the site, or reschedule it.');
     }
     const body = z
@@ -371,7 +397,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (body.result === 'rescheduled' && !body.rescheduleAt) throw badRequest('Pick the new date and time for the visit.');
     const [updated] = await db
       .update(siteVisit)
-      .set({ status: body.result === 'cancelled' ? 'cancelled' : body.result === 'client_absent' ? 'no_show' : 'completed', result: body.result, checkOutAt: now(), checkOutLat: body.lat ?? null, checkOutLng: body.lng ?? null, checkInAt: current.checkInAt ?? now(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
+      .set({ status: body.result === 'cancelled' ? 'cancelled' : body.result === 'client_absent' ? 'no_show' : 'completed', result: body.result, checkOutAt: at, checkOutLat: body.lat ?? null, checkOutLng: body.lng ?? null, checkInAt: current.checkInAt ?? at, outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
       .where(eq(siteVisit.id, current.id))
       .returning();
     const rooms = await db.select({ id: siteRoom.id }).from(siteRoom).where(eq(siteRoom.visitId, current.id));
@@ -416,8 +442,13 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.edit');
     const visit = await loadVisit(ctx, request.params.id);
     const body = roomBody.parse(request.body);
+    const id = clientId(request.body);
+    if (id) {
+      const [have] = await db.select().from(siteRoom).where(eq(siteRoom.id, id));
+      if (have) return sameParent(have.visitId === visit.id) && { room: have };
+    }
     const [max] = await db.select({ value: sql<number>`coalesce(max(${siteRoom.position}), -1)::int` }).from(siteRoom).where(eq(siteRoom.visitId, visit.id));
-    const [room] = await db.insert(siteRoom).values({ ...body, visitId: visit.id, position: (max?.value ?? -1) + 1 }).returning();
+    const [room] = await db.insert(siteRoom).values({ ...body, ...(id ? { id } : {}), visitId: visit.id, position: (max?.value ?? -1) + 1 }).returning();
     return reply.code(201).send({ room });
   });
 
@@ -427,9 +458,25 @@ export async function visitRoutes(app: FastifyInstance) {
     const visit = await loadVisit(ctx, request.params.id);
     const roomId = z.uuid().parse(request.params.roomId);
     const body = roomBody.partial().parse(request.body);
-    const [room] = await db.update(siteRoom).set(body).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id))).returning();
-    if (!room) throw notFound('Room');
-    return { room };
+    const { base, force } = editOf(request.body);
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id))).for('update');
+      if (!current) {
+        if (!base) throw notFound('Room');
+        const whole = roomBody.safeParse(request.body);
+        if (!force || !whole.success) throw changedElsewhere('Someone else deleted this room.', { kind: 'deleted', canForce: whole.success });
+        // Keep mine: the room comes back with these sizes.
+        const [max] = await tx.select({ value: sql<number>`coalesce(max(${siteRoom.position}), -1)::int` }).from(siteRoom).where(eq(siteRoom.visitId, visit.id));
+        const [back] = await tx.insert(siteRoom).values({ ...whole.data, id: roomId, visitId: visit.id, position: (max?.value ?? -1) + 1 }).onConflictDoNothing().returning();
+        if (!back) throw notFound('Room');
+        return { room: back };
+      }
+      const { set, clashes } = mergeEdit(current, body, base, force);
+      if (clashes.length) throw clash(clashes);
+      if (!Object.keys(set).length) return { room: current };
+      const [room] = await tx.update(siteRoom).set(set).where(eq(siteRoom.id, current.id)).returning();
+      return { room };
+    });
   });
 
   app.delete<{ Params: { id: string; roomId: string } }>('/api/site-visits/:id/rooms/:roomId', async (request, reply) => {
@@ -437,6 +484,12 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.edit');
     const visit = await loadVisit(ctx, request.params.id);
     const roomId = z.uuid().parse(request.params.roomId);
+    const { base, force } = editOf(request.body);
+    if (base && !force) {
+      const [current] = await db.select().from(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id)));
+      const clashes = changedSince(current, base);
+      if (clashes.length) throw changedElsewhere('Someone else changed this room after you saw it.', { kind: 'edited', canForce: true, clashes });
+    }
     await db.delete(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id)));
     return reply.code(204).send();
   });
@@ -464,8 +517,13 @@ export async function visitRoutes(app: FastifyInstance) {
     const visit = await loadVisit(ctx, request.params.id);
     const room = await loadRoom(visit.id, request.params.roomId);
     const body = featureBody.parse(request.body);
+    const id = clientId(request.body);
+    if (id) {
+      const [have] = await db.select().from(siteRoomFeature).where(eq(siteRoomFeature.id, id));
+      if (have) return sameParent(have.roomId === room.id) && { feature: have };
+    }
     const [max] = await db.select({ value: sql<number>`coalesce(max(${siteRoomFeature.position}), -1)::int` }).from(siteRoomFeature).where(eq(siteRoomFeature.roomId, room.id));
-    const [feature] = await db.insert(siteRoomFeature).values({ ...body, roomId: room.id, position: (max?.value ?? -1) + 1 }).returning();
+    const [feature] = await db.insert(siteRoomFeature).values({ ...body, ...(id ? { id } : {}), roomId: room.id, position: (max?.value ?? -1) + 1 }).returning();
     return reply.code(201).send({ feature });
   });
 
@@ -475,9 +533,25 @@ export async function visitRoutes(app: FastifyInstance) {
     const visit = await loadVisit(ctx, request.params.id);
     const room = await loadRoom(visit.id, request.params.roomId);
     const body = featureBody.partial().parse(request.body);
-    const [feature] = await db.update(siteRoomFeature).set(body).where(and(eq(siteRoomFeature.id, z.uuid().parse(request.params.featureId)), eq(siteRoomFeature.roomId, room.id))).returning();
-    if (!feature) throw notFound('Opening');
-    return { feature };
+    const { base, force } = editOf(request.body);
+    const featureId = z.uuid().parse(request.params.featureId);
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(siteRoomFeature).where(and(eq(siteRoomFeature.id, featureId), eq(siteRoomFeature.roomId, room.id))).for('update');
+      if (!current) {
+        if (!base) throw notFound('Opening');
+        const whole = featureBody.safeParse(request.body);
+        if (!force || !whole.success) throw changedElsewhere('Someone else deleted this opening or fitting.', { kind: 'deleted', canForce: whole.success });
+        const [max] = await tx.select({ value: sql<number>`coalesce(max(${siteRoomFeature.position}), -1)::int` }).from(siteRoomFeature).where(eq(siteRoomFeature.roomId, room.id));
+        const [back] = await tx.insert(siteRoomFeature).values({ ...whole.data, id: featureId, roomId: room.id, position: (max?.value ?? -1) + 1 }).onConflictDoNothing().returning();
+        if (!back) throw notFound('Opening');
+        return { feature: back };
+      }
+      const { set, clashes } = mergeEdit(current, body, base, force);
+      if (clashes.length) throw clash(clashes);
+      if (!Object.keys(set).length) return { feature: current };
+      const [feature] = await tx.update(siteRoomFeature).set(set).where(eq(siteRoomFeature.id, current.id)).returning();
+      return { feature };
+    });
   });
 
   app.delete<{ Params: { id: string; roomId: string; featureId: string } }>('/api/site-visits/:id/rooms/:roomId/features/:featureId', async (request, reply) => {
@@ -485,10 +559,104 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.edit');
     const visit = await loadVisit(ctx, request.params.id);
     const room = await loadRoom(visit.id, request.params.roomId);
-    await db.delete(siteRoomFeature).where(and(eq(siteRoomFeature.id, z.uuid().parse(request.params.featureId)), eq(siteRoomFeature.roomId, room.id)));
+    const featureId = z.uuid().parse(request.params.featureId);
+    const { base, force } = editOf(request.body);
+    if (base && !force) {
+      const [current] = await db.select().from(siteRoomFeature).where(and(eq(siteRoomFeature.id, featureId), eq(siteRoomFeature.roomId, room.id)));
+      const clashes = changedSince(current, base);
+      if (clashes.length) throw changedElsewhere('Someone else changed this opening or fitting after you saw it.', { kind: 'edited', canForce: true, clashes });
+    }
+    await db.delete(siteRoomFeature).where(and(eq(siteRoomFeature.id, featureId), eq(siteRoomFeature.roomId, room.id)));
+    return reply.code(204).send();
+  });
+
+  // ---------- Notes written at the site ----------
+  const noteBody = z.object({ body: z.string().trim().min(1, 'Write the note.').max(4000) });
+  const onTimeline = (n: number, body: string) => `Note from site visit ${visitNumber(n)}: ${body}`;
+
+  app.post<{ Params: { id: string } }>('/api/site-visits/:id/notes', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const { body } = noteBody.parse(request.body);
+    const id = clientId(request.body);
+    if (id) {
+      const [have] = await db.select().from(siteVisitNote).where(eq(siteVisitNote.id, id));
+      if (have) return sameParent(have.visitId === visit.id) && { note: have };
+    }
+    const [note] = await db.insert(siteVisitNote).values({ ...(id ? { id } : {}), visitId: visit.id, body, createdBy: ctx.user.id, createdAt: capturedAt(request) }).returning();
+    const activityId = await logOnLead(ctx, visit.leadId, onTimeline(visit.number, body));
+    if (activityId) await db.update(siteVisitNote).set({ activityId }).where(eq(siteVisitNote.id, note!.id));
+    return reply.code(201).send({ note });
+  });
+
+  app.patch<{ Params: { id: string; noteId: string } }>('/api/site-visits/:id/notes/:noteId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const mine = noteBody.parse(request.body);
+    const { base, force } = editOf(request.body);
+    const noteId = z.uuid().parse(request.params.noteId);
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(siteVisitNote).where(and(eq(siteVisitNote.id, noteId), eq(siteVisitNote.visitId, visit.id))).for('update');
+      if (!current) {
+        if (!base) throw notFound('Note');
+        if (!force) throw changedElsewhere('Someone else deleted this note.', { kind: 'deleted', canForce: true });
+        const [back] = await tx.insert(siteVisitNote).values({ id: noteId, visitId: visit.id, body: mine.body, createdBy: ctx.user.id, createdAt: capturedAt(request) }).onConflictDoNothing().returning();
+        if (!back) throw notFound('Note');
+        return { note: back };
+      }
+      const { set, clashes } = mergeEdit(current, mine, base, force);
+      if (clashes.length) throw clash(clashes);
+      if (!set.body) return { note: current };
+      const [note] = await tx.update(siteVisitNote).set({ body: set.body }).where(eq(siteVisitNote.id, current.id)).returning();
+      if (current.activityId) await tx.update(leadActivity).set({ body: onTimeline(visit.number, set.body) }).where(eq(leadActivity.id, current.activityId));
+      return { note };
+    });
+  });
+
+  app.delete<{ Params: { id: string; noteId: string } }>('/api/site-visits/:id/notes/:noteId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const [current] = await db.select().from(siteVisitNote).where(and(eq(siteVisitNote.id, z.uuid().parse(request.params.noteId)), eq(siteVisitNote.visitId, visit.id)));
+    if (current) {
+      const { base, force } = editOf(request.body);
+      const clashes = base && !force ? changedSince(current, base) : [];
+      if (clashes.length) throw changedElsewhere('Someone else changed this note after you saw it.', { kind: 'edited', canForce: true, clashes });
+      await db.delete(siteVisitNote).where(eq(siteVisitNote.id, current.id));
+      if (current.activityId) await db.delete(leadActivity).where(eq(leadActivity.id, current.activityId));
+    }
     return reply.code(204).send();
   });
 }
+
+/** What the person saw when they made the edit, and whether they chose Keep mine. */
+const editOf = (body: unknown) => {
+  const b = (body ?? {}) as { base?: unknown; force?: unknown };
+  return { base: b.base && typeof b.base === 'object' ? (b.base as Record<string, unknown>) : undefined, force: b.force === true };
+};
+/** The number the phone gave a new room, opening or note, so it can be worked on before it is sent. */
+const clientId = (body: unknown) => z.uuid().safeParse((body as { id?: unknown } | null)?.id).data;
+const sameParent = (ok: boolean) => {
+  if (!ok) throw badRequest('This number was already used.');
+  return true as const;
+};
+const clash = (clashes: FieldClash[]) => changedElsewhere('Someone else changed this while you were working on it.', { kind: 'fields', canForce: true, clashes });
+const changedSince = (current: Record<string, unknown> | undefined, base: Record<string, unknown>): FieldClash[] =>
+  current ? Object.keys(base).filter((k) => k in current && !sameValue(current[k], base[k])).map((field) => ({ field, was: base[field] ?? null, yours: null, theirs: current[field] ?? null })) : [];
+const closeTo = (a: Date | null, b: Date) => Boolean(a && Math.abs(a.getTime() - b.getTime()) < 5000);
+type VisitRow = typeof siteVisit.$inferSelect;
+const visitState = (v: VisitRow) => ({ status: v.status, checkInAt: v.checkInAt, checkOutAt: v.checkOutAt, outcome: v.outcome, result: v.result });
+/** Says what happened to the visit while the phone had no signal. */
+const statusNow = (v: VisitRow) =>
+  v.status === 'completed'
+    ? 'Someone else already completed this visit.'
+    : v.status === 'cancelled'
+      ? 'This visit was cancelled while you were working on it.'
+      : v.status === 'no_show'
+        ? 'Someone else marked the client as not available.'
+        : 'Someone else already checked in to this visit.';
 
 /** What can sit on a room's walls: openings, structure and service points. */
 export const featureKinds = ['door', 'window', 'opening', 'niche', 'beam', 'column', 'electrical', 'switchboard', 'plumbing', 'ac', 'gas'] as const;

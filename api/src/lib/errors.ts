@@ -3,6 +3,8 @@ export class HttpError extends Error {
     public readonly statusCode: number,
     public readonly code: string,
     message: string,
+    /** Sent with the answer, for screens that need more than the message. */
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
   }

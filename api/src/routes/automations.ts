@@ -1,3 +1,4 @@
+import { isReplay } from '../lib/sent-changes.js';
 import { deliverWebhooks } from './developer.js';
 import { publicUrl } from '../lib/public-url.js';
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -135,7 +136,7 @@ export function automationHooks(app: FastifyInstance) {
   app.addHook('onSend', async (request, reply, payload) => {
     const m = match(request);
     // 202: the change waits for approval, so nothing has happened yet.
-    if (!m || reply.statusCode >= 300 || reply.statusCode === 202) return payload;
+    if (!m || reply.statusCode >= 300 || reply.statusCode === 202 || isReplay(request)) return payload;
     let id = m.id;
     if (!id && typeof payload === 'string') {
       try {

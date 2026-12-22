@@ -18,6 +18,7 @@ import { notify } from '../lib/notify.js';
 import { env } from '../env.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
+import { capturedAt, hasChangeId } from '../lib/sent-changes.js';
 import { loadVisit } from './visits.js';
 
 const PHOTO_MAX = 20 * 1024 * 1024; // 20 MB
@@ -71,7 +72,7 @@ export async function sharedQuote(token: string) {
 }
 
 export async function mediaRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: VIDEO_MAX, files: 1, fields: 8 } });
+  await app.register(multipart, { limits: { fileSize: VIDEO_MAX, files: 1, fields: 12 } });
 
   app.get<{ Params: { id: string } }>('/api/site-visits/:id/media', async (request) => {
     const ctx = await requireMember(request);
@@ -97,20 +98,34 @@ export async function mediaRoutes(app: FastifyInstance) {
       throw badRequest('Only photos (JPG, PNG, WebP, HEIC), videos (MP4, MOV, WebM) and voice notes can be added.');
     }
     const fields = file.fields as Record<string, { value?: string } | undefined>;
-    const roomId = fields.roomId?.value || null;
+    // A phone numbers the file itself, so sending it again after a lost answer gives back the first copy.
+    const id = z.uuid().safeParse(fields.id?.value).data;
+    if (id) {
+      const [have] = await db.select().from(siteMedia).where(eq(siteMedia.id, id));
+      if (have) {
+        file.file.resume();
+        if (have.visitId !== visit.id) throw badRequest('This file number was already used.');
+        return { media: have };
+      }
+    }
+    // Sent later from a phone: a room or photo deleted meanwhile must not lose the file, so it goes on the visit itself.
+    const late = hasChangeId(request);
+    let roomId = fields.roomId?.value || null;
     // A 360 photo is an ordinary image marked as a panorama; a sketch is a marked-up copy of a photo on this visit.
     const pano = fields.pano?.value === '1' && type.kind === 'photo';
-    const sketchOf = fields.sketchOf?.value || null;
+    let sketchOf = fields.sketchOf?.value || null;
     if (sketchOf) {
       const [orig] = await db.select({ id: siteMedia.id }).from(siteMedia).where(and(eq(siteMedia.id, sketchOf), eq(siteMedia.visitId, visit.id)));
-      if (!orig) {
+      if (!orig && late) sketchOf = null;
+      else if (!orig) {
         file.file.resume();
         throw badRequest('That photo is not part of this visit.');
       }
     }
     if (roomId) {
       const [room] = await db.select({ id: siteRoom.id }).from(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id)));
-      if (!room) {
+      if (!room && late) roomId = null;
+      else if (!room) {
         file.file.resume();
         throw badRequest('That room is not part of this visit.');
       }
@@ -128,6 +143,8 @@ export async function mediaRoutes(app: FastifyInstance) {
     const [created] = await db
       .insert(siteMedia)
       .values({
+        ...(id ? { id } : {}),
+        createdAt: capturedAt(request),
         workspaceId: ctx.workspace.id,
         visitId: visit.id,
         roomId,

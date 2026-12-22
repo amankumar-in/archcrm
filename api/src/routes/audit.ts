@@ -1,3 +1,4 @@
+import { isReplay } from '../lib/sent-changes.js';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -56,7 +57,7 @@ export function auditHooks(app: FastifyInstance) {
     (request as FastifyRequest & { auditName?: string }).auditName = ((r.rows as Array<{ n: string }>)[0]?.n) ?? undefined;
   });
   app.addHook('onSend', async (request, reply, payload) => {
-    if (request.method === 'GET' || reply.statusCode >= 300) return payload;
+    if (request.method === 'GET' || reply.statusCode >= 300 || isReplay(request)) return payload;
     const path = request.url.split('?')[0]!;
     const hit = audited.find(([re]) => re.test(path));
     if (!hit) return payload;

@@ -6,6 +6,7 @@ import { siteVisit, visitChecklist } from '../db/schema/index.js';
 import { assertFeature } from '../lib/features.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { changedElsewhere, mergeEdit } from '../lib/merge-edit.js';
 import { loadVisit } from './visits.js';
 
 const item = z.object({
@@ -60,7 +61,7 @@ export async function checklistRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.edit');
     const v = await loadVisit(ctx, request.params.id);
     const c = await load(ctx.workspace.id, request.params.checklistId);
-    const b = z.object({ answers: z.record(z.string().max(40), z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(80)).max(20), z.null()])), done: z.boolean().default(false) }).parse(request.body);
+    const b = z.object({ answers: z.record(z.string().max(40), z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(80)).max(20), z.null()])), done: z.boolean().default(false), base: z.record(z.string(), z.unknown()).optional(), force: z.boolean().optional() }).parse(request.body);
     const answers: Record<string, unknown> = {};
     for (const it of c.items) {
       const a = b.answers[it.id];
@@ -76,12 +77,34 @@ export async function checklistRoutes(app: FastifyInstance) {
       } else if (it.type === 'photo') answers[it.id] = typeof a === 'boolean' ? a : (Array.isArray(a) ? a : [String(a)]).filter((x) => z.uuid().safeParse(x).success);
       else answers[it.id] = String(a).trim();
     }
+    // Two people filling the same checklist: each keeps their own items, and an item both answered differently is asked about.
+    return db.transaction(async (tx) => {
+    const [locked] = await tx.select({ checklists: siteVisit.checklists }).from(siteVisit).where(eq(siteVisit.id, v.id)).for('update');
+    const all = locked?.checklists ?? {};
+    const saved = { ...(all[c.id] ?? {}) } as Record<string, unknown>;
+    let done = b.done;
+    if (b.base) {
+      const mine = Object.fromEntries(c.items.map((it) => [it.id, answers[it.id] ?? null]));
+      const base = Object.fromEntries(c.items.map((it) => [it.id, b.base![it.id] ?? null]));
+      const { set, clashes } = mergeEdit(saved, mine, base, b.force);
+      if (clashes.length) {
+        const label = new Map(c.items.map((it) => [it.id, it.label]));
+        throw changedElsewhere(`Someone else also answered ${clashes.length === 1 ? 'this item' : 'these items'} on ${c.name}.`, { kind: 'fields', canForce: true, clashes: clashes.map((x) => ({ ...x, field: label.get(x.field) ?? x.field })) });
+      }
+      for (const it of c.items) {
+        const value = it.id in set ? set[it.id] : saved[it.id];
+        if (value === null || value === undefined) delete answers[it.id];
+        else answers[it.id] = value;
+      }
+      done = b.done || Boolean(saved._done);
+    }
     if (b.done) {
       const missing = c.items.filter((it) => it.required && (answers[it.id] === undefined || answers[it.id] === false || (Array.isArray(answers[it.id]) && !(answers[it.id] as unknown[]).length)));
       if (missing.length) throw badRequest(`Still to do: ${missing.map((m) => m.label).join(', ')}.`);
     }
-    const next = { ...(v.checklists ?? {}), [c.id]: { ...answers, _done: b.done } };
-    await db.update(siteVisit).set({ checklists: next }).where(eq(siteVisit.id, v.id));
+    const next = { ...all, [c.id]: { ...answers, _done: done } };
+    await tx.update(siteVisit).set({ checklists: next }).where(eq(siteVisit.id, v.id));
     return { checklists: next };
+    });
   });
 }

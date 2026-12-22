@@ -10,6 +10,7 @@ import { db } from './db/client.js';
 import { env } from './env.js';
 import { HttpError } from './lib/errors.js';
 import { WORKSPACE_HEADER } from './lib/context.js';
+import { CHANGE_AGE_HEADER, CHANGE_HEADER, CHANGE_USER_HEADER, sentChangeHooks } from './lib/sent-changes.js';
 import { accountRoutes } from './routes/account.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { notificationRoutes } from './routes/notifications.js';
@@ -105,7 +106,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
     origin: [...env.WEB_ORIGINS, ...(env.ADMIN_ORIGIN ? [env.ADMIN_ORIGIN] : [])],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER],
+    allowedHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER, CHANGE_HEADER, CHANGE_AGE_HEADER, CHANGE_USER_HEADER],
     maxAge: 86400,
   };
   // Website forms and the lead API are called from firms' own websites, so any origin may call
@@ -124,7 +125,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof HttpError) {
-      return reply.code(error.statusCode).send({ code: error.code, message: error.message });
+      return reply.code(error.statusCode).send({ code: error.code, message: error.message, ...error.details });
     }
     if (error instanceof ZodError) {
       return reply.code(400).send({
@@ -176,6 +177,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   automationHooks(app);
   fieldAccessHooks(app);
   auditHooks(app);
+  // Last, so the answer it keeps is the one the person was sent.
+  sentChangeHooks(app);
   await app.register(auditRoutes);
   await app.register(privacyRoutes);
   await app.register(automationRoutes);
