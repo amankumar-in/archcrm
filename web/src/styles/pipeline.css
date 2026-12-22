@@ -311,8 +311,8 @@
 }
 
 .dcol-add:hover {
-  background-color: var(--ds-background-neutral-hovered);
   color: var(--ds-text);
+  text-decoration: underline;
 }
 
 /* The board fills the screen so the drop bar can sit at the bottom of the board area, beside the side menu. */
@@ -449,7 +449,7 @@
 }
 
 .dcol-add.is-top:hover {
-  background-color: var(--ds-surface-hovered);
+  text-decoration: underline;
 }
 
 /* Owner avatars as quick filters (Jira board, HubSpot board). */
@@ -609,7 +609,7 @@
 }
 
 .report-link:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .report-link.is-on {

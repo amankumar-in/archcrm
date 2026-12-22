@@ -178,17 +178,16 @@
   align-items: center;
   box-sizing: border-box;
   block-size: 2rem;
-  padding: 0 var(--ds-space-150);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  padding: 0 var(--ds-space-050);
   border-radius: var(--ds-radius-medium);
-  color: var(--ds-text-subtle);
+  color: var(--ds-link);
   font: var(--ds-font-body);
   font-weight: var(--ds-font-weight-medium);
   text-decoration: none;
 }
 
 .btn-link:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .bulkbar {

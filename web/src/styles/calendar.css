@@ -401,7 +401,7 @@
 }
 
 .cal-add:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .cal-empty {

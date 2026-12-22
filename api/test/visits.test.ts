@@ -31,6 +31,18 @@ describe('site visits', () => {
     expect(lead.activities[0].body).toMatch(/^Site visit SV-0001 scheduled for/);
   });
 
+  it('opens a lead when a client with no open work books a first visit, and only then', async () => {
+    const person = (await call(app, owner, 'POST', '/api/contacts', { name: 'Kavita Joshi', type: 'client', phone: '9812345001' })).json().contact;
+    const book = (purpose: string, days: number, contactId = person.id) => call(app, owner, 'POST', '/api/site-visits', { contactId, purpose, scheduledAt: new Date(Date.now() + days * 86_400_000).toISOString() }).then((r) => r.json());
+    expect((await book('warranty', 3)).newLead).toBeNull();
+    const first = await book('measurement', 4);
+    expect(first.visit.leadId).toBe(first.newLead.id);
+    expect((await call(app, owner, 'GET', `/api/leads/${first.newLead.id}`)).json().lead).toMatchObject({ name: 'Kavita Joshi', contactId: person.id, status: 'contacted' });
+    expect((await book('design_presentation', 5)).newLead).toBeNull();
+    const vendor = (await call(app, owner, 'POST', '/api/contacts', { name: 'Sai Plywood', type: 'vendor', phone: '9812345002' })).json().contact;
+    expect((await book('measurement', 6, vendor.id)).newLead).toBeNull();
+  });
+
   it('checks in, records rooms and completes', async () => {
     expect((await call(app, owner, 'POST', `/api/site-visits/${visitId}/check-in`, { lat: 18.56, lng: 73.78 })).json().visit.status).toBe('checked_in');
     expect((await call(app, owner, 'POST', `/api/site-visits/${visitId}/check-in`, {})).statusCode).toBe(400);

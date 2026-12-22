@@ -28,18 +28,22 @@
 }
 
 .btn:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
-  color: var(--ds-link);
+  color: var(--ds-link-pressed);
   text-decoration: none;
 }
 
-.btn:active {
-  background-color: var(--ds-background-neutral-subtle-pressed);
+/* Words you press behave like words: they underline, and no box appears behind them. */
+.btn-default:not([aria-haspopup]):hover .btn-text,
+.btn-subtle:not([aria-haspopup]):hover .btn-text {
+  text-decoration: underline;
 }
 
 /* A menu is words and an arrow; a picture on its own is a picture. Neither needs a box: boxes are for typing in. */
 .btn-default[aria-haspopup],
-.btn-default.btn-icon,
+.btn-default.btn-icon {
+  color: var(--ds-text-subtle);
+}
+
 .btn-default[aria-haspopup]:hover,
 .btn-default.btn-icon:hover {
   color: var(--ds-text);
@@ -103,12 +107,7 @@
 }
 
 .btn-subtle:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
   color: var(--ds-text);
-}
-
-.btn-subtle:active {
-  background-color: var(--ds-background-neutral-subtle-pressed);
 }
 
 /* Red is only for deleting and other things that cannot be taken back. */

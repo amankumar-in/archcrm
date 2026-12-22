@@ -64,7 +64,7 @@ interface Detail {
   warranties: Array<{ id: string; item: string; endsOn: string; projectId: string; projectName: string; openClaims: number }>;
   documents: Array<{ id: string }>;
   activity: Array<{ id: string; type: string; body: string; createdAt: string; on: 'lead' | 'deal' | 'contact'; recordId: string; authorName: string | null }>;
-  money: { invoiced: number; received: number; due: number; contractValue: number; overdueInvoices: number; advanceUnused: number };
+  money: { credited: number; invoiced: number; received: number; due: number; contractValue: number; overdueInvoices: number; advanceUnused: number };
 }
 type Tab = 'overview' | 'sales' | 'projects' | 'visits' | 'quotes' | 'money' | 'orders' | 'warranties' | 'documents';
 
@@ -172,9 +172,11 @@ export function ContactRecord() {
     await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ['contacts'] })]);
   };
   const tagIds = d.tags.map((t) => t.id);
-  const status = contactStatus({ type: x.type, lifecycle: d.lifecycle }, types);
-  // A tag that only repeats the status beside it is not shown twice.
-  const tags = d.tags.filter((t) => t.name.toLowerCase() !== status?.toLowerCase());
+  // Someone with nothing yet is just a contact, and this page already says so.
+  const status = d.lifecycle === 'other' && x.type === 'client' ? null : contactStatus({ type: x.type, lifecycle: d.lifecycle }, types);
+  // The status is worked out from their work, so a tag naming a status could only repeat or contradict it.
+  const statusWords = Object.values(r.lifecycles).map((w) => w.toLowerCase());
+  const tags = d.tags.filter((t) => !statusWords.includes(t.name.toLowerCase()));
   const run = (work: Promise<unknown>) => void work.catch((e: Error) => setError(e));
 
   const tagMenu = canEdit && (allTags.data?.tags.length ?? 0) > 0 && (
@@ -317,6 +319,7 @@ export function ContactRecord() {
                       {([
                         [r.contract, m.contractValue],
                         [r.invoiced, m.invoiced],
+                        [r.credited, m.credited],
                         [r.received, m.received],
                         [r.advance, m.advanceUnused],
                       ] as Array<[string, number]>).filter(([, v]) => v > 0).map(([k, v]) => (

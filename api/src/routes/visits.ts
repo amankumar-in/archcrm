@@ -131,6 +131,33 @@ async function logOnLead(ctx: WorkspaceContext, leadId: string | null, body: str
   return row?.id ?? null;
 }
 
+/** Visits made to win work, not to run or finish it. */
+const salesPurposes = new Set(['first_meeting', 'measurement', 'design_presentation']);
+
+/** A client with nothing open who books one of these is a new enquiry, so it is put in Leads. Null when they already have open work. */
+async function leadForVisit(ctx: WorkspaceContext, contactId: string) {
+  const person = await loadContact(ctx, contactId);
+  if (person.type !== 'client') return null;
+  const row = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
+    const res = await tx.execute(sql`select
+      (exists (select 1 from lead where contact_id = ${contactId} and archived_at is null and status not in ('converted','unqualified'))
+        or exists (select 1 from deal d join pipeline_stage s on s.id = d.stage_id where d.contact_id = ${contactId} and d.archived_at is null and s.kind = 'open')
+        or exists (select 1 from project where contact_id = ${contactId} and status in ('planning','in_progress','on_hold'))) as busy,
+      exists (select 1 from project where contact_id = ${contactId}) as past,
+      (select coalesce(max(number), 0)::int + 1 from lead where workspace_id = ${ctx.workspace.id}) as next`);
+    const at = res.rows[0] as { busy: boolean; past: boolean; next: number };
+    if (at.busy) return null;
+    const [made] = await tx
+      .insert(lead)
+      .values({ workspaceId: ctx.workspace.id, number: at.next, name: person.name, phone: person.phone, email: person.email, city: person.city, contactId, source: at.past ? 'existing_client' : 'other', status: 'contacted', ownerId: person.ownerId ?? ctx.user.id, createdBy: ctx.user.id })
+      .returning({ id: lead.id, number: lead.number });
+    await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: made!.id, type: 'created', body: 'Added from a site visit', createdBy: ctx.user.id });
+    return made!;
+  });
+  return row;
+}
+
 export async function visitRoutes(app: FastifyInstance) {
   app.get('/api/site-visits/options', async (request) => {
     await requireMember(request);
@@ -256,6 +283,8 @@ export async function visitRoutes(app: FastifyInstance) {
       body.contactId = (r.rows[0] as { id: string | null } | undefined)?.id ?? null;
     }
     if (!contactName) throw badRequest('Enter who you are visiting.');
+    const newLead = body.contactId && !leadId && !body.dealId && !body.projectId && salesPurposes.has(body.purpose) ? await leadForVisit(ctx, body.contactId) : null;
+    if (newLead) leadId = newLead.id;
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
     if (assignedTo) await assertActiveMember(ctx, assignedTo);
     // A service visit for a warranty claim: booking it marks the claim scheduled.
@@ -292,7 +321,7 @@ export async function visitRoutes(app: FastifyInstance) {
     if (created.mapsUrl) void placeVisit(created.id, created.mapsUrl);
     await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
     await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a site visit', recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: `${istDateTime.format(created.scheduledAt)} · ${purposeLabel(created.purpose)}` });
-    return reply.code(201).send({ visit: created });
+    return reply.code(201).send({ visit: created, newLead });
   });
 
   app.get<{ Params: { id: string } }>('/api/site-visits/:id', async (request) => {

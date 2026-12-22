@@ -212,7 +212,7 @@
 }
 
 .lightbox-link:hover {
-  background: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .lightbox-stage {

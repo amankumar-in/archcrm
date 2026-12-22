@@ -14,6 +14,8 @@ import { AddIcon, CalendarIcon, LocationIcon } from '../ui/icons';
 
 const t = labels.upcoming;
 const FEW = 5;
+/** A visit whose time has passed and was never closed still needs someone, so it stays at the top. */
+const isLate = (i: CalendarItem, now: number) => i.kind === 'visit' && i.status === 'scheduled' && new Date(i.end).getTime() < now;
 
 /**
  * What is planned with this client: site visits, meetings and open tasks, in one card, on a lead, deal or contact.
@@ -30,11 +32,11 @@ export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding, on
     queryKey: ['calendar', 'upcoming', key],
     enabled: can('calendar.view'),
     queryFn: async () => {
-      const res = await api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(addDays(from, 90).toISOString())}&${key}&kinds=event,visit`);
+      const res = await api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(addDays(from, -60).toISOString())}&to=${encodeURIComponent(addDays(from, 90).toISOString())}&${key}&kinds=event,visit`);
       const now = Date.now();
       // A repeating meeting shows once, on its next date.
       const seen = new Set<string>();
-      return res.items.filter((i) => !(i.kind === 'visit' && ['completed', 'no_show'].includes(i.status ?? '')) && new Date(i.end).getTime() >= now && !seen.has(i.id) && (seen.add(i.id), true));
+      return res.items.map((i) => ({ ...i, late: isLate(i, now) })).filter((i) => !(i.kind === 'visit' && ['completed', 'no_show'].includes(i.status ?? '')) && (new Date(i.end).getTime() >= now || i.late) && !seen.has(i.id) && (seen.add(i.id), true));
     },
   });
   const tasks = useQuery({ queryKey: ['tasks', key], enabled: can('tasks.view'), queryFn: () => api<{ tasks: Task[] }>(`/api/tasks?${key}`) });
@@ -59,7 +61,7 @@ export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding, on
                 <span className="go-icon" aria-hidden="true">{i.kind === 'visit' ? <LocationIcon label="" size="small" /> : <CalendarIcon label="" size="small" />}</span>
                 <span className="item-main">
                   <span className="item-title">{title}</span>
-                  <span className="item-detail">{[when, i.repeats ? labels.calendar.repeatsLabel : null, i.location].filter(Boolean).join(' · ')}</span>
+                  <span className="item-detail">{i.late && <span className="text-danger">{t.overdue} · </span>}{[when, i.repeats ? labels.calendar.repeatsLabel : null, i.location].filter(Boolean).join(' · ')}</span>
                 </span>
               </>
             );

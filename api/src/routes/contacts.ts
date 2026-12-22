@@ -203,6 +203,10 @@ export const lifecycleSql = (id: unknown) => sql<string>`case
   when exists (select 1 from deal d join pipeline_stage s on s.id = d.stage_id where d.contact_id = ${id} and s.kind = 'lost') or exists (select 1 from lead l where l.contact_id = ${id} and l.status = 'unqualified') then 'lost'
   else 'other' end`;
 
+/** Some events are written on both the lead and its deal; on the person's page each is told once. */
+const once = <T extends { type: string; body: string; createdAt: string | Date }>(rows: T[]) =>
+  rows.filter((a, i) => !rows.slice(0, i).some((b) => b.type === a.type && b.body === a.body && Math.abs(+new Date(b.createdAt) - +new Date(a.createdAt)) < 5000));
+
 const q2 = async (query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: unknown[] }).rows;
 
 export async function contactRoutes(app: FastifyInstance) {
@@ -237,7 +241,7 @@ export async function contactRoutes(app: FastifyInstance) {
       .select({ id: contact.id, number: contact.number, type: contact.type, name: contact.name, custom: contact.custom, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, ownerId: contact.ownerId, ownerName: user.name, createdAt: contact.createdAt,
         // HubSpot's Last activity date and the expand arrow's linked records.
         lastActivityAt: sql<string | null>`greatest((select max(la.created_at) from lead_activity la join lead l on l.id = la.lead_id where l.contact_id = ${contact.id}), (select max(da.created_at) from deal_activity da join deal d on d.id = da.deal_id where d.contact_id = ${contact.id}), (select max(ca.created_at) from contact_activity ca where ca.contact_id = ${contact.id}))`,
-        leadCount: sql<number>`(select count(*)::int from lead l where l.contact_id = ${contact.id})`,
+        leadCount: sql<number>`(select count(*)::int from lead l where l.contact_id = ${contact.id} and l.archived_at is null)`,
         dealCount: sql<number>`(select count(*)::int from deal d where d.contact_id = ${contact.id})`,
         projectCount: sql<number>`(select count(*)::int from project p where p.contact_id = ${contact.id})`,
         tags: sql<string[]>`coalesce((select array_agg(t.name order by t.position) from contact_tag_link l join contact_tag t on t.id = l.tag_id where l.contact_id = ${contact.id}), '{}')`,
@@ -280,8 +284,8 @@ export async function contactRoutes(app: FastifyInstance) {
     assertCan(ctx, 'contacts.view');
     const row = await loadContact(ctx, request.params.id);
     const [leads, referred, deals] = await Promise.all([
-      db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(eq(lead.contactId, row.id)).orderBy(desc(lead.createdAt)),
-      db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(eq(lead.referredById, row.id)).orderBy(desc(lead.createdAt)),
+      db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(and(eq(lead.contactId, row.id), isNull(lead.archivedAt))).orderBy(desc(lead.createdAt)),
+      db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(and(eq(lead.referredById, row.id), isNull(lead.archivedAt))).orderBy(desc(lead.createdAt)),
       db.select({ id: deal.id, number: deal.number, name: deal.name, value: deal.value, stageId: deal.stageId, closedAt: deal.closedAt, stage: sql<string>`(select name from pipeline_stage where id = ${deal.stageId})`, kind: sql<string>`(select kind from pipeline_stage where id = ${deal.stageId})` }).from(deal).where(eq(deal.contactId, row.id)).orderBy(desc(deal.createdAt)),
     ]);
     // Everything this person has touched, as HubSpot shows associations: leads, deals, projects, visits, quotes, money, POs, files.
@@ -293,11 +297,11 @@ export async function contactRoutes(app: FastifyInstance) {
       q(sql`select v.id, v.number, v.purpose, v.status, v.scheduled_at as "scheduledAt", v.address, (select name from "user" where id = v.assigned_to) as "assignedName" from site_visit v where v.contact_id = ${row.id} or v.lead_id in (select id from lead where contact_id = ${row.id}) or v.deal_id in (select id from deal where contact_id = ${row.id}) or v.project_id in (select id from project where contact_id = ${row.id}) order by v.scheduled_at desc limit 50`),
       q(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt" from quotation where contact_id = ${row.id} or deal_id in (select id from deal where contact_id = ${row.id}) order by created_at desc limit 50`),
       q(sql`select id, number, kind, status, total::float as total, invoice_date as "invoiceDate", due_date as "dueDate" from invoice where contact_id = ${row.id} order by created_at desc limit 50`),
-      q<{ received: number; billed: number; due: number; overdue: number; advance: number }>(sql`select received::float as received, billed::float as billed, due::float as due, overdue_invoices as overdue, advance_unused::float as advance from figures_contact where id = ${row.id}`),
+      q<{ received: number; billed: number; due: number; overdue: number; advance: number; credited: number }>(sql`select (select coalesce(sum(f.credited), 0)::float from figures_invoice f left join project pr on pr.id = f.project_id where coalesce(f.contact_id, pr.contact_id) = ${row.id}) as credited, received::float as received, billed::float as billed, due::float as due, overdue_invoices as overdue, advance_unused::float as advance from figures_contact where id = ${row.id}`),
       q(sql`select id, number, status, total::float as total, order_date as "orderDate" from purchase_order where vendor_id = ${row.id} order by created_at desc limit 50`),
       q(sql`select id, title, category, status, updated_at as "updatedAt" from document where deleted_at is null and (contact_id = ${row.id} or lead_id in (select id from lead where contact_id = ${row.id}) or deal_id in (select id from deal where contact_id = ${row.id}) or project_id in (select id from project where contact_id = ${row.id})) order by updated_at desc limit 50`),
       q(sql`select * from (
-          select a.id, a.type, a.body, a.created_at as "createdAt", 'lead' as "on", l.id as "recordId", u.name as "authorName" from lead_activity a join lead l on l.id = a.lead_id left join "user" u on u.id = a.created_by where l.contact_id = ${row.id}
+          select a.id, a.type, a.body, a.created_at as "createdAt", 'lead' as "on", l.id as "recordId", u.name as "authorName" from lead_activity a join lead l on l.id = a.lead_id left join "user" u on u.id = a.created_by where l.contact_id = ${row.id} and l.archived_at is null
           union all
           select a.id, a.type, a.body, a.created_at, 'deal', d.id, u.name from deal_activity a join deal d on d.id = a.deal_id left join "user" u on u.id = a.created_by where d.contact_id = ${row.id}
           union all
@@ -324,8 +328,9 @@ export async function contactRoutes(app: FastifyInstance) {
       orders,
       warranties: ctx.permissions.has('projects.view') ? warranties : [],
       documents,
-      activity,
+      activity: once(activity as Array<{ type: string; body: string; createdAt: string | Date }>),
       money: {
+        credited: Number(fig?.credited ?? 0),
         invoiced: Number(fig?.billed ?? 0),
         received: Number(fig?.received ?? 0),
         due: Number(fig?.due ?? 0),

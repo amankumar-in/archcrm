@@ -149,10 +149,17 @@ describe('pipeline editor (Pipedrive)', () => {
     expect(tasks.json().created).toBe(1);
 
     expect((await call(app, owner, 'DELETE', `/api/deals/${dl.id}`)).statusCode).toBe(204);
+    // With its deal gone the lead is open again, and a new deal never reuses the deleted one's number.
+    const status = async () => (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().lead.status;
+    expect(await status()).toBe('qualified');
+    const other = (await call(app, owner, 'POST', '/api/leads', { name: 'Next One', phone: '9812300004', source: 'website' })).json().lead;
+    const next = (await call(app, owner, 'POST', '/api/deals', { leadId: other.id, name: 'Next deal', stageId: p.stages[0].id })).json().deal;
+    expect(next.number).toBe(dl.number + 1);
     const deleted = (await call(app, owner, 'GET', '/api/deals/deleted')).json().deals;
     expect(deleted.map((x: { id: string }) => x.id)).toContain(dl.id);
     const back = (await call(app, owner, 'POST', '/api/deals/restore', { ids: [dl.id] })).json();
     expect(back.restored).toBe(1);
+    expect(await status()).toBe('converted');
     const again = (await call(app, owner, 'GET', `/api/deals/${dl.id}`)).json();
     expect(again.deal.name).toBe('Archive deal');
     expect(again.activities.some((a: { body: string }) => a.body === 'Measured the living room')).toBe(true);

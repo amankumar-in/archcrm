@@ -49,7 +49,7 @@
 }
 
 .lhead-owner-btn:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .lkpis {

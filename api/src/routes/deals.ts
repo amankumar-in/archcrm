@@ -152,7 +152,8 @@ async function createDeal(
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deals:${ctx.workspace.id}`}))`);
     const [max] = await tx
-      .select({ value: sql<number>`coalesce(max(${deal.number}), 0)::int` })
+      // A deleted deal keeps its number: it can be restored, and its old messages still name it.
+      .select({ value: sql<number>`greatest(coalesce(max(${deal.number}), 0), (select coalesce(max(x.number), 0) from deleted_deal x where x.workspace_id = ${ctx.workspace.id}))::int` })
       .from(deal)
       .where(eq(deal.workspaceId, ctx.workspace.id));
     const [row] = await tx
@@ -751,6 +752,11 @@ export async function dealRoutes(app: FastifyInstance) {
     await db.transaction(async (tx) => {
       await tx.insert(deletedDeal).values({ id: current.id, workspaceId: ctx.workspace.id, number: current.number, name: current.name, snapshot: { deal: current, activity: history }, deletedBy: ctx.user.id }).onConflictDoNothing();
       await tx.delete(deal).where(eq(deal.id, current.id));
+      // Its lead is no longer converted to anything: back to Qualified, so it can be converted again.
+      if (current.leadId) {
+        const reopened = await tx.update(lead).set({ status: 'qualified' }).where(and(eq(lead.id, current.leadId), eq(lead.status, 'converted'))).returning({ id: lead.id });
+        if (reopened.length) await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: current.leadId, type: 'status', body: `Deal D-${String(current.number).padStart(4, '0')} deleted, lead back to Qualified`, createdBy: ctx.user.id });
+      }
     });
     return reply.code(204).send();
   });
@@ -798,9 +804,11 @@ export async function dealRoutes(app: FastifyInstance) {
         continue;
       }
       await db.transaction(async (tx) => {
+        // Its lead may be gone, or converted to another deal since; the deal then comes back without it.
+        const [from] = dl.leadId ? await tx.select({ id: lead.id }).from(lead).where(and(eq(lead.id, String(dl.leadId)), sql`not exists (select 1 from deal x where x.lead_id = ${lead.id})`)) : [];
         await tx.insert(deal).values({
           ...(dl as typeof deal.$inferInsert),
-          leadId: dl.leadId ? ((await tx.select({ id: lead.id }).from(lead).where(eq(lead.id, String(dl.leadId))))[0]?.id ?? null) : null,
+          leadId: from?.id ?? null,
           closedAt: date(dl.closedAt),
           archivedAt: date(dl.archivedAt),
           stageChangedAt: date(dl.stageChangedAt) ?? now(),
@@ -810,6 +818,10 @@ export async function dealRoutes(app: FastifyInstance) {
         if (snap.activity.length)
           await tx.insert(dealActivity).values(snap.activity.map((a) => ({ ...(a as typeof dealActivity.$inferInsert), createdAt: date(a.createdAt) ?? now() })));
         await tx.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: id, type: 'note', body: 'Restored after being deleted', createdBy: ctx.user.id });
+        if (from) {
+          await tx.update(lead).set({ status: 'converted', unqualifiedReason: null, nextFollowUpAt: null }).where(eq(lead.id, from.id));
+          await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: from.id, type: 'status', body: `Converted to deal D-${String(row.number).padStart(4, '0')} (restored)`, createdBy: ctx.user.id });
+        }
         await tx.delete(deletedDeal).where(eq(deletedDeal.id, id));
       });
       restored++;

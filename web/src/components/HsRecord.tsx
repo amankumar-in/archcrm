@@ -119,7 +119,7 @@ export function HsRecord({
               return (
                 <button {...props} ref={triggerRef} type="button" role="tab" aria-selected={Boolean(picked)} className="tab">
                   {picked ? picked.label : t.label}
-                  {!picked && t.count !== undefined && <span className={t.count ? 'tab-n' : 'tab-n is-zero'}>{t.count}</span>}
+                  {!picked && Boolean(t.count) && <span className="tab-n">{t.count}</span>}
                   <ChevronDownIcon label="" size="small" color="currentColor" />
                 </button>
               );
@@ -136,7 +136,7 @@ export function HsRecord({
         ) : (
           <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className="tab" onClick={() => onTab(t.key)}>
             {t.label}
-            {t.count !== undefined && <span className={t.count ? 'tab-n' : 'tab-n is-zero'}>{t.count}</span>}
+            {Boolean(t.count) && <span className="tab-n">{t.count}</span>}
           </button>
         ),
       )}
@@ -207,7 +207,7 @@ export function HsRecord({
               }}
             >
               {c.label}
-              {c.count !== undefined && ` ${c.count}`}
+              {c.count ? ` ${c.count}` : ''}
             </button>
           ))}
         </div>

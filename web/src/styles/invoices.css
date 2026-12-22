@@ -23,6 +23,7 @@
 }
 
 .btn-link-primary {
+  padding-inline: var(--ds-space-150);
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);
 }

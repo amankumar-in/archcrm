@@ -9,7 +9,7 @@ import { PersonField } from '../../components/People';
 import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api, ApiError } from '../../lib/api';
-import { formatDateTime, useLeadOptions } from '../../lib/leads';
+import { formatDateTime, leadNumber, useLeadOptions } from '../../lib/leads';
 import { useVisitOptions, type Visit } from '../../lib/visits';
 import { useSession } from '../../session/SessionProvider';
 import Button from '../../ui/Button';
@@ -112,7 +112,7 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
     setError(null);
     try {
       const at = new Date(`${f.day}T${f.time}:00`);
-      const res = await api<{ visit: Visit }>('/api/site-visits', {
+      const res = await api<{ visit: Visit; newLead: { id: string; number: number } | null }>('/api/site-visits', {
         method: 'POST',
         quiet: true,
         json: {
@@ -143,7 +143,8 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         ...(target.dealId ? [queryClient.invalidateQueries({ queryKey: ['deal', target.dealId] })] : []),
       ]);
       // You stay on the record you booked from; the confirmation offers the visit itself.
-      toast(b.booked(formatDateTime(at)), { actions: [{ label: b.open, run: () => navigate(`/app/site-visits/${res.visit.id}`) }] });
+      if (res.newLead) await queryClient.invalidateQueries({ queryKey: ['leads'] });
+      toast(res.newLead ? b.bookedWithLead(formatDateTime(at), leadNumber(res.newLead.number)) : b.booked(formatDateTime(at)), { actions: [{ label: b.open, run: () => navigate(`/app/site-visits/${res.visit.id}`) }] });
       onClose();
     } catch (err) {
       setSaving(false);

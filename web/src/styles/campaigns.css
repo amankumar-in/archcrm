@@ -161,7 +161,7 @@
 }
 
 .cmp-reason:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .cmp-page {

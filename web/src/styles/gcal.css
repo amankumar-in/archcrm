@@ -1312,7 +1312,7 @@
 }
 
 .gc-range-btn:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .gc-jump {
@@ -2066,7 +2066,7 @@
 }
 
 .ev-findslot:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .ev-findbusy,

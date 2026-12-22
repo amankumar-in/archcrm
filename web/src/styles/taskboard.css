@@ -161,7 +161,7 @@
 }
 
 .tcol-add:hover {
-  background-color: var(--ds-background-neutral-hovered);
+  text-decoration: underline;
 }
 
 .tcard-wrap {
@@ -802,7 +802,7 @@
 }
 
 .tb-switch:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .tb-pill {

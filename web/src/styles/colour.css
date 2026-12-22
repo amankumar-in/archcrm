@@ -422,7 +422,7 @@
 }
 
 .tag-button:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .input-prefix {
@@ -716,7 +716,7 @@
 }
 
 .dt-quick-btn:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: underline;
 }
 
 .dt-quick-btn.is-on {
