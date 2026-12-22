@@ -296,6 +296,9 @@ describe('Meta lead ads', () => {
       if (url.includes('/me/accounts')) return reply({ data: [{ id: '555', name: 'Rao Interiors', access_token: 'page-token', tasks: ['ADVERTISE', 'MANAGE'] }] });
       if (url.includes('/555/subscribed_apps')) return reply({ success: true });
       if (url.includes('/9001?')) return reply({ name: 'Free design consultation' });
+      if (url.includes('/555/leadgen_forms')) return reply({ data: [{ id: '9001', name: 'Free design consultation' }] });
+      if (url.includes('/9001/leads'))
+        return reply({ data: [{ id: '777', form_id: '9001', field_data: [{ name: 'full_name', values: ['Rekha Menon'] }, { name: 'phone_number', values: ['+919812345678'] }] }, { id: '778', form_id: '9001', field_data: [{ name: 'full_name', values: ['Vikram Shah'] }, { name: 'phone_number', values: ['+919812345679'] }] }] });
       if (url.includes('/777?'))
         return reply({
           id: '777',
@@ -353,5 +356,11 @@ describe('Meta lead ads', () => {
     expect(leads).toHaveLength(1);
     const lead = json(await call(app, owner, 'GET', `/api/leads/${leads[0].id}`)).lead;
     expect(lead).toMatchObject({ name: 'Rekha Menon', campaign: 'Diwali kitchens', adSet: 'Pune 25-45', adName: 'Kitchen reel', formName: 'Free design consultation', externalId: '777', budget: '10_20l' });
+
+    // Fetch now reads the forms' recent leads without waiting for the webhook, and skips the one already received.
+    const fetched = await call(app, owner, 'POST', `/api/lead-sources/${sourceId}/meta/fetch`);
+    expect(fetched.statusCode).toBe(200);
+    expect(json(fetched)).toEqual({ found: 2, added: 1 });
+    expect(json(await call(app, owner, 'GET', '/api/leads?q=Vikram')).leads).toHaveLength(1);
   });
 });

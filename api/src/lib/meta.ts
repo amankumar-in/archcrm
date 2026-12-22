@@ -132,6 +132,19 @@ export async function fetchFormName(formId: string, pageToken: string): Promise<
   }
 }
 
+/** Leads submitted on a Page's lead forms in the last few days (Zoho's "Sync now"), as a check that doesn't wait for the webhook. */
+export async function recentLeads(pageId: string, pageToken: string, days = 7): Promise<Array<{ lead: MetaLead; formName: string | null }>> {
+  const since = Math.floor(Date.now() / 1000) - days * 86_400;
+  const forms = await call<{ data: Array<{ id: string; name?: string }> }>(graph(`${pageId}/leadgen_forms?fields=id,name&limit=50&access_token=${encodeURIComponent(pageToken)}`));
+  const out: Array<{ lead: MetaLead; formName: string | null }> = [];
+  for (const form of forms.data) {
+    const filtering = encodeURIComponent(JSON.stringify([{ field: 'time_created', operator: 'GREATER_THAN', value: since }]));
+    const leads = await call<{ data: MetaLead[] }>(graph(`${form.id}/leads?fields=${basicFields}&filtering=${filtering}&limit=100&access_token=${encodeURIComponent(pageToken)}`));
+    for (const lead of leads.data) out.push({ lead: { ...lead, form_id: lead.form_id ?? form.id }, formName: form.name ?? null });
+  }
+  return out;
+}
+
 /** X-Hub-Signature-256: sha256=<HMAC-SHA256 of the raw body with the app secret>. */
 export function validSignature(rawBody: string, header: string | undefined): boolean {
   if (!env.META_APP_SECRET || !header?.startsWith('sha256=')) return false;

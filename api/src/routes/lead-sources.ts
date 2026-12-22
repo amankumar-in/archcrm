@@ -11,7 +11,8 @@ import { now, nowMs } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors.js';
 import { pullIndiaMart } from '../lib/indiamart.js';
-import { exchangeCode, listPages, loginUrl, MetaError, metaEnabled, subscribePage, unsubscribePage } from '../lib/meta.js';
+import { exchangeCode, listPages, loginUrl, MetaError, metaEnabled, recentLeads, subscribePage, unsubscribePage } from '../lib/meta.js';
+import { mapMeta } from './capture.js';
 import { decrypt, encrypt, randomToken, safeEqual, sha256 } from '../lib/secrets.js';
 import { captureKindKeys, captureKinds, kindOf } from '../modules/capture-kinds.js';
 import { leadOptionKeys, serviceTypes } from '../modules/lead-options.js';
@@ -347,6 +348,27 @@ export async function leadSourceRoutes(app: FastifyInstance) {
   });
 
   // ---------- Meta connection ----------
+
+  /** Fetch the last week's leads from the connected Pages' forms now (Zoho's Sync now); leads already in ArchCRM are skipped. */
+  app.post<{ Params: { id: string } }>('/api/lead-sources/:id/meta/fetch', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const source = await loadSource(ctx, request.params.id);
+    if (source.kind !== 'meta') throw badRequest('Only Facebook and Instagram lead ads can be fetched this way.');
+    const pages = await db.select().from(metaPage).where(and(eq(metaPage.sourceId, source.id), eq(metaPage.subscribed, true)));
+    if (!pages.length) throw badRequest('Choose your Pages first.');
+    let added = 0;
+    let found = 0;
+    for (const page of pages) {
+      const items = await recentLeads(page.pageId, decrypt(page.pageToken));
+      for (const { lead: l, formName } of items) {
+        found++;
+        const r = await ingestLead(source, mapMeta(l, formName), { externalId: l.id, payload: { fetched: true, lead: l } });
+        if (r.outcome === 'created' || r.outcome === 'merged') added++;
+      }
+    }
+    return { found, added };
+  });
 
   app.post<{ Params: { id: string } }>('/api/lead-sources/:id/meta/connect', async (request) => {
     const ctx = await requireMember(request);

@@ -5244,6 +5244,8 @@ const en = {
       cannotAdvertise: 'You need the Advertise task on this Page to receive its leads.',
       savePages: 'Save Pages',
       pagesSaved: 'Pages saved. New leads from them will arrive here.',
+      fetchNow: 'Fetch recent leads',
+      fetched: (found: number, added: number) => (found === 0 ? 'No leads on these Pages’ forms in the last 7 days.' : `${found} lead${found === 1 ? '' : 's'} in the last 7 days, ${added} new in ArchCRM.`),
       unavailable: 'Facebook and Instagram lead ads are not switched on for ArchCRM yet. They need the ArchCRM Meta app to pass Meta app review.',
       result: {
         connected: 'Facebook connected. Now choose your Pages.',

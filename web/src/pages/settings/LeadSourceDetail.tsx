@@ -423,6 +423,8 @@ function MetaSetup({ detail, refresh }: { detail: Detail; refresh: () => Promise
   const [error, setError] = useState<Error | null>(null);
   const [picked, setSelected] = useState<string[] | null>(null);
   const [saved, setSaved] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [fetched, setFetched] = useState<string | null>(null);
   const pages = useQuery({
     queryKey: ['meta-pages', source.id],
     queryFn: () => api<{ pages: Array<{ id: string; name: string; canAdvertise: boolean; selected: boolean }> }>(`/api/lead-sources/${source.id}/meta/pages`),
@@ -520,6 +522,28 @@ function MetaSetup({ detail, refresh }: { detail: Detail; refresh: () => Promise
                 {c.meta.savePages}
               </Button>
               {saved && <span className="muted">{c.meta.pagesSaved}</span>}
+              {/* Zoho's Sync now: read the last week's leads from the Pages' forms without waiting for Meta's webhook. */}
+              {pages.data.pages.some((p) => p.selected) && (
+                <Button
+                  isLoading={fetching}
+                  onClick={async () => {
+                    setFetching(true);
+                    setError(null);
+                    try {
+                      const r = await api<{ found: number; added: number }>(`/api/lead-sources/${source.id}/meta/fetch`, { method: 'POST' });
+                      setFetched(c.meta.fetched(r.found, r.added));
+                      await refresh();
+                    } catch (err) {
+                      setError(err as Error);
+                    } finally {
+                      setFetching(false);
+                    }
+                  }}
+                >
+                  {c.meta.fetchNow}
+                </Button>
+              )}
+              {fetched && <span className="muted">{fetched}</span>}
             </div>
           )}
         </fieldset>
