@@ -52,6 +52,7 @@ import { approvalRoutes } from './routes/approvals.js';
 import { customObjectRoutes } from './routes/custom-objects.js';
 import { layoutRoutes } from './routes/layouts.js';
 import { aiRoutes } from './routes/ai.js';
+import { aiQuoteRoutes } from './routes/ai-quotes.js';
 import { summaryRoutes } from './routes/summaries.js';
 import { quotationMoreRoutes } from './routes/quotations-more.js';
 import { paymentRoutes } from './routes/payments.js';
@@ -241,6 +242,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(layoutRoutes);
   await app.register(aiRoutes);
   await app.register(summaryRoutes);
+  await app.register(aiQuoteRoutes);
   await app.register(paymentRoutes);
   await app.register(quoteMediaRoutes);
   await app.register(fileRoutes);

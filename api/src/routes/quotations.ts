@@ -164,7 +164,7 @@ async function templateLines(ctx: WorkspaceContext, templateId: string, tierId: 
 }
 
 type ItemRow = z.input<typeof itemBody> & { description: string; unit: string; quantity: number; rate: number; gstRate: number; section: string };
-async function saveItems(quoteId: string, items: ItemRow[], firmState: string | null, placeOfSupply: string | null, opts: QuoteOptions = {}) {
+export async function saveItems(quoteId: string, items: ItemRow[], firmState: string | null, placeOfSupply: string | null, opts: QuoteOptions = {}) {
   const totals = quoteTotals(items.map((i) => ({ ...i, discountPercent: i.discountPercent ?? 0 })), firmState, placeOfSupply, opts);
   await db.transaction(async (tx) => {
     await tx.delete(quotationItem).where(eq(quotationItem.quotationId, quoteId));
@@ -305,7 +305,7 @@ const featureName: Record<string, string> = { door: 'door', window: 'window', op
 const pointKinds = new Set(['electrical', 'switchboard', 'plumbing', 'ac', 'gas']);
 
 /** "2 windows, 1 door; beam on wall 1 (drop 1.5 ft); 3 electrical points, 1 switchboard" for a room's notes. */
-function featureNote(fs: Array<typeof siteRoomFeature.$inferSelect>) {
+export function featureNote(fs: Array<typeof siteRoomFeature.$inferSelect>) {
   if (!fs.length) return null;
   const count = (kinds: string[]) =>
     kinds
