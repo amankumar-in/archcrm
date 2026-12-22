@@ -68,11 +68,11 @@ export function SolutionsPage() {
 }
 
 const steps = [
-  { screen: 'lead', title: 'The enquiry', text: 'A 3BHK enquiry comes in from Instagram with its budget and carpet area. The owner calls, logs how it went and sets the next follow-up.' },
-  { screen: 'deals', title: 'The deal', text: 'After the site visit the deal moves through design brief and 3D to quotation sent.' },
-  { screen: 'quotation', title: 'The quotation', text: 'The quotation is priced room by room from the firm’s catalogue, and the client accepts it from a WhatsApp link.' },
-  { screen: 'project', title: 'The project', text: 'Booking starts the project with its stages and payment schedule. The site supervisor sends a daily report with photos.' },
-  { screen: 'purchase', title: 'Material and money', text: 'Purchase orders go to vendors, deliveries are checked on site, and each instalment is invoiced when its stage is done.' },
+  { screen: 'lead', title: 'A lead comes in', text: 'A 3BHK enquiry comes in from Instagram with its budget and carpet area. The owner calls, logs how it went and sets the next follow-up.' },
+  { screen: 'deals', title: 'The deal moves to quotation', text: 'After the site visit the deal moves through design brief and 3D to quotation sent.' },
+  { screen: 'quotation', title: 'The client accepts the quotation', text: 'The quotation is priced room by room from the firm’s catalogue, and the client accepts it from a WhatsApp link.' },
+  { screen: 'project', title: 'Work starts on site', text: 'Booking starts the project with its stages and payment schedule. The site supervisor sends a daily report with photos.' },
+  { screen: 'purchase', title: 'Material is ordered and stages are billed', text: 'Purchase orders go to vendors, deliveries are checked on site, and each instalment is invoiced when its stage is done.' },
 ] as const;
 
 export function ExampleProjectPage() {
