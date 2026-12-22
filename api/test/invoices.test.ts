@@ -116,6 +116,34 @@ describe('invoices', () => {
     expect(d.credits).toHaveLength(1);
   });
 
+  it('adds to an issued invoice with a debit note, collected like an invoice', async () => {
+    const inv = (await call(app, owner, 'POST', '/api/invoices', {})).json().invoice;
+    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { clientName: 'Kaya Homes', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Kitchen carpentry', quantity: 1, rate: 200000, gstRate: 18 }] });
+    await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
+    // A proforma or draft cannot take one.
+    const pi = (await call(app, owner, 'POST', '/api/invoices', { kind: 'proforma' })).json().invoice;
+    expect((await call(app, owner, 'POST', `/api/invoices/${pi.id}/debit-note`, {})).statusCode).toBe(400);
+    const dn = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/debit-note`, {})).json().invoice;
+    expect(dn).toMatchObject({ kind: 'debit_note', creditForId: inv.id, clientName: 'Kaya Homes' });
+    expect(Number(dn.total)).toBe(0);
+    await call(app, owner, 'PUT', `/api/invoices/${dn.id}`, { clientName: 'Kaya Homes', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Extra loft shutters', quantity: 2, rate: 5000, gstRate: 18 }] });
+    expect((await call(app, owner, 'POST', `/api/invoices/${dn.id}/issue`, {})).json().message).toMatch(/reason for the debit note/);
+    await call(app, owner, 'PUT', `/api/invoices/${dn.id}`, { clientName: 'Kaya Homes', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Extra loft shutters', quantity: 2, rate: 5000, gstRate: 18 }], creditReason: 'extra_work' });
+    const issued = (await call(app, owner, 'POST', `/api/invoices/${dn.id}/issue`, {})).json().invoice;
+    expect(issued.number).toBe(`DN/${financialYear(today)}/0001`);
+    // It is owed like an invoice: unpaid tab, payment, paid.
+    const unpaid = (await call(app, owner, 'GET', '/api/invoices?tab=unpaid')).json().invoices.map((x: { id: string }) => x.id);
+    expect(unpaid).toContain(dn.id);
+    expect((await call(app, owner, 'GET', '/api/invoices?tab=credit')).json().invoices.map((x: { id: string }) => x.id)).toContain(dn.id);
+    expect((await call(app, owner, 'POST', `/api/invoices/${dn.id}/payments`, { amount: 11800, receivedOn: today, mode: 'upi' })).statusCode).toBe(201);
+    expect((await call(app, owner, 'GET', `/api/invoices/${dn.id}`)).json().invoice.status).toBe('paid');
+    // GSTR-1 style register lists it as a debit note.
+    const reg = await call(app, owner, 'GET', `/api/invoices/export?from=${today}&to=${today}`);
+    expect(reg.body).toContain('Debit note B2B');
+    // The original invoice lists it.
+    expect(JSON.stringify((await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json().debits)).toContain('DN/');
+  });
+
   it('refuses a project invoice payment beyond the contract', async () => {
     const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Small job', clientName: 'Mr. Rao', contractValue: 10000 })).json().project;
     await call(app, owner, 'POST', `/api/projects/${p.id}/payments`, { amount: 10000, receivedOn: today, mode: 'cash' });

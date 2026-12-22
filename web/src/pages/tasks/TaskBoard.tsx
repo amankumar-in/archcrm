@@ -1398,6 +1398,7 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
       {task.coverId && <img className="tcard-cover" src={`${API_URL}/api/tasks/${task.id}/attachments/${task.coverId}?ws=${activeWorkspace.get() ?? ''}`} alt="" loading="lazy" />}
       <div className="tcard-title">
         {task.title}
+        {task.blocked && <span className="tcard-blocked" title={b.blockedTip}>{b.blocked}</span>}
         {task.flagged && (
           <span className="tcard-flag">
             <FlagIcon label={b.flagged} size="small" color="currentColor" />
@@ -1568,6 +1569,7 @@ function TaskList({ data, onOpen, mine = false, toolbar }: { data: BoardData; on
               <>
                 {(x.kind ?? 'task') !== 'task' && <span className={`twork-kind k-${x.kind}`}>{b.workKinds[x.kind!]}</span>}{' '}
                 <span className={x.status === 'done' ? 'cell-main is-done' : 'cell-main'}>{x.title}</span>
+                {x.blocked && <span className="tcard-blocked" title={b.blockedTip}>{b.blocked}</span>}
               </>
             ),
           },

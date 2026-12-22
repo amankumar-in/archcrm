@@ -186,7 +186,7 @@ function einvoiceJson(w: typeof workspace.$inferSelect, inv: Invoice, items: Arr
   return {
     Version: '1.1',
     TranDtls: { TaxSch: 'GST', SupTyp: inv.clientGstin ? 'B2B' : 'B2C', RegRev: 'N' },
-    DocDtls: { Typ: inv.kind === 'credit_note' ? 'CRN' : 'INV', No: inv.number ?? '', Dt: dmy(inv.invoiceDate) },
+    DocDtls: { Typ: inv.kind === 'credit_note' ? 'CRN' : inv.kind === 'debit_note' ? 'DBN' : 'INV', No: inv.number ?? '', Dt: dmy(inv.invoiceDate) },
     SellerDtls: { Gstin: w.gstin ?? '', LglNm: w.legalName || w.name, Addr1: (w.addressLine ?? '').slice(0, 100) || w.city || '', Loc: w.city ?? '', Pin: Number(w.pincode ?? 0), Stcd: code(w.state) },
     BuyerDtls: { Gstin: inv.clientGstin ?? 'URP', LglNm: inv.clientName, Pos: code(inv.placeOfSupply), Addr1: (inv.clientAddress ?? '').split('\n')[0]!.slice(0, 100), Loc: '', Pin: Number(/\b(\d{6})\b/.exec(inv.clientAddress ?? '')?.[1] ?? 0), Stcd: code(inv.placeOfSupply) },
     ItemList: lines,
@@ -376,7 +376,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.edit');
     const inv = await loadInvoice(ctx, request.params.id);
-    if (inv.kind !== 'tax' || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Advances can be used on an unpaid tax invoice.');
+    if ((inv.kind !== 'tax' && inv.kind !== 'debit_note') || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Advances can be used on an unpaid tax invoice.');
     const { lines } = z.object({ lines: z.array(z.object({ advanceId: z.uuid(), amount: z.number().positive() })).min(1) }).parse(request.body);
     const open = await openAdvances(ctx.workspace.id, { contactId: inv.contactId, clientName: inv.clientName });
     const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
@@ -605,7 +605,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
           select i.invoice_date as date, case when i.kind = 'credit_note' then 'credit' else 'invoice' end as kind, i.number as ref,
             case when i.kind = 'credit_note' then 0 else i.total end::float as debit, case when i.kind = 'credit_note' then i.total else 0 end::float as credit, i.share_token as token
           from invoice i left join project pr on pr.id = i.project_id
-          where i.workspace_id = ${ctx.workspace.id} and coalesce(i.contact_id, pr.contact_id) = ${c.id} and i.kind in ('tax', 'retainer', 'credit_note') and i.status not in ('draft', 'void', 'pending_approval')
+          where i.workspace_id = ${ctx.workspace.id} and coalesce(i.contact_id, pr.contact_id) = ${c.id} and i.kind in ('tax', 'retainer', 'credit_note', 'debit_note') and i.status not in ('draft', 'void', 'pending_approval')
           union all
           select x.received_on, 'payment', concat('PR-', lpad(x.number::text, 4, '0'), ' ', upper(x.mode), case when x.reference is not null then concat(', ', x.reference) end), 0, (x.amount + x.tds + x.bank_charges)::float, null
           from project_payment x join project pr on pr.id = x.project_id where pr.workspace_id = ${ctx.workspace.id} and pr.contact_id = ${c.id}
@@ -665,7 +665,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const invs = await db
       .select()
       .from(invoice)
-      .where(and(eq(invoice.workspaceId, row.w.id), eq(invoice.contactId, row.c.id), sql`${invoice.status} in ('issued', 'partly_paid', 'paid', 'written_off')`, inArray(invoice.kind, ['tax', 'retainer', 'credit_note'])))
+      .where(and(eq(invoice.workspaceId, row.w.id), eq(invoice.contactId, row.c.id), sql`${invoice.status} in ('issued', 'partly_paid', 'paid', 'written_off')`, inArray(invoice.kind, ['tax', 'retainer', 'credit_note', 'debit_note'])))
       .orderBy(desc(invoice.invoiceDate));
     // Every invoice on the page opens on its own shared link, so make one where it is missing.
     for (const i of invs) {
@@ -723,7 +723,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const out = [];
     for (const id of list) {
       const inv = await loadInvoice(ctx, id);
-      if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'pending_approval' || (inv.kind !== 'tax' && inv.kind !== 'credit_note')) continue;
+      if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'pending_approval' || (inv.kind !== 'tax' && inv.kind !== 'credit_note' && inv.kind !== 'debit_note')) continue;
       const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
       out.push(einvoiceJson(ctx.workspace, inv, items));
     }

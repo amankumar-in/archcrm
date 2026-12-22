@@ -25,7 +25,7 @@ export async function recomputeMoney(workspaceId?: string) {
   const invoices = await db
     .select()
     .from(invoice)
-    .where(and(inArray(invoice.kind, ['tax', 'retainer']), notInArray(invoice.status, ['draft', 'void', 'written_off', 'pending_approval']), workspaceId ? sql`${invoice.workspaceId} = ${workspaceId}` : undefined));
+    .where(and(inArray(invoice.kind, ['tax', 'retainer', 'debit_note']), notInArray(invoice.status, ['draft', 'void', 'written_off', 'pending_approval']), workspaceId ? sql`${invoice.workspaceId} = ${workspaceId}` : undefined));
   for (const inv of invoices) await settle(inv);
   const bills = await db.select({ id: purchaseBill.id }).from(purchaseBill).where(and(sql`${purchaseBill.status} <> 'void'`, workspaceId ? sql`${purchaseBill.workspaceId} = ${workspaceId}` : undefined));
   for (const b of bills) await settleBill(b.id);

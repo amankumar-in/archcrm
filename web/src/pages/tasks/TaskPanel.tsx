@@ -7,7 +7,7 @@ import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import DateTimePicker from '@atlaskit/datetime-picker/date-time-picker';
-import Select from '@atlaskit/select';
+import Select, { AsyncSelect } from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,7 +18,7 @@ import { MultiSelectField, SelectField, TextAreaField, TextField } from '../../c
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate, formatDateTime, fromLocalInput, timeAgo, toLocalInput, useMembers } from '../../lib/leads';
-import { taskKey, type BoardData, type BoardStatus, type TaskDetail } from '../../lib/taskboard';
+import { taskKey, type BoardData, type BoardStatus, type TaskDep, type TaskDetail } from '../../lib/taskboard';
 import { formatSize, uploadForm } from '../../lib/documents';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -480,6 +480,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
               )}
             </section>
             {!task.parentId && <Subtasks data={data} editable={editable} members={members} onChanged={refresh} />}
+            <Dependencies data={data} editable={editable} onChanged={refresh} />
             <section className="tpanel-section">
               <h3>{b.attachments}</h3>
               <ul className="tfiles">
@@ -1059,6 +1060,69 @@ function Subtasks({ data, editable, members, onChanged }: { data: TaskDetail; ed
             {b.subtaskAdd}
           </Button>
         </form>
+      )}
+    </section>
+  );
+}
+
+/** Dependencies (Jira's "is blocked by" and "blocks"): the tasks this one waits for, and the tasks waiting for it. */
+function Dependencies({ data, editable, onChanged }: { data: TaskDetail; editable: boolean; onChanged: () => Promise<unknown> }) {
+  const [, setParams] = useSearchParams();
+  const [error, setError] = useState<Error | null>(null);
+  const blockers = data.blockers ?? [];
+  const blocks = data.blocks ?? [];
+  const ids = blockers.map((x) => x.id);
+  const open = blockers.filter((x) => x.status === 'open').length;
+  const save = async (next: string[]) => {
+    setError(null);
+    try {
+      await api(`/api/tasks/${data.task.id}`, { method: 'PATCH', quiet: true, json: { blockedBy: next } });
+      await onChanged();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const openTask = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('task', id); return n; });
+  const row = (x: TaskDep, removable: boolean) => (
+    <li key={x.id} className="tdep">
+      <span className={x.status === 'done' ? 'tdep-title is-done' : 'tdep-title'}>{`${taskKey(x.number)} ${x.title}`}</span>
+      {x.status === 'done' ? <span className="loz loz-success">{b.depDone}</span> : <span className="muted">{[x.assigneeName, x.dueAt ? formatDate(x.dueAt) : null].filter(Boolean).join(' · ')}</span>}
+      <Button spacing="compact" appearance="subtle" onClick={() => openTask(x.id)}>{b.subtaskOpen}</Button>
+      {removable && editable && <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={b.removeBlocker(taskKey(x.number))} onClick={() => void save(ids.filter((y) => y !== x.id))} />}
+    </li>
+  );
+  return (
+    <section className="tpanel-section">
+      <h3>{b.blockedBy}</h3>
+      <ErrorNotice error={error} />
+      {open > 0 && <p className="tdep-warn">{b.waitingFor(open)}</p>}
+      {blockers.length > 0 ? <ul className="tdeps">{blockers.map((x) => row(x, true))}</ul> : !editable && <p className="muted">{b.depNone}</p>}
+      {editable && (
+        <div className="tdep-add">
+          <AsyncSelect
+            aria-label={b.addBlocker}
+            placeholder={b.addBlocker}
+            spacing="compact"
+            cacheOptions
+            defaultOptions
+            value={null}
+            loadOptions={async (input: string) => {
+              const res = await api<{ tasks: Array<{ id: string; number: number | null; title: string; kind?: string; parentId?: string | null }> }>(`/api/task-board?scope=all&doneDays=0${input ? `&q=${encodeURIComponent(input)}` : ''}`);
+              return res.tasks
+                .filter((x) => (x.kind ?? 'task') === 'task' && x.id !== data.task.id && !ids.includes(x.id))
+                .slice(0, 20)
+                .map((x) => ({ value: x.id, label: `${taskKey(x.number)} ${x.title}` }));
+            }}
+            onChange={(o) => { const opt = o as { value: string } | null; if (opt) void save([...ids, opt.value]); }}
+            {...sel}
+          />
+        </div>
+      )}
+      {blocks.length > 0 && (
+        <>
+          <h3 className="tdep-sub">{b.blocks}</h3>
+          <ul className="tdeps">{blocks.map((x) => row(x, false))}</ul>
+        </>
       )}
     </section>
   );

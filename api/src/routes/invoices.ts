@@ -38,8 +38,10 @@ export function financialYear(isoDate: string) {
   const start = m >= 4 ? y : y - 1;
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 }
-type Kind = 'tax' | 'proforma' | 'credit_note' | 'retainer';
-export const invoiceNumber = (kind: Kind, fy: string, seq: number) => `${kind === 'tax' ? 'INV' : kind === 'proforma' ? 'PI' : kind === 'retainer' ? 'RET' : 'CN'}/${fy}/${String(seq).padStart(4, '0')}`;
+type Kind = 'tax' | 'proforma' | 'credit_note' | 'debit_note' | 'retainer';
+/** Documents the client pays: tax invoices and debit notes (a debit note is collected like an invoice). */
+const payable = (k: string) => k === 'tax' || k === 'debit_note';
+export const invoiceNumber = (kind: Kind, fy: string, seq: number) => `${kind === 'tax' ? 'INV' : kind === 'proforma' ? 'PI' : kind === 'retainer' ? 'RET' : kind === 'debit_note' ? 'DN' : 'CN'}/${fy}/${String(seq).padStart(4, '0')}`;
 
 export const defaultInvoiceTerms = ['Payment is due by the date shown above.', 'Please quote the invoice number when you pay.'].join('\n');
 
@@ -69,7 +71,7 @@ const headerBody = z.object({
   dueDate: z.iso.date().nullish(),
   notes: text(4000),
   terms: text(4000),
-  creditReason: z.enum(['discount', 'return', 'deficiency', 'other']).nullish(),
+  creditReason: z.enum(['discount', 'return', 'deficiency', 'short_billed', 'extra_work', 'rate_change', 'other']).nullish(),
 });
 
 /** Money received against an invoice, from both payment tables. */
@@ -107,7 +109,7 @@ export async function saveItems(inv: Invoice, raw: Array<Omit<z.infer<typeof ite
 
 /** Status after payments: paid in full, part paid, or issued. */
 export async function settle(inv: Invoice) {
-  if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'written_off' || (inv.kind !== 'tax' && inv.kind !== 'retainer')) return;
+  if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'written_off' || (!payable(inv.kind) && inv.kind !== 'retainer')) return;
   const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
   const [cr] = (await db.execute(sql`select coalesce(sum(total), 0)::float as credited from invoice where credit_for_id = ${inv.id} and kind = 'credit_note' and status not in ('draft', 'void')`)).rows as Array<{ credited: number }>;
   const cash = settled - Number(cr?.credited ?? 0);
@@ -184,8 +186,9 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
     inv.projectId ? db.select({ id: project.id, name: project.name, number: project.number }).from(project).where(eq(project.id, inv.projectId)) : Promise.resolve([]),
   ]);
   const payments = [...projectPays, ...ownPays].map((x) => ({ ...x, amount: Number(x.amount), tds: Number(x.tds), bankCharges: Number(x.bankCharges) })).sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
-  const [credits, related] = await Promise.all([
+  const [credits, debits, related] = await Promise.all([
     db.select({ id: invoice.id, number: invoice.number, total: invoice.total, status: invoice.status, invoiceDate: invoice.invoiceDate }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.kind, 'credit_note'))),
+    db.select({ id: invoice.id, number: invoice.number, total: invoice.total, status: invoice.status, invoiceDate: invoice.invoiceDate }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.kind, 'debit_note'))),
     // A proforma's tax invoice, a tax invoice's proforma, or a credit note's invoice.
     db
       .select({ id: invoice.id, number: invoice.number, kind: invoice.kind, status: invoice.status })
@@ -216,6 +219,7 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
     items,
     payments,
     credits,
+    debits,
     related,
     projectBilling,
     paid,
@@ -266,7 +270,7 @@ export interface PaymentInput {
  *  retainer becomes an advance the client can draw on later invoices. Used by the form and the payment gateway. */
 export async function recordInvoicePayment(workspaceId: string, userId: string | null, inv: Invoice, body: PaymentInput) {
   const receiptNumber = await nextReceiptNumber(workspaceId);
-  if (inv.kind !== 'tax' && inv.kind !== 'retainer') throw badRequest('Record payments on the tax invoice. Turn this proforma into a tax invoice first.');
+  if (!payable(inv.kind) && inv.kind !== 'retainer') throw badRequest('Record payments on the tax invoice. Turn this proforma into a tax invoice first.');
   if (inv.status === 'draft' || inv.status === 'pending_approval' || inv.status === 'void') throw badRequest('Issue the invoice before recording a payment.');
     const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
   const left = Math.round((Number(inv.total) - paid) * 100) / 100;
@@ -362,7 +366,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const q = z
       .object({
         tab: z.enum(['all', 'draft', 'pending_approval', 'unpaid', 'partly_paid', 'overdue', 'viewed', 'paid', 'written_off', 'retainer', 'credit', 'void']).default('all'),
-        kind: z.enum(['tax', 'proforma', 'credit_note', 'retainer']).optional(),
+        kind: z.enum(['tax', 'proforma', 'credit_note', 'debit_note', 'retainer']).optional(),
         q: z.string().trim().max(100).optional(),
         projectId: z.uuid().optional(),
       })
@@ -373,20 +377,20 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (q.projectId) filters.push(eq(invoice.projectId, q.projectId));
     if (q.tab === 'draft') filters.push(eq(invoice.status, 'draft'));
     // Money owed is only on tax invoices; a proforma is a request until it becomes one.
-    if (q.tab === 'unpaid') filters.push(eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']));
-    if (q.tab === 'overdue') filters.push(eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']), sql`${invoice.dueDate} < ${today}`);
+    if (q.tab === 'unpaid') filters.push(inArray(invoice.kind, ['tax', 'debit_note']), inArray(invoice.status, ['issued', 'partly_paid']));
+    if (q.tab === 'overdue') filters.push(inArray(invoice.kind, ['tax', 'debit_note']), inArray(invoice.status, ['issued', 'partly_paid']), sql`${invoice.dueDate} < ${today}`);
     if (q.tab === 'paid') filters.push(eq(invoice.status, 'paid'));
     if (q.tab === 'partly_paid') filters.push(eq(invoice.status, 'partly_paid'));
     if (q.tab === 'written_off') filters.push(eq(invoice.status, 'written_off'));
     if (q.tab === 'viewed') filters.push(sql`${invoice.viewedAt} is not null`, inArray(invoice.status, ['issued', 'partly_paid']));
     if (q.tab === 'void') filters.push(eq(invoice.status, 'void'));
-    if (q.tab === 'credit') filters.push(eq(invoice.kind, 'credit_note'));
+    if (q.tab === 'credit') filters.push(inArray(invoice.kind, ['credit_note', 'debit_note']));
     if (q.tab === 'retainer') filters.push(eq(invoice.kind, 'retainer'));
     if (q.tab === 'pending_approval') filters.push(eq(invoice.status, 'pending_approval'));
     if (q.q) {
       const term = `%${q.q.replace(/[%_\\]/g, '\\$&')}%`;
       // "INV/2026-27/0004", "inv 4", "0004" and "4" all find the same invoice.
-      const n = recordNumber(q.q, 'INV|PI|CN');
+      const n = recordNumber(q.q, 'INV|PI|CN|DN');
       const bare = q.q.replace(/[^a-z0-9]/gi, '');
       filters.push(
         or(
@@ -408,7 +412,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const paid = await paidByInvoice(rows.map((r) => r.inv.id));
     const invoices = rows.map(({ inv, projectName }) => {
       const p = paid.get(inv.id) ?? 0;
-      const open = inv.kind === 'tax' && (inv.status === 'issued' || inv.status === 'partly_paid');
+      const open = payable(inv.kind) && (inv.status === 'issued' || inv.status === 'partly_paid');
       return {
         id: inv.id,
         kind: inv.kind,
@@ -561,7 +565,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     // Issued invoices can be edited too (Zoho's Edit on every state); the change is kept in the history.
     if (inv.status === 'void' || inv.status === 'written_off' || inv.status === 'pending_approval') throw badRequest('A void, written-off or held invoice cannot be changed.');
     const body = headerBody.extend({ items: z.array(itemBody).max(500) }).parse(request.body);
-    if (inv.status !== 'draft' && inv.kind === 'tax' && body.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
+    if (inv.status !== 'draft' && payable(inv.kind) && body.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
     if (inv.status !== 'draft' && !body.items.length) throw badRequest('An issued invoice needs at least one line. Void it instead.');
     if (body.dueDate && body.dueDate < body.invoiceDate) throw badRequest('The due date is before the invoice date.');
     if (body.projectId) {
@@ -615,6 +619,11 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (!count?.n || Number(inv.total) <= 0) throw badRequest('Add items with amounts before issuing the invoice.');
     if (inv.kind === 'credit_note' && !inv.creditReason) throw badRequest('Choose the reason for the credit note.');
+    if (inv.kind === 'debit_note') {
+      if (!inv.creditReason) throw badRequest('Choose the reason for the debit note.');
+      const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
+      if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this debit note adds to is no longer active.');
+    }
     if (inv.kind === 'credit_note') {
       const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
       if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this credit note reduces is no longer active.');
@@ -649,7 +658,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const { reason } = z.object({ reason: z.string().trim().min(3, 'Say why the invoice is being voided.').max(300) }).parse(request.body);
     if (inv.status === 'draft') throw badRequest('Delete a draft instead of voiding it.');
     if (inv.status === 'void') throw badRequest('This invoice is already void.');
-    if (inv.kind === 'tax' && (await paidByInvoice([inv.id])).get(inv.id)) throw badRequest('Remove the payments and credit notes recorded against this invoice before voiding it.');
+    if (payable(inv.kind) && (await paidByInvoice([inv.id])).get(inv.id)) throw badRequest('Remove the payments and credit notes recorded against this invoice before voiding it.');
     const [row] = await db.update(invoice).set({ status: 'void', voidedAt: now(), voidReason: reason }).where(eq(invoice.id, inv.id)).returning();
     // Expenses billed on it become unbilled again, ready for the next invoice.
     await db.update(expense).set({ invoiceId: null }).where(eq(expense.invoiceId, inv.id));
@@ -721,6 +730,26 @@ export async function invoiceRoutes(app: FastifyInstance) {
     return reply.code(201).send({ invoice: row });
   });
 
+  /**
+   * A debit note against an issued tax invoice: the client owes more than was billed (short billing, extra work, a
+   * rate change), as GST allows instead of re-issuing the invoice (Zoho Books' Debit Note). Collected like an invoice.
+   */
+  app.post<{ Params: { id: string } }>('/api/invoices/:id/debit-note', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.create');
+    const inv = await loadInvoice(ctx, request.params.id);
+    if (inv.kind !== 'tax' || inv.status === 'draft' || inv.status === 'void') throw badRequest('Raise a debit note against an issued tax invoice.');
+    const [draft] = await db.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.kind, 'debit_note'), eq(invoice.status, 'draft')));
+    if (draft) return reply.code(200).send({ invoice: draft, existing: true });
+    const { id: _i, seq: _s, fy: _f, number: _n, status: _st, shareToken: _t, issuedAt: _ia, voidedAt: _va, voidReason: _vr, createdAt: _c, updatedAt: _u, proformaId: _p, approvedAt: _ap, viewedAt: _vw, ...rest } = inv;
+    const date = istToday();
+    const [row] = await db
+      .insert(invoice)
+      .values({ ...rest, kind: 'debit_note', creditForId: inv.id, creditReason: null, milestoneId: null, invoiceDate: date, dueDate: addDays(date, 15), notes: `Against ${inv.number} dated ${inv.invoiceDate}.`, createdBy: ctx.user.id, subtotal: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, roundOff: 0, total: 0 })
+      .returning();
+    return reply.code(201).send({ invoice: row });
+  });
+
   const paymentBody = z.object({
     amount: z.number().positive('Enter the amount received.').max(100_000_000_000),
     tds: z.number().min(0).max(100_000_000_000).default(0),
@@ -766,7 +795,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       await logPurchase(ctx.workspace.id, 'invoice', inv.id, 'Write-off cancelled: the balance is due again', ctx.user.id);
       return { ok: true };
     }
-    if (inv.kind !== 'tax' || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Only an unpaid tax invoice can be written off.');
+    if (!payable(inv.kind) || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Only an unpaid tax invoice can be written off.');
     if (!body.date || !body.reason) throw badRequest('Enter the date and the reason for the write-off.');
     if (body.date > istToday()) throw badRequest('The write-off date cannot be in the future.');
     const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
@@ -781,7 +810,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.create');
     const inv = await loadInvoice(ctx, request.params.id);
-    if (inv.kind === 'credit_note') throw badRequest('Credit notes cannot be copied.');
+    if (inv.kind === 'credit_note' || inv.kind === 'debit_note') throw badRequest('Credit and debit notes cannot be copied.');
     const date = istToday();
     const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
     const [row] = await db
@@ -810,7 +839,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.view');
     const inv = await loadInvoice(ctx, request.params.id);
-    if (inv.kind !== 'tax' || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Only an unpaid invoice needs a reminder.');
+    if (!payable(inv.kind) || (inv.status !== 'issued' && inv.status !== 'partly_paid')) throw badRequest('Only an unpaid invoice needs a reminder.');
     let token = inv.shareToken;
     if (!token) {
       token = randomBytes(18).toString('base64url');
@@ -943,7 +972,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const rows = await db
       .select()
       .from(invoice)
-      .where(and(eq(invoice.workspaceId, ctx.workspace.id), inArray(invoice.kind, ['tax', 'credit_note']), sql`${invoice.status} <> 'draft'`, sql`${invoice.invoiceDate} between ${from}::date and ${to}::date`))
+      .where(and(eq(invoice.workspaceId, ctx.workspace.id), inArray(invoice.kind, ['tax', 'credit_note', 'debit_note']), sql`${invoice.status} <> 'draft'`, sql`${invoice.invoiceDate} between ${from}::date and ${to}::date`))
       .orderBy(asc(invoice.fy), asc(invoice.seq));
     const cell = (v: unknown) => {
       const s = String(v ?? '');
@@ -955,7 +984,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       {
         const sign = r.kind === 'credit_note' ? -1 : 1;
         const money = (v: number) => (sign * Number(v)).toFixed(2);
-        return [r.number, r.invoiceDate, r.status === 'void' ? 'Cancelled' : 'Active', r.clientName, r.clientGstin, r.placeOfSupply, money(r.taxable), money(r.cgst), money(r.sgst), money(r.igst), money(r.roundOff), money(r.total), r.kind === 'credit_note' ? (r.clientGstin ? 'Credit note B2B' : 'Credit note B2C') : r.clientGstin ? 'B2B' : 'B2C']
+        return [r.number, r.invoiceDate, r.status === 'void' ? 'Cancelled' : 'Active', r.clientName, r.clientGstin, r.placeOfSupply, money(r.taxable), money(r.cgst), money(r.sgst), money(r.igst), money(r.roundOff), money(r.total), r.kind === 'credit_note' ? (r.clientGstin ? 'Credit note B2B' : 'Credit note B2C') : r.kind === 'debit_note' ? (r.clientGstin ? 'Debit note B2B' : 'Debit note B2C') : r.clientGstin ? 'B2B' : 'B2C']
           .map(cell)
           .join(',');
       },

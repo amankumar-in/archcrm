@@ -82,9 +82,10 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   const taxed = data.taxBreakup.filter((b) => b.rate > 0);
   const isTax = inv.kind === 'tax';
   const isCredit = inv.kind === 'credit_note';
-  const due = isTax ? data.balance : isCredit ? 0 : Number(inv.total);
+  const isDebit = inv.kind === 'debit_note';
+  const due = isTax || isDebit ? data.balance : isCredit ? 0 : Number(inv.total);
   const upi = firm.bank.upi && due > 0 && inv.status !== 'void' ? upiLink(firm.bank.upi, firm.legalName || firm.name, due, inv.number ?? '') : null;
-  const original = isCredit ? data.related?.find((r) => r.kind === 'tax') : null;
+  const original = isCredit || isDebit ? data.related?.find((r) => r.kind === 'tax') : null;
   const tds = (data.payments ?? []).reduce((s, p) => s + (p.tds ?? 0), 0);
   const template = firm.invoiceTemplate ?? 'standard';
   const isRetainer = inv.kind === 'retainer';
@@ -104,14 +105,14 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
             </div>
           </div>
           <div className="print-meta">
-            <h2>{isTax ? t.printTitleTax : isCredit ? t.printTitleCredit : isRetainer ? t.printTitleRetainer : t.printTitleProforma}</h2>
+            <h2>{isTax ? t.printTitleTax : isCredit ? t.printTitleCredit : isDebit ? t.printTitleDebit : isRetainer ? t.printTitleRetainer : t.printTitleProforma}</h2>
             {!inv.kind.startsWith('proforma') && <p className="muted">{t.original}</p>}
-            <p>{`${isTax ? t.invoiceNo : isCredit ? t.creditNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
+            <p>{`${isTax ? t.invoiceNo : isCredit ? t.creditNo : isDebit ? t.debitNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
             {original && <p>{t.againstInvoice(original.number ?? '')}</p>}
             <p>{`${t.invoiceDate}: ${formatFullDate(inv.invoiceDate)}`}</p>
             {inv.dueDate && !isCredit && <p>{`${t.payBy}: ${formatFullDate(inv.dueDate)}`}</p>}
             {inv.status === 'void' && <p className="print-strong">{t.status.void}</p>}
-            {isTax && inv.status === 'paid' && <p className="print-strong">{t.paidStamp}</p>}
+            {(isTax || isDebit) && inv.status === 'paid' && <p className="print-strong">{t.paidStamp}</p>}
           </div>
         </header>
         {irn && (

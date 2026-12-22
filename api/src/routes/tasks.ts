@@ -106,6 +106,24 @@ async function endOfColumn(workspaceId: string, statusId: string) {
   return Number(row?.max ?? 0) + 1;
 }
 
+/**
+ * Clean a task's blockers: tasks of this firm, not itself, and no loop (A waits for B, B waits for A), as Jira refuses.
+ */
+async function checkBlockers(ctx: WorkspaceContext, id: string, ids: string[]): Promise<string[]> {
+  const list = [...new Set(ids)];
+  if (list.includes(id)) throw badRequest('A task cannot be blocked by itself.');
+  if (!list.length) return list;
+  const found = await db.select({ id: task.id }).from(task).where(and(eq(task.workspaceId, ctx.workspace.id), inArray(task.id, list)));
+  if (found.length !== list.length) throw badRequest('One of those tasks no longer exists.');
+  // Walk what the chosen blockers wait for; meeting this task means a loop.
+  const loop = (await db.execute(sql`with recursive up(id) as (
+      select unnest(array[${sql.join(list.map((x) => sql`${x}::uuid`), sql`, `)}])
+      union select unnest(t.blocked_by) from task t join up on t.id = up.id
+    ) select 1 from up where id = ${id}::uuid limit 1`)) as unknown as { rows: unknown[] };
+  if (loop.rows.length) throw badRequest('That would make the tasks wait for each other. Remove one of the links first.');
+  return list;
+}
+
 export async function taskRoutes(app: FastifyInstance) {
   app.get('/api/tasks', async (request) => {
     const ctx = await requireMember(request);
@@ -301,7 +319,8 @@ export async function taskRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'tasks.edit');
     const current = await loadTask(ctx, request.params.id);
-    const body = z.object({ ...fields, status: z.enum(['open', 'done']), watchers: z.array(z.string()).max(30) }).partial().parse(request.body);
+    const body = z.object({ ...fields, status: z.enum(['open', 'done']), watchers: z.array(z.string()).max(30), blockedBy: z.array(z.uuid()).max(20) }).partial().parse(request.body);
+    if (body.blockedBy) body.blockedBy = await checkBlockers(ctx, current.id, body.blockedBy);
     const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
     const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'task', customIn, current.custom);
     if (customNext) await db.update(task).set({ custom: customNext }).where(eq(task.id, current.id));
@@ -344,10 +363,26 @@ export async function taskRoutes(app: FastifyInstance) {
     if (dueAt !== undefined && (dueAt ? new Date(dueAt).getTime() : null) !== (current.dueAt?.getTime() ?? null)) changes.push(dueAt ? 'changed the due date' : 'removed the due date');
     if (body.priority && body.priority !== current.priority) changes.push(`set priority to ${body.priority}`);
     if (body.title && body.title !== current.title) changes.push('renamed this task');
+    if (body.blockedBy) {
+      const added = body.blockedBy.filter((x) => !current.blockedBy.includes(x)).length;
+      const removed = current.blockedBy.filter((x) => !body.blockedBy!.includes(x)).length;
+      if (added) changes.push(added === 1 ? 'added a task this is blocked by' : `added ${added} tasks this is blocked by`);
+      if (removed) changes.push(removed === 1 ? 'removed a blocker' : `removed ${removed} blockers`);
+    }
     for (const c of changes) await logTask(current.id, c, ctx.user.id);
     const label = taskLabelOf(updated ?? current);
     if (body.assignedTo && body.assignedTo !== current.assignedTo) {
       await notify([body.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: label, link: `/app/tasks?task=${current.id}` });
+    }
+    // Finishing a task frees the tasks it was blocking: their people hear once nothing else holds them (Asana).
+    if (statusPatch.status === 'done' && current.status !== 'done') {
+      const freed = (await db.execute(sql`select t.id, t.number, t.title, t.assigned_to from task t
+        where t.workspace_id = ${ctx.workspace.id} and t.status = 'open' and ${current.id}::uuid = any(t.blocked_by)
+          and not exists (select 1 from task b where b.id = any(t.blocked_by) and b.status = 'open')`)) as unknown as { rows: Array<{ id: string; number: number | null; title: string; assigned_to: string | null }> };
+      for (const f of freed.rows) {
+        await logTask(f.id, `can start: ${label} is done`, ctx.user.id);
+        await notify([f.assigned_to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'status', action: 'finished the task blocking yours', recordType: 'task', recordLabel: taskLabelOf({ number: f.number, title: f.title } as typeof task.$inferSelect), link: `/app/tasks?task=${f.id}` });
+      }
     }
     if (statusPatch.statusId) {
       const col = statuses.find((st) => st.id === statusPatch.statusId)?.name ?? '';
@@ -436,6 +471,7 @@ export async function taskRoutes(app: FastifyInstance) {
         comments: sql<number>`(select count(*)::int from ${taskComment} where ${taskComment.taskId} = ${task.id})`,
         attachments: sql<number>`(select count(*)::int from ${taskAttachment} where ${taskAttachment.taskId} = ${task.id})`,
         flagged: task.flagged,
+        blocked: sql<boolean>`exists (select 1 from task b where b.id = any("task"."blocked_by") and b.status = 'open')`,
         location: task.location,
         assignedImage: user.image,
         createdAt: task.createdAt,
@@ -504,6 +540,7 @@ export async function taskRoutes(app: FastifyInstance) {
             comments: 0,
             attachments: 0,
             flagged: false,
+            blocked: false,
             location: w.location,
             assignedImage: w.assignedImage,
             createdAt: w.createdAt,
@@ -577,7 +614,12 @@ export async function taskRoutes(app: FastifyInstance) {
         .orderBy(asc(task.number)),
       t.parentId ? db.select({ id: task.id, number: task.number, title: task.title }).from(task).where(eq(task.id, t.parentId)) : Promise.resolve([]),
     ]);
-    return { task: t, checklist, comments, attachments, activity, ...links, subtasks, parent: parent ?? null };
+    const dep = { id: task.id, number: task.number, title: task.title, status: task.status, dueAt: task.dueAt, assigneeName: user.name };
+    const [blockers, blocks] = await Promise.all([
+      t.blockedBy.length ? db.select(dep).from(task).leftJoin(user, eq(user.id, task.assignedTo)).where(and(eq(task.workspaceId, ctx.workspace.id), inArray(task.id, t.blockedBy))).orderBy(asc(task.number)) : Promise.resolve([]),
+      db.select(dep).from(task).leftJoin(user, eq(user.id, task.assignedTo)).where(and(eq(task.workspaceId, ctx.workspace.id), sql`${t.id}::uuid = any(${task.blockedBy})`)).orderBy(asc(task.number)),
+    ]);
+    return { task: t, checklist, comments, attachments, activity, ...links, subtasks, parent: parent ?? null, blockers, blocks };
   });
 
   // ---------- Checklist ----------

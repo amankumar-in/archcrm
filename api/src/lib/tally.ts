@@ -61,7 +61,7 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
   const firmCode = indianStates.find((x) => x.key === firmState)?.code ?? '';
   const [invoices, bills, received, paidBills, expenses, debitNotes] = await Promise.all([
     q(sql`select i.kind, i.number, i.invoice_date as date, i.client_name as party, i.client_gstin as gstin, i.place_of_supply as state, i.taxable, i.cgst, i.sgst, i.igst, i.round_off, i.total, (select number from invoice c where c.id = i.credit_for_id) as against
-      from invoice i where i.workspace_id = ${workspaceId} and i.kind in ('tax', 'credit_note') and i.number is not null and i.status not in ('draft', 'void', 'pending_approval')
+      from invoice i where i.workspace_id = ${workspaceId} and i.kind in ('tax', 'credit_note', 'debit_note') and i.number is not null and i.status not in ('draft', 'void', 'pending_approval')
         and i.invoice_date between ${from} and ${to} order by i.invoice_date, i.number`),
     q(sql`select b.number, b.vendor_bill_number, b.bill_date as date, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.taxable, b.cgst, b.sgst, b.igst, b.round_off, b.total, b.tds_amount
       from purchase_bill b where b.workspace_id = ${workspaceId} and b.status <> 'void' and b.bill_date between ${from} and ${to} order by b.bill_date, b.number`),
@@ -94,12 +94,12 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
     const sign = i.kind === 'credit_note' ? -1 : 1;
     vouchers.push(
       voucher({
-        type: i.kind === 'credit_note' ? 'Credit Note' : 'Sales',
+        type: i.kind === 'credit_note' ? 'Credit Note' : i.kind === 'debit_note' ? 'Debit Note' : 'Sales',
         date: s(i.date),
         number: s(i.number),
         party: name,
         reference: i.against ? s(i.against) : null,
-        narration: i.kind === 'credit_note' ? `Credit note against ${s(i.against)}` : `Invoice ${s(i.number)}`,
+        narration: i.kind === 'credit_note' ? `Credit note against ${s(i.against)}` : i.kind === 'debit_note' ? `Debit note against ${s(i.against)}` : `Invoice ${s(i.number)}`,
         entries: [
           { ledger: name, debit: sign * n(i.total) },
           { ledger: L.sales.name, debit: -sign * n(i.taxable) },

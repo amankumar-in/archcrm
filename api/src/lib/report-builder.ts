@@ -95,7 +95,7 @@ export const sources: Record<string, Source> = {
   invoice: {
     label: 'Invoices',
     permission: 'invoices.view',
-    from: (ws) => sql`invoice r where r.workspace_id = ${ws} and r.kind in ('tax', 'retainer') and r.status not in ('draft', 'void')`,
+    from: (ws) => sql`invoice r where r.workspace_id = ${ws} and r.kind in ('tax', 'retainer', 'debit_note') and r.status not in ('draft', 'void')`,
     date: sql`r.invoice_date::timestamp`,
     owner: sql`r.created_by`,
     measures: {

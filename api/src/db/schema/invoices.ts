@@ -19,7 +19,7 @@ export const invoice = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     /** tax: GST tax invoice. proforma: a request for payment, not a tax document. credit_note: reduces a tax invoice after issue. */
-    kind: text('kind').$type<'tax' | 'proforma' | 'credit_note' | 'retainer'>().notNull().default('tax'),
+    kind: text('kind').$type<'tax' | 'proforma' | 'credit_note' | 'debit_note' | 'retainer'>().notNull().default('tax'),
     /** Financial year of the number, for example 2026-27. Set when issued. */
     fy: text('fy'),
     /** Running number inside the financial year and kind. Set when issued; drafts have none. */
@@ -35,9 +35,9 @@ export const invoice = pgTable(
     milestoneId: uuid('milestone_id').references(() => projectMilestone.id, { onDelete: 'set null' }),
     /** The proforma this tax invoice was made from. */
     proformaId: uuid('proforma_id'),
-    /** For a credit note: the tax invoice it reduces. */
+    /** For a credit note: the tax invoice it reduces. For a debit note: the tax invoice it adds to. */
     creditForId: uuid('credit_for_id'),
-    /** For a credit note: discount, return, deficiency (billing error or short supply), or other. */
+    /** Credit note: discount, return, deficiency, other. Debit note: short_billed, extra_work, rate_change, other. */
     creditReason: text('credit_reason'),
     clientName: text('client_name').notNull(),
     clientAddress: text('client_address'),

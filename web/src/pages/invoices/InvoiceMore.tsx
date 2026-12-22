@@ -571,7 +571,7 @@ export function ApprovalBanner({ data, onChange }: { data: InvoiceDetail; onChan
 /** "Advances available" on an unpaid invoice, with a dialog to use them (Zoho's Credits/Retainers Available). */
 export function AdvancesBanner({ data, onChange }: { data: InvoiceDetail; onChange: () => Promise<unknown> }) {
   const inv = data.invoice;
-  const open = inv.kind === 'tax' && (inv.status === 'issued' || inv.status === 'partly_paid');
+  const open = (inv.kind === 'tax' || inv.kind === 'debit_note') && (inv.status === 'issued' || inv.status === 'partly_paid');
   const q = useQuery({ queryKey: ['invoice-advances', inv.id], queryFn: () => api<{ advances: Array<{ id: string; number: string; receivedOn: string; balance: number; retainer: boolean; description: string | null }> }>(`/api/invoices/${inv.id}/advances`), enabled: open });
   const [use, setUse] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState<Error | null>(null);
@@ -649,7 +649,7 @@ export function EinvoicePanel({ data, onChange }: { data: InvoiceDetail; onChang
   const inv = data.invoice;
   const [entering, setEntering] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  if ((inv.kind !== 'tax' && inv.kind !== 'credit_note') || inv.status === 'draft' || inv.status === 'void' || inv.status === 'pending_approval' || !data.firm.gstin) return null;
+  if ((inv.kind !== 'tax' && inv.kind !== 'credit_note' && inv.kind !== 'debit_note') || inv.status === 'draft' || inv.status === 'void' || inv.status === 'pending_approval' || !data.firm.gstin) return null;
   const live = inv.irn && !inv.irnCancelledAt;
   return (
     <Panel title={t.einvoice}>

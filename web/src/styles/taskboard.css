@@ -1882,3 +1882,57 @@ button.tb-pill[aria-pressed='true'] {
   background-color: var(--ds-background-information);
   color: var(--ds-text-information);
 }
+
+/* Dependencies: a card waiting for another task says Blocked (Jira's link badge); the panel lists both directions. */
+.tcard-blocked {
+  flex: none;
+  margin-inline-start: var(--ds-space-075);
+  padding: 0 var(--ds-space-050);
+  border-radius: var(--ds-border-radius);
+  background-color: var(--ds-background-danger);
+  color: var(--ds-text-danger);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+  vertical-align: middle;
+}
+
+.tdeps {
+  display: grid;
+  gap: var(--ds-space-050);
+  margin: 0 0 var(--ds-space-100);
+  padding: 0;
+  list-style: none;
+}
+
+.tdep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-height: 32px;
+}
+
+.tdep-title {
+  flex: 1 1 160px;
+  min-width: 0;
+  font: var(--ds-font-body);
+}
+
+.tdep-title.is-done {
+  color: var(--ds-text-subtlest);
+  text-decoration: line-through;
+}
+
+.tdep-warn {
+  margin: 0 0 var(--ds-space-100);
+  color: var(--ds-text-danger);
+  font: var(--ds-font-body-small);
+}
+
+.tdep-add {
+  max-width: 420px;
+}
+
+.tdep-sub {
+  margin-top: var(--ds-space-200);
+}

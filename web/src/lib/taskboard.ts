@@ -38,6 +38,8 @@ export interface BoardTask {
   comments: number;
   attachments: number;
   flagged?: boolean;
+  /** Waiting for another task that is still open. */
+  blocked?: boolean;
   coverId?: string | null;
   location?: string | null;
   assignedImage?: string | null;
@@ -70,6 +72,7 @@ export interface TaskDetail {
     watchers: string[];
     createdAt: string;
     parentId?: string | null;
+    blockedBy?: string[];
   };
   checklist: Array<{ id: string; text: string; done: boolean; position: number }>;
   comments: Array<{ id: string; body: string; mentions: string[]; createdAt: string; createdBy: string | null; authorName: string | null }>;
@@ -80,6 +83,8 @@ export interface TaskDetail {
   projectName: string | null;
   reporterName: string | null;
   /** Subtasks (their own person, due date and status), and the parent when this is a subtask. */
+  blockers?: TaskDep[];
+  blocks?: TaskDep[];
   subtasks?: Array<{ id: string; number: number | null; title: string; status: 'open' | 'done'; dueAt: string | null; assignedTo: string | null; assigneeName: string | null }>;
   parent?: { id: string; number: number | null; title: string } | null;
 }
@@ -91,3 +96,6 @@ export const isOverdueTask = (t: { dueAt: string | null; status: string }) => t.
 export const workKey = (x: { kind?: 'task' | 'snag' | 'rfi'; number: number | null }) => (x.kind === 'snag' ? `S-${x.number}` : x.kind === 'rfi' ? `RFI-${x.number}` : taskKey(x.number));
 /** Where a snag or RFI opens: its project's Snags or RFIs tab. */
 export const workHref = (x: { kind?: 'task' | 'snag' | 'rfi'; projectId: string | null }) => (x.kind === 'snag' ? `/app/projects/${x.projectId}?tab=punch` : x.kind === 'rfi' ? `/app/projects/${x.projectId}?tab=rfis` : null);
+
+/** A task this one waits for, or one waiting for it. */
+export interface TaskDep { id: string; number: number | null; title: string; status: 'open' | 'done'; dueAt: string | null; assigneeName: string | null }

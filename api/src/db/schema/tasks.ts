@@ -36,6 +36,8 @@ export const task = pgTable(
     /** Values of the firm's custom fields, keyed by field key. */
     custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     watchers: text('watchers').array().notNull().default([]),
+    /** Tasks that must be finished first (Jira's "is blocked by", Asana's dependencies). */
+    blockedBy: uuid('blocked_by').array().notNull().default([]),
     dueAt: timestamp('due_at', { withTimezone: true }),
     priority: text('priority').$type<'urgent' | 'high' | 'normal' | 'low'>().notNull().default('normal'),
     status: text('status').$type<'open' | 'done'>().notNull().default('open'),
