@@ -1,6 +1,8 @@
 import { now } from '../../lib/clock.js';
 // Platform administration (ArchCRM staff). Separate from CRM users and their sessions.
 import { index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth.js';
+import { workspace } from './core.js';
 
 export const platformAdmin = pgTable('platform_admin', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -97,4 +99,36 @@ export const saasInvoice = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('saas_invoice_ws_idx').on(t.workspaceId, t.createdAt), uniqueIndex('saas_invoice_payment_idx').on(t.razorpayPaymentId)],
+);
+
+/**
+ * "Log in as" from the platform admin app (docs/research/support-login.md). Kept apart from the sign-in sessions, so it
+ * can't be renewed and never touches the person's own. The row is also the record of who, whom, when and why.
+ */
+export const supportSession = pgTable(
+  'support_session',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    adminId: uuid('admin_id').notNull(),
+    adminEmail: text('admin_email').notNull(),
+    /** The admin's own login. When that ends, so does this. */
+    platformSessionId: uuid('platform_session_id').notNull(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    /** SHA-256 of the one-time token in the link, and until when it can be used. */
+    linkHash: text('link_hash').notNull().unique(),
+    linkExpiresAt: timestamp('link_expires_at', { withTimezone: true }).notNull(),
+    /** SHA-256 of the session's own token, set when the link is used. */
+    tokenHash: text('token_hash').unique(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('support_session_admin_idx').on(t.platformSessionId)],
 );

@@ -20,6 +20,7 @@ import { startTaskReminderJob } from './lib/task-reminders.js';
 import { fillMissingSizes } from './lib/storage.js';
 import { startClientReminderJob } from './lib/client-reminders.js';
 import { startRecurringInvoiceJob } from './routes/invoices-more.js';
+import { startSupportJob } from './lib/support.js';
 import { startSentChangeJob } from './lib/sent-changes.js';
 
 await runMigrations();
@@ -45,6 +46,7 @@ if (!env.DISABLE_JOBS) startClientReminderJob(app.log);
 if (!env.DISABLE_JOBS) void fillMissingSizes().catch((err) => app.log.warn({ err }, 'File sizes not filled in'));
 if (!env.DISABLE_JOBS) startRecurringExpenseJob(app.log);
 if (!env.DISABLE_JOBS) startSignJob(app.log);
+if (!env.DISABLE_JOBS) startSupportJob(app.log);
 if (!env.DISABLE_JOBS) startSentChangeJob(app.log);
 
 const shutdown = async () => {

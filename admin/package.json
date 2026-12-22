@@ -19,6 +19,7 @@
     "@atlaskit/heading": "^8.0.1",
     "@atlaskit/icon": "^38.5.1",
     "@atlaskit/lozenge": "^17.0.15",
+    "@atlaskit/modal-dialog": "^17.5.2",
     "@atlaskit/section-message": "^10.3.1",
     "@atlaskit/select": "^23.4.0",
     "@atlaskit/spinner": "^20.4.5",

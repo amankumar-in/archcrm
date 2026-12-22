@@ -601,3 +601,12 @@ if (typeof window !== 'undefined') {
   });
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void flush());
 }
+
+/** Removes what this person's session left waiting since a moment (a support session that has ended). */
+export async function dropSince(person: string, since: number) {
+  for (const [id, item] of await entries<string, WaitingItem>(itemStore)) {
+    if (item.userId !== person || item.at < since) continue;
+    await del(id, itemStore);
+    await del(id, fileStore);
+  }
+}

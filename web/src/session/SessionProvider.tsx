@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { activeWorkspace, api, ApiError } from '../lib/api';
 import { authClient } from '../lib/auth-client';
 import { stopOutbox } from '../lib/outbox';
+import { endSupport, supportOver } from '../lib/support';
+import { inSupport, SUPPORT_KEY } from '../lib/support-flag';
 import type { MyRole, User, Workspace, WorkspaceSummary } from '../lib/types';
 
 type Status = 'loading' | 'signed-out' | 'no-workspace' | 'ready' | 'error' | 'suspended';
@@ -20,6 +22,8 @@ interface SessionValue {
   switchWorkspace: (id: string) => void;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** ArchCRM support is signed in as this person, until this moment (by this device's clock). */
+  support: { endsAt: number } | null;
 }
 
 /** Who was last signed in on this phone, for opening the app at a site with no signal. */
@@ -57,7 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const me = useQuery({
     queryKey: ['me', userId],
-    queryFn: () => api<{ user: User; workspaces: WorkspaceSummary[] }>('/api/me'),
+    queryFn: () => api<{ user: User; workspaces: WorkspaceSummary[]; support?: { secondsLeft: number } | null }>('/api/me'),
     enabled: signedIn,
   });
 
@@ -79,6 +83,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     enabled: signedIn && Boolean(workspaceId),
   });
+
+  const secondsLeft = me.data?.support?.secondsLeft;
+  const support = useMemo(() => (secondsLeft === undefined ? null : { endsAt: me.dataUpdatedAt + secondsLeft * 1000 }), [secondsLeft, me.dataUpdatedAt]);
+  // It ran out while no page was open: whoever this browser belongs to is back, after a word about it.
+  const over = !auth.isPending && !auth.error && (auth.data ? me.isFetchedAfterMount && Boolean(me.data) && !support : true);
+  useEffect(() => {
+    if (over && inSupport()) supportOver();
+  }, [over]);
+  // Another tab started or ended one: this tab is now someone else's.
+  useEffect(() => {
+    const changed = (e: StorageEvent) => {
+      if (e.key === SUPPORT_KEY) window.location.reload();
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, []);
 
   const permissions = useMemo(() => new Set(current.data?.permissions ?? []), [current.data]);
 
@@ -106,6 +126,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    // Logging out as someone else must never touch their own sign-in.
+    if (inSupport()) {
+      window.location.assign((await endSupport()) ?? '/app');
+      return;
+    }
     await authClient.signOut();
     localStorage.removeItem(LAST_USER);
     stopOutbox();
@@ -124,6 +149,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     switchWorkspace,
     refresh,
     signOut,
+    support,
   };
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

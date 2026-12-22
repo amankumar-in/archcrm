@@ -21,27 +21,30 @@ interface Entry {
   action: string;
   target: string | null;
   ip: string | null;
+  support: boolean;
 }
 
 /** Settings > Audit log (plan section 5): settings and access changes, deletions and sign-ins by the firm's people. */
 export function AuditLog() {
-  const [kind, setKind] = useState<'all' | 'changes' | 'signins' | 'deletions'>('all');
+  const [kind, setKind] = useState<'all' | 'changes' | 'signins' | 'deletions' | 'support'>('all');
   const [days, setDays] = useState(30);
   const [userId, setUserId] = useState<string | null>(null);
   const q = useQuery({ queryKey: ['audit', kind, days, userId], queryFn: () => api<{ entries: Entry[] }>(`/api/audit?kind=${kind}&days=${days}${userId ? `&userId=${userId}` : ''}`) });
   const what = (e: Entry) => {
     const [area, verb] = e.action.split('.');
     if (e.action === 'signin') return t.signin;
-    return `${t.verbs[verb as 'post'] ?? verb} ${t.areas[area as 'roles'] ?? area}`;
+    if (area === 'support') return verb === 'started' ? t.supportStarted : t.supportEnded;
+    return `${t.verbs[verb as 'post'] ?? verb} ${t.areas[area as 'roles'] ?? t.otherArea((area ?? '').replaceAll('-', ' '))}`;
   };
+  const who = (e: Entry) => (e.support ? t.supportFor(e.who ?? '') : (e.who ?? ''));
   const columns: Array<Column<Entry>> = [
     { key: 'at', label: t.colWhen, fixed: true, render: (e) => formatDateTime(e.at), value: (e) => e.at, filter: 'date' },
-    { key: 'who', label: t.colWho, render: (e) => e.who ?? '—', value: (e) => e.who ?? '' },
+    { key: 'who', label: t.colWho, render: (e) => who(e) || '—', value: (e) => who(e) },
     { key: 'what', label: t.colWhat, render: (e) => what(e), value: (e) => what(e), filter: 'text' },
     { key: 'target', label: t.colTarget, render: (e) => e.target ?? '—', value: (e) => e.target ?? '' },
     { key: 'ip', label: t.colIp, secondary: true, render: (e) => e.ip ?? '—', value: (e) => e.ip ?? '' },
   ];
-  const kinds = (['all', 'changes', 'deletions', 'signins'] as const).map((k) => ({ value: k, label: t.kinds[k] }));
+  const kinds = (['all', 'changes', 'deletions', 'signins', 'support'] as const).map((k) => ({ value: k, label: t.kinds[k] }));
   const dayOptions = [7, 30, 90, 365].map((d) => ({ value: d, label: t.lastDays(d) }));
   return (
     <>

@@ -17,7 +17,7 @@ import { BackToSettings } from './SettingsHome';
 const s = labels.settings;
 
 export function ProfileSettings() {
-  const { user, refresh } = useSession();
+  const { user, refresh, support } = useSession();
   const { preference, setPreference } = useColorModePreference();
   const [nameMsg, setNameMsg] = useState<string | null>(null);
   const [pwMsg, setPwMsg] = useState<string | null>(null);
@@ -31,6 +31,8 @@ export function ProfileSettings() {
       <PageHeader title={s.profile} description={user.email} />
       <div className="stack">
         <ErrorNotice error={error} />
+        {support ? <SectionMessage><p>{labels.support.profile}</p></SectionMessage> : (
+          <>
         <Panel title={labels.auth.fullName}>
           {nameMsg && <SectionMessage appearance="success"><p>{nameMsg}</p></SectionMessage>}
           <Form<{ name: string }>
@@ -85,6 +87,8 @@ export function ProfileSettings() {
         </Panel>
 
         <TwoFactorSetup />
+          </>
+        )}
 
         <Panel title={s.appearance}>
           <RadioGroup

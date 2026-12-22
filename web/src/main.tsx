@@ -36,6 +36,7 @@ import './styles/portal.css';
 import './styles/campaigns.css';
 import './styles/waiting.css';
 import './styles/summary.css';
+import './styles/support.css';
 
 import AppProvider from '@atlaskit/app-provider';
 import { onlineManager, QueryClient } from '@tanstack/react-query';

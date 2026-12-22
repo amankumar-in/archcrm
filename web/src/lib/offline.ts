@@ -1,6 +1,7 @@
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
 import { createStore, del, get, set } from 'idb-keyval';
 import { useEffect, useState } from 'react';
+import { inSupport } from './support-flag';
 
 /**
  * Working with weak site signal (plan: offline-capable PWA for site teams).
@@ -12,9 +13,13 @@ const store = createStore('archcrm', 'offline');
 
 export const persister: Persister = {
   // A refresh that got no answer leaves good data marked as failed. It is saved as the good data it is.
-  persistClient: (client: PersistedClient) =>
-    set('query-cache', { ...client, clientState: { ...client.clientState, queries: client.clientState.queries.map((q) => (q.state.status === 'error' ? { ...q, state: { ...q.state, status: 'success' as const, error: null, fetchFailureCount: 0, fetchFailureReason: null } } : q)) } }, store),
+  // In a support session nothing of the firm is kept in this browser.
+  persistClient: async (client: PersistedClient) => {
+    if (inSupport()) return;
+    await set('query-cache', { ...client, clientState: { ...client.clientState, queries: client.clientState.queries.map((q) => (q.state.status === 'error' ? { ...q, state: { ...q.state, status: 'success' as const, error: null, fetchFailureCount: 0, fetchFailureReason: null } } : q)) } }, store);
+  },
   restoreClient: async () => {
+    if (inSupport()) return undefined;
     const saved = await get<PersistedClient>('query-cache', store);
     // A new release normally starts with fresh data. With no signal there is none to fetch, so what is here is kept:
     // a release that arrived overnight must not empty the phone of the visits it holds.

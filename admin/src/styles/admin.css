@@ -264,3 +264,8 @@ a.stat:hover {
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
 }
+
+/* The account section after the users table. */
+.table-wrap ~ .stack {
+  margin-block-start: var(--ds-space-400);
+}

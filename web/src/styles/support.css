@@ -1,0 +1,72 @@
+/* ArchCRM support is signed in as someone: always in view, on every page and size. */
+.support-bar {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-150);
+  block-size: 100%;
+  min-block-size: var(--ds-space-600);
+  padding-inline: var(--ds-space-200);
+  background-color: var(--ds-background-warning-bold);
+  color: var(--ds-text-warning-inverse);
+  font: var(--ds-font-body);
+}
+
+.support-bar-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.support-bar-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.support-bar-time.is-short {
+  font-weight: var(--ds-font-weight-bold);
+}
+
+/* The button's own colours are for a plain page, not for the bar. */
+.support-bar button {
+  flex: none;
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+}
+
+.support-strip {
+  position: sticky;
+  z-index: 100;
+  inset-block-start: 0;
+}
+
+.support-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+}
+
+@media (width < 48rem) {
+  .support-bar {
+    justify-content: space-between;
+    gap: var(--ds-space-100);
+    padding-inline: var(--ds-space-150);
+    font: var(--ds-font-body-small);
+  }
+
+  .support-bar-text strong,
+  .support-bar-text span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media print {
+  .support-strip,
+  .support-bar {
+    display: none;
+  }
+}

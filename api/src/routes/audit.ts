@@ -6,6 +6,7 @@ import { db } from '../db/client.js';
 import { firmAudit } from '../db/schema/index.js';
 import { audit } from '../lib/audit.js';
 import { assertCan, requireMember } from '../lib/context.js';
+import { supportOf } from '../lib/support.js';
 import { clientIp } from '../lib/ip.js';
 
 /** Changes worth a line in the firm's audit log: who changed access, settings and data, and deletions. */
@@ -49,6 +50,31 @@ const nameOf: Array<[RegExp, string, string]> = [
   [/^\/api\/documents\/([0-9a-f-]{36})$/, 'document', 'title'],
 ];
 
+/** The record a change was made on, for support sessions, where changes inside a record are logged too. */
+const recordOf: Record<string, [table: string, column: string]> = {
+  leads: ['lead', 'name'], contacts: ['contact', 'name'], deals: ['deal', 'name'], projects: ['project', 'name'], documents: ['document', 'title'],
+  quotations: ['quotation', 'number'], invoices: ['invoice', 'number'], 'purchase-orders': ['purchase_order', 'number'], tasks: ['task', 'title'], 'site-visits': ['site_visit', 'number'],
+};
+async function recordName(workspaceId: string, path: string): Promise<string | null> {
+  const [, area, id] = /^\/api\/([a-z-]+)\/([0-9a-f-]{36})(?:\/|$)/.exec(path) ?? [];
+  const at = area ? recordOf[area] : undefined;
+  if (!at) return null;
+  const r = await db.execute(sql`select ${sql.raw(`"${at[1]}"`)}::text as n from ${sql.raw(`"${at[0]}"`)} where id = ${id} and workspace_id = ${workspaceId}`);
+  return (r.rows as Array<{ n: string | null }>)[0]?.n ?? null;
+}
+/** Requests that send something but change nothing in the firm. */
+export const noChange = /^\/api\/(ai\/draft$|support\/|notifications\/read$|inbox\/[^/]+\/[^/]+\/read$|campaigns\/audience$|report-builder\/preview$)/;
+
+/** The name of what was changed, from the answer. */
+function nameIn(payload: unknown): string | null {
+  if (typeof payload !== 'string' || !payload.startsWith('{')) return null;
+  const j = JSON.parse(payload) as Record<string, unknown>;
+  const first = Object.values(j).find((v) => v && typeof v === 'object' && !Array.isArray(v)) as Record<string, unknown> | undefined;
+  return (first?.name ?? first?.label ?? first?.title ?? first?.email ?? null) as string | null;
+}
+/** What was sent, without anything secret. */
+const safeBody = (body: unknown) => (body && typeof body === 'object' && !Array.isArray(body) ? Object.fromEntries(Object.entries(body).filter(([k]) => !/password|secret|token|key/i.test(k)).slice(0, 12)) : {});
+
 /** Writes each audited change to the firm's log after it succeeds (root hook, sees every route). */
 export function auditHooks(app: FastifyInstance) {
   app.addHook('preHandler', async (request) => {
@@ -61,23 +87,35 @@ export function auditHooks(app: FastifyInstance) {
     (request as FastifyRequest & { auditName?: string }).auditName = ((r.rows as Array<{ n: string }>)[0]?.n) ?? undefined;
   });
   app.addHook('onSend', async (request, reply, payload) => {
-    if (request.method === 'GET' || reply.statusCode >= 300 || isReplay(request)) return payload;
     const path = request.url.split('?')[0]!;
+    // Taking all the firm's data changes nothing, but a firm must see that support did it.
+    const takesData = path === '/api/privacy/export';
+    if ((request.method === 'GET' && !takesData) || reply.statusCode >= 300 || isReplay(request)) return payload;
+    const support = await supportOf(request).catch(() => null);
     const hit = audited.find(([re]) => re.test(path));
-    if (!hit) return payload;
+    // In a support session every change is logged, whatever it is (docs/research/support-login.md, SUP-010).
+    if (support) {
+      if (noChange.test(path) || !path.startsWith('/api/')) return payload;
+      try {
+        const ctx = await requireMember(request);
+        const area = hit && hit[1] !== 'record' ? hit[1] : path.split('/')[2]!;
+        // Adding a note to a lead changes the lead; it does not create one.
+        const inside = !hit && /^\/api\/[a-z-]+\/[0-9a-f-]{36}\//.test(path);
+        const verb = takesData ? 'export' : inside ? 'patch' : request.method.toLowerCase();
+        const name = (request as FastifyRequest & { auditName?: string }).auditName ?? (await recordName(ctx.workspace.id, path)) ?? nameIn(payload);
+        await audit(ctx, `${area}.${verb}`, name, { path, ...safeBody(request.body) }, clientIp(request as FastifyRequest));
+      } catch (err) {
+        request.log.error({ err }, 'A change by support was not logged');
+      }
+      return payload;
+    }
+    if (!hit || request.method === 'GET') return payload;
     // Record edits are in each record's own history; only deletions of records go here.
     if (hit[1] === 'record' && request.method !== 'DELETE') return payload;
     try {
       const ctx = await requireMember(request);
-      let name: string | null = (request as FastifyRequest & { auditName?: string }).auditName ?? null;
-      if (!name && typeof payload === 'string' && payload.startsWith('{')) {
-        const j = JSON.parse(payload) as Record<string, Record<string, unknown> | undefined>;
-        const first = Object.values(j).find((v) => v && typeof v === 'object' && !Array.isArray(v)) as Record<string, unknown> | undefined;
-        name = (first?.name ?? first?.label ?? first?.title ?? first?.email ?? null) as string | null;
-      }
-      const body = (request.body ?? {}) as Record<string, unknown>;
-      const safe = Object.fromEntries(Object.entries(body).filter(([k]) => !/password|secret|token|key/i.test(k)).slice(0, 12));
-      await audit(ctx, `${hit[1]}.${request.method.toLowerCase()}`, name ?? path, { path, ...safe }, clientIp(request as FastifyRequest));
+      const name = (request as FastifyRequest & { auditName?: string }).auditName ?? nameIn(payload);
+      await audit(ctx, `${hit[1]}.${request.method.toLowerCase()}`, name ?? path, { path, ...safeBody(request.body) }, clientIp(request as FastifyRequest));
     } catch {
       // Not a firm request (sign-up, public form): nothing to log.
     }
@@ -90,7 +128,7 @@ export async function auditRoutes(app: FastifyInstance) {
   app.get('/api/audit', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
-    const q = z.object({ userId: z.string().max(64).optional(), days: z.coerce.number().int().min(1).max(365).default(30), kind: z.enum(['all', 'changes', 'signins', 'deletions']).default('all') }).parse(request.query);
+    const q = z.object({ userId: z.string().max(64).optional(), days: z.coerce.number().int().min(1).max(365).default(30), kind: z.enum(['all', 'changes', 'signins', 'deletions', 'support']).default('all') }).parse(request.query);
     const since = sql`now() - make_interval(days => ${q.days})`;
     const ws = ctx.workspace.id;
     const [changes, signins] = await Promise.all([
@@ -99,7 +137,7 @@ export async function auditRoutes(app: FastifyInstance) {
         : db
             .select({ id: firmAudit.id, at: firmAudit.createdAt, userId: firmAudit.userId, action: firmAudit.action, target: firmAudit.target, detail: firmAudit.detail, ip: firmAudit.ip, who: sql<string | null>`(select name from "user" where id = ${firmAudit.userId})` })
             .from(firmAudit)
-            .where(and(eq(firmAudit.workspaceId, ws), gte(firmAudit.createdAt, since), q.userId ? eq(firmAudit.userId, q.userId) : undefined, q.kind === 'deletions' ? sql`${firmAudit.action} like '%.delete'` : undefined))
+            .where(and(eq(firmAudit.workspaceId, ws), gte(firmAudit.createdAt, since), q.userId ? eq(firmAudit.userId, q.userId) : undefined, q.kind === 'deletions' ? sql`${firmAudit.action} like '%.delete'` : q.kind === 'support' ? sql`${firmAudit.detail} ? 'support'` : undefined))
             .orderBy(desc(firmAudit.createdAt))
             .limit(500),
       q.kind === 'all' || q.kind === 'signins'
@@ -110,7 +148,7 @@ export async function auditRoutes(app: FastifyInstance) {
           ).rows as Array<{ id: string; at: string; userId: string; action: string; who: string; ip: string | null; userAgent: string | null }>)
         : [],
     ]);
-    const rows = [...changes.map((c) => ({ ...c, at: new Date(c.at).toISOString() })), ...signins.map((s) => ({ ...s, at: new Date(s.at).toISOString(), target: s.userAgent, detail: {} }))].sort((a, b) => b.at.localeCompare(a.at));
+    const rows = [...changes.map((c) => ({ ...c, support: Boolean(c.detail.support), at: new Date(c.at).toISOString() })), ...signins.map((s) => ({ ...s, at: new Date(s.at).toISOString(), support: false, target: s.userAgent, detail: {} }))].sort((a, b) => b.at.localeCompare(a.at));
     return { entries: rows.slice(0, 600) };
   });
 }

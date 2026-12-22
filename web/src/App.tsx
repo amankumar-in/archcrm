@@ -119,6 +119,8 @@ const NotificationSettings = lazy(() => import('./pages/settings/NotificationSet
 const ProfileSettings = lazy(() => import('./pages/settings/ProfileSettings').then((m) => ({ default: m.ProfileSettings })));
 const RoleEditor = lazy(() => import('./pages/settings/RoleEditor').then((m) => ({ default: m.RoleEditor })));
 const RolesSettings = lazy(() => import('./pages/settings/RolesSettings').then((m) => ({ default: m.RolesSettings })));
+import { SupportStrip, WithSupportStrip } from './shell/SupportBar';
+import { SupportPage } from './pages/auth/SupportPage';
 import { SettingsLayout } from './shell/SettingsLayout';
 const SettingsHome = lazy(() => import('./pages/settings/SettingsHome').then((m) => ({ default: m.SettingsHome })));
 const BranchesSettings = lazy(() => import('./pages/settings/BranchesSettings').then((m) => ({ default: m.BranchesSettings })));
@@ -156,9 +158,9 @@ function RequireMember() {
     return <Navigate to={`/login${next}`} replace />;
   }
   if (status === 'no-workspace') return <Navigate to="/setup" replace />;
-  if (status === 'error') return <ErrorNotice error={new Error('Could not load your account. Refresh the page to try again.')} />;
+  if (status === 'error') return <><SupportStrip /><ErrorNotice error={new Error('Could not load your account. Refresh the page to try again.')} /></>;
   // Paused by ArchCRM (platform admin): say so plainly instead of a broken app.
-  if (status === 'suspended') return <ErrorNotice error={new Error(labels.platform.suspended)} />;
+  if (status === 'suspended') return <><SupportStrip /><ErrorNotice error={new Error(labels.platform.suspended)} /></>;
   return <Outlet />;
 }
 
@@ -231,15 +233,21 @@ const router = createBrowserRouter([
   { path: '/book/:token', element: withSuspense(<BookingPage />) },
   { path: '/rfi/:token', element: withSuspense(<RfiAnswerPage />) },
   { path: '/snags/:token', element: withSuspense(<SnagFixPage />) },
+  { path: '/app/support', element: <SupportPage /> },
   {
     element: <RequireMember />,
     children: [
-      { path: '/app/invoices/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePrint />)}</RequirePermission> },
-      { path: '/app/invoices/payments/:src/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<ReceiptPrint />)}</RequirePermission> },
-      { path: '/app/purchase/payments/:id/print', element: <RequirePermission permission="costs.view">{withSuspense(<PaymentMadePrint />)}</RequirePermission> },
-      { path: '/app/invoices/advances/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<AdvanceReceipt />)}</RequirePermission> },
-      { path: '/app/purchase/:id/print', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchasePrint />)}</RequirePermission> },
-      { path: '/app/quotations/:id/print', element: <RequirePermission permission="quotations.view"><QuotationPrint /></RequirePermission> },
+      {
+        element: <WithSupportStrip />,
+        children: [
+          { path: '/app/invoices/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<InvoicePrint />)}</RequirePermission> },
+          { path: '/app/invoices/payments/:src/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<ReceiptPrint />)}</RequirePermission> },
+          { path: '/app/purchase/payments/:id/print', element: <RequirePermission permission="costs.view">{withSuspense(<PaymentMadePrint />)}</RequirePermission> },
+          { path: '/app/invoices/advances/:id/print', element: <RequirePermission permission="invoices.view">{withSuspense(<AdvanceReceipt />)}</RequirePermission> },
+          { path: '/app/purchase/:id/print', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchasePrint />)}</RequirePermission> },
+          { path: '/app/quotations/:id/print', element: <RequirePermission permission="quotations.view"><QuotationPrint /></RequirePermission> },
+        ],
+      },
       {
         path: '/app',
         element: <AppShell />,

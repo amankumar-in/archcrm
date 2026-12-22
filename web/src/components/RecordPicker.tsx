@@ -1,4 +1,5 @@
 import { AsyncSelect } from '@atlaskit/select';
+import { useState } from 'react';
 import { api } from '../lib/api';
 import { labels } from '../labels';
 import type { CustomObject } from '../lib/custom-objects';
@@ -8,6 +9,8 @@ const searchType: Record<string, string> = { project: 'projects', contact: 'cont
 
 /** Find one record by typing its name, number or phone: a lead, contact, deal, project or the firm's own object. */
 export function RecordPicker({ object, id, value, onChange, placeholder, invalid, label }: { object: string; id: string; value: PickedRecord | null; onChange: (v: PickedRecord | null) => void; placeholder: string; invalid?: boolean; label?: string }) {
+  // The list is short when it opens and grows as results arrive, so the side with room is chosen up front.
+  const [above, setAbove] = useState(false);
   return (
     <AsyncSelect
       key={object}
@@ -31,8 +34,11 @@ export function RecordPicker({ object, id, value, onChange, placeholder, invalid
       value={value ? { value: value.id, label: value.label, name: value.label } : null}
       onChange={(o) => onChange(o ? { id: o.value, label: o.name } : null)}
       menuPosition="fixed"
-      menuPlacement="auto"
-      minMenuHeight={280}
+      menuPlacement={above ? 'top' : 'bottom'}
+      onMenuOpen={() => {
+        const box = document.getElementById(id)?.getBoundingClientRect();
+        setAbove(!!box && window.innerHeight - box.bottom < 320 && box.top > window.innerHeight - box.bottom);
+      }}
       menuPortalTarget={document.body}
       classNamePrefix="modal-select"
     />

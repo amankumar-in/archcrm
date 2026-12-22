@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { permissionCatalog } from '../access/permissions.js';
 import { db } from '../db/client.js';
 import { membership, platformAnnouncement, role, workspace } from '../db/schema/index.js';
-import { sqlNow } from '../lib/clock.js';
+import { nowMs, sqlNow } from '../lib/clock.js';
+import { exitSupport, supportOf } from '../lib/support.js';
 import { requireMember, requireUser } from '../lib/context.js';
 import { createWorkspace, firmTypeKeys, firmTypes } from '../lib/workspaces.js';
 import { indianStates } from '../modules/india.js';
@@ -19,6 +20,7 @@ export async function accountRoutes(app: FastifyInstance) {
   /** Who am I, and which workspaces can I open. */
   app.get('/api/me', async (request) => {
     const user = await requireUser(request);
+    const support = await supportOf(request);
     const workspaces = await db
       .select({ id: workspace.id, name: workspace.name, roleName: role.name, status: membership.status })
       .from(membership)
@@ -28,8 +30,15 @@ export async function accountRoutes(app: FastifyInstance) {
       .orderBy(asc(membership.createdAt));
     return {
       user: { id: user.id, name: user.name, email: user.email, image: user.image ?? null },
-      workspaces: workspaces.filter((w) => w.status === 'active'),
+      workspaces: workspaces.filter((w) => w.status === 'active' && (!support || w.id === support.workspaceId)),
+      support: support ? { secondsLeft: Math.max(0, Math.round((support.expiresAt.getTime() - nowMs()) / 1000)) } : null,
     };
+  });
+
+  /** Exit from a support session. */
+  app.post('/api/support/end', async (request, reply) => {
+    await exitSupport(request, reply);
+    return { ok: true };
   });
 
   /** The active workspace with my role and permissions. */
