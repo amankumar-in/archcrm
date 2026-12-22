@@ -1554,3 +1554,10 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
 .rec-side .quote-history > .item {
   padding-inline: 0;
 }
+
+/* A total with nothing above it needs no line. */
+.qtot-list > .qtot-grand:first-child,
+.qtot-list > .qtot-grand:first-child + .qtot-grand {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
