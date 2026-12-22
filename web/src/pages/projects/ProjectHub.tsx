@@ -1,5 +1,7 @@
 // Project hub tabs (Procore project home, Buildertrend job): overview, site rooms, visits, quotations,
 // team and activity. The other tabs live in ProjectsPages and ProjectTools.
+import { featureLine } from '../visits/RoomFeatures';
+import type { RoomFeature } from '../../lib/visits';
 import Button, { LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import SectionMessage from '@atlaskit/section-message';
@@ -249,7 +251,7 @@ interface SiteVisit {
   outcome: string | null;
   assignedName: string | null;
   mediaCount: number;
-  rooms: Array<{ id: string; name: string; lengthFt: number | null; widthFt: number | null; heightFt: number | null; notes: string | null }>;
+  rooms: Array<{ id: string; name: string; lengthFt: number | null; widthFt: number | null; heightFt: number | null; notes: string | null; features?: RoomFeature[] }>;
 }
 
 function useSite(projectId: string) {
@@ -290,7 +292,16 @@ export function Site({ data }: { data: ProjectDetail }) {
                   <td className="num">{r.widthFt ? `${r.widthFt} ft` : '—'}</td>
                   <td className="num">{r.heightFt ? `${r.heightFt} ft` : '—'}</td>
                   <td className="num strong">{roomArea(r) ? `${roomArea(r)!.toLocaleString('en-IN')} sq ft` : '—'}</td>
-                  <td>{r.notes ?? ''}</td>
+                  <td>
+                    {r.notes ?? ''}
+                    {(r.features ?? []).length > 0 && (
+                      <ul className="room-feature-list">
+                        {r.features!.map((f) => (
+                          <li key={f.id} className="cell-sub">{featureLine(f)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
                   <td>
                     <Link to={`/app/site-visits/${r.visit.id}`}>{formatDate(r.visit.scheduledAt)}</Link>
                   </td>

@@ -527,11 +527,11 @@ export async function leadRoutes(app: FastifyInstance) {
     const dealId = linkedDeal[0]?.id ?? null;
     const [visits, photos, photoCount, quotes, counts, dealInfo, ownerImage] = await Promise.all([
       db.execute(sql`select id, number, purpose, status, scheduled_at as "scheduledAt", check_out_at as "completedAt", outcome, next_step as "nextStep",
-        (select count(*)::int from site_media m where m.visit_id = site_visit.id and m.kind = 'photo') as "photoCount"
+        (select count(*)::int from site_media m where m.visit_id = site_visit.id and m.kind in ('photo', 'pano')) as "photoCount"
         from site_visit where lead_id = ${row.id} order by scheduled_at desc limit 20`),
       db.execute(sql`select m.id, m.visit_id as "visitId", m.caption, m.created_at as "createdAt" from site_media m join site_visit v on v.id = m.visit_id
-        where v.lead_id = ${row.id} and m.kind = 'photo' order by m.created_at desc limit 24`),
-      db.execute(sql`select count(*)::int as n from site_media m join site_visit v on v.id = m.visit_id where v.lead_id = ${row.id} and m.kind = 'photo'`),
+        where v.lead_id = ${row.id} and m.kind in ('photo', 'pano') order by m.created_at desc limit 24`),
+      db.execute(sql`select count(*)::int as n from site_media m join site_visit v on v.id = m.visit_id where v.lead_id = ${row.id} and m.kind in ('photo', 'pano')`),
       dealId
         ? db.execute(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt", created_at as "createdAt" from quotation where deal_id = ${dealId} order by created_at desc`)
         : Promise.resolve({ rows: [] }),

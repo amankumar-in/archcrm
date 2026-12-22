@@ -146,6 +146,29 @@ describe('quotation catalogue', () => {
     expect(d.items[0].details).toContain('18.5 rft');
   });
 
+  it('takes doors and windows off the painted walls and prices the electrical points recorded on site', async () => {
+    const owner = await signUp(app, 'Paint Owner', 'paint-owner@example.com');
+    owner.workspaceId = (await call(app, owner, 'POST', '/api/workspaces', { name: 'Paint Studio', firmType: 'interior_design' })).json().workspace.id;
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Meera Shah', phone: '9876555566', source: 'walk_in', service: 'full_home' })).json().lead;
+    const visitId = (await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, scheduledAt: '2026-12-21T05:00:00.000Z' })).json().visit.id;
+    const room = (await call(app, owner, 'POST', `/api/site-visits/${visitId}/rooms`, { name: 'Living', lengthFt: 15, widthFt: 12, heightFt: 10 })).json().room;
+    const add = (b: object) => call(app, owner, 'POST', `/api/site-visits/${visitId}/rooms/${room.id}/features`, b);
+    await add({ kind: 'window', wall: 2, widthFt: 5, heightFt: 4, count: 2 });
+    await add({ kind: 'door', wall: 1, widthFt: 3, heightFt: 7 });
+    await add({ kind: 'beam', wall: 3, levelFt: 1.5 });
+    await add({ kind: 'electrical', wall: 4, count: 4 });
+    await add({ kind: 'switchboard', wall: 1 });
+    const q = (await call(app, owner, 'POST', '/api/quotations', { visitId })).json().quotation;
+    const d = (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json();
+    // Walls 2 × (15 + 12) × 10 = 540 sq ft, less 2 windows of 20 and a door of 21 = 479.
+    const paint = d.items.find((i: { material: string | null }) => i.material === 'Paint, interior emulsion');
+    expect(paint.quantity).toBe(479);
+    expect(paint.details).toContain('Less 61 sq ft of doors and windows');
+    const points = d.items.find((i: { material: string | null }) => i.material === 'Electrical point, wiring');
+    expect(points).toMatchObject({ section: 'Living', quantity: 5 });
+    expect(d.items[0].details).toContain('On site: 1 door, 2 windows; beam on wall 3 (drop 1.5 ft); 4 electrical points, 1 switchboard');
+  });
+
   it('applies a quote discount and adjustment, keeps unpicked optional lines out, and takes a signature on the link', async () => {
     const owner = await signUp(app, 'Doc Owner', 'doc-owner@example.com');
     owner.workspaceId = (await call(app, owner, 'POST', '/api/workspaces', { name: 'Doc Studio', firmType: 'interior_design' })).json().workspace.id;

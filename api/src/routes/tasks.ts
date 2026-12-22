@@ -164,10 +164,27 @@ async function checkBlockers(ctx: WorkspaceContext, id: string, ids: string[]): 
 }
 
 /**
+ * Mark tasks done from elsewhere in the app (a document answer, an automation): the same as ticking them, so the board
+ * column follows, blocked tasks are told and a repeating task makes its next one.
+ */
+export async function completeTasks(workspaceId: string, userId: string | null, where: SQL) {
+  const statuses = await boardStatuses(workspaceId);
+  const doneCol = statuses.find((st) => st.category === 'done');
+  const rows = await db
+    .update(task)
+    .set({ status: 'done', completedAt: now(), ...(doneCol ? { statusId: doneCol.id } : {}) })
+    .where(and(eq(task.workspaceId, workspaceId), eq(task.status, 'open'), where))
+    .returning();
+  for (const t of rows) await onCompleted({ workspace: { id: workspaceId }, user: { id: userId } }, t, taskLabelOf(t));
+  return rows.length;
+}
+
+/**
  * After a task is done: tasks it was blocking are told when nothing else holds them (Asana), and a repeating task
  * makes its next one (Asana's Set to repeat), keeping its details, links, watchers and checklist (unticked).
  */
-async function onCompleted(ctx: WorkspaceContext, t: typeof task.$inferSelect, label: string) {
+type Actor = { workspace: { id: string }; user: { id: string | null } };
+async function onCompleted(ctx: Actor, t: typeof task.$inferSelect, label: string) {
   const freed = (await db.execute(sql`select t.id, t.number, t.title, t.assigned_to from task t
     where t.workspace_id = ${ctx.workspace.id} and t.status = 'open' and ${t.id}::uuid = any(t.blocked_by)
       and not exists (select 1 from task b where b.id = any(t.blocked_by) and b.status = 'open')`)) as unknown as { rows: Array<{ id: string; number: number | null; title: string; assigned_to: string | null }> };

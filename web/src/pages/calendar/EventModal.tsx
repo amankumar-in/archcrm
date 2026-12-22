@@ -88,6 +88,7 @@ interface Draft {
   timeZone: string;
   reminders: Array<{ n: string; unit: 'minutes' | 'hours' | 'days' | 'weeks' }>;
   guestContacts: Array<{ id: string; name: string }>;
+  noClientReminder: boolean;
 }
 
 const UNIT_MIN = { minutes: 1, hours: 60, days: 1440, weeks: 10080 } as const;
@@ -140,6 +141,7 @@ function fromEvent(data: EventData): Draft {
     timeZone: zone,
     reminders: (e.reminders?.length ? e.reminders : e.reminderMinutes ? [e.reminderMinutes] : []).map(toReminder),
     guestContacts: (data.guestContacts ?? []).map((g) => ({ id: g.id, name: g.name })),
+    noClientReminder: Boolean(e.noClientReminder),
   };
 }
 
@@ -262,6 +264,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
       timeZone: HOME_ZONE,
       reminders: [{ n: '30', unit: 'minutes' }],
       guestContacts: [],
+      noClientReminder: false,
     };
   });
   // Google asks before throwing away edits ("Discard unsaved changes?"); × used to drop them silently.
@@ -360,6 +363,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
         visibility: d.visibility,
         timeZone: d.timeZone,
         guestContacts: d.guestContacts.map((g) => g.id),
+        noClientReminder: d.noClientReminder,
       };
       const sep = (q: string) => (q ? '&' : '?');
       const scoped = scope ? scopeQuery(scope) : '';
@@ -693,6 +697,9 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
             )}
           </div>
           <aside className="ev-side">
+            {d.type === 'client_meeting' && (d.leadId || d.dealId) && (
+              <Checkbox label={labels.clientReminders.optOut} isChecked={d.noClientReminder} onChange={(e) => setD({ ...d, noClientReminder: e.currentTarget.checked })} />
+            )}
             <h2 className="ev-side-title">{t.guests}</h2>
             <div className="field">
               <label htmlFor="ev-guest-add" className="field-legend">{t.addGuests}</label>

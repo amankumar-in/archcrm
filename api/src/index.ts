@@ -16,6 +16,7 @@ import { startReengageJob } from './lib/reengage.js';
 import { startSignJob } from './routes/esign.js';
 import { startReportScheduleJob } from './routes/report-schedules.js';
 import { startTaskReminderJob } from './lib/task-reminders.js';
+import { startClientReminderJob } from './lib/client-reminders.js';
 import { startRecurringInvoiceJob } from './routes/invoices-more.js';
 
 await runMigrations();
@@ -36,6 +37,7 @@ if (!env.DISABLE_JOBS) startGmailJob(app.log);
 if (!env.DISABLE_JOBS) startReminderJob(app.log);
 if (!env.DISABLE_JOBS) startReportScheduleJob(app.log);
 if (!env.DISABLE_JOBS) startTaskReminderJob(app.log);
+if (!env.DISABLE_JOBS) startClientReminderJob(app.log);
 if (!env.DISABLE_JOBS) startRecurringExpenseJob(app.log);
 if (!env.DISABLE_JOBS) startSignJob(app.log);
 

@@ -166,6 +166,7 @@ const eventFields = z
     timeZone: z.string().max(60).refine((v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } }, 'Choose a time zone.').default('Asia/Kolkata'),
     reminders: z.array(z.number().int().min(0).max(40320)).max(5).default([]),
     guestContacts: z.array(z.uuid()).max(30).default([]),
+    noClientReminder: z.boolean().default(false),
   })
   .superRefine((v, c) => {
     if (new Date(v.endAt) <= new Date(v.startAt)) c.addIssue({ code: 'custom', path: ['endAt'], message: 'End must be after the start.' });
@@ -218,6 +219,7 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
     visibility: body.visibility,
     timeZone: body.timeZone,
     guestContacts: [...new Set(body.guestContacts)],
+    noClientReminder: body.noClientReminder,
   };
 }
 
@@ -630,7 +632,8 @@ export async function calendarRoutes(app: FastifyInstance) {
       assertCan(ctx, 'tasks.edit');
       const [t] = await db.select().from(task).where(and(eq(task.id, body.id), eq(task.workspaceId, ctx.workspace.id)));
       if (!t || (ctx.role.recordAccess !== 'all' && t.assignedTo !== ctx.user.id && t.createdBy !== ctx.user.id)) throw notFound('Task');
-      await db.update(task).set({ dueAt: start }).where(eq(task.id, t.id));
+      // A task moved on the calendar is reminded again at its new time.
+      await db.update(task).set({ dueAt: start, reminderSentAt: null }).where(eq(task.id, t.id));
       return { ok: true };
     }
     assertCan(ctx, 'leads.edit');

@@ -36,6 +36,8 @@ export const calendarEvent = pgTable(
     responses: jsonb('responses').$type<Record<string, 'yes' | 'no' | 'maybe'>>().notNull().default({}),
     /** Minutes before the start to remind the organiser and attendees; null for no reminder. */
     reminderMinutes: integer('reminder_minutes'),
+    /** Leave the client out of automatic reminders for this meeting. */
+    noClientReminder: boolean('no_client_reminder').notNull().default(false),
     /** Repeats: daily, weekly or monthly, until the given date (inclusive). Edits apply to the whole series. */
     recurrence: text('recurrence').$type<'daily' | 'weekdays' | 'weekly' | 'monthly' | 'monthly_nth' | 'yearly'>(),
     /** Custom repeat (Google's "Custom…"): every N days, weeks, months or years. */
@@ -172,4 +174,21 @@ export const gmailLog = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [uniqueIndex('gmail_log_msg_idx').on(t.workspaceId, t.userId, t.messageId)],
+);
+
+/** Client reminders already sent, so each is sent once (per record, occurrence start and lead time). */
+export const clientReminderSent = pgTable(
+  'client_reminder_sent',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id').notNull(),
+    recordType: text('record_type').$type<'visit' | 'event'>().notNull(),
+    recordId: uuid('record_id').notNull(),
+    startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+    hours: integer('hours').notNull(),
+    channel: text('channel').notNull(),
+    error: text('error'),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('client_reminder_once_idx').on(t.recordType, t.recordId, t.startAt, t.hours)],
 );

@@ -24,6 +24,8 @@ export const siteVisit = pgTable(
     /** Who is visited, for visits without a lead: name and phone. */
     contactName: text('contact_name').notNull(),
     contactPhone: text('contact_phone'),
+    /** Leave the client out of automatic reminders for this visit. */
+    noClientReminder: boolean('no_client_reminder').notNull().default(false),
     purpose: text('purpose').notNull().default('measurement'),
     /** Filled site survey checklists: template id → item id → answer (photo answers are media ids). */
     checklists: jsonb('checklists').$type<Record<string, Record<string, unknown>>>().notNull().default({}),

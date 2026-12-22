@@ -3,7 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { whatsappAccount } from '../db/schema/index.js';
+import { whatsappAccount, workspace } from '../db/schema/index.js';
+import { smsEnabled } from '../lib/sms.js';
 import { env } from '../env.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest } from '../lib/errors.js';
@@ -19,6 +20,25 @@ const view = (a: typeof whatsappAccount.$inferSelect | null) =>
   a && { phoneNumberId: a.phoneNumberId, wabaId: a.wabaId, displayPhone: a.displayPhone, verifiedName: a.verifiedName, createdAt: a.createdAt };
 
 export async function whatsappRoutes(app: FastifyInstance) {
+  /** Client reminders before site visits and meetings (Settings > WhatsApp). */
+  app.get('/api/client-reminders', async (request) => {
+    const ctx = await requireMember(request);
+    return { settings: ctx.workspace.clientReminders ?? { on: false, channel: 'whatsapp', hours: [24], template: null }, whatsappConnected: Boolean(await waAccount(ctx.workspace.id)), smsReady: smsEnabled() };
+  });
+  app.put('/api/client-reminders', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const b = z
+      .object({ on: z.boolean(), channel: z.enum(['whatsapp', 'sms']), hours: z.array(z.union([z.literal(2), z.literal(24)])).max(2), template: z.object({ name: z.string().max(200), language: z.string().max(20) }).nullish() })
+      .parse(request.body);
+    if (b.on && !b.hours.length) throw badRequest('Choose when to remind the client.');
+    if (b.on && b.channel === 'whatsapp' && !b.template) throw badRequest('Choose the approved WhatsApp template to send.');
+    if (b.on && b.channel === 'sms' && !smsEnabled()) throw badRequest('SMS is not set up yet. Use WhatsApp instead.');
+    const settings = { ...b, hours: [...new Set(b.hours)].sort((x, y) => y - x), template: b.template ?? null };
+    await db.update(workspace).set({ clientReminders: settings }).where(eq(workspace.id, ctx.workspace.id));
+    return { settings };
+  });
+
   app.get('/api/whatsapp', async (request) => {
     const ctx = await requireMember(request);
     const acc = await waAccount(ctx.workspace.id);

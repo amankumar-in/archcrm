@@ -1393,3 +1393,16 @@ dl.qdoc-totals dd {
   touch-action: none;
   cursor: crosshair;
 }
+
+.lightbox-audio {
+  display: grid;
+  gap: var(--ds-space-150);
+  justify-items: center;
+  padding: var(--ds-space-400) var(--ds-space-200);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body);
+}
+
+.lightbox-audio audio {
+  width: min(480px, 100%);
+}

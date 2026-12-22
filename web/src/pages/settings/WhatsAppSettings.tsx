@@ -6,6 +6,7 @@ import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/leads';
 import { labels } from '../../labels';
+import { ClientReminders } from './ClientReminders';
 import { launchEmbeddedSignup, loadSdk, type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 
 const t = labels.whatsapp;
@@ -105,6 +106,7 @@ export function WhatsAppSettings() {
             )}
           </Panel>
         )}
+        <ClientReminders templates={templates.data?.templates ?? []} />
       </div>
     </>
   );

@@ -12,6 +12,7 @@ const base: Event = {
   startAt: new Date('2026-12-22T05:30:00Z'),
   endAt: new Date('2026-12-22T06:30:00Z'),
   allDay: false,
+  noClientReminder: false,
   location: 'Bandra',
   notes: null,
   leadId: null,

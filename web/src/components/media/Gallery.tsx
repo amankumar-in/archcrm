@@ -27,7 +27,7 @@ export interface MediaItem {
   id: string;
   photoId: string | null;
   url: string;
-  kind: 'photo' | 'render' | 'pano' | 'model' | 'video';
+  kind: 'photo' | 'render' | 'pano' | 'model' | 'video' | 'audio';
   source: 'upload' | 'report' | 'delivery' | 'visit' | 'document';
   room: string | null;
   stage: string | null;
@@ -181,6 +181,8 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
 
 export function Thumb({ item }: { item: MediaItem }) {
   if (item.kind === 'model') return <span className="gallery-model">{t.model3d}</span>;
+  // A voice note from a site visit: a tile naming it and its room, played in the viewer.
+  if (item.kind === 'audio') return <span className="gallery-model">{[t.voiceNote, item.room].filter(Boolean).join(' · ')}</span>;
   if (item.kind === 'video') return <video className="gallery-img" src={mediaSrc(item.url)} muted preload="metadata" />;
   return <img className="gallery-img" src={mediaSrc(item.url)} alt="" loading="lazy" />;
 }
@@ -298,6 +300,11 @@ export function Lightbox({
             <PanoViewer src={mediaSrc(item.url)} alt={item.caption ?? item.fileName} />
           ) : item.kind === 'video' ? (
             <video className="lightbox-img" src={mediaSrc(item.url)} controls />
+          ) : item.kind === 'audio' ? (
+            <div className="lightbox-audio">
+              <p>{[t.voiceNote, item.room, item.caption].filter(Boolean).join(' · ')}</p>
+              <audio src={mediaSrc(item.url)} controls autoPlay />
+            </div>
           ) : (
             <img
               className="lightbox-img"
@@ -324,7 +331,7 @@ export function Lightbox({
         <div className="lightbox-strip" ref={strip} role="listbox" aria-label={t.title}>
           {items.map((x, i) => (
             <button key={x.id} type="button" role="option" aria-selected={i === index} aria-current={i === index ? 'true' : undefined} className={`lightbox-thumb${i === index ? ' is-current' : ''}`} onClick={() => onIndex(i)} aria-label={`${i + 1}: ${x.caption ?? x.fileName}`}>
-              {x.kind === 'model' ? <span className="lightbox-thumb-label">3D</span> : x.kind === 'pano' ? <span className="lightbox-thumb-label">360°</span> : x.kind === 'video' ? <span className="lightbox-thumb-label">▶</span> : <img src={mediaSrc(x.url)} alt="" loading="lazy" />}
+              {x.kind === 'model' ? <span className="lightbox-thumb-label">3D</span> : x.kind === 'pano' ? <span className="lightbox-thumb-label">360°</span> : x.kind === 'video' ? <span className="lightbox-thumb-label">▶</span> : x.kind === 'audio' ? <span className="lightbox-thumb-label">{t.voiceShort}</span> : <img src={mediaSrc(x.url)} alt="" loading="lazy" />}
             </button>
           ))}
         </div>

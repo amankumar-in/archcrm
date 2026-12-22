@@ -1,3 +1,4 @@
+import { Checkbox } from '@atlaskit/checkbox';
 import Button from '@atlaskit/button/new';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -62,6 +63,7 @@ export function VisitForm() {
     landmark: '',
     gateNote: '',
     bhk: '',
+    noClientReminder: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -95,6 +97,7 @@ export function VisitForm() {
                 contactName: f.contactName || undefined,
                 contactPhone: f.contactPhone || undefined,
                 purpose: f.purpose,
+                noClientReminder: f.noClientReminder,
                 scheduledAt: fromLocalInput(f.scheduledAt),
                 durationMinutes: Number(f.durationMinutes) || 60,
                 address: f.address.trim() || suggestedAddress || undefined,
@@ -142,6 +145,7 @@ export function VisitForm() {
           <TextField id="v-gate" label={v.gateNote} value={f.gateNote} onChange={set('gateNote')} hint={v.gateNoteHint} />
           <TextField id="v-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
           <TextAreaField id="v-instructions" label={v.instructions} value={f.instructions} onChange={set('instructions')} />
+          <Checkbox label={labels.clientReminders.optOut} isChecked={f.noClientReminder} onChange={(e) => setF({ ...f, noClientReminder: e.currentTarget.checked })} />
         </Panel>
         <div className="form-actions form-actions-sticky">
           <Button type="submit" appearance="primary" isLoading={saving}>{v.schedule}</Button>

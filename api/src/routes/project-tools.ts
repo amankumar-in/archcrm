@@ -35,6 +35,7 @@ import {
   taskCheckItem,
   siteMedia,
   siteRoom,
+  siteRoomFeature,
   siteVisit,
   user,
   workspace,
@@ -920,7 +921,9 @@ export async function projectToolRoutes(app: FastifyInstance) {
           db.select({ visitId: siteMedia.visitId, n: sql<number>`count(*)::int` }).from(siteMedia).where(inArray(siteMedia.visitId, ids)).groupBy(siteMedia.visitId),
         ])
       : [[], []];
-    return { visits: visits.map((v) => ({ ...v, rooms: rooms.filter((r) => r.visitId === v.id), mediaCount: media.find((m) => m.visitId === v.id)?.n ?? 0 })) };
+    // Each room's doors, windows, beams and service points, for the designer and the estimator.
+    const feats = rooms.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, rooms.map((r) => r.id))).orderBy(asc(siteRoomFeature.position)) : [];
+    return { visits: visits.map((v) => ({ ...v, rooms: rooms.filter((r) => r.visitId === v.id).map((r) => ({ ...r, features: feats.filter((f) => f.roomId === r.id) })), mediaCount: media.find((m) => m.visitId === v.id)?.n ?? 0 })) };
   });
 
   // ---------- Photos and 3D (Houzz Pro / Buildertrend / Procore photos) ----------

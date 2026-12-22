@@ -890,6 +890,13 @@
       "when": 1797920520531,
       "tag": "0126_site_capture",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1797921459783,
+      "tag": "0127_client_reminders",
+      "breakpoints": true
     }
   ]
 }

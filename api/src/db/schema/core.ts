@@ -39,6 +39,8 @@ export const workspace = pgTable('workspace', {
   pastDueSince: timestamp('past_due_since', { withTimezone: true }),
   /** Feature switches set by ArchCRM for this firm; a missing key means the plan's default. */
   features: jsonb('features').$type<Record<string, boolean>>().notNull().default({}),
+  /** Reminders to clients before site visits and meetings (Calendly's workflows), by WhatsApp template or SMS. */
+  clientReminders: jsonb('client_reminders').$type<{ on: boolean; channel: 'whatsapp' | 'sms'; hours: number[]; template?: { name: string; language: string } | null } | null>(),
   // Details printed on quotations and invoices.
   legalName: text('legal_name'),
   gstin: text('gstin'),

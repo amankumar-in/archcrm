@@ -11,6 +11,7 @@ export interface CalendarItem {
   color?: string | null;
   showAs?: string;
   reminders?: number[];
+  noClientReminder?: boolean;
   guestContacts?: Array<{ id: string; name: string }>;
   responses?: Record<string, 'yes' | 'no' | 'maybe'>;
   title: string;
@@ -55,6 +56,7 @@ export interface CalendarEvent {
   visibility?: 'default' | 'public' | 'private';
   timeZone?: string;
   reminders?: number[];
+  noClientReminder?: boolean;
   responses?: Record<string, 'yes' | 'no' | 'maybe'>;
 }
 

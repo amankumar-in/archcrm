@@ -76,4 +76,23 @@ describe('repeating tasks and reminders', () => {
     expect(after.match(/You have /g)?.length).toBe(1);
     expect(after).toContain('1 overdue');
   });
+
+  it('reminds again when a task is moved on the calendar, and makes the next repeat when a document closes its task', async () => {
+    const { owner } = await firmWithMember(app, 'accounts');
+    const t = (await call(app, owner, 'POST', '/api/tasks', { title: 'Call the client', dueAt: new Date(Date.now() + 10 * 60_000).toISOString(), remindBefore: 60, recurrence: { every: 'day', interval: 1 } })).json().task;
+    const { db } = await import('../src/db/client.js');
+    const { task } = await import('../src/db/schema/index.js');
+    const { eq } = await import('drizzle-orm');
+    await sendTaskReminders();
+    expect((await db.select().from(task).where(eq(task.id, t.id)))[0]!.reminderSentAt).not.toBeNull();
+    const moved = await call(app, owner, 'POST', '/api/calendar/move', { kind: 'task', id: t.id, start: new Date(Date.now() + 2 * 86_400_000).toISOString() });
+    expect(moved.statusCode).toBe(200);
+    expect((await db.select().from(task).where(eq(task.id, t.id)))[0]!.reminderSentAt).toBeNull();
+    // Closing it from elsewhere in the app (as a document answer does) still makes the next day's task.
+    const { completeTasks } = await import('../src/routes/tasks.js');
+    expect(await completeTasks(owner.workspaceId!, null, eq(task.id, t.id))).toBe(1);
+    const open = (await call(app, owner, 'GET', '/api/task-board?scope=all')).json().tasks.filter((x: { title: string; status: string }) => x.title === 'Call the client' && x.status === 'open');
+    expect(open).toHaveLength(1);
+    expect((await call(app, owner, 'GET', `/api/tasks/${t.id}`)).json().task.statusId).not.toBe(open[0].statusId);
+  });
 });

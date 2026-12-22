@@ -83,6 +83,7 @@ const phone = z
   });
 
 const visitFields = {
+  noClientReminder: z.boolean().optional(),
   leadId: z.uuid().nullish(),
   dealId: z.uuid().nullish(),
   projectId: z.uuid().nullish(),

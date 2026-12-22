@@ -1,10 +1,10 @@
 import { notify } from '../lib/notify.js';
-import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
-import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteVisit, user, workspace } from '../db/schema/index.js';
+import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteRoomFeature, siteVisit, user, workspace } from '../db/schema/index.js';
 import { ensureCatalogue } from './quote-catalogue.js';
 import { convertLead } from './deals.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
@@ -246,7 +246,10 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
       .limit(1);
     visitId = v?.id ?? null;
   }
-  const rooms = visitId ? await db.select().from(siteRoom).where(eq(siteRoom.visitId, visitId)).orderBy(asc(siteRoom.position)) : [];
+  const roomRows = visitId ? await db.select().from(siteRoom).where(eq(siteRoom.visitId, visitId)).orderBy(asc(siteRoom.position)) : [];
+  // Doors, windows, beams and service points recorded on each room's walls go into its lines (magicplan's estimate).
+  const feats = roomRows.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, roomRows.map((r) => r.id))).orderBy(asc(siteRoomFeature.position)) : [];
+  const rooms = roomRows.map((r) => ({ ...r, features: feats.filter((f) => f.roomId === r.id) }));
   const rate18 = firmGstRates(ctx.workspace).includes(18) ? 18 : firmGstRates(ctx.workspace)[0] ?? 0;
   // Each measured room becomes the lines its kind of room usually needs, each with the measure that fits it
   // (kitchen units along two walls, wardrobe front, ceiling and floor area, painted walls), priced from the catalogue.
@@ -297,7 +300,29 @@ interface RoomLine {
   gstRate: number;
 }
 
-function roomLines(r: typeof siteRoom.$inferSelect, library: Array<typeof quoteLibraryItem.$inferSelect>, service: string | null, gst: number): RoomLine[] {
+const featureName: Record<string, string> = { door: 'door', window: 'window', opening: 'opening', niche: 'niche', beam: 'beam', column: 'column', electrical: 'electrical point', switchboard: 'switchboard', plumbing: 'plumbing point', ac: 'AC point', gas: 'gas point' };
+const pointKinds = new Set(['electrical', 'switchboard', 'plumbing', 'ac', 'gas']);
+
+/** "2 windows, 1 door; beam on wall 1 (drop 1.5 ft); 3 electrical points, 1 switchboard" for a room's notes. */
+function featureNote(fs: Array<typeof siteRoomFeature.$inferSelect>) {
+  if (!fs.length) return null;
+  const count = (kinds: string[]) =>
+    kinds
+      .map((k) => {
+        const n = fs.filter((f) => f.kind === k).reduce((x, f) => x + f.count, 0);
+        return n ? `${n} ${featureName[k]}${n > 1 ? 's' : ''}` : null;
+      })
+      .filter(Boolean)
+      .join(', ');
+  const structure = fs.filter((f) => f.kind === 'beam' || f.kind === 'column').map((f) => `${featureName[f.kind]}${f.wall ? ` on wall ${f.wall}` : ''}${f.levelFt ? ` (drop ${f.levelFt} ft)` : ''}`);
+  return [count(['door', 'window', 'opening', 'niche']), structure.join(', '), count([...pointKinds])].filter(Boolean).join('; ');
+}
+
+function roomLines(r: typeof siteRoom.$inferSelect & { features?: Array<typeof siteRoomFeature.$inferSelect> }, library: Array<typeof quoteLibraryItem.$inferSelect>, service: string | null, gst: number): RoomLine[] {
+  const fs = r.features ?? [];
+  // Painted wall area leaves out doors, windows and openings (as a BOQ deducts openings), each width × height × count.
+  const openings = r2q(fs.filter((f) => ['door', 'window', 'opening'].includes(f.kind) && f.widthFt && f.heightFt).reduce((x, f) => x + f.widthFt! * f.heightFt! * f.count, 0));
+  const fNote = featureNote(fs);
   const L = r.lengthFt ?? null;
   const B = r.widthFt ?? null;
   const H = r.heightFt ?? null;
@@ -314,16 +339,20 @@ function roomLines(r: typeof siteRoom.$inferSelect, library: Array<typeof quoteL
     // Units run along two walls; painted walls wait for a height when none was measured (the editor asks for it);
     // a wardrobe or TV unit front is the shorter wall at a usual 7 ft height, for the designer to adjust.
     else if (p.measure === 'twoWalls') quantity = r2q(L! + B!);
-    else if (p.measure === 'walls') quantity = H ? r2q(2 * (L! + B!) * H) : 0;
+    else if (p.measure === 'walls') quantity = H ? r2q(Math.max(0, 2 * (L! + B!) * H - openings)) : 0;
     else quantity = r2q(Math.min(L!, B!) * 7);
     // The site notes for the room ("Counter 18.5 rft") go with its first line, so nothing measured on site is lost.
-    const notes = p === plan[0] && r.notes ? `${roomNote ?? ''}. Site note: ${r.notes}` : roomNote;
+    const notes = [p === plan[0] ? roomNote : roomNote, p === plan[0] && r.notes ? `Site note: ${r.notes}` : null, p === plan[0] && fNote ? `On site: ${fNote}` : null, p.measure === 'walls' && openings ? `Less ${openings} sq ft of doors and windows` : null].filter(Boolean).join('. ') || null;
     return [{ ...base, description: item.description, details: notes, material: item.material, libraryItemId: item.id, hsnSac: item.hsnSac, unit: item.unit, quantity: quantity || 1, rate: item.rate, gstRate: Number(item.gstRate) }];
   });
+  // Electrical points recorded on site become a line priced per point, if the catalogue has one.
+  const points = fs.filter((f) => f.kind === 'electrical' || f.kind === 'switchboard' || f.kind === 'ac').reduce((x, f) => x + f.count, 0);
+  const pointItem = library.find((i) => i.material === 'Electrical point, wiring');
+  if (points && pointItem && L && B) lines.push({ ...base, description: pointItem.description, details: `${points} points recorded at the site visit`, material: pointItem.material, libraryItemId: pointItem.id, hsnSac: pointItem.hsnSac, unit: pointItem.unit, quantity: points, rate: pointItem.rate, gstRate: Number(pointItem.gstRate) });
   if (lines.length) return lines;
   // A room without sizes, or with no matching catalogue items: one line with its floor area to price by hand.
   const area = L && B ? r2q(L * B) : null;
-  return [{ ...base, description: [`${r.name}${size ? `, measured ${size}` : ''}`, r.notes].filter(Boolean).join('. '), details: roomNote, material: null, libraryItemId: null, hsnSac: null, unit: area ? 'sqft' : 'lumpsum', quantity: area ?? 1, rate: 0, gstRate: gst }];
+  return [{ ...base, description: [`${r.name}${size ? `, measured ${size}` : ''}`, r.notes].filter(Boolean).join('. '), details: [roomNote, fNote ? `On site: ${fNote}` : null].filter(Boolean).join('. ') || null, material: null, libraryItemId: null, hsnSac: null, unit: area ? 'sqft' : 'lumpsum', quantity: area ?? 1, rate: 0, gstRate: gst }];
 }
 
 export async function quotationRoutes(app: FastifyInstance) {

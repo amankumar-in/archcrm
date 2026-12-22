@@ -1,4 +1,5 @@
 import { resolveLinks } from '../lib/spine.js';
+import { completeTasks } from './tasks.js';
 // Documents: files for a client (drawings, 3D views, agreements…), each with revisions R0, R1, …
 // and an optional client approval through a view-only link.
 import { clientIp } from '../lib/ip.js';
@@ -261,10 +262,7 @@ export async function documentRoutes(app: FastifyInstance) {
         .where(eq(document.id, doc.id)),
     ]);
     // Opening the document means the approval has been seen: close the "Client approved" task.
-    await db
-      .update(task)
-      .set({ status: 'done', completedAt: now() })
-      .where(and(eq(task.documentId, doc.id), eq(task.assignedTo, ctx.user.id), eq(task.status, 'open'), sql`${task.title} like 'Client approved %'`));
+    await completeTasks(ctx.workspace.id, ctx.user.id, and(eq(task.documentId, doc.id), eq(task.assignedTo, ctx.user.id), sql`${task.title} like 'Client approved %'`)!);
     const responses = await db
       .select({ id: documentResponse.id, revision: documentResponse.revision, decision: documentResponse.decision, name: documentResponse.name, note: documentResponse.note, verifiedBy: documentResponse.verifiedBy, createdAt: documentResponse.createdAt })
       .from(documentResponse)
@@ -644,8 +642,6 @@ async function logActivity(workspaceId: string, doc: Doc, body: string, userId: 
 /** Close the open "client asked for changes" tasks of a document once the designer or client has moved on. */
 async function closeDocTasks(documentId: string, kind: 'changes' | 'approved') {
   const prefix = kind === 'changes' ? 'Client asked for changes:%' : 'Client approved %';
-  await db
-    .update(task)
-    .set({ status: 'done', completedAt: now() })
-    .where(and(eq(task.documentId, documentId), eq(task.status, 'open'), sql`${task.title} like ${prefix}`));
+  const [doc] = await db.select({ workspaceId: document.workspaceId }).from(document).where(eq(document.id, documentId));
+  if (doc) await completeTasks(doc.workspaceId, null, and(eq(task.documentId, documentId), sql`${task.title} like ${prefix}`)!);
 }
