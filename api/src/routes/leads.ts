@@ -19,7 +19,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { canSeeRecord, recordScope } from '../lib/record-access.js';
-import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js';
+import { budgetBands, labelOf, leadOptionKeys, leadOptions, leadStatuses } from '../modules/lead-options.js';
 
 const k = leadOptionKeys;
 const optionalText = (max: number) =>
@@ -220,8 +220,9 @@ export async function leadRoutes(app: FastifyInstance) {
     const byColumn: Record<string, SQL> = {
       source: sql`${lead.source}`,
       city: sql`${lead.city}`,
-      budget: sql`${lead.budget}`,
-      status: sql`${lead.status}`,
+      // Bands sort by amount, not by their text (HubSpot and Zoho sort money by value); statuses in pipeline order.
+      budget: sql`array_position(${sql.raw(`array[${budgetBands.map((b) => `'${b.key}'`).join(',')}]::text[]`)}, ${lead.budget})`,
+      status: sql`array_position(${sql.raw(`array[${leadStatuses.map((x) => `'${x.key}'`).join(',')}]::text[]`)}, ${lead.status})`,
       priority: sql`case ${lead.priority} when 'hot' then 0 when 'warm' then 1 when 'cold' then 2 else 3 end`,
       owner: sql`(select name from "user" where id = ${lead.ownerId})`,
       service: sql`${lead.service}`,

@@ -29,6 +29,7 @@ import ShowMoreHorizontalIcon from '@atlaskit/icon/core/show-more-horizontal';
 import SortAscIcon from '@atlaskit/icon/core/sort-ascending';
 import SortDescIcon from '@atlaskit/icon/core/sort-descending';
 import UndoIcon from '@atlaskit/icon/core/undo';
+import EmptyState from '@atlaskit/empty-state';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -49,6 +50,8 @@ export interface Column<R> {
   render: (row: R) => ReactNode;
   /** Plain value for sorting, filtering and export. Columns without one cannot be sorted or filtered. */
   value?: (row: R) => string | number | null | undefined;
+  /** Sort by this instead of the value, such as a budget band's place in the list rather than its text. */
+  sortBy?: (row: R) => number | null | undefined;
   filter?: FilterKind;
   align?: 'end';
   /** Off until the person adds it from Edit columns. */
@@ -179,6 +182,7 @@ export function DataTable<R>({
   expand,
   groupBy = [],
   defaultGroup,
+  defaultView,
 }: {
   /** Module key: saved views and column choices are stored under it. */
   id: string;
@@ -206,6 +210,8 @@ export function DataTable<R>({
   /** Jira's Group: ways to group rows under headings (status, assignee, linked record); one is picked in the toolbar. */
   groupBy?: Array<{ key: string; label: string; of: (row: R) => { key: string; label: ReactNode; order?: number } }>;
   defaultGroup?: string;
+  /** The built-in view a person lands on the first time (HubSpot opens a useful view, not everything). */
+  defaultView?: string;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -221,13 +227,26 @@ export function DataTable<R>({
         /* fall back to the kept view */
       }
     }
+    const first = defaultView ? builtIn.find((v) => v.key === defaultView) : undefined;
     try {
-      return { ...EMPTY, ...(JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Partial<ViewState>) };
+      const kept = localStorage.getItem(storeKey);
+      if (!kept && first) return { ...EMPTY, ...first.state };
+      return { ...EMPTY, ...(JSON.parse(kept ?? 'null') as Partial<ViewState>) };
     } catch {
       return EMPTY;
     }
   });
-  const [viewId, setViewId] = useState<string | null>(null);
+  // The open view tab is kept with the filters, so after a reload the tab and the rows agree.
+  const [viewId, setViewIdRaw] = useState<string | null>(() => {
+    if (new URLSearchParams(window.location.search).get('dt')) return null;
+    const kept = localStorage.getItem(`${storeKey}.view`);
+    if (kept !== null) return kept || null;
+    return !localStorage.getItem(storeKey) && defaultView ? `builtin:${defaultView}` : null;
+  });
+  const setViewId = (v: string | null) => {
+    setViewIdRaw(v);
+    localStorage.setItem(`${storeKey}.view`, v ?? '');
+  };
   const [showFilters, setShowFilters] = useState(false);
   // Esc closes the All filters panel, as every side panel should.
   useEffect(() => {
@@ -292,7 +311,7 @@ export function DataTable<R>({
     const s = state.sort;
     const sortCol = s ? byKey.get(s.key) : undefined;
     if (s && sortCol?.value) {
-      const get = sortCol.value;
+      const get = sortCol.sortBy ?? sortCol.value;
       list = [...list].sort((a, b) => {
         const x = get(a);
         const y = get(b);
@@ -745,7 +764,18 @@ export function DataTable<R>({
         )}
 
       {filtered.length === 0 ? (
-        <div className="dt-empty">{rows.length === 0 ? empty : <p className="muted">{t.noMatch}</p>}</div>
+        <div className="dt-empty">
+          {rows.length === 0 ? (
+            empty
+          ) : (
+            // HubSpot: a view with nothing in it says so and offers to clear the filters.
+            <EmptyState
+              header={t.noMatchTitle}
+              description={t.noMatchBody}
+              primaryAction={state.filters.length > 0 ? <Button onClick={() => update({ filters: [] })}>{t.clearAll}</Button> : undefined}
+            />
+          )}
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="dtable">

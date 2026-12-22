@@ -101,7 +101,6 @@ function LeadsTable() {
       <PageHeader
         crumbs={[{ label: t.crumbs }]}
         title={l.title}
-        description={leads.data ? labels.leadBoard.count(leads.data.total ?? rows.length) : undefined}
         actions={
           <span className="quick-actions">
             {/* HubSpot's table / board switch (LDC-009). */}
@@ -155,6 +154,7 @@ function LeadsTable() {
             exportName="leads"
             search={{ value: search, onChange: setSearch, placeholder: t.search }}
             empty={q ? <p className="muted">{l.noMatch}</p> : <EmptyState header={l.empty} description={l.emptyBody} primaryAction={can('leads.create') ? <Button appearance="primary" onClick={() => navigate('/app/leads/new')}>{l.add}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
+            defaultView="open"
             views={[
               { key: 'open', label: t.viewOpen, state: { filters: [{ col: 'status', op: 'in', value: openStatuses.join('|') }] } },
               { key: 'mine', label: t.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },
@@ -169,8 +169,8 @@ function LeadsTable() {
               { key: 'source', label: t.col.source!, value: (x) => labelOf(options?.sources, x.source), filter: opts(options?.sources), render: (x) => <LeadCell col="source" lead={x} options={options} /> },
               { key: 'requirement', label: t.col.requirement!, value: (x) => labelOf(options?.services, x.service), filter: opts(options?.services), render: (x) => <LeadCell col="requirement" lead={x} options={options} /> },
               { key: 'city', label: t.col.city!, value: (x) => [x.locality, x.city].filter(Boolean).join(', '), render: (x) => <LeadCell col="city" lead={x} options={options} /> },
-              { key: 'budget', label: t.col.budget!, value: (x) => labelOf(options?.budgets, x.budget), filter: opts(options?.budgets), render: (x) => <LeadCell col="budget" lead={x} options={options} /> },
-              { key: 'status', label: t.col.status!, value: (x) => labelOf(options?.statuses, x.status), filter: opts(options?.statuses), render: (x) => <LeadCell col="status" lead={x} options={options} /> },
+              { key: 'budget', label: t.col.budget!, value: (x) => labelOf(options?.budgets, x.budget), sortBy: (x) => (x.budget ? (options?.budgets ?? []).findIndex((o) => o.key === x.budget) : null), filter: opts(options?.budgets), render: (x) => <LeadCell col="budget" lead={x} options={options} /> },
+              { key: 'status', label: t.col.status!, value: (x) => labelOf(options?.statuses, x.status), sortBy: (x) => (options?.statuses ?? []).findIndex((o) => o.key === x.status), filter: opts(options?.statuses), render: (x) => <LeadCell col="status" lead={x} options={options} /> },
               { key: 'priority', label: t.col.priority!, value: (x) => labelOf(options?.priorities, x.priority), filter: opts(options?.priorities), render: (x) => <LeadCell col="priority" lead={x} options={options} /> },
               { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: members.map((m) => ({ value: m.name, label: m.name })), render: (x) => <LeadCell col="owner" lead={x} options={options} /> },
               { key: 'followUp', label: t.col.followUp!, value: (x) => x.nextFollowUpAt, filter: 'date', render: (x) => <LeadCell col="followUp" lead={x} options={options} /> },

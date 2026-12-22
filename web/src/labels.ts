@@ -512,6 +512,8 @@ const en = {
     clearSelection: 'Clear selection',
     confirmCount: (what: string) => `This applies to ${what}.`,
     noMatch: 'No records match these filters.',
+    noMatchTitle: 'Nothing in this view',
+    noMatchBody: 'No records match these filters right now. Clear them to see every record.',
     selectPage: 'Select all on this page',
     selectRow: 'Select row',
     actions: 'Actions',
