@@ -695,7 +695,8 @@ function DocumentView({ data }: { data: Detail }) {
       setError(e as Error);
     }
   };
-  const main = can('documents.edit') && awaitingSend ? 'send' : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
+  const missing = Boolean(rev?.missing);
+  const main = missing ? (can('documents.edit') ? 'upload' : null) : can('documents.edit') && awaitingSend ? 'send' : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
   const remind = async () => {
     const win = window.open('', '_blank');
     try {
@@ -733,22 +734,23 @@ function DocumentView({ data }: { data: Detail }) {
         }
         actions={
           <span className="quick-actions">
-            {rev && (kind === 'pdf' || kind === 'image') && (
-              <Button onClick={() => setMarking(true)}>{(markups.data?.open ?? 0) > 0 ? t.markup.openCount(markups.data!.open) : t.markup.open}</Button>
-            )}
-            {can('documents.edit') && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
             <DropdownMenu<HTMLButtonElement> placement="bottom-end" shouldRenderToParent trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}>
               <DropdownItemGroup>
-                {rev && main !== 'download' && <DropdownItem href={fileUrl(doc.id, rev.revision, true)}>{t.download}</DropdownItem>}
-                {rev && <DropdownItem href={url} target="_blank">{t.openNew}</DropdownItem>}
-                {can('documents.edit') && <DropdownItem onClick={() => setRevising(true)}>{t.newRevision}</DropdownItem>}
+                {rev && !missing && main !== 'download' && <DropdownItem href={fileUrl(doc.id, rev.revision, true)}>{t.download}</DropdownItem>}
+                {rev && !missing && <DropdownItem href={url} target="_blank">{t.openNew}</DropdownItem>}
+                {can('documents.edit') && !missing && <DropdownItem onClick={() => setRevising(true)}>{t.newRevision}</DropdownItem>}
                 {can('documents.edit') && doc.sourceText && <DropdownItem onClick={() => setWording(true)}>{labels.contracts.edit}</DropdownItem>}
                 {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && <DropdownItem onClick={() => void copyLink()}>{t.copyLink}</DropdownItem>}
                 {can('documents.edit') && <DropdownItem onClick={() => setEditing(true)}>{t.edit}</DropdownItem>}
                 {can('documents.delete') && <DropdownItem onClick={() => void remove()}>{labels.common.delete}</DropdownItem>}
               </DropdownItemGroup>
             </DropdownMenu>
+            {rev && !missing && (kind === 'pdf' || kind === 'image') && (
+              <Button onClick={() => setMarking(true)}>{(markups.data?.open ?? 0) > 0 ? t.markup.openCount(markups.data!.open) : t.markup.open}</Button>
+            )}
+            {can('documents.edit') && !missing && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
             {/* One main action, by where the document stands: send it, chase the answer, or take the file. */}
+            {main === 'upload' && <Button appearance="primary" onClick={() => setRevising(true)}>{t.uploadAgain}</Button>}
             {main === 'send' && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
             {main === 'remind' && <Button appearance="primary" onClick={() => void remind()}>{t.remind}</Button>}
             {main === 'download' && rev && <LinkButton appearance="primary" href={fileUrl(doc.id, rev.revision, true)}>{t.download}</LinkButton>}
@@ -794,6 +796,7 @@ function DocumentView({ data }: { data: Detail }) {
       )}
       <div className="doc-layout">
         <Panel className="doc-preview-panel">
+          {missing ? <EmptyState header={t.fileMissing} description={rev!.fileName} /> : <>
           {kind === 'pdf' && (
             <>
               <iframe className="doc-preview" src={url} title={doc.title} />
@@ -805,28 +808,9 @@ function DocumentView({ data }: { data: Detail }) {
           {kind === 'dxf' && <DxfPreview key={url} url={url} />}
           {kind === 'dwg' && <DxfPreview key={url} url={`${url}&as=dxf`} />}
           {!kind && <p className="muted">{t.noPreview}</p>}
+          </>}
         </Panel>
         <div className="stack">
-          {can('documents.edit') && doc.shared && (
-            <Panel>
-              <TextField
-                id="doc-expiry"
-                type="date"
-                label={t.linkEnds}
-                hint={t.linkEndsHint}
-                value={doc.shareExpiresOn ?? ''}
-                onChange={async (v) => {
-                  try {
-                    await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { shareExpiresOn: v || null } });
-                    await refresh();
-                  } catch (e) {
-                    setError(e as Error);
-                  }
-                }}
-              />
-              {doc.shareExpiresOn && doc.shareExpiresOn < indiaToday() && <p className="text-warning">{t.linkEnded}</p>}
-            </Panel>
-          )}
           <Panel title={t.revisions}>
             <ul className="followups">
               {data.revisions.map((r) => (
@@ -861,6 +845,26 @@ function DocumentView({ data }: { data: Detail }) {
           {doc.notes && (
             <Panel title={t.notes}>
               <p className="prewrap-inline">{doc.notes}</p>
+            </Panel>
+          )}
+          {can('documents.edit') && doc.shared && doc.sharedRevision !== null && (
+            <Panel>
+              <TextField
+                id="doc-expiry"
+                type="date"
+                label={t.linkEnds}
+                hint={t.linkEndsHint}
+                value={doc.shareExpiresOn ?? ''}
+                onChange={async (v) => {
+                  try {
+                    await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { shareExpiresOn: v || null } });
+                    await refresh();
+                  } catch (e) {
+                    setError(e as Error);
+                  }
+                }}
+              />
+              {doc.shareExpiresOn && doc.shareExpiresOn < indiaToday() && <p className="text-warning">{t.linkEnded}</p>}
             </Panel>
           )}
         </div>

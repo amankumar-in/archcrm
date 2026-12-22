@@ -1,9 +1,9 @@
+import { BackLink } from '../ui/BackLink';
 import Button from '../ui/Button';
 import Heading from '@atlaskit/heading';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import { ApiError } from '../lib/api';
 import { labels } from '../labels';
 
@@ -19,20 +19,12 @@ export function PageHeader({
   /** Breadcrumb trail above the title, as in the approved design ("Sales / Leads"). */
   crumbs?: Array<{ label: string; to?: string }>;
 }) {
-  // Only a page you can go back to: the menu already says which part of the app this is.
-  const trail = crumbs?.filter((c) => c.to) ?? [];
+  // One way back, to the nearest page this one belongs to: the menu already says which part of the app this is.
+  const back = crumbs?.filter((c) => c.to).at(-1);
   return (
     <header className="page-header">
       <div className="page-header-text">
-        {trail.length > 0 && (
-          <nav className="breadcrumbs" aria-label="Breadcrumb">
-            {trail.map((c, i) => (
-              <span key={`${c.label}-${i}`} className="crumb">
-                <Link to={c.to!}>{c.label}</Link>
-              </span>
-            ))}
-          </nav>
-        )}
+        {back && <div><BackLink to={back.to!}>{back.label}</BackLink></div>}
         <Heading size="large" as="h1">
           {title}
         </Heading>

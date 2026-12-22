@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { rm } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
@@ -50,6 +51,16 @@ describe('documents', () => {
     expect(await found('kitchen')).toBe(1);
     expect(await found('neha')).toBe(1);
     expect(await found('nobody')).toBe(0);
+  });
+
+  it('says a file is missing, with words, when storage no longer has it', async () => {
+    const doc = (await upload(owner, '/api/documents', form({ title: 'Lost sheet', category: 'drawing' }, { name: 'lost.pdf', type: 'application/pdf', body: Buffer.from('%PDF-1.4 lost') }))).json().document;
+    const [{ storage_key: key }] = (await pool.query('select storage_key from document_revision where document_id = $1', [doc.id])).rows;
+    await rm(filePath(key));
+    const res = await app.inject({ method: 'GET', url: `/api/documents/${doc.id}/revisions/0/file`, headers: { cookie: owner.cookie, 'x-workspace-id': owner.workspaceId! } });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'file_missing' });
+    expect((await call(app, owner, 'GET', `/api/documents/${doc.id}`)).json().revisions[0].missing).toBe(true);
   });
 
   it('serves the file, adds revisions and resets approval', async () => {

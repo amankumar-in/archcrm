@@ -261,11 +261,12 @@ export function ReportsPage() {
           ) : (
             <>
               <div className="kpi-grid">
-                {data.kpis.map((k) => (
+                {/* The funnel's table already gives the counts and rates; only the money is not in it. */}
+                {data.kpis.filter((k) => !!customId || key !== 'funnel' || k.format === 'inr').map((k) => (
                   <KpiTile key={k.key} kpi={k} />
                 ))}
               </div>
-              {data.chart && (customId || key !== 'winloss') && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
+              {data.chart && (customId || (key !== 'winloss' && key !== 'funnel')) && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
               <div className="surface">
                 {data.rows.length === 0 ? (
                   <p className="muted">{t.noRows}</p>

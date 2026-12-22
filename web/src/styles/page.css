@@ -11,10 +11,10 @@
 
 .page-header-text {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 8rem;
   flex-direction: column;
   gap: var(--ds-space-050);
-  min-inline-size: min-content;
+  min-inline-size: 0;
 }
 
 .page-description {

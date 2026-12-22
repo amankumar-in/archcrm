@@ -51,7 +51,7 @@ export interface DocumentDetail {
     locked: boolean;
     createdAt: string;
   };
-  revisions: Array<{ id: string; revision: number; label?: string | null; fileName: string; mimeType: string; sizeBytes: number; note: string | null; createdAt: string; uploadedByName: string | null }>;
+  revisions: Array<{ id: string; revision: number; label?: string | null; fileName: string; mimeType: string; sizeBytes: number; note: string | null; createdAt: string; uploadedByName: string | null; missing?: boolean }>;
   responses: Array<{ id: string; revision: number; decision: 'approved' | 'changes_requested'; name: string; note: string | null; verifiedBy: string; createdAt: string }>;
   leadName: string | null;
   contactName: string | null;

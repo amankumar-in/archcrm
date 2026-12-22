@@ -28,20 +28,19 @@ describe('lost and returning leads', () => {
     expect((await call(app, owner, 'PATCH', `/api/leads/${lead.id}`, { status: 'unqualified', unqualifiedReason: added.key })).statusCode).toBe(200);
   });
 
-  it('reopens a Not now lead on its day with a Call back task', async () => {
+  it('reopens a Not now lead on its day, with its call to make once in Tasks', async () => {
     const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Not Now Check', phone: '9876500102', source: 'walk_in' })).json().lead;
     expect((await call(app, owner, 'PATCH', `/api/leads/${lead.id}`, { status: 'not_now' })).statusCode).toBe(400);
     expect((await call(app, owner, 'PATCH', `/api/leads/${lead.id}`, { status: 'not_now', reengageOn: today })).statusCode).toBe(200);
-    // The task and the follow-up exist straight away, for My work and the Calendar.
+    // The follow-up exists straight away, for Tasks and the Calendar.
     const before = (await call(app, owner, 'GET', `/api/leads/${lead.id}`)).json();
     expect(before.lead.nextFollowUpAt).toBeTruthy();
-    const early = (await call(app, owner, 'GET', `/api/tasks?leadId=${lead.id}`)).json().tasks as Array<{ title: string }>;
-    expect(early.filter((t) => t.title === 'Call back Not Now Check')).toHaveLength(1);
+    const calls = async () => ((await call(app, owner, 'GET', '/api/task-board?scope=all')).json().tasks as Array<{ title: string }>).filter((t) => /Not Now Check/.test(t.title));
+    expect(await calls()).toHaveLength(1);
     await runReengage();
     const after = (await call(app, owner, 'GET', `/api/leads/${lead.id}`)).json();
     expect(after.lead.status).toBe('contacted');
-    const tasks = (await call(app, owner, 'GET', `/api/tasks?leadId=${lead.id}`)).json().tasks as Array<{ title: string }>;
-    expect(tasks.filter((t) => t.title === 'Call back Not Now Check')).toHaveLength(1);
+    expect(await calls()).toHaveLength(1);
   });
 
   it('records who a deal was lost to and when to revisit, and reports it', async () => {

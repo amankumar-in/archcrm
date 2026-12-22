@@ -147,6 +147,13 @@ export async function buildApp(options: FastifyServerOptions = {}) {
         fields: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       });
     }
+    // A record points at a file that is not in storage. The route had already set the file's own headers.
+    const io = error as NodeJS.ErrnoException;
+    if (io.code === 'ENOENT' && io.syscall === 'open') {
+      request.log.warn(error);
+      reply.removeHeader('content-disposition').removeHeader('content-length').removeHeader('cache-control');
+      return reply.type('application/json; charset=utf-8').code(404).send({ code: 'file_missing', message: 'This file is missing. It needs to be uploaded again.' });
+    }
     const statusCode = (error as { statusCode?: number }).statusCode;
     if (statusCode && statusCode < 500) {
       return reply.code(statusCode).send({ code: 'bad_request', message: (error as Error).message });

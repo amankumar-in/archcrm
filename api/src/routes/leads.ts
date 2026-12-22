@@ -683,7 +683,7 @@ export async function leadRoutes(app: FastifyInstance) {
       throw badRequest('Choose one of your organization’s reasons.');
     }
     if (status !== 'unqualified') body.unqualifiedReason = null;
-    // Not now needs a day to get back in touch; the lead reopens then with a Call back task.
+    // Not now needs a day to get back in touch; the lead reopens then, with a call to make.
     const reengage = body.reengageOn !== undefined ? body.reengageOn : current.reengageOn;
     if (status === 'not_now' && !reengage) throw badRequest('Choose when to get back in touch.');
     if (status !== 'not_now') body.reengageOn = null;
@@ -700,6 +700,10 @@ export async function leadRoutes(app: FastifyInstance) {
     const base = { workspaceId: ctx.workspace.id, leadId: current.id, createdBy: ctx.user.id };
     // Out of the pipeline, back to an earlier stage or Not now: its deal is set aside with its value and quotations.
     let left: string | null = null;
+    // Not now ends for one that was in the pipeline: it goes back to the stage it left.
+    const [paused] = current.status === 'not_now' && body.status === 'contacted' ? await db.select({ stage: pipelineStage.name }).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).where(and(eq(deal.leadId, current.id), isNotNull(deal.archivedAt), isNotNull(deal.revisitOn))) : [];
+    // The day it was put off to is no longer its follow-up.
+    if (current.status === 'not_now' && body.status && body.status !== 'not_now' && body.nextFollowUpAt === undefined) body.nextFollowUpAt = null;
     if (body.status && current.status === 'converted' && body.status !== 'converted') {
       const aside = await setDealAside(ctx, current.id, body.status === 'not_now' ? (reengage ?? null) : null);
       left = aside.from;
@@ -710,12 +714,12 @@ export async function leadRoutes(app: FastifyInstance) {
         body.status === 'unqualified' && reason
           ? ` (${await reasonLabel(ctx.workspace.id, 'unqualified', reason)})`
           : body.status === 'not_now' && reengage
-            ? `, get back in touch on ${reengage}`
+            ? ` until ${new Date(`${reengage}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
             : '';
       changes.push({
         ...base,
         type: 'status',
-        body: `Moved from ${left ?? labelOf(leadOptions.statuses, current.status)} to ${labelOf(leadOptions.statuses, body.status)}${why}`,
+        body: `Moved from ${left ?? labelOf(leadOptions.statuses, current.status)} to ${paused?.stage ?? labelOf(leadOptions.statuses, body.status)}${why}`,
       });
     }
     if (body.ownerId !== undefined && body.ownerId !== current.ownerId) {
@@ -741,21 +745,14 @@ export async function leadRoutes(app: FastifyInstance) {
         const next = (col: typeof contact.phone | typeof contact.email, old: string | null, value: string | null) => sql`case when ${col} is null or ${col} = ${old} then coalesce(${value}, ${col}) else ${col} end`;
         await tx.update(contact).set({ phone: next(contact.phone, current.phone, row!.phone), email: next(contact.email, current.email, row!.email) }).where(eq(contact.id, row!.contactId));
       }
-      // The Call back task exists from the moment the lead is set to Not now, due on the re-engage day (Tasks, Calendar).
-      if (body.status === 'not_now' && current.status !== 'not_now' && reengage) {
-        await tx.execute(sql`insert into task (workspace_id, number, title, notes, lead_id, assigned_to, due_at, priority, status, created_by)
-          values (${ctx.workspace.id}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${ctx.workspace.id}), ${`Call back ${current.name}`}, ${body.closeNote ?? null}, ${current.id}, ${row!.ownerId ?? ctx.user.id}, ${new Date(`${reengage}T10:00:00+05:30`).toISOString()}::timestamptz, 'high', 'open', ${ctx.user.id})`);
-      }
+      // Tasks lists the re-engage day as a call to make, from the lead's follow-up. Older ones had a task as well: it goes when they reopen.
+      if (current.status === 'not_now' && body.status && body.status !== 'not_now') await tx.execute(sql`delete from task where lead_id = ${current.id} and status = 'open' and title = ${`Call back ${current.name}`}`);
       return row;
     });
     if (body.ownerId && body.ownerId !== current.ownerId) {
       await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(current), link: `/app/leads/${current.id}` });
     }
-    // Not now is over for one that was in the pipeline: it goes back to the stage it left.
-    if (current.status === 'not_now' && body.status === 'contacted') {
-      const [paused] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.leadId, current.id), isNotNull(deal.archivedAt), isNotNull(deal.revisitOn)));
-      if (paused) await convertLead(ctx, updated!);
-    }
+    if (paused) await convertLead(ctx, updated!, { quiet: true });
     await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: 'lead', recordId: current.id, before: current, after: updated as Record<string, unknown>, fields: LEAD_HISTORY_FIELDS.filter((f) => f in body), userId: ctx.user.id });
     return { lead: updated };
   });

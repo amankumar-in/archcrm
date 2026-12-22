@@ -265,6 +265,11 @@
     margin-inline-end: var(--ds-space-150);
   }
 
+  /* CGST and SGST are beside it; their sum would only be reached by scrolling. */
+  .print-tax :is(th, td):nth-child(5) {
+    display: none;
+  }
+
   .print-tax :is(th, td) {
     padding-inline: var(--ds-space-050);
     font: var(--ds-font-body-small);

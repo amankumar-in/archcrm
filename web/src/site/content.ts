@@ -130,7 +130,7 @@ export const modules: {
     name: 'Site visits',
     summary: 'Plan the visit, measure the site, and come back with everything recorded.',
     features: [
-      { title: 'Schedule and assign', text: 'Pick the date, time, purpose and who goes. It shows on their calendar and My work.' },
+      { title: 'Schedule and assign', text: 'Pick the date, time, purpose and who goes. It shows on their calendar and Tasks.' },
       { title: 'Check in on site', text: 'The check-in time is saved, with directions, call and WhatsApp one tap away.' },
       { title: 'Rooms and measurements', text: 'Length, width and height for each room, with the area and total floor area worked out.' },
       { title: 'Photos and videos', text: 'Take them on the phone or add from the gallery, filed against the visit.' },
@@ -199,7 +199,7 @@ export const modules: {
       { title: 'One calendar', text: 'Meetings, site visits, tasks, follow-ups, project stages and deliveries, by day, week or month.' },
       { title: 'Repeats and reminders', text: 'Meetings can repeat, and each one can carry a reminder.' },
       { title: 'Team availability', text: 'See when your team is free before you book a site visit.' },
-      { title: 'My work', text: 'Tasks from every lead, deal and project, as a list, a board or a calendar.' },
+      { title: 'Tasks', text: 'Tasks from every lead, deal and project, as a list, a board or a calendar.' },
     ],
     shot: { screen: 'calendar' },
   },
@@ -347,7 +347,7 @@ export const plans: Plan[] = [
     yearly: 799,
     // HubSpot Starter: "Essential marketing, sales, service, content, and data management software"
     line: 'For selling: leads, deals, site visits and the calendar',
-    features: ['Leads with lead scoring', 'Deals board and forecast', 'Contacts', 'Site visits with photos and measurements', 'My work: tasks and boards', 'Calendar with reminders', 'Leads from ad forms, IndiaMART, your website and portal emails', 'Reports: lead funnel and lead sources'],
+    features: ['Leads with lead scoring', 'Deals board and forecast', 'Contacts', 'Site visits with photos and measurements', 'Tasks and boards', 'Calendar with reminders', 'Leads from ad forms, IndiaMART, your website and portal emails', 'Reports: lead funnel and lead sources'],
   },
   {
     key: 'professional',
@@ -400,7 +400,7 @@ export const planComparison: { group: string; rows: { label: string; values: [bo
     rows: [
       { label: 'Site visits with photos and measurements', values: [true, true, true] },
       { label: 'Calendar with repeats and reminders', values: [true, true, true] },
-      { label: 'My work: tasks as a list, board or calendar', values: [true, true, true] },
+      { label: 'Tasks as a list, board or calendar', values: [true, true, true] },
     ],
   },
   {

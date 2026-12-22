@@ -5,8 +5,8 @@ import { notify } from './notify.js';
 import { sqlNow } from './clock.js';
 
 /**
- * Daily follow-through on closed work (spec step 7): Not now leads reopen on their re-engage date with a Call back
- * task for the owner, and lost deals due for a revisit get a task too. Runs hourly; each item is handled once.
+ * Daily follow-through on closed work (spec step 7): Not now leads reopen on their re-engage date with a call
+ * for the owner to make, and lost deals due for a revisit get a task too. Runs hourly; each item is handled once.
  */
 export async function runReengage(log?: FastifyBaseLogger) {
   const today = sql`(${sqlNow()} at time zone 'Asia/Kolkata')::date`;
@@ -14,14 +14,16 @@ export async function runReengage(log?: FastifyBaseLogger) {
       where status = 'not_now' and reengage_on <= ${today} and archived_at is null
       returning id, workspace_id as "workspaceId", number, name, owner_id as "ownerId"`)) as unknown as { rows: Array<{ id: string; workspaceId: string; number: number; name: string; ownerId: string | null }> }).rows;
   for (const l of leads) {
-    // One that was in the pipeline when it was put on hold goes back to the stage it left.
-    const back = await db.execute(sql`update deal set archived_at = null, revisit_on = null where lead_id = ${l.id} and archived_at is not null and revisit_on is not null returning id`);
-    if (back.rows.length) await db.execute(sql`update lead set status = 'converted', next_follow_up_at = null where id = ${l.id}`);
     await db.execute(sql`insert into lead_activity (workspace_id, lead_id, type, body) values (${l.workspaceId}, ${l.id}, 'status', 'Re-engage date reached: lead reopened')`);
-    // The Call back task was made when the lead was set to Not now; add one only if it is missing.
-    await db.execute(sql`insert into task (workspace_id, number, title, lead_id, assigned_to, due_at, priority, status)
-      select ${l.workspaceId}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${l.workspaceId}), ${`Call back ${l.name}`}, ${l.id}, ${l.ownerId}, ${sqlNow()}, 'high', 'open'
-      where not exists (select 1 from task where lead_id = ${l.id} and status = 'open' and title = ${`Call back ${l.name}`})`);
+    // One that was in the pipeline when it was put on hold goes back to the stage it left, where a follow-up is a task.
+    // Before the pipeline the lead's own follow-up, due now, is the call to make; Tasks lists it.
+    const back = await db.execute(sql`update deal set archived_at = null, revisit_on = null where lead_id = ${l.id} and archived_at is not null and revisit_on is not null returning id`);
+    const dealId = (back.rows[0] as { id: string } | undefined)?.id;
+    if (dealId) {
+      await db.execute(sql`update lead set status = 'converted', next_follow_up_at = null where id = ${l.id}`);
+      await db.execute(sql`insert into task (workspace_id, number, title, deal_id, lead_id, assigned_to, due_at, priority, status)
+        values (${l.workspaceId}, (select coalesce(max(number), 0) + 1 from task where workspace_id = ${l.workspaceId}), ${`Call ${l.name}`}, ${dealId}, ${l.id}, ${l.ownerId}, ${sqlNow()}, 'high', 'open')`);
+    }
     await notify([l.ownerId], { workspaceId: l.workspaceId, actorId: null, kind: 'assigned', action: 'Time to call back', recordType: 'lead', recordLabel: `L-${String(l.number).padStart(4, '0')} ${l.name}`, link: `/app/leads/${l.id}`, snippet: 'You set this lead to Not now until today.' });
   }
   const deals = ((await db.execute(sql`select d.id, d.workspace_id as "workspaceId", d.number, d.name, d.owner_id as "ownerId", d.lead_id as "leadId" from deal d

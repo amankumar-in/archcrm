@@ -87,21 +87,21 @@
 .dt-quick-btn {
   display: inline-flex;
   align-items: center;
-  gap: var(--ds-space-075);
+  gap: var(--ds-space-050);
   min-block-size: var(--app-control-height-small);
-  padding: 0 var(--ds-space-125, 0.625rem);
-  border: var(--ds-border-width) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-small);
-  background-color: var(--ds-surface);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ds-text);
-  font: var(--app-font-control-small);
-  font-weight: var(--ds-font-weight-semibold);
+  font: var(--app-font-control);
   cursor: pointer;
 }
 
+.dt-quick-btn:hover {
+  text-decoration: underline;
+}
+
 .dt-quick-btn.is-on {
-  border-color: var(--app-next-border);
-  background-color: var(--ds-background-selected);
   color: var(--ds-text-selected);
 }
 

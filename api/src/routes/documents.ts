@@ -6,7 +6,7 @@ import { completeTasks } from './tasks.js';
 // and an optional client approval through a view-only link.
 import { clientIp } from '../lib/ip.js';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -276,7 +276,7 @@ export async function documentRoutes(app: FastifyInstance) {
     const doc = await loadDoc(ctx, request.params.id);
     const [revisions, [links]] = await Promise.all([
       db
-        .select({ id: documentRevision.id, revision: documentRevision.revision, label: documentRevision.label, fileName: documentRevision.fileName, mimeType: documentRevision.mimeType, sizeBytes: documentRevision.sizeBytes, note: documentRevision.note, createdAt: documentRevision.createdAt, uploadedByName: user.name })
+        .select({ id: documentRevision.id, revision: documentRevision.revision, label: documentRevision.label, fileName: documentRevision.fileName, mimeType: documentRevision.mimeType, sizeBytes: documentRevision.sizeBytes, note: documentRevision.note, createdAt: documentRevision.createdAt, uploadedByName: user.name, storageKey: documentRevision.storageKey })
         .from(documentRevision)
         .leftJoin(user, eq(user.id, documentRevision.uploadedBy))
         .where(eq(documentRevision.documentId, doc.id))
@@ -300,7 +300,8 @@ export async function documentRoutes(app: FastifyInstance) {
     const { shareToken, ...rest } = doc;
     return {
       document: { ...rest, shared: Boolean(shareToken), locked: Boolean(doc.lockedUntil && doc.lockedUntil > now()) },
-      revisions,
+      // missing: the record is there but its file is not, so the page says so instead of showing an empty frame.
+      revisions: revisions.map(({ storageKey, ...r }) => ({ ...r, missing: !existsSync(filePath(storageKey)) })),
       responses,
       leadName: links?.leadName ?? null,
       dealName: links?.dealName ?? null,

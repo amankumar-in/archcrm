@@ -702,30 +702,6 @@
   padding: 0 var(--ds-space-150) var(--ds-space-100);
 }
 
-.dt-quick-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-  min-block-size: 2rem;
-  padding: 0 var(--ds-space-100);
-  border: 0;
-  border-radius: var(--ds-radius-medium);
-  background: none;
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-semibold);
-  cursor: pointer;
-}
-
-.dt-quick-btn:hover {
-  text-decoration: underline;
-}
-
-.dt-quick-btn.is-on {
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
-}
-
 .dt-quick-sep {
   inline-size: var(--ds-border-width, 1px);
   block-size: 1.5rem;
