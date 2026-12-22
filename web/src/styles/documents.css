@@ -196,3 +196,17 @@
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-bold);
 }
+
+/* A DXF drawing drawn in the browser: a fixed-height canvas the drawing pans and zooms in. */
+.dxf-preview {
+  display: grid;
+  gap: var(--ds-space-100);
+}
+
+.dxf-canvas {
+  block-size: min(70vh, 40rem);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface-sunken);
+  overflow: hidden;
+}

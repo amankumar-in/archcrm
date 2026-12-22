@@ -1,3 +1,4 @@
+import { DxfPreview } from '../../components/DxfPreview';
 import Button from '@atlaskit/button/new';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -62,7 +63,7 @@ export function SharedDocument() {
     );
   }
   const { firm, document: doc, file } = query.data;
-  const kind = previewKind(file.mimeType);
+  const kind = previewKind(file.mimeType, file.fileName);
   const open = doc.status === 'for_approval';
 
   const respond = async () => {
@@ -121,6 +122,7 @@ export function SharedDocument() {
           </>
         )}
         {kind === 'image' && <img className="doc-preview-image" src={`${base}/file/${doc.revision}`} alt={doc.title} />}
+        {kind === 'dxf' && <DxfPreview url={`${base}/file/${doc.revision}`} />}
         {kind === 'video' && <video className="doc-preview-image" src={`${base}/file/${doc.revision}`} controls playsInline />}
         {!kind && <p className="muted">{t.noPreview}</p>}
       </div>

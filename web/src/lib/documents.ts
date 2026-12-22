@@ -71,8 +71,12 @@ export const formatSize = (bytes: number | null) => {
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 };
 
-export const previewKind = (mime: string | null) =>
-  mime === 'application/pdf' ? 'pdf' : mime?.startsWith('image/') && mime !== 'image/heic' ? 'image' : mime?.startsWith('video/') ? 'video' : null;
+export const previewKind = (mime: string | null, fileName?: string | null) => {
+  const ext = fileName?.split('.').pop()?.toLowerCase();
+  if (ext === 'dxf') return 'dxf';
+  if (ext === 'dwg') return 'dwg';
+  return mime === 'application/pdf' ? 'pdf' : mime?.startsWith('image/') && mime !== 'image/heic' ? 'image' : mime?.startsWith('video/') ? 'video' : null;
+};
 
 /** Upload a file with text fields first (the server reads fields before the file). Uses XHR for progress. */
 export function uploadForm<T>(path: string, fields: Record<string, string | null | undefined>, file: File, onProgress: (pct: number) => void) {

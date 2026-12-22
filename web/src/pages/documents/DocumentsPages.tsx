@@ -1,3 +1,4 @@
+import { DxfPreview } from '../../components/DxfPreview';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
 import Button, { IconButton } from '@atlaskit/button/new';
@@ -449,7 +450,7 @@ function DocumentView({ data }: { data: Detail }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const rev = data.revisions.find((r) => r.revision === shown) ?? data.revisions[0];
-  const kind = previewKind(rev?.mimeType ?? null);
+  const kind = previewKind(rev?.mimeType ?? null, rev?.fileName);
   const url = rev ? fileUrl(doc.id, rev.revision) : '';
   const current = revLabel(doc.currentRevision);
   const latest = data.responses[0];
@@ -592,6 +593,8 @@ function DocumentView({ data }: { data: Detail }) {
           )}
           {kind === 'image' && <img className="doc-preview-image" src={url} alt={doc.title} />}
           {kind === 'video' && <video className="doc-preview-image" src={url} controls playsInline />}
+          {kind === 'dxf' && <DxfPreview key={url} url={url} />}
+          {kind === 'dwg' && <p className="muted">{t.dwgNoPreview}</p>}
           {!kind && <p className="muted">{t.noPreview}</p>}
         </Panel>
         <div className="stack">
