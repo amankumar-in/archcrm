@@ -1219,3 +1219,53 @@ body {
 .create-menu {
   min-inline-size: 19rem;
 }
+
+/* "More" on a phone: every other place, grouped, each row a full-width target. */
+.more-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.more-org {
+  padding: var(--ds-space-075);
+}
+
+.more-group {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--ds-space-125, 0.625rem) var(--ds-space-050);
+}
+
+.more-title {
+  margin: 0 0 var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.more-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: 3.5rem;
+  padding: var(--ds-space-075) 0;
+  border: 0;
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text-subtle);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.more-title + .more-row {
+  border-block-start: 0;
+}
+
+.more-row:hover,
+.more-row:focus-visible {
+  color: var(--ds-text-subtle);
+  text-decoration: none;
+}

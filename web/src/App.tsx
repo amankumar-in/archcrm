@@ -6,6 +6,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, use
 import { Loading } from './components/common';
 import { lazy, Suspense } from 'react';
 
+const MorePage = lazy(() => import('./shell/MorePage').then((m) => ({ default: m.MorePage })));
 const AutomationApprovalPage = lazy(() => import('./pages/tasks/AutomationApproval').then((m) => ({ default: m.AutomationApprovalPage })));
 const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectsList })));
 const ProjectForm = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectForm })));
@@ -305,6 +306,7 @@ const router = createBrowserRouter([
           { path: '/app/purchase/:id', element: <RequirePermission permission="purchase.view">{withSuspense(<PurchaseDetail />)}</RequirePermission> },
           { path: '/app/documents', element: <RequirePermission permission="documents.view"><DocumentsPage /></RequirePermission> },
           { path: '/app/documents/:id', element: <RequirePermission permission="documents.view"><DocumentDetailPage /></RequirePermission> },
+          { path: '/app/more', element: withSuspense(<MorePage />) },
           { path: '/app/calendar', element: <RequirePermission permission="calendar.view"><CalendarPage /></RequirePermission> },
           { path: '/app/quotations', element: <RequirePermission permission="quotations.view"><QuotationsList /></RequirePermission> },
           { path: '/app/quotations/new', element: <RequirePermission permission="quotations.create"><NewQuotation /></RequirePermission> },
