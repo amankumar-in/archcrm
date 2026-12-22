@@ -1,10 +1,13 @@
 // Pins with comments on drawings (Procore's markups, Bluebeam's comments): click a spot on a page of a revision, say
 // what to change, reply in a thread, resolve when done. The person who uploaded the drawing is told of new pins.
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { documentMarkup, user } from '../db/schema/index.js';
+import { documentMarkup, documentResponse, documentRevision, lead, user } from '../db/schema/index.js';
+import { filePath } from './media.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -19,7 +22,39 @@ const pinBody = z.object({
   body: z.string().trim().min(1, 'Say what to change.').max(2000),
 });
 
+const sha256 = (key: string) =>
+  new Promise<string>((resolve, reject) => {
+    const h = createHash('sha256');
+    createReadStream(filePath(key)).on('data', (c) => h.update(c)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
+  });
+
 export async function documentMarkupRoutes(app: FastifyInstance) {
+  /**
+   * Approval certificate (PandaDoc's and DocuSign's certificate of completion): who approved which revision, when,
+   * how they were checked, from which address and device, and the SHA-256 of the exact file approved.
+   */
+  app.get<{ Params: { id: string; responseId: string } }>('/api/documents/:id/certificate/:responseId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.view');
+    const doc = await loadDoc(ctx, request.params.id);
+    const [resp] = await db.select().from(documentResponse).where(and(eq(documentResponse.id, z.uuid().parse(request.params.responseId)), eq(documentResponse.documentId, doc.id)));
+    if (!resp) throw notFound('Approval');
+    const [rev] = await db.select().from(documentRevision).where(and(eq(documentRevision.documentId, doc.id), eq(documentRevision.revision, resp.revision)));
+    if (!rev) throw notFound('Revision');
+    const [client] = doc.leadId ? await db.select({ name: lead.name, phone: lead.phone }).from(lead).where(eq(lead.id, doc.leadId)) : [];
+    const [uploader] = rev.uploadedBy ? await db.select({ name: user.name }).from(user).where(eq(user.id, rev.uploadedBy)) : [];
+    const hash = await sha256(rev.storageKey).catch(() => null);
+    const w = ctx.workspace;
+    return {
+      firm: { name: w.legalName || w.name, gstin: w.gstin, address: [w.addressLine, w.city, w.state].filter(Boolean).join(', ') || null },
+      document: { id: doc.id, title: doc.title, category: doc.category },
+      revision: { revision: rev.revision, label: rev.label, fileName: rev.fileName, sizeBytes: rev.sizeBytes, uploadedAt: rev.createdAt, uploadedBy: uploader?.name ?? null, sha256: hash },
+      response: { id: resp.id, decision: resp.decision, name: resp.name, note: resp.note, verifiedBy: resp.verifiedBy, ip: resp.ip, userAgent: resp.userAgent, at: resp.createdAt },
+      client: client ? { name: client.name, phoneEnd: client.phone.slice(-4) } : null,
+      issuedAt: now(),
+    };
+  });
+
   app.get<{ Params: { id: string } }>('/api/documents/:id/markups', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.view');

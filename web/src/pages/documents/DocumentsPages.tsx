@@ -804,6 +804,7 @@ function DocumentView({ data }: { data: Detail }) {
                       <span className="followup-when">{`${r.name} · ${formatDateTime(r.createdAt)}`}</span>
                       {r.note && <span className="followup-when prewrap-inline">{r.note}</span>}
                       {r.verifiedBy === 'phone_digits' && <span className="followup-when">{t.verifiedDigits}</span>}
+                      <Link className="followup-when" to={`/app/documents/${doc.id}/certificate/${r.id}`}>{t.certificate.link}</Link>
                     </div>
                   </li>
                 ))}

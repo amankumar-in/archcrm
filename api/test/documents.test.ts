@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
@@ -80,6 +81,10 @@ describe('documents', () => {
     const detail = (await call(app, owner, 'GET', `/api/documents/${docId}`)).json();
     expect(detail.document).toMatchObject({ status: 'approved', currentRevision: 2, clientResponseRevision: 2, clientResponseBy: 'Neha Joshi' });
     expect(detail.responses.map((r: { revision: number; decision: string; verifiedBy: string }) => `${r.revision}:${r.decision}:${r.verifiedBy}`)).toEqual(['2:approved:phone_digits', '1:changes_requested:phone_digits']);
+    // The approval certificate names the exact file approved, by its SHA-256.
+    const cert = (await call(app, owner, 'GET', `/api/documents/${docId}/certificate/${detail.responses[0].id}`)).json();
+    expect(cert).toMatchObject({ document: { title: 'Kitchen layout' }, revision: { revision: 2, fileName: 'kitchen-r2.pdf' }, response: { decision: 'approved', name: 'Neha Joshi', verifiedBy: 'phone_digits' }, client: { name: 'Neha Joshi', phoneEnd: '1122' } });
+    expect(cert.revision.sha256).toBe(createHash('sha256').update('%PDF r2').digest('hex'));
     expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}/file/2` })).body).toContain('r2');
     expect((await app.inject({ method: 'GET', url: `/api/public/documents/${token}/file/1` })).statusCode).toBe(404);
     // A new draft after approval keeps the approval: the client still sees R2 approved.

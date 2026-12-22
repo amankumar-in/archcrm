@@ -39,6 +39,7 @@ const VendorPage = lazy(() => import('./pages/purchase/VendorPages').then((m) =>
 const CreditsList = lazy(() => import('./pages/purchase/VendorPages').then((m) => ({ default: m.CreditsList })));
 const ExpensesList = lazy(() => import('./pages/purchase/ExpensePages').then((m) => ({ default: m.ExpensesList })));
 const PurchasePrint = lazy(() => import('./pages/purchase/PurchasePages').then((m) => ({ default: m.PurchasePrint })));
+const CertificatePage = lazy(() => import('./pages/documents/Certificate').then((m) => ({ default: m.CertificatePage })));
 const InboxPage = lazy(() => import('./pages/inbox/InboxPage').then((m) => ({ default: m.InboxPage })));
 const TaskBoardPage = lazy(() => import('./pages/tasks/TaskBoard').then((m) => ({ default: m.TaskBoardRoute })));
 const withSuspense = (el: React.ReactNode) => <Suspense fallback={<Loading />}>{el}</Suspense>;
@@ -293,6 +294,7 @@ const router = createBrowserRouter([
           { path: '/app/contacts/duplicates', element: <RequirePermission permission="contacts.view"><ContactDuplicates /></RequirePermission> },
           { path: '/app/contacts/:id', element: <RequirePermission permission="contacts.view"><ContactDetail /></RequirePermission> },
           { path: '/app/contacts/:id/edit', element: <RequirePermission permission="contacts.edit"><ContactFormPage /></RequirePermission> },
+          { path: '/app/documents/:id/certificate/:responseId', element: <RequirePermission permission="documents.view">{withSuspense(<CertificatePage />)}</RequirePermission> },
           { path: '/app/inbox', element: <RequirePermission permission="leads.view">{withSuspense(<InboxPage />)}</RequirePermission> },
           { path: '/app/tasks', element: <RequirePermission permission="tasks.view">{withSuspense(<TaskBoardPage />)}</RequirePermission> },
           { path: '/app/leads/:id/edit', element: <RequirePermission permission="leads.edit"><LeadFormPage /></RequirePermission> },
